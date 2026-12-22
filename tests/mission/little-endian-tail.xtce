@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A CRC with reflectData="true" over data whose size varies, for the
+     resolve-open reading data-reflect-tail:reject (incomplete 23), under
+     which a packet whose data leaves bits that don't fill a word is
+     refused when it is read or written. mk/little-endian-crc.mk generates its
+     Rust and C with data-reflect:little-endian and
+     data-reflect-word:crc-width; rust/tests/little_endian_crc.rs tests
+     the Rust, Python and run-time codec, and
+     cpp/tests/little_endian_crc_test.c the C.
+
+     Var holds N, a count of bytes, then N bytes S, then the CRC-16
+     (polynomial 1021, initial remainder FFFF) of N and S: whole 16-bit
+     words when N is odd, a byte left over when it is even. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Tail">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+      <BinaryParameterType name="Bytes">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="N"/>
+              <LinearAdjustment slope="8"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="N" parameterTypeRef="U8"/>
+      <Parameter name="S" parameterTypeRef="Bytes"/>
+      <Parameter name="Sum16" parameterTypeRef="U16"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Var">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Sum16" reflectData="true">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="Sum16"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

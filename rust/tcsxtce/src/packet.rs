@@ -79,7 +79,10 @@ pub enum PacketError {
     /// An optional field is `None` although its include condition holds.
     Missing { field: &'static str },
     /// The size or count that another field gives `field` is not a whole
-    /// number in range, or `field` does not have that size or count.
+    /// number in range, or `field` does not have that size or count; or
+    /// the bits the CRC in `field` covers aren't a whole number of the
+    /// words its data is put in byte order in, under `--resolve-open
+    /// data-reflect-tail:reject` (incomplete 23).
     BadSize { field: &'static str },
     /// The length `field` gives does not match the bytes: a batch's
     /// packets don't fill it.
@@ -2750,7 +2753,8 @@ pub enum Checksum {
         /// What the remainder is XORed with last.
         final_xor: u64,
         /// Whether each byte of data is taken least significant bit
-        /// first.
+        /// first; with `little_endian`, each byte after the bytes are put
+        /// in order (`--resolve-open data-reflect-direction:independent`).
         reflect_data: bool,
         /// Whether the remainder's bits are reversed before the final
         /// XOR.
@@ -2760,6 +2764,10 @@ pub enum Checksum {
         /// (`--resolve-open remainder-reflect:byte-swap`); the width must
         /// then be whole bytes.
         swap_remainder: bool,
+        /// Whether the data is taken as little-endian words, and how
+        /// (`--resolve-open data-reflect:little-endian`, incomplete 23);
+        /// `None` takes its bytes in the order they come.
+        little_endian: Option<LittleEndian>,
     },
     /// The sum of the bytes, modulo 2 to the given number of bits.
     Sum(u32),
@@ -2779,6 +2787,118 @@ pub enum Checksum {
     /// The application's function, given the packet's bytes and the range
     /// of bits it covers.
     Custom(fn(&[u8], usize, usize) -> u64),
+}
+
+/// How a CRC takes its data as little-endian words, its bytes put in
+/// order last byte first (`--resolve-open data-reflect:little-endian`,
+/// incomplete 23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LittleEndian {
+    /// What the data is cut into, whose bytes are put in order.
+    pub word: DataWord,
+    /// What is done with bits at the end that don't fill a word.
+    pub tail: DataTail,
+}
+
+/// The words a CRC's little-endian data is cut into, from its start
+/// (`--resolve-open data-reflect-word`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DataWord {
+    /// Words of the CRC's width, which must be whole bytes
+    /// (`crc-width`).
+    CrcWidth,
+    /// One word, every bit the CRC covers, rounded up to whole bytes
+    /// (`whole-data`).
+    WholeData,
+}
+
+impl DataWord {
+    /// Every word, in the order of their readings.
+    pub const ALL: [DataWord; 2] = [DataWord::CrcWidth, DataWord::WholeData];
+
+    /// Gives the word's reading, as `--resolve-open data-reflect-word`
+    /// names it.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn name(self) -> &'static str {
+        match self {
+            DataWord::CrcWidth => "crc-width",
+            DataWord::WholeData => "whole-data",
+        }
+    }
+
+    /// Finds the word a reading names.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The reading, as [`DataWord::name`] gives it.
+    ///
+    /// # Returns
+    ///
+    /// The word, or `None` if no word has the name.
+    pub fn from_name(name: &str) -> Option<DataWord> {
+        DataWord::ALL.into_iter().find(|w| w.name() == name)
+    }
+}
+
+/// What a CRC does with the bits at the end of its little-endian data
+/// that don't fill a word (`--resolve-open data-reflect-tail`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DataTail {
+    /// They are refused: the CRC fails with [`PacketError::BadSize`]
+    /// (`reject`).
+    Reject,
+    /// Zero bits are put before them to fill a word, whose bytes are
+    /// then put in order, as a binary value is right-aligned
+    /// (`pad-front`).
+    PadFront,
+    /// Zero bits are put after them to fill a word, whose bytes are then
+    /// put in order (`pad-back`).
+    PadBack,
+    /// They are taken in the order they come, after the words (`leave`).
+    Leave,
+}
+
+impl DataTail {
+    /// Every way, in the order of their readings.
+    pub const ALL: [DataTail; 4] = [
+        DataTail::Reject,
+        DataTail::PadFront,
+        DataTail::PadBack,
+        DataTail::Leave,
+    ];
+
+    /// Gives the way's reading, as `--resolve-open data-reflect-tail`
+    /// names it.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn name(self) -> &'static str {
+        match self {
+            DataTail::Reject => "reject",
+            DataTail::PadFront => "pad-front",
+            DataTail::PadBack => "pad-back",
+            DataTail::Leave => "leave",
+        }
+    }
+
+    /// Finds the way a reading names.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The reading, as [`DataTail::name`] gives it.
+    ///
+    /// # Returns
+    ///
+    /// The way, or `None` if no way has the name.
+    pub fn from_name(name: &str) -> Option<DataTail> {
+        DataTail::ALL.into_iter().find(|t| t.name() == name)
+    }
 }
 
 const VERHOEFF_D: [[u8; 10]; 10] = [
@@ -2910,6 +3030,84 @@ fn for_words(bits: &Covered<'_>, width: u32, mut f: impl FnMut(u64, u32)) {
     }
 }
 
+/// Gives a CRC the bits it covers as little-endian words
+/// (`--resolve-open data-reflect:little-endian`, incomplete 23): the bits
+/// are cut into words from their start, and each word's bytes are given
+/// last byte first; bits at the end that don't fill a word are taken as
+/// `le.tail` says.
+///
+/// # Arguments
+///
+/// * `cov`   - The bits covered.
+/// * `width` - The CRC's width in bits.
+/// * `le`    - The words, and what is done with the bits left over.
+/// * `field` - The checksum field's name, for errors.
+/// * `feed`  - Called with each byte, or with fewer bits at the end under
+///             [`DataTail::Leave`], and how many bits it has, in the low
+///             bits of a word.
+///
+/// # Errors
+///
+/// `InvalidValue` if the words are the CRC's width and that isn't whole
+/// bytes, which have no byte order; `BadSize` if bits are left over
+/// under [`DataTail::Reject`].
+fn little_endian_bytes(
+    cov: &Covered<'_>,
+    width: u32,
+    le: LittleEndian,
+    field: &'static str,
+    feed: &mut impl FnMut(u64, u32),
+) -> Result<()> {
+    let len = cov.len;
+    let word = match le.word {
+        DataWord::CrcWidth if !width.is_multiple_of(8) => {
+            return Err(PacketError::InvalidValue { field })
+        }
+        DataWord::CrcWidth => width as usize,
+        DataWord::WholeData => len.next_multiple_of(8),
+    };
+    if len == 0 {
+        return Ok(());
+    }
+    let whole = len / word;
+    // Gives a word's bytes, last first, the word's bit i being bit(i).
+    let mut put = |bit: &dyn Fn(usize) -> u64| {
+        for b in (0..word / 8).rev() {
+            let g = (0..8).fold(0u64, |g, i| (g << 1) | bit(8 * b + i));
+            feed(g, 8);
+        }
+    };
+    for k in 0..whole {
+        put(&|i| cov.bit(k * word + i));
+    }
+    let base = whole * word;
+    let rest = len - base;
+    if rest == 0 {
+        return Ok(());
+    }
+    match le.tail {
+        DataTail::Reject => return Err(PacketError::BadSize { field }),
+        DataTail::PadFront => {
+            let pad = word - rest;
+            put(&|i| if i < pad { 0 } else { cov.bit(base + i - pad) });
+        }
+        DataTail::PadBack => {
+            put(&|i| if i < rest { cov.bit(base + i) } else { 0 });
+        }
+        DataTail::Leave => {
+            let mut q = 0;
+            while q < rest {
+                let n = (rest - q).min(8);
+                let g =
+                    (0..n).fold(0u64, |g, i| (g << 1) | cov.bit(base + q + i));
+                feed(g, n as u32);
+                q += n;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Reverses the order of the low bits of a word.
 ///
 /// # Arguments
@@ -2974,7 +3172,9 @@ fn digits(
 /// # Errors
 ///
 /// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
-/// CRC swaps the bytes of a remainder that isn't whole bytes.
+/// CRC swaps the bytes of a remainder, or takes its data in words of its
+/// width, that aren't whole bytes; `BadSize` if a CRC's little-endian
+/// data isn't a whole number of words under [`DataTail::Reject`].
 pub fn checksum(
     spec: &Checksum,
     data: &[u8],
@@ -3009,7 +3209,9 @@ pub fn checksum(
 /// # Errors
 ///
 /// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
-/// CRC swaps the bytes of a remainder that isn't whole bytes, and
+/// CRC swaps the bytes of a remainder, or takes its data in words of its
+/// width, that aren't whole bytes; `BadSize` if a CRC's little-endian
+/// data isn't a whole number of words under [`DataTail::Reject`]; and
 /// `NoAlgorithm` for a custom checksum with a hole, which it can't be
 /// given.
 #[allow(clippy::too_many_arguments)] // what generated code passes
@@ -3033,14 +3235,14 @@ pub fn checksum_skip(
             reflect_data,
             reflect_remainder,
             swap_remainder,
+            little_endian,
         } => {
             if swap_remainder && width % 8 != 0 {
                 return Err(PacketError::InvalidValue { field });
             }
             let (top, m) = (1u64 << (width - 1), mask(width));
             let mut reg = init;
-            for_words(&cov, 8, |g, n| {
-                let g = g >> (8 - n);
+            let mut feed = |g: u64, n: u32| {
                 let g = if reflect_data { reflect(g, n) } else { g };
                 for i in (0..n).rev() {
                     let carry = (reg & top != 0) != ((g >> i) & 1 == 1);
@@ -3049,7 +3251,13 @@ pub fn checksum_skip(
                         reg ^= poly;
                     }
                 }
-            });
+            };
+            match little_endian {
+                None => for_words(&cov, 8, |g, n| feed(g >> (8 - n), n)),
+                Some(le) => {
+                    little_endian_bytes(&cov, width, le, field, &mut feed)?
+                }
+            }
             if reflect_remainder {
                 reg = reflect(reg, width);
             }
@@ -9184,6 +9392,7 @@ mod tests {
             reflect_data: true,
             reflect_remainder,
             swap_remainder,
+            little_endian: None,
         };
         let data = b"123456789";
         let sum = |c: Checksum| checksum(&c, data, 0, 72, "f");
@@ -9199,6 +9408,7 @@ mod tests {
             reflect_data: false,
             reflect_remainder: false,
             swap_remainder: true,
+            little_endian: None,
         };
         assert_eq!(checksum(&c16, data, 0, 72, "f"), Ok(0xb129 ^ 0x00ff));
         // A remainder that isn't whole bytes has none to swap.
@@ -9210,11 +9420,81 @@ mod tests {
             reflect_data: false,
             reflect_remainder: false,
             swap_remainder: true,
+            little_endian: None,
         };
         assert_eq!(
             checksum(&c12, data, 0, 72, "f"),
             Err(PacketError::InvalidValue { field: "f" })
         );
+    }
+
+    #[test]
+    fn a_crc_takes_little_endian_data() {
+        // Incomplete 23: each CRC worked out apart from this code, by
+        // polynomial division of the bytes as each reading orders them.
+        let crc = |width, poly, init, reflect_data, word, tail| Checksum::Crc {
+            width,
+            poly,
+            init,
+            final_xor: 0,
+            reflect_data,
+            reflect_remainder: false,
+            swap_remainder: false,
+            little_endian: Some(LittleEndian { word, tail }),
+        };
+        let c16 =
+            |reflect, word, tail| crc(16, 0x1021, 0xffff, reflect, word, tail);
+        let c8 = |word, tail| crc(8, 0x07, 0, false, word, tail);
+        use DataTail::{Leave, PadBack, PadFront, Reject};
+        use DataWord::{CrcWidth, WholeData};
+        let sum =
+            |c: Checksum, data: &[u8], bits| checksum(&c, data, 0, bits, "f");
+        // "1234": 2-byte words give 2143, the whole data 4321.
+        assert_eq!(sum(c16(false, CrcWidth, Reject), b"1234", 32), Ok(0x78b5));
+        assert_eq!(sum(c16(false, WholeData, Reject), b"1234", 32), Ok(0xbba8));
+        // "123": a word, 21, and a byte left over, 3, which pad-front
+        // makes 21 3 00, pad-back 21 00 3, and leave 21 3.
+        let odd = |tail| sum(c16(false, CrcWidth, tail), b"123", 24);
+        assert_eq!(odd(Reject), Err(PacketError::BadSize { field: "f" }));
+        assert_eq!(odd(PadFront), Ok(0xe712));
+        assert_eq!(odd(PadBack), Ok(0xb1e4));
+        assert_eq!(odd(Leave), Ok(0x57cd));
+        // As one word, it is whole bytes: 321.
+        assert_eq!(sum(c16(false, WholeData, Reject), b"123", 24), Ok(0x15ec));
+        // "1" and the 4 bits 0101. In 8-bit words, pad-front makes 31 05,
+        // pad-back 31 50, and leave 31 0101; as one word of 16 bits,
+        // pad-front makes 0315, given as 15 03, pad-back 3150, given as
+        // 50 31, and leave takes them as they come.
+        let bits = [0x31, 0x50];
+        let b = |word, tail| sum(c8(word, tail), &bits, 12);
+        let short = Err(PacketError::BadSize { field: "f" });
+        assert_eq!(b(CrcWidth, Reject), short);
+        assert_eq!(b(CrcWidth, PadFront), Ok(0xf7));
+        assert_eq!(b(CrcWidth, PadBack), Ok(0x5b));
+        assert_eq!(b(CrcWidth, Leave), Ok(0x54));
+        assert_eq!(b(WholeData, Reject), short);
+        assert_eq!(b(WholeData, PadFront), Ok(0x1f));
+        assert_eq!(b(WholeData, PadBack), Ok(0x9b));
+        assert_eq!(b(WholeData, Leave), Ok(0x54));
+        // With reflect_data, the bits of each byte are reflected after the
+        // bytes are put in order: "12" as 21, then 4C 8C.
+        assert_eq!(sum(c16(true, CrcWidth, Reject), b"12", 16), Ok(0x05aa));
+        // A width that isn't whole bytes has no byte order.
+        let c12 = crc(12, 0x80f, 0, false, CrcWidth, Leave);
+        assert_eq!(
+            checksum(&c12, b"123", 0, 24, "f"),
+            Err(PacketError::InvalidValue { field: "f" })
+        );
+        // No data is no words.
+        assert_eq!(sum(c16(false, WholeData, Reject), b"", 0), Ok(0xffff));
+        // The names are the readings'.
+        for w in DataWord::ALL {
+            assert_eq!(DataWord::from_name(w.name()), Some(w));
+        }
+        for t in DataTail::ALL {
+            assert_eq!(DataTail::from_name(t.name()), Some(t));
+        }
+        assert_eq!(DataTail::from_name("pad"), None);
     }
 
     #[test]
@@ -9227,6 +9507,7 @@ mod tests {
             reflect_data: false,
             reflect_remainder: false,
             swap_remainder: false,
+            little_endian: None,
         };
         // "123456789", with a 16-bit field of junk after the 3.
         let data = b"123\xAB\xCD456789";

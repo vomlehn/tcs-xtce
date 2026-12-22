@@ -32,6 +32,26 @@ pub const XTCE_PK_PARITY: c_int = 9;
 /// The application's function `custom`.
 pub const XTCE_PK_CUSTOM: c_int = 10;
 
+/// A CRC's data taken in the order its bytes come, its `data_word`.
+pub const XTCE_PK_DATA_IN_ORDER: c_int = 0;
+/// A CRC's data taken as little-endian words of the CRC's width
+/// (`--resolve-open data-reflect-word:crc-width`).
+pub const XTCE_PK_DATA_CRC_WIDTH: c_int = 1;
+/// A CRC's data taken as one little-endian word, all it covers
+/// (`--resolve-open data-reflect-word:whole-data`).
+pub const XTCE_PK_DATA_WHOLE_DATA: c_int = 2;
+
+/// Bits left over from a CRC's little-endian words refused, its
+/// `data_tail` (`--resolve-open data-reflect-tail:reject`).
+pub const XTCE_PK_TAIL_REJECT: c_int = 0;
+/// Bits left over padded with zeros before them to a word
+/// (`pad-front`).
+pub const XTCE_PK_TAIL_PAD_FRONT: c_int = 1;
+/// Bits left over padded with zeros after them to a word (`pad-back`).
+pub const XTCE_PK_TAIL_PAD_BACK: c_int = 2;
+/// Bits left over taken in the order they come (`leave`).
+pub const XTCE_PK_TAIL_LEAVE: c_int = 3;
+
 /// A custom checksum: the value of the bits from `start` to `end` of the
 /// packet at `data`.
 pub type xtce_pk_checksum_fn =
@@ -69,6 +89,45 @@ pub struct xtce_pk_checksum_spec {
     /// `reflect_remainder`'s reflection if both are set; last, so that
     /// an initializer written before it was added leaves it false.
     pub swap_remainder: bool,
+    /// How the CRC's data is cut into little-endian words, an
+    /// `XTCE_PK_DATA_*`; `XTCE_PK_DATA_IN_ORDER`, 0, leaves its bytes in
+    /// the order they come, as an initializer written before it was
+    /// added does.
+    pub data_word: c_int,
+    /// What the CRC does with bits left over from its little-endian
+    /// words, an `XTCE_PK_TAIL_*`; unused with `XTCE_PK_DATA_IN_ORDER`.
+    pub data_tail: c_int,
+}
+
+/// Gives how a C spec's CRC takes its data.
+///
+/// # Arguments
+///
+/// * `s` - The spec.
+///
+/// # Returns
+///
+/// `Some(None)` for its bytes in order, `Some(Some(..))` for
+/// little-endian words, and `None` for a `data_word` or `data_tail` no
+/// runtime has.
+fn data_order(
+    s: &xtce_pk_checksum_spec,
+) -> Option<Option<packet::LittleEndian>> {
+    use packet::{DataTail, DataWord};
+    let word = match s.data_word {
+        XTCE_PK_DATA_IN_ORDER => return Some(None),
+        XTCE_PK_DATA_CRC_WIDTH => DataWord::CrcWidth,
+        XTCE_PK_DATA_WHOLE_DATA => DataWord::WholeData,
+        _ => return None,
+    };
+    let tail = match s.data_tail {
+        XTCE_PK_TAIL_REJECT => DataTail::Reject,
+        XTCE_PK_TAIL_PAD_FRONT => DataTail::PadFront,
+        XTCE_PK_TAIL_PAD_BACK => DataTail::PadBack,
+        XTCE_PK_TAIL_LEAVE => DataTail::Leave,
+        _ => return None,
+    };
+    Some(Some(packet::LittleEndian { word, tail }))
 }
 
 /// Gives the Rust runtime's algorithm that a C spec gives, other than a
@@ -80,7 +139,8 @@ pub struct xtce_pk_checksum_spec {
 ///
 /// # Returns
 ///
-/// The algorithm, or `None` for a custom one or a kind no runtime has.
+/// The algorithm, or `None` for a custom one, a kind no runtime has, or
+/// a CRC's `data_word` or `data_tail` no runtime has.
 fn algorithm(s: &xtce_pk_checksum_spec) -> Option<Checksum> {
     Some(match s.kind {
         XTCE_PK_CRC => Checksum::Crc {
@@ -91,6 +151,7 @@ fn algorithm(s: &xtce_pk_checksum_spec) -> Option<Checksum> {
             reflect_data: s.reflect_data,
             reflect_remainder: s.reflect_remainder,
             swap_remainder: s.swap_remainder,
+            little_endian: data_order(s)?,
         },
         XTCE_PK_SUM => Checksum::Sum(s.bits),
         XTCE_PK_UNIX_SUM => Checksum::UnixSum,

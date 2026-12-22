@@ -529,6 +529,52 @@ class DynamicTest(unittest.TestCase):
             Mission([text])
         Mission([text], resolve_open=["custom-alarm-level:hook-level"])
 
+    def test_a_crc_with_little_endian_data(self):
+        # Incomplete 23, on tests/mission/little-endian-crc.xtce, whose
+        # packets rust/tests/little_endian_crc.rs works out.
+        text = (MISSION / "little-endian-crc.xtce").read_bytes()
+        with self.assertRaisesRegex(
+                ValueError, r"(?s)\(incomplete 23\).*" r"data-reflect-word"):
+            Mission([text], resolve_open=["data-reflect:little-endian"])
+        with self.assertRaisesRegex(ValueError, r"(?s)data-reflect-direction"):
+            Mission([text],
+                    resolve_open=["data-reflect:little-endian",
+                                  "data-reflect-word:crc-width",
+                                  "data-reflect-tail:pad-front",
+                                  "check-span:to-field"])
+        with self.assertRaisesRegex(ValueError, r"(?s)data-reflect-tail"):
+            Mission([text],
+                    resolve_open=["data-reflect:little-endian",
+                                  "data-reflect-word:crc-width",
+                                  "data-reflect-direction:independent",
+                                  "check-span:to-field"])
+        common = ["data-reflect:little-endian", "check-span:to-field",
+                  "data-reflect-direction:independent"]
+        for word, tail, odd, bits in [
+                ("crc-width", "pad-front", "313233e712", "315f70"),
+                ("crc-width", "pad-back", "313233b1e4", "3155b0"),
+                ("whole-data", "leave", "31323315ec", "315540")]:
+            m = Mission([text],
+                        resolve_open=common
+                        + ["data-reflect-word:" + word,
+                           "data-reflect-tail:" + tail])
+            for name, hex_ in [("Odd", odd), ("Bits", bits),
+                               ("Dir", "313205aa")]:
+                c = m.container(m.top, "/Le/" + name)
+                data = bytes.fromhex(hex_)
+                m.unpack(c, data, m.scratch())
+                with self.assertRaisesRegex(PacketError, "does not match"):
+                    m.unpack(c, bytes([data[0] ^ 1]) + data[1:], m.scratch())
+        # Under the default data-reflect-tail:reject, data whose size
+        # varies is refused when a packet leaves bits over.
+        m = Mission([(MISSION / "little-endian-tail.xtce").read_bytes()],
+                    resolve_open=["data-reflect:little-endian",
+                                  "data-reflect-word:crc-width"])
+        c = m.container(m.top, "/Tail/Var")
+        m.unpack(c, bytes.fromhex("014133d3"), m.scratch())
+        with self.assertRaisesRegex(PacketError, "^Sum16: invalid size"):
+            m.unpack(c, bytes.fromhex("0241420000"), m.scratch())
+
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
         # one's raw value is the count the packet held, not its seconds.

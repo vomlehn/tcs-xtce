@@ -4256,15 +4256,18 @@ Error detection
    * ``CRC``: the ``width``-bit CRC (1 to 64) of ``Polynomial`` (without
      its top bit, as XTCE writes it), starting from ``InitRemainder`` and
      ending XORed with ``FinalXOR``, each truncated to the width. With
-     ``reflectData`` each byte is taken least significant bit first, once
-     ``--resolve-open data-reflect`` says so (see `ambiguous 11`_), and
-     with ``reflectRemainder`` the remainder is reflected before the final
-     XOR, as in the usual model of CRCs (so CRC-32 is width 32,
-     ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections), once
-     ``--resolve-open remainder-reflect`` says so: see `ambiguous 109`_.
-     ``direction="leastSignificantBitFirst"`` reflects the data too (both
-     together cancel, unless ``--resolve-open crc-direction`` says
-     otherwise: see `undefined 51`_).
+     ``reflectData`` each byte is taken least significant bit first, or
+     the data is taken as little-endian words, once ``--resolve-open
+     data-reflect`` says which (see `ambiguous 11`_ and `incomplete
+     23`_), and with ``reflectRemainder`` the remainder is reflected
+     before the final XOR, as in the usual model of CRCs (so CRC-32 is
+     width 32, ``04C11DB7``, ``FFFFFFFF`` both ways and both
+     reflections), once ``--resolve-open remainder-reflect`` says so: see
+     `ambiguous 109`_. ``direction="leastSignificantBitFirst"`` reflects
+     the data too (both together cancel, unless ``--resolve-open
+     crc-direction`` says otherwise: see `undefined 51`_; with
+     little-endian data, ``data-reflect-direction`` says how it goes with
+     the byte order).
    * ``Checksum``: ``sum8``, ``sum16``, ``sum24`` and ``sum32``, the sum of
      the bytes modulo 2 to that many bits; ``unix_sum``, the checksum of
      BSD and GNU ``sum``; ``fletcher4``, ``fletcher8``, ``fletcher16`` and

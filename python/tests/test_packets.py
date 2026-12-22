@@ -888,6 +888,28 @@ class ChecksumTests(unittest.TestCase):
                      "f")
         self.assertEqual(cm.exception.kind, "InvalidValue")
 
+    def test_crc_with_little_endian_data(self):
+        # Incomplete 23: the word and the tail, named as the readings of
+        # data-reflect-word and data-reflect-tail; values worked out apart
+        # from tcs-xtce, as rust/tests/little_endian_crc.rs's are.
+        base = ("crc", 16, 0x1021, 0xFFFF, 0, False, False, False)
+        self.assertEqual(checksum(base + ("crc-width", "reject"), b"1234", 0,
+                                  32, "f"), 0x78B5)
+        self.assertEqual(checksum(base + ("whole-data", "reject"), b"1234", 0,
+                                  32, "f"), 0xBBA8)
+        for tail, want in (("pad-front", 0xE712), ("pad-back", 0xB1E4),
+                           ("leave", 0x57CD)):
+            with self.subTest(tail=tail):
+                self.assertEqual(checksum(base + ("crc-width", tail), b"123", 0,
+                                          24, "f"), want)
+        with self.assertRaises(PacketError) as cm:
+            checksum(base + ("crc-width", "reject"), b"123", 0, 24, "f")
+        self.assertEqual(cm.exception.kind, "BadSize")
+        with self.assertRaisesRegex(ValueError, "data-reflect-tail"):
+            checksum(base + ("crc-width", "pad"), b"123", 0, 24, "f")
+        with self.assertRaisesRegex(ValueError, "data-reflect-word"):
+            checksum(base + ("bytes", "leave"), b"123", 0, 24, "f")
+
     def test_parity_and_no_other(self):
         self.assertEqual(checksum(("parity", False), b"\x07", 0, 8, "f"), 1)
         self.assertEqual(checksum(("parity", True), b"\x07", 0, 8, "f"), 0)

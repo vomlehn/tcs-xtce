@@ -701,13 +701,30 @@ pub const ISSUES: &[Issue] = &[
         &["hook-level"],
     ),
     // What a CRC's reflectData="true" does to its data (ambiguous 11):
-    // refused, or the bits of each byte reflected, as the usual model of
-    // CRCs and tcs-xtce 0 read it.
+    // refused, the bits of each byte reflected, as the usual model of
+    // CRCs and tcs-xtce 0 read it, or the data taken as little-endian
+    // words, as the three below say.
     was(
         "data-reflect",
-        &["reject", "reflect-bits"],
+        &["reject", "reflect-bits", "little-endian"],
         &["reflect-bits"],
     ),
+    // Under data-reflect:little-endian, how a CRC's direction goes with
+    // its data's byte order (incomplete 23): refused, or the bytes put in
+    // order first and the direction then taken as written.
+    issue("data-reflect-direction", &["reject", "independent"]),
+    // Under data-reflect:little-endian, what is done with bits that don't
+    // fill a word (incomplete 23): refused, when the document is read if
+    // the bits covered are fixed and otherwise when the packet is;
+    // padded with zeros before or after them; or taken as they come.
+    issue(
+        "data-reflect-tail",
+        &["reject", "pad-front", "pad-back", "leave"],
+    ),
+    // Under data-reflect:little-endian, the words whose bytes are put in
+    // order (incomplete 23): refused, the CRC's width, or the whole of
+    // the data covered.
+    issue("data-reflect-word", &["reject", "crc-width", "whole-data"]),
     // Which of the containers derived from one, or the meta-commands
     // derived from one, a packet is when the criteria of more than one
     // hold (undefined 24 and 36): refused where the criteria of two

@@ -4128,8 +4128,20 @@ impl ToTree for Choice {
 #[derive(Debug, Clone)]
 pub enum Spec {
     /// `("crc", width, polynomial, init, final xor, reflect data,
-    /// reflect remainder, swap remainder)`.
-    Crc(i64, u64, u64, u64, bool, bool, bool),
+    /// reflect remainder, swap remainder[, word, tail])`, the last two
+    /// for data taken as little-endian words (`--resolve-open
+    /// data-reflect:little-endian`, incomplete 23), and left out for data
+    /// whose bytes are taken in order.
+    Crc(
+        i64,
+        u64,
+        u64,
+        u64,
+        bool,
+        bool,
+        bool,
+        Option<tcsxtce::packet::LittleEndian>,
+    ),
     /// `("custom", hook)`.
     Custom(Shared<Hook>),
     /// A named checksum: `(name, bits)`, or `(name,)` without bits.
@@ -4144,16 +4156,22 @@ impl ToTree for Spec {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         let s = |t: &str| Tree::Str(t.into());
         Tree::List(match self {
-            Spec::Crc(w, p, i, x, rd, rr, sr) => vec![
-                s("crc"),
-                w.tree(cx),
-                Tree::Int(p.to_string()),
-                Tree::Int(i.to_string()),
-                Tree::Int(x.to_string()),
-                rd.tree(cx),
-                rr.tree(cx),
-                sr.tree(cx),
-            ],
+            Spec::Crc(w, p, i, x, rd, rr, sr, le) => {
+                let mut out = vec![
+                    s("crc"),
+                    w.tree(cx),
+                    Tree::Int(p.to_string()),
+                    Tree::Int(i.to_string()),
+                    Tree::Int(x.to_string()),
+                    rd.tree(cx),
+                    rr.tree(cx),
+                    sr.tree(cx),
+                ];
+                if let Some(le) = le {
+                    out.extend([s(le.word.name()), s(le.tail.name())]);
+                }
+                out
+            }
             Spec::Custom(h) => vec![s("custom"), h.tree(cx)],
             Spec::Named(n, Some(b)) => vec![s(n), b.tree(cx)],
             Spec::Named(n, None) => vec![s(n)],

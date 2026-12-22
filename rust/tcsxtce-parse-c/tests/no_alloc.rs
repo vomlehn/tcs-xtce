@@ -1410,3 +1410,115 @@ fn a_custom_alarm_follows_the_reading() {
     assert!(why.contains("custom-alarm-level"), "{why}");
     read_resolved(CUSTOM_ALARM, c"custom-alarm-level:hook-level");
 }
+
+/// Reads a mission file of tests/mission.
+///
+/// # Arguments
+///
+/// * `name` - The file's name.
+///
+/// # Returns
+///
+/// Its bytes.
+fn mission_file(name: &str) -> Vec<u8> {
+    let mission =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/mission");
+    fs::read(mission.join(name)).expect("a mission")
+}
+
+/// Unpacks a packet of a container with the C interface.
+///
+/// # Arguments
+///
+/// * `m`         - The mission.
+/// * `container` - The container's path.
+/// * `data`      - The packet.
+///
+/// # Returns
+///
+/// The result.
+fn unpack_as(
+    m: &xtce_dyn_mission,
+    container: &CStr,
+    data: &[u8],
+) -> xtce_dyn_result {
+    let mut packet = xtce_dyn_node {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_container(
+        m,
+        xtce_dyn_top(m),
+        path(container),
+        Some(&mut packet),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let mut scratch = made(|o| xtce_dyn_scratch_new(m, o));
+    xtce_dyn_unpack(m, packet, c_slice::Ref::from(data), &mut scratch, None)
+}
+
+#[test]
+fn a_crc_with_little_endian_data_follows_the_readings() {
+    // Incomplete 23: tests/mission/little-endian-crc.xtce, whose packets
+    // rust/tests/little_endian_crc.rs works out.
+    let doc = mission_file("little-endian-crc.xtce");
+    let why = refused_unsupported(&doc, c"data-reflect:little-endian");
+    assert!(why.contains("(incomplete 23)"), "{why}");
+    assert!(why.contains("data-reflect-word"), "{why}");
+    let why = refused_unsupported(
+        &doc,
+        c"data-reflect:little-endian,data-reflect-word:crc-width,\
+          check-span:to-field",
+    );
+    assert!(why.contains("data-reflect-direction"), "{why}");
+    assert!(why.contains("data-reflect-tail"), "{why}");
+    let common = "data-reflect:little-endian,check-span:to-field,\
+                  data-reflect-direction:independent";
+    for (set, odd, bits) in [
+        (
+            "data-reflect-word:crc-width,data-reflect-tail:pad-front",
+            &[0x31, 0x32, 0x33, 0xe7, 0x12][..],
+            &[0x31, 0x5f, 0x70][..],
+        ),
+        (
+            "data-reflect-word:crc-width,data-reflect-tail:pad-back",
+            &[0x31, 0x32, 0x33, 0xb1, 0xe4],
+            &[0x31, 0x55, 0xb0],
+        ),
+        (
+            "data-reflect-word:whole-data,data-reflect-tail:leave",
+            &[0x31, 0x32, 0x33, 0x15, 0xec],
+            &[0x31, 0x55, 0x40],
+        ),
+    ] {
+        let flags = std::ffi::CString::new(format!("{common},{set}")).unwrap();
+        let mission = read_resolved(&doc, &flags);
+        let m = &*mission;
+        for (c, data) in [
+            (c"/Le/Odd", odd),
+            (c"/Le/Bits", bits),
+            (c"/Le/Dir", &[0x31, 0x32, 0x05, 0xaa]),
+        ] {
+            let r = unpack_as(m, c, data);
+            assert_eq!(r.status, 0, "{set} {c:?}: {}", msg(&r, Some(m)));
+            let mut bad = data.to_vec();
+            bad[0] ^= 1;
+            let r = unpack_as(m, c, &bad);
+            assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_BAD_CHECKSUM);
+        }
+    }
+    // Under the default data-reflect-tail:reject, data whose size varies
+    // is refused when a packet leaves bits over.
+    let tail = read_resolved(
+        &mission_file("little-endian-tail.xtce"),
+        c"data-reflect:little-endian,data-reflect-word:crc-width",
+    );
+    let m = &*tail;
+    let r = unpack_as(m, c"/Tail/Var", &[0x01, 0x41, 0x33, 0xd3]);
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let r = unpack_as(m, c"/Tail/Var", &[0x02, 0x41, 0x42, 0, 0]);
+    assert_eq!(r.status, XTCE_DYN_STATUS_PACKET);
+    assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_BAD_SIZE);
+}

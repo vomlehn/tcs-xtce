@@ -186,6 +186,22 @@ $(BUILD)/check_span_test_cxx: tests/check_span_test.c $(SPAN_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs generated with --resolve-open data-reflect:little-endian
+# (incomplete 23), under each of its sets of readings.
+LE_DEPS := tests/mission/little_endian_pad_front.h \
+	tests/mission/little_endian_pad_back.h \
+	tests/mission/little_endian_whole_leave.h \
+	tests/mission/little_endian_tail.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/little_endian_crc_test: tests/little_endian_crc_test.c $(LE_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/little_endian_crc_test_cxx: tests/little_endian_crc_test.c \
+		$(LE_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
 # The codecs generated with --resolve-open remainder-reflect:byte-swap.
 REM_DEPS := tests/mission/remainder_reflect.h include/tcsxtce.h \
 	$(TCSXTCE_LIB)
@@ -509,6 +525,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
       $(BUILD)/remainder_reflect_test $(BUILD)/remainder_reflect_test_cxx \
+      $(BUILD)/little_endian_crc_test $(BUILD)/little_endian_crc_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
       $(BUILD)/repeat_each_test $(BUILD)/repeat_each_test_cxx \
       $(BUILD)/repeat_same_test $(BUILD)/repeat_same_test_cxx \
@@ -548,6 +565,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/check_span_test_cxx
 	$(BUILD)/remainder_reflect_test
 	$(BUILD)/remainder_reflect_test_cxx
+	$(BUILD)/little_endian_crc_test
+	$(BUILD)/little_endian_crc_test_cxx
 	$(BUILD)/type_width_test
 	$(BUILD)/type_width_test_cxx
 	$(BUILD)/repeat_each_test

@@ -4552,15 +4552,18 @@ first, with a last partial word padded with zero bits:</p>
 <li><tt class="docutils literal">CRC</tt>: the <tt class="docutils literal">width</tt>-bit CRC (1 to 64) of <tt class="docutils literal">Polynomial</tt> (without
 its top bit, as XTCE writes it), starting from <tt class="docutils literal">InitRemainder</tt> and
 ending XORed with <tt class="docutils literal">FinalXOR</tt>, each truncated to the width. With
-<tt class="docutils literal">reflectData</tt> each byte is taken least significant bit first, once
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect</span></tt> says so (see <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a>), and
-with <tt class="docutils literal">reflectRemainder</tt> the remainder is reflected before the final
-XOR, as in the usual model of CRCs (so CRC-32 is width 32,
-<tt class="docutils literal">04C11DB7</tt>, <tt class="docutils literal">FFFFFFFF</tt> both ways and both reflections), once
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">remainder-reflect</span></tt> says so: see <a class="reference external" href="xtce-issues.html#ambiguous-109">ambiguous 109</a>.
-<tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too (both
-together cancel, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction</span></tt> says
-otherwise: see <a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>).</li>
+<tt class="docutils literal">reflectData</tt> each byte is taken least significant bit first, or
+the data is taken as little-endian words, once <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">data-reflect</span></tt> says which (see <a class="reference external" href="xtce-issues.html#ambiguous-11">ambiguous 11</a> and <a class="reference external" href="xtce-issues.html#incomplete-23">incomplete
+23</a>), and with <tt class="docutils literal">reflectRemainder</tt> the remainder is reflected
+before the final XOR, as in the usual model of CRCs (so CRC-32 is
+width 32, <tt class="docutils literal">04C11DB7</tt>, <tt class="docutils literal">FFFFFFFF</tt> both ways and both
+reflections), once <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">remainder-reflect</span></tt> says so: see
+<a class="reference external" href="xtce-issues.html#ambiguous-109">ambiguous 109</a>. <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects
+the data too (both together cancel, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">crc-direction</span></tt> says otherwise: see <a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>; with
+little-endian data, <tt class="docutils literal"><span class="pre">data-reflect-direction</span></tt> says how it goes with
+the byte order).</li>
 <li><tt class="docutils literal">Checksum</tt>: <tt class="docutils literal">sum8</tt>, <tt class="docutils literal">sum16</tt>, <tt class="docutils literal">sum24</tt> and <tt class="docutils literal">sum32</tt>, the sum of
 the bytes modulo 2 to that many bits; <tt class="docutils literal">unix_sum</tt>, the checksum of
 BSD and GNU <tt class="docutils literal">sum</tt>; <tt class="docutils literal">fletcher4</tt>, <tt class="docutils literal">fletcher8</tt>, <tt class="docutils literal">fletcher16</tt> and
@@ -7929,6 +7932,9 @@ does under every reading, and <tt class="docutils literal">reject</tt> takes it.
 default isn't offered: <tt class="docutils literal">reflectData</tt> would then never matter under
 <tt class="docutils literal"><span class="pre">direction-wins</span></tt>, and a reading under which an attribute the schema
 gives can never matter isn't a reasonable one.</p>
+<p>Under <tt class="docutils literal"><span class="pre">data-reflect:little-endian</span></tt> <tt class="docutils literal">reflectData</tt> reflects no bits,
+and <tt class="docutils literal"><span class="pre">data-reflect-direction</span></tt> says how a <tt class="docutils literal">direction</tt> goes with the
+data's byte order instead (see <a class="reference internal" href="#reading-incomplete-23">reading-incomplete-23</a>).</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">crc-direction:cancel</span></tt>, which <tt class="docutils literal"><span class="pre">crc-direction:tcsxtce-0</span></tt> and
@@ -9490,6 +9496,66 @@ both readings agree. The readings are tcs-xtce's own, applied alike
 in the generated Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic" start="23">
+<li><p id="reading-incomplete-23"><strong>The words of little-endian CRC data</strong> (<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect:little-endian</span></tt> (see
+<a class="reference internal" href="#reading-ambiguous-11">reading-ambiguous-11</a>), a CRC with <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> cuts the
+bits it covers into words from their start and gives the CRC each
+word's bytes last byte first; the bits of each byte stay in the
+order they come. Three settings, which apply only under that
+reading, say what XTCE leaves open; each refuses by default, and
+each refuses only a CRC its readings would compute differently:</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">data-reflect-word</span></tt>, the size of the words: by default a CRC
+with <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is refused as unsupported
+(<tt class="docutils literal"><span class="pre">data-reflect-word:reject</span></tt>). Under <tt class="docutils literal"><span class="pre">crc-width</span></tt> each word has
+the CRC's <tt class="docutils literal">width</tt>; a width that isn't whole bytes has no byte
+order, and a CRC of one is refused, naming <tt class="docutils literal"><span class="pre">whole-data</span></tt>. Under
+<tt class="docutils literal"><span class="pre">whole-data</span></tt> all the bits covered are one word, rounded up to
+whole bytes.</li>
+<li><tt class="docutils literal"><span class="pre">data-reflect-tail</span></tt>, bits at the end that don't fill a word, as
+when 3 bytes are cut into 16-bit words, when the data is shorter
+than a word, or when it isn't whole bytes under <tt class="docutils literal"><span class="pre">whole-data</span></tt>: by
+default they are refused (<tt class="docutils literal"><span class="pre">data-reflect-tail:reject</span></tt>). Where the
+bits covered are the same in every packet, and always leave bits
+over, the CRC is refused when the document is read; where they
+may vary, or tcs-xtce can't tell that they don't (a check that
+leaves out its field under <tt class="docutils literal"><span class="pre">check-span:exclude-field</span></tt>, a field
+split into segments, data that is transformed), a packet that
+leaves bits over is refused when it is decoded or encoded, with
+the error <tt class="docutils literal">BadSize</tt> naming the CRC's field, before its CRC is
+compared. Under <tt class="docutils literal"><span class="pre">pad-front</span></tt> zero bits are put before the bits
+left over to fill a word, whose bytes are then put in order, as a
+binary value shorter than its bytes is right-aligned
+(<a class="reference internal" href="#reading-undefined-5">reading-undefined-5</a>); under <tt class="docutils literal"><span class="pre">pad-back</span></tt> the zero bits are
+put after them; the padding is given to the CRC with the data.
+Under <tt class="docutils literal">leave</tt> the bits left over are given to the CRC after the
+words, in the order they come.</li>
+<li><tt class="docutils literal"><span class="pre">data-reflect-direction</span></tt>, a CRC that also has a <tt class="docutils literal">direction</tt>:
+by default it is refused (<tt class="docutils literal"><span class="pre">data-reflect-direction:reject</span></tt>).
+Under <tt class="docutils literal">independent</tt> the bytes are put in order first, and the
+direction is then taken as written: under
+<tt class="docutils literal">leastSignificantBitFirst</tt> the bits of each byte so ordered,
+the padding's too, are given to the CRC least significant first.
+<tt class="docutils literal"><span class="pre">crc-direction</span></tt> (<a class="reference internal" href="#reading-undefined-51">reading-undefined-51</a>) combines two
+reflections of bits, and doesn't apply under
+<tt class="docutils literal"><span class="pre">data-reflect:little-endian</span></tt>.</li>
+</ul>
+<p>The three are settings of their own, rather than readings of
+<tt class="docutils literal"><span class="pre">data-reflect</span></tt> such as <tt class="docutils literal"><span class="pre">little-endian-crc-width</span></tt>, so that
+<tt class="docutils literal"><span class="pre">data-reflect</span></tt> keeps one reading for each meaning XTCE 1.3 gives
+<tt class="docutils literal">reflectData</tt>, and each point is refused only by a document that
+meets it: a CRC with no <tt class="docutils literal">direction</tt> never needs
+<tt class="docutils literal"><span class="pre">data-reflect-direction</span></tt>, nor one whose data is always whole words
+<tt class="docutils literal"><span class="pre">data-reflect-tail</span></tt>. <tt class="docutils literal">direction</tt> has a setting of its own rather
+than another reading of <tt class="docutils literal"><span class="pre">crc-direction</span></tt> so that none of
+<tt class="docutils literal"><span class="pre">crc-direction</span></tt>'s readings, which a document may already be read
+with, is taken to say how a direction goes with a byte order.
+tcs-xtce 0 had no little-endian reading, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives each
+setting's <tt class="docutils literal">reject</tt>. The readings are tcs-xtce's own, applied alike
+in the generated Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="documents">
 <h3>Documents</h3>
@@ -9910,10 +9976,12 @@ model of CRCs; <tt class="docutils literal"><span class="pre">data-reflect:tcsxt
 it too. How it combines with a <tt class="docutils literal">direction</tt> is a separate point (see
 <a class="reference internal" href="#reading-undefined-51">reading-undefined-51</a>), as is what <tt class="docutils literal">reflectRemainder</tt> does (see
 <a class="reference internal" href="#reading-ambiguous-109">reading-ambiguous-109</a>).</p>
-<p>A reading of <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> as the byte order of the data, as
-the attribute's own annotation has it (&quot;Endianness of the input data,
-true=little&quot;, line 3947), is not offered yet: it needs the size of
-the words whose bytes are put in order, which XTCE never gives.</p>
+<p>Under <tt class="docutils literal"><span class="pre">data-reflect:little-endian</span></tt> the data is taken as
+little-endian, as the attribute's own annotation has it (&quot;Endianness
+of the input data, true=little&quot;, line 3947): its words' bytes are
+given to the CRC last byte first. The size of the words, which XTCE
+never gives, and what follows from it are <a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>, with
+settings of their own (see <a class="reference internal" href="#reading-incomplete-23">reading-incomplete-23</a>).</p>
 </li>
 </ol>
 <ol class="arabic" start="20">
@@ -13040,6 +13108,68 @@ little-endian give different checksums (<a class="reference external" href="xtce
 least significant bit first, as in the usual model of CRCs. It was
 the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: <tt class="docutils literal">CRCType</tt>'s
 annotation.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">little-endian</span></tt></td>
+<td>The data is taken as little-endian words, each word's bytes given to
+the CRC last byte first, as the attribute's annotation says. XTCE
+never says the size of the words, nor what is done with bits that
+don't fill one or with a <tt class="docutils literal">direction</tt>: <tt class="docutils literal"><span class="pre">data-reflect-word</span></tt>,
+<tt class="docutils literal"><span class="pre">data-reflect-tail</span></tt> and <tt class="docutils literal"><span class="pre">data-reflect-direction</span></tt> say
+(<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>). Source: <tt class="docutils literal">reflectData</tt>'s annotation.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">data-reflect-direction</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">data-reflect:little-endian</span></tt>, a CRC with both
+<tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> and a <tt class="docutils literal">direction</tt> is refused as unsupported,
+as XTCE doesn't say how the direction goes with the data's byte order
+(<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">independent</tt></td>
+<td>The bytes are put in order first, and the direction is then taken as
+written: under <tt class="docutils literal">leastSignificantBitFirst</tt> the bits of each byte so
+ordered are given to the CRC least significant first.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">data-reflect-tail</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">data-reflect:little-endian</span></tt>, data that leaves bits that
+don't fill a word is refused (<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>): as unsupported when
+the document is read, where the bits covered are the same in every
+packet; otherwise a packet that leaves bits over fails to decode or
+encode with <tt class="docutils literal">BadSize</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">pad-front</span></tt></td>
+<td>Zero bits are put before the bits left over to fill a word, whose
+bytes are then put in order, as a binary value is right-aligned.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">pad-back</span></tt></td>
+<td>Zero bits are put after the bits left over to fill a word, whose
+bytes are then put in order.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">leave</tt></td>
+<td>The bits left over are given to the CRC after the words, in the
+order they come.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">data-reflect-word</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">data-reflect:little-endian</span></tt>, a CRC with
+<tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is refused as unsupported, as XTCE never says
+the size of the words whose bytes are put in order (<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete
+23</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">crc-width</span></tt></td>
+<td>Each word has the CRC's <tt class="docutils literal">width</tt>; a CRC whose width isn't whole
+bytes is refused, its words having no byte order.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-data</span></tt></td>
+<td>All the bits the CRC covers are one word, rounded up to whole
+bytes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

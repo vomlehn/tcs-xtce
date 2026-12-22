@@ -1397,14 +1397,25 @@ fn checksum_spec(spec: &Spec, recs: &Records) -> String {
         k => panic!("unknown checksum {k}"),
     };
     match spec {
-        Spec::Crc(width, poly, init, fin, ref_in, ref_out, swap) => format!(
-            "pk::Checksum::Crc {{ width: {width}, poly: 0x{poly:x}, init: \
-             0x{init:x}, final_xor: 0x{fin:x}, reflect_data: {}, \
-             reflect_remainder: {}, swap_remainder: {} }}",
-            tf(*ref_in),
-            tf(*ref_out),
-            tf(*swap)
-        ),
+        Spec::Crc(width, poly, init, fin, ref_in, ref_out, swap, le) => {
+            let le = match le {
+                None => "None".to_string(),
+                Some(le) => format!(
+                    "Some(pk::LittleEndian {{ word: pk::DataWord::{:?}, \
+                     tail: pk::DataTail::{:?} }})",
+                    le.word, le.tail
+                ),
+            };
+            format!(
+                "pk::Checksum::Crc {{ width: {width}, poly: 0x{poly:x}, \
+                 init: 0x{init:x}, final_xor: 0x{fin:x}, reflect_data: {}, \
+                 reflect_remainder: {}, swap_remainder: {}, \
+                 little_endian: {le} }}",
+                tf(*ref_in),
+                tf(*ref_out),
+                tf(*swap)
+            )
+        }
         Spec::Custom(h) => {
             let i = &h.get(recs).ident;
             format!(

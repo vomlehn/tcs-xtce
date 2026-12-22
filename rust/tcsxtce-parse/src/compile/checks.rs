@@ -5,9 +5,12 @@
 use crate::generated as x;
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
+use tcsxtce::packet as pk;
 
 use super::bind::{checksum_size, plain_order};
-use super::layout::{conds, ends_on_byte, fixed_bits, max_bits, measure};
+use super::layout::{
+    conds, ends_on_byte, fixed_bits, max_bits, measure, static_end,
+};
 use super::mission::item_dyns;
 use super::types::hex_bytes;
 use super::{qname, AlgorithmDef, Bin, Compiler};
@@ -319,24 +322,16 @@ impl<'a> Compiler<'a> {
                          data, a byte order (ambiguous 11)",
                     );
                 }
-                // The readings differ only where both are given.
-                if reflect
-                    && c.direction.is_some()
-                    && self.resolve.is("crc-direction", "reject")
-                {
-                    return crate::resolve::rejected(
-                        "crc-direction",
-                        where_,
-                        "a CRC with both a direction and reflectData=\"true\" \
-                         reflects its data once, twice or as the direction \
-                         alone says, by the readings of undefined 51",
-                    );
-                }
-                let reflect = match self.resolve.get("crc-direction") {
-                    "reflect-once" => reflect || lsb,
-                    "direction-wins" if c.direction.is_some() => lsb,
-                    "direction-wins" => reflect,
-                    _ => reflect != lsb,
+                // Under data-reflect:little-endian, reflectData is a byte
+                // order, and data-reflect-direction, not crc-direction,
+                // says how a direction goes with it (incomplete 23).
+                let little =
+                    reflect && self.resolve.is("data-reflect", "little-endian");
+                let (reflect, little_endian) = if little {
+                    let le = self.little_endian(width, c.direction, where_)?;
+                    (lsb, Some(le))
+                } else {
+                    (self.crc_direction(reflect, c.direction, where_)?, None)
                 };
                 let (reflect_rem, swap_rem) =
                     self.remainder(width, c.reflect_remainder, where_)?;
@@ -348,6 +343,7 @@ impl<'a> Compiler<'a> {
                     reflect,
                     reflect_rem,
                     swap_rem,
+                    little_endian,
                 )
             }
             E::Checksum(c) => {
@@ -886,6 +882,9 @@ impl<'a> Compiler<'a> {
             self.check_span(node, k, where_)?;
             self.exclude_limits(node, k, &every, where_)?;
         }
+        for k in &every {
+            self.data_tail(node, k, where_)?;
+        }
         stale_checks(node, &all, where_, &self.recs)?;
         let fields: Vec<Shared<Local>> =
             all.iter().map(|c| c.get(&self.recs).local).collect();
@@ -1146,6 +1145,238 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Says whether a CRC's data is reflected, from its reflectData and
+    /// direction as `--resolve-open crc-direction` combines them
+    /// (undefined 51), where reflectData reflects the bits of each byte.
+    ///
+    /// # Arguments
+    ///
+    /// * `reflect`   - Whether reflectData is true.
+    /// * `direction` - Its direction, if the document gives one.
+    /// * `where_`    - What has the CRC, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether the bits of each byte are reflected.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `crc-direction:reject`, if both are given.
+    fn crc_direction(
+        &self,
+        reflect: bool,
+        direction: Option<x::BitOrderType>,
+        where_: &str,
+    ) -> Result<bool> {
+        let lsb = direction == Some(x::BitOrderType::LeastSignificantBitFirst);
+        // The readings differ only where both are given.
+        if reflect
+            && direction.is_some()
+            && self.resolve.is("crc-direction", "reject")
+        {
+            return crate::resolve::rejected(
+                "crc-direction",
+                where_,
+                "a CRC with both a direction and reflectData=\"true\" \
+                 reflects its data once, twice or as the direction alone \
+                 says, by the readings of undefined 51",
+            );
+        }
+        Ok(match self.resolve.get("crc-direction") {
+            "reflect-once" => reflect || lsb,
+            "direction-wins" if direction.is_some() => lsb,
+            "direction-wins" => reflect,
+            _ => reflect != lsb,
+        })
+    }
+
+    /// Says how a CRC with reflectData="true" takes its data as
+    /// little-endian words, under `--resolve-open
+    /// data-reflect:little-endian` (incomplete 23): the words
+    /// `data-reflect-word` gives, the tail `data-reflect-tail` gives, and
+    /// a direction only under `data-reflect-direction:independent`.
+    ///
+    /// # Arguments
+    ///
+    /// * `width`     - The CRC's width in bits.
+    /// * `direction` - Its direction, if the document gives one.
+    /// * `where_`    - What has the CRC, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// How it takes its data.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `data-reflect-word:reject`; under `crc-width`,
+    /// if the width isn't whole bytes; and under
+    /// `data-reflect-direction:reject`, if a direction is given.
+    fn little_endian(
+        &self,
+        width: i64,
+        direction: Option<x::BitOrderType>,
+        where_: &str,
+    ) -> Result<pk::LittleEndian> {
+        let word =
+            match self.resolve.get("data-reflect-word") {
+                "crc-width" if width % 8 != 0 => {
+                    return unsupported(format!(
+                    "{where_}: a {width}-bit CRC with reflectData=\"true\", \
+                     under --resolve-open data-reflect:little-endian and \
+                     data-reflect-word:crc-width, which take its data as \
+                     little-endian words of the CRC's width: {width} bits \
+                     aren't a whole number of bytes, so the words have no \
+                     byte order; use --resolve-open \
+                     data-reflect-word:whole-data to take the data as one \
+                     word, or data-reflect:reflect-bits if the bits of each \
+                     byte are meant to be reflected"
+                ))
+                }
+                "crc-width" => pk::DataWord::CrcWidth,
+                "whole-data" => pk::DataWord::WholeData,
+                _ => return crate::resolve::rejected(
+                    "data-reflect-word",
+                    where_,
+                    "a CRC with reflectData=\"true\", which --resolve-open \
+                     data-reflect:little-endian takes as little-endian \
+                     data, and XTCE doesn't say the size of the words whose \
+                     bytes are put in order (incomplete 23)",
+                ),
+            };
+        if direction.is_some()
+            && self.resolve.is("data-reflect-direction", "reject")
+        {
+            return crate::resolve::rejected(
+                "data-reflect-direction",
+                where_,
+                "a CRC with both a direction and reflectData=\"true\", \
+                 which --resolve-open data-reflect:little-endian takes as \
+                 little-endian data, and XTCE doesn't say how the direction \
+                 goes with the data's byte order (incomplete 23)",
+            );
+        }
+        let tail = match self.resolve.get("data-reflect-tail") {
+            "pad-front" => pk::DataTail::PadFront,
+            "pad-back" => pk::DataTail::PadBack,
+            "leave" => pk::DataTail::Leave,
+            _ => pk::DataTail::Reject,
+        };
+        Ok(pk::LittleEndian { word, tail })
+    }
+
+    /// Refuses, under `--resolve-open data-reflect-tail:reject`, a CRC
+    /// whose little-endian data always leaves bits that don't fill a word
+    /// (incomplete 23); where the bits it covers may vary, the packet is
+    /// refused instead when it has such bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `c`      - The check.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for such a CRC.
+    fn data_tail(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+        where_: &str,
+    ) -> Result<()> {
+        let k = c.get(&self.recs);
+        let Spec::Crc(width, .., Some(le)) = &k.spec else {
+            return Ok(());
+        };
+        if le.tail != pk::DataTail::Reject {
+            return Ok(());
+        }
+        let Some(bits) = self.fixed_cover(node, c) else {
+            return Ok(());
+        };
+        let word = match le.word {
+            pk::DataWord::CrcWidth => *width as usize,
+            _ => bits.next_multiple_of(8),
+        };
+        if bits == 0 || bits.is_multiple_of(word) {
+            return Ok(());
+        }
+        let name = k.local.get(&self.recs).name.clone();
+        let words = match le.word {
+            pk::DataWord::CrcWidth => {
+                format!("a whole number of its {word}-bit words")
+            }
+            _ => "whole bytes".to_string(),
+        };
+        crate::resolve::rejected(
+            "data-reflect-tail",
+            where_,
+            &format!(
+                "the CRC in field {name}, whose data --resolve-open \
+                 data-reflect:little-endian takes as little-endian words, \
+                 covers {bits} bits, which aren't {words}, and XTCE doesn't \
+                 say what is done with the bits left over (incomplete 23)"
+            ),
+        )
+    }
+
+    /// Finds how many bits a check covers, where that is the same in
+    /// every packet: its start, its end and its field are each at a place
+    /// no value moves, and none of its bits is left out or found apart.
+    /// Where are found as the run-time codec finds them, by
+    /// [`crate::dynxtce::interp::region`], with the packet's end that of
+    /// its last byte.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The packet.
+    /// * `c`    - The check.
+    ///
+    /// # Returns
+    ///
+    /// The bits, or `None` where they may vary or that isn't known.
+    fn fixed_cover(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+    ) -> Option<usize> {
+        let k = c.get(&self.recs);
+        if k.exclude
+            || k.stop.is_some()
+            || k.late.is_some()
+            || !k.parts.is_empty()
+        {
+            return None;
+        }
+        let items = node.packet_items(&self.recs);
+        let at = |i: usize| {
+            let (pos, _) = static_end(&items[..i], 0, &self.recs)?;
+            usize::try_from(pos).ok()
+        };
+        let field = items.iter().rposition(
+            |it| matches!(it, Item::Value(v) if v.local.same(&k.local)),
+        )?;
+        let pos = at(field)?;
+        let mark = |id: i64| -> Option<usize> {
+            if id == 0 {
+                return Some(0);
+            }
+            at(items
+                .iter()
+                .position(|it| matches!(it, Item::Mark(m) if m.id == id))?)
+        };
+        let last = usize::try_from(k.start.max(k.end.unwrap_or(0))).ok()?;
+        let mut marks = vec![0usize; last + 1];
+        marks[usize::try_from(k.start).ok()?] = mark(k.start)?;
+        if let Some(e) = k.end {
+            marks[usize::try_from(e).ok()?] = mark(e)?;
+        }
+        let (stop, extent) = static_end(&items, 0, &self.recs)?;
+        let end = usize::try_from(stop.max(extent)).ok()?.next_multiple_of(8);
+        let (from, to) = crate::dynxtce::interp::region(k, &marks, pos, end);
+        Some(to.saturating_sub(from))
     }
 
     /// Says what a CRC's `reflectRemainder` does to its remainder, by

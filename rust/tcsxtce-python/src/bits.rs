@@ -107,7 +107,10 @@ impl<'py> Sum<'py> {
     /// # Arguments
     ///
     /// * `spec` - `("crc", width, polynomial, init, final_xor,
-    ///            reflect_data, reflect_remainder[, swap_remainder])`,
+    ///            reflect_data, reflect_remainder[, swap_remainder[,
+    ///            word, tail]])`, `word` and `tail` naming the
+    ///            readings of `--resolve-open data-reflect-word` and
+    ///            `data-reflect-tail` for little-endian data,
     ///            `("sum", bits)`,
     ///            `("unix_sum",)`, `("fletcher", bits)`, `("adler32",)`,
     ///            `("luhn",)`, `("verhoeff",)`, `("damm",)`,
@@ -120,8 +123,9 @@ impl<'py> Sum<'py> {
     ///
     /// # Errors
     ///
-    /// `ValueError` for a kind there is none of, and the conversion's
-    /// error for a malformed tuple.
+    /// `ValueError` for a kind there is none of, or a CRC's word or tail
+    /// no reading names, and the conversion's error for a malformed
+    /// tuple.
     pub(crate) fn from_py(spec: &Bound<'py, PyAny>) -> PyResult<Self> {
         let kind = spec.get_item(0)?;
         let kind = kind.cast::<PyString>()?.to_str()?;
@@ -137,6 +141,12 @@ impl<'py> Sum<'py> {
                 reflect_remainder: arg(6)?.is_truthy()?,
                 // Left out by code generated before it was added.
                 swap_remainder: spec.len()? > 7 && arg(7)?.is_truthy()?,
+                // Left out for data whose bytes are taken in order.
+                little_endian: if spec.len()? > 9 {
+                    Some(little_endian(&arg(8)?, &arg(9)?)?)
+                } else {
+                    None
+                },
             },
             "sum" => pk::Checksum::Sum(bits()?),
             "unix_sum" => pk::Checksum::UnixSum,
@@ -1008,6 +1018,41 @@ fn check_64(bits: u32) -> PyResult<()> {
         )));
     }
     Ok(())
+}
+
+/// Reads how a CRC takes little-endian data from the names generated
+/// code gives (`--resolve-open data-reflect:little-endian`).
+///
+/// # Arguments
+///
+/// * `word` - The reading of `data-reflect-word`, such as `"crc-width"`.
+/// * `tail` - The reading of `data-reflect-tail`, such as `"pad-front"`.
+///
+/// # Returns
+///
+/// How the CRC takes its data.
+///
+/// # Errors
+///
+/// `ValueError` if either names no reading, and the conversion's error
+/// if either isn't a string.
+fn little_endian(
+    word: &Bound<'_, PyAny>,
+    tail: &Bound<'_, PyAny>,
+) -> PyResult<pk::LittleEndian> {
+    let word: String = word.extract()?;
+    let tail: String = tail.extract()?;
+    let bad = |what: &str, name: &str| {
+        PyValueError::new_err(format!(
+            "{name:?} is not a reading of --resolve-open {what}"
+        ))
+    };
+    Ok(pk::LittleEndian {
+        word: pk::DataWord::from_name(&word)
+            .ok_or_else(|| bad("data-reflect-word", &word))?,
+        tail: pk::DataTail::from_name(&tail)
+            .ok_or_else(|| bad("data-reflect-tail", &tail))?,
+    })
 }
 
 /// Gives how many bytes a transform says it took, as the runtime checks

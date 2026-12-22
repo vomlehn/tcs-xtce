@@ -1620,6 +1620,30 @@ enum {
 	XTCE_PK_CUSTOM,
 };
 
+/* How a CRC's data is cut into little-endian words, its data_word
+ * (--resolve-open data-reflect:little-endian and data-reflect-word). */
+enum {
+	/* Its bytes taken in the order they come. */
+	XTCE_PK_DATA_IN_ORDER = 0,
+	/* Words of the CRC's width (data-reflect-word:crc-width). */
+	XTCE_PK_DATA_CRC_WIDTH,
+	/* One word, all the CRC covers (data-reflect-word:whole-data). */
+	XTCE_PK_DATA_WHOLE_DATA,
+};
+
+/* What a CRC does with bits left over from its little-endian words, its
+ * data_tail (--resolve-open data-reflect-tail). */
+enum {
+	/* Refused: XTCE_PK_BAD_SIZE (reject). */
+	XTCE_PK_TAIL_REJECT = 0,
+	/* Zeros put before them to fill a word (pad-front). */
+	XTCE_PK_TAIL_PAD_FRONT,
+	/* Zeros put after them to fill a word (pad-back). */
+	XTCE_PK_TAIL_PAD_BACK,
+	/* Taken in the order they come (leave). */
+	XTCE_PK_TAIL_LEAVE,
+};
+
 /* A custom checksum: the value of the bits from `start` to `end` of the
  * packet at `data`. */
 typedef uint64_t (*xtce_pk_checksum_fn)(const uint8_t* data, size_t start,
@@ -1654,6 +1678,15 @@ typedef struct xtce_pk_checksum_spec {
 	 * reflect_remainder's reflection if both are set; last, so that an
 	 * initializer written before it was added leaves it false. */
 	bool swap_remainder;
+	/* How the CRC's data is cut into little-endian words, an
+	 * XTCE_PK_DATA_* (--resolve-open data-reflect-word);
+	 * XTCE_PK_DATA_IN_ORDER, 0, leaves its bytes in the order they
+	 * come, as an initializer written before it was added does. */
+	int data_word;
+	/* What the CRC does with bits left over from its little-endian
+	 * words, an XTCE_PK_TAIL_* (--resolve-open data-reflect-tail);
+	 * unused with XTCE_PK_DATA_IN_ORDER. */
+	int data_tail;
 } xtce_pk_checksum_spec;
 
 /** Gets a word of data for a checksum, stopping at bit `end` and padding

@@ -1256,6 +1256,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-21">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-23">23</a></td>
+<td>The words of little-endian CRC data</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-23">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -6347,6 +6352,51 @@ schema.</li>
 base's entries, and <a class="reference internal" href="#undefined-24">undefined 24</a>, which of several matches wins.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-21">incomplete 21 in the manual</a>.</p>
 </div>
+<div class="section" id="incomplete-23-the-words-of-little-endian-crc-data">
+<span id="incomplete-23"></span><h3>Incomplete 23: The words of little-endian CRC data</h3>
+<p>One of the two readings of <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> (<a class="reference internal" href="#ambiguous-11">ambiguous 11</a>) takes
+it as XTCE 1.3's annotation of the attribute describes it: the CRC's
+input data is little-endian. A byte order is the order of the bytes
+within a word, so this reading needs the size of the words the data is
+cut into, and XTCE never gives one: not the CRC's <tt class="docutils literal">width</tt>, not the size
+of the fields the CRC covers, not one word of all the data. Two further
+points follow from the word size and are left open too:</p>
+<ul class="simple">
+<li>what is done with bits at the end of the data that don't fill a word,
+which happens whenever the data covered isn't a whole number of words
+(such as 3 bytes under 16-bit words), and whenever it isn't a whole
+number of bytes;</li>
+<li>how the CRC's <tt class="docutils literal">direction</tt>, &quot;The direction to perform the CRC
+calculation&quot;, goes with the byte order. <a class="reference internal" href="#undefined-51">Undefined 51</a> is how
+<tt class="docutils literal">direction</tt> goes with <tt class="docutils literal">reflectData</tt> read as a reflection of bits;
+under this reading <tt class="docutils literal">reflectData</tt> reflects no bits, and nothing says
+whether the direction applies to the bytes as they come or as they are
+put in order.</li>
+</ul>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CRCType</tt> (line 3919); <tt class="docutils literal">reflectData</tt> (line 3945),
+its annotation (line 3947): &quot;Endianness of the input data, true=little,
+false=big.&quot;; <tt class="docutils literal">width</tt> (line 3940), the bits of the shift register,
+&quot;not necessarily the number of bits of the parameter holding the
+value&quot;; <tt class="docutils literal">direction</tt> (line 3955), its annotation (line 3957), as
+quoted. None gives a size of the words of the input data.</li>
+<li>XTCE 1.2 specification and schema: not addressed; <tt class="docutils literal">reflectData</tt>
+(line 3747) has no annotation, and the type's (lines 3732 to 3738)
+speaks of reversing bit order only.</li>
+<li>XTCE 1.1 specification and schema: not addressed; the 1.1 <tt class="docutils literal">CRC</tt>
+(schema line 2525) has no <tt class="docutils literal">reflectData</tt>.</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.5.3, &quot;ErrorDetectCorrect Element&quot;,
+p. 4-25, leaves &quot;Other CRC details&quot; to <tt class="docutils literal">AncillaryData</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-23">incomplete 23 in the manual</a>.</p>
+<p>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect:little-endian</span></tt>, three settings give
+a choice of readings: <tt class="docutils literal"><span class="pre">data-reflect-word</span></tt> for the size of the words,
+<tt class="docutils literal"><span class="pre">data-reflect-tail</span></tt> for the bits left over, and
+<tt class="docutils literal"><span class="pre">data-reflect-direction</span></tt> for a <tt class="docutils literal">direction</tt>.</p>
+</div>
 </div>
 <div class="section" id="documents">
 <h2><a class="toc-backref" href="#toc-entry-16">Documents</a></h2>
@@ -7134,7 +7184,9 @@ unannotated.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-11">ambiguous 11 in the manual</a>.</p>
 <p>For a CRC with <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt>, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect</span></tt>
-gives a choice of readings. <tt class="docutils literal">reflectRemainder</tt> is a separate point
+gives a choice of readings. Reading it as a byte order needs the size of
+the words whose bytes are ordered, which XTCE never gives: <a class="reference internal" href="#incomplete-23">incomplete
+23</a>. <tt class="docutils literal">reflectRemainder</tt> is a separate point
 (<a class="reference internal" href="#ambiguous-109">ambiguous 109</a>), with its own option, <tt class="docutils literal"><span class="pre">remainder-reflect</span></tt>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-027">1213-027</a>, <a class="reference external" href="xtce-version-differences.html#v1213-028">1213-028</a>.</p>
 </div>

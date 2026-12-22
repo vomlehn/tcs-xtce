@@ -13,6 +13,10 @@
     ``direction-wins``, and a reading under which an attribute the schema
     gives can never matter isn't a reasonable one.
 
+    Under ``data-reflect:little-endian`` ``reflectData`` reflects no bits,
+    and ``data-reflect-direction`` says how a ``direction`` goes with the
+    data's byte order instead (see `reading-incomplete-23`_).
+
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open crc-direction:reject``); the reading above is
     ``crc-direction:cancel``, which ``crc-direction:tcsxtce-0`` and

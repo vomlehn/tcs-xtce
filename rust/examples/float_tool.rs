@@ -84,6 +84,7 @@ fn main() {
                     reflect_data: w[6] == "1",
                     reflect_remainder: w[7] == "1",
                     swap_remainder: false,
+                    little_endian: None,
                 },
                 "sum" => Checksum::Sum(bits),
                 "unix_sum" => Checksum::UnixSum,

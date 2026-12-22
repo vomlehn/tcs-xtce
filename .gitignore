@@ -60,6 +60,7 @@ __pycache__/
 /rust/tests/mission/check_span_*.rs
 /rust/tests/mission/check-span-to-field.xtce
 /rust/tests/mission/remainder_reflect_*.rs
+/rust/tests/mission/little_endian_*.rs
 /rust/tests/mission/type_width.rs
 /rust/tests/mission/change_unjudged_*.rs
 /rust/tests/mission/string_leftover_*.rs
@@ -81,6 +82,7 @@ __pycache__/
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/remainder_reflect.h
+/cpp/tests/mission/little_endian_*.h
 /cpp/tests/mission/type_width.h
 /cpp/tests/mission/string_leftover_*.h
 /cpp/tests/mission/negative_raw.h

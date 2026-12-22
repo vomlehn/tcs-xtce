@@ -35,7 +35,9 @@ tcs-xtce's reading: `ambiguous 11 in the manual
 <tcs-xtce.html#reading-ambiguous-11>`__.
 
 For a CRC with ``reflectData="true"``, ``--resolve-open data-reflect``
-gives a choice of readings. ``reflectRemainder`` is a separate point
+gives a choice of readings. Reading it as a byte order needs the size of
+the words whose bytes are ordered, which XTCE never gives: `incomplete
+23`_. ``reflectRemainder`` is a separate point
 (`ambiguous 109`_), with its own option, ``remainder-reflect``.
 
 Differences between XTCE versions that bear on it: `1213-027

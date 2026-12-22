@@ -13,7 +13,9 @@
     `reading-undefined-51`_), as is what ``reflectRemainder`` does (see
     `reading-ambiguous-109`_).
 
-    A reading of ``reflectData="true"`` as the byte order of the data, as
-    the attribute's own annotation has it ("Endianness of the input data,
-    true=little", line 3947), is not offered yet: it needs the size of
-    the words whose bytes are put in order, which XTCE never gives.
+    Under ``data-reflect:little-endian`` the data is taken as
+    little-endian, as the attribute's own annotation has it ("Endianness
+    of the input data, true=little", line 3947): its words' bytes are
+    given to the CRC last byte first. The size of the words, which XTCE
+    never gives, and what follows from it are `incomplete 23`_, with
+    settings of their own (see `reading-incomplete-23`_).

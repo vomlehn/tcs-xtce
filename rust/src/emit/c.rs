@@ -356,15 +356,22 @@ fn int_signed(vt: &VType) -> bool {
 /// # Returns
 ///
 /// The braced initializer: kind, bits, polynomial, init, final XOR,
-/// reflect data, reflect remainder, odd, custom function and swap
-/// remainder.
+/// reflect data, reflect remainder, odd, custom function, swap
+/// remainder, and the words and tail of a CRC's data, in order for every
+/// other algorithm.
 fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
     let (kind, bits, odd) = match spec {
-        Spec::Crc(width, poly, init, fin, ref_in, ref_out, swap) => {
+        Spec::Crc(width, poly, init, fin, ref_in, ref_out, swap, le) => {
+            // The C constants are named for the readings.
+            let c = |name: &str| name.to_uppercase().replace('-', "_");
+            let (word, tail) = match le {
+                None => ("IN_ORDER".to_string(), "REJECT".to_string()),
+                Some(le) => (c(le.word.name()), c(le.tail.name())),
+            };
             return format!(
                 "{{XTCE_PK_CRC, {width}, UINT64_C(0x{poly:x}), \
                  UINT64_C(0x{init:x}), UINT64_C(0x{fin:x}), {}, {}, false, \
-                 NULL, {}}}",
+                 NULL, {}, XTCE_PK_DATA_{word}, XTCE_PK_TAIL_{tail}}}",
                 tf(*ref_in),
                 tf(*ref_out),
                 tf(*swap)
@@ -373,7 +380,8 @@ fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
         Spec::Custom(h) => {
             return format!(
                 "{{XTCE_PK_CUSTOM, 0, 0, 0, 0, false, false, false, \
-                 {prefix}hook_{}, false}}",
+                 {prefix}hook_{}, false, XTCE_PK_DATA_IN_ORDER, \
+                 XTCE_PK_TAIL_REJECT}}",
                 h.get(recs).ident
             );
         }
@@ -382,7 +390,8 @@ fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
         Spec::Parity(odd) => ("parity", 0, *odd),
     };
     format!(
-        "{{XTCE_PK_{}, {bits}, 0, 0, 0, false, false, {}, NULL, false}}",
+        "{{XTCE_PK_{}, {bits}, 0, 0, 0, false, false, {}, NULL, false, \
+         XTCE_PK_DATA_IN_ORDER, XTCE_PK_TAIL_REJECT}}",
         kind.to_uppercase(),
         tf(odd)
     )

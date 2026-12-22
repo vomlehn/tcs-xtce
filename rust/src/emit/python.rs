@@ -687,16 +687,23 @@ fn pspec(spec: &Spec, recs: &Records) -> String {
         Spec::Custom(h) => {
             format!("(\"custom\", HOOKS.get({}))", pstr(&h.get(recs).ident))
         }
-        Spec::Crc(w, p, i, x, rd, rr, sr) => tuple(&[
-            s("crc"),
-            w.to_string(),
-            p.to_string(),
-            i.to_string(),
-            x.to_string(),
-            pb(*rd).into(),
-            pb(*rr).into(),
-            pb(*sr).into(),
-        ]),
+        Spec::Crc(w, p, i, x, rd, rr, sr, le) => {
+            let mut parts = vec![
+                s("crc"),
+                w.to_string(),
+                p.to_string(),
+                i.to_string(),
+                x.to_string(),
+                pb(*rd).into(),
+                pb(*rr).into(),
+                pb(*sr).into(),
+            ];
+            // Left out for data whose bytes are taken in order.
+            if let Some(le) = le {
+                parts.extend([s(le.word.name()), s(le.tail.name())]);
+            }
+            tuple(&parts)
+        }
         Spec::Named(n, Some(b)) => tuple(&[s(n), b.to_string()]),
         Spec::Named(n, None) => tuple(&[s(n)]),
         Spec::Xor(b) => tuple(&[s("xor"), b.to_string()]),
