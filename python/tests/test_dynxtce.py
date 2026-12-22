@@ -373,15 +373,14 @@ class DynamicTest(unittest.TestCase):
                 store.set(m.parameter(m.top, "/Sat/K"), 0x5a)
                 if given is None:
                     with self.assertRaisesRegex(PacketError,
-                                                "^/Sat/K is set.*undefined 93"
-                                                ) as caught:
+                                                "^/Sat/K is set.*undefined "
+                                                "93") as caught:
                         m.pack(p, store)
                     # Settings as a Python program writes them.
                     text = str(caught.exception)
-                    self.assertIn('resolve_open=["check-encode:compute"]',
+                    self.assertIn('resolve_open=["check-encode:compute"]', text)
+                    self.assertIn('resolve_open=["check-encode:caller-value"]',
                                   text)
-                    self.assertIn('resolve_open=["check-encode:'
-                                  'caller-value"]', text)
                     self.assertNotIn("Resolutions::parse", text)
                     self.assertNotIn("--resolve-open", text)
                 else:
@@ -422,14 +421,14 @@ class DynamicTest(unittest.TestCase):
                 if fills:
                     self.assertEqual(m.pack(hk, store), bytes([5, 9]))
                 else:
-                    with self.assertRaisesRegex(PacketError,
-                                                "^/Sat/Apid isn't set"
-                                                ) as caught:
+                    with self.assertRaisesRegex(
+                            PacketError, "^/Sat/Apid isn't set") as caught:
                         m.pack(hk, store)
                     # Settings as a Python program writes them.
                     text = str(caught.exception)
-                    self.assertIn('resolve_open=["restriction-encode:'
-                                  'fill-missing"]', text)
+                    self.assertIn(
+                        'resolve_open=["restriction-encode:fill-missing"]',
+                        text)
                     self.assertNotIn("Resolutions::parse", text)
                     self.assertNotIn("--resolve-open", text)
                 store.set(m.parameter(m.top, "/Sat/Apid"), 5)
@@ -867,10 +866,12 @@ class DynamicTest(unittest.TestCase):
                 self.assertIn("that sample is 0", str(e))
                 # ... as a Python program writes it, not as Rust or the
                 # tcs-xtce program does.
-                self.assertIn('resolve_open=["percent-change-baseline-zero:'
-                              'error"]', str(e))
-                self.assertIn('resolve_open=["percent-change-baseline-zero:'
-                              'no-alarm"]', str(e))
+                self.assertIn(
+                    'resolve_open=["percent-change-baseline-zero:error"]',
+                    str(e))
+                self.assertIn(
+                    'resolve_open=["percent-change-baseline-zero:no-alarm"]',
+                    str(e))
                 self.assertNotIn("Resolutions::parse", str(e))
                 self.assertNotIn("--resolve-open", str(e))
                 got.append("PercentOfZero")
