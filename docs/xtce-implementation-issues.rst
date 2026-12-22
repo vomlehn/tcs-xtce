@@ -336,6 +336,24 @@ No byte order mark
    <xtce-issues.html#contradictory-1>`__ is only about which byte order
    wins).
 
+libxml2
+=======
+
+libxml2 (2.15.2, December 2026), the XML library ``xmllint`` is built
+on, run as ``xmllint --schema`` to validate documents against the XTCE
+1.3 schema. It isn't a reader of XTCE, but tools rely on its validation
+to say whether a document is valid XTCE, as ``make editor-check`` does.
+
+References with a path matched wrongly
+   ``ExpandedNameReferenceWithPathType``'s pattern, the type of every
+   ``parameterRef`` and ``outputParameterRef``, is matched as no reading
+   of it gives: ``a[1]``, ``a.b`` and ``S/a[1]`` are taken, as the type's
+   annotation reads them but its pattern doesn't (`contradictory 89
+   <xtce-issues.html#contradictory-89>`__), and so is ``a[1]x``, which
+   matches neither. ``a[]``, ``a.`` and ``a..b`` are refused, as they
+   should be. Python's ``re.fullmatch`` refuses ``a[1]`` and ``a[1]x``,
+   as XML Schema reads the pattern.
+
 Public documents
 ================
 

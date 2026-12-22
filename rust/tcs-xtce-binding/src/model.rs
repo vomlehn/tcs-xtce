@@ -127,6 +127,24 @@ impl TypeRef {
             _ => None,
         }
     }
+
+    /// Tells whether this is XTCE 1.3's `ExpandedNameReferenceWithPathType`,
+    /// the type of every `parameterRef` and `outputParameterRef`, whose
+    /// values the reader judges by the readings of its pattern and its
+    /// annotation, which contradict each other (contradictory 89).
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn is_expanded_path_reference(&self) -> bool {
+        matches!(
+            self,
+            TypeRef::Scalar(ScalarRef {
+                simple_name: Some(n),
+                ..
+            }) if n == "ExpandedNameReferenceWithPathType"
+        )
+    }
 }
 
 /// An attribute of a complex type.

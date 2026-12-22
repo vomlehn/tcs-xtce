@@ -275,3 +275,4 @@
 .. _contradictory 83: xtce-issues.html#contradictory-83
 .. _contradictory 86: xtce-issues.html#contradictory-86
 .. _contradictory 88: xtce-issues.html#contradictory-88
+.. _contradictory 89: xtce-issues.html#contradictory-89

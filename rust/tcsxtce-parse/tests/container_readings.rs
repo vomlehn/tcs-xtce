@@ -428,15 +428,17 @@ fn a_chosen_indirect_entry_without_its_copies_is_refused() {
     assert!(m.pack(got, &store, &mut out).is_err());
 }
 
-/// A mission whose parameter X is an array of 8-bit elements, held by
-/// abstract container P, from which R and Q derive: R needs one of X's
-/// elements to be 4, Q the same element to be 2.
+/// A mission whose parameter Xa is an array of 8-bit elements, held by
+/// abstract container P, from which R and Q derive: R needs one of Xa's
+/// elements to be 4, Q the same element to be 2. Its name has two
+/// characters, so that a reference to an element of it is one every
+/// reading of contradictory 89 takes.
 ///
 /// # Arguments
 ///
 /// * `dims`  - The array type's Dimension elements.
 /// * `index` - The indices of the element Q's criterion compares.
-/// * `init`  - X's initialValue, or nothing for none.
+/// * `init`  - Xa's initialValue, or nothing for none.
 ///
 /// # Returns
 ///
@@ -449,17 +451,17 @@ fn grid(dims: &str, index: &str, init: &str) -> String {
                </IntegerParameterType><ArrayParameterType name="A"
                  arrayTypeRef="U8"><DimensionList>{dims}</DimensionList>
                </ArrayParameterType></ParameterTypeSet>
-               <ParameterSet><Parameter name="X" parameterTypeRef="A"
+               <ParameterSet><Parameter name="Xa" parameterTypeRef="A"
                  {init}/></ParameterSet>
                <ContainerSet><SequenceContainer name="P" abstract="true">
-                 <EntryList><ParameterRefEntry parameterRef="X"/></EntryList>
+                 <EntryList><ParameterRefEntry parameterRef="Xa"/></EntryList>
                </SequenceContainer><SequenceContainer name="R"><EntryList/>
                  <BaseContainer containerRef="P"><RestrictionCriteria>
-                 <Comparison parameterRef="X{index}" value="4"/>
+                 <Comparison parameterRef="Xa{index}" value="4"/>
                  </RestrictionCriteria></BaseContainer></SequenceContainer>
                <SequenceContainer name="Q"><EntryList/>
                  <BaseContainer containerRef="P"><RestrictionCriteria>
-                 <Comparison parameterRef="X{index}" value="2"/>
+                 <Comparison parameterRef="Xa{index}" value="2"/>
                  </RestrictionCriteria></BaseContainer></SequenceContainer>
                </ContainerSet>"#
         ),
@@ -469,7 +471,7 @@ fn grid(dims: &str, index: &str, init: &str) -> String {
 
 #[test]
 fn a_multi_dimensional_array_follows_array_order() {
-    // Contradictory 50: X is 2 by 3, its elements 1 to 6 in the packet.
+    // Contradictory 50: Xa is 2 by 3, its elements 1 to 6 in the packet.
     let two = dim(&fixed(0), &fixed(1)) + &dim(&fixed(0), &fixed(2));
     let text = grid(&two, "[1][0]", "");
     let flat = grid(&dim(&fixed(0), &fixed(5)), "[1]", "");
@@ -493,12 +495,12 @@ fn a_multi_dimensional_array_follows_array_order() {
         store.commit(&scratch).unwrap();
         let slot = |n: &str| m.parameter(top, n).unwrap();
         assert_eq!(
-            store.get(slot("/Sat/X[1][0]")),
+            store.get(slot("/Sat/Xa[1][0]")),
             Some(Datum::Int(at10)),
             "{reading}"
         );
         assert_eq!(
-            store.get(slot("/Sat/X[0][1]")),
+            store.get(slot("/Sat/Xa[0][1]")),
             Some(Datum::Int(at01)),
             "{reading}"
         );

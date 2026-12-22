@@ -11491,6 +11491,36 @@ literally, its &quot;numeric, a-z letters, underscores, hyphens, or
 backslashes&quot; refuses an uppercase letter, and so almost every
 document.</p>
 </li>
+</ol>
+<ol class="arabic" start="89">
+<li><p id="reading-contradictory-89"><strong>A one-character name before an index or a member</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>). By default tcs-xtce refuses, as it reads the
+document, a <tt class="docutils literal">parameterRef</tt> or <tt class="docutils literal">outputParameterRef</tt> with an index or
+a member after a name of one character, such as <tt class="docutils literal">a[1]</tt>, <tt class="docutils literal">a.b</tt>,
+<tt class="docutils literal">S/a[1]</tt> or <tt class="docutils literal">/S/a.b[2]</tt>, as the schema's pattern does, naming it and
+saying where it is (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-short-name:reject</span></tt>). Under
+<tt class="docutils literal"><span class="pre">path-short-name:any-name</span></tt> the name may be any <tt class="docutils literal">NameType</tt> name, as
+the type's annotation says, and <tt class="docutils literal">a[1]</tt> names element 1 of the array
+parameter <tt class="docutils literal">a</tt>; tcs-xtce 0 read it so, and
+<tt class="docutils literal"><span class="pre">path-short-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. With
+a name of two or more characters, as in <tt class="docutils literal">ab[1]</tt> and <tt class="docutils literal">ab.c</tt>, the
+readings agree.</p>
+<p>Under every reading, a reference that neither the pattern nor the
+annotation allows is refused as the document is read, saying what a
+reference is: an empty one, an index that isn't a whole number in
+brackets (<tt class="docutils literal">a[]</tt>, <tt class="docutils literal">a[x]</tt>, <tt class="docutils literal"><span class="pre">a[-1]</span></tt>), a <tt class="docutils literal">.</tt> with no member's name
+after it (<tt class="docutils literal">a.</tt>, <tt class="docutils literal"><span class="pre">a..b</span></tt>), an index or a member in the path before
+the last <tt class="docutils literal">/</tt>, a path that ends in <tt class="docutils literal">/</tt>, <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> with no
+name, and a name directly after an index of a one-character name
+(<tt class="docutils literal">a[1]x</tt>). A name directly after an index of a longer name, as in
+<tt class="docutils literal">ab[1]c</tt>, which only the pattern allows, is refused where the
+reference is followed, as a malformed reference, as tcs-xtce always
+has. A reference with <tt class="docutils literal">:</tt> is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs</span></tt>'s (see
+<a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>). The check doesn't rest on a schema
+validator's reading of the pattern: libxml2's takes <tt class="docutils literal">a[1]x</tt>.</p>
+</li>
+</ol>
+<ol class="arabic" start="33">
 <li><p id="reading-contradictory-33"><strong>The default</strong> <tt class="docutils literal">rangeForm</tt> (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). tcs-xtce follows
 the schema, <tt class="docutils literal">outside</tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">range-form:inside</span></tt>
 takes the Element Description's.</p>
@@ -14404,6 +14434,19 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td>It is looked for from the SpaceSystem the reference is in, then
 from each enclosing one in turn, as <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt> looks for
 an unqualified name. Source: Yamcs.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">path-short-name</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">parameterRef</tt> or <tt class="docutils literal">outputParameterRef</tt> with an index or a member
+after a name of one character, such as <tt class="docutils literal">a[1]</tt> or <tt class="docutils literal">S/a.b</tt>, is
+refused as the document is read (<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">any-name</span></tt></td>
+<td>The name before an index or a member may be any name, one character
+included. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: the annotation of the schema's
+<tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>, and 660.1-G-2, 3.3.3.2.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

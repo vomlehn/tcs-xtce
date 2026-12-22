@@ -1521,7 +1521,8 @@ fn elements_rejected() {
             "index 0 is outside 1..2",
         ),
         (one.clone(), "N[0]", "int type /Sat/U8 is not an array"),
-        (one.clone(), "Arr[0", "malformed reference 'Arr[0'"),
+        // An index with no ']', such as Arr[0, is refused as the document
+        // is read: tests/path_short_name.rs.
     ] {
         assert_invalid(&condition(&dims, ref_), why);
     }

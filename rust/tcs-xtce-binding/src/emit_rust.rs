@@ -176,6 +176,26 @@ fn read_value(t: &TypeRef) -> &'static str {
     }
 }
 
+/// Gives the expression that reads an attribute's value, with `tag`, `k`
+/// and `raw` the start tag, the attribute's name and its value as
+/// written.
+///
+/// # Arguments
+///
+/// * `t` - The attribute's type.
+///
+/// # Returns
+///
+/// The expression; for a reference of `ExpandedNameReferenceWithPathType`,
+/// one that judges it by the readings of contradictory 89.
+pub(crate) fn read_attr(t: &TypeRef) -> &'static str {
+    if t.is_expanded_path_reference() {
+        "r.attr_path_reference(tag, k, raw)?"
+    } else {
+        "r.attr_value(tag, k, raw)?"
+    }
+}
+
 /// Writes the Rust module for a binding.
 struct RustEmitter<'b> {
     /// The binding.
@@ -669,19 +689,15 @@ impl RustEmitter<'_> {
                 let f = ident(&a.ident);
                 if a.required {
                     w!(o, "                {} => {{", lit(&a.xml));
-                    w!(
-                        o,
-                        "                    v.{f} = \
-                         r.attr_value(tag, k, raw)?;"
-                    );
+                    w!(o, "                    v.{f} = {};", read_attr(&a.ty));
                     w!(o, "                    seen_{} = true;", a.ident);
                     w!(o, "                }}");
                 } else {
                     w!(
                         o,
-                        "                {} => v.{f} = \
-                         Some(r.attr_value(tag, k, raw)?),",
-                        lit(&a.xml)
+                        "                {} => v.{f} = Some({}),",
+                        lit(&a.xml),
+                        read_attr(&a.ty)
                     );
                 }
             }

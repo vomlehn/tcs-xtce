@@ -1238,6 +1238,11 @@ pub const ISSUES: &[Issue] = &[
     // Description says, or looked for from each enclosing SpaceSystem in
     // turn, as Yamcs does.
     was("path-scope", &["reject", "exact", "upward"], &["exact"]),
+    // A reference of ExpandedNameReferenceWithPathType with an index or
+    // a member after a name of one character, such as a[1] (contradictory
+    // 89): refused, as the type's pattern does, or taken, as its
+    // annotation and tcs-xtce 0 do.
+    was("path-short-name", &["reject", "any-name"], &["any-name"]),
     // A ChangeAlarmRanges percentage change whose earlier sample is
     // negative (incomplete 22): refused, the change divided by the
     // sample's absolute value, as tcs-xtce 0 read it, or by the signed
@@ -3173,6 +3178,7 @@ mod tests {
         ("overlap", "overwrite"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
+        ("path-short-name", "any-name"),
         ("percent-change-baseline-negative", "absolute"),
         ("percent-change-baseline-zero", "error"),
         ("polynomial-terms", "accumulate"),
