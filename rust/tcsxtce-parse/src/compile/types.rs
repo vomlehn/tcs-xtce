@@ -5385,6 +5385,7 @@ impl Compiler<'_> {
                         local: None,
                         member: Vec::new(),
                         vtype: None,
+                        raw: false,
                     },
                 ))),
                 MItem::Op(op) => {

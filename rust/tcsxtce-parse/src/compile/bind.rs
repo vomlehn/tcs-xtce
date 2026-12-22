@@ -1680,9 +1680,8 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a value used is optional, isn't a number, or is
-    /// raw but calibrated, or is the calibrated value of the parameter
-    /// calibrated.
+    /// Unsupported, if a value used is optional or isn't a number, or is
+    /// the calibrated value of the parameter calibrated.
     pub fn bind_expr(
         &mut self,
         e: &Expr,
@@ -1734,17 +1733,29 @@ impl Compiler<'_> {
                     &name,
                     &format!("{where_}: MathOperationCalibrator"),
                 )?;
-                // A checksum field is read as received: decoding fails
-                // with BadChecksum unless it equals the check's value, and
-                // a MathOperationCalibrator isn't inverted for encoding.
-                if rf.value.use_calibrated_value == Some(false)
-                    && vt.calibrator.is_some()
-                {
-                    return unsupported(format!(
-                        "{where_}: MathOperationCalibrator uses the raw value \
-                         of calibrated {name}"
-                    ));
-                }
+                // useCalibratedValue false names the raw value, which
+                // differs from the value where a calibrator gives it (XTCE
+                // 1.3 schema, MathOperationCalibratorType: "If the raw
+                // value is needed, specify it explicitly using
+                // ParameterInstanceRefOperand"; the Green Book, 3.4.4):
+                // decoding and encoding keep it beside the value, as for a
+                // comparison of it. Another raw value is the value's own
+                // (see math_operand).
+                let (vt, raw) = match rf.value.use_calibrated_value {
+                    Some(false) if vt.calibrator.is_some() => {
+                        let what = format!("{where_}: MathOperationCalibrator");
+                        match super::criteria::raw_form(&vt, &name, &what)? {
+                            super::criteria::RawForm::Kept(t) => {
+                                self.keep_raw(
+                                    &local, &member, &t, &name, &what,
+                                )?;
+                                (t, true)
+                            }
+                            _ => (vt, false),
+                        }
+                    }
+                    _ => (vt, false),
+                };
                 Ok(Expr::Value(Shared::new(
                     &mut self.recs,
                     ValueRef {
@@ -1753,6 +1764,7 @@ impl Compiler<'_> {
                         local: Some(local),
                         member,
                         vtype: Some(vt),
+                        raw,
                     },
                 )))
             }

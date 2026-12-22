@@ -4262,6 +4262,7 @@ impl<'a> Compiler<'a> {
                         local: Some(local),
                         member,
                         vtype: Some(vt),
+                        raw: false,
                     },
                 )))
             }

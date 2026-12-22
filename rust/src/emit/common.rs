@@ -798,6 +798,34 @@ pub fn check_unused(mission: &Mission) -> bool {
     resolved(mission, "unused-bits:must-be-zero")
 }
 
+/// Names the reader's function that gives the bytes a decoded packet took
+/// after checking, as `--resolve-open unused-bits:must-be-zero` asks, that
+/// the bits no entry occupies are zero: `used_checked_fill` where the
+/// packet's last byte, where it isn't whole, holds a value that fills
+/// octets from their least significant bit, whose unused bits are the
+/// byte's most significant ones (see `layout::tail_fill`), and
+/// `used_checked` otherwise.
+///
+/// # Arguments
+///
+/// * `n`    - The packet's node.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The function's name, as Rust and Python call it; C's is it after
+/// `xtce_pk_read_`.
+pub fn used_checked_name(n: &Node, recs: &Records) -> &'static str {
+    let mut items = n.base.map_or_else(Vec::new, |b| b.all_items(recs));
+    items.extend(n.items.iter().cloned());
+    items.extend(n.own_items.iter().cloned());
+    if tcsxtce_parse::compile::layout::tail_fill(&items, recs) == Some(true) {
+        "used_checked_fill"
+    } else {
+        "used_checked"
+    }
+}
+
 /// Says how the generated decoders pick the packet among the containers
 /// or meta-commands derived from one whose criteria hold, as
 /// `--resolve-open derived-match` reads it.
