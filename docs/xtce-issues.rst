@@ -590,6 +590,14 @@ number leads to the issue itself.
      - What a false ``ValidityCondition`` does
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-undefined-119>`__
+   * - `141 <undefined 141_>`__
+     - How a check digit's decimal digits are held
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-141>`__
+   * - `142 <undefined 142_>`__
+     - A last partial octet of a checksum's bits
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-undefined-142>`__
 
 .. list-table:: The incomplete issues
    :header-rows: 1
@@ -631,6 +639,18 @@ number leads to the issue itself.
      - Extrapolating a spline
      - Types and encodings
      - `reading <tcs-xtce.html#reading-incomplete-8>`__
+   * - `24 <incomplete 24_>`__
+     - What ``sum8`` to ``sum32`` add
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-incomplete-24>`__
+   * - `25 <incomplete 25_>`__
+     - What ``fletcher4`` to ``fletcher32`` compute
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-incomplete-25>`__
+   * - `26 <incomplete 26_>`__
+     - CRC parameters with bits above the width
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-incomplete-26>`__
 
 .. list-table:: The ambiguous issues
    :header-rows: 1
@@ -746,6 +766,10 @@ number leads to the issue itself.
        normal
      - Alarms, algorithms and names
      - `reading <tcs-xtce.html#reading-ambiguous-26>`__
+   * - `115 <ambiguous 115_>`__
+     - Which Unix ``sum`` ``unix_sum`` is
+     - Containers and streams
+     - `reading <tcs-xtce.html#reading-ambiguous-115>`__
 
 .. list-table:: The contradictory issues
    :header-rows: 1
@@ -3885,6 +3909,84 @@ Locations:
 tcs-xtce's reading: `undefined 104 in the manual
 <tcs-xtce.html#reading-undefined-104>`__.
 
+.. _undefined 141:
+
+Undefined 141: How a check digit's decimal digits are held
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``Checksum`` may be named ``luhn``, ``verhoeff`` or ``damm``. Each of
+these computes one decimal check digit from a string of decimal digits,
+but a container's bits aren't decimal digits, and nothing says how the
+digits are found in them: one in every 4 bits, as packed BCD holds
+them; one ASCII character in every octet, as text holds them; or the
+covered bits as one unsigned integer written out in decimal. Nor does
+anything say how the check digit is held: as 4 bits, or as an ASCII
+character. ``hashSizeInBits`` says nothing here, as the result is always
+one digit.
+
+What defines what: the published descriptions of the three algorithms
+(Luhn's, H. P. Luhn, US patent 2,950,048, 1960; Verhoeff's, J. Verhoeff,
+*Error Detecting Decimal Codes*, 1969; Damm's, H. M. Damm, doctoral
+thesis, Philipps-Universität Marburg, 2004) work on decimal digits, and
+the implementations tcs-xtce knows of take them as text, a string of
+digit characters. No published standard or reference implementation
+that tcs-xtce knows of says how digits are held in binary data, so
+tcs-xtce offers no reading and refuses the three names.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChecksumType`` (line 2488), whose ``name`` (line
+  2509) lists ``luhn``, ``verhoeff`` and ``damm`` (lines 2525 to 2527)
+  among "named common checksum algorithms" without defining any.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: the same names in ``ChecksumType`` (line 2378), none
+  defined.
+* XTCE 1.1 specification and schema: no ``Checksum``.
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", p. 4-25, whose
+  paragraph on the checksum is unfinished ("The Checksum...").
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 141 in the manual
+<tcs-xtce.html#reading-undefined-141>`__.
+
+.. _undefined 142:
+
+Undefined 142: A last partial octet of a checksum's bits
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The named checksums take the bits they cover in octets, or in 16-bit
+words made of octets. A container's bits need not be a whole number of
+octets: 12 bits under ``adler32``, say. Nothing says what is done with
+the last, partial octet: whether it is filled out with zero bits, left
+out, or an error.
+
+What defines what: RFC 1071 (the Internet checksum) and RFC 1146
+(Fletcher's checksum, Appendix II) pad an odd number of octets with a
+zero octet to make their last 16-bit word, so a partial word of whole
+octets is defined for the readings that follow them, and tcs-xtce pads
+it. Every definition tcs-xtce knows of (RFC 1071, RFC 1146, RFC 1950's
+Adler-32, Jacksum's sums, the ``sum`` commands) takes whole octets; none
+says what is done with a partial one, so tcs-xtce offers no reading and
+refuses it: when compiling where the bits covered are known, and in the
+runtimes, as ``BadSize``, where they depend on the data.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChecksumType`` (line 2488), which names the
+  algorithms (lines 2515 to 2527) without defining them, so without
+  their words either.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``ChecksumType`` (line 2378), the same.
+* XTCE 1.1 specification and schema: no ``Checksum``.
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", p. 4-25,
+  unfinished for the checksum.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `undefined 142 in the manual
+<tcs-xtce.html#reading-undefined-142>`__.
+
 
 Commands
 --------
@@ -5935,6 +6037,140 @@ each fixed value not given, and refuses one given that differs) and
 refused). tcs-xtce does as ``fill-missing`` would now. See `Not
 implemented in the manual <tcs-xtce.html#planned-incomplete-7>`__.
 
+.. _incomplete 24:
+
+Incomplete 24: What ``sum8`` to ``sum32`` add
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``Checksum`` named ``sum8``, ``sum16``, ``sum24`` or ``sum32`` is a
+sum of that many bits, but a sum of what: the octets covered, kept to
+that many bits; words of that many bits; or those words added in ones'
+complement, with each carry out of the top added back at the bottom, as
+the Internet checksum adds 16-bit words. They give different values:
+``sum16`` over the octets ``01 02 03`` is ``0006`` as octets and
+``0402`` as 16-bit words.
+
+What defines what: Jacksum 4.0.3, a reference implementation of many
+checksums, computes its Sum8, Sum16, Sum24 and Sum32 as the sum of the
+octets modulo 2 to that many bits (tcs-xtce's ``octets``, cited as a
+definition only). RFC 1071 defines the Internet checksum: the ones'
+complement of the ones' complement sum of 16-bit words, each most
+significant octet first, an odd octet padded with a zero octet
+(tcs-xtce's ``ones-complement``, for ``sum16`` only). Nothing tcs-xtce
+knows of defines a plain sum of words, or a ones' complement sum of
+other sizes, so those are refused.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChecksumType`` (line 2488), its ``name`` (line
+  2509), "named common checksum algorithms", ``sum8`` to ``sum32``
+  (lines 2516 to 2519), none defined; ``hashSizeInBits`` (line 2536),
+  which bears on the result's size, not on what is added.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``ChecksumType`` (line 2378), the same names.
+* XTCE 1.1 specification and schema: no ``Checksum``.
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", p. 4-25,
+  unfinished for the checksum ("The Checksum...").
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 24 in the manual
+<tcs-xtce.html#reading-incomplete-24>`__.
+
+.. _incomplete 25:
+
+Incomplete 25: What ``fletcher4`` to ``fletcher32`` compute
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Fletcher's checksum (J. G. Fletcher, "An Arithmetic Checksum for Serial
+Transmissions", IEEE Transactions on Communications, 1982) keeps two
+running sums of the data's words, A, the sum of the words, and B, the
+sum of A after each word, but leaves choices that change the value:
+
+* how the sums are added: in ones' complement, a carry out of the top
+  added back at the bottom, so that a sum may be all ones, or modulo one
+  less than a power of two, so that it may not;
+* which sum is given first, in the upper half of the value;
+* the byte order of ``fletcher32``'s 16-bit words.
+
+What defines what:
+
+* RFC 1146 defines the 8-bit algorithm (Appendix I), ``fletcher16``:
+  two ones' complement 8-bit accumulators over the octets, A in the
+  first byte and B in the second. Its 16-bit algorithm (Appendix II),
+  ``fletcher32``, is the same on 16-bit words, an odd octet padded with
+  a zero octet; it puts A in the TCP header's checksum field and B in an
+  option, so it says neither how the two make one 32-bit value nor, in
+  so many words, the byte order of its words. tcs-xtce's ``a-first``
+  follows it, with A first and the words most significant octet first,
+  as TCP sends them.
+* The published Fletcher-16 check values, such as ``1EDE`` for the ASCII
+  digits ``123456789``, and the Rust ``fletcher`` crate and Jacksum's
+  Fletcher's Checksum, which reproduce them, add the sums modulo 255 and
+  give B in the upper half (tcs-xtce's ``b-first``, which is what
+  tcs-xtce 0 computed). The ``fletcher`` crate does the same for
+  Fletcher-32 modulo 65535; its published Fletcher-32 values are of
+  16-bit words least significant octet first (tcs-xtce's
+  ``b-first-little-endian``).
+* Nothing tcs-xtce knows of defines ``fletcher4`` or ``fletcher8``, so
+  those are refused.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChecksumType`` (line 2488), ``fletcher4`` to
+  ``fletcher32`` (lines 2520 to 2523), not defined.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``ChecksumType`` (line 2378), the same.
+* XTCE 1.1 specification and schema: no ``Checksum``.
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", p. 4-25,
+  unfinished for the checksum.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 25 in the manual
+<tcs-xtce.html#reading-incomplete-25>`__.
+
+.. _incomplete 26:
+
+Incomplete 26: CRC parameters with bits above the width
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``CRC`` gives its ``Polynomial``, ``InitRemainder`` and ``FinalXOR``
+as hexadecimal binary, so in whole octets, and its ``width`` in bits.
+The schema writes the polynomial as a number without its top term, as
+CRC-32's ``04C11DB7``, so the values are right-aligned: a width that
+isn't a multiple of 8 leaves bits above it in the octets. Nothing says
+what bits set there mean: an error, or bits to be cut off, as the
+polynomial's top term written out might be.
+
+What defines what: Python's crcmod, a widely used CRC library, writes a
+polynomial with its top term, x to the width, as bit ``width`` set: CRC-8
+as ``107`` (tcs-xtce's ``full-polynomial``, for that bit of the
+``Polynomial`` only). Nothing tcs-xtce knows of gives a meaning to bits
+above that, or to bits above the width in ``InitRemainder`` or
+``FinalXOR``, so those are refused.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``CRCType`` (line 3919), its annotation, which gives
+  CRC-32's "truncated hex value" as ``0x04C11DB7``; ``Polynomial``,
+  ``InitRemainder`` and ``FinalXOR`` (lines 3924, 3929 and 3934), of
+  type ``hexBinary``; ``width`` (line 3940), the size of the shift
+  register. None says what a set bit above the width means.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``CRCType`` (line 3730), its ``Polynomial``,
+  ``InitRemainder`` and ``FinalXOR`` (lines 3742 to 3744), the same.
+* XTCE 1.1 specification and schema: the ``CRC`` of
+  ``ErrorDetectCorrectType`` (schema line 2525) has a ``Polynomial`` of
+  terms and no width, so the point doesn't arise.
+* 660.1-G-2: not addressed beyond 4.3.2.2.5.3, "ErrorDetectCorrect
+  Element", p. 4-25.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `incomplete 26 in the manual
+<tcs-xtce.html#reading-incomplete-26>`__.
+
 Documents
 ---------
 
@@ -6814,6 +7050,36 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 24 in the manual
 <tcs-xtce.html#reading-ambiguous-24>`__.
+
+.. _ambiguous 115:
+
+Ambiguous 115: Which Unix ``sum`` ``unix_sum`` is
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A ``Checksum`` named ``unix_sum`` is the checksum of the Unix ``sum``
+command, but that command has two algorithms, both of 16 bits: BSD's,
+which rotates the checksum right by one bit before adding each octet,
+and System V's, which adds the octets and folds the total to 16 bits.
+They give different values: over the ASCII digits ``123456789``, 53615
+and 477. GNU ``sum`` computes either, BSD's by default (``-r``) and
+System V's with ``-s``, and so defines both (tcs-xtce's ``bsd`` and
+``sysv``). Minix's ``sum`` computes BSD's value, which Jacksum's
+"sum (Minix)" prints in another form, so it is no third reading.
+
+Locations:
+
+* XTCE 1.3 specification: not addressed.
+* XTCE 1.3 schema: ``ChecksumType`` (line 2488), ``unix_sum`` (line
+  2515), not defined.
+* XTCE 1.2 specification: not addressed.
+* XTCE 1.2 schema: ``ChecksumType`` (line 2378), the same.
+* XTCE 1.1 specification and schema: no ``Checksum``.
+* 660.1-G-2: 4.3.2.2.5.3, "ErrorDetectCorrect Element", p. 4-25,
+  unfinished for the checksum.
+* 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+tcs-xtce's reading: `ambiguous 115 in the manual
+<tcs-xtce.html#reading-ambiguous-115>`__.
 
 Commands
 --------

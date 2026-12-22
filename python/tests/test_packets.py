@@ -871,6 +871,26 @@ class ChecksumTests(unittest.TestCase):
             checksum(("luhn",), b"\x7a", 0, 8, "f")
         self.assertEqual(cm.exception.kind, "InvalidValue")
 
+    def test_named_readings(self):
+        """The readings of the named checksums (incomplete 24 and 25,
+        ambiguous 115), from their published check values and
+        examples."""
+        d = b"123456789"
+        rfc1071 = bytes.fromhex("0001f203f4f5f6f7")
+        for spec, data, want in ((("sum_ones", 16), rfc1071, 0x220D),
+                                 (("unix_sum_sysv",), d, 477),
+                                 (("fletcher_a_first", 16), b"abcde", 0xF0C8),
+                                 (("fletcher_a_first", 32), b"abcde",
+                                  0x29C74FF0),
+                                 (("fletcher_le", 32), b"abcde", 0xF04FC729)):
+            with self.subTest(spec=spec):
+                bits = len(data) * 8
+                self.assertEqual(checksum(spec, data, 0, bits, "f"), want)
+        # Bits that aren't whole octets are refused.
+        with self.assertRaises(PacketError) as cm:
+            checksum(("adler32",), d, 0, 20, "f")
+        self.assertEqual(cm.exception.kind, "BadSize")
+
     def test_parity_and_no_other(self):
         self.assertEqual(checksum(("parity", False), b"\x07", 0, 8, "f"), 1)
         self.assertEqual(checksum(("parity", True), b"\x07", 0, 8, "f"), 0)
@@ -884,7 +904,7 @@ class ChecksumTests(unittest.TestCase):
                          packet_length=10, counter=7, block_data=0x1234,
                          spare=0)
         data = p.to_bytes()
-        self.assertEqual(data.hex(), "0990c02a000a0712345a00a7a57b5586b8")
+        self.assertEqual(data.hex(), "0990c02a000a071234f180be971b9c9edb")
         self.assertEqual(demo.Checked.decode(data), p)
         for i in range(len(data)):
             bad = bytearray(data)
@@ -899,7 +919,7 @@ class ChecksumTests(unittest.TestCase):
                         seq_flags=demo.SeqFlagsType.UNSEGMENTED, seq_count=42,
                         packet_length=8, guard_on=True, block_data=0x1234,
                         gated_data=5, guard_end=0x77)
-        cases = [(on, "0aa9c02a0008011234470555778c13"),
+        cases = [(on, "0aa9c02a0008011234471b5577d471"),
                  (dataclasses.replace(on, packet_length=3, guard_on=False,
                                       gated_data=None), "0aa9c02a000300123477"),
                  (dataclasses.replace(on, packet_length=7, gated_data=0),

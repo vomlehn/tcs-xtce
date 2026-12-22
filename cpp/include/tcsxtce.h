@@ -1590,9 +1590,10 @@ enum {
 	XTCE_PK_CRC = 0,
 	/* Bytes summed, modulo 2^bits. */
 	XTCE_PK_SUM,
-	/* The BSD sum checksum. */
+	/* The BSD sum checksum (checksum-unix-sum:bsd). */
 	XTCE_PK_UNIX_SUM,
-	/* Fletcher's checksum of `bits` bits. */
+	/* Fletcher's checksum of `bits` bits, B above A
+	 * (checksum-fletcher:b-first). */
 	XTCE_PK_FLETCHER,
 	/* Adler-32. */
 	XTCE_PK_ADLER32,
@@ -1608,6 +1609,17 @@ enum {
 	XTCE_PK_PARITY,
 	/* The application's function `custom`. */
 	XTCE_PK_CUSTOM,
+	/* RFC 1071's ones' complement sum of `bits`-bit words, complemented
+	 * (checksum-sum:ones-complement). */
+	XTCE_PK_SUM_ONES,
+	/* The System V sum checksum (checksum-unix-sum:sysv). */
+	XTCE_PK_UNIX_SUM_SYSV,
+	/* RFC 1146's Fletcher checksum of `bits` bits, A first
+	 * (checksum-fletcher:a-first). */
+	XTCE_PK_FLETCHER_A_FIRST,
+	/* Fletcher's checksum of `bits` bits, B above A, of little-endian
+	 * 16-bit words (checksum-fletcher:b-first-little-endian). */
+	XTCE_PK_FLETCHER_LE,
 };
 
 /* A custom checksum: the value of the bits from `start` to `end` of the

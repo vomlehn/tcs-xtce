@@ -3648,7 +3648,11 @@ fn checksum_spec(
             Spec::Named(name, bits) => match (name.as_str(), bits) {
                 ("sum", Some(b)) => C::Sum(*b as u32),
                 ("fletcher", Some(b)) => C::Fletcher(*b as u32),
+                ("sum_ones", Some(b)) => C::SumOnes(*b as u32),
+                ("fletcher_a_first", Some(b)) => C::FletcherAFirst(*b as u32),
+                ("fletcher_le", Some(b)) => C::FletcherLe(*b as u32),
                 ("unix_sum", _) => C::UnixSum,
+                ("unix_sum_sysv", _) => C::UnixSumSysv,
                 ("adler32", _) => C::Adler32,
                 ("luhn", _) => C::Luhn,
                 ("verhoeff", _) => C::Verhoeff,

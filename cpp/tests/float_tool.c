@@ -123,10 +123,16 @@ int main(void) {
 		uint64_t hi, lo;
 		int rc;
 		if (op[0] == 'k') {
+			/* Each kind's name, at its XTCE_PK_* number. */
 			static const char* const kinds[] = {
-				"crc",  "sum",      "unix_sum", "fletcher",
-				"adler32", "luhn",  "verhoeff", "damm",
-				"xor",  "parity"};
+				"crc",      "sum",           "unix_sum",
+				"fletcher", "adler32",       "luhn",
+				"verhoeff", "damm",          "xor",
+				"parity",   "custom",        "sum_ones",
+				"unix_sum_sysv", "fletcher_a_first",
+				"fletcher_le"};
+			const int nkinds =
+				(int)(sizeof kinds / sizeof kinds[0]);
 			char sb[16], sp[24], si[24], sx[24], data[256];
 			char ss[24], se[24];
 			int ri, ro, od, k;
@@ -137,7 +143,7 @@ int main(void) {
 				  sb, sp, si, sx, &ri, &ro, &od, data, ss,
 				  se) != 10)
 				return 1;
-			for (k = 0; k < 10; ++k)
+			for (k = 0; k < nkinds; ++k)
 				if (!strcmp(fmt, kinds[k])) spec.kind = k;
 			parse_hex(sb, &hi, &lo);
 			spec.bits = (unsigned)lo;

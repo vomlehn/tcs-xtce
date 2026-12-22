@@ -128,6 +128,30 @@ include rust/tcs-xtce.mk
 RUST_TOOL := $(call release_dir,rust)/examples/xtce_roundtrip
 CPP_TOOL  := cpp/build/xtce_roundtrip
 
+# A checksum of each name XTCE's ChecksumType gives that a reading reads
+# (incomplete 24 and 25, ambiguous 115). Its Rust and C are generated
+# under three sets of readings, A, B and C, the SpaceSystem renamed SumsB
+# and SumsC for B and C so that the C of all three links into one
+# program, for rust/tests/checksum_readings.rs and
+# cpp/tests/checksum_readings_test.c; the Rust test generates its Python
+# itself.
+CKS      := tests/mission/checksum-readings.xtce
+CKS_A    := check-size:low-bits,checksum-sum:octets,checksum-unix-sum:bsd,$\
+            checksum-fletcher:b-first
+CKS_B    := checksum-sum:ones-complement,checksum-unix-sum:sysv,$\
+            checksum-fletcher:a-first
+CKS_C    := checksum-sum:octets,checksum-unix-sum:bsd,$\
+            checksum-fletcher:b-first-little-endian
+CKS_DIR  := rust/tests/mission
+CKS_GEN  := $(CKS_DIR)/checksum_readings_a.rs \
+            $(CKS_DIR)/checksum_readings_b.rs \
+            $(CKS_DIR)/checksum_readings_c.rs \
+            cpp/tests/mission/checksum_readings_a.h \
+            cpp/tests/mission/checksum_readings_b.h \
+            cpp/tests/mission/checksum_readings_c.h \
+            $(CKS_DIR)/checksum-readings-b.xtce \
+            $(CKS_DIR)/checksum-readings-c.xtce
+
 # Packet codecs generated from a mission's XTCE document by tcs-xtce; the demo
 # mission exercises them in every language.
 MISSION  := tests/mission/demo.xtce
@@ -361,8 +385,8 @@ $(XSD):
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
           $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-          $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(FTS_GEN) \
-          $(MRI_GEN) $(BA_GEN) $(NF_GEN)
+          $(SPAN_GEN) $(CKS_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) \
+          $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN)
 
 # The binding generator, rust/tcs-xtce-binding, which needs nothing
 # generated to be built.
@@ -492,6 +516,31 @@ $(OVER_GEN): $(OVER) $(TCS_XTCE)
 	$(TCS_XTCE) $(OVER) --source-name $(OVER) $@ --lang rust \
 		--resolve-open $(OVER_RES)
 
+$(CKS_GEN) &: $(CKS) $(TCS_XTCE)
+	sed 's/name="Sums"/name="SumsB"/' $(CKS) \
+		> $(CKS_DIR)/checksum-readings-b.xtce
+	sed 's/name="Sums"/name="SumsC"/' $(CKS) \
+		> $(CKS_DIR)/checksum-readings-c.xtce
+	$(TCS_XTCE) $(CKS) --source-name $(CKS) \
+		$(CKS_DIR)/checksum_readings_a.rs --lang rust \
+		--resolve-open $(CKS_A)
+	$(TCS_XTCE) $(CKS_DIR)/checksum-readings-b.xtce --source-name $(CKS) \
+		$(CKS_DIR)/checksum_readings_b.rs --lang rust \
+		--resolve-open $(CKS_B)
+	$(TCS_XTCE) $(CKS_DIR)/checksum-readings-c.xtce --source-name $(CKS) \
+		$(CKS_DIR)/checksum_readings_c.rs --lang rust \
+		--resolve-open $(CKS_C)
+	$(TCS_XTCE) $(CKS) --source-name $(CKS) \
+		cpp/tests/mission/checksum_readings_a.h --lang c \
+		--resolve-open $(CKS_A)
+	$(TCS_XTCE) $(CKS_DIR)/checksum-readings-b.xtce --source-name $(CKS) \
+		cpp/tests/mission/checksum_readings_b.h --lang c \
+		--resolve-open $(CKS_B)
+	$(TCS_XTCE) $(CKS_DIR)/checksum-readings-c.xtce --source-name $(CKS) \
+		cpp/tests/mission/checksum_readings_c.h --lang c \
+		--resolve-open $(CKS_C)
+	@touch $(CKS_GEN)
+
 $(SPAN_GEN) &: $(SPAN) $(TCS_XTCE)
 	$(SPAN_TOOL) rust/tests/mission/check_span_exclude.rs --lang rust \
 		--resolve-open check-span:exclude-field
@@ -577,20 +626,20 @@ $(BA_GEN) &: $(BA) $(TCS_XTCE)
 
 .PHONY: packets
 packets: $(PKT_GEN) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) \
-         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) \
-         $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN)
+         $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(CKS_GEN) $(TW_GEN) $(SL_GEN) \
+         $(NR_GEN) $(FG_GEN) $(FTS_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN)
 
 # Rust formatting is checked on every build so unformatted code is caught as
 # soon as it is added.
 .PHONY: rust
 rust: $(RUST_GEN) $(C_GEN) $(PKT_RUST) $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) \
-      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(TW_GEN) $(SL_GEN) \
-      $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) fmt-check
+      $(AO_GEN) $(AOV_GEN) $(OVER_GEN) $(SPAN_GEN) $(CKS_GEN) $(TW_GEN) \
+      $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) $(BA_GEN) $(NF_GEN) fmt-check
 	cd rust && $(CARGO) build --release --workspace --all-targets
 
 .PHONY: cpp
-cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(TW_GEN) $(NR_GEN) \
-     $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(NF_GEN)
+cpp: $(C_GEN) $(PKT_CPP) $(ASG_GEN) $(SPAN_GEN) $(CKS_GEN) $(TW_GEN) \
+     $(NR_GEN) $(FG_GEN) $(FTS_GEN) $(AOV_GEN) $(SL_GEN) $(MRI_GEN) $(NF_GEN)
 	$(MAKE) -C cpp
 
 .PHONY: python
@@ -1042,8 +1091,8 @@ fmt: $(TCS_XTCE) pyalign
 .PHONY: fmt-check
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(ASG_GEN) $(NEXT_GEN) $(PICK_GEN) $(AO_GEN) $(AOV_GEN) $(OVER_GEN) \
-           $(SPAN_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) $(MRI_GEN) \
-           $(BA_GEN) $(NF_GEN) pyalign
+           $(SPAN_GEN) $(CKS_GEN) $(TW_GEN) $(SL_GEN) $(NR_GEN) $(FG_GEN) \
+           $(MRI_GEN) $(BA_GEN) $(NF_GEN) pyalign
 	cd rust && $(CARGO) fmt --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check

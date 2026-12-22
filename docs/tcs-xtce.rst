@@ -4098,8 +4098,7 @@ Error detection
    (`undefined 31`_). A value wider or narrower than its field (a 16-bit
    CRC in an 8-bit field, say) is refused, since XTCE doesn't say how it
    would fit, unless ``--resolve-open check-size:low-bits`` holds its low
-   bits in the field (`undefined 26`_). A check digit
-   (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
+   bits in the field (`undefined 26`_). A parity bit needs 1 bit, and a
    ``custom`` checksum's size is the application's.
    For a check in a base container, the field may be in that container
    or a derived one.
@@ -4175,11 +4174,14 @@ Error detection
    is refused, with no other reading (`reading-undefined-31`_).
 
    The algorithms, all over the covered bits taken most significant bit
-   first, with a last partial word padded with zero bits:
+   first:
 
    * ``CRC``: the ``width``-bit CRC (1 to 64) of ``Polynomial`` (without
      its top bit, as XTCE writes it), starting from ``InitRemainder`` and
-     ending XORed with ``FinalXOR``, each truncated to the width. With
+     ending XORed with ``FinalXOR``; a bit set above the width in any of
+     them is refused, but for the ``Polynomial``'s top term, bit
+     ``width``, which ``--resolve-open crc-parameter-bits:full-polynomial``
+     drops (`reading-incomplete-26`_). With
      ``reflectData`` each byte is taken least significant bit first, and
      with ``reflectRemainder`` the remainder is reflected before the final
      XOR, as in the usual model of CRCs (so CRC-32 is width 32,
@@ -4187,23 +4189,39 @@ Error detection
      ``direction="leastSignificantBitFirst"`` reflects the data too (both
      together cancel, unless ``--resolve-open crc-direction`` says
      otherwise: see `undefined 51`_).
-   * ``Checksum``: ``sum8``, ``sum16``, ``sum24`` and ``sum32``, the sum of
-     the bytes modulo 2 to that many bits; ``unix_sum``, the checksum of
-     BSD and GNU ``sum``; ``fletcher4``, ``fletcher8``, ``fletcher16`` and
-     ``fletcher32``, Fletcher's checksum of that many bits, on words of
-     half as many bits; ``adler32``; and ``luhn``, ``verhoeff`` and
-     ``damm``, the check digit of the decimal digits in every 4 bits (a
-     digit above 9 fails with ``InvalidValue``). ``custom`` is the
-     application's function (see Custom algorithms).
+   * ``Checksum``: XTCE names its algorithms without defining them.
+     tcs-xtce offers a reading of a name only where a published standard
+     or a reference implementation defines it, and refuses the rest:
+     ``sum8``, ``sum16``, ``sum24`` and ``sum32`` under ``checksum-sum``
+     (`reading-incomplete-24`_); ``unix_sum`` under
+     ``checksum-unix-sum`` (`reading-ambiguous-115`_); ``fletcher16``
+     and ``fletcher32`` under ``checksum-fletcher``, which refuses
+     ``fletcher4`` and ``fletcher8`` (`reading-incomplete-25`_); and
+     ``adler32``, Adler-32 as RFC 1950 defines it. The check digits
+     ``luhn``, ``verhoeff`` and ``damm`` are refused
+     (`reading-undefined-141`_). Each takes the bits in octets, and bits
+     that aren't whole octets are refused (`reading-undefined-142`_).
+     ``custom`` is the application's function (see Custom algorithms).
      ``hashSizeInBits`` changes nothing.
    * ``XOR``: the exclusive or of the words the size of the field.
    * ``Parity``: the bit that makes the number of one bits even
      (``Even``) or odd (``Odd``), with the field's bit.
 
-   The names follow Jacksum's, whose ``sum8`` to ``sum32`` and
-   ``unix_sum`` they match. The demo's ``Checked`` packet has one of most
-   kinds, and an included ``Block`` with its own check; its ``Send``
-   command has a Luhn check digit.
+   XTCE's names aren't those of any one tool. The checksum program
+   Jacksum computes some of them under names of its own: its "sum" of 8
+   to 32 bits is ``sum8`` to ``sum32`` under ``checksum-sum:octets``;
+   its "sum (BSD Unix)", "sum (System V Unix)" and "sum (Minix)" are
+   readings of ``unix_sum``, "sum (BSD Unix)" ``checksum-unix-sum:bsd``
+   and "sum (System V Unix)" ``checksum-unix-sum:sysv``, while "sum
+   (Minix)" computes the same value as "sum (BSD Unix)" and prints it
+   differently; its "Fletcher's Checksum" is ``fletcher16`` under
+   ``checksum-fletcher:b-first``; and its "Adler-32" is ``adler32``. It
+   has none of ``fletcher4``, ``fletcher8``, ``fletcher32``, ``luhn``,
+   ``verhoeff`` and ``damm`` (Jacksum's list of algorithms,
+   ``docs/ALGORITHMS.md`` in its source repository, and its source).
+   The demo's ``Checked`` packet has one of most kinds, and an included
+   ``Block`` with its own check, CRC-8/SMBUS; its ``Send`` command has a
+   4-bit CRC, CRC-4/INTERLAKEN.
 
 Criteria
    ``RestrictionCriteria``, ``IncludeCondition`` and ``DiscreteLookup``
@@ -7812,6 +7830,33 @@ Containers and streams
      container's last bits, isn't offered: no document gives a placement,
      and a wrong one would make wrong packets without a word.
 
+141. .. _reading-undefined-141:
+
+     **How a check digit's decimal digits are held**
+     (`undefined 141`_). tcs-xtce refuses a ``Checksum`` named ``luhn``,
+     ``verhoeff`` or ``damm`` as unsupported (``--resolve-open
+     check-digit:reject``, its only resolution), with no reading: the
+     published descriptions of the three algorithms work on decimal
+     digits, and no published standard or reference implementation that
+     tcs-xtce knows of says how they are held in binary data. tcs-xtce 0
+     took one digit from every 4 bits; ``check-digit:tcsxtce-0`` and
+     ``all:tcsxtce-0`` refuse them too, as nothing defines that.
+
+142. .. _reading-undefined-142:
+
+     **A last partial octet of a checksum's bits** (`undefined 142`_).
+     The named checksums take the bits they cover in octets, or in
+     16-bit words of octets, which RFC 1071 and RFC 1146 fill out with a
+     zero octet, and tcs-xtce does so. Nothing that defines one of them
+     says what is done with a last partial octet, so tcs-xtce refuses
+     one (``--resolve-open checksum-partial-word:reject``, its only
+     resolution): as unsupported where it works out from the sizes of
+     the entries covered that they aren't whole octets, and otherwise in
+     the runtimes, where decoding and encoding fail with ``BadSize``,
+     naming the checksum field. tcs-xtce 0 filled the octet out with zero
+     bits; ``checksum-partial-word:tcsxtce-0`` and ``all:tcsxtce-0``
+     refuse it too, as nothing defines that.
+
 Commands
 ~~~~~~~~
 
@@ -8828,6 +8873,80 @@ Types and encodings
     reading is tcs-xtce's own, applied alike in the generated Rust, C
     and Python and in the run-time codec.
 
+Containers and streams
+~~~~~~~~~~~~~~~~~~~~~~
+
+24. .. _reading-incomplete-24:
+
+    **What** ``sum8`` **to** ``sum32`` **add** (`incomplete 24`_). By
+    default tcs-xtce refuses a ``Checksum`` named ``sum8``, ``sum16``,
+    ``sum24`` or ``sum32`` as unsupported (``--resolve-open
+    checksum-sum:reject``), as the readings give different values.
+    ``checksum-sum:octets`` adds the octets, keeping the sum's low bits,
+    as Jacksum's Sum8 to Sum32 compute them, and as tcs-xtce 0 did,
+    which ``checksum-sum:tcsxtce-0`` and ``all:tcsxtce-0`` give; over
+    the ASCII digits ``123456789`` it gives ``dd`` as ``sum8``.
+    ``checksum-sum:ones-complement`` reads ``sum16`` as RFC 1071's
+    Internet checksum: the ones' complement of the ones' complement sum
+    of 16-bit words, each most significant octet first, each carry out
+    of the top bit added back at the bottom, an odd octet padded with a
+    zero octet; RFC 1071's example's checksum is ``220d``. RFC 1071
+    defines 16-bit words only, so under ``ones-complement`` ``sum8``,
+    ``sum24`` and ``sum32`` are refused, naming ``octets``. Nothing
+    tcs-xtce knows of defines a plain sum of words, which is not
+    offered.
+
+25. .. _reading-incomplete-25:
+
+    **What** ``fletcher4`` **to** ``fletcher32`` **compute**
+    (`incomplete 25`_). By default tcs-xtce refuses a ``Checksum`` named
+    ``fletcher16`` or ``fletcher32`` as unsupported (``--resolve-open
+    checksum-fletcher:reject``), as the readings give different values.
+    It always refuses ``fletcher4`` and ``fletcher8``, which nothing it
+    knows of defines. Every reading keeps Fletcher's two running sums
+    (J. G. Fletcher, "An Arithmetic Checksum for Serial Transmissions",
+    IEEE Transactions on Communications, 1982) over words of half the
+    checksum's bits, both starting at 0: A adds each word, and B adds A
+    after each word. RFC 1146 leaves how its 16-bit algorithm's two sums
+    make one 32-bit value, and the byte order of its words, unsaid.
+
+    * ``checksum-fletcher:a-first`` is RFC 1146's algorithm (Appendices
+      I and II): A and B are ones' complement accumulators, each carry
+      out of the top added back at the bottom, so that a sum may be all
+      ones; A is given first, in the upper half. ``fletcher32``'s 16-bit
+      words are taken most significant octet first, as TCP sends them,
+      an odd octet padded with a zero octet. ``fletcher16`` over
+      ``abcde`` gives ``f0c8``, and over the single octet ``ff``,
+      ``ffff``.
+    * ``checksum-fletcher:b-first`` adds the sums modulo 255 or 65535,
+      and gives B first, in the upper half, the words most significant
+      octet first, as the published Fletcher-16 check values give them,
+      the Rust ``fletcher`` crate and Jacksum compute them, and tcs-xtce
+      0 did, which ``checksum-fletcher:tcsxtce-0`` and
+      ``all:tcsxtce-0`` give. ``fletcher16`` over ``abcde`` gives
+      ``c8f0``, and over ``123456789``, ``1ede``.
+    * ``checksum-fletcher:b-first-little-endian`` is ``b-first`` with
+      ``fletcher32``'s 16-bit words least significant octet first, as
+      the ``fletcher`` crate's published Fletcher-32 values are of them;
+      ``fletcher32`` over ``abcde``, ``abcdef`` and ``abcdefgh`` gives
+      ``f04fc729``, ``56502d2a`` and ``ebe19591``. ``fletcher16``, whose
+      words are octets, is as ``b-first`` gives it.
+
+26. .. _reading-incomplete-26:
+
+    **CRC parameters with bits above the width** (`incomplete 26`_). By
+    default tcs-xtce refuses, as unsupported (``--resolve-open
+    crc-parameter-bits:reject``), a ``CRC`` whose ``Polynomial``,
+    ``InitRemainder`` or ``FinalXOR`` sets a bit above its ``width``,
+    naming which. ``crc-parameter-bits:full-polynomial`` reads a
+    ``Polynomial`` that sets bit ``width`` as written with its top term,
+    x to the width, as Python's crcmod writes polynomials, and drops
+    that bit: CRC-8's ``107`` reads as ``07``. Nothing tcs-xtce knows of
+    gives a meaning to any other bit above the width, which is refused
+    under either; tcs-xtce 0 cut every such bit off, which nothing
+    defines, and so ``crc-parameter-bits:tcsxtce-0`` and
+    ``all:tcsxtce-0`` refuse them too.
+
 Documents
 ~~~~~~~~~
 
@@ -9205,6 +9324,21 @@ Containers and streams
     given unless that is abstract; ``Mission::classify`` recognises it
     from any container, abstract or not, under each reading
     (``xtce_dyn_classify``, ``Mission.classify``).
+
+115. .. _reading-ambiguous-115:
+
+     **Which Unix** ``sum`` ``unix_sum`` **is** (`ambiguous 115`_). By
+     default tcs-xtce refuses a ``Checksum`` named ``unix_sum`` as
+     unsupported (``--resolve-open checksum-unix-sum:reject``), as the
+     two readings give different values. ``checksum-unix-sum:bsd`` is BSD
+     ``sum``'s: before each octet is added, the 16-bit checksum is
+     rotated right by one bit, as tcs-xtce 0 read it, which
+     ``checksum-unix-sum:tcsxtce-0`` and ``all:tcsxtce-0`` give.
+     ``checksum-unix-sum:sysv`` is System V ``sum``'s: the octets are
+     added in 32 bits, and the total folded to 16 bits twice, its upper
+     half added to its lower. Over the ASCII digits ``123456789`` they
+     give 53615 and 477, as GNU ``sum -r`` and ``sum -s`` print. Minix's
+     ``sum`` computes BSD's value, and is no third reading.
 
 Commands
 ~~~~~~~~
@@ -10716,6 +10850,8 @@ Alarms, algorithms and names
 .. _undefined 124: xtce-issues.html#undefined-124
 .. _undefined 125: xtce-issues.html#undefined-125
 .. _undefined 126: xtce-issues.html#undefined-126
+.. _undefined 141: xtce-issues.html#undefined-141
+.. _undefined 142: xtce-issues.html#undefined-142
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
@@ -10729,6 +10865,9 @@ Alarms, algorithms and names
 .. _incomplete 14: xtce-issues.html#incomplete-14
 .. _incomplete 15: xtce-issues.html#incomplete-15
 .. _incomplete 16: xtce-issues.html#incomplete-16
+.. _incomplete 24: xtce-issues.html#incomplete-24
+.. _incomplete 25: xtce-issues.html#incomplete-25
+.. _incomplete 26: xtce-issues.html#incomplete-26
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41
 .. _undefined 42: xtce-issues.html#undefined-42
@@ -10767,6 +10906,7 @@ Alarms, algorithms and names
 .. _ambiguous 25: xtce-issues.html#ambiguous-25
 .. _ambiguous 26: xtce-issues.html#ambiguous-26
 .. _ambiguous 103: xtce-issues.html#ambiguous-103
+.. _ambiguous 115: xtce-issues.html#ambiguous-115
 .. _contradictory 1: xtce-issues.html#contradictory-1
 .. _contradictory 2: xtce-issues.html#contradictory-2
 .. _contradictory 3: xtce-issues.html#contradictory-3
@@ -11573,6 +11713,11 @@ The issues, each with its resolutions, the default first:
      - ``computed``
      - It reads the value the check computes, once the check is verified on
        decoding and written on encoding.
+   * - ``check-digit``
+     - ``reject``
+     - A ``Checksum`` named ``luhn``, ``verhoeff`` or ``damm`` is refused
+       as unsupported, as nothing says how the decimal digits are held in
+       binary data (`undefined 141`_). The only resolution.
    * - ``check-field``
      - ``reject``
      - A checksum field that isn't an uncalibrated unsigned binary integer,
@@ -11635,6 +11780,26 @@ The issues, each with its resolutions, the default first:
        start to ``bitsFromReference`` bits before the end. Source:
        tcs-xtce's own. It was the default before 1.0; ``tcsxtce-0`` takes
        it.
+   * - ``checksum-fletcher``
+     - ``reject``
+     - A ``Checksum`` named ``fletcher16`` or ``fletcher32`` is refused as
+       unsupported, as XTCE doesn't say which form of Fletcher's checksum
+       it is (`incomplete 25`_); ``fletcher4`` and ``fletcher8`` are
+       refused under every resolution.
+   * -
+     - ``a-first``
+     - Ones' complement sums, A first, 16-bit words most significant
+       octet first. Source: RFC 1146, Appendices I and II.
+   * -
+     - ``b-first``
+     - Sums modulo 255 or 65535, B first, 16-bit words most significant
+       octet first. It was the default before 1.0; ``tcsxtce-0`` takes
+       it. Source: the published Fletcher-16 values; the ``fletcher``
+       crate; Jacksum.
+   * -
+     - ``b-first-little-endian``
+     - As ``b-first``, with 16-bit words least significant octet first.
+       Source: the ``fletcher`` crate's Fletcher-32 values.
    * - ``checksum-input``
      - ``reject``
      - A checksum's or transform's algorithm given a checksum field of the
@@ -11646,6 +11811,37 @@ The issues, each with its resolutions, the default first:
      - The input is the checksum received when decoding; encoding the
        packet fails with ``Missing``, naming the field. Source: tcs-xtce's
        own.
+   * - ``checksum-partial-word``
+     - ``reject``
+     - A named checksum whose bits aren't whole octets is refused: as
+       unsupported where that is known when compiling, and otherwise
+       with ``BadSize`` when decoding or encoding (`undefined 142`_). The
+       only resolution.
+   * - ``checksum-sum``
+     - ``reject``
+     - A ``Checksum`` named ``sum8``, ``sum16``, ``sum24`` or ``sum32``
+       is refused as unsupported, as XTCE doesn't say what it adds
+       (`incomplete 24`_).
+   * -
+     - ``octets``
+     - The octets, keeping the sum's bits. It was the default before
+       1.0; ``tcsxtce-0`` takes it. Source: Jacksum's Sum8 to Sum32.
+   * -
+     - ``ones-complement``
+     - ``sum16`` only: the complement of the ones' complement sum of
+       16-bit words, an odd octet padded. Source: RFC 1071.
+   * - ``checksum-unix-sum``
+     - ``reject``
+     - A ``Checksum`` named ``unix_sum`` is refused as unsupported, as
+       XTCE doesn't say which Unix ``sum`` it is (`ambiguous 115`_).
+   * -
+     - ``bsd``
+     - BSD ``sum``'s 16-bit checksum. It was the default before 1.0;
+       ``tcsxtce-0`` takes it. Source: BSD and GNU ``sum -r``.
+   * -
+     - ``sysv``
+     - System V ``sum``'s 16-bit checksum. Source: System V and GNU
+       ``sum -s``.
    * - ``command-base-check-transform``
      - ``reject``
      - An ``ErrorDetectCorrect`` check or transform algorithms in a base
@@ -11832,6 +12028,15 @@ The issues, each with its resolutions, the default first:
      - ``direction-wins``
      - A ``direction`` given decides alone whether the data is reflected,
        and ``reflectData`` is used only without one.
+   * - ``crc-parameter-bits``
+     - ``reject``
+     - A ``CRC`` whose ``Polynomial``, ``InitRemainder`` or ``FinalXOR``
+       sets a bit above its ``width`` is refused as unsupported
+       (`incomplete 26`_).
+   * -
+     - ``full-polynomial``
+     - A ``Polynomial``'s bit ``width`` is its top term, and dropped; any
+       other bit above the width is still refused. Source: crcmod.
    * - ``derived-match``
      - ``reject``
      - A container or meta-command derived from one, whose criteria may
