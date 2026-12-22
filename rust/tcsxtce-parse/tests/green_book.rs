@@ -552,7 +552,9 @@ fn paths(ref_: &str) -> String {
 ///
 /// The parameter's path, or why the mission can't be read.
 fn path_names(ref_: &str, flags: &str) -> String {
-    let r = Resolutions::parse(xtce::given([flags])).unwrap();
+    // The two bytes unpacked are more than an 8-bit X takes.
+    let trailing = "trailing-data:ignore-trailing";
+    let r = Resolutions::parse(xtce::given([flags, trailing])).unwrap();
     let m =
         match Mission::read_from_with(numbered([paths(ref_).as_bytes()]), &r) {
             Ok(m) => m,

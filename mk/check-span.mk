@@ -23,12 +23,12 @@ CPP_DEPS += $(SPAN_GEN)
 
 $(SPAN_GEN) &: $(SPAN) $(TCS_XTCE)
 	$(SPAN_TOOL) rust/tests/mission/check_span_exclude.rs --lang rust \
-		--resolve-open check-span:exclude-field
+		--resolve-open check-span:exclude-field,crc-init:direct-register
 	sed '/<SequenceContainer name="EndMid">/,/<\/SequenceContainer>/d' \
 		$(SPAN) > $(SPAN_TO)
 	$(TCS_XTCE) $(SPAN_TO) --source-name $(SPAN) \
 		rust/tests/mission/check_span_to_field.rs --lang rust \
-		--resolve-open check-span:to-field
+		--resolve-open check-span:to-field,crc-init:direct-register
 	$(SPAN_TOOL) cpp/tests/mission/check_span.h --lang c \
-		--resolve-open check-span:exclude-field
+		--resolve-open check-span:exclude-field,crc-init:direct-register
 	@touch $(SPAN_GEN)

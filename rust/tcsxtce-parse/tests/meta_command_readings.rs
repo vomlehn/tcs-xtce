@@ -260,7 +260,8 @@ fn inherited_constraints_come_in_the_order_each_reading_says() {
         ("sending-inheritance:inherit", ["/Sat/D", "/Sat/Base"]),
         ("sending-inheritance:base-first", ["/Sat/Base", "/Sat/D"]),
     ] {
-        let m = runtime(&text, reading);
+        let flags = format!("{reading},constraint-sense:send-when-true");
+        let m = runtime(&text, &flags);
         let d = m.meta_command(m.top(), "/Sat/D").unwrap();
         let by: Vec<_> =
             m.constraints(d).iter().map(|c| c.by.as_str()).collect();

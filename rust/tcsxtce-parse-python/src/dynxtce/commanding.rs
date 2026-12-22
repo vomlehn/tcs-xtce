@@ -385,8 +385,10 @@ pub fn significance<'py>(
 ///
 /// Its `by`, `condition`, `arguments` (a list of (argument, value)
 /// tuples), `time_out` (`None` if not given), as written, `suspendable`,
-/// and `time_out_duration`, the timeOut read, as [`duration`] gives it
-/// (`None` if not given).
+/// `time_out_duration`, the timeOut read, as [`duration`] gives it
+/// (`None` if not given), and `send_when_true`, whether the command is
+/// held until the condition is true rather than while it is
+/// (`--resolve-open constraint-sense`).
 ///
 /// # Errors
 ///
@@ -405,6 +407,7 @@ pub fn constraint<'py>(
         "time_out_duration",
         maybe_duration(py, c.time_out.as_ref())?,
     )?;
+    d.set_item("send_when_true", c.send_when_true)?;
     Ok(d)
 }
 

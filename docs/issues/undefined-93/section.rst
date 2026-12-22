@@ -35,11 +35,11 @@ Locations:
   EntryList", though no error check of its container names it.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
 
-tcs-xtce's reading: none yet. Planned, and not yet implemented, is
-``--resolve-open check-encode``, with the resolutions ``reject``
-(encoding a container with an error check that names its field is
-refused), ``compute`` (the encoder computes the check and writes it into
+tcs-xtce's reading: `undefined 93 in the manual
+<tcs-xtce.html#reading-undefined-93>`__, ``--resolve-open
+check-encode``, with the resolutions ``reject`` (the run-time codec
+refuses to encode a packet whose check field the program set), the
+default, ``compute`` (the encoder computes the check and writes it into
 the field, and refuses a value given for the field that differs, as
-tcs-xtce does now) and ``caller-value`` (the field holds
-the value it is given). See `Not implemented in the manual
-<tcs-xtce.html#planned-undefined-93>`__.
+tcs-xtce 0 did) and ``caller-value`` (the field holds the value it is
+given). Decoding verifies the check under every reading.

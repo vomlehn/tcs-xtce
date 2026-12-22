@@ -40,19 +40,6 @@ Locations:
 tcs-xtce's reading: `contradictory 54 in the manual
 <tcs-xtce.html#reading-contradictory-54>`__.
 
-Planned, and not yet implemented, is ``--resolve-open signed-encoding``,
-with the resolutions ``reject`` (an integer type is refused where the
-readings give it different values: where its ``signed`` disagrees with
-its raw encoding under the Element Description's rule, such as
-``signed="false"`` with ``twosComplement``, and a raw value with its top
-bit set can occur, as only there do ``keep-raw`` and ``wrap`` differ),
-``keep-raw`` (``signed`` is only a hint, and the value is the
-encoding's: an 8-bit ``twosComplement`` ``FF`` is -1) and ``wrap`` (the
-type's sign governs: the raw bits are read as unsigned for an unsigned
-type and as two's complement for a signed one, so that the same ``FF``
-is 255 for ``signed="false"``, and an ``unsigned`` encoding's ``FF`` is
--1 for ``signed="true"``). Its default will be ``keep-raw``, with
-``reject`` and ``wrap`` selectable: an exception, approved by the user,
-to the rule that the most restrictive reading is the default, as
-``keep-raw`` is the schema's reading and what tcs-xtce does now. See
-`Not implemented in the manual <tcs-xtce.html#not-implemented>`__.
+``--resolve-open signed-encoding`` chooses the reading, with the
+resolutions ``keep-raw``, the default, ``reject`` and ``wrap``: see the
+manual.

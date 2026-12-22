@@ -10,6 +10,7 @@
 # rust/tests/remainder_reflect.rs and cpp/tests/remainder_reflect_test.c;
 # the Rust test generates its Python itself.
 REM      := tests/mission/remainder-reflect.xtce
+REM_CRC  := crc-init:direct-register
 REM_TOOL := $(TCS_XTCE) $(REM) --source-name $(REM)
 REM_GEN  := rust/tests/mission/remainder_reflect_bits.rs \
             rust/tests/mission/remainder_reflect_bytes.rs \
@@ -21,9 +22,9 @@ CPP_DEPS += $(REM_GEN)
 
 $(REM_GEN) &: $(REM) $(TCS_XTCE)
 	$(REM_TOOL) rust/tests/mission/remainder_reflect_bits.rs --lang rust \
-		--resolve-open remainder-reflect:bit-reflect
+		--resolve-open remainder-reflect:bit-reflect,$(REM_CRC)
 	$(REM_TOOL) rust/tests/mission/remainder_reflect_bytes.rs --lang rust \
-		--resolve-open remainder-reflect:byte-swap
+		--resolve-open remainder-reflect:byte-swap,$(REM_CRC)
 	$(REM_TOOL) cpp/tests/mission/remainder_reflect.h --lang c \
-		--resolve-open remainder-reflect:byte-swap
+		--resolve-open remainder-reflect:byte-swap,$(REM_CRC)
 	@touch $(REM_GEN)

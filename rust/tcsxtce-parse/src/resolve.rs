@@ -4,8 +4,9 @@
 //! ambiguous or contradictory" in docs/tcs-xtce.rst.
 //!
 //! Every issue but those in [`NO_REJECT`] has the resolution `reject`,
-//! its default, which rejects a document only where the issue's readings
-//! would give it different results, as unsupported rather than invalid.
+//! its default but for those in [`REJECT_NOT_DEFAULT`], which rejects a
+//! document only where the issue's readings would give it different
+//! results, as unsupported rather than invalid.
 //! An issue may be pinned to the resolution a tcs-xtce major version took
 //! by default with `tcsxtce-<major>`, or every issue at once with
 //! `all:tcsxtce-<major>`.
@@ -33,12 +34,20 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 4] = [
+pub const NO_REJECT: [&str; 5] = [
     "excluded-value",
     "missing-terminator",
     "spline-outside",
+    "trailing-data",
     "undefined-arithmetic",
 ];
+
+/// The issues that have the resolution `reject` but whose default is
+/// another, as the user approved for each (2026-12-20): `signed-encoding`
+/// (contradictory 54) keeps the schema's reading, which tcs-xtce has
+/// always taken, as its refusal would refuse every integer type whose
+/// encoding is unsigned and whose `signed` is left at its default.
+pub const REJECT_NOT_DEFAULT: [&str; 1] = ["signed-encoding"];
 
 /// The resolutions the user chose for an issue that tcs-xtce lists but
 /// doesn't implement yet, each with the tag, the resolution and why:
@@ -119,6 +128,40 @@ pub fn not_implemented(tag: &str, resolution: &str) -> Option<&'static str> {
         .map(|(_, _, why)| *why)
 }
 
+/// The resolutions of [`ISSUES`] that tcs-xtce, unlike a processor of
+/// the data, is to implement and doesn't yet, each with the tag, the
+/// resolution (`*` for every one but `reject`) and why: giving one is an
+/// error that says so, naming what it waits for.
+const NOT_BUILT: &[(&str, &str, &str)] = &[(
+    "context-run",
+    "*",
+    "it reads a run of alarm samples counted for each context apart, which \
+     only alarm-context-count:count-per-context, not implemented yet, \
+     counts (undefined 89)",
+)];
+
+/// Finds why tcs-xtce refuses one of an issue's resolutions as not built
+/// yet.
+///
+/// # Arguments
+///
+/// * `tag`        - The issue's tag.
+/// * `resolution` - The resolution.
+///
+/// # Returns
+///
+/// Why, from [`NOT_BUILT`], where an entry names the resolution, or every
+/// resolution but `reject` with `*`; `None` if it is built.
+fn not_built(tag: &str, resolution: &str) -> Option<&'static str> {
+    NOT_BUILT
+        .iter()
+        .find(|(t, r, _)| {
+            *t == tag
+                && (*r == resolution || (*r == "*" && resolution != "reject"))
+        })
+        .map(|(_, _, why)| *why)
+}
+
 /// Lists the resolutions of an issue that tcs-xtce implements, other
 /// than `reject`: those a refusal offers.
 ///
@@ -138,7 +181,11 @@ pub fn implemented_others(tag: &str) -> Vec<&'static str> {
         .resolutions
         .iter()
         .copied()
-        .filter(|r| *r != "reject" && not_implemented(tag, r).is_none())
+        .filter(|r| {
+            *r != "reject"
+                && not_implemented(tag, r).is_none()
+                && not_built(tag, r).is_none()
+        })
         .collect()
 }
 
@@ -567,6 +614,15 @@ pub const ISSUES: &[Issue] = &[
     // the value the check computes, once the checks are verified or
     // written.
     issue("check-criteria", &["reject", "computed"]),
+    // Who fills in an error check's field when a packet is encoded
+    // (undefined 93): refused where the program gives it, in the run-time
+    // codec, computed, as tcs-xtce 0 did, or written as the program gives
+    // it. Decoding verifies the check under every reading.
+    was(
+        "check-encode",
+        &["reject", "compute", "caller-value"],
+        &["compute"],
+    ),
     // A checksum field that isn't an uncalibrated unsigned binary integer
     // in whole bytes, most significant bit first (undefined 75): refused,
     // or the check held in the field's raw bits.
@@ -660,6 +716,19 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "bitwise", "logical"],
         &["bitwise"],
     ),
+    // Which way a meta-command's TransmissionConstraint works
+    // (contradictory 64): refused; the command held while its condition is
+    // true, as the specification and the schema say; or held until it is
+    // true, as the Element Description says and Yamcs does. tcs-xtce gives
+    // the constraint to the application as data either way, with the
+    // reading; tcs-xtce 0 gave it without one, and its model called the
+    // condition one "that must hold before the command may be sent", which
+    // the pin reads as send-when-true.
+    was(
+        "constraint-sense",
+        &["reject", "block-when-true", "send-when-true"],
+        &["send-when-true"],
+    ),
     // Which bits of a container its ContainerSegmentRefEntry segments
     // hold when they add up to more than the container (ambiguous 20):
     // refused, or laid from the container's start, the last segment short,
@@ -687,11 +756,32 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "raw", "runtime-error"],
         &["raw"],
     ),
+    // A context's run of alarm samples while another context applies
+    // (undefined 89), which arises only under a count of each context's
+    // samples apart, alarm-context-count:count-per-context, not built
+    // yet: refused there, the run paused, or started again. pause and
+    // reset are in NOT_BUILT until then.
+    issue("context-run", &["reject", "pause", "reset"]),
     was(
         "crc-direction",
         &["reject", "cancel", "reflect-once", "direction-wins"],
         &["cancel"],
     ),
+    // A CRC's InitRemainder (ambiguous 21): refused where it isn't zero,
+    // as only there do the readings differ; the value the direct register
+    // starts from, as tcs-xtce 0 read it; or the augmented register's.
+    was(
+        "crc-init",
+        &["reject", "direct-register", "augmented-register"],
+        &["direct-register"],
+    ),
+    // Under base-type-merge:table-rules, a derived type's data encoding
+    // that differs from its base type's, apart from its calibrators and
+    // transform algorithms, or that it gives where its base type has none
+    // (contradictory 9): refused, or ignored, its base type's used, as
+    // tcs-xtce 0 read one that differs; tcs-xtce 0 refused one where its
+    // base type has none, which the pin still does.
+    was("derived-encoding", &["reject", "keep-base"], &["keep-base"]),
     // Which of the containers derived from one, or the meta-commands
     // derived from one, a packet is when the criteria of more than one
     // hold (undefined 24 and 36): refused where the criteria of two
@@ -1217,6 +1307,16 @@ pub const ISSUES: &[Issue] = &[
     // A RepeatEntry on a checksum field (undefined 31): refused, the only
     // reading so far.
     issue("repeated-check-field", &["reject"]),
+    // Encoding a container whose RestrictionCriteria, its own or a base's
+    // or an included container's, fix a value the program leaves unset
+    // (incomplete 7): refused, the value filled in, as tcs-xtce 0 did, or
+    // refused as not given. Only the run-time codec meets it: generated
+    // code writes each such value as a constant, under every reading.
+    was(
+        "restriction-encode",
+        &["reject", "fill-missing", "must-give"],
+        &["fill-missing"],
+    ),
     // A string type's restrictionPattern (undefined 18): refused, or the
     // string alarms' pattern syntax matching the whole string or a part.
     issue("restriction-pattern", &["reject", "whole", "search"]),
@@ -1258,6 +1358,15 @@ pub const ISSUES: &[Issue] = &[
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
     issue("short-flag", &["reject"]),
+    // What an uncalibrated integer type's signed does where it disagrees
+    // with its encoding (contradictory 54): nothing, the value being the
+    // encoding's, as the schema says and tcs-xtce 0 did; refused; or the
+    // bits read as the type's sign says. One of REJECT_NOT_DEFAULT.
+    was(
+        "signed-encoding",
+        &["keep-raw", "reject", "wrap"],
+        &["keep-raw"],
+    ),
     // A 1-bit signed integer (undefined 21): refused, a two's complement
     // one as 0 or -1, or each encoding's own arithmetic.
     issue("signed-one-bit", &["reject", "twos", "arithmetic"]),
@@ -1412,6 +1521,14 @@ pub const ISSUES: &[Issue] = &[
     // A date and time without a time zone, for a time counted from a
     // TAI, J2000 or GPS epoch (undefined 17): refused, or read as UTC.
     issue("time-zone", &["reject", "utc"]),
+    // A packet longer than its container (undefined 92): decoding a whole
+    // packet fails where bytes go on after it, or they are ignored, as
+    // tcs-xtce 0 did. No reject: any document can meet such a packet.
+    was(
+        "trailing-data",
+        &["runtime-error", "ignore-trailing"],
+        &["ignore-trailing"],
+    ),
     // Transformed binary data with bitOrder
     // leastSignificantBitFirst (undefined 30): refused, the only reading.
     issue("transform-bit-order", &["reject"]),
@@ -1654,6 +1771,57 @@ pub const DEPARTURES: [Departure; 10] = [
 /// give them: each the tag, the resolution and the implementation.
 const AGREEING: [(&str, &str, &str); 1] =
     [("aggregate-array", "allow", "yamcs")];
+
+/// Splits a flag's value into its comma-separated items, refusing an empty
+/// value and an empty item (two commas in a row, a comma first or last).
+/// `--resolve-open`, `--match-implementation` and `--allow-behaviour` share
+/// it, so that all three refuse alike.
+///
+/// # Arguments
+///
+/// * `flag` - The flag, such as `--resolve-open`, for the message.
+/// * `form` - What an item looks like, such as `issue:resolution`, for the
+///            message.
+/// * `text` - The flag's value.
+///
+/// # Returns
+///
+/// The items, trimmed of white space, in order.
+///
+/// # Errors
+///
+/// Invalid, naming the flag and which item is empty.
+pub(crate) fn split_items<'t>(
+    flag: &str,
+    form: &str,
+    text: &'t str,
+) -> Result<Vec<&'t str>, Error> {
+    if text.trim().is_empty() {
+        return Err(Error::Invalid(
+            format!(
+                "\x02{flag}: a value is empty ('{text}'): give one or more \
+                 {form} items separated by single commas"
+            )
+            .into(),
+        ));
+    }
+    let mut items = Vec::new();
+    for (n, item) in text.split(',').map(str::trim).enumerate() {
+        if item.is_empty() {
+            return Err(Error::Invalid(
+                format!(
+                    "\x02{flag}: '{text}': item {} is empty: give {form} \
+                     items separated by single commas, with no comma \
+                     before the first or after the last",
+                    n + 1
+                )
+                .into(),
+            ));
+        }
+        items.push(item);
+    }
+    Ok(items)
+}
 
 /// Makes a `--match-implementation` error.
 ///
@@ -2076,21 +2244,8 @@ impl Resolutions {
     {
         let mut out = Resolutions::default();
         for text in texts {
-            if text.trim().is_empty() {
-                return Err(invalid(format!(
-                    "a value is empty ('{text}'): give one or more \
-                     issue:resolution items separated by single commas"
-                )));
-            }
-            for (n, item) in text.split(',').map(str::trim).enumerate() {
-                if item.is_empty() {
-                    return Err(invalid(format!(
-                        "'{text}': item {} is empty: give issue:resolution \
-                         items separated by single commas, with no comma \
-                         before the first or after the last",
-                        n + 1
-                    )));
-                }
+            for item in split_items("--resolve-open", "issue:resolution", text)?
+            {
                 let Some((issue, resolution)) = item.split_once(':') else {
                     return Err(invalid(format!(
                         "'{item}' is not issue:resolution"
@@ -2240,12 +2395,21 @@ impl Resolutions {
                 is.resolutions.join(", ")
             )));
         };
-        if let Some(why) = not_implemented(issue, resolution) {
+        let not_yet = not_built(issue, resolution);
+        if let Some(why) =
+            not_yet.or_else(|| not_implemented(issue, resolution))
+        {
             let others = implemented_others(issue);
             let instead = match others.len() {
                 0 => "reject, the default".to_string(),
                 _ => format!("reject or {}", others.join(", ")),
             };
+            if not_yet.is_some() {
+                return Err(invalid(format!(
+                    "'{item}' is not implemented yet: {why}; give {issue} \
+                     {instead}"
+                )));
+            }
             return Err(invalid(format!(
                 "'{item}' is not implemented: {why}, which is the work of \
                  a processor of the data, not of tcs-xtce; give {issue} \
@@ -2266,7 +2430,8 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Invalid, if an item isn't `departure:implementation`, names an
+    /// Invalid, if the value or an item is empty, an item isn't
+    /// `departure:implementation`, names an
     /// unknown departure or implementation, gives one departure two
     /// implementations that depart differently, or names a departure
     /// `--resolve-open` also names.
@@ -2278,10 +2443,11 @@ impl Resolutions {
         I: IntoIterator<Item = &'s str>,
     {
         for text in texts {
-            for item in text.split(',').map(str::trim) {
-                if item.is_empty() {
-                    continue;
-                }
+            for item in split_items(
+                "--match-implementation",
+                "departure:implementation",
+                text,
+            )? {
                 let Some((tag, imp)) = item.split_once(':') else {
                     return Err(invalid_match(format!(
                         "'{item}' is not departure:implementation"
@@ -2585,6 +2751,42 @@ mod tests {
     }
 
     #[test]
+    fn empty_match_implementation_values_and_items_are_refused() {
+        for (bad, says) in [
+            (
+                "aggregate-array:yamcs,,json-initial:yamcs",
+                "item 2 is empty",
+            ),
+            (",aggregate-array:yamcs", "item 1 is empty"),
+            ("aggregate-array:yamcs,", "item 2 is empty"),
+            (
+                "aggregate-array:yamcs, ,json-initial:yamcs",
+                "item 2 is empty",
+            ),
+            ("", "a value is empty"),
+            ("  ", "a value is empty"),
+        ] {
+            let Err(Error::Invalid(m)) =
+                Resolutions::default().match_implementations([bad])
+            else {
+                panic!("{bad} was not refused");
+            };
+            let m = m.render(crate::setting::Spelling::CommandLine);
+            assert!(m.contains(says), "{bad}: {m}");
+            assert!(m.contains("--match-implementation"), "{bad}: {m}");
+            assert!(m.contains("separated by single commas"), "{bad}: {m}");
+        }
+        // An empty value among good ones is refused too, and no value at
+        // all is fine.
+        assert!(Resolutions::default()
+            .match_implementations(["aggregate-array:yamcs", ""])
+            .is_err());
+        assert!(Resolutions::default()
+            .match_implementations(std::iter::empty())
+            .is_ok());
+    }
+
+    #[test]
     fn the_last_value_for_an_issue_wins_across_values() {
         let r = Resolutions::parse([
             "overlap:runtime-error,path-scope:upward",
@@ -2647,7 +2849,12 @@ mod tests {
                 continue;
             }
             assert!(is.resolutions.contains(&"reject"), "{}", is.tag);
-            assert_eq!(is.resolutions[0], "reject", "{}", is.tag);
+            let first = if REJECT_NOT_DEFAULT.contains(&is.tag) {
+                is.versions[0]
+            } else {
+                "reject"
+            };
+            assert_eq!(is.resolutions[0], first, "{}", is.tag);
             assert!(!is.versions.is_empty(), "{}", is.tag);
             assert!(is.since <= running_major());
             for v in is.versions {
@@ -2820,6 +3027,30 @@ mod tests {
     }
 
     #[test]
+    fn resolutions_not_built_are_refused() {
+        // Undefined 89's pause and reset wait for
+        // alarm-context-count:count-per-context.
+        for r in ["pause", "reset"] {
+            let m = refused(&format!("context-run:{r}"));
+            assert!(m.contains("is not implemented yet"), "{m}");
+            assert!(m.contains("count-per-context"), "{m}");
+            assert!(m.ends_with("give context-run reject, the default"), "{m}");
+        }
+        let r = Resolutions::parse(["context-run:reject"]).unwrap();
+        assert!(r.is("context-run", "reject"));
+        for (tag, name, _) in NOT_BUILT {
+            let is = &ISSUES[Resolutions::index(tag)];
+            assert!(
+                *name == "*" || is.resolutions.contains(name),
+                "{tag}:{name}"
+            );
+            for v in is.versions {
+                assert_eq!(not_built(tag, v), None, "{tag}:{v}");
+            }
+        }
+    }
+
+    #[test]
     fn versions_pin_resolutions() {
         let r = Resolutions::parse(["all:tcsxtce-0,overlap:runtime-error"])
             .unwrap();
@@ -2897,6 +3128,7 @@ mod tests {
         ("change-sign", "signed"),
         ("change-too-few", "normal"),
         ("charset-byte-order", "charset-wins"),
+        ("check-encode", "compute"),
         ("check-location", "ignore"),
         ("check-order", "field-order"),
         ("check-size", "low-bits"),
@@ -2905,9 +3137,12 @@ mod tests {
         ("command-container-base", "no-extend"),
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
+        ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
         ("crc-direction", "cancel"),
+        ("crc-init", "direct-register"),
+        ("derived-encoding", "keep-base"),
         ("derived-match", "first"),
         ("double-overflow", "infinity"),
         ("enum-number", "label-first"),
@@ -2946,9 +3181,11 @@ mod tests {
         ("remainder-reflect", "bit-reflect"),
         ("repeat-count", "count-all"),
         ("repeat-encode", "each-copy"),
+        ("restriction-encode", "fill-missing"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
+        ("signed-encoding", "keep-raw"),
         ("significance-inheritance", "override"),
         ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
@@ -2961,6 +3198,7 @@ mod tests {
         ("string-size-includes", "counted-in"),
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
+        ("trailing-data", "ignore-trailing"),
         ("transform-check", "before"),
         ("trigger-abstract-container", "derived-too"),
         ("trigger-none", "never"),

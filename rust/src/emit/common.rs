@@ -769,6 +769,21 @@ pub fn refuses_excluded(mission: &Mission) -> bool {
     !resolved(mission, "excluded-value:ignore")
 }
 
+/// Says whether the generated `decode` functions ignore bytes after the
+/// packet, as `--resolve-open trailing-data:ignore-trailing` asks, rather
+/// than fail with `Trailing` (undefined 92).
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn ignores_trailing(mission: &Mission) -> bool {
+    resolved(mission, "trailing-data:ignore-trailing")
+}
+
 /// Says whether the generated decoders check that the bits no entry
 /// occupies are zero, as `--resolve-open unused-bits:must-be-zero` asks.
 ///

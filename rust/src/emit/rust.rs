@@ -32,10 +32,10 @@ use super::common::{
     bound_check, bytes_inputs, check_fields, check_fixed, check_unused,
     checks_hooks, checks_range, checksum_mask, copy_struct, doc_header, empty,
     eng_bounds, field_comment, field_range, fixed_array, flt, format_fields,
-    has_inputs, header_lines, hex_items, hook_doc, ident, inputs, inputs_type,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, lit_f64, lit_int, lit_truth,
-    lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
+    has_inputs, header_lines, hex_items, hook_doc, ident, ignores_trailing,
+    inputs, inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
+    inverter_inputs, invertible, items_hooks, late_requires, lit_f64, lit_int,
+    lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
     monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
     patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
     raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
@@ -4832,10 +4832,12 @@ impl<'m> RustEmitter<'m> {
         early: bool,
         place: Place<'_>,
     ) {
-        if !patched_at(c, early) {
+        let lc = self.cx.local(&c.local);
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if !patched_at(c, early) || !lc.computed() {
             return;
         }
-        let lc = self.cx.local(&c.local);
         let e = lc.vt().enc.bits();
         let (start, end) = self.region(c, "w");
         // A field split into segments: each gets its bits of the value.
@@ -4906,6 +4908,10 @@ impl<'m> RustEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let recs = self.cx.recs;
         let lc = self.cx.local(&c.local);
+        if !lc.computed() {
+            // check-encode:caller-value: the program gives it.
+            return;
+        }
         let (start, end) = self.region(c, "w");
         let late = c.late.expect("a late check").get(recs);
         let t = late.start;
@@ -5224,6 +5230,9 @@ impl<'m> RustEmitter<'m> {
         self.line(&format!("impl Packet for {} {{", n.ident), 0);
         self.line(&format!("const NAME: &'static str = {};", rstr(&n.key)), 1);
         self.line(&format!("const MAX_BYTES: usize = {};", n.max_bytes), 1);
+        if ignores_trailing(cx.m) {
+            self.line("const IGNORE_TRAILING: bool = true;", 1);
+        }
         self.blank();
         self.line(
             "fn decode_prefix(data: &[u8]) -> Result<(Self, usize)> {",
@@ -6527,6 +6536,9 @@ impl<'m> RustEmitter<'m> {
             1,
         );
         self.line(&format!("const MAX_BYTES: usize = {};", k.max_bytes), 1);
+        if ignores_trailing(cx.m) {
+            self.line("const IGNORE_TRAILING: bool = true;", 1);
+        }
         self.blank();
         let doc =
             format!("Decodes the root's entries, then {}.", pick_words(cx.m));
