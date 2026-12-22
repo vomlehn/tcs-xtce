@@ -79,10 +79,7 @@ pub enum PacketError {
     /// An optional field is `None` although its include condition holds.
     Missing { field: &'static str },
     /// The size or count that another field gives `field` is not a whole
-    /// number in range, or `field` does not have that size or count; or
-    /// the bits the CRC in `field` covers aren't a whole number of the
-    /// words its data is put in byte order in, under `--resolve-open
-    /// data-reflect-tail:reject` (incomplete 23).
+    /// number in range, or `field` does not have that size or count.
     BadSize { field: &'static str },
     /// The length `field` gives does not match the bytes: a batch's
     /// packets don't fill it.
@@ -164,12 +161,22 @@ pub enum PacketError {
     /// change is a percentage of the earlier sample, as that sample is 0,
     /// which has no percentage.
     PercentOfZero { field: &'static str },
+    /// The CRC in `field` takes its data in little-endian order, `word`
+    /// bits at a time, under `--resolve-open data-reflect:little-endian`,
+    /// but the data it covers is `bits` bits long, not a whole number of
+    /// such words, and `--resolve-open data-reflect-tail:reject` refuses
+    /// the bits left over (incomplete 23).
+    PartWord {
+        field: &'static str,
+        bits: usize,
+        word: usize,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 26] = [
+    pub const KINDS: [&'static str; 27] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -196,6 +203,7 @@ impl PacketError {
         "Unformattable",
         "Undefined",
         "PercentOfZero",
+        "PartWord",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -232,6 +240,7 @@ impl PacketError {
             Self::Unformattable { .. } => "Unformattable",
             Self::Undefined { .. } => "Undefined",
             Self::PercentOfZero { .. } => "PercentOfZero",
+            Self::PartWord { .. } => "PartWord",
         }
     }
 
@@ -299,6 +308,12 @@ impl PacketError {
                 operation: second,
             },
             "PercentOfZero" => Self::PercentOfZero { field },
+            // The kind alone gives no lengths.
+            "PartWord" => Self::PartWord {
+                field,
+                bits: 0,
+                word: 0,
+            },
             _ => return None,
         })
     }
@@ -348,7 +363,22 @@ impl PacketError {
             | Self::Unset { field: n }
             | Self::Unused { field: n }
             | Self::NoSpace { field: n }
-            | Self::PercentOfZero { field: n } => (n, ""),
+            | Self::PercentOfZero { field: n }
+            | Self::PartWord { field: n, .. } => (n, ""),
+        }
+    }
+
+    /// Gives the numbers the error's message holds, in the order it holds
+    /// them.
+    ///
+    /// # Returns
+    ///
+    /// The bits a `PartWord`'s CRC covers and the bits of each of its
+    /// words; 0 and 0 for every other error.
+    pub fn numbers(&self) -> (usize, usize) {
+        match *self {
+            Self::PartWord { bits, word, .. } => (bits, word),
+            _ => (0, 0),
         }
     }
 }
@@ -361,14 +391,17 @@ impl PacketError {
 ///
 /// # Arguments
 ///
-/// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
-/// * `first`  - The field, container or algorithm it is about.
-/// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
-///              field is left out, the include condition an
-///              `Undecodable` can't test, why an `Unformattable`'s
-///              value can't be shown, or the operation an `Undefined`
-///              applies; ignored by the others.
-/// * `f`      - Where the message is written.
+/// * `kind`    - The error's name, as [`PacketError::kind`] gives it.
+/// * `first`   - The field, container or algorithm it is about.
+/// * `second`  - The criterion of a `Mismatch`, why an `Excluded`'s
+///               field is left out, the include condition an
+///               `Undecodable` can't test, why an `Unformattable`'s
+///               value can't be shown, or the operation an `Undefined`
+///               applies; ignored by the others.
+/// * `numbers` - The numbers the message holds, as
+///               [`PacketError::numbers`] gives them: a `PartWord`'s
+///               bits covered and bits in a word; ignored by the others.
+/// * `f`       - Where the message is written.
 ///
 /// # Returns
 ///
@@ -377,9 +410,17 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
     kind: &str,
     first: &str,
     second: &str,
+    numbers: [&dyn fmt::Display; 2],
     f: &mut W,
 ) -> Option<fmt::Result> {
-    write_error_message_as(kind, first, second, Spelling::CommandLine, f)
+    write_error_message_as(
+        kind,
+        first,
+        second,
+        numbers,
+        Spelling::CommandLine,
+        f,
+    )
 }
 
 /// Writes the message of an error of a kind, as [`write_error_message`]
@@ -395,6 +436,10 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 ///                `Undecodable` can't test, why an `Unformattable`'s
 ///                value can't be shown, or the operation an `Undefined`
 ///                applies; ignored by the others.
+/// * `numbers`  - The numbers the message holds, as
+///                [`PacketError::numbers`] gives them: a `PartWord`'s
+///                bits covered and bits in a word; ignored by the
+///                others.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
 ///
@@ -405,11 +450,13 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
     kind: &str,
     first: &str,
     second: &str,
+    numbers: [&dyn fmt::Display; 2],
     spelling: Spelling,
     f: &mut W,
 ) -> Option<fmt::Result> {
     use core::fmt::Write as _;
     let n = first;
+    let [bits, word] = numbers;
     let f = &mut Rendering { out: f, spelling };
     Some(match kind {
         "Truncated" => write!(f, "packet too short for {n}"),
@@ -492,6 +539,19 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             "{n} has no value, but its include condition requires one"
         ),
         "BadSize" => write!(f, "invalid size or count for {n}"),
+        "PartWord" => write!(
+            f,
+            "the CRC in {n} takes its data in little-endian order, {word} \
+             bits at a time (\u{2}--resolve-open data-reflect:little-endian), \
+             but the data it covers is {bits} bits long, not a whole number \
+             of {word}-bit words, and \u{2}--resolve-open \
+             data-reflect-tail:reject refuses the bits left over \
+             (incomplete 23): see that the sizes in the packet are right, \
+             or take the bits left over with \u{1}--resolve-open \
+             data-reflect-tail:pad-front, \u{1}--resolve-open \
+             data-reflect-tail:pad-back or \u{1}--resolve-open \
+             data-reflect-tail:leave"
+        ),
         "BadLength" => {
             write!(f, "{n} does not match the length of the packet")
         }
@@ -529,8 +589,16 @@ impl PacketError {
         f: &mut W,
     ) -> fmt::Result {
         let (first, second) = self.names();
-        write_error_message_as(self.kind(), first, second, spelling, f)
-            .unwrap_or(Ok(()))
+        let (bits, word) = self.numbers();
+        write_error_message_as(
+            self.kind(),
+            first,
+            second,
+            [&bits, &word],
+            spelling,
+            f,
+        )
+        .unwrap_or(Ok(()))
     }
 }
 
@@ -2849,7 +2917,7 @@ impl DataWord {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DataTail {
-    /// They are refused: the CRC fails with [`PacketError::BadSize`]
+    /// They are refused: the CRC fails with [`PacketError::PartWord`]
     /// (`reject`).
     Reject,
     /// Zero bits are put before them to fill a word, whose bytes are
@@ -3049,7 +3117,7 @@ fn for_words(bits: &Covered<'_>, width: u32, mut f: impl FnMut(u64, u32)) {
 /// # Errors
 ///
 /// `InvalidValue` if the words are the CRC's width and that isn't whole
-/// bytes, which have no byte order; `BadSize` if bits are left over
+/// bytes, which have no byte order; `PartWord` if bits are left over
 /// under [`DataTail::Reject`].
 fn little_endian_bytes(
     cov: &Covered<'_>,
@@ -3059,6 +3127,12 @@ fn little_endian_bytes(
     feed: &mut impl FnMut(u64, u32),
 ) -> Result<()> {
     let len = cov.len;
+    // The unit the data must be a whole number of: a word, or a byte of
+    // the one word that is the whole data.
+    let unit = match le.word {
+        DataWord::CrcWidth => width as usize,
+        DataWord::WholeData => 8,
+    };
     let word = match le.word {
         DataWord::CrcWidth if !width.is_multiple_of(8) => {
             return Err(PacketError::InvalidValue { field })
@@ -3086,7 +3160,13 @@ fn little_endian_bytes(
         return Ok(());
     }
     match le.tail {
-        DataTail::Reject => return Err(PacketError::BadSize { field }),
+        DataTail::Reject => {
+            return Err(PacketError::PartWord {
+                field,
+                bits: len,
+                word: unit,
+            })
+        }
         DataTail::PadFront => {
             let pad = word - rest;
             put(&|i| if i < pad { 0 } else { cov.bit(base + i - pad) });
@@ -3173,7 +3253,7 @@ fn digits(
 ///
 /// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
 /// CRC swaps the bytes of a remainder, or takes its data in words of its
-/// width, that aren't whole bytes; `BadSize` if a CRC's little-endian
+/// width, that aren't whole bytes; `PartWord` if a CRC's little-endian
 /// data isn't a whole number of words under [`DataTail::Reject`].
 pub fn checksum(
     spec: &Checksum,
@@ -3210,7 +3290,7 @@ pub fn checksum(
 ///
 /// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
 /// CRC swaps the bytes of a remainder, or takes its data in words of its
-/// width, that aren't whole bytes; `BadSize` if a CRC's little-endian
+/// width, that aren't whole bytes; `PartWord` if a CRC's little-endian
 /// data isn't a whole number of words under [`DataTail::Reject`]; and
 /// `NoAlgorithm` for a custom checksum with a hole, which it can't be
 /// given.
@@ -9455,7 +9535,18 @@ mod tests {
         // "123": a word, 21, and a byte left over, 3, which pad-front
         // makes 21 3 00, pad-back 21 00 3, and leave 21 3.
         let odd = |tail| sum(c16(false, CrcWidth, tail), b"123", 24);
-        assert_eq!(odd(Reject), Err(PacketError::BadSize { field: "f" }));
+        let part = |bits, word| {
+            Err(PacketError::PartWord {
+                field: "f",
+                bits,
+                word,
+            })
+        };
+        assert_eq!(odd(Reject), part(24, 16));
+        let e = odd(Reject).unwrap_err().to_string();
+        assert!(e.starts_with("the CRC in f takes its data in"), "{e}");
+        assert!(e.contains("is 24 bits long, not a whole number of 16-bit"));
+        assert!(e.contains("--resolve-open data-reflect-tail:pad-front"));
         assert_eq!(odd(PadFront), Ok(0xe712));
         assert_eq!(odd(PadBack), Ok(0xb1e4));
         assert_eq!(odd(Leave), Ok(0x57cd));
@@ -9467,12 +9558,12 @@ mod tests {
         // 50 31, and leave takes them as they come.
         let bits = [0x31, 0x50];
         let b = |word, tail| sum(c8(word, tail), &bits, 12);
-        let short = Err(PacketError::BadSize { field: "f" });
-        assert_eq!(b(CrcWidth, Reject), short);
+        assert_eq!(b(CrcWidth, Reject), part(12, 8));
         assert_eq!(b(CrcWidth, PadFront), Ok(0xf7));
         assert_eq!(b(CrcWidth, PadBack), Ok(0x5b));
         assert_eq!(b(CrcWidth, Leave), Ok(0x54));
-        assert_eq!(b(WholeData, Reject), short);
+        // As one word, the data must be whole bytes.
+        assert_eq!(b(WholeData, Reject), part(12, 8));
         assert_eq!(b(WholeData, PadFront), Ok(0x1f));
         assert_eq!(b(WholeData, PadBack), Ok(0x9b));
         assert_eq!(b(WholeData, Leave), Ok(0x54));
@@ -10404,18 +10495,25 @@ mod tests {
             },
             PacketError::NoAlgorithm { name: "h" },
             PacketError::Unset { field: "f" },
+            PacketError::PartWord {
+                field: "f",
+                bits: 12,
+                word: 8,
+            },
         ];
         for e in errors {
             let (a, b) = e.names();
+            let (bits, word) = e.numbers();
             let mut text = String::new();
-            write_error_message(e.kind(), a, b, &mut text)
+            write_error_message(e.kind(), a, b, [&bits, &word], &mut text)
                 .unwrap()
                 .unwrap();
             assert_eq!(text, e.to_string());
             assert!(PacketError::KINDS.contains(&e.kind()));
         }
         let mut text = String::new();
-        assert!(write_error_message("Nonsense", "", "", &mut text).is_none());
+        assert!(write_error_message("Nonsense", "", "", [&0, &0], &mut text)
+            .is_none());
     }
 
     #[test]

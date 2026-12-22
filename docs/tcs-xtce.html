@@ -2522,6 +2522,13 @@ says which operation and which operand (<a class="reference external" href="xtce
 <tt class="docutils literal">XTCE_PK_UNDEFINED</tt>, 25, in C). A <tt class="docutils literal">MathAlgorithm</tt>'s output
 fails the same way, written <tt class="docutils literal">error(Undefined)</tt></td>
 </tr>
+<tr><td><tt class="docutils literal">PartWord</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect:little-endian</span></tt> and
+<tt class="docutils literal"><span class="pre">data-reflect-tail:reject</span></tt>, the default, the data a CRC covers
+isn't a whole number of the words it takes it in; the error names
+the CRC's field, the bits covered and the bits in a word
+(<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>; <tt class="docutils literal">XTCE_PK_PART_WORD</tt>, 28, in C)</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -9509,10 +9516,15 @@ each refuses only a CRC its readings would compute differently:</p>
 <li><tt class="docutils literal"><span class="pre">data-reflect-word</span></tt>, the size of the words: by default a CRC
 with <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is refused as unsupported
 (<tt class="docutils literal"><span class="pre">data-reflect-word:reject</span></tt>). Under <tt class="docutils literal"><span class="pre">crc-width</span></tt> each word has
-the CRC's <tt class="docutils literal">width</tt>; a width that isn't whole bytes has no byte
-order, and a CRC of one is refused, naming <tt class="docutils literal"><span class="pre">whole-data</span></tt>. Under
-<tt class="docutils literal"><span class="pre">whole-data</span></tt> all the bits covered are one word, rounded up to
-whole bytes.</li>
+the CRC's <tt class="docutils literal">width</tt>. A CRC whose width isn't whole bytes, such as
+a 12-bit one, is refused as unsupported under <tt class="docutils literal"><span class="pre">crc-width</span></tt>, with
+no reading of its own: putting a word's bytes in order needs the
+word to be whole bytes, and a word of such a width has none to
+order. Such a CRC can still be read under <tt class="docutils literal"><span class="pre">whole-data</span></tt>, which
+the refusal names, as <tt class="docutils literal"><span class="pre">remainder-reflect:byte-swap</span></tt> refuses a
+remainder that isn't whole bytes (<a class="reference internal" href="#reading-ambiguous-109">reading-ambiguous-109</a>).
+Under <tt class="docutils literal"><span class="pre">whole-data</span></tt> all the bits covered are one word, rounded
+up to whole bytes.</li>
 <li><tt class="docutils literal"><span class="pre">data-reflect-tail</span></tt>, bits at the end that don't fill a word, as
 when 3 bytes are cut into 16-bit words, when the data is shorter
 than a word, or when it isn't whole bytes under <tt class="docutils literal"><span class="pre">whole-data</span></tt>: by
@@ -9523,8 +9535,9 @@ may vary, or tcs-xtce can't tell that they don't (a check that
 leaves out its field under <tt class="docutils literal"><span class="pre">check-span:exclude-field</span></tt>, a field
 split into segments, data that is transformed), a packet that
 leaves bits over is refused when it is decoded or encoded, with
-the error <tt class="docutils literal">BadSize</tt> naming the CRC's field, before its CRC is
-compared. Under <tt class="docutils literal"><span class="pre">pad-front</span></tt> zero bits are put before the bits
+the error <tt class="docutils literal">PartWord</tt> (<tt class="docutils literal">XTCE_PK_PART_WORD</tt> in C), which names
+the CRC's field, the bits covered and the bits in a word, before
+its CRC is compared. Under <tt class="docutils literal"><span class="pre">pad-front</span></tt> zero bits are put before the bits
 left over to fill a word, whose bytes are then put in order, as a
 binary value shorter than its bytes is right-aligned
 (<a class="reference internal" href="#reading-undefined-5">reading-undefined-5</a>); under <tt class="docutils literal"><span class="pre">pad-back</span></tt> the zero bits are
@@ -13137,7 +13150,7 @@ ordered are given to the CRC least significant first.</td>
 don't fill a word is refused (<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>): as unsupported when
 the document is read, where the bits covered are the same in every
 packet; otherwise a packet that leaves bits over fails to decode or
-encode with <tt class="docutils literal">BadSize</tt>.</td>
+encode with <tt class="docutils literal">PartWord</tt>.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">pad-front</span></tt></td>
@@ -13163,8 +13176,10 @@ the size of the words whose bytes are put in order (<a class="reference external
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">crc-width</span></tt></td>
-<td>Each word has the CRC's <tt class="docutils literal">width</tt>; a CRC whose width isn't whole
-bytes is refused, its words having no byte order.</td>
+<td>Each word has the CRC's <tt class="docutils literal">width</tt>. A CRC whose width isn't whole
+bytes is refused as unsupported, with no reading of its own, as a
+word of such a width has no bytes to put in order; <tt class="docutils literal"><span class="pre">whole-data</span></tt>
+still reads it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">whole-data</span></tt></td>

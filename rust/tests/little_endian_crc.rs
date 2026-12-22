@@ -387,8 +387,10 @@ fn the_run_time_codec_refuses_a_packet_with_bits_left_over() {
     let mut scratch = m.scratch();
     let e = m.unpack(c, &unhex(VAR_2), &mut scratch).unwrap_err();
     let why = m.describe(&e);
-    assert!(why.contains("Sum16"), "{why}");
-    assert!(!why.contains("checksum"), "{why}");
+    assert_eq!(
+        why,
+        part_word("Sum16", |s| format!("Resolutions::parse([\"{s}\"])"))
+    );
     // Encoding.
     let mut store = m.store();
     store.set(s, Datum::Binary(b"AB")).unwrap();
@@ -406,9 +408,38 @@ fn the_generated_rust_refuses_a_packet_with_bits_left_over() {
         assert_eq!(p.to_bytes().unwrap(), bytes, "{hex}");
     }
     let e = Var::decode(&unhex(VAR_2)).unwrap_err();
-    assert_eq!(e.kind(), "BadSize");
+    assert_eq!(e.kind(), "PartWord");
+    let want = part_word("Sum16", |s| format!("--resolve-open {s}"));
+    assert_eq!(e.to_string(), want);
     let p = Var { s: b"AB".to_vec() };
-    assert_eq!(p.to_bytes().unwrap_err().kind(), "BadSize");
+    assert_eq!(p.to_bytes().unwrap_err().to_string(), want);
+}
+
+/// Gives the message that refuses the packet of `Var` that leaves bits
+/// over: 24 bits, not a whole number of 16-bit words.
+///
+/// # Arguments
+///
+/// * `field` - The CRC's field, as the message names it.
+/// * `spell` - Names a setting, given as `name:reading`, in the terms of
+///             the interface the message is for.
+///
+/// # Returns
+///
+/// The message.
+fn part_word(field: &str, spell: impl Fn(&str) -> String) -> String {
+    format!(
+        "the CRC in {field} takes its data in little-endian order, 16 bits \
+         at a time ({}), but the data it covers is 24 bits long, not a \
+         whole number of 16-bit words, and {} refuses the bits left over \
+         (incomplete 23): see that the sizes in the packet are right, or \
+         take the bits left over with {}, {} or {}",
+        spell("data-reflect:little-endian"),
+        spell("data-reflect-tail:reject"),
+        spell("data-reflect-tail:pad-front"),
+        spell("data-reflect-tail:pad-back"),
+        spell("data-reflect-tail:leave"),
+    )
 }
 
 #[test]
@@ -421,11 +452,12 @@ for h in ["{VAR_1}", "{VAR_3}"]:
 try:
     sat.Var.decode(bytes.fromhex("{VAR_2}"))
 except pk.PacketError as e:
-    print(e.kind)
+    print(e.kind, e.what[2:])
+    print(e)
 try:
     sat.Var(s=b"AB").to_bytes()
 except pk.PacketError as e:
-    print(e.kind)
+    print(e)
 "#
     );
     let m =
@@ -435,9 +467,10 @@ except pk.PacketError as e:
     let Some(out) = support::run_python(&code, &script) else {
         return;
     };
+    let want = part_word("Sum16", |s| format!("--resolve-open {s}"));
     assert_eq!(
         out.lines().collect::<Vec<_>>(),
-        [VAR_1, VAR_3, "BadSize", "BadSize"]
+        [VAR_1, VAR_3, "PartWord (24, 16)", &want, &want]
     );
 }
 

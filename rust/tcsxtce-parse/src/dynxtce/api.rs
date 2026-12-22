@@ -520,6 +520,7 @@ impl Mission {
                             c.error.kind(),
                             name,
                             why,
+                            [&0, &0],
                             Spelling::Library,
                             f,
                         )
@@ -531,6 +532,19 @@ impl Mission {
                             "PercentOfZero",
                             name,
                             "",
+                            [&0, &0],
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
+                    }
+                    // The message names the CRC's field itself.
+                    (PacketError::PartWord { bits, word, .. }, _) => {
+                        crate::packet::write_error_message_as(
+                            "PartWord",
+                            name,
+                            "",
+                            [bits, word],
+                            Spelling::Library,
                             f,
                         )
                         .unwrap_or(Ok(()))

@@ -4,7 +4,7 @@
     don't fill a word is refused (`incomplete 23`_): as unsupported when
     the document is read, where the bits covered are the same in every
     packet; otherwise a packet that leaves bits over fails to decode or
-    encode with ``BadSize``.
+    encode with ``PartWord``.
 * -
   - ``pad-front``
   - Zero bits are put before the bits left over to fill a word, whose

@@ -572,8 +572,25 @@ class DynamicTest(unittest.TestCase):
                                   "data-reflect-word:crc-width"])
         c = m.container(m.top, "/Tail/Var")
         m.unpack(c, bytes.fromhex("014133d3"), m.scratch())
-        with self.assertRaisesRegex(PacketError, "^Sum16: invalid size"):
+        with self.assertRaises(PacketError) as cm:
             m.unpack(c, bytes.fromhex("0241420000"), m.scratch())
+
+        # A run-time message names settings in the Rust library's terms,
+        # whichever front end reads it.
+        def spell(s: str) -> str:
+            return f'Resolutions::parse(["{s}"])'
+
+        self.assertEqual(
+            str(cm.exception),
+            "the CRC in Sum16 takes its data in little-endian order, 16 bits "
+            f"at a time ({spell('data-reflect:little-endian')}), but the data "
+            "it covers is 24 bits long, not a whole number of 16-bit words, "
+            f"and {spell('data-reflect-tail:reject')} refuses the bits left "
+            "over (incomplete 23): see that the sizes in the packet are "
+            "right, or take the bits left over with "
+            f"{spell('data-reflect-tail:pad-front')}, "
+            f"{spell('data-reflect-tail:pad-back')} or "
+            f"{spell('data-reflect-tail:leave')}")
 
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each

@@ -288,8 +288,9 @@ pub struct xtce_dyn_result {
     /// type's or encoding's `sizeInBits` (`SET_RANGE`), or why the field
     /// is left out, or the include condition that can't be tested, as the
     /// mission numbers names (`PACKET` with `XTCE_PK_EXCLUDED` or
-    /// `XTCE_PK_UNDECODABLE`; `SIZE_MAX` for none, and for the other
-    /// `PACKET` errors).
+    /// `XTCE_PK_UNDECODABLE`), or the bits of data a CRC covers (`PACKET`
+    /// with `XTCE_PK_PART_WORD`); `SIZE_MAX` for none, and for the other
+    /// `PACKET` errors.
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -305,7 +306,8 @@ pub struct xtce_dyn_result {
     /// code; `XTCE_DYN_GOT_NONE` for the others.
     pub got_kind: i32,
     /// The value, for `XTCE_DYN_GOT_INT` and `XTCE_DYN_GOT_BOOL` (0 or
-    /// 1); 0 for the others.
+    /// 1); for `XTCE_DYN_ERROR_PACKET` with `XTCE_PK_PART_WORD`, the bits
+    /// in each word the CRC takes its data in; 0 for the others.
     pub got_i: i64,
     /// The value, for `XTCE_DYN_GOT_FLOAT`; 0 for the others.
     pub got_f: f64,
@@ -758,7 +760,7 @@ const MESSAGES: [(i32, &str); 38] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 26] = [
+const PACKET_KINDS: [(i32, &str); 27] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -784,6 +786,7 @@ const PACKET_KINDS: [(i32, &str); 26] = [
     (pk::XTCE_PK_UNFORMATTABLE, "Unformattable"),
     (pk::XTCE_PK_UNDEFINED, "Undefined"),
     (pk::XTCE_PK_PERCENT_OF_ZERO, "PercentOfZero"),
+    (pk::XTCE_PK_PART_WORD, "PartWord"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1008,6 +1011,18 @@ fn run_error(
     node: Option<NodeId>,
 ) -> xtce_dyn_result {
     match e {
+        RunError::Packet(CodecError {
+            error: PacketError::PartWord { bits, word, .. },
+            field,
+            ..
+        }) => xtce_dyn_result {
+            packet: pk::XTCE_PK_PART_WORD,
+            n: *bits,
+            got_i: i64::try_from(*word).unwrap_or(i64::MAX),
+            mission: number(m),
+            at: *field as usize,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_PACKET)
+        },
         RunError::Packet(c) => xtce_dyn_result {
             packet: packet_code(&c.error),
             n: if c.detail == NO_DETAIL {
@@ -1334,11 +1349,17 @@ fn describe(
             write!(f, "the {} found can't be used so", what())
         }
         XTCE_DYN_ERROR_PACKET => {
-            let Some(error) = packet_error(r.packet) else {
+            let Some(mut error) = packet_error(r.packet) else {
                 return write!(f, "unknown packet error {}", r.packet);
             };
             let field = u32::try_from(r.at).unwrap_or(u32::MAX);
-            let detail = u32::try_from(r.n).unwrap_or(NO_DETAIL);
+            let mut detail = u32::try_from(r.n).unwrap_or(NO_DETAIL);
+            // A PartWord's lengths are in n and got_i, not a name.
+            if let PacketError::PartWord { bits, word, .. } = &mut error {
+                *bits = r.n;
+                *word = usize::try_from(r.got_i).unwrap_or(0);
+                detail = NO_DETAIL;
+            }
             let e = RunError::Packet(CodecError {
                 error,
                 field,

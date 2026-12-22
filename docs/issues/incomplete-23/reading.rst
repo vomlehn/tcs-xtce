@@ -12,10 +12,15 @@
     * ``data-reflect-word``, the size of the words: by default a CRC
       with ``reflectData="true"`` is refused as unsupported
       (``data-reflect-word:reject``). Under ``crc-width`` each word has
-      the CRC's ``width``; a width that isn't whole bytes has no byte
-      order, and a CRC of one is refused, naming ``whole-data``. Under
-      ``whole-data`` all the bits covered are one word, rounded up to
-      whole bytes.
+      the CRC's ``width``. A CRC whose width isn't whole bytes, such as
+      a 12-bit one, is refused as unsupported under ``crc-width``, with
+      no reading of its own: putting a word's bytes in order needs the
+      word to be whole bytes, and a word of such a width has none to
+      order. Such a CRC can still be read under ``whole-data``, which
+      the refusal names, as ``remainder-reflect:byte-swap`` refuses a
+      remainder that isn't whole bytes (`reading-ambiguous-109`_).
+      Under ``whole-data`` all the bits covered are one word, rounded
+      up to whole bytes.
     * ``data-reflect-tail``, bits at the end that don't fill a word, as
       when 3 bytes are cut into 16-bit words, when the data is shorter
       than a word, or when it isn't whole bytes under ``whole-data``: by
@@ -26,8 +31,9 @@
       leaves out its field under ``check-span:exclude-field``, a field
       split into segments, data that is transformed), a packet that
       leaves bits over is refused when it is decoded or encoded, with
-      the error ``BadSize`` naming the CRC's field, before its CRC is
-      compared. Under ``pad-front`` zero bits are put before the bits
+      the error ``PartWord`` (``XTCE_PK_PART_WORD`` in C), which names
+      the CRC's field, the bits covered and the bits in a word, before
+      its CRC is compared. Under ``pad-front`` zero bits are put before the bits
       left over to fill a word, whose bytes are then put in order, as a
       binary value shorter than its bytes is right-aligned
       (`reading-undefined-5`_); under ``pad-back`` the zero bits are

@@ -525,6 +525,11 @@ enum {
 	 * change is a percentage of the earlier sample, as that sample is
 	 * 0. */
 	XTCE_PK_PERCENT_OF_ZERO = 26,
+	/* A CRC that takes its data in little-endian words covers data
+	 * that isn't a whole number of them (--resolve-open
+	 * data-reflect-tail:reject): the error's bits and word say how
+	 * long each is. */
+	XTCE_PK_PART_WORD = 28,
 };
 
 /* An error: what went wrong, and where. */
@@ -538,6 +543,12 @@ typedef struct xtce_pk_error {
 	 * Unformattable's value can't be shown, or the operation an
 	 * Undefined applies, a string constant. */
 	const char* detail;
+	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; 0 for
+	 * the others. */
+	size_t bits;
+	/* For XTCE_PK_PART_WORD, the bits in each word the CRC takes its
+	 * data in; 0 for the others. */
+	size_t word;
 } xtce_pk_error;
 
 /** Names an error code as every runtime names it.
@@ -13158,8 +13169,9 @@ typedef struct xtce_dyn_result {
 	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
 	 * is left out, or the include condition that can't be tested, as
 	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED or
-	 * XTCE_PK_UNDECODABLE; SIZE_MAX for none, and for the other PACKET
-	 * errors). */
+	 * XTCE_PK_UNDECODABLE), or the bits of data a CRC covers (PACKET
+	 * with XTCE_PK_PART_WORD); SIZE_MAX for none, and for the other
+	 * PACKET errors. */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;
@@ -13175,7 +13187,8 @@ typedef struct xtce_dyn_result {
 	 * code; XTCE_DYN_GOT_NONE for the others. */
 	int32_t got_kind;
 	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
-	 * 0 for the others. */
+	 * for XTCE_DYN_ERROR_PACKET with XTCE_PK_PART_WORD, the bits in
+	 * each word the CRC takes its data in; 0 for the others. */
 	int64_t got_i;
 	/* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
 	double got_f;

@@ -6,8 +6,10 @@
     23`_).
 * -
   - ``crc-width``
-  - Each word has the CRC's ``width``; a CRC whose width isn't whole
-    bytes is refused, its words having no byte order.
+  - Each word has the CRC's ``width``. A CRC whose width isn't whole
+    bytes is refused as unsupported, with no reading of its own, as a
+    word of such a width has no bytes to put in order; ``whole-data``
+    still reads it.
 * -
   - ``whole-data``
   - All the bits the CRC covers are one word, rounded up to whole

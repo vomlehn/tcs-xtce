@@ -66,6 +66,35 @@ static void check(bool ok, const char* what, int line) {
 		      == XTCE_PK_BAD_CHECKSUM);                             \
 	} while (0)
 
+/** The message that refuses Var's data of 24 bits, not a whole number of
+ * 16-bit words. */
+static const char PART_WORD[] =
+	"the CRC in Sum16 takes its data in little-endian order, 16 bits "
+	"at a time (--resolve-open data-reflect:little-endian), but the "
+	"data it covers is 24 bits long, not a whole number of 16-bit "
+	"words, and --resolve-open data-reflect-tail:reject refuses the "
+	"bits left over (incomplete 23): see that the sizes in the packet "
+	"are right, or take the bits left over with --resolve-open "
+	"data-reflect-tail:pad-front, --resolve-open "
+	"data-reflect-tail:pad-back or --resolve-open "
+	"data-reflect-tail:leave";
+
+/** Checks the error that refuses Var's data of 24 bits: its lengths, its
+ * field and its message.
+ *
+ * @param err  The error. */
+static void check_part_word(const xtce_pk_error* err)
+{
+	char text[512];
+	CHECK(err->bits == 24 && err->word == 16);
+	CHECK(err->field != NULL && strcmp(err->field, "Sum16") == 0);
+	xtce_pk_error_message(err, text, sizeof text);
+	int same = strcmp(text, PART_WORD) == 0;
+	CHECK(same);
+	if (!same)
+		fprintf(stderr, "got: %s\n", text);
+}
+
 /** Checks the tail mission: Var with whole words decodes and encodes as
  * it was, and with a byte left over is refused both ways. */
 static void tail_refuses_bits_left_over(void)
@@ -90,12 +119,14 @@ static void tail_refuses_bits_left_over(void)
 		CHECK(len == sizes[i] && memcmp(buf, whole[i], len) == 0);
 	}
 	CHECK(tail_Var_decode(&p, two, sizeof two, &err)
-	      == XTCE_PK_BAD_SIZE);
+	      == XTCE_PK_PART_WORD);
+	check_part_word(&err);
 	p.s.len = 2;
 	p.s.data[0] = 0x41;
 	p.s.data[1] = 0x42;
 	CHECK(tail_Var_encode(&p, buf, sizeof buf, &len, &err)
-	      == XTCE_PK_BAD_SIZE);
+	      == XTCE_PK_PART_WORD);
+	check_part_word(&err);
 }
 
 /**

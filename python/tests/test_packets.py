@@ -904,7 +904,19 @@ class ChecksumTests(unittest.TestCase):
                                           24, "f"), want)
         with self.assertRaises(PacketError) as cm:
             checksum(base + ("crc-width", "reject"), b"123", 0, 24, "f")
-        self.assertEqual(cm.exception.kind, "BadSize")
+        self.assertEqual(cm.exception.kind, "PartWord")
+        self.assertEqual(cm.exception.what, ("f", "", 24, 16))
+        self.assertEqual(
+            str(cm.exception),
+            "the CRC in f takes its data in little-endian order, 16 bits at a "
+            "time (--resolve-open data-reflect:little-endian), but the data it "
+            "covers is 24 bits long, not a whole number of 16-bit words, and "
+            "--resolve-open data-reflect-tail:reject refuses the bits left "
+            "over (incomplete 23): see that the sizes in the packet are right, "
+            "or take the bits left over with --resolve-open "
+            "data-reflect-tail:pad-front, --resolve-open "
+            "data-reflect-tail:pad-back or --resolve-open "
+            "data-reflect-tail:leave")
         with self.assertRaisesRegex(ValueError, "data-reflect-tail"):
             checksum(base + ("crc-width", "pad"), b"123", 0, 24, "f")
         with self.assertRaisesRegex(ValueError, "data-reflect-word"):

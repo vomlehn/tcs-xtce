@@ -90,6 +90,11 @@ pub const XTCE_PK_UNDEFINED: c_int = 25;
 /// An alarm monitor can't judge a value's ChangeAlarmRanges, whose change
 /// is a percentage of the earlier sample, as that sample is 0.
 pub const XTCE_PK_PERCENT_OF_ZERO: c_int = 26;
+/// A CRC that takes its data in little-endian words covers data that
+/// isn't a whole number of them, under `--resolve-open
+/// data-reflect-tail:reject` (incomplete 23): `bits` and `word` say how
+/// long each is.
+pub const XTCE_PK_PART_WORD: c_int = 28;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -106,6 +111,12 @@ pub struct xtce_pk_error {
     /// Unformattable's value can't be shown, or the operation an Undefined
     /// applies, a string constant, or NULL.
     pub detail: Name,
+    /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; 0 for
+    /// the others.
+    pub bits: usize,
+    /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
+    /// data in; 0 for the others.
+    pub word: usize,
 }
 
 /// Gives the C name of a field name that the Rust runtime chose itself,
@@ -252,6 +263,7 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::PercentOfZero { field } => {
             (XTCE_PK_PERCENT_OF_ZERO, field, None)
         }
+        PacketError::PartWord { field, .. } => (XTCE_PK_PART_WORD, field, None),
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -284,6 +296,7 @@ pub fn record(
         err.code = code;
         err.field = c_name(field, f);
         err.detail = detail.and_then(|d| c_name(d, None));
+        (err.bits, err.word) = e.numbers();
     }
     code
 }
@@ -378,6 +391,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_UNFORMATTABLE => c!("Unformattable"),
         XTCE_PK_UNDEFINED => c!("Undefined"),
         XTCE_PK_PERCENT_OF_ZERO => c!("PercentOfZero"),
+        XTCE_PK_PART_WORD => c!("PartWord"),
         _ => c!("Unknown"),
     }
 }
@@ -434,6 +448,11 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             operation: e.detail.map_or("", |d| d.to_str()),
         },
         XTCE_PK_PERCENT_OF_ZERO => PacketError::PercentOfZero { field },
+        XTCE_PK_PART_WORD => PacketError::PartWord {
+            field,
+            bits: e.bits,
+            word: e.word,
+        },
         _ => return None,
     })
 }
@@ -491,6 +510,8 @@ pub fn xtce_pk_fail(
         e.code = code;
         e.field = field;
         e.detail = detail;
+        e.bits = 0;
+        e.word = 0;
     }
     code
 }
@@ -503,7 +524,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 26] = [
+        const MAPPED: [&str; 27] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -530,6 +551,7 @@ mod tests {
             "Unformattable",
             "Undefined",
             "PercentOfZero",
+            "PartWord",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

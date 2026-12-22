@@ -2081,6 +2081,12 @@ formats the message.
        says which operation and which operand (`undefined 47`_;
        ``XTCE_PK_UNDEFINED``, 25, in C). A ``MathAlgorithm``'s output
        fails the same way, written ``error(Undefined)``
+   * - ``PartWord``
+     - With ``--resolve-open data-reflect:little-endian`` and
+       ``data-reflect-tail:reject``, the default, the data a CRC covers
+       isn't a whole number of the words it takes it in; the error names
+       the CRC's field, the bits covered and the bits in a word
+       (`incomplete 23`_; ``XTCE_PK_PART_WORD``, 28, in C)
 
 
 Canonical text

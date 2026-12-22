@@ -1520,5 +1520,24 @@ fn a_crc_with_little_endian_data_follows_the_readings() {
     assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
     let r = unpack_as(m, c"/Tail/Var", &[0x02, 0x41, 0x42, 0, 0]);
     assert_eq!(r.status, XTCE_DYN_STATUS_PACKET);
-    assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_BAD_SIZE);
+    assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_PART_WORD);
+    assert_eq!((r.n, r.got_i), (24, 16));
+    // A run-time message names settings in the Rust library's terms,
+    // whichever front end reads it.
+    let spell = |s: &str| format!("Resolutions::parse([\"{s}\"])");
+    assert_eq!(
+        msg(&r, Some(m)),
+        format!(
+            "the CRC in Sum16 takes its data in little-endian order, 16 \
+             bits at a time ({}), but the data it covers is 24 bits long, \
+             not a whole number of 16-bit words, and {} refuses the bits \
+             left over (incomplete 23): see that the sizes in the packet \
+             are right, or take the bits left over with {}, {} or {}",
+            spell("data-reflect:little-endian"),
+            spell("data-reflect-tail:reject"),
+            spell("data-reflect-tail:pad-front"),
+            spell("data-reflect-tail:pad-back"),
+            spell("data-reflect-tail:leave"),
+        )
+    );
 }

@@ -119,27 +119,29 @@ class PacketError(ValueError):
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
-    ``Undecodable``, ``Unformattable``, ``Undefined`` or ``PercentOfZero``.
-    The messages are the Rust runtime's, with ``{0}`` and ``{1}`` for the
-    names in ``what``.
+    ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``
+    or ``PartWord``. The messages are the Rust runtime's, with ``{0}`` to
+    ``{3}`` for the names and numbers in ``what``.
 
     Attributes:
         kind: The error's name.
-        what: The names its message holds: a field, a container and a
-              criterion, a field and why it is left out, a container and
-              the include condition that can't be tested, a field and why
-              its value can't be shown as text, or a field and the
-              undefined operation that gives it.
+        what: The names and numbers its message holds: a field, a
+              container and a criterion, a field and why it is left out, a
+              container and the include condition that can't be tested, a
+              field and why its value can't be shown as text, a field and
+              the undefined operation that gives it, or a CRC's field, an
+              empty name, the bits of data it covers and the bits in each
+              word it takes them in.
     """
 
     MESSAGES = _packet_messages()
 
-    def __init__(self, kind: str, *what: str) -> None:
+    def __init__(self, kind: str, *what: str | int) -> None:
         """Makes the error.
 
         Args:
             kind:  The error's name.
-            *what: The names its message holds.
+            *what: The names and numbers its message holds.
 
         Raises:
             KeyError: There is no error named ``kind``.
