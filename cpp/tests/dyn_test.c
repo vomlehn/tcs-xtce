@@ -1543,8 +1543,9 @@ static void run_restriction_encode(void)
 		char msg[1024];
 
 		if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
-						       cases[i].resolve, &m,
-						       NULL),
+						       cases[i].resolve[0]
+						       ? cases[i].resolve
+						       : NULL, &m, NULL),
 			NULL, cases[i].resolve))
 			continue;
 		ok(xtce_dyn_store_new(m, &store), m, "a store");
@@ -1637,8 +1638,9 @@ static void run_check_encode(void)
 		char msg[1024];
 
 		if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
-						       cases[i].resolve, &m,
-						       NULL),
+						       cases[i].resolve[0]
+						       ? cases[i].resolve
+						       : NULL, &m, NULL),
 			NULL, cases[i].resolve))
 			continue;
 		ok(xtce_dyn_store_new(m, &store), m, "a store");
