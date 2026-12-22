@@ -227,8 +227,8 @@ pub fn name_after_index_message(value: &str, at: usize) -> String {
     )
 }
 
-/// Words what `--resolve-open path-short-name:reject` refuses, for
-/// [`crate::resolve::rejection`].
+/// Words what `--resolve-open path-short-name:reject` refuses, for the
+/// message that refuses it.
 ///
 /// # Arguments
 ///
