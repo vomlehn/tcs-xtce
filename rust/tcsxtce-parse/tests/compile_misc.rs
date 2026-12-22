@@ -811,7 +811,6 @@ fn math_operation_double_overflow() {
 fn math_operation_rejected() {
     for (items, why) in [
         (&["x", "+"][..], "has too few operands"),
-        (&["x", "2"][..], "leaves 2 values on its stack"),
         (&["x", "two", "*"][..], "'two' is not a number"),
         (&["x", "@A", "+"][..], "unresolved parameter reference 'A'"),
     ] {
@@ -825,6 +824,11 @@ fn math_operation_rejected() {
         let got = invalid(&text);
         assert!(got.contains(why), "{items:?}: {got}");
     }
+    // Values left over are read as stack-result says (undefined 131).
+    let text = calibrated_by(&rpn(&["x", "2"]), &[]);
+    let got = unsupported(&text);
+    assert!(got.contains("leaves 2 values on its stack"), "{got}");
+    assert!(got.contains("stack-result:reject"), "{got}");
 }
 
 #[test]
@@ -1034,6 +1038,8 @@ fn checked_mission(edc: &str, entries: &str, ctype: &str) -> String {
           </IntegerParameterType>
           <IntegerParameterType name="U16" signed="false">
             <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+          <IntegerParameterType name="U32" signed="false">
+            <IntegerDataEncoding sizeInBits="32"/></IntegerParameterType>
         </ParameterTypeSet>
         <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
           <Parameter name="K" parameterTypeRef="{ctype}"/></ParameterSet>
@@ -1061,7 +1067,7 @@ fn checks() {
     };
     let c = c.get(&m.recs);
     assert!(
-        matches!(c.spec, Spec::Crc(8, 0x07, 0, 0x55, true, false)),
+        matches!(c.spec, Spec::Crc(8, 0x07, 0, 0x55, true, false, false)),
         "{:?}",
         c.spec
     );
@@ -1694,7 +1700,7 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
         let m = compile_with(&[&text], &Options::resolving(rule));
         let n = m.nodes[0].get(&m.recs);
         match n.checks[0].get(&m.recs).spec {
-            Spec::Crc(_, _, _, _, reflect, _) => reflect,
+            Spec::Crc(_, _, _, _, reflect, _, _) => reflect,
             ref s => panic!("not a CRC: {s:?}"),
         }
     };
@@ -1719,6 +1725,30 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
             over,
             "{attrs}"
         );
+    }
+}
+
+#[test]
+fn direction_wins_counts_only_a_direction_written() {
+    // Undefined 51: under direction-wins only a direction written in the
+    // document decides; the schema's default, mostSignificantBitFirst,
+    // doesn't, so reflectData alone still reflects the data. reject takes
+    // such a CRC, as every reading reflects it.
+    let text = checked_mission(
+        r#"<CRC width="8" parameterRef="K" reflectData="true">
+        <Polynomial>07</Polynomial></CRC>"#,
+        "",
+        "U8",
+    );
+    for rule in ["crc-direction:direction-wins", "crc-direction:reject"] {
+        let m = compile_with(&[&text], &Options::resolving(rule));
+        let n = m.nodes[0].get(&m.recs);
+        match n.checks[0].get(&m.recs).spec {
+            Spec::Crc(_, _, _, _, reflect, _, _) => {
+                assert!(reflect, "{rule}")
+            }
+            ref s => panic!("not a CRC: {s:?}"),
+        }
     }
 }
 
@@ -1856,7 +1886,12 @@ fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
 ///
 /// # Returns
 ///
-/// The algorithm, or the refusal's message.
+/// The algorithm.
+///
+/// # Errors
+///
+/// The refusal's message, as the command line spells it, where the
+/// document is refused.
 fn named_spec(
     edc: &str,
     a: &str,
@@ -1876,16 +1911,24 @@ fn named_spec(
     Ok(c.get(&m.recs).spec.clone())
 }
 
+/// One named checksum's case: its XTCE name, the `--resolve-open` issue
+/// that reads it, and each reading with the name it gives in the model.
+type NamedCase = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
 #[test]
 fn named_checksums_are_read_as_their_readings_say() {
     // Each XTCE name, the issue that reads it, and each reading with the
     // name it gives in the model.
-    let both = [
+    let both: &[(&str, &str)] = &[
         ("a-first", "fletcher_a_first"),
         ("b-first", "fletcher"),
         ("b-first-little-endian", "fletcher_le"),
     ];
-    let cases: [(&str, &str, &[(&str, &str)]); 5] = [
+    let cases: [NamedCase; 5] = [
         (
             "sum16",
             "checksum-sum",
@@ -1897,8 +1940,8 @@ fn named_checksums_are_read_as_their_readings_say() {
             "checksum-unix-sum",
             &[("bsd", "unix_sum"), ("sysv", "unix_sum_sysv")],
         ),
-        ("fletcher16", "checksum-fletcher", &both[..]),
-        ("fletcher32", "checksum-fletcher", &both[..]),
+        ("fletcher16", "checksum-fletcher", both),
+        ("fletcher32", "checksum-fletcher", both),
     ];
     for (name, tag, readings) in cases {
         let edc = format!(r#"<Checksum name="{name}" parameterRef="K"/>"#);
@@ -1907,7 +1950,14 @@ fn named_checksums_are_read_as_their_readings_say() {
         let got = resolved(&text, reject).unwrap_err();
         assert!(got.contains(&format!("{reject} rejects it")), "{got}");
         assert!(got.contains(&format!("named {name}")), "{got}");
-        assert_rejected(&text, reject);
+        // A field the checksum's size, so that tcs-xtce 0's readings,
+        // which assert_rejected tries, take the document.
+        let fits = match name {
+            "sum8" => "U8",
+            "fletcher32" => "U32",
+            _ => "U16",
+        };
+        assert_rejected(&checked_mission(&edc, "", fits), reject);
         for (reading, want) in readings.iter() {
             let flags: &'static str = Box::leak(
                 format!("{tag}:{reading},check-size:low-bits").into(),

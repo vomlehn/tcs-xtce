@@ -174,12 +174,12 @@ tm 09e0c02a0007011234f11234f177  # guarded: both blocks, each with CRC-8 241
 tm 09e0c02a00010077  # guarded: no blocks
 tm 09e0c02a0007011234f01234f177  # guarded, a bit flipped in the first block's check
 tm 09e0c02a0007011234f11235f177  # guarded, a bit flipped in the second block's data
-tm 0aa9c02a0008011234471b5577d471  # gated: GuardOn true, every checksum field there: GatedSum 71, GatedCheck 27, GatedCrc 54385
+tm 0aa9c02a000801123447051b77a2d0  # gated: GuardOn true, every checksum field there: GatedSum 71, GatedCheck 27, GatedCrc 41680
 tm 0aa9c02a000300123477  # gated: GuardOn false, no checksum fields, and nothing checked
 tm 0aa9c02a0007011234470077728e  # gated: GatedData 0, and so no GatedCheck
-tm 0aa9c02a0008011234481b5577d471  # gated, a GatedSum that isn't the sum, which fails
-tm 0aa9c02a0008011234471c5577d471  # gated, a GatedCheck that isn't the checksum, which fails
-tm 0aa9c02a0008011234471b5577d472  # gated, a GatedCrc that isn't the CRC, which fails
+tm 0aa9c02a000801123448051b77a2d0  # gated, a GatedSum that isn't the sum, which fails
+tm 0aa9c02a000801123447051c77a2d0  # gated, a GatedCheck that isn't the checksum, which fails
+tm 0aa9c02a000801123447051b77a2d1  # gated, a GatedCrc that isn't the CRC, which fails
 tc 112ec00500071002010203040506  # pairs: (1, 0x0203) and (4, 0x0506)
 tc 112ec005000110050102030405060708090a0b0c0d0e0f  # pairs, a count beyond its range
 tm 09eac02a00070502770102030405  # history: 5 then 2, so HistPrev, and 5 bytes
@@ -195,7 +195,7 @@ tm 0a08c02a000641200000006496  # trend: no history yet; one sample over 100
 tm 0a08c02a000641400000006496  # trend: a change of 2; two samples over 100
 tm 0a08c02a000641a00000012c32  # trend: a change of 8; 100% a second; one sample in range
 tm 0a08c02a000641a00000012c32  # trend: no change; 100% a second; two samples in range
-tm 0a08c02a0006bf8000000000c8  # trend: a change of -21; -50% a second; one sample over 100
+tm 0a08c02a0006bf8000000001c8  # trend: a change of -21; -50% a second; TrPct 1, so TrSticky, over 100, isn't valid
 tm 0a12c02a0008412000000100060004  # derive: 10 m/s; 6 / 4
 tm 0a12c02a000640200000000007  # derive: 2.5 m/s; no DrB
 tm 0a12c02a00083f8000000100030000  # derive: 1 m/s; 3 / 0

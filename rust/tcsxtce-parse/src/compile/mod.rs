@@ -974,6 +974,41 @@ pub enum TypeTable {
     Arg,
 }
 
+/// What kind of definition compiling the packets may reach, so that a
+/// refusal in one that none reaches is reported as its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Checked {
+    /// A parameter type or argument type, of the table it is in.
+    Type(TypeTable),
+    /// A parameter.
+    Param,
+    /// A MathAlgorithm or CustomAlgorithm of an AlgorithmSet.
+    Algorithm,
+    /// A container another includes or extends, of telemetry or of a
+    /// CommandContainerSet.
+    Container,
+    /// A service of a ServiceSet.
+    Service,
+}
+
+impl Compiler<'_> {
+    /// Records that compiling a packet reached a definition, so that a
+    /// refusal in it is reported by the packet; checking reaches nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `kind` - What kind of definition it is.
+    /// * `key`  - Its key.
+    pub fn reach(&mut self, kind: Checked, key: &[String]) {
+        if self.checking
+            || self.reached.get(&kind).is_some_and(|s| s.contains(key))
+        {
+            return;
+        }
+        self.reached.entry(kind).or_default().insert(key.to_vec());
+    }
+}
+
 /// A container's BinaryEncoding, if it has one: all that the checks,
 /// sizes and transforms of a container, of telemetry or a command, need.
 pub type Bin<'b> = Option<&'b x::ContainerBinaryDataEncodingType>;
@@ -1094,10 +1129,23 @@ pub struct Compiler<'a> {
     pub ids: i64,
     /// The aggregates being compiled, to find cycles.
     pub aggregating: HashSet<(TypeTable, Key)>,
-    /// Whether every type is being checked, used or not, so that what is
-    /// an issue only in a type a packet lays out, such as a time type
-    /// without an `Encoding`, is left for where a packet uses it.
+    /// Whether every type, parameter and algorithm is being checked, used
+    /// or not, by `check_all`, rather than compiled for a packet.
     pub checking: bool,
+    /// Whether, while checking, a type was refused only because a packet
+    /// would lay it out, which nothing does while checking: a type
+    /// without an encoding.
+    pub unlaid: bool,
+    /// What `check_all` refuses as unsupported, each with what it refused,
+    /// for `compile` to refuse where no packet reached it.
+    pub unused_refusals: Vec<(Checked, Key, Reason)>,
+    /// What compiling the packets reached, so that a refusal `check_all`
+    /// found in it is reported by the packet and not again.
+    pub reached: HashMap<Checked, HashSet<Key>>,
+    /// The nodes, by index, refused for the layout of their own entries
+    /// (see `reject_layout`): what they hold, not where they
+    /// are included, so refused even where nothing includes them.
+    pub layout_refused: HashSet<usize>,
     /// Each document's name and lines, in the order of `roots`, for
     /// saying where in it something is; none, to say nothing of where.
     pub sources: Vec<SourceDocument>,
@@ -1136,6 +1184,11 @@ pub struct Compiler<'a> {
     /// which read a checksum field as received: its raw value, which
     /// decoding keeps beside the record's fields.
     pub received: bool,
+    /// The keys of the values of each concrete packet, for
+    /// `--resolve-open alarm-reevaluation` (incomplete 17), which asks
+    /// whether a parameter comes in a packet without another; filled in
+    /// before the packets' alarms are bound.
+    pub packet_values: Vec<HashSet<String>>,
     /// The Mark placed before each segment of a checksum field split into
     /// segments, by the segment's record.
     pub seg_marks: HashMap<usize, i64>,
@@ -1154,6 +1207,10 @@ pub struct Compiler<'a> {
     /// The ErrorDetectCorrect of the containers each node includes, by
     /// the node's address.
     pub node_included: HashMap<usize, Vec<Included<'a>>>,
+    /// The nodes of the containers with an idlePattern other than 0, by
+    /// the node's address, which `--resolve-open idle-pattern:reject`
+    /// refuses where they may have bits no entry occupies.
+    pub idle: HashSet<usize>,
     /// The argument assignments of each meta-command compiled, by the
     /// node's address.
     pub node_assign: HashMap<usize, commands::Assign>,
@@ -1331,6 +1388,10 @@ impl<'a> Compiler<'a> {
             ids: 0,
             aggregating: HashSet::new(),
             checking: false,
+            unlaid: false,
+            unused_refusals: Vec::new(),
+            reached: HashMap::new(),
+            layout_refused: HashSet::new(),
             sources,
             node_at: HashMap::new(),
             nodes: Table::default(),
@@ -1342,6 +1403,7 @@ impl<'a> Compiler<'a> {
             included_checks: Vec::new(),
             tc_conditional: false,
             received: false,
+            packet_values: Vec::new(),
             seg_marks: HashMap::new(),
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
@@ -1354,6 +1416,7 @@ impl<'a> Compiler<'a> {
             derived: None,
             candidates: None,
             node_included: HashMap::new(),
+            idle: HashSet::new(),
             node_assign: HashMap::new(),
             node_pos: HashMap::new(),
             fitted: HashMap::new(),
@@ -2443,6 +2506,53 @@ impl<'a> Compiler<'a> {
         let name_scope = self.resolve.get("name-scope");
         let path_scope = self.resolve.get("path-scope");
         let absolute = self.resolve.get("absolute-path");
+        if let Some(own) = self.own_first_step(r, cur) {
+            // A relative path whose first step names no SpaceSystem in
+            // the one it is written in, but is that SpaceSystem's own
+            // name (undefined 86): under includes-self that SpaceSystem
+            // counts itself, after its own items, so the path is taken
+            // from it without its first step. From a SpaceSystem that
+            // encloses it, the same path names the same key, so only the
+            // one it is written in needs counting.
+            let first = &candidates_with(r, cur, false, false, absolute)[0];
+            if found(first).is_none() {
+                if let Some(key) = found(&own) {
+                    let key = key?;
+                    if self.resolve.is("self-name", "includes-self") {
+                        return Ok(key);
+                    }
+                    // reject: refused unless the search without it finds
+                    // the same, as path-scope:upward does from the
+                    // SpaceSystem above.
+                    if let Scoped::Found(Ok(k)) =
+                        scoped(r, cur, name_scope, path_scope, absolute, &found)
+                    {
+                        if k == key {
+                            return Ok(k);
+                        }
+                    }
+                    return crate::resolve::rejected(
+                        "self-name",
+                        &format!(
+                            "{what} reference {} in {}",
+                            repr(r),
+                            qname(cur)
+                        ),
+                        &format!(
+                            "its first step {} names no SpaceSystem in {}, \
+                             but {} is named so itself, and XTCE doesn't \
+                             say whether a SpaceSystem is a node of the \
+                             tree its references search (undefined 86): \
+                             name it by its path, {}",
+                            repr(cur.last().expect("a SpaceSystem's key")),
+                            qname(cur),
+                            qname(cur),
+                            qname(&key)
+                        ),
+                    );
+                }
+            }
+        }
         match scoped(r, cur, name_scope, path_scope, absolute, found) {
             Scoped::Found(k) => return k,
             Scoped::Refused { tag, tried, value } => {
@@ -2516,6 +2626,35 @@ impl<'a> Compiler<'a> {
             repr(r),
             qname(cur)
         ))
+    }
+
+    /// Gives the key a relative path names with its first step taken as
+    /// the SpaceSystem it is written in, where that step is that
+    /// SpaceSystem's own name (undefined 86), unless `--resolve-open
+    /// self-name` is pinned to tcs-xtce 0, which didn't read it so.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`   - The reference, trimmed.
+    /// * `cur` - The key of the SpaceSystem it is written in.
+    ///
+    /// # Returns
+    ///
+    /// The key of the rest of the path from `cur`, or `None` if `r` isn't
+    /// a relative path of more than one step whose first is `cur`'s name.
+    fn own_first_step(&self, r: &str, cur: &[String]) -> Option<Key> {
+        let (first, rest) = r.split_once('/')?;
+        let own = cur.last()?;
+        if first != own
+            || rest.is_empty()
+            || self.resolve.pinned("self-name") == Some(0)
+        {
+            return None;
+        }
+        let absolute = self.resolve.get("absolute-path");
+        candidates_with(rest, cur, false, false, absolute)
+            .into_iter()
+            .next()
     }
 
     /// Refuses a reference that names nothing, if a step of its path
@@ -3183,6 +3322,21 @@ pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 ///
 /// The error.
 pub fn issues_found(errors: &[Issue]) -> Error {
+    Error::Invalid(Reason::list(ISSUES_HEADING, merged(errors)))
+}
+
+/// Lists each of some issues once, in the order found: one met at several
+/// places, such as a type's met again where each value of that type is,
+/// is listed at the first, with the others after it.
+///
+/// # Arguments
+///
+/// * `errors` - The issues.
+///
+/// # Returns
+///
+/// The issues, each once.
+pub fn merged(errors: &[Issue]) -> Vec<Issue> {
     // Each message, with where it was met, in the order first met.
     let mut order: Vec<(&str, Vec<&Option<Location>>)> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
@@ -3196,7 +3350,7 @@ pub fn issues_found(errors: &[Issue]) -> Error {
             places.push(&e.location);
         }
     }
-    let errors: Vec<Issue> = order
+    order
         .into_iter()
         .map(|(message, places)| {
             let others: Vec<String> = places[1..]
@@ -3210,8 +3364,7 @@ pub fn issues_found(errors: &[Issue]) -> Error {
             };
             Issue::at(places[0].clone(), message)
         })
-        .collect();
-    Error::Invalid(Reason::list(ISSUES_HEADING, errors))
+        .collect()
 }
 
 /// Puts text, such as what an issue is in, before what an issue or a

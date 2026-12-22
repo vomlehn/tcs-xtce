@@ -167,6 +167,20 @@ is named in a reading, and a message that names a section of the manual
 or an issue names one that exists. `tests/xref_check.py` lists every
 check.
 
+**Add an issue in files of its own.** `docs/xtce-issues.rst` and
+`docs/tcs-xtce.rst` don't hold the issues: each issue has a directory,
+`docs/issues/<kind>-<n>/` (such as `docs/issues/ambiguous-108/`), with its
+row of the table in `table-row.rst`, its section in `section.rst`, its
+reading in `reading.rst` and, if its section or reading doesn't belong
+after the others under its area's heading, `place.txt`. A new
+`--resolve-open` name's rows are `docs/issues/resolve-open/<name>.rst`.
+`docs/issue_includes.py` (its head says what each file holds) makes the
+lists the two documents include from these files, which `make` in `docs`
+runs, so a branch that adds an issue adds files and edits no line the
+branches of other issues edit. Copy the files of a neighbouring issue to
+start. (The committed HTML pages of the two documents are still made from
+all of them, so each branch's pages differ: remake them after a merge.)
+
 **Match the code around you.** Rust is formatted with `rustfmt`
 (`make fmt`, checked by `make rust`), C and C++ with `clang-format`, and
 Python with `make fmt` in the style above. Commit messages have a short summary

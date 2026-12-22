@@ -207,21 +207,26 @@ impl FrameSync {
     ///
     /// # Arguments
     ///
-    /// * `frame_bits`   - The frame's length in bits.
-    /// * `pattern`      - The sync pattern.
-    /// * `mask`         - The pattern's bits that must match, as set bits.
-    /// * `pattern_bits` - The pattern's length in bits.
-    /// * `location`     - Where the pattern is, in bits from the frame's
-    ///                    start.
-    /// * `max_errors`   - The most bits of the pattern that may be wrong.
-    /// * `aperture`     - How many bits a pattern may be from where it
-    ///                    should.
-    /// * `verify`       - The patterns in a row that lock from Search.
-    /// * `check`        - The patterns in a row that lock again from Check.
-    /// * `invert_after` - The bits searched without a pattern that invert
-    ///                    the stream, or 0 never to invert it.
-    /// * `pcm`          - The stream's PCM type.
-    /// * `inverted`     - Whether its levels are inverted.
+    /// * `frame_bits`    - The frame's length in bits.
+    /// * `pattern`       - The sync pattern.
+    /// * `mask`          - The pattern's bits that must match, as set bits.
+    /// * `pattern_bits`  - The pattern's length in bits.
+    /// * `location`      - Where the pattern is, in bits from the frame's
+    ///                     start.
+    /// * `max_errors`    - The most bits of the pattern that may be wrong.
+    /// * `aperture`      - How many bits a pattern may be from where it
+    ///                     should.
+    /// * `verify`        - The patterns in a row that lock from Search.
+    /// * `check`         - The patterns in a row that lock again from
+    ///                     Check.
+    /// * `invert_after`  - The bits searched without a pattern that invert
+    ///                     the stream, or 0 never to invert it so.
+    /// * `pcm`           - The stream's PCM type.
+    /// * `inverted`      - Whether its levels are inverted.
+    /// * `invert_fails`  - The times Verify fails, since the stream was
+    ///                     last locked or inverted, that invert it, or 0
+    ///                     never to invert it so.
+    /// * `invert_revert` - Whether losing the lock undoes the inversion.
     ///
     /// # Returns
     ///
@@ -234,7 +239,8 @@ impl FrameSync {
     #[new]
     #[pyo3(signature = (frame_bits, pattern, mask, pattern_bits, location,
                         max_errors, aperture, verify, check, invert_after,
-                        pcm = "NRZL", inverted = false))]
+                        pcm = "NRZL", inverted = false, invert_fails = 0,
+                        invert_revert = false))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         frame_bits: usize,
@@ -249,6 +255,8 @@ impl FrameSync {
         invert_after: u64,
         pcm: &str,
         inverted: bool,
+        invert_fails: u32,
+        invert_revert: bool,
     ) -> PyResult<Self> {
         let spec = pk::FrameSpec {
             frame_bits,
@@ -261,6 +269,8 @@ impl FrameSync {
             verify,
             check,
             invert_after,
+            invert_fails,
+            invert_revert,
             pcm: pcm_of(pcm)?,
             inverted,
         };

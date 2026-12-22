@@ -891,6 +891,23 @@ class ChecksumTests(unittest.TestCase):
             checksum(("adler32",), d, 0, 20, "f")
         self.assertEqual(cm.exception.kind, "BadSize")
 
+    def test_crc_remainder_byte_swap(self):
+        # remainder-reflect:byte-swap's CRC-32 of "123456789", its
+        # remainder's bytes swapped before the final XOR, worked out apart
+        # from tcs-xtce; a 7-element tuple, as older generated code
+        # writes, swaps nothing.
+        d = b"123456789"
+        m = 2**32 - 1
+        swap = ("crc", 32, 0x04C11DB7, m, m, True, False, True)
+        self.assertEqual(checksum(swap, d, 0, 72, "f"), 0xD32F9C64)
+        self.assertEqual(checksum(swap[:7], d, 0, 72, "f"),
+                         checksum(swap[:7] + (False,), d, 0, 72, "f"))
+        # A 12-bit remainder has no bytes to swap.
+        with self.assertRaises(PacketError) as cm:
+            checksum(("crc", 12, 0x80F, 0, 0, False, False, True), d, 0, 72,
+                     "f")
+        self.assertEqual(cm.exception.kind, "InvalidValue")
+
     def test_parity_and_no_other(self):
         self.assertEqual(checksum(("parity", False), b"\x07", 0, 8, "f"), 1)
         self.assertEqual(checksum(("parity", True), b"\x07", 0, 8, "f"), 0)
@@ -919,7 +936,7 @@ class ChecksumTests(unittest.TestCase):
                         seq_flags=demo.SeqFlagsType.UNSEGMENTED, seq_count=42,
                         packet_length=8, guard_on=True, block_data=0x1234,
                         gated_data=5, guard_end=0x77)
-        cases = [(on, "0aa9c02a0008011234471b5577d471"),
+        cases = [(on, "0aa9c02a000801123447051b77a2d0"),
                  (dataclasses.replace(on, packet_length=3, guard_on=False,
                                       gated_data=None), "0aa9c02a000300123477"),
                  (dataclasses.replace(on, packet_length=7, gated_data=0),

@@ -77,6 +77,10 @@ pub struct xtce_pk_checksum_spec {
     pub odd: bool,
     /// The application's function, for `XTCE_PK_CUSTOM`.
     pub custom: xtce_pk_checksum_fn,
+    /// Whether the CRC swaps the bytes of its remainder, after
+    /// `reflect_remainder`'s reflection if both are set; last, so that
+    /// an initializer written before it was added leaves it false.
+    pub swap_remainder: bool,
 }
 
 /// Gives the Rust runtime's algorithm that a C spec gives, other than a
@@ -98,6 +102,7 @@ fn algorithm(s: &xtce_pk_checksum_spec) -> Option<Checksum> {
             final_xor: s.final_xor,
             reflect_data: s.reflect_data,
             reflect_remainder: s.reflect_remainder,
+            swap_remainder: s.swap_remainder,
         },
         XTCE_PK_SUM => Checksum::Sum(s.bits),
         XTCE_PK_UNIX_SUM => Checksum::UnixSum,

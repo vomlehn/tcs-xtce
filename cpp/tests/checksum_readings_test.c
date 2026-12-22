@@ -9,9 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#define SUMS_HOOKS  /* this file defines set A's hooks */
-#define SUMSB_HOOKS /* set B's */
-#define SUMSC_HOOKS /* set C's */
+#define SUMS_HOOKS   /* this file defines set A's hooks */
+#define SUMS_B_HOOKS /* set B's */
+#define SUMS_C_HOOKS /* set C's */
 #include "mission/checksum_readings_a.h"
 #include "mission/checksum_readings_b.h"
 #include "mission/checksum_readings_c.h"
@@ -49,7 +49,7 @@ static void packet(uint64_t value, size_t bytes, uint8_t out[13]) {
  * fails with its checksum one off.  A macro, as each type has its own
  * struct and functions.
  *
- * @param P      The set's prefix: sums, sumsb or sumsc.
+ * @param P      The set's prefix: sums, sums_b or sums_c.
  * @param T      The type's name.
  * @param value  The checksum.
  * @param bytes  Its field's octets. */
@@ -88,18 +88,18 @@ int main(void)
 	ROUND_TRIP(sums, Adler, 0x091e01de, 4);
 	/* Set B: ones' complement (RFC 1071), System V, RFC 1146's Fletcher,
 	 * A first. */
-	ROUND_TRIP(sumsb, Sum16, 0xf62a, 2);
-	ROUND_TRIP(sumsb, Unix, 0x01dd, 2);
-	ROUND_TRIP(sumsb, Fl16, 0xde1e, 2);
-	ROUND_TRIP(sumsb, Fl32, 0x09d509df, 4);
-	ROUND_TRIP(sumsb, Adler, 0x091e01de, 4);
+	ROUND_TRIP(sums_b, Sum16, 0xf62a, 2);
+	ROUND_TRIP(sums_b, Unix, 0x01dd, 2);
+	ROUND_TRIP(sums_b, Fl16, 0xde1e, 2);
+	ROUND_TRIP(sums_b, Fl32, 0x09d509df, 4);
+	ROUND_TRIP(sums_b, Adler, 0x091e01de, 4);
 	/* Set C: octets, BSD, Fletcher's sums B first of little-endian
 	 * words. */
-	ROUND_TRIP(sumsc, Sum16, 0x01dd, 2);
-	ROUND_TRIP(sumsc, Unix, 0xd16f, 2);
-	ROUND_TRIP(sumsc, Fl16, 0x1ede, 2);
-	ROUND_TRIP(sumsc, Fl32, 0xdf09d509, 4);
-	ROUND_TRIP(sumsc, Adler, 0x091e01de, 4);
+	ROUND_TRIP(sums_c, Sum16, 0x01dd, 2);
+	ROUND_TRIP(sums_c, Unix, 0xd16f, 2);
+	ROUND_TRIP(sums_c, Fl16, 0x1ede, 2);
+	ROUND_TRIP(sums_c, Fl32, 0xdf09d509, 4);
+	ROUND_TRIP(sums_c, Adler, 0x091e01de, 4);
 	if (failures) {
 		fprintf(stderr, "checksum_readings_test: %d failed\n",
 			failures);

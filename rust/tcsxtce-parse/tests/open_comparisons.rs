@@ -605,8 +605,13 @@ fn an_absent_value_compared_with_a_constant_is_below_it_or_false() {
 #[test]
 fn the_version_0_pin_refuses_a_comparison_of_two_values_as_it_did() {
     // tcs-xtce 0 read a comparison with a constant as absent-lowest does, but
-    // refused a value that may be absent compared with another value.
-    for pin in ["absent-compare:tcsxtce-0", "all:tcsxtce-0"] {
+    // refused a value that may be absent compared with another value. The
+    // fixed-size string type C1, which these packets don't use, is read
+    // as tcs-xtce 0 read it, as unused types are checked too.
+    for pin in [
+        "absent-compare:tcsxtce-0,string-fixed-padding:keep-padding",
+        "all:tcsxtce-0",
+    ] {
         let got =
             try_compile_with(&[&absent_pair("&lt;")], &Options::current(pin))
                 .unwrap_err()

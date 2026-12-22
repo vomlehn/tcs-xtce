@@ -522,26 +522,42 @@ impl Compiler<'_> {
                 Some(a) => Some(self.alarm_def(key, a, vt, where_)?),
                 None => None,
             };
-            // A disabled context alarm disables the alarm when it is the
-            // one chosen, or whenever it is reached (ambiguous 14): then
-            // no context after it, nor the default, applies, as if the
-            // default were it.
+            // A disabled context alarm whose match holds ends the search
+            // with no alarm active, as the XTCE 1.3 schema's annotation
+            // of `disabled` says: the evaluators see to that. Whether one
+            // whose match doesn't hold disables the alarm too, when the
+            // search reaches it, is read both ways (ambiguous 14); under
+            // `reached`, no context after it, nor the default, applies,
+            // as if the default were it. Under most-severe the search
+            // reaches every context, so one disabled context disables
+            // the whole alarm.
             let reached = self.resolve.is("alarm-disabled", "reached");
+            let most_severe = self.resolve.is("context-alarms", "most-severe");
             let all: Vec<_> = cl.iter().flatten().collect();
+            let off = |ca: &&AlarmView<'_>| ca.disabled == Some(true);
             let followed = |i: usize| i + 1 < all.len() || da.is_some();
-            let disables = all
-                .iter()
-                .enumerate()
-                .any(|(i, ca)| ca.disabled == Some(true) && followed(i));
+            // Under most-severe, the readings differ wherever another
+            // definition gives a level the disabled one may take away;
+            // otherwise, only where one follows it.
+            let disables = if most_severe {
+                all.iter().any(off) && all.len() + usize::from(da.is_some()) > 1
+            } else {
+                all.iter().enumerate().any(|(i, ca)| off(ca) && followed(i))
+            };
             if disables && self.resolve.is("alarm-disabled", "reject") {
-                return rejected(
-                    "alarm-disabled",
-                    where_,
+                let why = if most_severe {
+                    "a disabled ContextAlarm is in a list whose levels are \
+                     compared (context-alarms:most-severe) with another \
+                     context alarm or a DefaultAlarm, and whether it \
+                     disables them when its own match doesn't hold is read \
+                     both ways (ambiguous 14)"
+                } else {
                     "a disabled ContextAlarm is followed by another context \
                      alarm or a DefaultAlarm, and whether it disables them \
                      when its own match doesn't hold is read both ways \
-                     (ambiguous 14)",
-                );
+                     (ambiguous 14)"
+                };
+                return rejected("alarm-disabled", where_, why);
             }
             // A run of samples counted towards minViolations or
             // minConformance may carry across a change of context or not
@@ -571,6 +587,10 @@ impl Compiler<'_> {
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
                     default = Some(self.alarm_def(key, ca, vt, where_)?);
+                    if most_severe {
+                        // Reached whatever the contexts before it give.
+                        contexts.clear();
+                    }
                     break;
                 }
                 let m = ca.context_match.expect("a context alarm's match");
@@ -730,9 +750,17 @@ impl Compiler<'_> {
                 .unwrap_or(conform),
             change: None,
             custom: None,
+            disabled: false,
         };
         if a.disabled == Some(true) {
-            return Ok(d);
+            // No alarm is active where it applies, so no run of samples
+            // keeps one raised either.
+            return Ok(AlarmDef {
+                min_violations: 1,
+                min_conformance: 1,
+                disabled: true,
+                ..d
+            });
         }
         if let Some(c) = a.custom {
             let alg = &c.input_algorithm;
@@ -811,16 +839,44 @@ impl Compiler<'_> {
                 );
             }
             let absolute = change_sign(cr, &self.resolve, where_)?;
+            let percent =
+                cr.change_basis == Some(x::ChangeBasisType::PercentageChange);
+            let (zero_no_alarm, zero_infinite, negative_signed) = if percent {
+                percent_change_baseline(&self.resolve, where_)?
+            } else {
+                (false, false, false)
+            };
+            let no_level =
+                change_too_few(&self.resolve, where_, "ChangeAlarmRanges")?;
+            let samples = cr
+                .span_of_interest_in_samples
+                .filter(|n| *n != 0)
+                .unwrap_or(1);
+            // A change per second's span is contradictory 71's.
+            let (per_sample, decimate) = if !per_second && samples > 1 {
+                change_sample_span(&self.resolve, where_, samples)?
+            } else {
+                (false, false)
+            };
+            let (unjudged_none, unjudged_carry) = if decimate {
+                change_unjudged(&self.resolve, where_, samples)?
+            } else {
+                (false, false)
+            };
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second,
-                percent: cr.change_basis
-                    == Some(x::ChangeBasisType::PercentageChange),
-                samples: cr
-                    .span_of_interest_in_samples
-                    .filter(|n| *n != 0)
-                    .unwrap_or(1),
+                percent,
+                samples,
                 absolute,
+                no_level,
+                per_sample,
+                decimate,
+                unjudged_none,
+                unjudged_carry,
+                zero_no_alarm,
+                zero_infinite,
+                negative_signed,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -859,6 +915,11 @@ impl Compiler<'_> {
                 where_,
                 "a ChangePerSecondAlarmRanges's change per time",
             )?;
+            let no_level = change_too_few(
+                &self.resolve,
+                where_,
+                "ChangePerSecondAlarmRanges",
+            )?;
             d.change = Some(Change {
                 bands: range_bands(
                     RangesRef::Time(cr),
@@ -869,6 +930,14 @@ impl Compiler<'_> {
                 percent: false,
                 samples: 1,
                 absolute: false,
+                no_level,
+                per_sample: false,
+                decimate: false,
+                unjudged_none: false,
+                unjudged_carry: false,
+                zero_no_alarm: false,
+                zero_infinite: false,
+                negative_signed: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -1000,6 +1069,9 @@ impl Compiler<'_> {
                     level_of(ea.alarm_level),
                 ));
             }
+        }
+        if vt.kind == "enum" {
+            unlisted_alarm(&mut d, vt, &self.resolve, where_)?;
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
             let p = &sa.match_pattern;
@@ -1203,6 +1275,185 @@ fn symmetric(r: &x::FloatRangeType) -> bool {
     none || inclusive || exclusive
 }
 
+/// Reads what a change alarm gives a sample with fewer samples before it
+/// than it compares with, as `--resolve-open change-too-few` says
+/// (incomplete 18): the schema says only that the alarm waits for them
+/// before it triggers.
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+/// * `ranges` - The ranges' element, for the message.
+///
+/// # Returns
+///
+/// Whether such a sample has no level at all, rather than the ranges
+/// raising nothing.
+///
+/// # Errors
+///
+/// Unsupported, under `change-too-few:reject`.
+fn change_too_few(
+    res: &Resolutions,
+    where_: &str,
+    ranges: &str,
+) -> Result<bool> {
+    match res.get("change-too-few") {
+        "reject" => rejected(
+            "change-too-few",
+            where_,
+            &format!(
+                "its {ranges} can't judge a monitor's first samples, which \
+                 have too few samples before them to take a change from, \
+                 and XTCE doesn't say whether such a sample's level is \
+                 normal or it has none (incomplete 18)"
+            ),
+        ),
+        r => Ok(r == "no-level"),
+    }
+}
+
+/// Reads how a ChangeAlarmRanges of a change per sample uses a
+/// spanOfInterestInSamples above 1, as `--resolve-open
+/// change-sample-span` says (contradictory 88): the schema takes the
+/// change over that many samples, the Element Description uses only one
+/// sample in every that many.
+///
+/// # Arguments
+///
+/// * `res`     - The resolutions of what XTCE leaves open.
+/// * `where_`  - What has the ranges, for the message.
+/// * `samples` - The spanOfInterestInSamples.
+///
+/// # Returns
+///
+/// Whether the change over the span is divided by `samples`
+/// (`per-sample`), and whether only one sample in every `samples` is
+/// judged (`decimate`); neither under `total`, which judges each sample
+/// by its whole change over the span.
+///
+/// # Errors
+///
+/// Unsupported, under `change-sample-span:reject`.
+fn change_sample_span(
+    res: &Resolutions,
+    where_: &str,
+    samples: i64,
+) -> Result<(bool, bool)> {
+    match res.get("change-sample-span") {
+        "reject" => rejected(
+            "change-sample-span",
+            where_,
+            &format!(
+                "its ChangeAlarmRanges has a spanOfInterestInSamples of \
+                 {samples}, which the schema reads as taking each sample's \
+                 change over the {samples} samples before it and the \
+                 Element Description as judging only one sample in every \
+                 {samples} (contradictory 88)"
+            ),
+        ),
+        "per-sample" => Ok((true, false)),
+        "decimate" => Ok((false, true)),
+        _ => Ok((false, false)),
+    }
+}
+
+/// Reads what level a sample between those a ChangeAlarmRanges judges
+/// under `--resolve-open change-sample-span:decimate` has, as
+/// `--resolve-open change-unjudged` says (incomplete 19): the Element
+/// Description judges one sample in every spanOfInterestInSamples, and
+/// says nothing of the others.
+///
+/// # Arguments
+///
+/// * `res`     - The resolutions of what XTCE leaves open.
+/// * `where_`  - What has the ranges, for the message.
+/// * `samples` - The spanOfInterestInSamples.
+///
+/// # Returns
+///
+/// Whether such a sample has no level, and whether it keeps the level
+/// last reported; neither when the change ranges raise nothing for it.
+///
+/// # Errors
+///
+/// Unsupported, under `change-unjudged:reject`.
+fn change_unjudged(
+    res: &Resolutions,
+    where_: &str,
+    samples: i64,
+) -> Result<(bool, bool)> {
+    match res.get("change-unjudged") {
+        "reject" => rejected(
+            "change-unjudged",
+            where_,
+            &format!(
+                "its ChangeAlarmRanges judges only one sample in every \
+                 {samples}, as --resolve-open change-sample-span:decimate \
+                 reads its spanOfInterestInSamples, and XTCE doesn't say \
+                 what level the samples between those judged have \
+                 (incomplete 19)"
+            ),
+        ),
+        "no-level" => Ok((true, false)),
+        "carry-previous" => Ok((false, true)),
+        _ => Ok((false, false)),
+    }
+}
+
+/// Reads how a ChangeAlarmRanges with changeBasis="percentageChange"
+/// takes the percentage of an earlier sample of 0 or below, as
+/// `--resolve-open percent-change-baseline-zero` and
+/// `percent-change-baseline-negative` say (incomplete 22): XTCE says the
+/// change is a percentage, and not what it is of a sample of 0, nor
+/// whether a negative sample's sign is kept.
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+///
+/// # Returns
+///
+/// Whether an earlier sample of 0 lets the ranges raise nothing
+/// (`no-alarm`), whether it gives an infinite change (`infinite`),
+/// neither under `error`; and whether a negative earlier sample divides
+/// the change signed (`signed`) rather than as its absolute value.
+///
+/// # Errors
+///
+/// Unsupported, under `percent-change-baseline-zero:reject` or
+/// `percent-change-baseline-negative:reject`.
+fn percent_change_baseline(
+    res: &Resolutions,
+    where_: &str,
+) -> Result<(bool, bool, bool)> {
+    let zero = res.get("percent-change-baseline-zero");
+    if zero == "reject" {
+        return rejected(
+            "percent-change-baseline-zero",
+            where_,
+            "its ChangeAlarmRanges takes the change as a percentage of the \
+             earlier sample (changeBasis=\"percentageChange\"), and XTCE \
+             doesn't say what the change is when that sample is 0 \
+             (incomplete 22)",
+        );
+    }
+    let negative = res.get("percent-change-baseline-negative");
+    if negative == "reject" {
+        return rejected(
+            "percent-change-baseline-negative",
+            where_,
+            "its ChangeAlarmRanges takes the change as a percentage of the \
+             earlier sample (changeBasis=\"percentageChange\"), and XTCE \
+             doesn't say whether the change is divided by a negative \
+             sample or by its absolute value (incomplete 22)",
+        );
+    }
+    Ok((zero == "no-alarm", zero == "infinite", negative == "signed"))
+}
+
 /// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open
 /// change-sign` says (contradictory 27): the schema takes "the absolute
 /// value of each range and sampled value", the Element Description's
@@ -1268,6 +1519,67 @@ fn change_sign(
             Ok(true)
         }
         _ => Ok(false),
+    }
+}
+
+/// Gives an enumeration's raw values that no label lists the level that
+/// `--resolve-open unlisted-enum-alarm` chooses (undefined 46), where
+/// `unlisted-enum:accept` lets a packet hold one: the schema makes such a
+/// value an alarm case without saying at which level, and
+/// `defaultAlarmLevel` is for values no EnumerationAlarm matches,
+/// without saying whether such a value is one. Under `default-level`
+/// they keep `defaultAlarmLevel`. Under a level's name they take that
+/// level: the labels that no EnumerationAlarm names are given the
+/// alarm's `defaultAlarmLevel` as alarms of their own, and the alarm's
+/// default becomes the level, which every value in no label then takes.
+///
+/// # Arguments
+///
+/// * `d`      - The alarm, its label alarms and default level compiled.
+/// * `vt`     - The enumerated type it watches.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What the type is, for the message.
+///
+/// # Errors
+///
+/// Unsupported, under `unlisted-enum-alarm:reject`, the default, if the
+/// type's encoding can hold a raw value no label lists.
+fn unlisted_alarm(
+    d: &mut AlarmDef,
+    vt: &VType,
+    res: &Resolutions,
+    where_: &str,
+) -> Result<()> {
+    if !res.is("unlisted-enum", "accept")
+        || super::types::labels_cover(vt) == Some(true)
+    {
+        return Ok(());
+    }
+    match res.get("unlisted-enum-alarm") {
+        "reject" => rejected(
+            "unlisted-enum-alarm",
+            where_,
+            "it has an alarm, and its encoding can hold a raw value that \
+             no label lists, which --resolve-open unlisted-enum:accept \
+             keeps; the XTCE schema makes such a value an alarm case \
+             without saying at which level, and the alarm's \
+             defaultAlarmLevel may or may not be meant for it (undefined \
+             46)",
+        ),
+        "default-level" => Ok(()),
+        level => {
+            let alarmed = d.labels.clone();
+            for lab in &vt.labels {
+                let named = alarmed
+                    .iter()
+                    .any(|l| (l.0, l.1) == (lab.value, lab.max_value));
+                if !named {
+                    d.labels.push((lab.value, lab.max_value, d.default));
+                }
+            }
+            d.default = level_index(level);
+            Ok(())
+        }
     }
 }
 

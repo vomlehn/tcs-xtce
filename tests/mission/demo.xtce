@@ -1983,14 +1983,16 @@
       <Parameter name="MaProbes" parameterTypeRef="MaProbesType"/>
       <Parameter name="TrRate" parameterTypeRef="TrRateType"/>
       <Parameter name="TrPct" parameterTypeRef="TrPctType"/>
-      <!-- Valid only when TrPct isn't 0: an invalid sample neither
-           raises nor clears its alarm. -->
+      <!-- Valid only when TrPct is over 1: an invalid sample neither
+           raises nor clears its alarm. TrPct's change alarm is a
+           percentage of its earlier sample, which is never 0 here: one of 0
+           fails the monitor with PercentOfZero. -->
       <Parameter name="TrSticky" parameterTypeRef="TrStickyType">
         <ParameterProperties>
           <ValidityCondition>
             <ComparisonList>
-              <Comparison parameterRef="TrPct" value="0"
-                          comparisonOperator="!="/>
+              <Comparison parameterRef="TrPct" value="1"
+                          comparisonOperator="&gt;"/>
             </ComparisonList>
           </ValidityCondition>
         </ParameterProperties>

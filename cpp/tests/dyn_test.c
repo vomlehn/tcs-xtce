@@ -867,7 +867,12 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	size_t n = unhex(hex, data, sizeof data);
 	int i;
 
-	snprintf(accept, sizeof accept, "%s,unlisted-enum:accept", readings);
+	/* The mission's alarms on enumerations whose encodings hold values
+	 * no label lists take defaultAlarmLevel, as tcs-xtce 0 read them
+	 * (undefined 46). */
+	snprintf(accept, sizeof accept,
+		"%s,unlisted-enum:accept,unlisted-enum-alarm:default-level",
+		readings);
 	flags[0] = readings;
 	flags[1] = accept;
 
@@ -983,6 +988,126 @@ static void run_number_format(void)
 	r = xtce_dyn_type_format(m, count, &v, text, sizeof text, &len);
 	check(r.error == XTCE_DYN_ERROR_NO_FORMAT, "a bool isn't a number");
 	xtce_dyn_mission_free(m);
+}
+
+/** One reading of a mission tried by run_readings_batch2: the mission's
+ * file, the --resolve-open readings it is read with, and what reading it
+ * gives. */
+typedef struct batch2_case {
+	/* The file, in the missions' directory. */
+	const char *file;
+	/* The readings it is read with. */
+	const char *readings;
+	/* NULL if it is read, else text the refusal holds. */
+	const char *refusal;
+} batch2_case;
+
+/** Reads the missions of the --resolve-open readings check-order
+ * (undefined 140), auto-invert-count and auto-invert-lock-loss
+ * (ambiguous 114) and message-match-layout (incomplete 21) through the C
+ * interface, under each reading: each reading that accepts a mission
+ * reads it, and each that refuses it refuses it as unsupported, naming
+ * the issue or the reading. Under message-match-layout:each-candidate,
+ * messages whose containers lay out the value compared each themselves
+ * are told apart.
+ *
+ * @param dir  The directory of the missions' files. */
+static void run_readings_batch2(const char *dir)
+{
+	static const batch2_case cases[] = {
+		{"check-order.xtce", "check-span:to-field",
+		 "undefined 140"},
+		{"check-order.xtce", "check-span:to-field,"
+		 "check-order:document-order", "check-order:document-order"},
+		{"check-order.xtce", "check-span:to-field,"
+		 "check-order:field-order", NULL},
+		{"check-order.xtce", "check-span:to-field,"
+		 "check-order:as-received", NULL},
+		{"check-order-tail.xtce", "check-span:exclude-field,"
+		 "check-order:document-order", NULL},
+		{"check-order-tail.xtce", "check-span:exclude-field,"
+		 "check-order:field-order", "check-span:exclude-field"},
+		{"auto-invert.xtce", "sync-check:consecutive,"
+		 "auto-invert-lock-loss:keep", "ambiguous 114"},
+		{"auto-invert.xtce", "sync-check:consecutive,"
+		 "auto-invert-count:failed-verify", "ambiguous 114"},
+		{"auto-invert.xtce", "sync-check:consecutive,"
+		 "auto-invert-count:bits-searched,auto-invert-lock-loss:keep",
+		 NULL},
+		{"auto-invert.xtce", "sync-check:consecutive,"
+		 "auto-invert-count:failed-verify,"
+		 "auto-invert-lock-loss:revert", NULL},
+		{"message-match-layout.xtce", "message-container:with-base",
+		 "incomplete 21"},
+		{"message-match-layout.xtce", "message-container:with-base,"
+		 "message-match-layout:shared-base",
+		 "message-match-layout:each-candidate"},
+		{"message-match-layout.xtce", "message-container:with-base,"
+		 "message-match-layout:each-candidate", NULL},
+	};
+	static const uint8_t ox[2] = {1, 7}, sb[2] = {2, 9};
+	size_t i;
+
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		const batch2_case *c = &cases[i];
+		char path[4096], what[4096];
+		unsigned char *doc;
+		size_t len;
+		xtce_dyn_document docs[1];
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_scratch *scratch = NULL;
+		xtce_dyn_node from, got;
+		xtce_dyn_result r;
+
+		snprintf(path, sizeof path, "%s/%s", dir, c->file);
+		snprintf(what, sizeof what, "%s under %s", c->file,
+			 c->readings);
+		doc = slurp(path, &len);
+		check(doc != NULL, path);
+		if (doc == NULL)
+			continue;
+		docs[0] = XTCE_DYN_DOC(c->file, doc, len);
+		r = xtce_dyn_mission_read_resolved(docs, 1, c->readings, &m,
+						   &why);
+		if (c->refusal != NULL) {
+			check(r.error == XTCE_DYN_ERROR_MODEL_UNSUPPORTED
+			      && m == NULL
+			      && read_error_says(why, c->refusal), what);
+			free(doc);
+			continue;
+		}
+		if (!ok(r, NULL, what)) {
+			xtce_dyn_read_error_free(why);
+			free(doc);
+			continue;
+		}
+		if (strcmp(c->file, "message-match-layout.xtce") == 0) {
+			char name[64];
+
+			ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+			ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Msg/Own/CX",
+					      &from, NULL, 0, NULL),
+			   m, "CX");
+			ok(xtce_dyn_classify(m, from, ox, sizeof ox, scratch,
+					     &got),
+			   m, "classifying 01 07 from CX");
+			xtce_dyn_path_of_node(m, got, name, sizeof name);
+			check(strcmp(name, "/Msg/Own/OX") == 0, name);
+			ok(xtce_dyn_container(m, xtce_dyn_top(m),
+					      "/Msg/Shared/Hdr", &from, NULL, 0,
+					      NULL),
+			   m, "Hdr");
+			ok(xtce_dyn_classify(m, from, sb, sizeof sb, scratch,
+					     &got),
+			   m, "classifying 02 09 from Hdr");
+			xtce_dyn_path_of_node(m, got, name, sizeof name);
+			check(strcmp(name, "/Msg/Shared/SB") == 0, name);
+			xtce_dyn_scratch_free(scratch);
+		}
+		xtce_dyn_mission_free(m);
+		free(doc);
+	}
 }
 
 /** Recognises a packet from a container that isn't abstract (ambiguous
@@ -1276,6 +1401,83 @@ static void run_range(void)
 	      msg);
 	d = xtce_dyn_int_datum(255);
 	ok(xtce_dyn_store_set(m, store, slot, &d), m, "255 is in range");
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Sets a raw value outside its type's ValidRange, 0 to 100: refused
+ * with XTCE_DYN_ERROR_SET_OUT_OF_RANGE by default; taken and packed as it
+ * is once xtce_dyn_store_skip_raw_range_check() skips the check, and
+ * refused when packed once the check is made again. A raw value its 8-bit
+ * encoding doesn't hold is refused whether or not the check is skipped. */
+static void run_raw_range(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"I\" signed=\"true\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"<ValidRange minInclusive=\"0\" maxInclusive=\"100\"/>"
+		"</IntegerParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"I\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_node p;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+	int skip;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						"valid-range:runtime-error",
+						&m, NULL),
+		NULL, "a ranged type"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	check(!xtce_dyn_store_skips_raw_range_check(store),
+	      "the range check is made by default");
+	d = xtce_dyn_int_datum(101);
+	r = xtce_dyn_store_set_raw(m, store, slot, &d);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_OUT_OF_RANGE,
+	      "raw 101 is outside the range");
+	d = xtce_dyn_int_datum(100);
+	ok(xtce_dyn_store_set_raw(m, store, slot, &d), m, "raw 100 is in it");
+	xtce_dyn_store_skip_raw_range_check(store, true);
+	check(xtce_dyn_store_skips_raw_range_check(store), "the check skipped");
+	d = xtce_dyn_int_datum(127);
+	ok(xtce_dyn_store_set_raw(m, store, slot, &d), m,
+	   "raw 127 taken with the check skipped");
+	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack raw 127")
+	      && out.len == 1 && out.ptr[0] == 127,
+	      "raw 127 packed as it is");
+	xtce_dyn_store_skip_raw_range_check(store, false);
+	r = xtce_dyn_pack(m, p, store, &out);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.packet == XTCE_PK_OUT_OF_RANGE,
+	      "raw 127 refused when packed with the check made");
+	for (skip = 0; skip < 2; skip++) {
+		xtce_dyn_store_skip_raw_range_check(store, skip != 0);
+		d = xtce_dyn_int_datum(256);
+		r = xtce_dyn_store_set_raw(m, store, slot, &d);
+		check(r.status == XTCE_DYN_STATUS_SET
+		      && r.error == XTCE_DYN_ERROR_SET_RANGE,
+		      "raw 256 is more than the encoding holds");
+	}
 	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
 }
@@ -2280,6 +2482,130 @@ static void run_derived_names(const char *dir)
 	free(doc);
 }
 
+/** Seen's function for validity-withhold.xtce: X times 100, or 0.5 when
+ * it isn't given X.
+ *
+ * @param ctx  Unused.
+ * @param in   The inputs: x.
+ * @param out  Where Saw goes.
+ * @param m    How many outputs: 1.
+ * @return     True: it always gives Saw. */
+static bool seen(void *ctx, const xtce_dyn_inputs *in, double *out, size_t m)
+{
+	double x = number(in, 0);
+
+	(void)ctx;
+	(void)m;
+	*out = isnan(x) ? 0.5 : x * 100.0;
+	return true;
+}
+
+/** Checks what a false ValidityCondition does to what its value feeds
+ * (undefined 119) under each reading of --resolve-open validity-effect
+ * and withheld-input, on validity-withhold.xtce, as
+ * rust/tests/validity_withhold.rs does in the other forms: the packet
+ * 00 01 09 07 03 holds M 0, so X is invalid. Outputs absent show as -1.
+ *
+ * @param dir  The directory of the missions' files. */
+static void run_validity_withhold(const char *dir)
+{
+	static const unsigned char packet[] = {0, 1, 9, 7, 3};
+	static const char base[] =
+		"alarm-bounds:bound-in-alarm,calibrated-rounding:half-up,"
+		"context-alarms:first-active,trigger-update:every-sample";
+	/* Each reading, and the validity, level of Y, W and outputs it
+	 * gives. */
+	static const struct {
+		/* The readings, after base. */
+		const char *flags;
+		/* X's and Z's validity. */
+		const char *valid;
+		/* Y's level. */
+		int level;
+		/* W. */
+		double w;
+		/* Sum and Saw. */
+		const char *outputs;
+	} cases[] = {
+		{"validity-effect:no-alarm", "X=0,Z=1", XTCE_PK_CRITICAL, 30.0,
+		 "Sum=2,Saw=100"},
+		{"validity-effect:withhold,withheld-input:absent", "X=0,Z=-1",
+		 XTCE_PK_WARNING, 30.0, "Sum=-1,Saw=0.5"},
+		{"validity-effect:withhold,withheld-input:skip", "X=0,Z=-1",
+		 XTCE_PK_WARNING, 30.0, "Sum=-1,Saw=-1"},
+		{"validity-effect:withhold-calibration,withheld-input:absent",
+		 "X=0,Z=-1", XTCE_PK_WARNING, 3.0, "Sum=-1,Saw=0.5"},
+	};
+	char path[4096], flags[256];
+	size_t len, i;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+
+	snprintf(path, sizeof path, "%s/validity-withhold.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(path, doc, len);
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_scratch *scratch = NULL;
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_node p, got;
+		xtce_dyn_slot w;
+		xtce_dyn_datum d;
+		bool has = false;
+		struct alarm_value y = {"Y", 99};
+		struct named_text outputs = {{0}, 0}, valid = {{0}, 0};
+
+		snprintf(flags, sizeof flags, "%s,%s", base, cases[i].flags);
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1, flags, &m,
+						       NULL),
+			NULL, flags))
+			continue;
+		ok(xtce_dyn_set_outputs(m, "Seen", seen, NULL, NULL, NULL, 0,
+					NULL),
+		   m, "set Seen");
+		ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL), m, "P");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/W", &w, NULL,
+				      0, NULL), m, "W");
+		ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got),
+		   m, "unpack P");
+		ok(xtce_dyn_validity(m, scratch, keep_named_validity, &valid),
+		   m, "validity");
+		ok(xtce_dyn_alarms(m, scratch, keep_level, &y), m,
+		   "alarms");
+		ok(xtce_dyn_derived(m, scratch, keep_named_output, &outputs),
+		   m, "derived");
+		ok(xtce_dyn_commit(store, scratch), m, "commit");
+		ok(xtce_dyn_store_get(m, store, w, &d, &has), m, "get W");
+		check(strcmp(valid.text, cases[i].valid) == 0, valid.text);
+		check(y.level == cases[i].level, flags);
+		check(has && d.kind == XTCE_DYN_KIND_FLOAT
+		      && d.f == cases[i].w, flags);
+		check(strcmp(outputs.text, cases[i].outputs) == 0,
+		      outputs.text);
+		xtce_dyn_store_free(store);
+		xtce_dyn_scratch_free(scratch);
+		xtce_dyn_mission_free(m);
+	}
+	{
+		/* The default refuses X's condition. */
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+
+		check(xtce_dyn_mission_read_resolved(docs, 1, base, &m, &why)
+				      .status != XTCE_DYN_STATUS_OK
+			      && read_error_says(why, "validity-effect:reject"),
+		      "the default refuses X's ValidityCondition");
+		xtce_dyn_mission_free(m);
+	}
+	free(doc);
+}
+
 /** Checks lookups, values, alarms and a stream.
  *
  * @param m  The mission. */
@@ -2409,6 +2735,32 @@ static void run_interface(xtce_dyn_mission *m)
 			 "get_raw")
 		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 100,
 		      "a fixed APID's raw value is 100");
+	}
+	{
+		/* A boolean's raw value is its encoded value: the integer an
+		 * integer encoding holds, or the text a string encoding
+		 * holds, not true or false. */
+		xtce_dyn_slot flag, answer;
+
+		ok(xtce_dyn_parameter(m, top, "/Demo/SecHdrFlag", &flag, NULL,
+				      0, NULL),
+		   m, "SecHdrFlag");
+		check(ok(xtce_dyn_store_get_raw(m, store, flag, &d, &has), m,
+			 "get_raw")
+		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 1,
+		      "a boolean's raw value is the integer 1");
+		ok(xtce_dyn_parameter(m, top, "/Demo/Answer", &answer, NULL, 0,
+				      NULL),
+		   m, "Answer");
+		d.kind = XTCE_DYN_KIND_BOOL;
+		d.b = true;
+		ok(xtce_dyn_store_set(m, store, answer, &d), m, "set Answer");
+		check(ok(xtce_dyn_store_get_raw(m, store, answer, &d, &has), m,
+			 "get_raw")
+		      && has && d.kind == XTCE_DYN_KIND_STR && d.len == 3
+		      && memcmp(d.bytes, "yes", 3) == 0,
+		      "a boolean held as text's raw value is its text");
+		xtce_dyn_store_clear(m, store, answer);
 	}
 	d.kind = XTCE_DYN_KIND_ENUM;
 	d.i = 99;
@@ -3501,6 +3853,79 @@ static int same_node(xtce_dyn_node a, xtce_dyn_node b)
 	return a.mission == b.mission && a.index == b.index;
 }
 
+/* The packets of a block, as xtce_dyn_pack_block gives them. */
+struct packets {
+	/* Their bytes, one packet after another. */
+	unsigned char bytes[16];
+	/* How many bytes of `bytes` are used. */
+	size_t used;
+	/* Where each packet ends in `bytes`. */
+	size_t ends[4];
+	/* How many packets there are. */
+	size_t count;
+};
+
+/** Keeps a packet of a block, as an xtce_dyn_packet_fn.
+ *
+ * @param ctx     The struct packets to keep it in.
+ * @param packet  Its bytes.
+ * @param len     How many there are. */
+static void keep_packet(void *ctx, const uint8_t *packet, size_t len)
+{
+	struct packets *p = ctx;
+
+	if (p->count == sizeof p->ends / sizeof p->ends[0]
+	    || len > sizeof p->bytes - p->used) {
+		check(false, "a block's packets fit");
+		return;
+	}
+	memcpy(p->bytes + p->used, packet, len);
+	p->used += len;
+	p->ends[p->count++] = p->used;
+}
+
+/** Checks that xtce_dyn_pack_block packs commanding.xtce's Sat/Sub/Seq as
+ * a packet for each step, as commanding-resolve-open.txt reads it, and
+ * that it refuses a block handle of no mission, and the message of a
+ * step's value that can't be given.
+ *
+ * @param m      The mission.
+ * @param seq    The block Sat/Sub/Seq.
+ * @param other  A block handle of no mission. */
+static void check_pack_block(const xtce_dyn_mission *m, xtce_dyn_block seq,
+			     xtce_dyn_block other)
+{
+	static const unsigned char want[3] = { 5, 0, 6 };
+	struct packets p = { { 0 }, 0, { 0 }, 0 };
+	xtce_dyn_result r = { 0 };
+	size_t step = 0;
+	char msg[160];
+
+	check(ok(xtce_dyn_pack_block(m, seq, keep_packet, &p, &step), m,
+		 "packing the block")
+	      && step == SIZE_MAX && p.count == 3 && p.ends[0] == 1
+	      && p.ends[1] == 2 && p.ends[2] == 3
+	      && memcmp(p.bytes, want, sizeof want) == 0,
+	      "a packet for each step: Op 5, Ping, Op 6");
+	p.count = 0;
+	check(xtce_dyn_pack_block(m, other, keep_packet, &p, &step).error
+	      == XTCE_DYN_ERROR_FOREIGN && step == SIZE_MAX && p.count == 0,
+	      "packing a block handle of no mission");
+	/* The message of a value a step gives that can't be given, which
+	 * reading the mission refuses first, so made here: block 7, step
+	 * 2, value 1. */
+	r.status = XTCE_DYN_STATUS_SET;
+	r.error = XTCE_DYN_ERROR_BLOCK_STEP_VALUE;
+	r.at = 7;
+	r.n = 1;
+	xtce_dyn_describe(&r, NULL, msg, sizeof msg);
+	check(strcmp(msg, "a value step 2 of a BlockMetaCommand gives can't "
+		     "be given to its argument (block number 7 of the "
+		     "mission, value number 1; give the mission for their "
+		     "names)") == 0,
+	      "the message of a step's value");
+}
+
 /** Checks the durations commanding.xtce gives: a CheckWindow's times, a
  * transmission constraint's timeOut and an alarm suspension's
  * suspenseTime, each read into its parts and length.
@@ -3604,6 +4029,7 @@ static void check_blocks(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		 == XTCE_DYN_ERROR_FOREIGN
 	      && xtce_dyn_block_step_count(m, other) == 0,
 	      "a block handle of no mission");
+	check_pack_block(m, seq, other);
 	check(xtce_dyn_block_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd",
 					  &seq, NULL, 0, NULL).status
 	      == XTCE_DYN_STATUS_LOOKUP, "a meta-command isn't a block");
@@ -3705,6 +4131,204 @@ static void run_commanding(const char *dir)
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
 	check(strstr(msg, "no verifier of the meta-command") != NULL, msg);
 	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
+/* The levels of X and Y in one packet of percent-change-baseline.xtce. */
+typedef int level_pair[2];
+
+/* The levels a packet's alarms are given, in order. */
+struct levels {
+	/* How many were given. */
+	size_t n;
+	/* Each level, the first two kept. */
+	int level[2];
+};
+
+/** Keeps a level, as xtce_dyn_monitor_alarms gives it.
+ *
+ * @param ctx      The struct levels.
+ * @param pattern  The value's name, `[]` where each index goes.
+ * @param len      Its length.
+ * @param index    Its indices.
+ * @param rank     How many there are.
+ * @param level    Its level. */
+static void keep_pair_level(void *ctx, const char *pattern, size_t len,
+		       const unsigned *index, size_t rank, int level)
+{
+	struct levels *l = (struct levels *)ctx;
+
+	(void)pattern;
+	(void)len;
+	(void)index;
+	(void)rank;
+	if (l->n < 2)
+		l->level[l->n] = level;
+	l->n++;
+}
+
+/** Checks the levels of X and Y, as percentages of their earlier samples,
+ * in a run of packets of the mission of
+ * tests/mission/percent-change-baseline.xtce read with some readings
+ * (incomplete 22).
+ *
+ * @param doc       The mission.
+ * @param readings  The --resolve-open value it is read with.
+ * @param values    The value of both X and Y in each packet.
+ * @param n         How many packets there are.
+ * @param want      The levels of X and Y in each packet; -100 for both
+ *                  where the monitor fails with XTCE_PK_PERCENT_OF_ZERO,
+ *                  after which the run stops. */
+static void percent_run(const char *doc, const char *readings,
+			const int8_t *values, size_t n, const level_pair *want)
+{
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_monitor *mon = NULL;
+	xtce_dyn_node p, got;
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, strlen(doc));
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, readings, &m, NULL),
+		NULL, readings))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_monitor_new(m, &mon), m, "a monitor");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/PercentBaseline/P", &p,
+			      NULL, 0, NULL),
+	   m, "P");
+	for (i = 0; i < n; i++) {
+		const uint8_t data[2] = {(uint8_t)values[i],
+					 (uint8_t)values[i]};
+		struct levels l = {0, {0, 0}};
+		xtce_dyn_result r;
+
+		if (!ok(xtce_dyn_unpack(m, p, data, sizeof data, scratch,
+					&got),
+			m, "unpacking P"))
+			break;
+		r = xtce_dyn_monitor_alarms(m, scratch, mon, (double)i,
+					    keep_pair_level, &l);
+		if (want[i][0] == -100) {
+			check(r.status == XTCE_DYN_STATUS_PACKET
+			      && r.packet == XTCE_PK_PERCENT_OF_ZERO,
+			      readings);
+			break;
+		}
+		if (!ok(r, m, readings))
+			break;
+		check(l.n == 2 && l.level[0] == want[i][0]
+		      && l.level[1] == want[i][1],
+		      readings);
+	}
+	xtce_dyn_monitor_free(mon);
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks what a change alarm's percentage of an earlier sample of 0 or
+ * below is under each reading of percent-change-baseline-zero and
+ * percent-change-baseline-negative (incomplete 22), that each one's
+ * reject refuses the mission, and that an empty --resolve-open value or
+ * item is refused.
+ *
+ * @param dir  The directory of the test missions. */
+static void run_percent_change_baseline(const char *dir)
+{
+	static const int8_t values[] = {0, 5, 0, 0, -10, -5};
+	static const int8_t negative[] = {-10, -5};
+	enum { N = XTCE_PK_NORMAL, W = XTCE_PK_WARNING, F = -100 };
+	static const level_pair fails[] = {{N, N}, {F, F}};
+	static const level_pair absolute[] = {{N, N}, {W, N}};
+	static const level_pair no_alarm[] = {
+		{N, N}, {N, N}, {N, W}, {N, N}, {N, N}, {N, W},
+	};
+	static const level_pair infinite[] = {
+		{N, N}, {W, N}, {N, W}, {N, N}, {N, W}, {W, N},
+	};
+	static const char *const empty[] = {
+		"name-scope:local,,overlap:overwrite",
+		",name-scope:local",
+		"name-scope:local,",
+		"",
+	};
+	char path[4096];
+	size_t len, i;
+	unsigned char *raw;
+	char *doc;
+	xtce_dyn_document docs[1];
+
+	snprintf(path, sizeof path, "%s/percent-change-baseline.xtce", dir);
+	raw = slurp(path, &len);
+	check(raw != NULL, path);
+	if (raw == NULL)
+		return;
+	doc = (char *)malloc(len + 1);
+	check(doc != NULL, "room for the mission");
+	if (doc == NULL) {
+		free(raw);
+		return;
+	}
+	memcpy(doc, raw, len);
+	doc[len] = '\0';
+	free(raw);
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	for (i = 0; i < 2; i++) {
+		static const char *const rejects[] = {
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-negative:absolute",
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-zero:infinite",
+		};
+		static const char *const named[] = {
+			"what the change is when that sample is 0 (incomplete "
+			"22)",
+			"divided by a negative sample or by its absolute value "
+			"(incomplete 22)",
+		};
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_resolved(
+			docs, 1, rejects[i], &m, &why);
+
+		check(r.status != XTCE_DYN_STATUS_OK && m == NULL
+		      && read_error_says(why, named[i]),
+		      named[i]);
+		xtce_dyn_mission_free(m);
+	}
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:tcsxtce-0,"
+		    "percent-change-baseline-negative:tcsxtce-0",
+		    values, 2, fails);
+	percent_run(doc, "change-too-few:normal,change-sign:signed,"
+			 "all:tcsxtce-0",
+		    negative, 2, absolute);
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:no-alarm,"
+		    "percent-change-baseline-negative:signed",
+		    values, 6, no_alarm);
+	/* The last reading of an issue wins: reject, then infinite. */
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:reject,"
+		    "percent-change-baseline-negative:absolute,"
+		    "percent-change-baseline-zero:infinite",
+		    values, 6, infinite);
+	for (i = 0; i < sizeof empty / sizeof empty[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_resolved(
+			docs, 1, empty[i], &m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_RESOLVE && m == NULL
+		      && read_error_says(why, *empty[i] ? "is empty"
+						      : "a value is empty"),
+		      "an empty --resolve-open value or item");
+	}
 	free(doc);
 }
 
@@ -3824,10 +4448,13 @@ int main(int argc, char **argv)
 	run_unlisted(docs, readings);
 	run_issue();
 	run_non_abstract_base();
+	run_readings_batch2(argv[1]);
 	run_number_format();
 	run_name_scope();
+	run_percent_change_baseline(argv[1]);
 	run_setting_named_as_argument();
 	run_range();
+	run_raw_range();
 	run_time_raw();
 	free(doc);
 	free(readings);
@@ -3842,6 +4469,7 @@ int main(int argc, char **argv)
 	run_raw_u128();
 	run_raw_input_refused();
 	run_derived_names(argv[1]);
+	run_validity_withhold(argv[1]);
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);

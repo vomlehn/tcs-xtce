@@ -225,6 +225,21 @@ pub struct Range {
 }
 
 impl ValidRanges<'_> {
+    /// Gives the validRangeAppliesToCalibrated written on a ValidRange or
+    /// a ValidRangeSet.
+    ///
+    /// # Returns
+    ///
+    /// It, if written; left out, the schema's default, true, applies.
+    pub fn applies_to_calibrated(&self) -> Option<bool> {
+        match self {
+            ValidRanges::Int(r) => r.valid_range_applies_to_calibrated,
+            ValidRanges::Float(r) => r.valid_range_applies_to_calibrated,
+            ValidRanges::IntSet(s) => s.valid_range_applies_to_calibrated,
+            ValidRanges::FloatSet(s) => s.valid_range_applies_to_calibrated,
+        }
+    }
+
     /// Lists the ranges.
     ///
     /// # Returns

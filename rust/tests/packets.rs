@@ -966,7 +966,7 @@ fn checksum_fields_with_an_include_condition() {
         guard_end: 0x77,
         ..Default::default()
     };
-    let all = unhex("0aa9c02a0008011234471b5577d471");
+    let all = unhex("0aa9c02a000801123447051b77a2d0");
     assert_eq!(on.to_bytes().unwrap(), all);
     assert_eq!(Gated::decode(&all).unwrap(), on);
     let off = Gated {

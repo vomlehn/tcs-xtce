@@ -167,6 +167,12 @@ fn output_py<'py>(
                     " is one its output parameter type's calibrator gives \
                      no value for"
                 }
+                E::Undefined => {
+                    " is computed with an operation XTCE leaves undefined, \
+                     such as / by 0 (undefined 47); --resolve-open \
+                     undefined-arithmetic:float-result gives the \
+                     floating-point result instead"
+                }
                 _ => {
                     ", rounded, is outside the range of its output parameter's \
                      integer type"
@@ -1347,8 +1353,10 @@ impl Mission {
     ///                            another.
     /// * `resolve_open`         - `--resolve-open` values, each a
     ///                            comma-separated list of
-    ///                            `issue:resolution`, or `None` for the
-    ///                            defaults.
+    ///                            `issue:resolution`, read in order, the
+    ///                            last for an issue winning; an empty
+    ///                            value or item is refused; or `None` for
+    ///                            the defaults.
     /// * `match_implementation` - `--match-implementation` values, each a
     ///                            comma-separated list of
     ///                            `departure:implementation`, or `None` for
@@ -2496,6 +2504,52 @@ impl Mission {
             .collect()
     }
 
+    /// Packs a BlockMetaCommand's packets, as `--resolve-open
+    /// block-packets` reads a block (ambiguous 110): one for each step
+    /// under `per-step`, one joining them all under `joined`. Each step's
+    /// arguments are given its values, read from their text, and the
+    /// others what the meta-command gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `block` - The block.
+    ///
+    /// # Returns
+    ///
+    /// The packets, in the order they are sent.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's block or a step's value that
+    /// its argument can't take, naming the step; `PacketError` or
+    /// `UnsupportedError`, as `pack` raises them, or what a supplied
+    /// function raised.
+    fn pack_block<'py>(
+        &self,
+        py: Python<'py>,
+        block: &Block,
+    ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+        let b = self.block_id(block)?;
+        let mut packets = Vec::new();
+        self.m.pack_block(b, |p| packets.push(p.to_vec())).map_err(
+            |e| match *e.error {
+                xd::BlockFault::Run(r) => run_error(&self.m, r),
+                xd::BlockFault::Value { error: v, .. } => {
+                    PyValueError::new_err(format!(
+                        "BlockMetaCommand {}, step {}: {v}",
+                        self.m.block_path(b),
+                        e.step + 1
+                    ))
+                }
+                // A kind of failure added later, in words.
+                f => PyValueError::new_err(format!("{f:?}")),
+            },
+        )?;
+        raise_kept()?;
+        Ok(packets.iter().map(|p| PyBytes::new(py, p)).collect())
+    }
+
     /// Supplies the function for one of the mission's algorithms. It is
     /// called with Python values, as `tcsxtce_parse.dynxtce` describes; an
     /// exception it raises is raised from the call of the codec that
@@ -2794,7 +2848,9 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised.
+    /// What a supplied function raised; `PacketError` when a change
+    /// range's change is a percentage of a sample of 0, which can't be
+    /// judged, naming the value.
     fn monitor_alarms(
         &self,
         scratch: &Scratch,
@@ -2962,7 +3018,7 @@ fn wide_datum<'a>(
 /// * `t`    - The type.
 /// * `v`    - The value.
 /// * `raw`  - Whether it is a raw value, which an integer or float
-///            encoding takes.
+///            encoding takes, or text for a boolean held as text.
 /// * `wide` - Where a wide integer goes.
 /// * `text` - Where a string goes.
 /// * `data` - Where bytes go.
@@ -2998,6 +3054,11 @@ fn datum<'a>(
         Ok(Err(b))
     };
     if raw {
+        // A boolean held as text: its text.
+        if let Ok(s) = v.extract::<String>() {
+            *text = s;
+            return Ok(Datum::Str(text));
+        }
         if let Ok(x) = v.extract::<f64>() {
             if v.is_instance_of::<pyo3::types::PyFloat>() {
                 return Ok(Datum::Float(x));
@@ -3134,17 +3195,24 @@ impl Store {
             .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
     }
 
-    /// Gives a slot a raw value, which packing writes as it is.
+    /// Gives a slot a raw value, which packing writes as it is, not
+    /// calibrated. It is checked against its encoding and, unless
+    /// `skip_raw_range_check(True)` turned that off, against its type's
+    /// valid ranges, as Rust's `Store::set_raw` says: those that apply
+    /// to the raw value now, those that apply to the calibrated value
+    /// when the packet is packed.
     ///
     /// # Arguments
     ///
     /// * `slot`  - The slot.
-    /// * `value` - The raw value: an int, or a float for a float
-    ///             encoding; a time's count, not its seconds.
+    /// * `value` - The raw value: an int, a float for a float
+    ///             encoding, or a str for a boolean held as text; a
+    ///             time's count, not its seconds.
     ///
     /// # Errors
     ///
-    /// `TypeError` or `SetError`.
+    /// `TypeError` or `SetError`, such as for a value outside the valid
+    /// ranges.
     fn set_raw(
         &mut self,
         slot: &Slot,
@@ -3158,6 +3226,28 @@ impl Store {
         self.s
             .set_raw(h, d)
             .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
+    }
+
+    /// Says whether raw values given with `set_raw` are checked against
+    /// their types' valid ranges, when set and when packed. The check is
+    /// made by default; skipping it is the only way to send a raw value
+    /// outside them. The check against the encoding is made all the same.
+    ///
+    /// # Arguments
+    ///
+    /// * `skip` - True to skip the check, False to make it again.
+    fn skip_raw_range_check(&mut self, skip: bool) {
+        self.s.skip_raw_range_check(skip);
+    }
+
+    /// Says whether the check of raw values against their valid ranges
+    /// is skipped.
+    ///
+    /// # Returns
+    ///
+    /// True if it is.
+    fn skips_raw_range_check(&self) -> bool {
+        self.s.skips_raw_range_check()
     }
 
     /// Takes a slot's value away.

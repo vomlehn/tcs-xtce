@@ -14,8 +14,9 @@ use tcsxtce_parse::model::{
     HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member, MemberFill,
     Mission, Node, Num, Order, OutForm, PathStep, RawInput, Records, Require,
     Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType, Watched,
-    NARROW_MAX_BYTES,
+    WholeArgument, NARROW_MAX_BYTES,
 };
+use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
@@ -36,15 +37,15 @@ use super::common::{
     invertible, items_hooks, late_requires, lit_f64, lit_int, lit_truth,
     lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
     monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
-    patched_at, pattern_name, pick_words, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
     refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
     seek_call, single, site_alarm_summary, site_level_summary, site_state,
-    size_args, str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
-    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, wire_region, Doc, FormatValue, IntRole,
-    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, MONITOR_PARAMS,
+    size_args, skipped_by, str_cap, stream_algorithm, stream_doc, stream_fn,
+    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
+    unscaled_time, validity_inputs, validity_of, wire_region, withholds, Doc,
+    FormatValue, IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw,
+    Ref, Refusal, RegionSyntax, Rounding, MONITOR_FAILS, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -607,6 +608,51 @@ fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
         }
         (_, Some(v)) => initial_expr(vt, v, alloc),
     }
+}
+
+/// Writes a list of indexes into an array as a Rust array expression.
+///
+/// # Arguments
+///
+/// * `at` - The indexes.
+///
+/// # Returns
+///
+/// The expression, whose elements Rust infers to be `usize`.
+fn index_list(at: &[usize]) -> String {
+    let items: Vec<String> = at.iter().map(usize::to_string).collect();
+    format!("[{}]", items.join(", "))
+}
+
+/// Writes the expression that puts the part of an argument a packet
+/// holds into the whole argument its field holds (see
+/// [`tcsxtce_parse::model::WholeArgument`]): the elements the packet
+/// doesn't hold are those the field starts with, or each element type's
+/// default where the argument has no starting value.
+///
+/// # Arguments
+///
+/// * `w`     - The whole argument.
+/// * `part`  - The expression for the part decoded.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The expression, of the field's type.
+fn scatter(w: &WholeArgument, part: &str, alloc: bool) -> String {
+    let start = if fixed_array(&w.vtype) || w.initial.is_some() {
+        start_expr(&w.vtype, w.initial.as_ref(), alloc)
+    } else if alloc {
+        format!("vec![Default::default(); {}]", w.count())
+    } else {
+        "pk::FixedVec::filled(Default::default())".into()
+    };
+    format!(
+        "{{ let mut whole = {start}; \
+         for (&i, e) in {}.iter().zip({part}.iter().cloned()) {{ \
+         whole[i] = e; }} whole }}",
+        index_list(&w.at)
+    )
 }
 
 /// A field of a generated struct, for its Default: its type, its
@@ -1355,12 +1401,13 @@ fn checksum_spec(spec: &Spec, recs: &Records) -> String {
         k => panic!("unknown checksum {k}"),
     };
     match spec {
-        Spec::Crc(width, poly, init, fin, ref_in, ref_out) => format!(
+        Spec::Crc(width, poly, init, fin, ref_in, ref_out, swap) => format!(
             "pk::Checksum::Crc {{ width: {width}, poly: 0x{poly:x}, init: \
              0x{init:x}, final_xor: 0x{fin:x}, reflect_data: {}, \
-             reflect_remainder: {} }}",
+             reflect_remainder: {}, swap_remainder: {} }}",
             tf(*ref_in),
-            tf(*ref_out)
+            tf(*ref_out),
+            tf(*swap)
         ),
         Spec::Custom(h) => {
             let i = &h.get(recs).ident;
@@ -1423,6 +1470,13 @@ struct Cx<'m> {
     /// How many aggregates the expressions being written are members of,
     /// which numbers the locals each aggregate's members are reached by.
     aggs: usize,
+    /// Whether the criteria being written read a field marked
+    /// [`Local::withheld`] as absent when its ValidityCondition doesn't
+    /// hold (see [`Exprs::holding`]).
+    held: bool,
+    /// The field they read as it is all the same: the one whose own
+    /// condition they are.
+    except: Option<Shared<Local>>,
 }
 
 impl<'m> Cx<'m> {
@@ -1620,6 +1674,41 @@ impl<'m> Cx<'m> {
     /// The Local.
     fn local(&self, lc: &Shared<Local>) -> &'m Local {
         lc.get(self.recs)
+    }
+
+    /// Says whether the criteria being written may find a value absent:
+    /// one with an IncludeCondition, or one they read as withheld by its
+    /// ValidityCondition.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// Whether they may.
+    fn absent_able(&self, lc: &Shared<Local>) -> bool {
+        self.local(lc).optional || self.held_read(lc)
+    }
+
+    /// Gives a value that may be absent as an `Option` of a reference to
+    /// it.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The value, one [`Cx::absent_able`] says may be absent.
+    /// * `place` - Gives the expression for a Local: for one read as
+    ///             withheld, already such an `Option`.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn opt_ref(&self, lc: &Shared<Local>, place: Place<'_>) -> String {
+        if self.held_read(lc) {
+            place(lc)
+        } else {
+            format!("{}.as_ref()", place(lc))
+        }
     }
 
     /// Gives a value's type.
@@ -2541,10 +2630,17 @@ impl<'m> Cx<'m> {
                         self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
+                // Copies that encoding writes one value into
+                // (repeat-encode:same-value) are given that one.
+                let (want, each) = if e.same {
+                    ("1", ".cycle().take(n)")
+                } else {
+                    ("n", "")
+                };
                 format!(
-                    "{{ let n = {}; if {x}.len() != n {{ {bad} }} for (i, {}) \
-                     in \
-                     {x}.iter().enumerate() {{ {gap} {} }} }}",
+                    "{{ let n = {}; if {x}.len() != {want} {{ {bad} }} for \
+                     (i, {}) in \
+                     {x}.iter(){each}.enumerate() {{ {gap} {} }} }}",
                     self.count(e, r, f),
                     elem_pattern(&e.elem),
                     {
@@ -2916,6 +3012,15 @@ impl<'m> Cx<'m> {
             }
             None => input_borrow(vt, &reach(base, path, &f)),
         };
+        if self.held_read(lc) {
+            // Withheld by its ValidityCondition: absent, under
+            // withheld-input:absent, which makes the input optional.
+            return format!(
+                "match {} {{ Some(o) => Some({}), None => None }}",
+                self.opt_ref(lc, place),
+                one("(*o)")
+            );
+        }
         match (l.optional, hi.optional) {
             (true, true) => format!(
                 "match &{} {{ Some(o) => Some({}), None => None }}",
@@ -2983,8 +3088,8 @@ impl<'m> Cx<'m> {
         place: Place<'_>,
     ) -> String {
         let opt = |lc: &Shared<Local>| {
-            if self.local(lc).optional {
-                format!("{}.as_ref()", place(lc))
+            if self.absent_able(lc) {
+                self.opt_ref(lc, place)
             } else {
                 format!("Some(&{})", place(lc))
             }
@@ -3166,6 +3271,58 @@ impl Exprs for Cx<'_> {
         self.m
     }
 
+    fn holding(&self, on: bool, except: Option<Shared<Local>>) -> Self {
+        Cx {
+            held: on,
+            except,
+            ..*self
+        }
+    }
+
+    fn held_read(&self, lc: &Shared<Local>) -> bool {
+        self.held && self.local(lc).withheld && self.except != Some(*lc)
+    }
+
+    fn held_acc(
+        &self,
+        acc: String,
+        lc: &Shared<Local>,
+        invalid: Option<&str>,
+    ) -> String {
+        // An Option of a reference to the value.
+        let some = if self.local(lc).optional {
+            format!("{acc}.as_ref()")
+        } else {
+            format!("Some(&{acc})")
+        };
+        match invalid {
+            Some(i) => format!("(if {i} {{ None }} else {{ {some} }})"),
+            None => some,
+        }
+    }
+
+    fn invalid_expr(
+        &self,
+        lc: &Shared<Local>,
+        terms: &[Term],
+        place: Place<'_>,
+    ) -> String {
+        let mut parts = Vec::new();
+        let reads = std::iter::once(*lc)
+            .chain(terms.iter().flat_map(|t| t.locals(self.recs)));
+        let mut seen = Vec::new();
+        for x in reads {
+            if self.absent_able(&x) && !seen.contains(&x) {
+                seen.push(x);
+                parts.push(format!("{}.is_some()", self.opt_ref(&x, place)));
+            }
+        }
+        let t: Vec<String> =
+            terms.iter().map(|c| self.term(c, place)).collect();
+        parts.push(format!("!({})", conjunction(&t)));
+        format!("({})", parts.join(" && "))
+    }
+
     fn member(
         &self,
         lc: &Shared<Local>,
@@ -3185,6 +3342,15 @@ impl Exprs for Cx<'_> {
             "math"
         };
         format!("pk::{f}(pk::MathOperator::{}, {a}, {b})", math_op(op))
+    }
+
+    fn math_call_defined(&self, op: &str, a: &str, b: &str, f: &str) -> String {
+        let g = if super::common::op_rounds_correctly(self.m, op) {
+            "correctly_rounded_defined"
+        } else {
+            "math_defined"
+        };
+        format!("pk::{g}(pk::MathOperator::{}, {a}, {b}, {f})?", math_op(op))
     }
 
     fn joiner(&self, any: bool) -> &'static str {
@@ -3217,11 +3383,11 @@ impl Exprs for Cx<'_> {
         };
         if let Some(o) = c
             .other
-            .filter(|o| self.local(&c.local).optional || self.local(o).optional)
+            .filter(|o| self.absent_able(&c.local) || self.absent_able(o))
         {
             return self.absent_pair(c, &o, place);
         }
-        if self.local(&c.local).optional {
+        if self.absent_able(&c.local) {
             // An absent value compares as --resolve-open absent-compare
             // says: false, or as std::optional's does, less than any.
             let (o, x) = if c.raw {
@@ -3230,8 +3396,8 @@ impl Exprs for Cx<'_> {
                 ("o", "(*o)".to_string())
             };
             return format!(
-                "{}.as_ref().map_or({}, |{o}| {})",
-                place(&c.local),
+                "{}.map_or({}, |{o}| {})",
+                self.opt_ref(&c.local, place),
                 tf(empty(self.m, &c.op)),
                 self.condition(c, &x, None)
             );
@@ -3699,6 +3865,8 @@ impl<'m> RustEmitter<'m> {
                     ("verify", st.verify.to_string()),
                     ("check", st.check.to_string()),
                     ("invert_after", st.invert_after.to_string()),
+                    ("invert_fails", st.invert_fails.to_string()),
+                    ("invert_revert", tf(st.invert_revert).into()),
                     ("pcm", format!("pk::Pcm::{pcm}")),
                     ("inverted", tf(st.inverted).into()),
                 ]
@@ -4832,7 +5000,20 @@ impl<'m> RustEmitter<'m> {
         let mut fields: Vec<String> = n
             .fields
             .iter()
-            .map(|(name, lc)| format!("{name}: {}", self.cx.v(lc)))
+            .map(|(name, lc)| {
+                let v = self.cx.v(lc);
+                let l = self.cx.local(lc);
+                match &l.whole {
+                    Some(w) if l.optional => format!(
+                        "{name}: {v}.map(|p| {})",
+                        scatter(w, "p", self.cx.alloc)
+                    ),
+                    Some(w) => {
+                        format!("{name}: {}", scatter(w, &v, self.cx.alloc))
+                    }
+                    None => format!("{name}: {v}"),
+                }
+            })
             .collect();
         if !raws.is_empty() {
             let kept: Vec<String> = raws
@@ -4986,7 +5167,7 @@ impl<'m> RustEmitter<'m> {
                 0,
             );
         }
-        for note in notes(n) {
+        for note in notes(n, recs) {
             self.line("///", 0);
             for text in tcs_xtce_format::textwrap::wrap(&note, 72, "", "") {
                 self.line(&format!("/// {text}"), 0);
@@ -4997,7 +5178,7 @@ impl<'m> RustEmitter<'m> {
             .iter()
             .map(|(name, lc)| {
                 let l = cx.local(lc);
-                (name.clone(), &**l.vt(), l.initial.as_ref(), l.optional)
+                (name.clone(), &**l.field_vt(), l.field_initial(), l.optional)
             })
             .collect();
         let init: Vec<InitField<'_>> =
@@ -5012,7 +5193,7 @@ impl<'m> RustEmitter<'m> {
         self.line(&format!("pub struct {} {{", n.ident), 0);
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
-            let vt = l.vt();
+            let vt = l.field_vt();
             self.line(
                 &format!("/// {}", field_comment(&l.key, "`", vt, l.optional)),
                 1,
@@ -5258,14 +5439,14 @@ impl<'m> RustEmitter<'m> {
             if l.optional {
                 self.line(&format!("match &self.{name} {{"), 2);
                 self.line(
-                    &format!("Some(v) => {},", describe(l.vt(), "*v")),
+                    &format!("Some(v) => {},", describe(l.field_vt(), "*v")),
                     3,
                 );
                 self.line("None => f.write_str(pk::DESCRIBE_NONE)?,", 3);
                 self.line("}", 2);
             } else {
                 self.line(
-                    &(describe(l.vt(), &format!("self.{name}")) + ";"),
+                    &(describe(l.field_vt(), &format!("self.{name}")) + ";"),
                     2,
                 );
             }
@@ -5309,7 +5490,7 @@ impl<'m> RustEmitter<'m> {
             self.line(
                 &format!(
                     "v.{name} = {};",
-                    scan(l.vt(), self.cx.alloc, name, l.optional)
+                    scan(l.field_vt(), self.cx.alloc, name, l.optional)
                 ),
                 2,
             );
@@ -5430,38 +5611,49 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: &params,
+                errors: Some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
         self.line(
             "pub fn monitor<const N: usize>(&self, m: &mut AlarmMonitor, t: \
-             f64, out: &mut pk::Alarms<N>) {",
+             f64, out: &mut pk::Alarms<N>) -> pk::Result<()> {",
             1,
         );
         self.line(&format!("let () = pk::Room::<N, {count}>::CHECK;"), 2);
         self.line("out.clear();", 2);
         for a in &n.alarms {
             if site_state(cx.m, a).is_some() {
-                self.line(&format!("self.monitor_{}(m, t, out);", a.name), 2);
+                self.line(&format!("self.monitor_{}(m, t, out)?;", a.name), 2);
             } else {
                 self.line(&format!("self.alarm_{}(out);", a.name), 2);
             }
         }
+        self.line("Ok(())", 2);
         self.line("}", 1);
-        self.algorithms(n, &place);
+        // Under validity-effect:withhold (undefined 119) the algorithms,
+        // the alarms and the other fields' ValidityConditions read a field
+        // its condition withholds as absent.
+        let hx = cx.holding(withholds(n, cx.recs), None);
+        let invalid = |f: &str| format!("self.valid_{f}() == Some(false)");
+        let hplace =
+            |lc: &Shared<Local>| post_place(&hx, n, &place, lc, &invalid);
+        self.cx = hx;
+        self.algorithms(n, &place, &hplace);
         self.validity(n, &place, raws, raws_name);
         for a in &n.alarms {
             let mut paths = Vec::new();
             a.raw_paths(cx.recs, &mut paths);
             let read = raws_read(raws, &paths);
             let kept = (&read[..], raws_name);
-            self.site_walk(n, a, &place, false);
-            self.site_level(a, &place, false, kept);
+            self.site_walk(n, a, &hplace, false);
+            self.site_level(a, &hplace, false, kept);
             if site_state(cx.m, a).is_some() {
-                self.site_walk(n, a, &place, true);
-                self.site_level(a, &place, true, kept);
+                self.site_walk(n, a, &hplace, true);
+                self.site_level(a, &hplace, true, kept);
             }
         }
+        self.cx = cx;
         self.line("}", 0);
     }
 
@@ -5494,6 +5686,7 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[2..] },
+                errors: live.then_some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
@@ -5501,7 +5694,8 @@ impl<'m> RustEmitter<'m> {
             self.line(
                 &format!(
                     "fn monitor_{}<const N: usize>(&self, m: &mut \
-                     AlarmMonitor, t: f64, out: &mut pk::Alarms<N>) {{",
+                     AlarmMonitor, t: f64, out: &mut pk::Alarms<N>) -> \
+                     pk::Result<()> {{",
                     a.name
                 ),
                 1,
@@ -5529,11 +5723,10 @@ impl<'m> RustEmitter<'m> {
             } else {
                 format!("out.push({pat}, &[], None); ")
             };
+            let ret = if live { "return Ok(());" } else { "return;" };
             self.line(&format!("let f = &{};", place(&a.local)), 2);
             self.line(
-                &format!(
-                    "let Some(v0) = f.as_ref() else {{ {absent}return; }};"
-                ),
+                &format!("let Some(v0) = f.as_ref() else {{ {absent}{ret} }};"),
                 2,
             );
         } else {
@@ -5623,7 +5816,7 @@ impl<'m> RustEmitter<'m> {
             } else {
                 format!("&mut m.{}", w.ident)
             };
-            format!("self.watch_{}({x}, {s}, t)", a.name)
+            format!("self.watch_{}({x}, {s}, t)?", a.name)
         } else {
             format!("self.level_{}({x})", a.name)
         };
@@ -5644,10 +5837,14 @@ impl<'m> RustEmitter<'m> {
             ),
             depth,
         );
-        while depth > 1 {
+        while depth > 2 {
             self.line("}", depth - 1);
             depth -= 1;
         }
+        if live {
+            self.line("Ok(())", 2);
+        }
+        self.line("}", 1);
     }
 
     /// Writes the method that gives the level one value's alarm gives
@@ -5686,10 +5883,18 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(
+                returns: Some(if live && a.alarm.waits() {
                     "The level, 0 (normal) to 5 (severe), or `None` when a \
-                     value it reads is absent.",
-                ),
+                     value it reads is absent, or when its change ranges \
+                     have too few samples before this one to judge it \
+                     (--resolve-open change-too-few:no-level) or it falls \
+                     between the samples they judge \
+                     (change-unjudged:no-level)."
+                } else {
+                    "The level, 0 (normal) to 5 (severe), or `None` when a \
+                     value it reads is absent."
+                }),
+                errors: live.then_some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
@@ -5698,7 +5903,7 @@ impl<'m> RustEmitter<'m> {
             self.line(
                 &format!(
                     "fn watch_{}(&self, x: {ty}, s: &mut pk::AlarmState<{}>, \
-                     t: f64) -> Option<u8> {{",
+                     t: f64) -> pk::Result<Option<u8>> {{",
                     a.name, w.history
                 ),
                 1,
@@ -5717,6 +5922,12 @@ impl<'m> RustEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 2);
         self.line("let mut lv = 0u8;", 2);
         let al = &a.alarm;
+        if live && al.waits() {
+            self.line("let mut wait = false;", 2);
+        }
+        if live && al.carries() {
+            self.line("let mut carry = false;", 2);
+        }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
             let cond = |t: &[Term]| {
@@ -5772,7 +5983,15 @@ impl<'m> RustEmitter<'m> {
                 }
                 Step::Hit => self.line("hit = true;", depth),
                 Step::ResetPersist => self.line("(mv, mc) = (1, 1);", depth),
-                Step::Def(ad) => self.alarm_def(ad, vt, place, depth, live),
+                Step::Def(ad) => {
+                    self.alarm_def(ad, vt, place, depth, live, &a.pattern)
+                }
+                Step::Off => {
+                    self.line("// Disabled: no alarm is active.", depth);
+                    if live {
+                        self.line("(mv, mc) = (1, 1);", depth);
+                    }
+                }
             }
         }
         if live {
@@ -5782,7 +6001,19 @@ impl<'m> RustEmitter<'m> {
                     2,
                 );
             }
-            self.line("Some(s.update(lv, mv, mc))", 2);
+            if al.waits() {
+                // Recorded, but not counted.
+                self.line("if wait {", 2);
+                self.line("return Ok(None);", 3);
+                self.line("}", 2);
+            }
+            if al.carries() {
+                // Recorded, not counted, keeping the level last reported.
+                self.line("if carry {", 2);
+                self.line("return Ok(Some(s.level()));", 3);
+                self.line("}", 2);
+            }
+            self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
         } else {
             self.line("Some(lv)", 2);
         }
@@ -5857,8 +6088,14 @@ impl<'m> RustEmitter<'m> {
                 },
             );
             self.line(&format!("fn valid_{name}(&self) -> Option<bool> {{"), 1);
-            for x in validity_inputs(lc, terms, cx.recs) {
-                self.line(&format!("{}.as_ref()?;", place(&x)), 2);
+            // Under validity-effect:withhold it reads the other fields
+            // their conditions withhold as absent, and its own as it is.
+            let ex = cx.holding(cx.held, Some(*lc));
+            let invalid = |f: &str| format!("self.valid_{f}() == Some(false)");
+            let ep = |x: &Shared<Local>| post_place(&ex, n, place, x, &invalid);
+            for x in validity_inputs(lc, terms, cx.recs, &|x| ex.absent_able(x))
+            {
+                self.line(&format!("{}?;", ex.opt_ref(&x, &ep)), 2);
             }
             let mut paths = Vec::new();
             for t in terms {
@@ -5866,7 +6103,7 @@ impl<'m> RustEmitter<'m> {
             }
             self.bind_raws(&raws_read(raws, &paths), raws_name, 2);
             let t: Vec<String> =
-                terms.iter().map(|c| cx.term(c, place)).collect();
+                terms.iter().map(|c| ex.term(c, &ep)).collect();
             self.line(&format!("Some({})", conjunction(&t)), 2);
             self.line("}", 1);
         }
@@ -5878,9 +6115,23 @@ impl<'m> RustEmitter<'m> {
     /// # Arguments
     ///
     /// * `n`     - The packet.
-    /// * `place` - Gives the expression for a Local.
-    fn algorithms(&mut self, n: &Node, place: Place<'_>) {
-        let cx = self.cx;
+    /// * `base`  - Gives the expression for a Local.
+    /// * `held`  - Gives it as the algorithms read it under
+    ///             `--resolve-open validity-effect:withhold`: as absent
+    ///             when its ValidityCondition withholds it.
+    fn algorithms(&mut self, n: &Node, base: Place<'_>, held: Place<'_>) {
+        // Under withheld-input:skip an algorithm given a withheld value
+        // doesn't run, and so reads the others as they are.
+        let (cx, place) = if n.skip_withheld {
+            (self.cx.holding(false, None), base)
+        } else {
+            (self.cx, held)
+        };
+        // The output's calibrator reads the values as they are, but for
+        // the matches of a context calibrator under
+        // validity-effect:withhold-calibration, which its own conditions
+        // give.
+        let plain = self.cx.holding(false, None);
         let recs = cx.recs;
         let count = n.algorithms.len();
         self.blank();
@@ -5911,9 +6162,17 @@ impl<'m> RustEmitter<'m> {
         self.line("let mut o = pk::Outputs::new();", 2);
         for alg in &n.algorithms {
             let name = rstr(&alg.name);
+            let skip: Vec<String> = skipped_by(n, alg, recs)
+                .iter()
+                .map(|f| format!("self.valid_{f}() == Some(false)"))
+                .collect();
+            let skip = (!skip.is_empty()).then(|| skip.join(" || "));
             if let Some(h) = &alg.hook {
                 let h = h.get(recs);
                 self.line("let x = (|| -> Option<f64> {", 2);
+                if let Some(g) = &skip {
+                    self.line(&format!("if {g} {{ return None; }}"), 3);
+                }
                 self.line(
                     &format!(
                         "let f = hooks::{}.get()?;",
@@ -5934,30 +6193,62 @@ impl<'m> RustEmitter<'m> {
                     3,
                 );
                 self.line("})();", 2);
-                let v = output(&cx, alg, "x", place);
+                let v = output(&plain, alg, "x", base);
                 self.line(&format!("o.push({name}, {v});"), 2);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
             let opt: Vec<Shared<Local>> = inputs(expr, recs)
                 .into_iter()
-                .filter(|lc| cx.local(lc).optional)
+                .filter(|lc| cx.absent_able(lc))
                 .collect();
+            // A value read as withheld is an Option of a reference to it.
             let at = |lc: &Shared<Local>| {
-                if cx.local(lc).optional {
+                if cx.held_read(lc) {
+                    format!("(*i{})", cx.local(lc).id)
+                } else if cx.local(lc).optional {
                     format!("i{}", cx.local(lc).id)
                 } else {
                     place(lc)
                 }
             };
-            let value = cx.math_expr(expr, "x", &at);
-            if opt.is_empty() {
+            let value = cx.math_expr(expr, "x", &name, &at);
+            if cx.undefined_fails() {
+                // An operation XTCE leaves undefined fails the output
+                // (undefined 47).
+                self.line("let x = (|| -> pk::Result<Option<f64>> {", 2);
+                if let Some(g) = &skip {
+                    self.line(&format!("if {g} {{ return Ok(None); }}"), 3);
+                }
+                for lc in &opt {
+                    self.line(
+                        &format!(
+                            "let Some(i{}) = {} else {{ return Ok(None) }};",
+                            cx.local(lc).id,
+                            place(lc)
+                        ),
+                        3,
+                    );
+                }
+                self.line(&format!("Ok(Some({value}))"), 3);
+                self.line("})();", 2);
+                let v = output(&plain, alg, "x", base);
+                self.line(
+                    &format!("o.push({name}, pk::derive_defined(x, |x| {v}));"),
+                    2,
+                );
+                continue;
+            }
+            if opt.is_empty() && skip.is_none() {
                 self.line(&format!("let x = Some({value});"), 2);
-                let v = output(&cx, alg, "x", place);
+                let v = output(&plain, alg, "x", base);
                 self.line(&format!("o.push({name}, {v});"), 2);
                 continue;
             }
             self.line("let x = (|| -> Option<f64> {", 2);
+            if let Some(g) = &skip {
+                self.line(&format!("if {g} {{ return None; }}"), 3);
+            }
             for lc in &opt {
                 self.line(
                     &format!("let i{} = {}?;", cx.local(lc).id, place(lc)),
@@ -5966,7 +6257,7 @@ impl<'m> RustEmitter<'m> {
             }
             self.line(&format!("Some({value})"), 3);
             self.line("})();", 2);
-            let v = output(&cx, alg, "x", place);
+            let v = output(&plain, alg, "x", base);
             self.line(&format!("o.push({name}, {v});"), 2);
         }
         self.line("o", 2);
@@ -5978,13 +6269,16 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `ad`    - The alarm definition.
-    /// * `vt`    - The value's type (an array's element's).
-    /// * `place` - Gives the expression for a Local, for context criteria.
-    /// * `depth` - The indentation of the statements.
-    /// * `live`  - Whether to check its change ranges, on AlarmState `s` at
-    ///             time `t`, and set `mv` and `mc` to its minViolations and
-    ///             minConformance.
+    /// * `ad`      - The alarm definition.
+    /// * `vt`      - The value's type (an array's element's).
+    /// * `place`   - Gives the expression for a Local, for context
+    ///               criteria.
+    /// * `depth`   - The indentation of the statements.
+    /// * `live`    - Whether to check its change ranges, on AlarmState `s`
+    ///               at time `t`, and set `mv` and `mc` to its
+    ///               minViolations and minConformance.
+    /// * `pattern` - The value's name, `[]` where each index goes, which a
+    ///               change range that can't be judged names.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -5992,26 +6286,79 @@ impl<'m> RustEmitter<'m> {
         place: Place<'_>,
         depth: usize,
         live: bool,
+        pattern: &str,
     ) {
         for r in raises(ad, &vt.kind, live) {
             match r {
                 Raise::Change(c) => {
-                    // change-sign:absolute compares the change's size.
-                    let abs = if c.absolute { ".map(f64::abs)" } else { "" };
+                    let rule = c.rule();
+                    let span_use = match rule.span_use {
+                        SpanUse::PerSample => "PerSample",
+                        SpanUse::Decimate => "Decimate",
+                        _ => "Total",
+                    };
+                    let zero = match rule.percent_zero {
+                        PercentZero::NoAlarm => "NoAlarm",
+                        PercentZero::Infinite => "Infinite",
+                        _ => "Error",
+                    };
                     self.line(
                         &format!(
-                            "if let Some(d) = s.change({}, t, {}, {}, {}){abs} \
-                             {{",
+                            "match s.change({}, t, pk::ChangeRule {{ span: \
+                             {}, per_second: {}, percent: {}, span_use: \
+                             pk::SpanUse::{span_use}, percent_zero: \
+                             pk::PercentZero::{zero}, percent_signed: {} \
+                             }}) {{",
                             math_value(vt, "x", Lang::Rust),
-                            c.samples,
-                            tf(c.per_second),
-                            tf(c.percent)
+                            rule.span,
+                            tf(rule.per_second),
+                            tf(rule.percent),
+                            tf(rule.percent_signed),
                         ),
                         depth,
                     );
-                    for b in &c.bands {
-                        self.band(b, "d", None, depth + 1);
+                    if c.bands.is_empty() {
+                        self.line("pk::Delta::Change(_) => {}", depth + 1);
+                    } else {
+                        self.line("pk::Delta::Change(d) => {", depth + 1);
+                        if c.absolute {
+                            // change-sign:absolute compares the change's
+                            // size.
+                            self.line("let d = d.abs();", depth + 2);
+                        }
+                        for b in &c.bands {
+                            self.band(b, "d", None, depth + 2);
+                        }
+                        self.line("}", depth + 1);
                     }
+                    self.line(
+                        &format!(
+                            "pk::Delta::PercentOfZero => return \
+                             Err(pk::PacketError::PercentOfZero {{ field: \
+                             {} }}),",
+                            rstr(pattern)
+                        ),
+                        depth + 1,
+                    );
+                    if c.no_level {
+                        // Too few samples before it: no level, under
+                        // change-too-few:no-level.
+                        self.line("pk::Delta::Wait => wait = true,", depth + 1);
+                    }
+                    // Between the samples judged: no level, or the last
+                    // one, as change-unjudged says.
+                    if c.unjudged_none {
+                        self.line("pk::Delta::Skip => wait = true,", depth + 1);
+                    } else if c.unjudged_carry {
+                        self.line(
+                            "pk::Delta::Skip => carry = true,",
+                            depth + 1,
+                        );
+                    }
+                    // No time between the samples, or too few of them
+                    // under change-too-few:normal: the range raises
+                    // nothing.
+                    self.line("_ => {}", depth + 1);
                     self.line("}", depth);
                 }
                 Raise::Persist(mv, mc) => {
@@ -6394,12 +6741,13 @@ impl<'m> RustEmitter<'m> {
                     root.key
                 ),
                 params: &params,
+                errors: Some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
         self.line(
             "pub fn monitor<const N: usize>(&self, m: &mut AlarmMonitor, t: \
-             f64, out: &mut pk::Alarms<N>) {",
+             f64, out: &mut pk::Alarms<N>) -> pk::Result<()> {",
             1,
         );
         self.line(&format!("let () = pk::Room::<N, {most}>::CHECK;"), 2);
@@ -6664,6 +7012,8 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
             keep: None,
             keep_at: None,
             aggs: 0,
+            held: false,
+            except: None,
         },
         source,
         dfas: Vec::new(),
@@ -7023,7 +7373,89 @@ impl<'m> RustWrite<'_, 'm> {
 
     /// Gives the expression for a value that encoding writes, first
     /// writing the statement that fails with Missing if it must be there
-    /// and isn't.
+    /// and isn't, and, for a field holding a whole argument of which the
+    /// packet holds part, those taking the part from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `src`   - Where it comes from.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression: the field, unwrapped if it is optional, or the part
+    /// of it the packet holds; or what a conditional copy's value its
+    /// packet fixes is fixed at, as it is no field.
+    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+        let x = self.field_source(src, depth);
+        let lc = self.e.cx.local(src.local);
+        match (&lc.whole, src.source) {
+            (Some(w), Source::Field { .. }) => self.gather(lc, w, &x, depth),
+            _ => x,
+        }
+    }
+
+    /// Writes the statements that take the part of an argument a packet
+    /// holds from the field holding the whole argument (see
+    /// [`tcsxtce_parse::model::WholeArgument`]), failing with BadSize if
+    /// the field doesn't hold every element of the argument.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The value: the part.
+    /// * `w`     - The whole argument.
+    /// * `x`     - The expression for the field.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression for the part, of the part's type.
+    fn gather(
+        &mut self,
+        lc: &Local,
+        w: &WholeArgument,
+        x: &str,
+        depth: usize,
+    ) -> String {
+        let alloc = self.e.cx.alloc;
+        let id = lc.id;
+        let f = rstr(&lc.name);
+        let at = index_list(&w.at);
+        let n = w.count();
+        let d = depth;
+        self.e.line(&format!("let whole{id} = &{x};"), d);
+        self.e.line(&format!("if whole{id}.len() != {n} {{"), d);
+        self.e.line(
+            &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
+            d + 1,
+        );
+        self.e.line("}", d);
+        let each = format!("{at}.iter().map(|&i| &whole{id}[i]).cloned()");
+        if alloc {
+            self.e
+                .line(&format!("let part{id}: Vec<_> = {each}.collect();"), d);
+        } else {
+            let ty = field_type(lc.vt(), alloc, false);
+            let new = format!("let mut part{id}: {ty} = pk::FixedVec::new();");
+            self.e.line(&new, d);
+            self.e.line(&format!("for e in {each} {{"), d);
+            self.e.line(
+                &format!(
+                    "part{id}.push(e).map_err(|_| PacketError::BadSize \
+                     {{ field: {f} }})?;"
+                ),
+                d + 1,
+            );
+            self.e.line("}", d);
+        }
+        format!("part{id}")
+    }
+
+    /// Gives the expression for a value that encoding writes, as the
+    /// field or the value fixed holds it, first writing the statement that
+    /// fails with Missing if it must be there and isn't: for a field
+    /// holding a whole argument of which the packet holds part, the whole
+    /// argument.
     ///
     /// # Arguments
     ///
@@ -7035,7 +7467,7 @@ impl<'m> RustWrite<'_, 'm> {
     /// The expression: the field, unwrapped if it is optional; or what a
     /// conditional copy's value its packet fixes is fixed at, as it is no
     /// field.
-    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+    fn field_source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
         let cx = self.e.cx;
         let lc = cx.local(src.local);
         let id = lc.id;
@@ -7411,15 +7843,22 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             (cx.count(e, r, &f), gap)
         });
         self.e.line("{", d);
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one.
+        let (want, each) = if e.same {
+            ("1", ".cycle().take(n)")
+        } else {
+            ("n", "")
+        };
         self.e.line(&format!("let n = {n};"), d + 1);
-        self.e.line(&format!("if {x}.len() != n {{"), d + 1);
+        self.e.line(&format!("if {x}.len() != {want} {{"), d + 1);
         self.e.line(
             &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
             d + 2,
         );
         self.e.line("}", d + 1);
         self.e.line(
-            &format!("for (i, c{id}) in {x}.iter().enumerate() {{"),
+            &format!("for (i, c{id}) in {x}.iter(){each}.enumerate() {{"),
             d + 1,
         );
         if let Some(g) = gap {

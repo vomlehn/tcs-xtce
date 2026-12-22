@@ -9,8 +9,8 @@ use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    from_le_bytes, Algorithm, CopyFault, Datum, Inputs, Mission, NodeId, Place,
-    Resolutions, RunError, SetError, Shown, Source, Store, WIDE_BYTES,
+    from_le_bytes, Algorithm, CopyFault, Datum, Form, Inputs, Mission, NodeId,
+    Place, Resolutions, RunError, SetError, Shown, Source, Store, WIDE_BYTES,
 };
 use tcsxtce_parse::setting::Spelling;
 
@@ -60,7 +60,8 @@ fn bytes(h: &str) -> Vec<u8> {
 ///
 /// The mission.
 fn read_with(doc: &str, readings: &str) -> Mission {
-    let r = tcsxtce_parse::dynxtce::Resolutions::parse([readings]).unwrap();
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse(xtce::given([readings]))
+        .unwrap();
     Mission::read_from_with(numbered([doc.as_bytes()]), &r).unwrap()
 }
 
@@ -106,7 +107,7 @@ fn computed_values_are_kept_when_unpacking() {
     store.commit(&scratch).unwrap();
     assert_eq!(m.path_of_node(node), "/Demo/Checked");
     let crc = m.parameter(top, "/Demo/Crc").unwrap();
-    assert_eq!(store.get(crc), Some(Datum::Int(31573)));
+    assert_eq!(store.get(crc), Some(Datum::Int(7068)));
     assert_eq!(store.get(length), Some(Datum::Int(0x0a)));
     // And packing computes them again.
     let mut out = Buffer::with_capacity(256);
@@ -156,7 +157,7 @@ fn checksum_fields_with_an_include_condition() {
     let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
     let mut scratch = m.scratch();
     let mut store = m.store();
-    let all = "0aa9c02a0008011234471b5577d471";
+    let all = "0aa9c02a000801123447051b77a2d0";
     for h in [all, "0aa9c02a000300123477", "0aa9c02a0007011234470077728e"] {
         let node = m.unpack(root, &bytes(h), &mut scratch).unwrap();
         assert_eq!(m.path_of_node(node), "/Demo/Gated");
@@ -807,7 +808,11 @@ fn a_container_repeated_in_two_entries_has_no_slots() {
         <ParameterRefEntry parameterRef="A"/></EntryList>
       </CommandContainer></CommandContainerSet>
     </CommandMetaData></SpaceSystem>"#;
-    let m = read_with(doc, "valid-range:runtime-error,repeat-count:count-all");
+    let m = read_with(
+        doc,
+        "valid-range:runtime-error,repeat-count:count-all,\
+         repeat-encode:each-copy",
+    );
     let cmd = m.meta_command(m.top(), "/Sat/Twice").unwrap();
     for name in ["Pair", "Pair[0].A"] {
         let e = m.entry_slots(cmd, name).unwrap_err();
@@ -899,7 +904,11 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
         </SequenceContainer>
       </ContainerSet>
     </TelemetryMetaData></SpaceSystem>"#;
-    let m = read_with(doc, "valid-range:runtime-error,repeat-count:count-all");
+    let m = read_with(
+        doc,
+        "valid-range:runtime-error,repeat-count:count-all,\
+         repeat-encode:each-copy",
+    );
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let e = m.entry_slots(p, "Pair").unwrap_err();
     assert_eq!(
@@ -1108,7 +1117,7 @@ fn requires_messages_show_floats_and_text() {
     let m = read_with(
         &doc,
         "string-fixed-padding:keep-padding,included-assignment:checked,\
-         repeat-count:count-all",
+         repeat-count:count-all,repeat-encode:each-copy",
     );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();
@@ -1350,6 +1359,31 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     let mut back = m.store();
     back.commit(&scratch).unwrap();
     assert_eq!(back.get_raw(u), Some(Datum::Big(&raw)));
+}
+
+#[test]
+fn a_wide_raw_value_given_as_text_is_checked_in_the_stores_room() {
+    // Giving a field's raw value as text checks it before the slot
+    // changes; a value of more than 64 bits is checked in the room the
+    // store made for one, not in storage made then, which a debug build
+    // refuses.
+    let text = xtce::mission(RAW_U128, "");
+    let r = Resolutions::parse([
+        "wide-calibration:double",
+        "calibrated-rounding:half-up",
+    ])
+    .unwrap();
+    let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let u = m.entry(p, "U").unwrap();
+    let x = (1u128 << 127) + 5;
+    let mut le = [0u8; WIDE_BYTES];
+    le[..16].copy_from_slice(&x.to_le_bytes());
+    let raw = from_le_bytes(&le).unwrap();
+    let mut store = m.store();
+    m.set_field_text(&mut store, p, "U", Form::Raw, &x.to_string())
+        .unwrap();
+    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
 }
 
 /// The XML of a mission whose packet P holds F, a float calibrated by
@@ -1766,7 +1800,7 @@ fn each_copy_of_an_included_container_has_slots_of_its_own() {
 /// for the issues it reaches.
 const INCLUDES_READINGS: &str =
     "valid-range:runtime-error,repeat-count:count-all,\
-    base-assignments:optional,argument-no-value:zero";
+    repeat-encode:each-copy,base-assignments:optional,argument-no-value:zero";
 
 /// A mission whose commands include containers in each way that names
 /// their copies: twice, nested, repeated, along with a repeat of the same
@@ -1977,9 +2011,9 @@ fn a_checksum_set_must_agree_with_the_packet() {
     let mut store = m.store();
     store.commit(&scratch).unwrap();
     let check = m.entry(node, "BlockCheck").unwrap();
-    store.set(check, Datum::Int(0x5a)).unwrap();
+    store.set(check, Datum::Int(0xf1)).unwrap();
     assert_eq!(pack(&m, node, &store).unwrap(), bytes(checked));
-    store.set(check, Datum::Int(0x5b)).unwrap();
+    store.set(check, Datum::Int(0xf0)).unwrap();
     let e = pack(&m, node, &store).unwrap_err();
     assert!(
         matches!(e, RunError::Computed { slot } if slot == check),
