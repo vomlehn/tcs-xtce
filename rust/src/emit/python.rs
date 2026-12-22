@@ -38,9 +38,9 @@ use super::common::{
     refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
     seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
     skipped_by, stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
-    unscaled_time, validity_inputs, validity_of, withholds, Doc, FormatValue,
-    IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, MONITOR_FAILS, MONITOR_PARAMS,
+    unscaled_time, used_checked_name, validity_inputs, validity_of, withholds,
+    Doc, FormatValue, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, MONITOR_FAILS, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -2098,6 +2098,15 @@ impl Exprs for Cx<'_> {
         path: &[PathStep],
     ) -> String {
         reach(acc, path, &self.name(lc))
+    }
+
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path, acc)
     }
 
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
@@ -4973,7 +4982,8 @@ impl<'m> PythonEmitter<'m> {
     /// `--resolve-open unused-bits:must-be-zero`.
     fn used(&self, n: &Node) -> String {
         if check_unused(self.cx.m) {
-            return format!("r.used_checked({})", pstr(&n.key));
+            let f = used_checked_name(n, self.cx.recs());
+            return format!("r.{f}({})", pstr(&n.key));
         }
         "r.used()".into()
     }

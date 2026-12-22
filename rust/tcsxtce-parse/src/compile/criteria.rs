@@ -3969,21 +3969,7 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            let l = local.get_mut(&mut self.recs);
-            if member.is_empty() {
-                if l.raw.is_none() {
-                    l.raw = Some(t.clone());
-                }
-            } else if l.raw_member(&member).is_none() {
-                if l.raw_members.len() == RAW_MEMBERS {
-                    return unsupported(format!(
-                        "{where_}: raw comparison on {name}, past the \
-                         {RAW_MEMBERS} members and elements of one value \
-                         whose raw values tcs-xtce keeps"
-                    ));
-                }
-                l.raw_members.push((member.clone(), t.clone()));
-            }
+            self.keep_raw(&local, &member, t, &name, where_)?;
         }
         Ok(Side {
             local,
@@ -3992,6 +3978,50 @@ impl Compiler<'_> {
             name,
             raw,
         })
+    }
+
+    /// Has decoding and encoding keep a value's raw value, or a member's or
+    /// element's, beside the value itself, for something that reads it:
+    /// a comparison, or a MathOperationCalibrator's operand, with
+    /// `useCalibratedValue` false.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The value.
+    /// * `member` - The member and element steps into it; empty for the
+    ///              whole value.
+    /// * `t`      - The raw value's type.
+    /// * `name`   - The value's name, for the message.
+    /// * `where_` - What reads it, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a member or element past the [`RAW_MEMBERS`] of
+    /// one value whose raw values tcs-xtce keeps.
+    pub(super) fn keep_raw(
+        &mut self,
+        local: &Shared<Local>,
+        member: &[PathStep],
+        t: &Arc<VType>,
+        name: &str,
+        where_: &str,
+    ) -> Result<()> {
+        let l = local.get_mut(&mut self.recs);
+        if member.is_empty() {
+            if l.raw.is_none() {
+                l.raw = Some(t.clone());
+            }
+        } else if l.raw_member(member).is_none() {
+            if l.raw_members.len() == RAW_MEMBERS {
+                return unsupported(format!(
+                    "{where_}: the raw value of {name}, past the \
+                     {RAW_MEMBERS} members and elements of one value whose \
+                     raw values tcs-xtce keeps"
+                ));
+            }
+            l.raw_members.push((member.to_vec(), t.clone()));
+        }
+        Ok(())
     }
 
     /// Refuses `<`, `<=`, `>` or `>=` on a boolean, a string, binary data

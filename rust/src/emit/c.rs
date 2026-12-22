@@ -52,9 +52,9 @@ use super::common::{
     rounding, scaled_time, seek_call, site_level_summary, site_state,
     size_args, size_span, skipped_by, str_cap, stream_algorithm, stream_doc,
     stream_fn, stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, withholds, BoundCall, Doc, FormatValue,
-    IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, MONITOR_C_RETURNS,
+    used_checked_name, validity_inputs, validity_of, withholds, BoundCall, Doc,
+    FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, MONITOR_C_RETURNS,
 };
 use super::expr::{held_place, Amount, Exprs};
 use super::Error;
@@ -1892,6 +1892,15 @@ impl Exprs for Cx<'_> {
         path: &[PathStep],
     ) -> String {
         access(&acc.expr, path)
+    }
+
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        _acc: &Acc,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path)
     }
 
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
@@ -10190,7 +10199,8 @@ impl<'m> CEmitter<'m> {
         if check_unused(self.cx.m) {
             self.line(
                 &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_used_checked(r, {}, used));",
+                    "XTCE_PK_TRY(xtce_pk_read_{}(r, {}, used));",
+                    used_checked_name(n, self.cx.recs()),
                     cs(&n.key)
                 ),
                 depth,

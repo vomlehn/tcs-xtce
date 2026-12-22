@@ -383,6 +383,40 @@ static void test_gap_filled_later(void) {
 	CHECK(xtce_pk_read_used_checked(&r, "P", &used) == XTCE_PK_UNUSED);
 }
 
+/** Reads a 12-bit value that fills bytes from their least significant
+ * bit, as --resolve-open partial-byte-order:lsb-first-fill lays it out,
+ * checking the bits after it.
+ *
+ * @param data  The packet's two bytes.
+ * @param fill  Whether to check them as the layout leaves them.
+ * @return      What the check returned. */
+static int read_filled(const uint8_t data[2], bool fill) {
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 2, &e);
+	uint64_t v;
+	size_t used;
+
+	xtce_pk_read_set_check_unused(&r, true);
+	CHECK(xtce_pk_read_le_yamcs(&r, 12, "V", &v) == 0);
+	CHECK(v == 0xabc);
+	if (fill)
+		return xtce_pk_read_used_checked_fill(&r, "P", &used);
+	return xtce_pk_read_used_checked(&r, "P", &used);
+}
+
+/** Checks that the bits after a value that fills bytes from their least
+ * significant bit are its last byte's most significant ones: 0xABC is
+ * BC 0A, whose four unused bits are the 0 of 0A. */
+static void test_unused_after_fill(void) {
+	static const uint8_t good[2] = {0xbc, 0x0a};
+	static const uint8_t bad[2] = {0xbc, 0x1a};
+
+	CHECK(read_filled(good, true) == 0);
+	CHECK(read_filled(bad, true) == XTCE_PK_UNUSED);
+	/* Checked most significant bit first, the value's own bits fail. */
+	CHECK(read_filled(good, false) == XTCE_PK_UNUSED);
+}
+
 /** Checks checksum fields with an include condition: GatedSum, GatedCheck
  * and GatedCrc, there only when GuardOn is true, and GatedCheck only when
  * GatedData isn't 0 too. An absent one is neither computed nor checked; a
@@ -508,6 +542,7 @@ int main(void) {
 	test_raw_comparisons();
 	test_gated_checksums();
 	test_gap_filled_later();
+	test_unused_after_fill();
 	test_stream_status();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
