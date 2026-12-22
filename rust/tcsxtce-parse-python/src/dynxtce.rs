@@ -1397,6 +1397,8 @@ impl Mission {
                         allow_behaviour = None,
                         dynamic_allocations = false, leap_seconds = None,
                         names = None))]
+    // Python's keyword arguments, flat: each is part of the Python API.
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         docs: Vec<Bound<'_, PyAny>>,
