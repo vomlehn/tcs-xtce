@@ -16,7 +16,7 @@ use crate::binding::{
     snake, upper_first, Binding, Card, ChoiceType, ContentField, Record,
 };
 use crate::docs;
-use crate::emit_rust::{base_type, code, ident, lit};
+use crate::emit_rust::{base_type, code, ident, lit, read_attr, read_value};
 use crate::model::{TypeRef, UNBOUNDED};
 use crate::{Error, Lines};
 
@@ -453,7 +453,7 @@ impl<'b> HandlerEmitter<'b> {
             TypeRef::Complex(n) => {
                 format!("{{ let t = r.open()?; read_{}(r, &t, h)? }}", snake(n))
             }
-            _ => "r.read_leaf()?".to_string(),
+            _ => read_value(t).to_string(),
         }
     }
 
@@ -510,10 +510,10 @@ impl<'b> HandlerEmitter<'b> {
             for a in &r.attrs {
                 w!(
                     o,
-                    "                {} => a_{} = \
-                     Some(r.attr_value(tag, k, raw)?),",
+                    "                {} => a_{} = Some({}),",
                     lit(&a.xml),
-                    a.ident
+                    a.ident,
+                    read_attr(&a.ty)
                 );
             }
             w!(o, "                _ => r.unknown_attr(tag, k)?,");
