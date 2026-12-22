@@ -29,7 +29,10 @@ leaves undefined, incomplete, ambiguous or contradictory as the parser's
 ``--resolve-open`` does, and ``Mission(docs,
 match_implementation=["element-namespace:yamcs"])`` copies another
 implementation's departures from XTCE as its ``--match-implementation``
-does.
+does.  ``Mission(docs, allow_behaviour=["alarms"])`` takes the kinds of
+behaviour its ``--allow-behaviour`` takes, and refuses the same values;
+the bridge is built with behaviour, so every kind is evaluated whatever
+the list holds.
 
 ``Mission(docs, names=["sat.xtce"])`` gives each document the name
 messages give it, such as its file's path, one for each document in the

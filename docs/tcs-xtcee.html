@@ -1028,7 +1028,10 @@ relies on one of them unless it is told how to read it, with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> ISSUE:READING</tt>; it copies another implementation's
 departure from XTCE only when asked to, with <tt class="docutils literal"><span class="pre">--match-implementation</span>
 DEPARTURE:IMPLEMENTATION</tt> (<a class="reference external" href="tcs-xtce.html#resolving-open-issues-resolve-open">Resolving open issues</a>, <a class="reference external" href="tcs-xtce.html#matching-other-implementations-match-implementation">Matching other
-implementations</a>).
+implementations</a>);
+and which kinds of behaviour it reads without evaluating, as a build
+without its <tt class="docutils literal">behaviour</tt> feature needs, with <tt class="docutils literal"><span class="pre">--allow-behaviour</span> KIND</tt>
+(<a class="reference external" href="tcs-xtce.html#structure-and-behaviour-allow-behaviour">Structure and behaviour</a>).
 The editor gives the parser the readings Tools &gt; Readings shows,
 whenever it runs it: for Packet layout, and for Encode and decode.  A
 mission whose calibrated values are held as integers, for example, is
@@ -1038,7 +1041,8 @@ refused until the readings say how to round them, such as
 OK takes them if the parser would, and keeps them in the settings file
 (<a class="reference internal" href="#saving-autosave-and-recovery">Saving, autosave and recovery</a>), a line each, as
 <tt class="docutils literal"><span class="pre">resolve-open=calibrated-rounding:half-up</span></tt> or
-<tt class="docutils literal"><span class="pre">match-implementation=DEPARTURE:IMPLEMENTATION</span></tt>; if the parser would
+<tt class="docutils literal"><span class="pre">match-implementation=DEPARTURE:IMPLEMENTATION</span></tt> or
+<tt class="docutils literal"><span class="pre">allow-behaviour=KIND</span></tt>; if the parser would
 not, the dialog stays open and says why under the items, marked <strong>E</strong>
 and in orange, with the parser's own message: an item not written
 <tt class="docutils literal">ISSUE:READING</tt>, an issue or reading the parser does not know, or a
@@ -1058,7 +1062,8 @@ relaxes it, and Find usages does not count it.</p>
 ones, in the parser's own syntax:</p>
 <pre class="code sh literal-block">
 tcs-xtcee<span class="whitespace"> </span>--resolve-open<span class="whitespace"> </span>calibrated-rounding:half-up<span class="whitespace"> </span>FILE...<span class="whitespace">
-</span>tcs-xtcee<span class="whitespace"> </span>--resolve-open<span class="operator">=</span>name-scope:upward,path-scope:exact<span class="whitespace"> </span>FILE...
+</span>tcs-xtcee<span class="whitespace"> </span>--resolve-open<span class="operator">=</span>name-scope:upward,path-scope:exact<span class="whitespace"> </span>FILE...<span class="whitespace">
+</span>tcs-xtcee<span class="whitespace"> </span>--allow-behaviour<span class="operator">=</span>alarms,verifiers<span class="whitespace"> </span>FILE...
 </pre>
 <p>Each flag may be given more than once, and its items, given on the
 command line, take the place of the kept items of that flag; the kept
@@ -1066,8 +1071,10 @@ ones are not changed.  The items of every <tt class="docutils literal"><span cla
 the order given, and when an issue appears more than once its last
 occurrence overrides every earlier one, as the parser reads them; an
 empty value or item (two commas in a row, or a comma first or last) of
-either flag is refused, as the parser refuses it.  In Tools &gt; Readings, blank lines are
-passed over, but an empty item within a line is refused.  The editor does not start if the parser would
+any flag is refused, as the parser refuses it, and so is white space other
+than the one space that may follow a comma, with a message that says which
+item and column.  In Tools &gt; Readings, blank lines are passed over, but an
+empty item within a line is refused.  The editor does not start if the parser would
 refuse them, and says why.  Kept readings the parser would refuse, as
 from a settings file edited by hand, are kept as they are, and the
 status line says what is wrong with them.</p>

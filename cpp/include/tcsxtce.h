@@ -13392,6 +13392,11 @@ typedef struct xtce_dyn_result {
  * --resolve-open check-encode:reject refuses (undefined 93). */
 #define XTCE_DYN_ERROR_CHECK_GIVEN 60
 
+/* An --allow-behaviour value given to xtce_dyn_mission_read_allow isn't a
+ * kind of behaviour, or has an empty item or white space other than one
+ * space after a comma. */
+#define XTCE_DYN_ERROR_ALLOW 61
+
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
 #define XTCE_DYN_RANGE_UNSIGNED_TYPE 0
@@ -13653,6 +13658,49 @@ xtce_dyn_result xtce_dyn_mission_read_match(xtce_dyn_documents docs,
 	xtce_dyn_mission_read_match(                                        \
 		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
 		(resolve), (matched), (flags), (leap), (out), (err))
+
+/** Reads and resolves a mission from documents in memory, as
+ * xtce_dyn_mission_read_match does, with the kinds of behaviour an
+ * --allow-behaviour value allows; called as (docs, n, resolve, matched,
+ * allowed, flags, leap, out, err).
+ *
+ * @param docs     The documents, with their names, in the order they
+ *                 build on one another.
+ * @param resolve  A --resolve-open value: a comma-separated list of
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
+ * @param matched  A --match-implementation value: a comma-separated list
+ *                 of `departure:implementation`, or NULL for none.
+ * @param allowed  An --allow-behaviour value: a comma-separated list of
+ *                 kinds of behaviour, or `all`, or NULL for none; an
+ *                 empty value or item is refused.
+ * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param leap     The text of a leap-seconds.list, as the IERS, NIST and
+ *                 IANA publish it, or NULL for the table built in.
+ * @param out      Where the mission goes, to free with
+ *                 xtce_dyn_mission_free; NULL on failure.
+ * @param err      Where why it couldn't be read goes on failure, to free
+ *                 with xtce_dyn_read_error_free, or NULL; NULL on
+ *                 success.
+ * @return         Success, XTCE_DYN_STATUS_ARGUMENT for a resolution,
+ *                 departure (XTCE_DYN_ERROR_MATCH), kind of behaviour
+ *                 (XTCE_DYN_ERROR_ALLOW) or flag that isn't known, a name
+ *                 that isn't UTF-8 or a leap-seconds.list that isn't
+ *                 usable, or XTCE_DYN_STATUS_READ. */
+xtce_dyn_result xtce_dyn_mission_read_allow(xtce_dyn_documents docs,
+					    const char* resolve,
+					    const char* matched,
+					    const char* allowed,
+					    uint32_t flags,
+					    const char* leap,
+					    xtce_dyn_mission** out,
+					    xtce_dyn_read_error** err);
+#define xtce_dyn_mission_read_allow(docs, n, resolve, matched, allowed,     \
+				    flags, leap, out, err)                  \
+	xtce_dyn_mission_read_allow(                                        \
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
+		(resolve), (matched), (allowed), (flags), (leap), (out),    \
+		(err))
 
 /** Gives the number of issues a read error holds.
  *
@@ -17490,6 +17538,7 @@ public:
 	 * @param names    The name messages give each document, such as
 	 *                 its file's path, one for each in the same order;
 	 *                 none, or a nullptr, to name it "document N".
+	 * @param allowed  An --allow-behaviour value, or nullptr for none.
 	 * @return         The mission, or why it couldn't be read, with
 	 *                 each issue and where it is. */
 	static Result<Mission>
@@ -17497,7 +17546,8 @@ public:
 	     const char* resolve = nullptr,
 	     DynamicAllocations dynamic = DynamicAllocations::Off,
 	     const char* matched = nullptr,
-	     std::span<const char* const> names = {}) {
+	     std::span<const char* const> names = {},
+	     const char* allowed = nullptr) {
 		std::vector<xtce_dyn_document> d;
 		for (std::size_t i = 0; i < docs.size(); i++)
 			d.push_back(XTCE_DYN_DOC(
@@ -17512,9 +17562,9 @@ public:
 			dynamic == DynamicAllocations::On
 				? XTCE_DYN_DYNAMIC_ALLOCATIONS
 				: 0;
-		xtce_dyn_result r = xtce_dyn_mission_read_match(
+		xtce_dyn_result r = xtce_dyn_mission_read_allow(
 			d.empty() ? &none : d.data(), d.size(), resolve,
-			matched, flags, nullptr, &m, &e);
+			matched, allowed, flags, nullptr, &m, &e);
 		if (r.status != XTCE_DYN_STATUS_OK) {
 			Error err(r, e);
 			xtce_dyn_read_error_free(e);

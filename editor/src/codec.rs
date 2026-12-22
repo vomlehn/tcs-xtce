@@ -541,6 +541,7 @@ mod tests {
                 "unlisted-enum:runtime-error",
             ],
             [],
+            [],
         )
         .unwrap();
         let m = write(&[("housekeeping.xtce", &d)], &half_up).unwrap();
@@ -580,6 +581,7 @@ mod tests {
         let boolean = Readings::parse(
             ["boolean-value:boolean", "unlisted-enum:runtime-error"],
             [],
+            [],
         )
         .unwrap();
         let only = write(&[("housekeeping.xtce", &d)], &boolean).unwrap();
@@ -591,6 +593,7 @@ mod tests {
                 "boolean-value:boolean",
                 "unlisted-enum:runtime-error",
             ],
+            [],
             [],
         )
         .unwrap();

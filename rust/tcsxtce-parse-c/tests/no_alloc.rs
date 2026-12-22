@@ -1337,3 +1337,42 @@ fn idle_pattern_follows_the_reading() {
     // Read under whole-container, which ignores the pattern.
     read_resolved(IDLE_PATTERN, c"all:tcsxtce-0,idle-pattern:whole-container");
 }
+
+#[test]
+fn a_reason_naming_a_setting_is_cut_short_without_allocating() {
+    // The demo mission's abstract container is refused for packing, and
+    // the refusal names the setting that allows it.
+    let m = demo();
+    let m = &*m;
+    let mut node = xtce_dyn_node {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_container(
+        m,
+        xtce_dyn_top(m),
+        path(c"/Demo/CCSDSPacket"),
+        Some(&mut node),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let mut store = made(|o| xtce_dyn_store_new(m, o));
+    let (r, _) = through_out(|o| xtce_dyn_pack(m, node, &mut store, o));
+    assert_eq!(r.error, XTCE_DYN_ERROR_UNSUPPORTED);
+    let mut whole = vec![0u8; 2048];
+    let mut small = [0xffu8; 16];
+    let before = allocs();
+    let n = xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut whole[..]));
+    let k = xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut small[..]));
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    let text = String::from_utf8(whole[..n].to_vec()).unwrap();
+    // In C's terms, not the Rust library's.
+    assert!(text.contains("the resolve argument"), "{text}");
+    assert!(!text.contains("Resolutions::parse"), "{text}");
+    // The whole length is reported; what fits is kept, then a NUL.
+    assert_eq!(k, n);
+    assert_eq!(&small[..15], &text.as_bytes()[..15]);
+    assert_eq!(small[15], 0);
+}

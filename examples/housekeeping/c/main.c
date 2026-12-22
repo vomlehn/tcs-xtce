@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <tcsxtce.h>
+#include "../../error-text.h"
 
 #define N_READINGS 4
 
@@ -145,7 +146,7 @@ static void try_encode(const housekeeping_Status* s) {
 	if (housekeeping_Status_encode(s, out, sizeof out, &len, &err) == 0)
 		fail("encoding %s gave %s", text(s, t, sizeof t),
 		     hex(out, len, h, sizeof h));
-	xtce_pk_error_message(&err, msg, sizeof msg);
+	example_error_text(&err, msg, sizeof msg);
 	printf("encode %s -> error:%s (%s)\n", text(s, t, sizeof t),
 	       xtce_pk_error_kind(err.code), msg);
 }
@@ -168,7 +169,7 @@ static void try_decode(const uint8_t* data, size_t len, const char* why) {
 		       why, msg);
 		return;
 	}
-	xtce_pk_error_message(&err, msg, sizeof msg);
+	example_error_text(&err, msg, sizeof msg);
 	printf("decode %s (%s) -> error:%s (%s)\n", hex(data, len, h, sizeof h),
 	       why, xtce_pk_error_kind(err.code), msg);
 }

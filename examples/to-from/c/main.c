@@ -25,6 +25,7 @@
 #include <string.h>
 #include <to_from.h>
 #include <tcsxtce.h>
+#include "../../error-text.h"
 
 static const char LOREM_IPSUM[] =
 	"Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do "
@@ -105,7 +106,7 @@ static void write_words(void) {
 		if (to_from_Word_encode(&word, output, sizeof output, &len,
 					&err)) {
 			char msg[128];
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			fail("serialize \"%.*s\": %s", (int)n, text, msg);
 		}
 		if (fwrite(output, 1, len, stdout) != len) fail("write failed");
@@ -171,7 +172,7 @@ static void read_words(void) {
 		/* Deserialize from the input buffer. */
 		if (to_from_Word_decode(&word, input, TAG_BYTES + size, &err)) {
 			char msg[128];
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			fail("deserialize: %s", msg);
 		}
 		if (!next_word(&pos, &want, &want_len))

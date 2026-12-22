@@ -6418,10 +6418,18 @@ implementations`_ gives those):
        --resolve-open=overlap:runtime-error,unused-bits:must-be-zero \
        mission.xtce mission.h
 
-Its value is a list of ``issue:resolution`` items separated by single
-commas. An empty value, or an empty item (two commas in a row, or a
-comma before the first item or after the last), is an error that says
-which item is empty. The option may be given more than once; the items
+Its value is a list of ``issue:resolution`` items. Items are separated
+by a comma, or by a comma and exactly one space, so that
+``overlap:runtime-error,unused-bits:must-be-zero`` and
+``overlap:runtime-error, unused-bits:must-be-zero`` are the same. This is
+so for the value of ``--match-implementation`` and ``--allow-behaviour``
+too, and for the same lists given to the bridges and the editor. Any other
+white space is an error that says which item it is in, its column in the
+value and how to put it right: a space before a comma, two spaces or a
+tab or new line after one, white space first or last in the value, and a
+space inside an item. An empty value, or an empty item (two commas in a
+row, or a comma before the first item or after the last), is an error that
+says which item is empty. The option may be given more than once; the items
 of every one add up, read in the order given, and when an issue
 appears more than once, in one value or in several, its last
 occurrence overrides every earlier one, so that
@@ -6500,9 +6508,10 @@ departure, as that implementation makes it. It may be given more than
 once, and with several items; an implementation's departures are
 listed, and so copied, one by one, as a document written for it may
 rely on only some. Without it, tcs-xtce follows XTCE. As for
-``--resolve-open``, an empty value, or an empty item (two commas in a row,
-or a comma before the first item or after the last), is an error that
-says which item is empty.
+``--resolve-open``, items are separated by a comma, or a comma and one
+space, any other white space is an error, and so is an empty value or an
+empty item (two commas in a row, or a comma before the first item or after
+the last); the message says which item and where.
 
 It is apart from ``--resolve-open``, which reads what XTCE leaves open:
 a departure goes against what XTCE says. A tag given to both, as
@@ -6651,7 +6660,9 @@ codec takes the same values: in Rust, ``Resolutions::match_implementations``
 on the ``Resolutions`` it is read with; in C,
 ``xtce_dyn_mission_read_match``; in C++, ``tcsxtce::Mission::make(docs,
 resolve, dynamic, matched)``; in Python, ``Mission(docs,
-match_implementation=[...])``.
+match_implementation=[...])``. ``xtce_dyn_mission_read_allow`` takes
+``--allow-behaviour`` too (`Structure and behaviour:
+--allow-behaviour`_).
 
 Structure and behaviour: --allow-behaviour
 ------------------------------------------
@@ -6698,12 +6709,19 @@ refused, though an algorithm written in one is.
 
 ``--allow-behaviour`` takes a comma-separated list of kinds, or ``all``,
 and may be given more than once; the kinds of every one given are
-allowed. An empty value, or an empty item (two commas in a row, or a
-comma before the first item or after the last), is an error that says
-which item is empty. A build with the ``behaviour`` feature evaluates every kind,
-whatever it says. The run-time codec takes the same choice, in Rust as
+allowed. As for ``--resolve-open``, items are separated by a comma, or a
+comma and one space, any other white space is an error, and so is an empty
+value or an empty item; the message says which item and where. A build
+with the ``behaviour`` feature evaluates every kind, whatever it says. The
+run-time codec takes the same choice, in Rust as
 ``Options::allow_behaviour``, which ``Allowed::parse`` reads from the
-option's values.
+option's values; in C, as the ``allowed`` argument of
+``xtce_dyn_mission_read_allow``, whose refusal is
+``XTCE_DYN_ERROR_ALLOW``; in C++, as the ``allowed`` argument of
+``tcsxtce::Mission::make``; in Python, as ``Mission``'s
+``allow_behaviour=[...]``. A build with the ``behaviour`` feature, as
+the bridges are, takes the value and checks it, but evaluates every kind
+either way.
 
 A refusal names the setting that relaxes it in the terms of the caller:
 the command line's option, such as ``--allow-behaviour alarms``; in
