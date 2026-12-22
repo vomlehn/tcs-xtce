@@ -1336,6 +1336,19 @@ impl RangeOf {
             "enum" => {}
             _ => return None,
         }
+        RangeOf::of_encoding(vt)
+    }
+
+    /// Gives the limit's kind of a type's IntegerDataEncoding.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The kind and the bits; `None` for a type with another encoding.
+    fn of_encoding(vt: &VType) -> Option<(RangeOf, u32)> {
         let (of, bits) = match &vt.enc {
             Encoding::Int(e) => (
                 match e.encoding.as_str() {
@@ -2471,11 +2484,12 @@ pub(crate) fn timed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 /// Range, if it is an integer outside the values a calibrated integer
 /// type, or one held as text, holds by its own `sizeInBits` and `signed`,
 /// or an uncalibrated one's or an enumeration's IntegerDataEncoding
-/// holds; OutOfRange, if it is outside the type's valid ranges, isn't one of
-/// an enumeration's values (unless `unlisted-enum:accept` was given), or
-/// is a string with fewer or more characters than its
-/// SizeRangeInCharacters allows, or that doesn't match its
-/// restrictionPattern.
+/// holds, or, rounded, a float type's held in an uncalibrated one;
+/// Encode, if such a float isn't a number or is infinite; OutOfRange, if
+/// it is outside the type's valid ranges, isn't one of an enumeration's
+/// values (unless `unlisted-enum:accept` was given), or is a string with
+/// fewer or more characters than its SizeRangeInCharacters allows, or
+/// that doesn't match its restrictionPattern.
 pub(crate) fn check_datum(
     vt: &VType,
     value: Datum<'_>,
@@ -2485,6 +2499,14 @@ pub(crate) fn check_datum(
     // unlisted-enum:accept keeps others, and then one its encoding holds.
     if !matches!(value, Datum::Enum(_)) {
         check_size(vt, value)?;
+    }
+    // A float in an uncalibrated integer encoding must round to an
+    // integer the encoding holds, which is its raw value.
+    if let Some(f) = float_value(value) {
+        if let Some(Err(e)) = interp::float_count(vt, f, rules) {
+            let range = float_range(vt, f, rules);
+            return Err(range.unwrap_or(SetError::Encode(e)));
+        }
     }
     match value {
         Datum::Enum(x) => {
@@ -2513,6 +2535,56 @@ pub(crate) fn check_datum(
         _ => {}
     }
     Ok(())
+}
+
+/// Says why a float type's IntegerDataEncoding without a calibrator
+/// can't hold a value: the integer it rounds to, as encoding rounds it,
+/// is outside the encoding's values.
+///
+/// # Arguments
+///
+/// * `vt`    - The slot's type.
+/// * `x`     - The value given.
+/// * `rules` - How values are rounded, as the mission's `--resolve-open`
+///             says.
+///
+/// # Returns
+///
+/// The Range error, or `None` where the value rounded isn't an integer
+/// of at most 128 bits, such as NaN or an infinity.
+fn float_range(vt: &VType, x: f64, rules: interp::Rules) -> Option<SetError> {
+    use crate::dynxtce::wide;
+    let mode = crate::resolve::rounding(rules.round_all, false);
+    let r = crate::packet::rounded(x, mode);
+    // 2^127, which no i128 reaches.
+    let two_127 = f64::from_bits(u64::from(1023 + 127u32) << 52);
+    if !r.is_finite() || r.abs() >= two_127 {
+        return None;
+    }
+    let (of, bits) = RangeOf::of_encoding(vt)?;
+    Some(SetError::Range {
+        given: wide::from_i128(r as i128),
+        bits,
+        of,
+    })
+}
+
+/// Gives the float a datum is, as a float type's slot takes it: a float,
+/// or an integer, which such a slot holds as a float.
+///
+/// # Arguments
+///
+/// * `d` - The datum.
+///
+/// # Returns
+///
+/// The float, or `None` for a datum of any other kind.
+fn float_value(d: Datum<'_>) -> Option<f64> {
+    match d {
+        Datum::Float(f) => Some(f),
+        Datum::Int(i) => Some(i as f64),
+        _ => None,
+    }
 }
 
 /// Puts a datum into a slot's storage, checked against its kind and the
@@ -2677,11 +2749,13 @@ impl Store {
     /// Range, if it is an integer outside the values a calibrated integer
     /// type, or one held as text, holds by its own `sizeInBits` and
     /// `signed` attributes, such as a negative value of an unsigned one,
-    /// or that an uncalibrated one's IntegerDataEncoding holds;
-    /// OutOfRange, if it is outside the type's valid ranges, isn't one of
-    /// an enumeration's values (unless `--resolve-open
-    /// unlisted-enum:accept` was given), or is longer than the slot holds;
-    /// Foreign, for another mission's slot.
+    /// or that an uncalibrated one's IntegerDataEncoding holds, or a
+    /// float, rounded as packing rounds it, outside what a float type's
+    /// IntegerDataEncoding without a calibrator holds; Encode, if such a
+    /// float isn't a number or is infinite; OutOfRange, if it is outside
+    /// the type's valid ranges, isn't one of an enumeration's values
+    /// (unless `--resolve-open unlisted-enum:accept` was given), or is
+    /// longer than the slot holds; Foreign, for another mission's slot.
     pub fn set(
         &mut self,
         slot: SlotId,
@@ -2694,6 +2768,11 @@ impl Store {
         let vt = self.types[i].clone();
         // Checked before the slot changes.
         check_datum(&vt, value, self.rules)?;
+        // Its raw value, where it has one apart from it that only it
+        // gives; check_datum has refused one the encoding can't hold.
+        let count = float_value(value)
+            .and_then(|f| interp::float_count(&vt, f, self.rules))
+            .and_then(Result::ok);
         let mut x = self.values.take(i as i64);
         match put_datum(&vt, self.caps[i], &mut x, value) {
             Ok(()) => {
@@ -2703,6 +2782,17 @@ impl Store {
                 }
                 self.values.put(i as i64, x);
                 self.raws.absent(i as i64);
+                // A float in an uncalibrated integer encoding has the
+                // integer that encoding holds as its raw value, kept
+                // where get_raw finds it; packing still packs the value.
+                if let Some(d) = count {
+                    let mut r = self.raws.take(i as i64);
+                    let rt = &self.raw_types[i];
+                    match put_datum(rt, self.caps[i], &mut r, d) {
+                        Ok(()) => self.raws.put(i as i64, r),
+                        Err(_) => self.raws.restore(i as i64, r),
+                    }
+                }
                 self.raw_set[i] = false;
                 self.program_set[i] = true;
                 self.from_initial[i] = false;
@@ -2726,10 +2816,12 @@ impl Store {
     /// (an integer or a float, not a time); the integer an integer
     /// encoding held, such as a boolean's 0 or 1 or an enumeration's
     /// value; the text of a boolean held as text, its `oneStringValue` or
-    /// `zeroStringValue`; or what `set_raw` gave. A value set with
+    /// `zeroStringValue`; or what `set_raw` gave. A float set with
+    /// [`Store::set`] in an integer encoding without a calibrator gives
+    /// the integer that encoding holds for it. A value set with
     /// [`Store::set`] and not yet unpacked gives its engineering value for
-    /// a calibrated slot, a time, or a float held in an integer encoding,
-    /// whose raw value only encoding works out.
+    /// a calibrated slot or a time, whose raw value only encoding works
+    /// out.
     ///
     /// # Arguments
     ///

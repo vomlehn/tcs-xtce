@@ -7123,6 +7123,55 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
     }
 }
 
+/// Gives the raw value of a float held in an integer encoding without a
+/// calibrator, and not a time: the integer the encoding holds for it,
+/// rounded as encoding rounds it. XTCE makes the raw value of such an
+/// encoding the integer it holds, a "raw count" (660.1-G-2
+/// 4.3.2.4.6.5), and so a value [`crate::dynxtce::Store::set`] gives a
+/// float has that integer as its raw value. It needs nothing but the
+/// value: a calibrator, which may read other values, would need them.
+///
+/// # Arguments
+///
+/// * `vt`    - The value's type.
+/// * `x`     - The value.
+/// * `rules` - How values are rounded, as the mission's `--resolve-open`
+///             says.
+///
+/// # Returns
+///
+/// The raw value, an integer, or `None` for a value of any other type.
+///
+/// # Errors
+///
+/// OutOfRange, if the encoding can't hold the value rounded.
+pub(crate) fn float_count(
+    vt: &VType,
+    x: f64,
+    rules: Rules,
+) -> Option<pk::Result<crate::dynxtce::api::Datum<'static>>> {
+    use crate::dynxtce::api::Datum;
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    let time = vt.absolute_time || vt.relative_time;
+    if vt.kind != "float" || vt.calibrator.is_some() || time {
+        return None;
+    }
+    let (bits, enc) = (e.bits as u32, int_enc(vt));
+    let mode = crate::resolve::rounding(rules.round_all, false);
+    Some(pk::f64_to_wide(x, bits, enc, F, mode).map(|raw| {
+        if enc == IntEncoding::Unsigned {
+            match i128::try_from(raw) {
+                Ok(i) => Datum::Int(i),
+                Err(_) => Datum::UInt(raw),
+            }
+        } else {
+            Datum::Int(pk::wide_to_signed(raw, bits, enc))
+        }
+    }))
+}
+
 /// Says whether a raw value a program gave is the one encoding a value
 /// writes, as packing a value a node fixes, set raw, compares them: an
 /// integer or float encoding's raw value is compared with the value's,
