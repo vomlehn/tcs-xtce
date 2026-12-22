@@ -410,11 +410,11 @@ def bases(name: str) -> list[str]:
 
 # Yamcs's readings of the points XTCE leaves open, as the manual lists
 # them under "Documents written for other implementations".
-YAMCS_READINGS = [
-    "base-type-merge:replace-or-merge",
-    "utf-byte-order:always-big-endian", "command-container-base:extend",
-    "fixed-value-short:reject", "negative-size:rest-of-packet",
-    "calibrated-rounding:half-up", "path-scope:upward"]
+YAMCS_READINGS = ["base-type-merge:replace-or-merge",
+                  "utf-byte-order:always-big-endian",
+                  "command-container-base:extend", "fixed-value-short:reject",
+                  "negative-size:rest-of-packet", "calibrated-rounding:half-up",
+                  "path-scope:upward"]
 
 
 def local(msg: str, paths: list[Path]) -> str:

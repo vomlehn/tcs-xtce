@@ -2269,8 +2269,8 @@ class ValidityWithholdTest(unittest.TestCase):
     rust/tests/validity_withhold.rs tries it in the Rust and generated
     code."""
 
-    BASE = ["calibrated-rounding:half-up",
-            "context-alarms:first-active", "trigger-update:every-sample"]
+    BASE = ["calibrated-rounding:half-up", "context-alarms:first-active",
+            "trigger-update:every-sample"]
     # The packets: M, X, Y, Z and W. X is invalid in the first, M being
     # 0, and valid in the second.
     PACKETS = [bytes([0, 1, 9, 7, 3]), bytes([1, 1, 9, 7, 3])]
