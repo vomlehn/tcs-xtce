@@ -3826,7 +3826,16 @@ Calibrators
    its raw value, the value calibrated, as the schema says the raw value
    is named (``MathOperationCalibratorType``); naming its calibrated
    value, as ``useCalibratedValue`` does when it isn't given, is
-   `ambiguous 23`_. An operand naming a value the packet decodes after
+   `ambiguous 23`_. One naming another parameter with
+   ``useCalibratedValue="false"`` is that parameter's raw value, which
+   decoding and encoding keep beside its engineering value where a
+   calibrator makes the two differ, as for a comparison of it (XTCE 1.3
+   schema, ``MathOperationCalibratorType``: "If the raw value is needed,
+   specify it explicitly using ParameterInstanceRefOperand"; CCSDS
+   660.1-G-2, 3.4.4). No ``MathOperationCalibrator`` is inverted for
+   encoding: packing a value it calibrates from its engineering value
+   fails with ``NotInvertible``, and its raw value must be set instead.
+   An operand naming a value the packet decodes after
    the one calibrated has no value yet, and is refused (`undefined
    85`_). Every
    operator is supported, with the operands from the bottom of the stack
@@ -6588,9 +6597,15 @@ that depart differently.
        Each run of such values must start and end on a byte boundary
        where it meets anything else. Bits no entry occupies, a gap or
        the end of a packet part way through a byte, are left alone
-       under ``--resolve-open unused-bits:unchecked``; under
-       ``unused-bits:must-be-zero`` a packet with both is refused, as
-       the bits checked may be such a value's.
+       under ``--resolve-open unused-bits:unchecked``. Under
+       ``unused-bits:must-be-zero``, the bits after a packet's last
+       entry are checked where the layout leaves them: after such a
+       value, its last byte's most significant bits (``BC 0A`` for a
+       12-bit ``0xABC``, whose unused bits are the ``0`` of ``0A``). A
+       packet with such a value and any other bits no entry occupies,
+       such as a gap a location leaves, is refused, as those bits are
+       checked where the stream places them, which may be where such a
+       value's are.
    * - ``utf-byte-order``
      - ``yamcs``
      - Reads and writes ``UTF-16`` and ``UTF-32`` as Java does: ``UTF-16``

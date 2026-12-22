@@ -44,9 +44,16 @@
    placed from an octet's most significant bit, and the two could
    overwrite each other's bits, so a packet where they may share one is
    refused as unsupported; a run of such values starts and ends on an
-   octet boundary. Under ``unused-bits:must-be-zero``, a packet with such
-   a value and bits no entry occupies is refused too, as those bits are
-   checked where the stream places them, where the value's may be.
+   octet boundary. Under ``unused-bits:must-be-zero``, the bits after a
+   packet's last entry are checked where the layout leaves them: after
+   such a value, its last octet's most significant bits, so that ``BC 0A``
+   is read and written for the 12-bit ``0xABC`` above, its unused bits
+   being the high half of ``0A``, which must be zero. A packet with such a
+   value and other bits no entry occupies, such as a gap a location
+   leaves, is refused, as those bits are checked where the stream places
+   them, where the value's may be; so is one whose last octet may hold
+   either such a value's bits or other bits, as which of its bits are
+   unused depends on the data.
    Binary data of more than a byte that isn't whole bytes, least
    significant bit first, is refused as unsupported
    (``--resolve-open partial-bit-order-binary:reject``, its only resolution),
