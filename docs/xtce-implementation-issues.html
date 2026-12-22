@@ -630,10 +630,11 @@ those three readings, not Yamcs's.</dd>
 <dt>Alarm range bounds and <tt class="docutils literal">rangeForm</tt></dt>
 <dd>An alarm range's bounds are the normal values': with
 <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt>, -5 and 5 are normal, where the
-Element Description's example puts an inclusive bound in alarm
-(<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). It never reads
-<tt class="docutils literal">rangeForm</tt>, so every range is of the outside form, the schema's
-default (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>).</dd>
+Element Description's example puts an inclusive bound in alarm, which
+settles a point the specification and schema leave open (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>; Yamcs 5.14.2's
+<tt class="docutils literal">DoubleRange.fromXtceComplement</tt> and <tt class="docutils literal">DoubleRange.inRange</tt>). It
+never reads <tt class="docutils literal">rangeForm</tt>, so every range is of the outside form, the
+schema's default (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>).</dd>
 </dl>
 </div>
 <div class="section" id="extensions">

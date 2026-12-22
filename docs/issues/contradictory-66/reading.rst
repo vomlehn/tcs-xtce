@@ -14,6 +14,6 @@
     ``--match-implementation verifier-inheritance:yamcs`` copies it.
     tcs-xtce reports transmission constraints and parameters to set as
     data (see Sending a command under `Supported XTCE`_): a meta-command's
-    transmission constraints come first, then each base's in turn, as
-    `reading-undefined-57`_ says, and its parameters to set combine with
-    its bases' as `reading-contradictory-75`_ says.
+    transmission constraints combine with its bases' as
+    `reading-contradictory-90`_ says, and its parameters to set as
+    `reading-contradictory-75`_ says.

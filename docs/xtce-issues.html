@@ -385,23 +385,24 @@ ul.auto-toc {
 <li><a class="reference internal" href="#types-and-encodings-1" id="toc-entry-14">Types and encodings</a></li>
 <li><a class="reference internal" href="#containers-and-streams-1" id="toc-entry-15">Containers and streams</a></li>
 <li><a class="reference internal" href="#documents" id="toc-entry-16">Documents</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-17">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#commands-1" id="toc-entry-17">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-1" id="toc-entry-18">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-18">Ambiguous</a><ul>
-<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-19">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-20">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-21">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-1" id="toc-entry-22">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-23">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-19">Ambiguous</a><ul>
+<li><a class="reference internal" href="#bit-layout-2" id="toc-entry-20">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-2" id="toc-entry-21">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-2" id="toc-entry-22">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-2" id="toc-entry-23">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-2" id="toc-entry-24">Alarms, algorithms and names</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-24">Contradictory</a><ul>
-<li><a class="reference internal" href="#bit-layout-3" id="toc-entry-25">Bit layout</a></li>
-<li><a class="reference internal" href="#types-and-encodings-3" id="toc-entry-26">Types and encodings</a></li>
-<li><a class="reference internal" href="#containers-and-streams-3" id="toc-entry-27">Containers and streams</a></li>
-<li><a class="reference internal" href="#commands-2" id="toc-entry-28">Commands</a></li>
-<li><a class="reference internal" href="#alarms-algorithms-and-names-3" id="toc-entry-29">Alarms, algorithms and names</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-25">Contradictory</a><ul>
+<li><a class="reference internal" href="#bit-layout-3" id="toc-entry-26">Bit layout</a></li>
+<li><a class="reference internal" href="#types-and-encodings-3" id="toc-entry-27">Types and encodings</a></li>
+<li><a class="reference internal" href="#containers-and-streams-3" id="toc-entry-28">Containers and streams</a></li>
+<li><a class="reference internal" href="#commands-3" id="toc-entry-29">Commands</a></li>
+<li><a class="reference internal" href="#alarms-algorithms-and-names-3" id="toc-entry-30">Alarms, algorithms and names</a></li>
 </ul>
 </li>
 </ul>
@@ -1296,6 +1297,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-26">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-27">27</a></td>
+<td>Whether a base meta-command's significance adds to its own</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-27">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1880,9 +1886,9 @@ normal</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-73">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#contradictory-74">74</a></td>
-<td>Whether a base meta-command's significance adds to its own</td>
+<td>Moved to incomplete 27</td>
 <td>Commands</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-74">reading</a></td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-27">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#contradictory-75">75</a></td>
 <td>Where a base meta-command's parameters to set go</td>
@@ -1939,6 +1945,11 @@ normal</td>
 <td>A one-character name before an index or a member</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-89">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-90">90</a></td>
+<td>The order of a base meta-command's transmission constraints</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-90">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2378,6 +2389,11 @@ Table 4-16, p. 4-118, the same sizes.</li>
 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-11">undefined 11 in the manual</a>.</p>
+<p>The sizes are settled: the specification and the schemas leave them open, and
+the Element Description gives <tt class="docutils literal">BCD</tt> sizes of 4 bits or more, in steps of 4 or
+8 (Table 4-7, p. 4-112), so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description
+settles a point</a>).
+How the digits are laid out, what fills a byte, and the sign stay open.</p>
 </div>
 <div class="section" id="undefined-12-what-a-string-s-size-tag-counts-and-what-its-sizes-include">
 <span id="undefined-12"></span><h3>Undefined 12: What a string's size tag counts, and what its sizes include</h3>
@@ -2575,6 +2591,12 @@ International Atomic Time (TAI, January 1, 1958)&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-15">undefined 15 in the manual</a>.</p>
+<p>The TAI epoch's date is settled: the specification and the XTCE 1.2 and 1.3
+schemas leave it open, and the Element Description gives it, January 1, 1958
+(4.3.2.4.8.6, p. 4-102), so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description
+settles a point</a>).
+The order of a calibrator and <tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt>, the other epochs'
+instants, the time scales and how <tt class="docutils literal">OffsetFrom</tt> combines values stay open.</p>
 </div>
 <div class="section" id="undefined-16-a-calibrator-on-an-enumeration-or-boolean">
 <span id="undefined-16"></span><h3>Undefined 16: A calibrator on an enumeration or boolean</h3>
@@ -4539,14 +4561,13 @@ command&quot;, with no default.</li>
 <p>The specification and the schemas say what a derived meta-command does
 with a base's arguments, verifiers and parameters to set, but not with
 its <tt class="docutils literal">Interlock</tt> or <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, and the
-specification says nothing of its <tt class="docutils literal">TransmissionConstraintList</tt>. The
-schemas' <tt class="docutils literal">TransmissionConstraintListType</tt> says the derived command's
-constraints are &quot;Appended to the TramsmissionConstraint List of the base
-command&quot;, checked in order; the Element Description says they are
-&quot;prefixed to&quot; the base's, the opposite order. Only the Element
-Description says the rest: its Interlock &quot;will override&quot; the base's,
-which it otherwise inherits; and its alarm suspensions are prefixed to
-the base's, one for the same parameter overriding the base's.</p>
+specification says nothing of its <tt class="docutils literal">TransmissionConstraintList</tt>. Only the
+Element Description says how the first two are inherited: its Interlock
+&quot;will override&quot; the base's, which it otherwise inherits; and its alarm
+suspensions are prefixed to the base's, one for the same parameter
+overriding the base's. That settles them. The order of the constraints,
+on which the schemas and the Element Description disagree, is now
+<a class="reference internal" href="#contradictory-90">contradictory 90</a>.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.3.2.4, 6.1.3.2.6 and
@@ -4575,6 +4596,10 @@ gets parent's content if specified&quot;; <tt class="docutils literal">Parameter
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-57">undefined 57 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave how an <tt class="docutils literal">Interlock</tt>
+and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt> are inherited open, and the Element
+Description's Table 4-20 settles both (pp. 4-164 and 4-165), so tcs-xtce
+follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>).</p>
 </div>
 <div class="section" id="undefined-58-which-spacesystem-an-inherited-interlock-holds-back">
 <span id="undefined-58"></span><h3>Undefined 58: Which SpaceSystem an inherited Interlock holds back</h3>
@@ -6437,9 +6462,10 @@ held as text: the type's own <tt class="docutils literal">sizeInBits</tt>, the e
 with <tt class="docutils literal">==</tt>, say which packets are that container when decoding. The
 Element Description says what they mean when a command is encoded: they
 are assertions, and the system finds the values that make them true.
-Nothing says the same of a telemetry container that is encoded, nor
-whether a value the program gives that differs from the one fixed is
-refused or replaced, nor whether the program must give each such value.</p>
+That settles the point for criteria in <tt class="docutils literal">CommandMetaData</tt>. Nothing says
+the same of a telemetry container that is encoded, nor whether a value
+the program gives that differs from the one fixed is refused or
+replaced, nor whether the program must give each such value.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1.2.3.1, &quot;BaseContainer&quot;, p. 9: the
@@ -6467,13 +6493,17 @@ processes the expressions to determine which values will make the
 expressions true.&quot; Nothing of telemetry, or of a value given.</li>
 <li>660.0-B-2: as XTCE 1.2, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-7">incomplete 7 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">restriction-encode</span></tt>, with the resolutions <tt class="docutils literal">reject</tt> (encoding is
-refused where a value a <tt class="docutils literal">RestrictionCriteria</tt>, its own or a base's,
-fixes isn't given), the default, <tt class="docutils literal"><span class="pre">fill-missing</span></tt> (the encoder sets
-each fixed value not given, and refuses one given that differs, as
-tcs-xtce 0 did) and <tt class="docutils literal"><span class="pre">must-give</span></tt> (every fixed value must be given, and
-one that differs is refused).</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-7">incomplete 7 in the manual</a>. For a <tt class="docutils literal">RestrictionCriteria</tt> in
+<tt class="docutils literal">CommandMetaData</tt> the encoder sets each fixed value not given, with no
+option: the specification and the schemas leave it open, and the Element
+Description settles it for commands, as quoted, so tcs-xtce follows it
+(<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). For a
+telemetry container's, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode</span></tt> reads it, with
+the resolutions <tt class="docutils literal">reject</tt> (encoding is refused where a value a
+<tt class="docutils literal">RestrictionCriteria</tt>, its own or a base's, fixes isn't given), the
+default, <tt class="docutils literal"><span class="pre">fill-missing</span></tt> (the encoder sets each fixed value not given, and
+refuses one given that differs, as tcs-xtce 0 did) and <tt class="docutils literal"><span class="pre">must-give</span></tt> (every
+fixed value must be given, and one that differs is refused).</p>
 </div>
 <div class="section" id="incomplete-21-where-a-message-s-matchcriteria-find-their-values">
 <span id="incomplete-21"></span><h3>Incomplete 21: Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</h3>
@@ -6712,8 +6742,49 @@ that adds <tt class="docutils literal">xml:base</tt> (4.5.5).</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-5">incomplete 5 in the manual</a>.</p>
 </div>
 </div>
+<div class="section" id="commands-1">
+<h2><a class="toc-backref" href="#toc-entry-17">Commands</a></h2>
+<div class="section" id="incomplete-27-whether-a-base-meta-command-s-significance-adds-to-its-own">
+<span id="incomplete-27"></span><h3>Incomplete 27: Whether a base meta-command's significance adds to its own</h3>
+<p>The specification says a derived meta-command inherits its base's
+significance: &quot;MetaCommands will also inherit any Significance defined in
+the Base MetaCommand&quot;, the &quot;also&quot; read as besides the other things it
+inherits. It doesn't say what becomes of the base's where the derived
+meta-command gives its own <tt class="docutils literal">DefaultSignificance</tt> or
+<tt class="docutils literal">ContextSignificanceList</tt>: whether its own replaces the base's or both
+hold, and in what order the contexts come. The schema says of
+<tt class="docutils literal">DefaultSignificance</tt> only that &quot;The level is inherited from the Base
+MetaCommand&quot;, and nothing of how the list is inherited. The Element
+Description's Table 4-20 settles both: a derived meta-command's
+<tt class="docutils literal">DefaultSignificance</tt> &quot;will override parent's content if present;
+otherwise, child gets parent's content&quot;, and its
+<tt class="docutils literal">ContextSignificanceList</tt> is &quot;prefixed to parent's content&quot;. This point
+was <a class="reference internal" href="#contradictory-74">contradictory 74</a>, when the &quot;also&quot; was read as meaning that a base's
+significance holds in addition to the derived meta-command's own.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.5, &quot;DefaultSignificance and
+ContextSignificanceList&quot;, p. 15, as quoted.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">DefaultSignificance</tt> (lines
+2069 and 2071), as quoted, and <tt class="docutils literal">ContextSignificanceList</tt> (lines 2074
+and 2076).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.5, p. 15.</li>
+<li>XTCE 1.2 schema: the same, lines 2005 and 2007, and 2010 and 2012.</li>
+<li>XTCE 1.1 specification: &quot;DefaultSignificance and
+ContextSignificanceList&quot;, p. 16, the same.</li>
+<li>XTCE 1.1 schema: the same, lines 1042 and 1044, and 1047 and 1049.</li>
+<li>660.1-G-2: 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+p. 4-164, as quoted.</li>
+<li>660.0-B-2: as XTCE 1.2, p. 25.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-27">incomplete 27 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave the point open, and
+the Element Description's Table 4-20 settles it, so tcs-xtce follows it
+(<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>).</p>
+</div>
+</div>
 <div class="section" id="alarms-algorithms-and-names-1">
-<h2><a class="toc-backref" href="#toc-entry-17">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-18">Alarms, algorithms and names</a></h2>
 <div class="section" id="incomplete-17-when-an-alarm-that-reads-another-parameter-is-evaluated-again">
 <span id="incomplete-17"></span><h3>Incomplete 17: When an alarm that reads another parameter is evaluated again</h3>
 <p>An alarm's <tt class="docutils literal">AlarmConditions</tt>, and a <tt class="docutils literal">ContextAlarm</tt>'s
@@ -6840,9 +6911,9 @@ says only that the percentage change between samples is calculated.</li>
 </div>
 </div>
 <div class="section" id="ambiguous">
-<h1><a class="toc-backref" href="#toc-entry-18">Ambiguous</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-19">Ambiguous</a></h1>
 <div class="section" id="bit-layout-2">
-<h2><a class="toc-backref" href="#toc-entry-19">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-20">Bit layout</a></h2>
 <div class="section" id="ambiguous-1-what-bitorder-means">
 <span id="ambiguous-1"></span><h3>Ambiguous 1: What <tt class="docutils literal">bitOrder</tt> means</h3>
 <p>Every data encoding has a <tt class="docutils literal">bitOrder</tt>, <tt class="docutils literal">mostSignificantBitFirst</tt> or
@@ -6875,6 +6946,12 @@ the stream&quot;.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-1">ambiguous 1 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave what <tt class="docutils literal">bitOrder</tt> means
+open, and the Element Description settles it as which bit &quot;is the first bit in
+the stream&quot; (4.3.2.2.5.2, p. 4-24), so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element
+Description settles a point</a>). Whether that
+order runs across the whole value or within each octet stays open, as
+<a class="reference internal" href="#ambiguous-2">ambiguous 2</a>.</p>
 </div>
 <div class="section" id="ambiguous-2-bitorder-and-byteorder-together">
 <span id="ambiguous-2"></span><h3>Ambiguous 2: <tt class="docutils literal">bitOrder</tt> and <tt class="docutils literal">byteOrder</tt> together</h3>
@@ -6994,7 +7071,7 @@ only layout that can be computed from what XTCE says.</p>
 </div>
 </div>
 <div class="section" id="types-and-encodings-2">
-<h2><a class="toc-backref" href="#toc-entry-20">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-21">Types and encodings</a></h2>
 <div class="section" id="ambiguous-5-thisparameteroperand-in-a-calibrator">
 <span id="ambiguous-5"></span><h3>Ambiguous 5: <tt class="docutils literal">ThisParameterOperand</tt> in a calibrator</h3>
 <p>In a <tt class="docutils literal">MathOperationCalibrator</tt>, <tt class="docutils literal">ThisParameterOperand</tt> is &quot;the
@@ -7377,7 +7454,7 @@ p. 4-86.</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-2">
-<h2><a class="toc-backref" href="#toc-entry-21">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-22">Containers and streams</a></h2>
 <div class="section" id="ambiguous-9-a-container-s-sizeinbits">
 <span id="ambiguous-9"></span><h3>Ambiguous 9: A container's <tt class="docutils literal">SizeInBits</tt></h3>
 <p>A container's <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> &quot;is only needed to &quot;force&quot;
@@ -7735,8 +7812,8 @@ unfinished for the checksum.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-115">ambiguous 115 in the manual</a>.</p>
 </div>
 </div>
-<div class="section" id="commands-1">
-<h2><a class="toc-backref" href="#toc-entry-22">Commands</a></h2>
+<div class="section" id="commands-2">
+<h2><a class="toc-backref" href="#toc-entry-23">Commands</a></h2>
 <div class="section" id="ambiguous-12-which-names-share-a-namespace">
 <span id="ambiguous-12"></span><h3>Ambiguous 12: Which names share a namespace</h3>
 <p>The two <tt class="docutils literal">ParameterSet</tt>s are &quot;built independently but from a single
@@ -7786,6 +7863,9 @@ CommandMetaData/CommandContainerSet, and MetaCommand/CommandContainer.&quot;</li
 <li>660.0-B-2: as XTCE 1.2, p. 25, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-12">ambiguous 12 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave the point open, and the
+Element Description settles it (3.3.2, p. 3-2), so tcs-xtce follows it
+(<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>).</p>
 </div>
 <div class="section" id="ambiguous-19-whether-a-block-and-a-meta-command-may-share-a-name">
 <span id="ambiguous-19"></span><h3>Ambiguous 19: Whether a block and a meta-command may share a name</h3>
@@ -7847,7 +7927,7 @@ quoted, with an example block.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-2">
-<h2><a class="toc-backref" href="#toc-entry-23">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-24">Alarms, algorithms and names</a></h2>
 <div class="section" id="ambiguous-13-inclusive-bounds-of-alarm-ranges">
 <span id="ambiguous-13"></span><h3>Ambiguous 13: Inclusive bounds of alarm ranges</h3>
 <p>For <tt class="docutils literal"><span class="pre">rangeForm=&quot;outside&quot;</span></tt>, &quot;each min, max pair are a range: (-inf, min)
@@ -7888,6 +7968,12 @@ implies that it 'points' towards -Infinity&quot;; 4.3.2.3.8.1,
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-13">ambiguous 13 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave the point open, and the
+Element Description settles it with its example, &quot;the normal range is -5 &lt; x &lt;
+5&quot; for <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span></tt> and <tt class="docutils literal"><span class="pre">maxInclusive=&quot;5&quot;</span></tt> (4.3.2.3.7.2.1, p. 4-58),
+so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Yamcs reads
+the range as <tt class="docutils literal">[min, max]</tt>, which <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">alarm-bounds:yamcs</span></tt>
+copies.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-159">1213-159</a>, <a class="reference external" href="xtce-version-differences.html#v1213-160">1213-160</a>, <a class="reference external" href="xtce-version-differences.html#v1213-161">1213-161</a>.</p>
 </div>
 <div class="section" id="ambiguous-14-what-disabled-cuts-short">
@@ -8151,9 +8237,9 @@ none is plainly meant.</p>
 </div>
 </div>
 <div class="section" id="contradictory">
-<h1><a class="toc-backref" href="#toc-entry-24">Contradictory</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-25">Contradictory</a></h1>
 <div class="section" id="bit-layout-3">
-<h2><a class="toc-backref" href="#toc-entry-25">Bit layout</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-26">Bit layout</a></h2>
 <div class="section" id="contradictory-1-a-character-set-s-own-byte-order-and-byteorder">
 <span id="contradictory-1"></span><h3>Contradictory 1: A character set's own byte order and <tt class="docutils literal">byteOrder</tt></h3>
 <p><tt class="docutils literal"><span class="pre">UTF-16LE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-16BE</span></tt>, <tt class="docutils literal"><span class="pre">UTF-32LE</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32BE</span></tt> fix a byte order,
@@ -8242,13 +8328,15 @@ should be ignored.&quot;</li>
 </div>
 <div class="section" id="contradictory-3-the-form-of-a-byte-order-list">
 <span id="contradictory-3"></span><h3>Contradictory 3: The form of a byte order list</h3>
-<p>XTCE 1.1 has a <tt class="docutils literal">ByteOrderList</tt> element of <tt class="docutils literal">Byte</tt> elements, each with a
-<tt class="docutils literal">byteSignificance</tt>; XTCE 1.2 and 1.3 have instead a <tt class="docutils literal">byteOrder</tt>
-attribute holding <tt class="docutils literal">mostSignificantByteFirst</tt>,
+<p>The Element Description contradicts itself, and the XTCE 1.2 and 1.3
+schemas it describes. XTCE 1.1 has a <tt class="docutils literal">ByteOrderList</tt> element of <tt class="docutils literal">Byte</tt>
+elements, each with a <tt class="docutils literal">byteSignificance</tt>; XTCE 1.2 and 1.3 have instead a
+<tt class="docutils literal">byteOrder</tt> attribute holding <tt class="docutils literal">mostSignificantByteFirst</tt>,
 <tt class="docutils literal">leastSignificantByteFirst</tt> or a comma-separated list of significances.
 The Element Description says the element &quot;has been reworked in XTCE 1.2 to
-be a text-based attribute&quot;, but its example, and its note on containers,
-still use the element.</p>
+be a text-based attribute&quot;, but its example of byte order (4.3.2.2.5.4) and
+its note on a container's <tt class="docutils literal">BinaryEncoding</tt> (4.3.4.7) still use the XTCE
+1.1 element, which neither later schema has.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1.2.1, &quot;ParameterTypeSet&quot;, p. 7: &quot;The byte
@@ -8379,7 +8467,7 @@ major order.&quot;</li>
 </div>
 </div>
 <div class="section" id="types-and-encodings-3">
-<h2><a class="toc-backref" href="#toc-entry-26">Types and encodings</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-27">Types and encodings</a></h2>
 <div class="section" id="contradictory-6-float-formats-and-sizes">
 <span id="contradictory-6"></span><h3>Contradictory 6: Float formats and sizes</h3>
 <p>The schema allows 16 bits &quot;only valid in cases of IEEE754 and vendor
@@ -9724,7 +9812,7 @@ considered next.&quot;</li>
 </div>
 </div>
 <div class="section" id="containers-and-streams-3">
-<h2><a class="toc-backref" href="#toc-entry-27">Containers and streams</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-28">Containers and streams</a></h2>
 <div class="section" id="contradictory-15-repeatentry-count">
 <span id="contradictory-15"></span><h3>Contradictory 15: <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt></h3>
 <p>XTCE 1.3's schema says the count is the number of appearances, 1 being
@@ -10453,8 +10541,8 @@ later.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-79">contradictory 79 in the manual</a>.</p>
 </div>
 </div>
-<div class="section" id="commands-2">
-<h2><a class="toc-backref" href="#toc-entry-28">Commands</a></h2>
+<div class="section" id="commands-3">
+<h2><a class="toc-backref" href="#toc-entry-29">Commands</a></h2>
 <div class="section" id="contradictory-23-referring-to-a-meta-command-s-commandcontainer">
 <span id="contradictory-23"></span><h3>Contradictory 23: Referring to a meta-command's <tt class="docutils literal">CommandContainer</tt></h3>
 <p>The schema calls a meta-command's <tt class="docutils literal">CommandContainer</tt> private: other
@@ -10680,6 +10768,39 @@ tcs-xtce never acts on a constraint: it reports the reading with each one,
 for the application to apply.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-535">1112-535</a>.</p>
 </div>
+<div class="section" id="contradictory-90-the-order-of-a-base-meta-command-s-transmission-constraints">
+<span id="contradictory-90"></span><h3>Contradictory 90: The order of a base meta-command's transmission constraints</h3>
+<p>Where a derived meta-command and one or more of its base meta-commands each
+give a <tt class="docutils literal">TransmissionConstraintList</tt>, the schemas say the derived command's
+constraints are &quot;Appended to the TramsmissionConstraint List of the base
+command&quot;, and that &quot;Constraints are checked in order&quot;, so the base's come
+first. The Element Description's Table 4-20 says the derived command's
+content is &quot;prefixed to parent's content&quot;, so its own come first. The
+specification says nothing of how they combine. The two orders differ
+wherever more than one meta-command along the chain gives constraints. This
+point was part of <a class="reference internal" href="#undefined-57">undefined 57</a>, whose other parts the Element Description
+settles.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.4, p. 15, describes the
+list without inheritance.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">TransmissionConstraintListType</tt>'s annotation (line
+2394), as quoted; <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">TransmissionConstraintList</tt>
+(line 2064).</li>
+<li>XTCE 1.2 specification: not addressed; the same section, p. 15.</li>
+<li>XTCE 1.2 schema: the same annotation (line 2320); the element at line
+2000.</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.3.2.4, p. 17.</li>
+<li>XTCE 1.1 schema: the same annotation, of <tt class="docutils literal">MetaCommandType</tt>'s
+<tt class="docutils literal">TransmissionConstraintList</tt> (line 1013).</li>
+<li>660.1-G-2: 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+p. 4-164: <tt class="docutils literal">TransmissionConstraintList</tt>, &quot;Child's content prefixed to
+parent's content if present&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-90">contradictory 90 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">sending-inheritance</span></tt>.</p>
+</div>
 <div class="section" id="contradictory-65-a-transmission-constraint-s-timeout">
 <span id="contradictory-65"></span><h3>Contradictory 65: A transmission constraint's <tt class="docutils literal">timeOut</tt></h3>
 <p>The schema says of a transmission constraint's <tt class="docutils literal">timeOut</tt> &quot;Pause during
@@ -10798,33 +10919,15 @@ never acts on it, so none of its output depends on the reading; a program that
 acts on it meets the point itself.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-552">1112-552</a>.</p>
 </div>
-<div class="section" id="contradictory-74-whether-a-base-meta-command-s-significance-adds-to-its-own">
-<span id="contradictory-74"></span><h3>Contradictory 74: Whether a base meta-command's significance adds to its own</h3>
-<p>The specification's text says &quot;MetaCommands will also inherit any
-Significance defined in the Base MetaCommand&quot;, which may mean that a
-base's significance holds in addition to a derived meta-command's own.
-The Element Description's Table 4-20 says instead that a derived
-meta-command's <tt class="docutils literal">DefaultSignificance</tt> &quot;will override parent's content if
-present; otherwise, child gets parent's content&quot;, and that its
-<tt class="docutils literal">ContextSignificanceList</tt> is &quot;prefixed to parent's content&quot;. The schema
-says of <tt class="docutils literal">DefaultSignificance</tt> only that &quot;The level is inherited from
-the Base MetaCommand&quot;.</p>
-<p>Locations:</p>
-<ul class="simple">
-<li>XTCE 1.3 specification: 6.1.3.2.5, &quot;DefaultSignificance and
-ContextSignificanceList&quot;, p. 15, as quoted.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">DefaultSignificance</tt> (lines
-2069 and 2071), as quoted, and <tt class="docutils literal">ContextSignificanceList</tt> (lines 2074
-and 2076).</li>
-<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.5, p. 15.</li>
-<li>XTCE 1.2 schema: the same, lines 2005 and 2007, and 2010 and 2012.</li>
-<li>XTCE 1.1 specification: &quot;DefaultSignificance and
-ContextSignificanceList&quot;, p. 16, the same.</li>
-<li>XTCE 1.1 schema: the same, lines 1042 and 1044, and 1047 and 1049.</li>
-<li>660.1-G-2: 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
-p. 4-164, as quoted.</li>
-<li>660.0-B-2: as XTCE 1.2, p. 25.</li>
-</ul>
+<div class="section" id="contradictory-74-moved-to-incomplete-27">
+<span id="contradictory-74"></span><h3>Contradictory 74: Moved to incomplete 27</h3>
+<p>Whether a base meta-command's significance adds to its own was listed here,
+the specification's &quot;will also inherit any Significance&quot; read as meaning
+that a base's significance holds in addition to a derived meta-command's
+own, against the Element Description's Table 4-20. Read as &quot;besides the
+other things it inherits&quot;, the specification leaves the point open rather
+than contradicting the table, which settles it, so it is <a class="reference internal" href="#incomplete-27">incomplete 27</a>
+now. The number is kept, so that what cites it stays right.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-74">contradictory 74 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-75-where-a-base-meta-command-s-parameters-to-set-go">
@@ -10940,7 +11043,7 @@ CommandContainer/BaseContainer set. Otherwise, it is not inherited&quot;.</li>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-3">
-<h2><a class="toc-backref" href="#toc-entry-29">Alarms, algorithms and names</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-30">Alarms, algorithms and names</a></h2>
 <div class="section" id="contradictory-26-the-default-of-minconformance">
 <span id="contradictory-26"></span><h3>Contradictory 26: The default of <tt class="docutils literal">minConformance</tt></h3>
 <p>In XTCE 1.3 the schema gives <tt class="docutils literal">minConformance</tt> <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>, while its

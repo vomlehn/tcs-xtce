@@ -280,11 +280,6 @@ pub const ISSUES: &[Issue] = &[
     // as any member, which --match-implementation aggregate-array:yamcs
     // gives too.
     issue("aggregate-array", &["reject", "allow"]),
-    was(
-        "alarm-bounds",
-        &["reject", "bound-in-alarm", "bound-normal"],
-        &["bound-in-alarm"],
-    ),
     // Whether a run of samples that minViolations or minConformance
     // counts carries across a change of context (contradictory 83):
     // refused where the readings may differ, or one count per parameter,
@@ -1419,11 +1414,14 @@ pub const ISSUES: &[Issue] = &[
     // document, and the path to path-scope, which the pin tcsxtce-0 still
     // gives.
     issue("self-name", &["reject", "includes-self"]),
-    // A meta-command whose base gives transmission constraints, an Interlock
-    // or alarm suspensions (undefined 57): refused; inherited as the
-    // Element Description's Table 4-20 says, its own constraints first, as
-    // tcs-xtce 0 read it; or so, but with its base's constraints first, as
-    // the schema says.
+    // The order of a meta-command's transmission constraints where more
+    // than one meta-command along its chain gives some (contradictory
+    // 90): refused; its own first, then each base's in turn, as the
+    // Element Description's Table 4-20 says and tcs-xtce 0 read it; or
+    // each base's first, the furthest base's first, as the schema says.
+    // An Interlock and alarm suspensions, which only the Element
+    // Description says how to inherit (undefined 57), are inherited as it
+    // says under every reading.
     was(
         "sending-inheritance",
         &["reject", "inherit", "base-first"],
@@ -1444,18 +1442,6 @@ pub const ISSUES: &[Issue] = &[
     // A 1-bit signed integer (undefined 21): refused, a two's complement
     // one as 0 or -1, or each encoding's own arithmetic.
     issue("signed-one-bit", &["reject", "twos", "arithmetic"]),
-    // Whether a base meta-command's DefaultSignificance adds to a derived
-    // one's (contradictory 74): refused where more than one is on the
-    // chain of bases, or the nearest overriding the others, as the
-    // Element Description's Table 4-20 says and tcs-xtce 0's
-    // default_significance read it, or every one holding, as the
-    // specification's text may mean. Every significance on the chain is
-    // reported under each.
-    was(
-        "significance-inheritance",
-        &["reject", "override", "additive"],
-        &["override"],
-    ),
     // A size or count from a value with an IncludeCondition (undefined
     // 72): refused, or decoding and encoding failing with Missing when the
     // value is absent.
@@ -1788,7 +1774,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 10] = [
+pub const DEPARTURES: [Departure; 11] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -1846,6 +1832,13 @@ pub const DEPARTURES: [Departure; 10] = [
                     syntax, whose booleans are true and false and whose \
                     numbers are not strings, and values must not exceed \
                     the characteristics of the type",
+    },
+    Departure {
+        tag: "alarm-bounds",
+        implementations: &[("yamcs", "bound-normal")],
+        statement: "an alarm range of the outside form puts an inclusive \
+                    bound in alarm and an exclusive one in the normal \
+                    range, as the Element Description's example has it",
     },
 ];
 
@@ -3238,7 +3231,6 @@ mod tests {
         ("absent-compare", "absent-lowest"),
         ("absent-initial", "absent"),
         ("absolute-path", "root-named"),
-        ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
         ("alarm-disabled", "chosen"),
         ("alarm-kinds", "most-severe"),
@@ -3341,7 +3333,6 @@ mod tests {
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
         ("signed-encoding", "keep-raw"),
-        ("significance-inheritance", "override"),
         ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
         ("spline-extrapolate", "end-segment"),
@@ -3498,6 +3489,22 @@ mod tests {
     fn departures_given_to_resolve_open_point_to_match_implementation() {
         let m = refused("bit-order:yamcs");
         assert!(m.contains("give it to --match-implementation"), "{m}");
+        // The Element Description settles the bounds of an alarm range
+        // (ambiguous 13), so Yamcs's reading of them is a departure,
+        // and the issue's old readings are no longer taken.
+        for old in [
+            "alarm-bounds:reject",
+            "alarm-bounds:bound-normal",
+            "alarm-bounds:tcsxtce-0",
+        ] {
+            let m = refused(old);
+            assert!(m.contains("give it to --match-implementation"), "{m}");
+        }
+        let mut r = Resolutions::default();
+        assert_eq!(r.departs("alarm-bounds"), None);
+        r.match_implementations(["alarm-bounds:yamcs"]).unwrap();
+        assert_eq!(r.departs("alarm-bounds"), Some("bound-normal"));
+        assert_eq!(r.matched(), ["alarm-bounds:yamcs"]);
     }
 
     #[test]

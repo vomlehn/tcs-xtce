@@ -1353,10 +1353,6 @@ pub struct Mission {
     slot_templates: Vec<interp::Val>,
     /// Each slot's initialValue, which a store starts with.
     slot_initials: Vec<Option<Lit>>,
-    /// Whether every DefaultSignificance on a meta-command's chain of
-    /// bases holds, as `--resolve-open significance-inheritance:additive`
-    /// reads contradictory 74, rather than the nearest alone.
-    additive_significance: bool,
     /// The slots a store starts with zero, or empty, as the generated
     /// code starts them: under `--resolve-open argument-no-value:zero`,
     /// but not its pin `tcsxtce-0`, each scalar slot of an argument,
@@ -1444,8 +1440,11 @@ pub struct Mission {
     /// restriction-encode` reads (incomplete 7).
     all_assignment_criteria: std::collections::HashSet<usize>,
     /// Whether each of a node's `fixed_checks` is made by a
-    /// RestrictionCriteria, not an ArgumentAssignment, by the node's place
-    /// and in the same order.
+    /// RestrictionCriteria outside CommandMetaData, not an
+    /// ArgumentAssignment, by the node's place and in the same order: the
+    /// values `--resolve-open restriction-encode` reads (incomplete 7).
+    /// One in CommandMetaData is filled in under every reading, as the
+    /// Element Description says (660.1-G-2, 4.4.5.2.4.8, p. 4-168).
     fixed_by_restriction: Vec<Vec<bool>>,
     /// The packet lengths and checksums of each node, by its place: each
     /// one's slot and its Local's number.
@@ -2657,9 +2656,6 @@ impl Mission {
             slot_templates,
             slot_initials,
             slot_zeros,
-            additive_significance: c
-                .resolve
-                .is("significance-inheritance", "additive"),
             slot_raw_types: Arc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Arc::new(slot_types),
@@ -4075,13 +4071,11 @@ impl Mission {
         &self.command_data(node).significance
     }
 
-    /// Gives the significance a meta-command has when no context's holds,
-    /// as the Green Book reads inheritance: its own DefaultSignificance,
-    /// else its nearest base's. The specifications' text may instead mean
-    /// that a base's adds to its own (contradictory 74), which
-    /// [`Mission::default_significances`] gives under `--resolve-open
-    /// significance-inheritance:additive`; [`Mission::significance`]
-    /// gives every significance, its contexts' too.
+    /// Gives the significance a meta-command has when no context's holds:
+    /// its own DefaultSignificance, else its nearest base's, as the
+    /// Element Description's Table 4-20 says (incomplete 27);
+    /// [`Mission::significance`] gives every significance, its contexts'
+    /// too.
     ///
     /// # Arguments
     ///
@@ -4099,13 +4093,12 @@ impl Mission {
         self.significance(node).iter().find(|s| s.context.is_none())
     }
 
-    /// Gives the significances a meta-command has when no context's holds,
-    /// as `--resolve-open significance-inheritance` reads inheritance
-    /// (contradictory 74): under `override`, its own DefaultSignificance,
-    /// else its nearest base's, as [`Mission::default_significance`] gives
-    /// it; under `additive`, every DefaultSignificance on its chain of
-    /// bases, its own first; under `reject`, which refuses a meta-command
-    /// with more than one, the one it has. It doesn't allocate.
+    /// Gives the significances a meta-command has when no context's holds:
+    /// at most one, the one [`Mission::default_significance`] gives, as
+    /// the Element Description's Table 4-20 settles inheritance
+    /// (incomplete 27). It stays for programs written when `--resolve-open
+    /// significance-inheritance:additive` could give more than one. It
+    /// doesn't allocate.
     ///
     /// # Arguments
     ///
@@ -4124,15 +4117,7 @@ impl Mission {
         &self,
         node: NodeId,
     ) -> impl Iterator<Item = &Significance> {
-        let most = if self.additive_significance {
-            usize::MAX
-        } else {
-            1
-        };
-        self.significance(node)
-            .iter()
-            .filter(|s| s.context.is_none())
-            .take(most)
+        self.default_significance(node).into_iter()
     }
 
     /// Gives a meta-command's verifiers, as data: its bases' combined with
@@ -4156,9 +4141,9 @@ impl Mission {
     }
 
     /// Gives a meta-command's transmission constraints, as data: its own
-    /// first, then each base's in turn, as the Element Description's
-    /// Table 4-20 says (undefined 57). Checking them before sending the
-    /// command is the application's.
+    /// and its bases', in the order `--resolve-open sending-inheritance`
+    /// reads (contradictory 90). Checking them before sending the command
+    /// is the application's.
     ///
     /// # Arguments
     ///

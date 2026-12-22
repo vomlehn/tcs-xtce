@@ -1247,7 +1247,7 @@ void run_commanding(const std::string& dir) {
 	      "the significances, its own first");
 	auto d = m->default_significance(*cmd);
 	check(d && *d && (*d)->reason == "own", "its own default");
-	// significance-inheritance:override, as the readings say.
+	// The nearest alone, as the Element Description says (incomplete 27).
 	auto ds = m->default_significances(*cmd);
 	check(ds && ds->size() == 1 && (*ds)[0].reason == "own",
 	      "the nearest default significance alone");

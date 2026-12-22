@@ -23,3 +23,10 @@
     resolution; see `undefined 19`_ too): no reasonable reading exists,
     as nothing says what number the text or bytes are before they are
     scaled.
+
+    The TAI epoch's date is settled: the specification and the XTCE 1.2
+    and 1.3 schemas name ``TAI`` without an instant, and the Element
+    Description gives it as "International Atomic Time (TAI, January 1,
+    1958)" (4.3.2.4.8.6, p. 4-102), which tcs-xtce follows, as `Where the
+    Element Description settles a point`_ says. The rest of the point
+    stays open.

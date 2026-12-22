@@ -410,11 +410,11 @@ def bases(name: str) -> list[str]:
 
 # Yamcs's readings of the points XTCE leaves open, as the manual lists
 # them under "Documents written for other implementations".
-YAMCS_READINGS = [
-    "alarm-bounds:bound-normal", "base-type-merge:replace-or-merge",
-    "utf-byte-order:always-big-endian", "command-container-base:extend",
-    "fixed-value-short:reject", "negative-size:rest-of-packet",
-    "calibrated-rounding:half-up", "path-scope:upward"]
+YAMCS_READINGS = ["base-type-merge:replace-or-merge",
+                  "utf-byte-order:always-big-endian",
+                  "command-container-base:extend", "fixed-value-short:reject",
+                  "negative-size:rest-of-packet", "calibrated-rounding:half-up",
+                  "path-scope:upward"]
 
 
 def local(msg: str, paths: list[Path]) -> str:
@@ -452,16 +452,17 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
         and each build failure; or only that it wasn't compiled.
     """
     # The documents are Yamcs's: it reads elements by their names alone,
-    # has system parameters under /yamcs/, and keeps the first verifier
-    # of each stage it finds from the root of a command's inheritance
-    # down (its code; its documentation says otherwise). Where XTCE
+    # has system parameters under /yamcs/, keeps the first verifier of
+    # each stage it finds from the root of a command's inheritance down
+    # (its code; its documentation says otherwise), and puts an outside
+    # alarm range's inclusive bounds in the normal range. Where XTCE
     # leaves a point open, they are read as Yamcs reads it, as the manual
     # lists its readings, and as tcs-xtce read it by default before 1.0
     # where Yamcs has no reading.
     cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
            + ["--skip-unsupported", "--match-implementation",
               "element-namespace:yamcs,system-parameters:yamcs,"
-              "verifier-inheritance:yamcs",
+              "verifier-inheritance:yamcs,alarm-bounds:yamcs",
               "--resolve-open",
               ",".join(["all:tcsxtce-0", *YAMCS_READINGS])])
     try:

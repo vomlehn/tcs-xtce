@@ -3131,6 +3131,17 @@ naming the option that relaxes it. Where more than one reading is reasonable,
 the user chooses with ``--resolve-open ISSUE:READING``. Where none is, or one
 would cost too much, the reading says why.
 
+.. _Where the Element Description settles a point:
+
+**Where the Element Description settles a point.** Where the specification and
+its schema leave a point open but the Element Description defines it
+explicitly, tcs-xtce follows the Element Description, with no ``--resolve-open``
+option and nothing refused. The point is still listed as an issue in XTCE, which
+says that the specification and schema leave it open, and cites where the
+Element Description settles it. Another implementation that reads such a point
+otherwise departs from the Element Description, and tcs-xtce copies it only
+when asked, with ``--match-implementation``, as below.
+
 **Other implementations.** Other XTCE implementations sometimes depart from the
 documents. tcs-xtce copies such a departure only when asked, with
 ``--match-implementation DEPARTURE:IMPLEMENTATION``, as checked against that
@@ -4742,10 +4753,10 @@ Verifiers and significance
    with its context's condition, ``reasonForWarning``,
    ``consequenceLevel`` (see `reading-contradictory-63`_) and the
    SpaceSystem at risk (see `reading-undefined-54`_),
-   ``Mission::default_significance`` the one that holds by default, and
-   ``Mission::default_significances`` those that do as ``--resolve-open
-   significance-inheritance`` reads inheritance (see
-   `reading-contradictory-74`_). A comparison's value is given as
+   ``Mission::default_significance`` the one that holds by default, the
+   meta-command's own or its nearest base's, which
+   ``Mission::default_significances`` gives too (see
+   `reading-incomplete-27`_). A comparison's value is given as
    written, after checking that it fits the parameter's type; a
    duration as described in Durations below. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
@@ -4778,7 +4789,8 @@ Sending a command
    ``timeOut`` and ``suspendable``, and whether the command is held until
    the condition is true or while it is, as ``--resolve-open
    constraint-sense`` reads it (see `reading-contradictory-64`_), its own
-   first and then each base's;
+   and each base's in the order ``--resolve-open sending-inheritance``
+   gives them (see `reading-contradictory-90`_);
    ``Mission::interlock`` the ``Interlock`` of the command or its
    nearest base, with the SpaceSystem it holds back (see
    `reading-undefined-58`_), the stage to wait for, the percentage and
@@ -5010,8 +5022,8 @@ Alarms
      inclusive bound is in alarm and an exclusive one isn't, as the
      Element Description's example (4.3.2.3.7.2.1) has it: a
      ``WarningRange`` with ``minInclusive="-5" maxInclusive="5"`` leaves
-     -5 < x < 5 normal (``--resolve-open alarm-bounds:bound-normal`` makes
-     -5 <= x <= 5 normal, as Yamcs does). Inside, the bounds are the alarm
+     -5 < x < 5 normal (``--match-implementation alarm-bounds:yamcs``
+     makes -5 <= x <= 5 normal, as Yamcs does). Inside, the bounds are the alarm
      range's. A missing bound is infinite, and a NaN is outside every
      range. A range, here or in
      a ``ValidRange``, with both ``minInclusive`` and ``minExclusive``
@@ -6683,6 +6695,18 @@ that depart differently.
        Without it, ``--resolve-open json-initial`` says what becomes of
        these forms (`reading-undefined-53`_); the two can't both be
        given.
+   * - ``alarm-bounds``
+     - ``yamcs``
+     - Takes an alarm range of the outside form as the closed range
+       ``[min, max]`` of normal values, as Yamcs does: a value at an
+       inclusive bound is normal, and one at an exclusive bound in alarm.
+       Checked in Yamcs's ``XtceStaxReader.readFloatRange``,
+       ``DoubleRange.fromXtceComplement``, ``DoubleRange.inRange`` and
+       ``ParameterAlarmChecker.checkRange``, at Yamcs 5.14.2. Yamcs never
+       reads ``rangeForm``; that is not copied, and ``--resolve-open
+       range-form`` still says what a range without one is
+       (`contradictory 33`_). Without it, an inclusive bound is in alarm,
+       as the Element Description's example has it (`reading-ambiguous-13`_).
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -6778,7 +6802,7 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 
-   --resolve-open=alarm-bounds:bound-normal,base-type-merge:replace-or-merge
+   --resolve-open=base-type-merge:replace-or-merge
    --resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
    --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
    --resolve-open=calibrated-rounding:half-up,path-scope:upward
@@ -6791,7 +6815,7 @@ for Yamcs, every departure it copies::
 
    --match-implementation=element-namespace:yamcs,bit-order:yamcs
    --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
-   --match-implementation=container-size:yamcs
+   --match-implementation=container-size:yamcs,alarm-bounds:yamcs
 
 and for space_packet_parser,
 ``bit-order:spp,utf-byte-order:spp``. Nor does
@@ -6876,8 +6900,9 @@ page names it.
        ``BaseContainer`` extending its base's, with ``--resolve-open
        command-container-base:extend``.
    * - Alarm range bounds and ``rangeForm``
-     - Takes Yamcs's reading of the bounds (`ambiguous 13`_) with
-       ``--resolve-open alarm-bounds:bound-normal``.
+     - Follows the Element Description on the bounds (`ambiguous 13`_);
+       copies Yamcs's reading of them with ``--match-implementation
+       alarm-bounds:yamcs``.
    * - Extensions
      - `Extensions to XTCE in other implementations
        <xtce-extensions.html#yamcs>`__ says what tcs-xtce does with

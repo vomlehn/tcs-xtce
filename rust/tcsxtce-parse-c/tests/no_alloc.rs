@@ -738,11 +738,10 @@ fn verifiers_and_significances_are_given_without_allocating() {
 }
 
 #[test]
-fn additive_default_significances_are_given_without_allocating() {
+fn default_significances_are_given_without_allocating() {
     let path_of = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/commanding.xtce");
-    let mut resolve = readings("commanding-resolve-open.txt").into_bytes();
-    resolve.extend_from_slice(b",significance-inheritance:additive");
+    let resolve = readings("commanding-resolve-open.txt").into_bytes();
     let resolve = std::ffi::CString::new(resolve).unwrap();
     let m = read_resolved(&fs::read(path_of).unwrap(), &resolve);
     let mut cmd = xtce_dyn_node {
@@ -759,18 +758,17 @@ fn additive_default_significances_are_given_without_allocating() {
     );
     assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
     let before = allocs();
-    // Its own, then its base's, by their places among all of them.
+    // Its own alone, which overrides its base's (incomplete 27), by its
+    // place among all of them.
     let n = xtce_dyn_default_significance_count(&m, cmd);
-    let mut places = [usize::MAX; 2];
-    for (k, place) in places.iter_mut().enumerate() {
-        let r = xtce_dyn_default_significance_at(&m, cmd, k, Some(place));
-        assert_eq!(r.status, 0);
-    }
-    let past = xtce_dyn_default_significance_at(&m, cmd, 2, None);
+    let mut place = usize::MAX;
+    let r = xtce_dyn_default_significance_at(&m, cmd, 0, Some(&mut place));
+    assert_eq!(r.status, 0);
+    let past = xtce_dyn_default_significance_at(&m, cmd, 1, None);
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");
-    assert_eq!(n, 2);
-    assert_eq!(places, [0, 2]);
+    assert_eq!(n, 1);
+    assert_eq!(place, 0);
     assert_eq!(past.error, XTCE_DYN_ERROR_NO_SIGNIFICANCE);
 }
 
