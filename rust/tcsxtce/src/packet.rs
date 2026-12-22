@@ -79,7 +79,10 @@ pub enum PacketError {
     /// An optional field is `None` although its include condition holds.
     Missing { field: &'static str },
     /// The size or count that another field gives `field` is not a whole
-    /// number in range, or `field` does not have that size or count.
+    /// number in range, or `field` does not have that size or count; or
+    /// the bits that the checksum in `field` covers aren't a whole number
+    /// of the octets it takes them in, which no definition of it pads
+    /// (undefined 142).
     BadSize { field: &'static str },
     /// The length `field` gives does not match the bytes: a batch's
     /// packets don't fill it.
@@ -2809,10 +2812,21 @@ pub enum Checksum {
     },
     /// The sum of the bytes, modulo 2 to the given number of bits.
     Sum(u32),
-    /// The BSD `sum` checksum.
+    /// The BSD `sum` checksum, the 16-bit value of GNU `sum -r`: it
+    /// rotates the sum right one bit before adding each octet
+    /// (`--resolve-open checksum-unix-sum:bsd`, ambiguous 115). The bits
+    /// it covers must be whole octets.
     UnixSum,
-    /// Fletcher's checksum of the given number of bits.
+    /// Fletcher's checksum of the given number of bits: the two sums of
+    /// words of half its bits, each taken most significant bit first,
+    /// modulo 2 to that half less 1, the second sum above the first, as
+    /// the published Fletcher-16 and Fletcher-32 values give them
+    /// (`--resolve-open checksum-fletcher:b-first`, incomplete 25, for 16
+    /// and 32 bits). The bits it covers must be whole octets; a last odd
+    /// octet of a 16-bit word is padded with a zero octet.
     Fletcher(u32),
+    /// Adler-32, as RFC 1950 defines it. The bits it covers must be whole
+    /// octets.
     Adler32,
     /// Check digits of decimal digits, one in every 4 bits.
     Luhn,
@@ -2825,6 +2839,32 @@ pub enum Checksum {
     /// The application's function, given the packet's bytes and the range
     /// of bits it covers.
     Custom(fn(&[u8], usize, usize) -> u64),
+    /// RFC 1071's Internet checksum, for `sum16` under `--resolve-open
+    /// checksum-sum:ones-complement` (incomplete 24): the ones'
+    /// complement of the ones' complement sum (each carry out of the top
+    /// bit added back in at the bottom) of words of the given number of
+    /// bits, each taken most significant octet first, a last odd octet
+    /// padded with a zero octet. The bits it covers must be whole octets.
+    SumOnes(u32),
+    /// The System V `sum` checksum, the value of GNU `sum -s`: the sum of
+    /// the octets, folded twice to 16 bits by adding its upper half to its
+    /// lower (`--resolve-open checksum-unix-sum:sysv`, ambiguous 115). The
+    /// bits it covers must be whole octets.
+    UnixSumSysv,
+    /// Fletcher's checksum of the given number of bits (16 or 32) as RFC
+    /// 1146 defines it, under `--resolve-open checksum-fletcher:a-first`
+    /// (incomplete 25): two ones' complement accumulators of half its
+    /// bits, A, the sum of the words, and B, the sum of A after each
+    /// word, A in the upper half and B in the lower. For 32 bits the
+    /// words are 16 bits, most significant octet first, a last odd octet
+    /// padded with a zero octet. The bits it covers must be whole octets.
+    FletcherAFirst(u32),
+    /// [`Checksum::Fletcher`] with each 16-bit word taken least
+    /// significant octet first, as the `fletcher` crate's Fletcher-32
+    /// values are of little-endian words (`--resolve-open
+    /// checksum-fletcher:b-first-little-endian`); for 16 bits, whose
+    /// words are octets, the same as it.
+    FletcherLe(u32),
 }
 
 const VERHOEFF_D: [[u8; 10]; 10] = [
@@ -3003,6 +3043,45 @@ fn digits(
     }
 }
 
+/// Refuses bits a checksum covers that aren't a whole number of octets,
+/// for a checksum that takes its data in octets, or in 16-bit words of
+/// whole octets: nothing that defines it says what is done with a last
+/// partial octet (undefined 142).
+///
+/// # Arguments
+///
+/// * `cov`   - The bits.
+/// * `field` - The checksum field's name, for errors.
+///
+/// # Errors
+///
+/// `BadSize` if they aren't whole octets.
+fn whole_octets(cov: &Covered<'_>, field: &'static str) -> Result<()> {
+    if cov.len.is_multiple_of(8) {
+        Ok(())
+    } else {
+        Err(PacketError::BadSize { field })
+    }
+}
+
+/// Adds two numbers of a given number of bits in ones' complement: a
+/// carry out of the top bit is added back in at the bottom, as RFC 1071
+/// and RFC 1146 add.
+///
+/// # Arguments
+///
+/// * `a`    - One number, below 2 to `bits`.
+/// * `b`    - The other, below 2 to `bits`.
+/// * `bits` - The bits, 1 to 32.
+///
+/// # Returns
+///
+/// The sum, below 2 to `bits`.
+fn ones_add(a: u64, b: u64, bits: u32) -> u64 {
+    let c = a + b;
+    (c & mask(bits)) + (c >> bits)
+}
+
 /// Computes an XTCE ErrorDetectCorrect algorithm over a range of bits.
 ///
 /// # Arguments
@@ -3110,23 +3189,29 @@ pub fn checksum_skip(
             c & mask(bits)
         }
         Checksum::UnixSum => {
+            whole_octets(&cov, field)?;
             let mut c = 0u64;
             for_words(&cov, 8, |b, _| {
                 c = ((c >> 1) + ((c & 1) << 15) + b) & 0xffff;
             });
             c
         }
-        Checksum::Fletcher(bits) => {
+        Checksum::Fletcher(bits) | Checksum::FletcherLe(bits) => {
+            whole_octets(&cov, field)?;
             let half = bits / 2;
             let m = mask(half);
+            let swap = matches!(*spec, Checksum::FletcherLe(32));
             let (mut a, mut b) = (0u64, 0u64);
             for_words(&cov, half, |w, _| {
+                // A 16-bit word's octets the other way round.
+                let w = if swap { w.swap_bytes() >> 48 } else { w };
                 a = (a + w) % m;
                 b = (b + a) % m;
             });
             (b << half) | a
         }
         Checksum::Adler32 => {
+            whole_octets(&cov, field)?;
             let (mut a, mut b) = (1u64, 0u64);
             for_words(&cov, 8, |w, _| {
                 a = (a + w) % 65521;
@@ -3177,6 +3262,30 @@ pub fn checksum_skip(
                 c = DAMM[c][(d as usize).min(9)] as usize;
             })?;
             c as u64
+        }
+        Checksum::SumOnes(bits) => {
+            whole_octets(&cov, field)?;
+            let m = mask(bits);
+            let mut c = 0u64;
+            for_words(&cov, bits, |w, _| c = ones_add(c, w, bits));
+            !c & m
+        }
+        Checksum::UnixSumSysv => {
+            whole_octets(&cov, field)?;
+            let mut c = 0u32;
+            for_words(&cov, 8, |b, _| c = c.wrapping_add(b as u32));
+            let r = (c & 0xffff) + (c >> 16);
+            ((r & 0xffff) + (r >> 16)) as u64
+        }
+        Checksum::FletcherAFirst(bits) => {
+            whole_octets(&cov, field)?;
+            let half = bits / 2;
+            let (mut a, mut b) = (0u64, 0u64);
+            for_words(&cov, half, |w, _| {
+                a = ones_add(a, w, half);
+                b = ones_add(b, a, half);
+            });
+            (a << half) | b
         }
         Checksum::Xor(bits) => {
             let mut c = 0u64;
@@ -9307,6 +9416,87 @@ mod tests {
             checksum_skip(&custom, &odd, 0, 24, 4, 8, "f"),
             Err(PacketError::NoAlgorithm { name: "f" })
         );
+    }
+
+    /// Computes a checksum over whole bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`    - The checksum.
+    /// * `data` - The bytes.
+    ///
+    /// # Returns
+    ///
+    /// What [`checksum`] gives.
+    fn over(c: Checksum, data: &[u8]) -> Result<u64> {
+        checksum(&c, data, 0, 8 * data.len(), "f")
+    }
+
+    #[test]
+    fn checksum_readings_give_published_values() {
+        // RFC 1071's example, section 3: the octets 00 01 f2 03 f4 f5 f6
+        // f7 sum to ddf2, and the checksum is its complement. An odd octet
+        // is padded: 0102 + 0300 = 0402, complemented fbfd.
+        let rfc1071 = [0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7];
+        assert_eq!(over(Checksum::SumOnes(16), &rfc1071), Ok(0x220d));
+        assert_eq!(over(Checksum::SumOnes(16), &[1, 2, 3]), Ok(0xfbfd));
+        // GNU sum -r and sum -s of "123456789" print 53615 and 477.
+        let nine = b"123456789";
+        assert_eq!(over(Checksum::UnixSum, nine), Ok(53615));
+        assert_eq!(over(Checksum::UnixSumSysv, nine), Ok(477));
+        // RFC 1146's 8-bit Fletcher of "abcde": A = 495 in ones'
+        // complement, f0, and B = c8; A first. RFC 1146 gives no check
+        // values: these are its loop worked by hand, and agree with the
+        // published Fletcher-16 values (c8f0, 2057, 0627) with the two
+        // sums the other way round.
+        for (s, v) in [
+            (&b"abcde"[..], 0xf0c8),
+            (b"abcdef", 0x5720),
+            (b"abcdefgh", 0x2706),
+        ] {
+            assert_eq!(over(Checksum::FletcherAFirst(16), s), Ok(v));
+        }
+        // Ones' complement keeps ff where a modulus of 255 gives 0.
+        assert_eq!(over(Checksum::FletcherAFirst(16), &[0xff]), Ok(0xffff));
+        assert_eq!(over(Checksum::Fletcher(16), &[0xff]), Ok(0));
+        // The 16-bit algorithm: words 6162 6364 6500, the odd octet padded.
+        assert_eq!(
+            over(Checksum::FletcherAFirst(32), b"abcde"),
+            Ok(0x29c7_4ff0)
+        );
+        assert_eq!(
+            over(Checksum::FletcherAFirst(32), &[0xff]),
+            Ok(0xff00_ff00)
+        );
+        // The published Fletcher-16 values, B above A, and Fletcher-32 of
+        // little-endian words, as the fletcher crate's tests give them.
+        for (s, v16, v32) in [
+            (&b"abcde"[..], 0xc8f0, 0xf04f_c729),
+            (b"abcdef", 0x2057, 0x5650_2d2a),
+            (b"abcdefgh", 0x0627, 0xebe1_9591),
+        ] {
+            assert_eq!(over(Checksum::Fletcher(16), s), Ok(v16));
+            assert_eq!(over(Checksum::FletcherLe(16), s), Ok(v16));
+            assert_eq!(over(Checksum::FletcherLe(32), s), Ok(v32));
+        }
+        assert_eq!(over(Checksum::Fletcher(32), b"abcdef"), Ok(0x5056_2a2d));
+        // Bits that aren't whole octets are refused.
+        for c in [
+            Checksum::SumOnes(16),
+            Checksum::UnixSum,
+            Checksum::UnixSumSysv,
+            Checksum::FletcherAFirst(16),
+            Checksum::FletcherAFirst(32),
+            Checksum::Fletcher(16),
+            Checksum::FletcherLe(32),
+            Checksum::Adler32,
+        ] {
+            assert_eq!(
+                checksum(&c, &[1, 2, 3], 0, 20, "f"),
+                Err(PacketError::BadSize { field: "f" }),
+                "{c:?}"
+            );
+        }
     }
 
     #[test]

@@ -461,15 +461,24 @@ fn size_report_refuses_what_generating_code_refuses() {
     );
     std::fs::write(&file, doc).unwrap();
     let f = file.to_string_lossy();
+    // The sum is read as octets (incomplete 24), so that check-size's
+    // refusal is the one reached.
+    let octets = ["--resolve-open", "checksum-sum:octets"];
     for args in [vec!["-", "--lang", "c"], vec!["--size-report"]] {
         let mut all = vec![f.as_ref()];
         all.extend(args);
+        all.extend(octets);
         let (status, _, err) = tcs_xtce(&all);
         assert_eq!(status, 1, "{all:?}: {err}");
         assert!(err.contains("check-size:reject rejects it"), "{err}");
     }
-    let (status, out, err) =
-        tcs_xtce(&[&f, "--size-report", "--skip-unsupported"]);
+    let (status, out, err) = tcs_xtce(&[
+        &f,
+        "--size-report",
+        "--skip-unsupported",
+        octets[0],
+        octets[1],
+    ]);
     assert_eq!(status, 0, "{err}");
     assert!(out.contains("check-size:reject rejects it"), "{out}");
 }

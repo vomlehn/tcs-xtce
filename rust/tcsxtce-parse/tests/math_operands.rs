@@ -238,7 +238,7 @@ fn a_checksum_field_is_an_operand_as_received() {
     let m = Mission::read_from_with(
         numbered([checksum_operand_doc().as_bytes()]),
         &Resolutions::parse(["calibrator-this:raw,check-span:to-field,\
-             calibrated-rounding:half-up"])
+             calibrated-rounding:half-up,checksum-sum:octets"])
         .unwrap(),
     )
     .unwrap();

@@ -102,12 +102,12 @@ fn computed_values_are_kept_when_unpacking() {
     store.commit(&scratch).unwrap();
     let length = m.parameter(top, "/Demo/PacketLength").unwrap();
     assert_eq!(store.get(length), Some(Datum::Int(0x12)));
-    let checked = "0990c02a000a0712345a00a7a57b5586b8";
+    let checked = "0990c02a000a071234f180be971b9c9edb";
     let node = m.unpack(root, &bytes(checked), &mut scratch).unwrap();
     store.commit(&scratch).unwrap();
     assert_eq!(m.path_of_node(node), "/Demo/Checked");
     let crc = m.parameter(top, "/Demo/Crc").unwrap();
-    assert_eq!(store.get(crc), Some(Datum::Int(31573)));
+    assert_eq!(store.get(crc), Some(Datum::Int(7068)));
     assert_eq!(store.get(length), Some(Datum::Int(0x0a)));
     // And packing computes them again.
     let mut out = Buffer::with_capacity(256);
@@ -134,7 +134,7 @@ fn a_failure_names_its_field() {
     let e = m
         .unpack(
             root,
-            &bytes("0990c02a000a0712355a00a7a57b5586b8"),
+            &bytes("0990c02a000a071235f180be971b9c9edb"),
             &mut scratch,
         )
         .unwrap_err();
@@ -157,7 +157,7 @@ fn checksum_fields_with_an_include_condition() {
     let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
     let mut scratch = m.scratch();
     let mut store = m.store();
-    let all = "0aa9c02a0008011234470555778c13";
+    let all = "0aa9c02a000801123447051b77a2d0";
     for h in [all, "0aa9c02a000300123477", "0aa9c02a0007011234470077728e"] {
         let node = m.unpack(root, &bytes(h), &mut scratch).unwrap();
         assert_eq!(m.path_of_node(node), "/Demo/Gated");
@@ -2021,16 +2021,16 @@ fn a_length_field_is_ordinary() {
 #[test]
 fn a_checksum_set_must_agree_with_the_packet() {
     let m = demo();
-    let checked = "0990c02a000a0712345a00a7a57b5586b8";
+    let checked = "0990c02a000a071234f180be971b9c9edb";
     let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
     let mut scratch = m.scratch();
     let node = m.unpack(root, &bytes(checked), &mut scratch).unwrap();
     let mut store = m.store();
     store.commit(&scratch).unwrap();
     let check = m.entry(node, "BlockCheck").unwrap();
-    store.set(check, Datum::Int(0x5a)).unwrap();
+    store.set(check, Datum::Int(0xf1)).unwrap();
     assert_eq!(pack(&m, node, &store).unwrap(), bytes(checked));
-    store.set(check, Datum::Int(0x5b)).unwrap();
+    store.set(check, Datum::Int(0xf0)).unwrap();
     let e = pack(&m, node, &store).unwrap_err();
     assert!(
         matches!(e, RunError::Computed { slot } if slot == check),

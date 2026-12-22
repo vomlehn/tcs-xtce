@@ -1394,6 +1394,10 @@ fn checksum_spec(spec: &Spec, recs: &Records) -> String {
         "damm" => "Damm",
         "xor" => "Xor",
         "parity" => "Parity",
+        "sum_ones" => "SumOnes",
+        "unix_sum_sysv" => "UnixSumSysv",
+        "fletcher_a_first" => "FletcherAFirst",
+        "fletcher_le" => "FletcherLe",
         k => panic!("unknown checksum {k}"),
     };
     match spec {

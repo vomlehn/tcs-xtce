@@ -13,9 +13,10 @@ use crate::error::{give, xtce_pk_error, Name, FIELD, XTCE_PK_NO_ALGORITHM};
 pub const XTCE_PK_CRC: c_int = 0;
 /// Bytes summed, modulo 2^bits.
 pub const XTCE_PK_SUM: c_int = 1;
-/// The BSD sum checksum.
+/// The BSD sum checksum (`checksum-unix-sum:bsd`).
 pub const XTCE_PK_UNIX_SUM: c_int = 2;
-/// Fletcher's checksum of `bits` bits.
+/// Fletcher's checksum of `bits` bits, B above A
+/// (`checksum-fletcher:b-first`).
 pub const XTCE_PK_FLETCHER: c_int = 3;
 /// Adler-32.
 pub const XTCE_PK_ADLER32: c_int = 4;
@@ -31,6 +32,17 @@ pub const XTCE_PK_XOR: c_int = 8;
 pub const XTCE_PK_PARITY: c_int = 9;
 /// The application's function `custom`.
 pub const XTCE_PK_CUSTOM: c_int = 10;
+/// RFC 1071's ones' complement sum of `bits`-bit words, complemented
+/// (`checksum-sum:ones-complement`).
+pub const XTCE_PK_SUM_ONES: c_int = 11;
+/// The System V sum checksum (`checksum-unix-sum:sysv`).
+pub const XTCE_PK_UNIX_SUM_SYSV: c_int = 12;
+/// RFC 1146's Fletcher checksum of `bits` bits, A first
+/// (`checksum-fletcher:a-first`).
+pub const XTCE_PK_FLETCHER_A_FIRST: c_int = 13;
+/// Fletcher's checksum of `bits` bits, B above A, of little-endian 16-bit
+/// words (`checksum-fletcher:b-first-little-endian`).
+pub const XTCE_PK_FLETCHER_LE: c_int = 14;
 
 /// A custom checksum: the value of the bits from `start` to `end` of the
 /// packet at `data`.
@@ -101,6 +113,10 @@ fn algorithm(s: &xtce_pk_checksum_spec) -> Option<Checksum> {
         XTCE_PK_DAMM => Checksum::Damm,
         XTCE_PK_XOR => Checksum::Xor(s.bits),
         XTCE_PK_PARITY => Checksum::Parity(s.odd),
+        XTCE_PK_SUM_ONES => Checksum::SumOnes(s.bits),
+        XTCE_PK_UNIX_SUM_SYSV => Checksum::UnixSumSysv,
+        XTCE_PK_FLETCHER_A_FIRST => Checksum::FletcherAFirst(s.bits),
+        XTCE_PK_FLETCHER_LE => Checksum::FletcherLe(s.bits),
         _ => return None,
     })
 }

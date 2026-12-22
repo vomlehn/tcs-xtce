@@ -86,7 +86,8 @@ fn based(encoding: &str) -> Mission {
     );
     // C and D both derive from B with no criteria: derived-match:first,
     // as these tests decode C and D directly, never B.
-    let r = Resolutions::parse(["derived-match:first"]).unwrap();
+    let r = Resolutions::parse(["derived-match:first,checksum-sum:octets"])
+        .unwrap();
     let mut m =
         Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
