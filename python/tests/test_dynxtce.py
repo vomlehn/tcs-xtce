@@ -622,7 +622,8 @@ class DynamicTest(unittest.TestCase):
         text = (MISSION / "little-endian-crc.xtce").read_bytes()
         with self.assertRaisesRegex(
                 ValueError, r"(?s)\(incomplete 23\).*" r"data-reflect-word"):
-            Mission([text], resolve_open=["data-reflect:little-endian",
+            Mission([text],
+                    resolve_open=["data-reflect:little-endian",
                                   "crc-init:direct-register"])
         with self.assertRaisesRegex(ValueError, r"(?s)data-reflect-direction"):
             Mission([text],
@@ -661,7 +662,7 @@ class DynamicTest(unittest.TestCase):
         m = Mission([(MISSION / "little-endian-tail.xtce").read_bytes()],
                     resolve_open=["data-reflect:little-endian",
                                   "data-reflect-word:crc-width",
-                              "crc-init:direct-register"])
+                                  "crc-init:direct-register"])
         c = m.container(m.top, "/Tail/Var")
         m.unpack(c, bytes.fromhex("014133d3"), m.scratch())
         with self.assertRaises(PacketError) as cm:
