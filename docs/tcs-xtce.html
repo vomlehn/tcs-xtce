@@ -6323,16 +6323,6 @@ then, <tt class="docutils literal"><span class="pre">instance-past</span></tt>'s
 <tt class="docutils literal"><span class="pre">from-instance-zero</span></tt>, read it within the packet, and <tt class="docutils literal">reject</tt>
 refuses it where those two differ. Evidence: none; not core; cost:
 medium.</li>
-<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">idle-pattern:fill-gaps</span></tt>, the schema's reading of
-<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>, in which a container's <tt class="docutils literal">idlePattern</tt> is
-written into the bits no entry occupies when encoding, and checked
-when decoding under <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>. XTCE doesn't say
-how wide one repeat of the pattern is, which bit of it comes first,
-whether a derived container's bits take its base's pattern, nor where
-the repeats start: at the container's start, or at each gap's. Until
-those are read, <tt class="docutils literal"><span class="pre">idle-pattern:reject</span></tt> refuses a non-zero pattern
-where there are such bits, and <tt class="docutils literal"><span class="pre">whole-container</span></tt> leaves them zero.
-Evidence: none; core; cost: small.</li>
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
 neither allows nor forbids (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>): refused as
 unsupported, or, with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, left out with a
@@ -13401,11 +13391,15 @@ rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">whole-container</span></tt></td>
-<td>An <tt class="docutils literal">idlePattern</tt> is the pattern of a whole container sent when
+<td><p class="first">An <tt class="docutils literal">idlePattern</tt> is the pattern of a whole container sent when
 there is no telemetry, which a packet codec never makes, and is
 ignored; unallocated bits are zero (<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>). It was
 the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Green
-Book, 4.3.4.4 (p. 4-135).</td>
+Book, 4.3.4.4 (p. 4-135).</p>
+<p class="last">Why no option for writing the pattern into the gaps: no source says
+which bits of the pattern fill them, and <tt class="docutils literal"><span class="pre">whole-container</span></tt> covers
+the use.</p>
+</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">included-assignment</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

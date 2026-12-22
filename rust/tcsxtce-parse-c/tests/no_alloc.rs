@@ -1299,3 +1299,41 @@ fn polynomial_terms_of_one_exponent_follow_the_reading() {
         assert_eq!((got[0].kind, got[0].f), (XTCE_DYN_KIND_FLOAT, want));
     }
 }
+
+/// A document of SpaceSystem `Sat` whose container `P` has an idlePattern
+/// and 4 bits no entry occupies (contradictory 21).
+const IDLE_PATTERN: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"U4\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"4\"/></IntegerParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"A\" parameterTypeRef=\"U4\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\" idlePattern=\"0xAA\">\
+    <EntryList><ParameterRefEntry parameterRef=\"A\"/></EntryList>\
+    </SequenceContainer></ContainerSet></TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn idle_pattern_follows_the_reading() {
+    // Refused under reject, naming the setting.
+    let docs = [xtce_dyn_document {
+        name: None,
+        text: c_slice::Ref::from(IDLE_PATTERN),
+    }];
+    let mut m = ManuallyDrop::new(None);
+    let mut e = ManuallyDrop::new(None);
+    let r = xtce_dyn_mission_read_resolved(
+        c_slice::Ref::from(&docs[..]),
+        Some(c"all:tcsxtce-0,idle-pattern:reject".into()),
+        (&mut m).into(),
+        Some((&mut e).into()),
+    );
+    assert!(ManuallyDrop::into_inner(m).is_none());
+    assert_eq!(r.error, XTCE_DYN_ERROR_MODEL_UNSUPPORTED);
+    let e = ManuallyDrop::into_inner(e).expect("a read error");
+    let why = text(&e);
+    xtce_dyn_read_error_free(Some(e));
+    assert!(why.contains("\"idle-pattern:reject\" rejects it"), "{why}");
+    // Read under whole-container, which ignores the pattern.
+    read_resolved(IDLE_PATTERN, c"all:tcsxtce-0,idle-pattern:whole-container");
+}

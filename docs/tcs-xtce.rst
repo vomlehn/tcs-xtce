@@ -6064,16 +6064,6 @@ Low priority
      ``from-instance-zero``, read it within the packet, and ``reject``
      refuses it where those two differ. Evidence: none; not core; cost:
      medium.
-   * ``--resolve-open idle-pattern:fill-gaps``, the schema's reading of
-     `contradictory 21`_, in which a container's ``idlePattern`` is
-     written into the bits no entry occupies when encoding, and checked
-     when decoding under ``unused-bits:must-be-zero``. XTCE doesn't say
-     how wide one repeat of the pattern is, which bit of it comes first,
-     whether a derived container's bits take its base's pattern, nor where
-     the repeats start: at the container's start, or at each gap's. Until
-     those are read, ``idle-pattern:reject`` refuses a non-zero pattern
-     where there are such bits, and ``whole-container`` leaves them zero.
-     Evidence: none; core; cost: small.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
