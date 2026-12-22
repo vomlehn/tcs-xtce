@@ -33,8 +33,114 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 3] =
-    ["excluded-value", "missing-terminator", "spline-outside"];
+pub const NO_REJECT: [&str; 4] = [
+    "excluded-value",
+    "missing-terminator",
+    "spline-outside",
+    "undefined-arithmetic",
+];
+
+/// The resolutions the user chose for an issue that tcs-xtce lists but
+/// doesn't implement yet, each with the tag, the resolution and why:
+/// what they read is the work of a processor, which keeps values from
+/// one packet to the next and runs on a clock, not of a codec, which
+/// takes each packet alone. `--resolve-open` refuses them.
+pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
+    (
+        "alarm-reevaluation",
+        "any-named",
+        "an alarm evaluated again on an update of another parameter it \
+         names, in a packet without the alarm's own, needs that \
+         parameter's latest value from an earlier packet",
+    ),
+    (
+        "no-value-yet-alarm",
+        "*",
+        "tcs-xtce doesn't yet evaluate an alarm on a value withheld under \
+         --resolve-open validity-effect",
+    ),
+    (
+        "no-value-yet-constraint",
+        "*",
+        "tcs-xtce doesn't evaluate a TransmissionConstraint: it gives it \
+         to the application as data",
+    ),
+    (
+        "no-value-yet-criterion",
+        "*",
+        "tcs-xtce doesn't yet give a custom criterion a value withheld \
+         under --resolve-open validity-effect",
+    ),
+    (
+        "no-value-yet-input",
+        "*",
+        "tcs-xtce runs an algorithm only on the inputs the packet that \
+         triggers it holds, and never on a periodic trigger",
+    ),
+    (
+        "no-value-yet-significance",
+        "*",
+        "tcs-xtce doesn't evaluate a ContextSignificance: it gives it to \
+         the application as data",
+    ),
+    (
+        "no-value-yet-time",
+        "*",
+        "tcs-xtce doesn't time-tag values: it ignores a TimeAssociation",
+    ),
+    (
+        "trigger-update",
+        "changed-value",
+        "running an algorithm only when a value differs from the last needs \
+         that value from an earlier packet",
+    ),
+];
+
+/// Finds why tcs-xtce refuses one of an issue's resolutions as not
+/// implemented.
+///
+/// # Arguments
+///
+/// * `tag`        - The issue's tag.
+/// * `resolution` - The resolution.
+///
+/// # Returns
+///
+/// Why, from [`NOT_IMPLEMENTED`], where an entry names the resolution,
+/// or every resolution but `reject` with `*`; `None` if it is
+/// implemented.
+pub fn not_implemented(tag: &str, resolution: &str) -> Option<&'static str> {
+    NOT_IMPLEMENTED
+        .iter()
+        .find(|(t, r, _)| {
+            *t == tag
+                && (*r == resolution || (*r == "*" && resolution != "reject"))
+        })
+        .map(|(_, _, why)| *why)
+}
+
+/// Lists the resolutions of an issue that tcs-xtce implements, other
+/// than `reject`: those a refusal offers.
+///
+/// # Arguments
+///
+/// * `tag` - The issue's tag, one of [`ISSUES`].
+///
+/// # Returns
+///
+/// The resolutions, in [`ISSUES`]' order.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn implemented_others(tag: &str) -> Vec<&'static str> {
+    ISSUES[Resolutions::index(tag)]
+        .resolutions
+        .iter()
+        .copied()
+        .filter(|r| *r != "reject" && not_implemented(tag, r).is_none())
+        .collect()
+}
 
 /// Makes an issue that tcs-xtce has had since major version 0, with
 /// its default the same in every version since.
@@ -175,6 +281,28 @@ pub const ISSUES: &[Issue] = &[
     // A string alarm's matchPattern outside the syntax tcs-xtce reads
     // (undefined 40): refused, the only reading so far.
     issue("alarm-pattern", &["reject"]),
+    // When an alarm whose AlarmConditions or ContextMatch names another
+    // parameter is evaluated again (incomplete 17): refused where the
+    // other parameter comes in a packet without the alarm's own, as only
+    // there may the readings differ; on an update of its own parameter,
+    // with the other's latest value; also on each update of a parameter
+    // it names, which needs a processor and isn't implemented; or only
+    // with values from the same packet, as tcs-xtce 0 evaluated it.
+    was(
+        "alarm-reevaluation",
+        &["reject", "own-update", "any-named", "same-packet"],
+        &["same-packet"],
+    ),
+    // Algorithms whose outputs trigger, directly or through others, their
+    // own algorithm (undefined 130): refused where a packet triggers one,
+    // naming every link of the loop; or each algorithm run at most once
+    // for each update from outside, as tcs-xtce 0, in which an output
+    // triggers nothing, took it.
+    was(
+        "algorithm-loop",
+        &["reject", "once-per-update"],
+        &["once-per-update"],
+    ),
     was("algorithm-names", &["reject", "share"], &["share"]),
     // The value of an algorithm's output of other than a float type
     // (undefined 48): refused, the double the algorithm computes, as
@@ -234,6 +362,23 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "assignment-wins"],
         &["assignment-wins"],
     ),
+    // What an AutoInvert's badFramesToAutoInvert counts (ambiguous 114):
+    // refused wherever a stream has an AutoInvert, frames' worth of bits
+    // searched without finding the sync pattern, as tcs-xtce 0 counted, or
+    // failed attempts to verify a pattern found.
+    was(
+        "auto-invert-count",
+        &["reject", "bits-searched", "failed-verify"],
+        &["bits-searched"],
+    ),
+    // Whether losing the lock on a stream AutoInvert has inverted undoes
+    // the inversion (ambiguous 114): refused wherever a stream has an
+    // AutoInvert, kept, as tcs-xtce 0 kept it, or undone.
+    was(
+        "auto-invert-lock-loss",
+        &["reject", "keep", "revert"],
+        &["keep"],
+    ),
     // A BaseMetaCommand with no ArgumentAssignmentList (contradictory 24):
     // refused, or taken, the list being optional, as tcs-xtce 0 read it.
     was("base-assignments", &["reject", "optional"], &["optional"]),
@@ -278,6 +423,15 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "per-byte", "whole-value"],
         &["per-byte"],
     ),
+    // A bitwise operator, which the XTCE schema says to use only on
+    // unsigned operands, with an operand that may be negative (undefined
+    // 47): refused, or the operands taken as 64-bit two's complement
+    // integers, as tcs-xtce 0 took them.
+    was(
+        "bitwise-signed",
+        &["reject", "twos-complement"],
+        &["twos-complement"],
+    ),
     // A BlockMetaCommand with the name of a meta-command in its SpaceSystem
     // (ambiguous 19): refused, or the names kept apart, a reference then
     // meaning the meta-command.
@@ -286,6 +440,14 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 60): refused, or the step replaced by that block's
     // steps.
     issue("block-nesting", &["reject", "expand"]),
+    // Whether a BlockMetaCommand of more than one step is one packet or
+    // one for each step (ambiguous 110): refused, a packet for each, as
+    // tcs-xtce 0's block API gave its steps, or one joining them all.
+    was(
+        "block-packets",
+        &["reject", "per-step", "joined"],
+        &["per-step"],
+    ),
     // A BlockMetaCommand's step that names an abstract meta-command
     // (undefined 60): refused, the only reading, as an abstract
     // meta-command isn't instantiated.
@@ -353,6 +515,17 @@ pub const ISSUES: &[Issue] = &[
     // ChangePerSecondAlarmRanges on a time held as text (undefined
     // 19): refused, the only reading.
     issue("change-rate-text", &["reject"]),
+    // A ChangeAlarmRanges of a change per sample with a
+    // spanOfInterestInSamples above 1 (contradictory 88): refused, each
+    // sample judged by its change since the one that many before it, as
+    // the schema says and tcs-xtce 0 read it, that change divided by the
+    // span, or only one sample in every that many judged, as the Element
+    // Description says.
+    was(
+        "change-sample-span",
+        &["reject", "total", "per-sample", "decimate"],
+        &["total"],
+    ),
     // Whether a ChangeAlarmRanges compares the signed change or its
     // absolute value (contradictory 27): refused unless every range is
     // symmetric about zero, the signed change, as tcs-xtce 0 read it, or
@@ -361,6 +534,21 @@ pub const ISSUES: &[Issue] = &[
         "change-sign",
         &["reject", "signed", "absolute"],
         &["signed"],
+    ),
+    // What a change alarm gives a sample with fewer than
+    // spanOfInterestInSamples samples before it (incomplete 18): refused,
+    // normal, as tcs-xtce 0 read it, or no level at all.
+    was(
+        "change-too-few",
+        &["reject", "normal", "no-level"],
+        &["normal"],
+    ),
+    // What level a change alarm gives a sample between those judged under
+    // change-sample-span:decimate (incomplete 19): refused, normal,
+    // no level at all, or the level last reported.
+    issue(
+        "change-unjudged",
+        &["reject", "normal", "no-level", "carry-previous"],
     ),
     // A character set's own byte order against byteOrder, written or
     // the schema's default (contradictory 1): refused, the character
@@ -394,6 +582,19 @@ pub const ISSUES: &[Issue] = &[
     // XTCE allows. tcs-xtce 0 dropped the check without a warning; its pin
     // drops it with one.
     was("check-location", &["reject", "ignore"], &["ignore"]),
+    // The order the checks of one ErrorDetectCorrect are computed in,
+    // where one's bits hold another's field (undefined 140): refused
+    // where the readings may differ, that is, where a check's bits may
+    // hold the field of one that doesn't come before it both in the
+    // document and in the packet; the document's order, each computed
+    // with the fields of those before it filled in; the order of their
+    // fields, as tcs-xtce 0 computed them; or each over the data as it
+    // is sent.
+    was(
+        "check-order",
+        &["reject", "document-order", "field-order", "as-received"],
+        &["field-order"],
+    ),
     was("check-size", &["reject", "low-bits"], &["low-bits"]),
     // Where an error check's bits stop (undefined 25): refused where
     // bits may follow its field in what it covers, or, from the end,
@@ -461,9 +662,13 @@ pub const ISSUES: &[Issue] = &[
     ),
     // Which bits of a container its ContainerSegmentRefEntry segments
     // hold when they add up to more than the container (ambiguous 20):
-    // refused, the only resolution until it is decided how many bits of
-    // the packet the segment left short takes.
-    issue("container-segment-bits", &["reject"]),
+    // refused, or laid from the container's start, the last segment short,
+    // or counted back from its end, the first short. A short segment takes
+    // only the bits of the container it holds.
+    issue(
+        "container-segment-bits",
+        &["reject", "first-bits", "last-bits"],
+    ),
     // Which of an alarm's contexts gives its level (contradictory 82):
     // refused where the readings may differ; the first whose criteria
     // hold, as tcs-xtce 0 read it; the most severe of all that hold; or
@@ -607,6 +812,16 @@ pub const ISSUES: &[Issue] = &[
     // algorithm or calibrator runs (undefined 85): refused, the only
     // reading, as it has no value yet.
     issue("hook-input-order", &["reject"]),
+    // A container's non-zero idlePattern where it may have bits no entry
+    // occupies (contradictory 21): refused, as the schema puts the
+    // pattern in those bits; or the pattern of a whole idle container,
+    // as the Element Description says and tcs-xtce 0 read it, which a
+    // packet codec never makes, leaving the bits zero.
+    was(
+        "idle-pattern",
+        &["reject", "whole-container"],
+        &["whole-container"],
+    ),
     was(
         "included-assignment",
         &["reject", "checked", "fixed"],
@@ -679,6 +894,17 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "with-base"],
         &["with-base"],
     ),
+    // Where the values a message's MatchCriteria compare are, among
+    // messages whose containers differ (incomplete 21): refused where a
+    // compared parameter isn't at one place in a base the containers all
+    // share; in each message's own container, tried in turn, as tcs-xtce 0
+    // read it; or only in such a shared base, refusing the document
+    // otherwise.
+    was(
+        "message-match-layout",
+        &["reject", "each-candidate", "shared-base"],
+        &["each-candidate"],
+    ),
     // What a MetaCommandRef imports (undefined 61): refused where the
     // meta-command's references would name something else from the
     // referring SpaceSystem, or a second name for the meta-command,
@@ -750,6 +976,41 @@ pub const ISSUES: &[Issue] = &[
     // A type without a data encoding that a packet lays out
     // (incomplete 3): refused, the only reading.
     issue("no-encoding", &["reject"]),
+    // A parameter read before any value of it has been received
+    // (undefined 129), in each context that may read one: another
+    // parameter's AlarmConditions or CustomAlarm, a custom criterion, a
+    // TransmissionConstraint's condition, an algorithm's input (a
+    // periodic trigger's too), a ContextSignificance's condition and a
+    // TimeAssociation's time. A value withheld under --resolve-open
+    // validity-effect is a value that isn't there: reject refuses an
+    // alarm or a custom criterion given one. tcs-xtce evaluates none of
+    // the other contexts, so reject refuses nothing there yet; the other
+    // readings, which need a processor or aren't built yet, are refused
+    // as not implemented (see NOT_IMPLEMENTED).
+    issue(
+        "no-value-yet-alarm",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-constraint",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-criterion",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-input",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-significance",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    issue(
+        "no-value-yet-time",
+        &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
     // A container that isn't abstract and that another derives from,
     // whose criteria may match a packet too (ambiguous 24): refused; the
     // derived container, as tcs-xtce 0 took it; the base, decoding going
@@ -759,6 +1020,15 @@ pub const ISSUES: &[Issue] = &[
         "non-abstract-base",
         &["reject", "derived", "base", "both"],
         &["derived"],
+    ),
+    // What a NUL is when string-fixed-padding:strip-nul ends a UTF-16 or
+    // UTF-32 string at one (ambiguous 108): refused, or a whole zero
+    // character aligned to the code units, as tcs-xtce 0's fixed-string:zero
+    // took it.
+    was(
+        "nul-width",
+        &["reject", "whole-character"],
+        &["whole-character"],
     ),
     // Scientific and engineering notation in a ToString's NumberFormat
     // (undefined 125): refused where a type has either, or written as
@@ -896,10 +1166,28 @@ pub const ISSUES: &[Issue] = &[
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),
+    // What a CRC's reflectRemainder="true" does to its remainder
+    // (ambiguous 109): refused on a CRC of 2 bits or more, where the
+    // readings differ; its bits reversed, as tcs-xtce 0 read it; or its
+    // bytes swapped, refused on a CRC that isn't whole bytes.
+    was(
+        "remainder-reflect",
+        &["reject", "bit-reflect", "byte-swap"],
+        &["bit-reflect"],
+    ),
     was(
         "repeat-count",
         &["reject", "count-all", "count-extra"],
         &["count-all"],
+    ),
+    // Whether encoding the copies of an entry with a RepeatEntry takes a
+    // value for each copy or one value for them all (ambiguous 107):
+    // refused where the count can be above 1; a value for each copy, as
+    // tcs-xtce 0 read it; or one value, written into every copy.
+    was(
+        "repeat-encode",
+        &["reject", "each-copy", "same-value"],
+        &["each-copy"],
     ),
     // A repeated parameter's or argument's initialValue, or those of a
     // repeated included container's values (undefined 64): refused, or
@@ -931,10 +1219,13 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 83): refused, or its bits end at the first segment.
     issue("segmented-check", &["reject", "first-segment"]),
     // An unqualified SpaceSystem reference that only the name of a
-    // SpaceSystem the search looks in itself matches (undefined 86):
-    // refused as unsupported, or that SpaceSystem, counted as a node of
-    // the tree searched. tcs-xtce 0 left it unresolved, an issue in the
-    // document, which the pin tcsxtce-0 still gives.
+    // SpaceSystem the search looks in itself matches, or a relative
+    // path's first step that only the name of the SpaceSystem it is
+    // written in matches (undefined 86): refused as unsupported where the
+    // readings differ, or that SpaceSystem, counted as a node of the tree
+    // searched. tcs-xtce 0 left the reference unresolved, an issue in the
+    // document, and the path to path-scope, which the pin tcsxtce-0 still
+    // gives.
     issue("self-name", &["reject", "includes-self"]),
     // A meta-command whose base gives transmission constraints, an Interlock
     // or alarm suspensions (undefined 57): refused; inherited as the
@@ -1020,6 +1311,10 @@ pub const ISSUES: &[Issue] = &[
     // it; or sorted so, the later of two at one raw value applying from
     // that value on.
     was("spline-point-order", &["reject", "sort", "step"], &["sort"]),
+    // A MathOperation that leaves more than one value on its stack
+    // (undefined 131): refused, or the value on top. One that leaves none,
+    // or whose operator finds too few operands, is invalid.
+    issue("stack-result", &["reject", "top"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -1116,10 +1411,67 @@ pub const ISSUES: &[Issue] = &[
     // Transformed data that may not start on a byte boundary (undefined
     // 30): refused, the only reading so far.
     issue("transform-start", &["reject"]),
+    // An OnContainerUpdateTrigger naming a container that others derive
+    // from (ambiguous 105): refused where a packet of a derived container
+    // would trigger it; triggered by every container derived from it, as
+    // tcs-xtce 0 read it; or only by that container itself.
+    was(
+        "trigger-abstract-container",
+        &["reject", "derived-too", "exact"],
+        &["derived-too"],
+    ),
+    // An algorithm's triggerContainer (ambiguous 106): refused, the only
+    // reading, where a packet triggers the algorithm.
+    issue("trigger-container", &["reject"]),
+    // A CustomAlgorithm without a TriggerSet (undefined 127): refused
+    // where a packet holds one of its inputs; never run by a packet, as
+    // tcs-xtce 0 read it; or run on an update of any of its inputs.
+    was(
+        "trigger-none",
+        &["reject", "never", "any-input"],
+        &["never"],
+    ),
+    // What an OnParameterUpdateTrigger counts as an update (ambiguous
+    // 104): refused where a packet triggers an algorithm only by one;
+    // every sample, as tcs-xtce 0 read it; or only a value that differs
+    // from the last, which needs a processor and isn't implemented.
+    was(
+        "trigger-update",
+        &["reject", "every-sample", "changed-value"],
+        &["every-sample"],
+    ),
+    // An operation of a MathOperation that XTCE leaves undefined, such as
+    // / by 0 (undefined 47): the value it gives fails at run time, or it
+    // gives its floating-point result, an infinity or NaN, as tcs-xtce 0
+    // gave it. No reject: nearly every operator is undefined for some
+    // operand, and only a value a packet holds relies on the point.
+    was(
+        "undefined-arithmetic",
+        &["runtime-error", "float-result"],
+        &["float-result"],
+    ),
     was(
         "unlisted-enum",
         &["reject", "runtime-error", "accept"],
         &["runtime-error"],
+    ),
+    // The alarm level of an enumeration's raw value that no label lists,
+    // which unlisted-enum:accept keeps (undefined 46): refused where the
+    // type's encoding can hold one, or the alarm's defaultAlarmLevel, as
+    // tcs-xtce 0 read it, or a level of its own, one reading per level
+    // above normal, as the schema makes it an alarm case.
+    was(
+        "unlisted-enum-alarm",
+        &[
+            "reject",
+            "default-level",
+            "watch",
+            "warning",
+            "distress",
+            "critical",
+            "severe",
+        ],
+        &["default-level"],
     ),
     was(
         "unused-bits",
@@ -1153,12 +1505,21 @@ pub const ISSUES: &[Issue] = &[
         &["override"],
     ),
     // What a false ValidityCondition does (undefined 119): refused on a
-    // parameter with an alarm; the value marked invalid alone; or also
-    // given no alarm level and not counted by the alarm monitor, as
-    // tcs-xtce 0 read it.
+    // parameter that feeds an alarm, an algorithm, another parameter's
+    // alarm context or ValidityCondition, or a context calibrator's
+    // match; the value marked invalid alone; also given no alarm level
+    // and not counted by the alarm monitor, as tcs-xtce 0 read it; also
+    // absent to algorithms and to the alarm contexts and ValidityConditions
+    // of other parameters; or also absent to context calibrators' matches.
     was(
         "validity-effect",
-        &["reject", "mark-only", "no-alarm"],
+        &[
+            "reject",
+            "mark-only",
+            "no-alarm",
+            "withhold",
+            "withhold-calibration",
+        ],
         &["no-alarm"],
     ),
     // How a meta-command's Complete and Execution verifiers combine with
@@ -1176,6 +1537,11 @@ pub const ISSUES: &[Issue] = &[
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
     issue("wide-calibration", &["reject", "double"]),
+    // What an algorithm does with an input withheld under
+    // --resolve-open validity-effect:withhold or withhold-calibration
+    // (undefined 119): refused where one may be; run without it, as when
+    // a packet doesn't hold it; or not run.
+    issue("withheld-input", &["reject", "absent", "skip"]),
     // An xi:include in a SpaceSystem, which the Green Book (4.2.4-4.2.5)
     // and the 1.3 schema (line 172) make available without saying which
     // of XInclude's features apply (incomplete 5): refused, or XInclude
@@ -1841,6 +2207,18 @@ impl Resolutions {
                 is.resolutions.join(", ")
             )));
         };
+        if let Some(why) = not_implemented(issue, resolution) {
+            let others = implemented_others(issue);
+            let instead = match others.len() {
+                0 => "reject, the default".to_string(),
+                _ => format!("reject or {}", others.join(", ")),
+            };
+            return Err(invalid(format!(
+                "'{item}' is not implemented: {why}, which is the work of \
+                 a processor of the data, not of tcs-xtce; give {issue} \
+                 {instead}"
+            )));
+        }
         self.chosen[i] = r;
         self.pinned[i] = None;
         Ok(())
@@ -2138,6 +2516,41 @@ mod tests {
     }
 
     #[test]
+    fn resolutions_not_implemented_are_refused() {
+        for (tag, res, _) in NOT_IMPLEMENTED {
+            let is = &ISSUES[Resolutions::index(tag)];
+            let each: Vec<&str> = if *res == "*" {
+                is.resolutions[1..].to_vec()
+            } else {
+                assert!(is.resolutions.contains(res), "{tag}:{res}");
+                vec![res]
+            };
+            for r in each {
+                let m = refused(&format!("{tag}:{r}"));
+                assert!(m.contains("is not implemented"), "{m}");
+                assert!(m.contains(&format!("give {tag} reject")), "{m}");
+            }
+            // Its reject, and its pins, are taken.
+            Resolutions::parse([format!("{tag}:reject").as_str()]).unwrap();
+            Resolutions::parse([format!("{tag}:tcsxtce-0").as_str()]).unwrap();
+        }
+        let m = refused("trigger-update:changed-value");
+        assert!(m.contains("give trigger-update reject or every-sample"));
+        let m = refused("no-value-yet-input:wait");
+        assert!(m.contains("give no-value-yet-input reject, the default"));
+        assert_eq!(
+            implemented_others("alarm-reevaluation"),
+            ["own-update", "same-packet"]
+        );
+        // A pin never gives a resolution that isn't implemented.
+        for is in ISSUES {
+            for v in is.versions {
+                assert_eq!(not_implemented(is.tag, v), None, "{}", is.tag);
+            }
+        }
+    }
+
+    #[test]
     fn every_issue_rejects_and_its_versions_fit() {
         for is in ISSUES {
             if NO_REJECT.contains(&is.tag) {
@@ -2156,7 +2569,9 @@ mod tests {
     }
 
     /// Reads the manual's table of `--resolve-open` issues: each issue's
-    /// tag, with its resolutions in the order the table gives them.
+    /// tag, with its resolutions in the order the table gives them. The
+    /// table's rows are one file per issue, docs/issues/resolve-open/
+    /// <tag>.rst, which the manual includes in the order of their names.
     ///
     /// # Returns
     ///
@@ -2164,21 +2579,28 @@ mod tests {
     ///
     /// # Panics
     ///
-    /// If the manual can't be read or has no such table.
+    /// If the rows' directory or one of its files can't be read.
     fn manual_table() -> Vec<(String, Vec<String>)> {
-        let path =
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/tcs-xtce.rst");
-        let text = std::fs::read_to_string(path).expect("the manual");
-        let start = text
-            .find(".. list-table:: The open issues and their resolutions")
-            .expect("the table");
-        let end = text[start..]
-            .find("\nMatching other implementations")
-            .expect("the table's end");
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/issues/resolve-open"
+        );
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .expect("the table's rows")
+            .map(|e| e.expect("a row's file").path())
+            .filter(|p| p.extension().is_some_and(|x| x == "rst"))
+            .collect();
+        // In the order of their tags, as the manual has them: by the
+        // whole file name, "a-b.rst" would come before "a.rst".
+        files.sort_by(|a, b| a.file_stem().cmp(&b.file_stem()));
+        let text: String = files
+            .iter()
+            .map(|p| std::fs::read_to_string(p).expect("a row's file"))
+            .collect();
         let mut out: Vec<(String, Vec<String>)> = Vec::new();
         let mut row_start = false;
-        for line in text[start..start + end].lines() {
-            if let Some(rest) = line.strip_prefix("   * -") {
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("* -") {
                 row_start = true;
                 let tag = rest.trim().trim_matches('`');
                 if !tag.is_empty() && tag != "Issue" {
@@ -2187,7 +2609,7 @@ mod tests {
             } else if row_start {
                 row_start = false;
                 if let (Some(rest), Some(last)) =
-                    (line.strip_prefix("     - "), out.last_mut())
+                    (line.strip_prefix("  - "), out.last_mut())
                 {
                     for r in rest.split(", ") {
                         last.1.push(r.trim_matches('`').to_string());
@@ -2210,6 +2632,103 @@ mod tests {
         for (is, (_, res)) in ISSUES.iter().zip(&table) {
             assert_eq!(is.resolutions, res.as_slice(), "{}", is.tag);
         }
+    }
+
+    /// Readings the manual names as not implemented yet: each
+    /// `tag:reading`, which its "Not implemented" list describes.
+    const PLANNED: [&str; 6] = [
+        "alarm-context-count:count-per-context",
+        "check-span:zero-field",
+        "forward-condition:history",
+        "idle-pattern:fill-gaps",
+        "inherited-size:own-packet",
+        "instance-past:history",
+    ];
+
+    /// Says whether `tag:reading`, as a document names it, is one that
+    /// `--resolve-open` or `--match-implementation` takes, or one the
+    /// manual names as planned. A tag neither table has, such as `xs` in
+    /// `xs:double`, isn't a flag's, and passes.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`     - The text before the colon.
+    /// * `reading` - The text after it.
+    ///
+    /// # Returns
+    ///
+    /// Whether the pair names something that exists.
+    fn named_reading_exists(tag: &str, reading: &str) -> bool {
+        let pin = reading
+            .strip_prefix("tcsxtce-")
+            .is_some_and(|v| v.parse::<u32>().is_ok() || v == "<major>");
+        if tag == "all" {
+            return pin;
+        }
+        let issue = ISSUES.iter().find(|i| i.tag == tag);
+        let departure = DEPARTURES.iter().find(|d| d.tag == tag);
+        if issue.is_none() && departure.is_none() {
+            return true;
+        }
+        pin || issue.is_some_and(|i| i.resolutions.contains(&reading))
+            || departure.is_some_and(|d| {
+                d.implementations.iter().any(|(n, _)| *n == reading)
+            })
+            || PLANNED.contains(&format!("{tag}:{reading}").as_str())
+    }
+
+    /// Lists the .rst files under a directory, at any depth.
+    ///
+    /// # Arguments
+    ///
+    /// * `dir` - The directory.
+    /// * `out` - Where the files' paths are added.
+    ///
+    /// # Panics
+    ///
+    /// If a directory can't be read.
+    fn rst_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).expect("a docs directory") {
+            let p = e.expect("a docs entry").path();
+            if p.is_dir() {
+                rst_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rst") {
+                out.push(p);
+            }
+        }
+    }
+
+    #[test]
+    fn readings_the_documents_name_exist() {
+        let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/");
+        let mut wrong = Vec::new();
+        // The two documents, and the issue files they include (made
+        // lists among them, which repeat what the files say).
+        let mut names: Vec<std::path::PathBuf> =
+            ["tcs-xtce.rst", "xtce-issues.rst"]
+                .iter()
+                .map(|n| std::path::Path::new(docs).join(n))
+                .collect();
+        rst_files(&std::path::Path::new(docs).join("issues"), &mut names);
+        assert!(names.len() > 100, "the issue files weren't found");
+        for path in &names {
+            let name = path.display();
+            let text = std::fs::read_to_string(path).expect("the document");
+            // Inline literals are the odd pieces between ``.
+            for lit in text.split("``").skip(1).step_by(2) {
+                let words = lit
+                    .split(|c: char| c.is_whitespace() || c == ',' || c == '=');
+                for word in words {
+                    let Some((tag, reading)) = word.split_once(':') else {
+                        continue;
+                    };
+                    if !named_reading_exists(tag, reading) {
+                        wrong.push(format!("{name}: {word}"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "no such reading: {wrong:?}");
     }
 
     #[test]
@@ -2258,6 +2777,8 @@ mod tests {
         ("alarm-level-change", "immediate"),
         ("alarm-match", "whole"),
         ("alarm-nesting", "most-severe"),
+        ("alarm-reevaluation", "same-packet"),
+        ("algorithm-loop", "once-per-update"),
         ("algorithm-names", "share"),
         ("algorithm-output", "double"),
         ("algorithm-output-value", "engineering"),
@@ -2265,12 +2786,16 @@ mod tests {
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("assignment-initial", "assignment-wins"),
+        ("auto-invert-count", "bits-searched"),
+        ("auto-invert-lock-loss", "keep"),
         ("base-assignments", "optional"),
         ("base-type-merge", "table-rules"),
         ("bcd-size", "nibbles"),
         ("binary-partial", "right-aligned"),
         ("binary-span", "exact-bits"),
         ("bit-order-scope", "per-byte"),
+        ("bitwise-signed", "twos-complement"),
+        ("block-packets", "per-step"),
         ("block-step-values", "any-source"),
         ("boolean-strings", "capitalized"),
         ("boolean-value", "boolean"),
@@ -2280,9 +2805,12 @@ mod tests {
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
         ("change-rate-span", "samples"),
+        ("change-sample-span", "total"),
         ("change-sign", "signed"),
+        ("change-too-few", "normal"),
         ("charset-byte-order", "charset-wins"),
         ("check-location", "ignore"),
+        ("check-order", "field-order"),
         ("check-size", "low-bits"),
         ("check-span", "to-field"),
         ("command-calibrator", "invert"),
@@ -2300,12 +2828,14 @@ mod tests {
         ("float-compare", "double"),
         ("float-overflow", "ieee-overflow"),
         ("float-type-size", "encoding-size"),
+        ("idle-pattern", "whole-container"),
         ("included-assignment", "checked"),
         ("instance-past", "from-latest"),
         ("instance-zero", "last"),
         ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
         ("message-container", "with-base"),
+        ("message-match-layout", "each-candidate"),
         ("meta-command-ref", "alias"),
         ("min-conformance", "one"),
         ("missing-terminator", "fill-allocation"),
@@ -2316,13 +2846,16 @@ mod tests {
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
         ("non-abstract-base", "derived"),
+        ("nul-width", "whole-character"),
         ("overlap", "overwrite"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
         ("polynomial-terms", "accumulate"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
+        ("remainder-reflect", "bit-reflect"),
         ("repeat-count", "count-all"),
+        ("repeat-encode", "each-copy"),
         ("segment-order", "msb-first"),
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
@@ -2339,7 +2872,12 @@ mod tests {
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
         ("transform-check", "before"),
+        ("trigger-abstract-container", "derived-too"),
+        ("trigger-none", "never"),
+        ("trigger-update", "every-sample"),
+        ("undefined-arithmetic", "float-result"),
         ("unlisted-enum", "runtime-error"),
+        ("unlisted-enum-alarm", "default-level"),
         ("unused-bits", "unchecked"),
         ("utf-byte-order", "follow-byte-order"),
         ("valid-range", "runtime-error"),

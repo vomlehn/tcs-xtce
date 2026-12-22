@@ -300,6 +300,198 @@ class XrefCheckTest(unittest.TestCase):
             **{"README.md": "See https://github.com/vomlehn/not-public/x.\n"})
         self.only(f, "README.md:1:", "not-public", "isn't public")
 
+    # The table of the undefined issues, with a row for each of the three.
+    TABLE = """\
+.. list-table:: The undefined issues
+   :header-rows: 1
+
+   * - No.
+     - Issue
+   * - `1 <undefined 1_>`__
+     - Where bit 0 is
+   * - `2 <undefined 2_>`__
+     - A longer packet
+   * - `3 <undefined 3_>`__
+     - Withdrawn
+
+"""
+
+    def with_table(self, table):
+        """Runs the checker on the issue list with a table of its issues.
+
+        Args:
+            table: The table, put after the list's title.
+
+        Returns:
+            The failures the checker finds, as text.
+        """
+        head = "Issues\n======\n\n"
+        return self.tree(
+            **{"docs/xtce-issues.rst": ISSUES.replace(head, head + table)})
+
+    def test_a_table_with_a_row_for_each_issue_passes(self):
+        """A table with one row for each issue, withdrawn too, in order,
+        has nothing to report."""
+        self.assertEqual(self.with_table(self.TABLE), [])
+
+    def test_an_issue_with_no_row_in_its_table(self):
+        """An issue that its kind's table has no row for is reported."""
+        f = self.with_table(
+            self.TABLE.replace("   * - `2 <undefined 2_>`__\n     - A longer "
+                               "packet\n", ""))
+        self.only(f, "docs/xtce-issues.rst:4:", "no row for undefined 2")
+
+    def test_a_row_for_an_issue_the_list_lacks(self):
+        """A row for an issue that isn't in the list is reported."""
+        f = self.with_table(
+            self.TABLE.replace("   * - `3 <undefined 3_>`__\n     - "
+                               "Withdrawn\n",
+                               "   * - `3 <undefined 3_>`__\n     - Withdrawn\n"
+                               "   * - `4 <undefined 4_>`__\n     - None\n"))
+        self.only(f, "undefined 4, which the list doesn't have")
+
+    def test_two_rows_for_one_issue(self):
+        """Two rows for one issue are each reported."""
+        f = self.with_table(
+            self.TABLE.replace("   * - `3 <undefined 3_>`__\n     - "
+                               "Withdrawn\n",
+                               "   * - `3 <undefined 3_>`__\n     - Withdrawn\n"
+                               "   * - `3 <undefined 3_>`__\n     - Again\n"))
+        self.assertEqual(len(f), 2, f)
+        for one in f:
+            self.assertIn("more than one row for undefined 3", one)
+
+    def test_rows_out_of_order(self):
+        """A row after a row of a higher number is reported."""
+        rows = ("   * - `1 <undefined 1_>`__\n     - Where bit 0 is\n"
+                "   * - `2 <undefined 2_>`__\n     - A longer packet\n")
+        swapped = ("   * - `2 <undefined 2_>`__\n     - A longer packet\n"
+                   "   * - `1 <undefined 1_>`__\n     - Where bit 0 is\n")
+        f = self.with_table(self.TABLE.replace(rows, swapped))
+        self.only(f, "row for undefined 1 after the one for undefined 2")
+
+    def test_a_row_that_shows_one_number_and_links_another(self):
+        """A row whose shown number isn't the one it links to is
+        reported."""
+        f = self.with_table(
+            self.TABLE.replace("`3 <undefined 3_>`", "`4 <undefined 3_>`"))
+        self.assertTrue(
+            any("shows one number and links to another" in x for x in f), f)
+
+
+# The issue list and manual, with each issue's part in files of its own,
+# as docs/issue_includes.py makes lists of.
+INCLUDING_ISSUES = """\
+Issues
+======
+
+.. list-table:: The undefined issues
+   :header-rows: 1
+
+   .. include:: issues/undefined-rows.rst
+
+Undefined
+=========
+
+.. include:: issues/undefined-sections.rst
+"""
+
+INCLUDING_MANUAL = """\
+Manual
+======
+
+Readings
+--------
+
+.. include:: issues/undefined-readings.rst
+
+.. _undefined 1: xtce-issues.html#undefined-1
+"""
+
+# The files of the one issue, undefined 1, by their names in its directory.
+ISSUE_ONE = {
+    "table-header.rst": "* - No.\n  - Issue\n",
+    "undefined-1/table-row.rst": "* - `1 <undefined 1_>`__\n  - Where bit 0 "
+                                 "is\n  - Bit layout\n",
+    "undefined-1/section.rst": ".. _undefined 1:\n\nUndefined 1: Where bit 0 "
+                               "is\n"
+                               "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n"
+                               "tcs-xtce's reading: `undefined 1 in the "
+                               "manual\n"
+                               "<tcs-xtce.html#reading-undefined-1>`__.\n",
+    "undefined-1/reading.rst": "1. .. _reading-undefined-1:\n\n"
+                               "   **Where bit 0 is** (`undefined 1`_).\n",
+    "undefined-1/place.txt": "section-area: Bit layout\n"}
+
+
+class IncludedIssuesTest(unittest.TestCase):
+    """Runs the checker on trees whose issues have files of their own."""
+
+    def tree(self, **changes):
+        """Makes a tree of issues in files, consistent but for changes.
+
+        Args:
+            **changes: For each file of docs/issues to change, its path
+                       within it with "__" for "/" and "_dash_" for "-"
+                       and "_dot_" for ".", the text to give it, or None
+                       to leave it out; and "docs" files by their names
+                       as in XrefCheckTest.tree.
+
+        Returns:
+            The failures the checker finds in it, as text.
+        """
+        files = {"docs/xtce-issues.rst": INCLUDING_ISSUES,
+                 "docs/tcs-xtce.rst": INCLUDING_MANUAL}
+        for name, text in ISSUE_ONE.items():
+            files["docs/issues/" + name] = text
+        files["docs/issue_includes.py"] = (
+            Path(__file__).with_name("..") / "docs"
+            / "issue_includes.py").resolve().read_text(encoding="utf-8")
+        files.update(changes)
+        with tempfile.TemporaryDirectory() as top:
+            for rel, text in files.items():
+                if text is None:
+                    continue
+                path = Path(top) / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            return [str(f) for f in xref_check.Checker(top).run()]
+
+    def test_issues_in_files_of_their_own_pass(self):
+        """The issues' files, put together, have nothing to report."""
+        self.assertEqual(self.tree(), [])
+
+    def test_a_failure_names_the_issues_file(self):
+        """A failure in an included file is reported at its place in that
+        file, not in the document that includes it."""
+        f = self.tree(
+            **{"docs/issues/undefined-1/reading.rst": ISSUE_ONE[
+                   "undefined-1/reading.rst"].replace("(`undefined 1`_)",
+                                                      "(undefined 1)")})
+        self.assertEqual(len(f), 1, f)
+        self.assertIn("docs/issues/undefined-1/reading.rst:1:", f[0])
+        self.assertIn("doesn't link back", f[0])
+
+    def test_an_issue_with_no_row_file(self):
+        """An issue whose directory has no table-row.rst has no row in
+        its table, which is reported."""
+        f = self.tree(**{"docs/issues/undefined-1/table-row.rst": None})
+        self.assertEqual(len(f), 1, f)
+        self.assertIn("has no row for undefined 1", f[0])
+
+    def test_a_file_in_the_directory_of_another_issue(self):
+        """A section in the directory of a different issue is reported."""
+        f = self.tree(**{"docs/issues/undefined-2/section.rst": ISSUE_ONE[
+                             "undefined-1/section.rst"]})
+        self.assertTrue(any("docs/issues/undefined-2/section.rst:1:" in x
+                            and "doesn't start with a line for that issue" in x
+                            for x in f), f)
+
+    def test_a_loop_of_includes(self):
+        """A document that includes itself is reported, with the loop."""
+        f = self.tree(**{"docs/loop.rst": ".. include:: loop.rst\n"})
+        self.assertTrue(any("includes loop" in x for x in f), f)
+
 
 if __name__ == "__main__":
     unittest.main()

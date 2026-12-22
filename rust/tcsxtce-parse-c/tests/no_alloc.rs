@@ -1127,14 +1127,24 @@ fn message(e: &xtce_dyn_read_error, i: usize) -> String {
 ///
 /// The text.
 fn text(e: &xtce_dyn_read_error) -> String {
-    let mut buf = vec![0u8; 4096];
+    // The first call, into no buffer, gives the text's length; the second
+    // writes the text into a buffer of that length and its NUL, as
+    // snprintf does.
     let mut len = 0;
+    let r = xtce_dyn_read_error_text(
+        e,
+        c_slice::Mut::from(&mut [][..]),
+        Some(&mut len),
+    );
+    assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    let mut buf = vec![0u8; len + 1];
     let r = xtce_dyn_read_error_text(
         e,
         c_slice::Mut::from(&mut buf[..]),
         Some(&mut len),
     );
     assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    assert_eq!(len + 1, buf.len());
     String::from_utf8_lossy(&buf[..len]).into_owned()
 }
 

@@ -21,7 +21,8 @@ time is its seconds), ``bool``, ``str`` and ``bytes``.  An enumeration's
 value is its label, a ``str``, as ``Store.get`` and ``Mission.decode``
 give it; ``Store.set`` and ``Mission.encode`` take its label or its
 number, and ``Store.get_raw`` gives its number.  A value with no label
-raises ``PacketError``.
+raises ``PacketError``.  A boolean's raw value is what its encoding holds:
+an ``int``, 0 or 1, or its ``str`` for a boolean held as text.
 
 ``Mission(docs, resolve_open=["overlap:runtime-error"])`` resolves what XTCE
 leaves undefined, incomplete, ambiguous or contradictory as the parser's
@@ -173,7 +174,10 @@ codec's field names:
 each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
 (a MetaCommandRef it names followed to the meta-command it imports), and
 ``arguments``, the argument values the step gives of its own, a list of
-``(argument, value)``.  Sending them is the application's.
+``(argument, value)``.  Sending them is the application's;
+``Mission.pack_block(block)`` packs them, as a list of packets: one for
+each step under ``--resolve-open block-packets:per-step``, one joining
+them under ``block-packets:joined``.
 
 ``Mission.format(type_or_slot, value)`` shows an int or a float as text,
 as the type's ``ToString`` ``NumberFormat`` asks, with the

@@ -136,14 +136,16 @@ fn issues_in_algorithms_are_refused() {
             "<ValueOperand>1</ValueOperand><Operator>+</Operator>",
             "has too few operands",
         ),
-        (
-            "<ValueOperand>1</ValueOperand><ValueOperand>2</ValueOperand>",
-            "leaves 2 values on its stack, not one",
-        ),
     ];
     for (operands, why) in cases {
         assert_invalid(&algorithm_mission(operands, ON_A, "A B"), why);
     }
+    // Values left over are read as stack-result says (undefined 131).
+    let two = "<ValueOperand>1</ValueOperand><ValueOperand>2</ValueOperand>";
+    assert_unsupported(
+        &algorithm_mission(two, ON_A, "A B"),
+        "leaves 2 values on its stack",
+    );
     let dangling = algorithm_mission(SUM, ON_A, "A B")
         .replace(r#"outputParameterRef="O""#, r#"outputParameterRef="Nope""#);
     assert_invalid(&dangling, "unresolved parameter reference 'Nope'");

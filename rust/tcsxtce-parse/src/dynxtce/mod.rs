@@ -308,6 +308,34 @@ pub struct BlockId {
     index: usize,
 }
 
+/// Why [`Mission::pack_block`] couldn't pack a block.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlockError {
+    /// The step that couldn't be packed, from 0.
+    pub step: usize,
+    /// Why not, boxed, as a codec error is large and a block's packing
+    /// rarely fails.
+    pub error: Box<BlockFault>,
+}
+
+/// What went wrong packing a step of a block.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum BlockFault {
+    /// A value the step gives can't be given to its argument, as
+    /// [`Mission::set_field_text`] says.
+    Value {
+        /// The value's place among those the step gives, from 0, as
+        /// [`BlockStep::arguments`] lists them.
+        argument: usize,
+        /// Why it can't be given.
+        error: ValueError,
+    },
+    /// The step's meta-command can't be packed with its values, as
+    /// [`Mission::pack`] says.
+    Run(RunError),
+}
+
 /// A container or meta-command of a mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NodeId {
@@ -698,15 +726,17 @@ fn kept_of(
 
 /// Gives slots of their own to the entries whose values are of another
 /// shape than their parameter's or argument's: a repeated entry, which
-/// holds several copies, or an array entry that holds only some of the
-/// array's elements; and to the copies of a repeated ContainerRefEntry,
-/// named by the container. Each later copy of a value that a
-/// meta-command's included container copies, as SetLimits' second copy
-/// of Limits' container gives, has slots of its own, named by the
-/// includes that copy it. Another second copy of a value in one packet,
-/// and an entry with no largest size, have none; they are kept whole. A
-/// container a node refers to in more than one repeated entry gives its
-/// copies none either, and their lookups say why.
+/// holds several copies, or an ArrayParameterRefEntry that holds only
+/// some of the array's elements; and to the copies of a repeated
+/// ContainerRefEntry, named by the container. Each later copy of a value
+/// that a meta-command's included container copies, as SetLimits'
+/// second copy of Limits' container gives, has slots of its own, named
+/// by the includes that copy it. Another second copy of a value in one
+/// packet, and an entry with no largest size, have none; they are kept
+/// whole. A container a node refers to in more than one repeated entry
+/// gives its copies none either, and their lookups say why. An
+/// ArrayArgumentRefEntry that holds only some of its argument's elements
+/// has none: it reads the argument's own, as its view says.
 ///
 /// # Arguments
 ///
@@ -719,19 +749,21 @@ fn kept_of(
 /// # Returns
 ///
 /// The entries, as owners of their slots; each one's place in that list
-/// by its Local's number; and each copy of an included value, its
-/// Local's number and key, by its node's place and its name through the
-/// includes, such as `LimitsContainer[1].Lo`.
+/// by its Local's number; each copy of an included value, its Local's
+/// number and key, by its node's place and its name through the
+/// includes, such as `LimitsContainer[1].Lo`; and the view of each
+/// argument's entry that holds part of it.
 fn entry_owners(
     nodes: &[NodeEntry],
     params: &[Owner],
     args: &[Owner],
     recs: &Records,
     slots: &mut Vec<SlotEntry>,
-) -> (Vec<Owner>, std::collections::HashMap<i64, usize>, CopyNames) {
+) -> EntryOwners {
     let mut entries = Vec::new();
     let mut by_id = std::collections::HashMap::new();
     let mut copies = CopyNames::default();
+    let mut views = std::collections::HashMap::new();
     for (ni, n) in nodes.iter().enumerate() {
         let fields = &n.node.get(recs).fields;
         let scope = n.node.scope(recs);
@@ -763,6 +795,14 @@ fn entry_owners(
                     );
                 } else {
                     copies.names.insert(at, (l.id, l.key.clone()));
+                }
+            }
+            // An array entry that holds part of its argument reads the
+            // argument's slots, every such entry of it, the first or not.
+            if named.is_none() {
+                if let Some(v) = argument_view(l, args, slots) {
+                    views.insert(l.id, v);
+                    continue;
                 }
             }
             if !first
@@ -888,7 +928,40 @@ fn entry_owners(
             });
         }
     }
-    (entries, by_id, copies)
+    EntryOwners {
+        entries,
+        by_id,
+        copies,
+        views,
+    }
+}
+
+/// Finds where the elements of a field are among its argument's slots,
+/// if it is an array entry that holds part of the argument.
+///
+/// # Arguments
+///
+/// * `l`     - The field.
+/// * `args`  - The arguments.
+/// * `slots` - Every slot made so far, the arguments' among them.
+///
+/// # Returns
+///
+/// Where its elements are, as [`view_of`] gives it; `None` if it isn't
+/// an argument's, or holds the whole argument, or isn't such an entry.
+fn argument_view(
+    l: &crate::model::Local,
+    args: &[Owner],
+    slots: &[SlotEntry],
+) -> Option<View> {
+    let o = args.iter().find(|o| o.key == l.key)?;
+    let own = o.slots.as_ref().ok()?;
+    let mut part = Vec::new();
+    expand(&l.key, &[], l.vt(), None, false, &mut part).ok()?;
+    if part.len() == own.len() {
+        return None;
+    }
+    view_of(l.vt(), &part, own, slots)
 }
 
 /// Says why a member of a repeated container's copies has no slot, if it
@@ -1172,6 +1245,81 @@ struct Owner {
     fixed: Vec<(Vec<Step>, String)>,
 }
 
+/// Where the elements of an array entry that holds part of its argument
+/// are among the argument's own slots. Such an entry has no slots of its
+/// own: the argument is what the program gives a command, and the entry
+/// only says which of its elements the packet holds, so packing reads
+/// them from the argument's slots and unpacking writes them there.
+#[derive(Debug, Clone)]
+struct View {
+    /// The argument's slot that each element of the entry starts at, in
+    /// the entry's order.
+    elems: Vec<usize>,
+    /// How many slots each element has, which follow one another.
+    each: usize,
+}
+
+/// What [`entry_owners`] finds of the entries whose values are of another
+/// shape than their parameter's or argument's.
+struct EntryOwners {
+    /// The entries with slots of their own, as owners of their slots.
+    entries: Vec<Owner>,
+    /// Each such entry's place in `entries`, by its Local's number.
+    by_id: std::collections::HashMap<i64, usize>,
+    /// The names of the copies of values that meta-commands' included
+    /// containers copy.
+    copies: CopyNames,
+    /// The array entries that hold part of their argument, by their
+    /// Locals' numbers, each with where its elements are among the
+    /// argument's slots.
+    views: std::collections::HashMap<i64, View>,
+}
+
+/// Finds where the elements of an array entry that holds part of its
+/// argument are among the argument's slots: each slot the entry would
+/// have is the argument's slot named by the same indexes and members, as
+/// an entry's DimensionList is in the indexes of the argument's type.
+///
+/// # Arguments
+///
+/// * `vt`    - The entry's type: an array of a fixed size.
+/// * `part`  - The slots the entry would have, as [`expand`] gives them.
+/// * `own`   - The argument's slots.
+/// * `slots` - Every slot made so far, the argument's among them.
+///
+/// # Returns
+///
+/// Where its elements are; `None` if its type isn't an array of a fixed
+/// size, or a slot it would have isn't one of the argument's, or an
+/// element's slots don't follow one another in the argument's.
+fn view_of(
+    vt: &VType,
+    part: &[SlotEntry],
+    own: &[usize],
+    slots: &[SlotEntry],
+) -> Option<View> {
+    let Encoding::Array(e) = &vt.enc else {
+        return None;
+    };
+    let Count::Int(n) = e.count else {
+        return None;
+    };
+    let n = usize::try_from(n).ok()?;
+    if n == 0 || e.varies_inside() || !part.len().is_multiple_of(n) {
+        return None;
+    }
+    let each = part.len() / n;
+    let mapped = part
+        .iter()
+        .map(|p| own.iter().copied().find(|&i| slots[i].steps == p.steps))
+        .collect::<Option<Vec<usize>>>()?;
+    let elems = mapped
+        .chunks(each.max(1))
+        .map(|c| c.windows(2).all(|w| w[1] == w[0] + 1).then_some(c[0]))
+        .collect::<Option<Vec<usize>>>()?;
+    Some(View { elems, each })
+}
+
 /// A mission, read and resolved: its packets and the names they use.
 ///
 /// Looking names up -- [`Mission::entry`], [`Mission::entry_slots`],
@@ -1255,12 +1403,16 @@ pub struct Mission {
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
     /// The entries whose values are of another shape than their
-    /// parameter's or argument's -- a repeated entry, or an array entry
-    /// that holds only some of the array's elements -- each with slots of
-    /// its own, of the entry's shape.
+    /// parameter's or argument's -- a repeated entry, or a parameter's
+    /// array entry that holds only some of the array's elements -- each
+    /// with slots of its own, of the entry's shape.
     entries: Vec<Owner>,
     /// Each such entry's place in `entries`, by its Local's number.
     entry_by_id: std::collections::HashMap<i64, usize>,
+    /// The array entries that hold part of their argument, which have no
+    /// slots of their own, by their Locals' numbers: where each one's
+    /// elements are among the argument's slots.
+    views: std::collections::HashMap<i64, View>,
     /// The names of the copies of values that meta-commands' included
     /// containers copy.
     copy_names: CopyNames,
@@ -2277,6 +2429,9 @@ impl Mission {
                 .resolve
                 .is("context-alarms", "fall-through"),
             ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
+            float_result: c.resolve.is("undefined-arithmetic", "float-result"),
+            // A store's setting, not the mission's: packing copies it.
+            skip_raw_range: false,
         };
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(
@@ -2337,8 +2492,12 @@ impl Mission {
                 }
             }
         }
-        let (entries, entry_by_id, copy_names) =
-            entry_owners(&nodes, &params, &args, &c.recs, &mut slots);
+        let EntryOwners {
+            entries,
+            by_id: entry_by_id,
+            copies: copy_names,
+            views,
+        } = entry_owners(&nodes, &params, &args, &c.recs, &mut slots);
         let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
         let slot_initials: Vec<Option<Lit>> =
@@ -2382,6 +2541,10 @@ impl Mission {
             .iter()
             .map(|t| match t.kind.as_str() {
                 "string" => interp::str_cap(t),
+                // A boolean held as text, whose raw value is its text.
+                "bool" if matches!(t.enc, Encoding::String(_)) => {
+                    interp::str_cap(t)
+                }
                 "binary" => interp::bytes_cap(t),
                 _ => 0,
             })
@@ -2496,6 +2659,7 @@ impl Mission {
             owner_slots,
             entries,
             entry_by_id,
+            views,
             copy_names,
             whole_by_id: std::collections::HashMap::new(),
             whole_templates: Vec::new(),
@@ -3393,8 +3557,12 @@ impl Mission {
     /// the parameter or argument has, or a member or element of one; or,
     /// for a meta-command, any of its arguments. An entry of another
     /// shape than its parameter or argument -- a repeated entry, or an
-    /// array entry that holds only some of the elements -- has slots of
-    /// its own, of its shape, apart from the parameter's or argument's.
+    /// ArrayParameterRefEntry that holds only some of the elements -- has
+    /// slots of its own, of its shape, apart from the parameter's or
+    /// argument's. An ArrayArgumentRefEntry that holds only some of the
+    /// elements has none: its elements are the argument's, by the indexes
+    /// of the argument's type, as the argument is what a program gives a
+    /// command.
     ///
     /// # Arguments
     ///
@@ -4151,6 +4319,77 @@ impl Mission {
             mission: self.id,
             index,
         }
+    }
+
+    /// Packs a BlockMetaCommand's packets, as `--resolve-open
+    /// block-packets` reads a block (ambiguous 110): under `per-step`, one
+    /// for each step, in order; under `joined`, one holding each step's
+    /// packet after the one before, with nothing between them. A block of
+    /// more than one step is refused when the mission is read under
+    /// `reject`, and one of a single step is its step's packet under each.
+    ///
+    /// Each step is packed from a fresh store: its arguments with the
+    /// step's values, read from their text as [`Mission::set_field_text`]
+    /// reads them, and the others with what [`Mission::store`] and the
+    /// meta-command give them. A step that gives an argument an
+    /// ArgumentAssignment fixes another value, as `--resolve-open
+    /// block-step-override:step` allows, is refused, as packing the
+    /// meta-command refuses that value.
+    ///
+    /// Packing a block allocates; it is for tools, not for programs that
+    /// mustn't allocate.
+    ///
+    /// # Arguments
+    ///
+    /// * `block` - The block's handle, which must be this mission's.
+    /// * `f`     - Called with each packet, in the order it is to be sent.
+    ///             Nothing is called if a step can't be packed.
+    ///
+    /// # Errors
+    ///
+    /// The step that couldn't be packed, from 0, and why.
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn pack_block(
+        &self,
+        block: BlockId,
+        mut f: impl FnMut(&[u8]),
+    ) -> Result<(), BlockError> {
+        let steps = self.block_steps(block);
+        let mut packets: Vec<Vec<u8>> = Vec::with_capacity(steps.len());
+        let mut out = crate::buffer::Buffer::new();
+        for (i, step) in steps.iter().enumerate() {
+            let fail = |error| BlockError {
+                step: i,
+                error: Box::new(error),
+            };
+            let node = self.block_step_command(block, i);
+            let mut store = self.store();
+            for (argument, (name, text)) in step.arguments.iter().enumerate() {
+                self.set_field_text(
+                    &mut store,
+                    node,
+                    name,
+                    Form::Engineering,
+                    text,
+                )
+                .map_err(|error| fail(BlockFault::Value { argument, error }))?;
+            }
+            let bytes = self
+                .pack(node, &store, &mut out)
+                .map_err(|e| fail(BlockFault::Run(e)))?;
+            packets.push(bytes.to_vec());
+        }
+        if self.resolve.get("block-packets") == "joined" {
+            f(&packets.concat());
+        } else {
+            for p in &packets {
+                f(p);
+            }
+        }
+        Ok(())
     }
 
     /// Gives a block's model, after checking its handle.

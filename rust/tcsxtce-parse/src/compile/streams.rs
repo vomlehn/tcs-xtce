@@ -78,6 +78,48 @@ fn low(v: &BigInt, n: i64) -> BigInt {
 }
 
 impl Compiler<'_> {
+    /// Resolves the containers a service names, directly or through its
+    /// messages.
+    ///
+    /// # Arguments
+    ///
+    /// * `skey` - The service's key.
+    ///
+    /// # Returns
+    ///
+    /// The qualified name of each container, in the order the service
+    /// gives them.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, for a reference that names nothing.
+    pub fn service_containers(&self, skey: &Key) -> Result<Vec<String>> {
+        let (spath, sv) = self.services.get(skey).unwrap().clone();
+        let mut refs: Vec<(Key, String)> = Vec::new();
+        match &sv.choice {
+            x::ServiceChoice::ContainerRefSet(s) => {
+                for c in &s.container_ref {
+                    refs.push((spath.clone(), c.container_ref.clone()));
+                }
+            }
+            x::ServiceChoice::MessageRefSet(s) => {
+                let has = |k: &[String]| self.messages.contains(k);
+                for m in &s.message_ref {
+                    let mkey =
+                        self.resolve(&m.message_ref, &spath, &has, "message")?;
+                    let (mpath, msg) =
+                        self.messages.get(&mkey).unwrap().clone();
+                    refs.push((mpath, msg.container_ref.container_ref.clone()));
+                }
+            }
+        }
+        let mut service = Vec::new();
+        for (rpath, r) in refs {
+            service.push(qname(&self.container_key(&r, &rpath)?));
+        }
+        Ok(service)
+    }
+
     /// Compiles a FixedFrameStream, VariableFrameStream or CustomStream;
     /// the streams it refers to are linked later, by `link_streams`.
     ///
@@ -178,35 +220,8 @@ impl Compiler<'_> {
         let ckey = if let Some(sref) = choice_service {
             let has = |k: &[String]| self.services.contains(k);
             let skey = self.resolve(sref, &path, &has, "service")?;
-            let (spath, sv) = self.services.get(&skey).unwrap().clone();
-            let mut refs: Vec<(Key, String)> = Vec::new();
-            match &sv.choice {
-                x::ServiceChoice::ContainerRefSet(s) => {
-                    for c in &s.container_ref {
-                        refs.push((spath.clone(), c.container_ref.clone()));
-                    }
-                }
-                x::ServiceChoice::MessageRefSet(s) => {
-                    let has = |k: &[String]| self.messages.contains(k);
-                    for m in &s.message_ref {
-                        let mkey = self.resolve(
-                            &m.message_ref,
-                            &spath,
-                            &has,
-                            "message",
-                        )?;
-                        let (mpath, msg) =
-                            self.messages.get(&mkey).unwrap().clone();
-                        refs.push((
-                            mpath,
-                            msg.container_ref.container_ref.clone(),
-                        ));
-                    }
-                }
-            }
-            for (rpath, r) in refs {
-                service.push(qname(&self.container_key(&r, &rpath)?));
-            }
+            self.reach(super::Checked::Service, &skey);
+            service = self.service_containers(&skey)?;
             qname(&skey)
         } else {
             qname(&self.container_key(choice_container.unwrap(), &path)?)
@@ -374,13 +389,73 @@ impl Compiler<'_> {
             );
         }
         if let Some(a) = auto_invert {
-            out.invert_after = a
-                .bad_frames_to_auto_invert
-                .filter(|b| *b != 0)
-                .unwrap_or(1024)
-                * out.frame_bits;
+            let bad = a.bad_frames_to_auto_invert.filter(|b| *b != 0);
+            let n = bad.unwrap_or(1024);
+            self.auto_invert(&mut out, n, &where_)?;
         }
         Ok((Mut::new(&mut self.recs, out), refs))
+    }
+
+    /// Reads a fixed stream's AutoInvert as `--resolve-open
+    /// auto-invert-count` and `auto-invert-lock-loss` say (undefined
+    /// 139): what `badFramesToAutoInvert` counts, frames' worth of bits
+    /// searched without finding the pattern (`bits-searched`) or failed
+    /// attempts to verify a pattern found (`failed-verify`); and whether
+    /// losing the lock undoes the inversion (`revert`) or not (`keep`).
+    /// Their `reject` refuses every AutoInvert, as the readings differ
+    /// wherever one can invert the stream.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The stream, its frame size set.
+    /// * `n`      - Its `badFramesToAutoInvert`, 1024 when not given.
+    /// * `where_` - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under either `reject`.
+    fn auto_invert(
+        &self,
+        out: &mut Stream,
+        n: i64,
+        where_: &str,
+    ) -> Result<()> {
+        match self.resolve.get("auto-invert-count") {
+            "bits-searched" => out.invert_after = n * out.frame_bits,
+            "failed-verify" => out.invert_fails = n,
+            _ => {
+                return crate::resolve::rejected(
+                    "auto-invert-count",
+                    where_,
+                    &format!(
+                        "an AutoInvert with badFramesToAutoInvert=\"{n}\" \
+                         (1024 when not given), and XTCE doesn't say what it \
+                         counts (ambiguous 114): frames' worth of bits \
+                         searched without finding the sync pattern, as the \
+                         schema's note on searching \"for some number of \
+                         bits\" suggests, or attempts to verify a pattern \
+                         found that failed, which invert the stream after \
+                         different stretches of data"
+                    ),
+                );
+            }
+        }
+        match self.resolve.get("auto-invert-lock-loss") {
+            "keep" => out.invert_revert = false,
+            "revert" => out.invert_revert = true,
+            _ => {
+                return crate::resolve::rejected(
+                    "auto-invert-lock-loss",
+                    where_,
+                    "an AutoInvert, and XTCE doesn't say whether losing the \
+                     lock on a stream it has inverted undoes the inversion \
+                     (ambiguous 114): kept, the next search goes on with \
+                     the bits inverted; undone, it starts with them as they \
+                     come",
+                );
+            }
+        }
+        Ok(())
     }
 
     /// Finds a compiled stream by reference.

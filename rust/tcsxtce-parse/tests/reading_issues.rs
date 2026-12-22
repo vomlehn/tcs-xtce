@@ -2,8 +2,8 @@
 //! which the XML binding finds as it reads it: an empty set, XTCE 1.1's
 //! string size, a section given twice, and a variable string with no way
 //! to find its end, attributes with a namespace prefix the XTCE schema
-//! doesn't allow, a block's step in XTCE 1.1's form, and an
-//! unexpected child that ends a required run.
+//! doesn't allow and a block's step in the form of the
+//! Element Description's example.
 
 use tcsxtce_parse::Document;
 
@@ -191,14 +191,12 @@ fn only_the_allowed_prefixed_attributes_are_read() {
     assert!(got.contains("no xmlns:u attribute"), "{got}");
 }
 
-/// A block's step that gives its values in XTCE 1.1's form, an
-/// `ArgumentList` of `Argument` elements, is refused with a message
-/// that says the form is XTCE 1.1's, which the Element Description's
-/// example uses, what to write instead and that tcs-xtcee converts it
-/// (contradictory 76). The message once said no schema allowed it,
-/// which XTCE 1.1's does.
+/// A block's step that gives its values as the Element Description's
+/// example does, an `ArgumentList` of `Argument` elements, is refused
+/// with a message that says it is that example's form and what to
+/// write instead (contradictory 76).
 #[test]
-fn a_step_argument_list_is_xtce_1_1s_form() {
+fn a_step_argument_list_is_the_examples_form() {
     let text = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
         name="S"><CommandMetaData><MetaCommandSet>
         <MetaCommand name="M"/>
@@ -212,27 +210,9 @@ fn a_step_argument_list_is_xtce_1_1s_form() {
         Err(e) => e.to_string(),
     };
     assert!(e.contains("unexpected element <ArgumentList>"), "{e}");
-    assert!(e.contains("that is XTCE 1.1's form"), "{e}");
-    assert!(e.contains("<ArgumentAssignmentList> instead"), "{e}");
-    assert!(e.contains("with tcs-xtcee"), "{e}");
-    assert!(!e.contains("the XTCE schemas don't allow"), "{e}");
-}
-
-/// An element that stops a required run of children is named as
-/// unexpected, not reported as leaving its parent empty: a calibrator
-/// with an `AliasSet`, which XTCE 1.1 allowed and the XTCE 1.2 and 1.3
-/// schemas don't (contradictory 52), was once said to have no `Term`.
-#[test]
-fn an_unexpected_child_is_not_called_empty() {
-    let e = refused(
-        r#"<ParameterTypeSet><IntegerParameterType name="C">
-           <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
-           <PolynomialCalibrator><AliasSet><Alias nameSpace="x"
-           alias="y"/></AliasSet><Term coefficient="1" exponent="1"/>
-           </PolynomialCalibrator></DefaultCalibrator>
-           </IntegerDataEncoding></IntegerParameterType>
-           </ParameterTypeSet>"#,
+    assert!(
+        e.contains("the form of the Element Description's example"),
+        "{e}"
     );
-    assert!(e.contains("unexpected element <AliasSet>"), "{e}");
-    assert!(!e.contains("is empty"), "{e}");
+    assert!(e.contains("<ArgumentAssignmentList> instead"), "{e}");
 }

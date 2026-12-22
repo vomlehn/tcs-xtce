@@ -1589,8 +1589,11 @@ impl super::Compiler<'_> {
     /// of different bit order in one byte, as `mixed-bit-order:reject`
     /// asks (see [`mixed_bit_order`]), whose binary data that isn't whole
     /// bytes may be laid out two ways, as `binary-span:reject` asks (see
-    /// [`binary_span_differs`]), or that may have bits no entry
-    /// occupies, as `unused-bits:reject` asks (see [`unused_bits`]); and
+    /// [`binary_span_differs`]), that may have bits no entry occupies
+    /// where its container or a base has an idlePattern other than 0, as
+    /// `idle-pattern:reject` asks (contradictory 21), or that may have
+    /// such bits at all, as `unused-bits:reject` asks (see
+    /// [`unused_bits`]); and
     /// checks that binary data that takes the rest of the packet is its
     /// last entry (see [`check_rest_last`]).
     ///
@@ -1610,6 +1613,27 @@ impl super::Compiler<'_> {
         if node.get(&self.recs).abstract_ {
             return Ok(());
         }
+        self.layout_refusals(node, where_)
+    }
+
+    /// Makes the checks of [`Compiler::reject_layout`] of a packet, or of
+    /// an abstract container or meta-command that nothing derives from or
+    /// includes, laid out as a packet of its own so that what it holds is
+    /// refused as a packet's is.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `where_` - What it is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::reject_layout`]'s.
+    pub(super) fn layout_refusals(
+        &self,
+        node: &crate::dump::Shared<crate::model::Node>,
+        where_: &str,
+    ) -> Result<()> {
         let items = node.packet_items(&self.recs);
         check_rest_last(&items, where_, &self.recs)?;
         let yamcs = self.resolve.departs("partial-byte-order").is_some();
@@ -1652,6 +1676,29 @@ impl super::Compiler<'_> {
                          starts after its SizeInBits by one reading and \
                          after the whole bytes that hold it by another \
                          (incomplete 6)"
+                    ),
+                );
+            }
+        }
+        if self.resolve.is("idle-pattern", "reject") {
+            let idle = node
+                .chain(&self.recs)
+                .into_iter()
+                .find(|n| self.idle.contains(&n.index()));
+            if let (Some(n), Some(what)) =
+                (idle, unused_bits(&items, &self.recs))
+            {
+                return crate::resolve::rejected(
+                    "idle-pattern",
+                    where_,
+                    &format!(
+                        "container {} has an idlePattern other than 0, and \
+                         the packet may have {what}, bits no entry occupies; \
+                         the XTCE schema puts the idle pattern in such bits, \
+                         while the Element Description makes it the pattern \
+                         of a whole container sent when there is no \
+                         telemetry, leaving them zero (contradictory 21)",
+                        n.get(&self.recs).key
                     ),
                 );
             }

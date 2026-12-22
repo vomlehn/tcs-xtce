@@ -46,6 +46,21 @@ these differences:
   (``XTCE_DYN_ERROR_RAW_INPUT`` in C) of it, which names them. A value
   a node fixes, such as an ArgumentAssignment's, set raw, must be the
   raw value encoding the fixed value gives.
+- A raw value set with ``Store::set_raw`` is checked against its type's
+  valid ranges by default, as an engineering value is
+  (``interp::check_raw_valid``): against the ranges ``--resolve-open
+  valid-range-domain:raw`` gives the raw value, or, for a type with no
+  calibrator, its ranges, when it is set; against the ranges of a
+  calibrated value, through the calibrator, as decoding the same bits
+  would calibrate and round it, only when the packet is packed, since a
+  calibrator may read the packet's other values. A store's
+  ``skip_raw_range_check(true)`` turns the check off, the only way to
+  send a raw value outside its ranges; packing copies the setting into
+  the workspace (``Workspace::skip_raw_range``) and the rules the values
+  carry (``Rules::skip_raw_range``), since a raw value reaches
+  ``write_val`` without its slot. The check against the encoding is made
+  whatever it says. C has ``xtce_dyn_store_skip_raw_range_check``, C++
+  ``Store::skip_raw_range_check`` and Python ``Store.skip_raw_range_check``.
 - Packing, unpacking, ``Store::set`` and ``Store::commit`` allocate
   nothing once the store and scratch are made, integers of more than 64
   bits included, unless the mission was read with dynamic allocations
@@ -138,8 +153,8 @@ these differences:
   is, has the copies' slots (``Batches#Batch[0].BatchValues[1]``).
 - An entry whose value is of another shape than its parameter's or
   argument's -- a repeated entry, which holds several copies, or an
-  ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
-  of the array's elements -- has slots of its own, of the entry's shape:
+  ArrayParameterRefEntry that holds only some of the array's elements
+  -- has slots of its own, of the entry's shape:
   one for each copy a RepeatEntry's largest count allows, or one for each
   element of the subset its largest ending index allows, named with the
   array's own indices. ``Mission::entry`` and ``entry_slots`` find them,
@@ -148,6 +163,17 @@ these differences:
   apart from them. A value that only gives another's size or count, as
   an ending index does, is kept when unpacking as lengths and checksums
   are.
+- An ArrayArgumentRefEntry with a ``DimensionList`` that holds only
+  some of its argument's elements has no slots of its own: the argument
+  is what a program gives a command, and the entry only says which of
+  its elements the packet holds. Packing reads them from the
+  argument's slots, by the indexes of the argument's type, as the
+  ``DimensionList`` gives them, and unpacking writes them there,
+  leaving the argument's other elements as they were;
+  ``Mission::entry`` and ``entry_slots`` find the argument's slots. An
+  element the packet doesn't hold needn't be set. (The run-time codec
+  once kept such an entry's elements apart from the argument's, and
+  refused to pack a command whose argument was given whole.)
 - The copies of a repeated ContainerRefEntry, in a meta-command or a
   telemetry container, have slots too, named by the container:
   ``Pair[1].PairB`` is the second copy's PairB. A node that refers to
@@ -684,6 +710,7 @@ The interface
         pub fn get_raw(&self, slot: SlotId) -> Option<Datum<'_>>;
         pub fn set_raw(&mut self, slot: SlotId, value: Datum<'_>)
                       -> Result<(), PacketError>;
+        pub fn skip_raw_range_check(&mut self, skip: bool);
         pub fn commit(&mut self, scratch: &Scratch);
     }
 
@@ -700,7 +727,14 @@ The interface
   and the calibrator, if any. expectb uses it to check a script's
   literals when it parses the script.
 - Values are engineering values, after calibration. ``Store::get_raw``
-  and ``Store::set_raw`` give and take raw values. A comparison with
+  and ``Store::set_raw`` give and take raw values: the encoded value,
+  which for an uncalibrated value too can differ in kind from the
+  engineering value. A boolean's raw value is the integer its integer
+  encoding holds, 0 or 1 (or the other integer kept under
+  ``--resolve-open unlisted-enum:accept``), or the text its string
+  encoding holds, its ``oneStringValue`` or ``zeroStringValue``; an
+  enumeration's is its integer; and a float's, in an integer encoding,
+  the integer. A comparison with
   ``useCalibratedValue="false"`` reads the raw value that unpacking
   read or packing wrote, kept beside the slot (``Values::kept``, sized
   with the plan).
@@ -946,7 +980,13 @@ it:
   ``xtce_dyn_block_step`` gives each step's meta-command, as an
   ``xtce_dyn_node``, and how many argument values it gives, which
   ``xtce_dyn_block_step_argument`` writes, through the verifiers' code.
-  None of them allocates.
+  None of them allocates. ``xtce_dyn_pack_block`` packs a block's
+  packets, as ``--resolve-open block-packets`` reads a block, and gives
+  each to a function; it allocates, and is for tools. A step's value
+  that can't be given to its argument fails with
+  ``XTCE_DYN_ERROR_BLOCK_STEP_VALUE``, naming the block, step and value
+  in the result's numbers, and the step that failed goes into the
+  caller's ``size_t``.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
   last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
