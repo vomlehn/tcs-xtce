@@ -1772,6 +1772,57 @@ pub const DEPARTURES: [Departure; 10] = [
 const AGREEING: [(&str, &str, &str); 1] =
     [("aggregate-array", "allow", "yamcs")];
 
+/// Splits a flag's value into its comma-separated items, refusing an empty
+/// value and an empty item (two commas in a row, a comma first or last).
+/// `--resolve-open`, `--match-implementation` and `--allow-behaviour` share
+/// it, so that all three refuse alike.
+///
+/// # Arguments
+///
+/// * `flag` - The flag, such as `--resolve-open`, for the message.
+/// * `form` - What an item looks like, such as `issue:resolution`, for the
+///            message.
+/// * `text` - The flag's value.
+///
+/// # Returns
+///
+/// The items, trimmed of white space, in order.
+///
+/// # Errors
+///
+/// Invalid, naming the flag and which item is empty.
+pub(crate) fn split_items<'t>(
+    flag: &str,
+    form: &str,
+    text: &'t str,
+) -> Result<Vec<&'t str>, Error> {
+    if text.trim().is_empty() {
+        return Err(Error::Invalid(
+            format!(
+                "\x02{flag}: a value is empty ('{text}'): give one or more \
+                 {form} items separated by single commas"
+            )
+            .into(),
+        ));
+    }
+    let mut items = Vec::new();
+    for (n, item) in text.split(',').map(str::trim).enumerate() {
+        if item.is_empty() {
+            return Err(Error::Invalid(
+                format!(
+                    "\x02{flag}: '{text}': item {} is empty: give {form} \
+                     items separated by single commas, with no comma \
+                     before the first or after the last",
+                    n + 1
+                )
+                .into(),
+            ));
+        }
+        items.push(item);
+    }
+    Ok(items)
+}
+
 /// Makes a `--match-implementation` error.
 ///
 /// # Arguments
@@ -2193,21 +2244,8 @@ impl Resolutions {
     {
         let mut out = Resolutions::default();
         for text in texts {
-            if text.trim().is_empty() {
-                return Err(invalid(format!(
-                    "a value is empty ('{text}'): give one or more \
-                     issue:resolution items separated by single commas"
-                )));
-            }
-            for (n, item) in text.split(',').map(str::trim).enumerate() {
-                if item.is_empty() {
-                    return Err(invalid(format!(
-                        "'{text}': item {} is empty: give issue:resolution \
-                         items separated by single commas, with no comma \
-                         before the first or after the last",
-                        n + 1
-                    )));
-                }
+            for item in split_items("--resolve-open", "issue:resolution", text)?
+            {
                 let Some((issue, resolution)) = item.split_once(':') else {
                     return Err(invalid(format!(
                         "'{item}' is not issue:resolution"
@@ -2392,7 +2430,8 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Invalid, if an item isn't `departure:implementation`, names an
+    /// Invalid, if the value or an item is empty, an item isn't
+    /// `departure:implementation`, names an
     /// unknown departure or implementation, gives one departure two
     /// implementations that depart differently, or names a departure
     /// `--resolve-open` also names.
@@ -2404,10 +2443,11 @@ impl Resolutions {
         I: IntoIterator<Item = &'s str>,
     {
         for text in texts {
-            for item in text.split(',').map(str::trim) {
-                if item.is_empty() {
-                    continue;
-                }
+            for item in split_items(
+                "--match-implementation",
+                "departure:implementation",
+                text,
+            )? {
                 let Some((tag, imp)) = item.split_once(':') else {
                     return Err(invalid_match(format!(
                         "'{item}' is not departure:implementation"
@@ -2708,6 +2748,42 @@ mod tests {
         }
         // An empty value among good ones is refused too.
         assert!(Resolutions::parse(["overlap:runtime-error", ""]).is_err());
+    }
+
+    #[test]
+    fn empty_match_implementation_values_and_items_are_refused() {
+        for (bad, says) in [
+            (
+                "aggregate-array:yamcs,,json-initial:yamcs",
+                "item 2 is empty",
+            ),
+            (",aggregate-array:yamcs", "item 1 is empty"),
+            ("aggregate-array:yamcs,", "item 2 is empty"),
+            (
+                "aggregate-array:yamcs, ,json-initial:yamcs",
+                "item 2 is empty",
+            ),
+            ("", "a value is empty"),
+            ("  ", "a value is empty"),
+        ] {
+            let Err(Error::Invalid(m)) =
+                Resolutions::default().match_implementations([bad])
+            else {
+                panic!("{bad} was not refused");
+            };
+            let m = m.render(crate::setting::Spelling::CommandLine);
+            assert!(m.contains(says), "{bad}: {m}");
+            assert!(m.contains("--match-implementation"), "{bad}: {m}");
+            assert!(m.contains("separated by single commas"), "{bad}: {m}");
+        }
+        // An empty value among good ones is refused too, and no value at
+        // all is fine.
+        assert!(Resolutions::default()
+            .match_implementations(["aggregate-array:yamcs", ""])
+            .is_err());
+        assert!(Resolutions::default()
+            .match_implementations(std::iter::empty())
+            .is_ok());
     }
 
     #[test]

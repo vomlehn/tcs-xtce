@@ -4494,6 +4494,12 @@ static void run_percent_change_baseline(const char *dir)
 		"name-scope:local,",
 		"",
 	};
+	static const char *const empty_match[] = {
+		"aggregate-array:yamcs,,json-initial:yamcs",
+		",aggregate-array:yamcs",
+		"aggregate-array:yamcs,",
+		"",
+	};
 	char path[4096];
 	size_t len, i;
 	unsigned char *raw;
@@ -4558,6 +4564,19 @@ static void run_percent_change_baseline(const char *dir)
 		    "percent-change-baseline-negative:absolute,"
 		    "percent-change-baseline-zero:infinite",
 		    values, 6, infinite);
+	for (i = 0; i < sizeof empty_match / sizeof empty_match[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_match(
+			docs, 1, NULL, empty_match[i], 0, NULL, &m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_MATCH && m == NULL
+		      && read_error_says(why, *empty_match[i]
+					       ? "is empty"
+					       : "a value is empty"),
+		      "an empty --match-implementation value or item");
+	}
 	for (i = 0; i < sizeof empty / sizeof empty[0]; i++) {
 		xtce_dyn_mission *m = NULL;
 		xtce_dyn_read_error *why = NULL;
