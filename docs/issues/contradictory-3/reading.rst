@@ -1,9 +1,9 @@
 3. .. _reading-contradictory-3:
 
-   **The form of a byte order list** (`contradictory 3`_). tcs-xtce reads
-   the ``byteOrder`` attribute only, as XTCE 1.2 and 1.3 have it, and not
-   the ``ByteOrderList`` element the Element Description's example and
-   note use.
+   **The form of a byte order list** (`contradictory 3`_). In an XTCE 1.2
+   or 1.3 document tcs-xtce reads the ``byteOrder`` attribute only, as
+   those schemas have it, and refuses the ``ByteOrderList`` element the
+   Element Description's example and note use, as the schema does.
 
    Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
    p. 16), and the XTCE 1.3 schema has only the ``byteOrder`` attribute
