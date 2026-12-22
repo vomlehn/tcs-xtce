@@ -76,6 +76,9 @@ $(BUILD)/housekeeping_cxx: c/main.c cxx/housekeeping.h $(PKT_H) \
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Icxx -x c++ \
 		$< -x none $(RT_LIBS) -o $@
 
+# Both builds include the one error-text helper the examples share.
+$(BUILD)/housekeeping_c $(BUILD)/housekeeping_cxx: ../error-text.h
+
 # Built, when missing, by cpp/Makefile; `make examples` at the top
 # rebuilds it first.
 $(RT_LIB):
