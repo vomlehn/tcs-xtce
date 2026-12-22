@@ -298,9 +298,12 @@ impl Mark<'_> {
             (Name::AllowBehaviour, S::CommandLine) => {
                 ("--allow-behaviour", " ", "")
             }
-            // The C and Python bridges are built with the behaviour
-            // feature, so they refuse no behaviour, and have no argument
-            // for it: the library's setting is named.
+            (Name::AllowBehaviour, S::C) => {
+                ("the allowed argument", " \"", "\"")
+            }
+            (Name::AllowBehaviour, S::Python) => {
+                ("allow_behaviour", "=[\"", "\"]")
+            }
             (Name::AllowBehaviour, _) => match self.value {
                 None => ("Options::allow_behaviour", "", ""),
                 Some(_) => (

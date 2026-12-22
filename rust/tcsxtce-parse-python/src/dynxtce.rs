@@ -1361,6 +1361,10 @@ impl Mission {
     ///                            comma-separated list of
     ///                            `departure:implementation`, or `None` for
     ///                            none; keyword-only.
+    /// * `allow_behaviour`      - `--allow-behaviour` values, each a
+    ///                            comma-separated list of kinds of
+    ///                            behaviour, or `all`, or `None` for none;
+    ///                            keyword-only.
     /// * `dynamic_allocations`  - Whether values whose size has no largest
     ///                            value may make the core codec allocate
     ///                            while it runs; keyword-only.
@@ -1390,6 +1394,7 @@ impl Mission {
     #[new]
     #[pyo3(signature = (docs, resolve_open = None, *,
                         match_implementation = None,
+                        allow_behaviour = None,
                         dynamic_allocations = false, leap_seconds = None,
                         names = None))]
     fn new(
@@ -1397,6 +1402,7 @@ impl Mission {
         docs: Vec<Bound<'_, PyAny>>,
         resolve_open: Option<Vec<String>>,
         match_implementation: Option<Vec<String>>,
+        allow_behaviour: Option<Vec<String>>,
         dynamic_allocations: bool,
         leap_seconds: Option<String>,
         names: Option<Vec<String>>,
@@ -1410,6 +1416,10 @@ impl Mission {
                 match_implementation.iter().flatten().map(String::as_str),
             )
             .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
+        let allow_behaviour = tcsxtce_parse::behaviour::Allowed::parse(
+            allow_behaviour.iter().flatten().map(String::as_str),
+        )
+        .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
         let mut texts: Vec<Vec<u8>> = Vec::new();
         for d in &docs {
             if let Ok(s) = d.extract::<String>() {
@@ -1433,8 +1443,9 @@ impl Mission {
             dynamic_allocations,
             leap_seconds,
             // This library is built with the behaviour feature, which
-            // evaluates every kind whatever is allowed.
-            allow_behaviour: tcsxtce_parse::behaviour::Allowed::NONE,
+            // evaluates every kind whatever is allowed; the kinds are
+            // kept for a build without it.
+            allow_behaviour,
         };
         let names: Vec<xd::DocumentName> = match names {
             None => (0..texts.len()).map(xd::DocumentName::numbered).collect(),

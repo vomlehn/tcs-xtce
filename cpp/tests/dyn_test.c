@@ -4500,6 +4500,28 @@ static void run_percent_change_baseline(const char *dir)
 		"aggregate-array:yamcs,",
 		"",
 	};
+	/* An --allow-behaviour value that is refused, and what its message
+	 * says. */
+	static const struct {
+		const char *value;
+		const char *says;
+	} bad_allow[] = {
+		{ "", "a value is empty" },
+		{ "alarms,,verifiers", "item 2" },
+		{ "alarm", "'alarm' is not a kind of behaviour" },
+		{ "alarms ,verifiers", "item 1, column 7: a space comes "
+				       "before the comma" },
+		{ "alarms,  verifiers", "item 2, column 9: a space starts "
+					"the item" },
+		{ "alarms,\tverifiers", "item 2, column 8: a tab starts "
+					"the item" },
+		{ " alarms", "item 1, column 1: a space starts the item" },
+		{ "alarms ", "item 1, column 7: a space ends the value" },
+		{ "ala rms", "item 1, column 4: a space is inside the item" },
+	};
+	static const char *const good_allow[] = {
+		"alarms", "alarms,verifiers", "alarms, verifiers", "all",
+	};
 	char path[4096];
 	size_t len, i;
 	unsigned char *raw;
@@ -4576,6 +4598,32 @@ static void run_percent_change_baseline(const char *dir)
 					       ? "is empty"
 					       : "a value is empty"),
 		      "an empty --match-implementation value or item");
+	}
+	for (i = 0; i < sizeof good_allow / sizeof good_allow[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_allow(
+			docs, 1,
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-zero:infinite,"
+			"percent-change-baseline-negative:absolute",
+			NULL, good_allow[i], 0, NULL, &m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_OK && m != NULL
+		      && why == NULL, good_allow[i]);
+		xtce_dyn_mission_free(m);
+	}
+	for (i = 0; i < sizeof bad_allow / sizeof bad_allow[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_allow(
+			docs, 1, NULL, NULL, bad_allow[i].value, 0, NULL, &m,
+			&why);
+
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_ALLOW && m == NULL
+		      && read_error_says(why, bad_allow[i].says),
+		      bad_allow[i].value);
 	}
 	for (i = 0; i < sizeof empty / sizeof empty[0]; i++) {
 		xtce_dyn_mission *m = NULL;

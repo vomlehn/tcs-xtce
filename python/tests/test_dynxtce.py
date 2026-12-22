@@ -717,6 +717,9 @@ class DynamicTest(unittest.TestCase):
                   b"  </SequenceContainer>\n"
                   b"</ContainerSet></TelemetryMetaData></SpaceSystem>\n")
 
+    VALID_DOC = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                 b'20250214" name="Sat"/>')
+
     def test_each_issue_says_where_it_is_as_attributes(self):
         with self.assertRaises(InvalidError) as caught:
             Mission([self.TWO_ISSUES], names=["sat.xtce"])
@@ -777,6 +780,31 @@ class DynamicTest(unittest.TestCase):
                 str(caught.exception).startswith("match_implementation: "),
                 str(caught.exception))
             self.assertIn(says, str(caught.exception))
+
+    def test_allow_behaviour_accepts_kinds_with_comma_spacing(self):
+        for good in ("alarms", "alarms,verifiers", "alarms, verifiers",
+                     "all"):
+            with self.subTest(good=good):
+                Mission([self.VALID_DOC], allow_behaviour=[good])
+
+    def test_allow_behaviour_refusals_name_where_and_the_argument(self):
+        for bad, says in (
+                ("", "a value is empty"),
+                ("alarms,,verifiers", "item 2"),
+                ("alarm", "'alarm' is not a kind of behaviour"),
+                ("alarms ,verifiers",
+                 "item 1, column 7: a space comes before the comma"),
+                ("alarms,  verifiers",
+                 "item 2, column 9: a space starts the item"),
+                ("alarms,\tverifiers",
+                 "item 2, column 8: a tab starts the item")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError) as caught:
+                    Mission([self.VALID_DOC], allow_behaviour=[bad])
+                self.assertTrue(
+                    str(caught.exception).startswith("allow_behaviour: "),
+                    str(caught.exception))
+                self.assertIn(says, str(caught.exception))
 
     def test_the_last_reading_of_an_issue_wins(self):
         # Several values add up, in order, and an issue's last reading

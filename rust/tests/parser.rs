@@ -329,13 +329,15 @@ fn allow_behaviour() {
         let (status, _, err) = tcs_xtce(&args);
         assert_eq!(status, 0, "{err}");
     }
-    for bad in ["alarm", "alarms, verifiers"] {
-        let arg = format!("--allow-behaviour={bad}");
-        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", &arg]);
-        assert_eq!(status, 2);
-        assert!(err.contains("is not a kind of behaviour"), "{err}");
-        assert!(err.contains("alarms, algorithms, calibrators"), "{err}");
-    }
+    let arg = "--allow-behaviour=alarm";
+    let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", arg]);
+    assert_eq!(status, 2);
+    assert!(err.contains("is not a kind of behaviour"), "{err}");
+    assert!(err.contains("alarms, algorithms, calibrators"), "{err}");
+    // Items separated by a comma and one space are accepted.
+    let arg = "--allow-behaviour=alarms, verifiers";
+    let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", arg]);
+    assert_eq!(status, 0, "{err}");
     // An empty value, and an empty item anywhere in one, are refused.
     for (bad, says) in [
         ("--allow-behaviour=alarms,,verifiers", "item 2"),

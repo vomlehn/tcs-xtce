@@ -11770,10 +11770,18 @@ tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>
 </span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>overlap:runtime-error,unused-bits:must-be-zero<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>mission.xtce<span class="whitespace"> </span>mission.h
 </pre>
-<p>Its value is a list of <tt class="docutils literal">issue:resolution</tt> items separated by single
-commas. An empty value, or an empty item (two commas in a row, or a
-comma before the first item or after the last), is an error that says
-which item is empty. The option may be given more than once; the items
+<p>Its value is a list of <tt class="docutils literal">issue:resolution</tt> items. Items are separated
+by a comma, or by a comma and exactly one space, so that
+<tt class="docutils literal"><span class="pre">overlap:runtime-error,unused-bits:must-be-zero</span></tt> and
+<tt class="docutils literal"><span class="pre">overlap:runtime-error,</span> <span class="pre">unused-bits:must-be-zero</span></tt> are the same. This is
+so for the value of <tt class="docutils literal"><span class="pre">--match-implementation</span></tt> and <tt class="docutils literal"><span class="pre">--allow-behaviour</span></tt>
+too, and for the same lists given to the bridges and the editor. Any other
+white space is an error that says which item it is in, its column in the
+value and how to put it right: a space before a comma, two spaces or a
+tab or new line after one, white space first or last in the value, and a
+space inside an item. An empty value, or an empty item (two commas in a
+row, or a comma before the first item or after the last), is an error that
+says which item is empty. The option may be given more than once; the items
 of every one add up, read in the order given, and when an issue
 appears more than once, in one value or in several, its last
 occurrence overrides every earlier one, so that
@@ -15537,9 +15545,10 @@ departure, as that implementation makes it. It may be given more than
 once, and with several items; an implementation's departures are
 listed, and so copied, one by one, as a document written for it may
 rely on only some. Without it, tcs-xtce follows XTCE. As for
-<tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, an empty value, or an empty item (two commas in a row,
-or a comma before the first item or after the last), is an error that
-says which item is empty.</p>
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, items are separated by a comma, or a comma and one
+space, any other white space is an error, and so is an empty value or an
+empty item (two commas in a row, or a comma before the first item or after
+the last); the message says which item and where.</p>
 <p>It is apart from <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, which reads what XTCE leaves open:
 a departure goes against what XTCE says. A tag given to both, as
 <tt class="docutils literal"><span class="pre">partial-byte-order</span></tt> may be (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -15705,7 +15714,9 @@ codec takes the same values: in Rust, <tt class="docutils literal"><span class="
 on the <tt class="docutils literal">Resolutions</tt> it is read with; in C,
 <tt class="docutils literal">xtce_dyn_mission_read_match</tt>; in C++, <tt class="docutils literal"><span class="pre">tcsxtce::Mission::make(docs,</span>
 resolve, dynamic, matched)</tt>; in Python, <tt class="docutils literal">Mission(docs,
-<span class="pre">match_implementation=[...])</span></tt>.</p>
+<span class="pre">match_implementation=[...])</span></tt>. <tt class="docutils literal">xtce_dyn_mission_read_allow</tt> takes
+<tt class="docutils literal"><span class="pre">--allow-behaviour</span></tt> too (<a class="reference internal" href="#structure-and-behaviour-allow-behaviour">Structure and behaviour:
+--allow-behaviour</a>).</p>
 </div>
 <div class="section" id="structure-and-behaviour-allow-behaviour">
 <h2><a class="toc-backref" href="#toc-entry-54">Structure and behaviour: --allow-behaviour</a></h2>
@@ -15758,12 +15769,19 @@ with the kind each is:</p>
 refused, though an algorithm written in one is.</p>
 <p><tt class="docutils literal"><span class="pre">--allow-behaviour</span></tt> takes a comma-separated list of kinds, or <tt class="docutils literal">all</tt>,
 and may be given more than once; the kinds of every one given are
-allowed. An empty value, or an empty item (two commas in a row, or a
-comma before the first item or after the last), is an error that says
-which item is empty. A build with the <tt class="docutils literal">behaviour</tt> feature evaluates every kind,
-whatever it says. The run-time codec takes the same choice, in Rust as
+allowed. As for <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, items are separated by a comma, or a
+comma and one space, any other white space is an error, and so is an empty
+value or an empty item; the message says which item and where. A build
+with the <tt class="docutils literal">behaviour</tt> feature evaluates every kind, whatever it says. The
+run-time codec takes the same choice, in Rust as
 <tt class="docutils literal"><span class="pre">Options::allow_behaviour</span></tt>, which <tt class="docutils literal"><span class="pre">Allowed::parse</span></tt> reads from the
-option's values.</p>
+option's values; in C, as the <tt class="docutils literal">allowed</tt> argument of
+<tt class="docutils literal">xtce_dyn_mission_read_allow</tt>, whose refusal is
+<tt class="docutils literal">XTCE_DYN_ERROR_ALLOW</tt>; in C++, as the <tt class="docutils literal">allowed</tt> argument of
+<tt class="docutils literal"><span class="pre">tcsxtce::Mission::make</span></tt>; in Python, as <tt class="docutils literal">Mission</tt>'s
+<tt class="docutils literal"><span class="pre">allow_behaviour=[...]</span></tt>. A build with the <tt class="docutils literal">behaviour</tt> feature, as
+the bridges are, takes the value and checks it, but evaluates every kind
+either way.</p>
 <p>A refusal names the setting that relaxes it in the terms of the caller:
 the command line's option, such as <tt class="docutils literal"><span class="pre">--allow-behaviour</span> alarms</tt>; in
 Rust, the library's setting, such as <tt class="docutils literal"><span class="pre">Options::allow_behaviour</span> =
