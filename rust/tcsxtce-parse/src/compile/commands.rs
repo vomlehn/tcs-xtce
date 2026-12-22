@@ -587,6 +587,7 @@ fn assignment_require(
         text,
         fixes: true,
         late: false,
+        in_command_metadata: false,
     })])
 }
 
@@ -1107,6 +1108,7 @@ impl<'a> Compiler<'a> {
                 kind: "tc".into(),
                 key: qname(key),
                 name: mc.name.clone(),
+                in_command_metadata: true,
                 // Under abstract-packet:pack an abstract one is a packet
                 // of its own entries, so concrete from here on.
                 abstract_: mc.abstract_.unwrap_or(false) && !pack,
@@ -1276,7 +1278,7 @@ impl<'a> Compiler<'a> {
                         Some(&ak),
                     )?;
                     self.command_criteria(&terms, &qname(sh), &where_)?;
-                    prefix.extend(asserted(terms, qname(sh), &self.recs));
+                    prefix.extend(asserted(terms, qname(sh), true, &self.recs));
                 }
             } else if let (CcBase::Command(bc), None) = (&cb, &base) {
                 // Another meta-command's CommandContainer, which this
@@ -1298,7 +1300,7 @@ impl<'a> Compiler<'a> {
                         Some(&ak),
                     )?;
                     self.command_criteria(&terms, &qname(bc), &where_)?;
-                    prefix.extend(asserted(terms, qname(bc), &self.recs));
+                    prefix.extend(asserted(terms, qname(bc), true, &self.recs));
                 }
             } else if let CcBase::Command(_) = &cb {
                 // The container of its BaseMetaCommand, or, through bases
@@ -2051,9 +2053,18 @@ impl<'a> Compiler<'a> {
                 .base_container
                 .as_ref()
                 .and_then(|b| b.restriction_criteria.as_ref());
-            inner.extend(
-                self.asserted_criteria(rc, kpath, values, where_, &ak, key)?,
-            );
+            // A container of telemetry's, which a command may include,
+            // isn't in CommandMetaData.
+            let in_commands = self.containers.get(key).is_none();
+            inner.extend(self.asserted_criteria(
+                rc,
+                kpath,
+                values,
+                where_,
+                &ak,
+                key,
+                in_commands,
+            )?);
         }
         let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
         let be = inc.binary_encoding.as_ref();
@@ -2073,12 +2084,15 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `rc`     - The criteria, if it has any.
-    /// * `path`   - The key of the SpaceSystem the container is in.
-    /// * `values` - The values encoded so far.
-    /// * `where_` - What the command is, for error messages.
-    /// * `ak`     - Finds an argument a criterion names.
-    /// * `key`    - The container's key, or its meta-command's.
+    /// * `rc`          - The criteria, if it has any.
+    /// * `path`        - The key of the SpaceSystem the container is in.
+    /// * `values`      - The values encoded so far.
+    /// * `where_`      - What the command is, for error messages.
+    /// * `ak`          - Finds an argument a criterion names.
+    /// * `key`         - The container's key, or its meta-command's.
+    /// * `in_commands` - Whether the container is in CommandMetaData, a
+    ///                   meta-command's or a CommandContainerSet's, not
+    ///                   telemetry's (incomplete 7).
     ///
     /// # Returns
     ///
@@ -2087,6 +2101,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::match_`].
+    #[allow(clippy::too_many_arguments)] // the criteria and their context
     fn asserted_criteria(
         &mut self,
         rc: Option<&x::RestrictionCriteriaType>,
@@ -2095,6 +2110,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
         ak: &dyn Fn(&str) -> Result<String>,
         key: &Key,
+        in_commands: bool,
     ) -> Result<Vec<Item>> {
         let Some(rc) = rc else {
             return Ok(Vec::new());
@@ -2107,7 +2123,7 @@ impl<'a> Compiler<'a> {
             Some(ak),
         )?;
         self.command_criteria(&terms, &qname(key), where_)?;
-        Ok(asserted(terms, qname(key), &self.recs))
+        Ok(asserted(terms, qname(key), in_commands, &self.recs))
     }
 
     /// Rejects, as `--resolve-open command-criteria:reject` asks, a
@@ -2564,6 +2580,7 @@ impl<'a> Compiler<'a> {
             where_,
             &ak,
             key,
+            true,
         )?);
         self.cc_unsupported(cc, where_)?;
         let entries = tc_entries(cc);
@@ -2732,6 +2749,7 @@ impl<'a> Compiler<'a> {
             where_,
             &ak,
             owner,
+            true,
         )?);
         self.cc_unsupported(cc, where_)?;
         let entries = tc_entries(cc);
@@ -3067,9 +3085,13 @@ fn settled(t: &Term, recs: &Records) -> bool {
 ///
 /// # Arguments
 ///
-/// * `terms`     - The criteria, ANDed.
-/// * `container` - The container they restrict, for messages.
-/// * `recs`      - The records of the model.
+/// * `terms`       - The criteria, ANDed.
+/// * `container`   - The container they restrict, for messages.
+/// * `in_commands` - Whether they are a RestrictionCriteria in
+///                   CommandMetaData, whose values encoding fills in under
+///                   every reading of `--resolve-open restriction-encode`
+///                   (incomplete 7).
+/// * `recs`        - The records of the model.
 ///
 /// # Returns
 ///
@@ -3078,6 +3100,7 @@ fn settled(t: &Term, recs: &Records) -> bool {
 pub fn asserted(
     terms: Vec<Term>,
     container: String,
+    in_commands: bool,
     recs: &Records,
 ) -> Vec<Item> {
     let fixes = |t: &Term| match t {
@@ -3100,6 +3123,7 @@ pub fn asserted(
                 text,
                 fixes,
                 late: false,
+                in_command_metadata: in_commands && fixes,
             })
         })
         .collect()

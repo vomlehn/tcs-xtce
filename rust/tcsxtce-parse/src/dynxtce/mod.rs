@@ -1444,8 +1444,11 @@ pub struct Mission {
     /// restriction-encode` reads (incomplete 7).
     all_assignment_criteria: std::collections::HashSet<usize>,
     /// Whether each of a node's `fixed_checks` is made by a
-    /// RestrictionCriteria, not an ArgumentAssignment, by the node's place
-    /// and in the same order.
+    /// RestrictionCriteria outside CommandMetaData, not an
+    /// ArgumentAssignment, by the node's place and in the same order: the
+    /// values `--resolve-open restriction-encode` reads (incomplete 7).
+    /// One in CommandMetaData is filled in under every reading, as the
+    /// Element Description says (660.1-G-2, 4.4.5.2.4.8, p. 4-168).
     fixed_by_restriction: Vec<Vec<bool>>,
     /// The packet lengths and checksums of each node, by its place: each
     /// one's slot and its Local's number.

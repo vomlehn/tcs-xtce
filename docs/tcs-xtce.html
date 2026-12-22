@@ -9718,15 +9718,25 @@ run-time codec holds such a value in a slot the program may set or
 leave unset. A value set to the one fixed is packed, and one set to
 another is refused with <tt class="docutils literal">Requires</tt>, under every reading, as no
 source says a value given is replaced.</p>
-<p>Where the program leaves such a value unset, tcs-xtce refuses to pack
-it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode:reject</span></tt>), as the
+<p>A value a <tt class="docutils literal">RestrictionCriteria</tt> in <tt class="docutils literal">CommandMetaData</tt> fixes, that
+of a meta-command's <tt class="docutils literal">CommandContainer</tt> or of a container of a
+<tt class="docutils literal">CommandContainerSet</tt>, that the program leaves unset is packed as the
+one fixed, under every reading. Why no option for these: the
+specification and the schemas leave open what encoding does with such
+a value, and the Element Description settles it for commands, saying
+that in <tt class="docutils literal">CommandMetaData</tt> a <tt class="docutils literal">RestrictionCriteria</tt> is an assertion
+whose values the system finds (660.1-G-2, 4.4.5.2.4.8, p. 4-168), as
+<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says.</p>
+<p>Where the program leaves unset a value a telemetry container's
+<tt class="docutils literal">RestrictionCriteria</tt> fixes, including one in a telemetry container
+a command's container extends or includes, tcs-xtce refuses to pack it
+by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode:reject</span></tt>), as the
 readings differ only there; the error, <tt class="docutils literal">NotGiven</tt>
 (<tt class="docutils literal">XTCE_DYN_ERROR_NOT_GIVEN</tt> in C), names the value, the criterion
 and the issue. <tt class="docutils literal"><span class="pre">restriction-encode:fill-missing</span></tt> packs the value
-fixed, as the Element Description says of a command's criteria, that
-the system finds the values that make them true (660.1-G-2, 4.4.5.2.4.8,
-p. 4-168), and as tcs-xtce 0 did; <tt class="docutils literal"><span class="pre">restriction-encode:tcsxtce-0</span></tt>
-and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">restriction-encode:must-give</span></tt>
+fixed, as the Element Description says of a command's criteria, and
+as tcs-xtce 0 did; <tt class="docutils literal"><span class="pre">restriction-encode:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">restriction-encode:must-give</span></tt>
 refuses it with <tt class="docutils literal">NotGiven</tt>, as for any other value the program
 leaves unset. A value unpacking left in the store counts as given,
 and is written over with the one fixed, as under every reading. A
@@ -15127,9 +15137,11 @@ reading exists (see <a class="reference internal" href="#reading-undefined-31">r
 <tr><td><tt class="docutils literal"><span class="pre">restriction-encode</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Packing with the run-time codec is refused where a value a
-<tt class="docutils literal">RestrictionCriteria</tt> fixes is left unset, with <tt class="docutils literal">NotGiven</tt>, as
-XTCE doesn't say whether it is filled in or must be given
-(<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Reading the document isn't refused.</td>
+telemetry container's <tt class="docutils literal">RestrictionCriteria</tt> fixes is left unset,
+with <tt class="docutils literal">NotGiven</tt>, as XTCE doesn't say whether it is filled in or
+must be given (<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Reading the document isn't refused.
+A value a <tt class="docutils literal">RestrictionCriteria</tt> in <tt class="docutils literal">CommandMetaData</tt> fixes is
+filled in under every reading, as the Element Description says.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">fill-missing</span></tt></td>

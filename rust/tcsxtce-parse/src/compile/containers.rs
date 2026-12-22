@@ -1283,7 +1283,11 @@ impl<'a> Compiler<'a> {
                 self.match_(CritRef::restriction(rc), kp, scope, where_, None)?;
             if tc {
                 self.command_criteria(&terms, &qname(kkey), where_)?;
-                items.extend(asserted(terms, qname(kkey), &self.recs));
+                // A container of a CommandContainerSet is in
+                // CommandMetaData; one of telemetry's isn't, though a
+                // command includes it.
+                let in_cmd = self.containers.get(kkey).is_none();
+                items.extend(asserted(terms, qname(kkey), in_cmd, &self.recs));
             } else {
                 let text = and_text(&terms, &self.recs);
                 items.push(Item::Require(Require {
@@ -1292,6 +1296,7 @@ impl<'a> Compiler<'a> {
                     text,
                     fixes: false,
                     late: false,
+                    in_command_metadata: false,
                 }));
             }
         }
@@ -2056,6 +2061,7 @@ impl<'a> Compiler<'a> {
                             text: format!("{text} ({xmsg})"),
                             fixes: false,
                             late: false,
+                            in_command_metadata: false,
                         })],
                         group,
                         choice: Choice::Exclusive,
@@ -2142,6 +2148,7 @@ impl<'a> Compiler<'a> {
                 text: format!("{pkey} {why}"),
                 fixes: false,
                 late: false,
+                in_command_metadata: false,
             }),
         );
         Ok(out)
@@ -3501,6 +3508,7 @@ impl<'a> Compiler<'a> {
                         text,
                         fixes: false,
                         late: false,
+                        in_command_metadata: r.in_command_metadata,
                     });
                 }
                 // Placed by the entries: sizes of the copy or of included
@@ -3769,6 +3777,7 @@ impl<'a> Compiler<'a> {
                 text,
                 fixes: true,
                 late: false,
+                in_command_metadata: r.in_command_metadata,
             },
         }
     }
@@ -4126,6 +4135,8 @@ impl<'a> Compiler<'a> {
                 abstract_: sc.abstract_.unwrap_or(false) && !pack,
                 abstract_packet: sc.abstract_.unwrap_or(false) && pack,
                 building: true,
+                // One of a CommandContainerSet, not telemetry's.
+                in_command_metadata: self.containers.get(key).is_none(),
                 ..Node::default()
             },
         );
