@@ -1482,6 +1482,66 @@ static void run_range(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** Sets a float type held in an 8-bit unsigned IntegerDataEncoding
+ * without a calibrator: its raw value is the integer the encoding holds,
+ * XTCE_DYN_KIND_INT, as the Rust store gives it, and a value the encoding
+ * can't hold is refused with XTCE_DYN_ERROR_SET_RANGE when it is set. */
+static void run_float_int_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<FloatParameterType name=\"F\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</FloatParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"F\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_node p;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+	bool has;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	/* How a float is rounded to the integer is open (undefined 14). */
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						"calibrated-rounding:half-up",
+						&m, NULL),
+		NULL, "a float in an integer encoding"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	d = xtce_dyn_float_datum(42.0);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "42.0 is set");
+	ok(xtce_dyn_store_get_raw(m, store, slot, &d, &has), m,
+	   "its raw value");
+	check(has && d.kind == XTCE_DYN_KIND_INT && d.i == 42,
+	      "the raw value of 42.0 is the integer 42");
+	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack 42.0")
+	      && out.len == 1 && out.ptr[0] == 42,
+	      "42.0 is packed as 42");
+	d = xtce_dyn_float_datum(256.0);
+	r = xtce_dyn_store_set(m, store, slot, &d);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE,
+	      "256.0 is more than the encoding holds");
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
 /** Sets a raw value outside its type's ValidRange, 0 to 100: refused
  * with XTCE_DYN_ERROR_SET_OUT_OF_RANGE by default; taken and packed as it
  * is once xtce_dyn_store_skip_raw_range_check() skips the check, and
@@ -4861,6 +4921,7 @@ int main(int argc, char **argv)
 	run_setting_named_as_argument();
 	run_range();
 	run_raw_range();
+	run_float_int_raw();
 	run_restriction_encode();
 	run_check_encode();
 	run_time_raw();

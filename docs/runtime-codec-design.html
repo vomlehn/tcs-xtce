@@ -1109,7 +1109,13 @@ encoding holds, 0 or 1 (or the other integer kept under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>), or the text its string
 encoding holds, its <tt class="docutils literal">oneStringValue</tt> or <tt class="docutils literal">zeroStringValue</tt>; an
 enumeration's is its integer; and a float's, in an integer encoding,
-the integer. A comparison with
+the integer. A float set with <tt class="docutils literal"><span class="pre">Store::set</span></tt> in an integer encoding
+without a calibrator has the integer that encoding holds for it,
+rounded as packing rounds it, as its raw value at once; <tt class="docutils literal">set</tt>
+refuses one the encoding can't hold, as it refuses such an integer.
+A calibrated value or a time set so gives its engineering value
+through <tt class="docutils literal">get_raw</tt> until it is packed and unpacked, since its
+calibrator may read other values. A comparison with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads the raw value that unpacking
 read or packing wrote, kept beside the slot (<tt class="docutils literal"><span class="pre">Values::kept</span></tt>, sized
 with the plan).</li>
