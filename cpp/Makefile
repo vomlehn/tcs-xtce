@@ -163,7 +163,8 @@ $(BUILD)/stream_tool_cxx: tests/stream_tool.c $(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
-$(BUILD)/packet_test: tests/packet_test.c ../examples/error-text.h $(PKT_DEPS) | $(BUILD)
+$(BUILD)/packet_test: tests/packet_test.c ../examples/error-text.h \
+		$(PKT_DEPS) | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
 
 # The codecs generated with --resolve-open included-assignment:fixed.
@@ -503,7 +504,8 @@ $(BUILD)/uj_carry_test_cxx: $(UJ_SRC) $(UJ_H)_carry.h $(UJ_DEPS) \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DUJ_CARRY \
 		-x c++ $< -x none $(RT_LIBS) -o $@
 
-$(BUILD)/packet_test_cxx: tests/packet_test.c ../examples/error-text.h $(PKT_DEPS) | $(BUILD)
+$(BUILD)/packet_test_cxx: tests/packet_test.c ../examples/error-text.h \
+		$(PKT_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 

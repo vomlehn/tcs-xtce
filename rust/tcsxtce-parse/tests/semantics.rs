@@ -888,7 +888,11 @@ fn names_follow_the_schemas_name_type() {
 ///
 /// # Returns
 ///
-/// Whether the document was read, and the refusal if not.
+/// Nothing if the document was read.
+///
+/// # Errors
+///
+/// The refusal's text, if it was refused.
 fn read_named_parameter(name: &str) -> Result<(), String> {
     let text = mission(
         &format!(
