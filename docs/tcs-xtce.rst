@@ -10237,8 +10237,9 @@ Commands
     **How a block's step gives argument values** (`contradictory 76`_).
     tcs-xtce follows the schemas: a step's values are in an
     ``ArgumentAssignmentList``. A step with the Element Description's
-    ``ArgumentList`` is refused, with a message that says it is that
-    example's form and what to write instead.
+    ``ArgumentList``, which is XTCE 1.1's form, is refused, with a message
+    that says so, what to write instead, and that tcs-xtcee converts an
+    XTCE 1.1 document.
 
 80. .. _reading-contradictory-80:
 

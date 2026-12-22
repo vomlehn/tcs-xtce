@@ -1123,6 +1123,13 @@ Locations:
 * 660.1-G-2: not addressed.
 * 660.0-B-2: not addressed.
 
+Option: none (the user, 2026-12-19). This is a scope decision, not a
+reading of a document: under either meaning of "interpret", a document
+gives the same layout, values and data. What differs is whether the
+software that reads it also does what an element tells a ground system to
+do, and tcs-xtce, a parser and codec, leaves that to the commanding system
+and reports such elements as data.
+
 tcs-xtce's reading: `undefined 59 in the manual
 <tcs-xtce.html#reading-undefined-59>`__.
 
@@ -1167,9 +1174,18 @@ Locations:
   in the stream of the item".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 * CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
-  1.6.3, page not checked: "The first bit in the field to be transmitted
-  (i.e., the most left justified when drawing a figure) is defined to be
-  'Bit 0'".
+  1.6.3, "Conventions", p. 1-5: "The first bit in the field to be
+  transmitted (i.e., the most left justified when drawing a figure) is
+  defined to be 'Bit 0'".
+
+Option: none (the user, 2026-12-19). Outside XTCE the numbering is
+settled: CCSDS 133.0-B-2 calls the first bit of a field to be sent bit 0,
+and has a binary value's most significant bit sent first (1.6.3,
+"Conventions", p. 1-5), and Yamcs 5.14.2 reads bit 0 of a packet as the
+most significant bit of its first octet (its ``org.yamcs.utils.BitBuffer``,
+in its default, big-endian, order). No XTCE document gives another
+numbering, so ``--resolve-open`` has no name for this issue. How fields
+of different bit order share an octet is `undefined 2`_.
 
 tcs-xtce's reading: `undefined 1 in the manual
 <tcs-xtce.html#reading-undefined-1>`__.
@@ -1394,8 +1410,8 @@ Locations:
   none says what the gap holds.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
 * CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
-  1.6.3, page not checked: "By CCSDS convention, all 'spare' bits shall be
-  permanently set to '0'."
+  1.6.3, "Conventions", p. 1-5: "By CCSDS convention, all 'spare' bits
+  shall be permanently set to '0'."
 
 tcs-xtce's reading: `undefined 6 in the manual
 <tcs-xtce.html#reading-undefined-6>`__.
@@ -1430,7 +1446,7 @@ Locations:
   explicitly set the size of the container". None mentions octets.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
 * CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
-  4.1.4.3.3, page not checked: "the User Data Field shall consist of an
+  4.1.4.3.3, p. 4-8: "the User Data Field shall consist of an
   integral number of octets."
 
 tcs-xtce's reading: `undefined 7 in the manual
@@ -1491,6 +1507,13 @@ Locations:
   (line 2147; Annex A, p. 60), the same annotation.
 * 660.1-G-2: not addressed.
 * 660.0-B-2: not addressed.
+
+Option: none (the user, 2026-12-19). No XTCE document places a value
+outside a container, so no reading of a document is at stake: a lone value
+is encoded only when an application asks tcs-xtce's run-time codec for it,
+and where it starts and how it is padded are part of that interface,
+defined by tcs-xtce and documented with it. So ``--resolve-open`` has no
+name for this issue.
 
 tcs-xtce's reading: `undefined 9 in the manual
 <tcs-xtce.html#reading-undefined-9>`__.
@@ -6155,6 +6178,16 @@ Locations:
   gap".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). For aggregates, the XTCE 1.2 and 1.3
+annotations quoted above call the members contiguous and packed; for
+arrays, practice is the same. Yamcs 5.14.2 reads an array's elements, and
+an aggregate's members, each right after the one before
+(``SequenceEntryProcessor``'s ``extractArray`` and
+``extractAggregateDataType``); space_packet_parser 6.2.0 has neither
+arrays nor aggregates; and no implementation examined pads them. A padded
+reading would also have no amount of padding to apply, as no document
+gives one. So ``--resolve-open`` has no name for this issue.
+
 tcs-xtce's reading: `ambiguous 4 in the manual
 <tcs-xtce.html#reading-ambiguous-4>`__.
 
@@ -7268,6 +7301,13 @@ Locations:
   should be ignored."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+XTCE 1.3's ``ContainerBinaryDataEncodingType`` has no ``bitOrder`` or
+``byteOrder``, the Element Description says to ignore them, and the
+annotation's "change byte order" gives XTCE 1.3 no way to say one.
+tcs-xtce refuses either attribute, and tcs-xtcee converts a document of an
+earlier version.
+
 tcs-xtce's reading: `contradictory 2 in the manual
 <tcs-xtce.html#reading-contradictory-2>`__.
 
@@ -7313,6 +7353,12 @@ Locations:
   "BinaryEncoding Element", p. 4-137: "BinaryEncoding/ByteOrderList".
 * 660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+``ByteOrderList`` is XTCE 1.1's element, which the XTCE 1.2 and 1.3
+schemas don't have, as the Element Description's own text says; only its
+example and its note keep it. tcs-xtce refuses the element, and tcs-xtcee
+converts an XTCE 1.1 document.
+
 tcs-xtce's reading: `contradictory 3 in the manual
 <tcs-xtce.html#reading-contradictory-3>`__.
 
@@ -7357,6 +7403,12 @@ Locations:
   to "UTF-32BE."
 * 660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The text's "(UTF-8 or UTF-16)" reads
+as examples of an encoding, not as the complete list: the XTCE 1.2 and 1.3
+schemas, which a document must validate against, enumerate ten, and the
+Element Description lists the same ten. tcs-xtce supports all ten, and
+``--resolve-open`` has no name for a reading that would allow only two.
+
 tcs-xtce's reading: `contradictory 4 in the manual
 <tcs-xtce.html#reading-contradictory-4>`__.
 
@@ -7392,6 +7444,11 @@ Locations:
   should be placed 44 bits past the end of P1. If P1 is 16-bits wide, then
   P2's address is 50"; Table 5-1, "PrevEntry Example": "50 = 44 + 16".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Option: none (the user, 2026-12-19). The issue is editorial: only the
+example's arithmetic is wrong. Its own words, 44 bits past the end of a
+16-bit entry at 0, and the schemas' ``previousEntry`` both put the
+parameter at 60.
 
 tcs-xtce's reading: `contradictory 5 in the manual
 <tcs-xtce.html#reading-contradictory-5>`__.
@@ -7877,6 +7934,11 @@ Locations:
 `Undefined 94`_ is near it: an encoding with no default, where no
 context matches.
 
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the empty context change can't be written, as every schema requires a
+``ContextCalibrator``'s ``Calibrator``, and a document that leaves it out
+is refused.
+
 tcs-xtce's reading: `contradictory 13 in the manual
 <tcs-xtce.html#reading-contradictory-13>`__.
 
@@ -7974,6 +8036,11 @@ Locations:
   ParameterTypes, p. 4-117, Table 4-15: "Settings for Calibrated Signed
   IntegerParameterTypes".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Option: none (the user, 2026-12-19). The issue is editorial: only the
+Element Description's table, its title and its example, is at fault. The
+schema's defaults settle what the example means, and no document is read
+differently because of the table.
 
 tcs-xtce's reading: `contradictory 36 in the manual
 <tcs-xtce.html#reading-contradictory-36>`__.
@@ -8090,6 +8157,11 @@ Locations:
   Atomic Time (TAI, January 1, 1958)."; 2.3.1, General, p. 2-2, among
   XTCE 1.2's changes: "Epoch time/date data type updated."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Option: none (the user, 2026-12-19). The issue is editorial: the Element
+Description's sentence describes XTCE 1.1's ``EpochType``, and the Element
+Description itself lists XTCE 1.2's change to it. Read as a rule, it would
+refuse epochs the XTCE 1.2 and 1.3 schemas allow.
 
 tcs-xtce's reading: `contradictory 40 in the manual
 <tcs-xtce.html#reading-contradictory-40>`__.
@@ -8276,6 +8348,10 @@ Locations:
 * 660.0-B-2: as XTCE 1.2, p. 26 (6.3, The Schema), and through Annex A,
   the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+XTCE requires a document to validate with the schema, and each example
+above is refused by the XTCE 1.3 schema, as tcs-xtce refuses it.
+
 tcs-xtce's reading: `contradictory 42 in the manual
 <tcs-xtce.html#reading-contradictory-42>`__.
 
@@ -8376,6 +8452,12 @@ Locations:
   MaxValue Attribute, and 4.3.2.4.3.9, Label Attribute, p. 4-79.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The issue is editorial: the sentence
+contradicts the Element Description's own next sections and the schema,
+under which the ``EnumerationList`` gives each value's label. A mapping
+left to the implementation would leave that list meaning nothing, so no
+other reading is reasonable.
+
 tcs-xtce's reading: `contradictory 49 in the manual
 <tcs-xtce.html#reading-contradictory-49>`__.
 
@@ -8442,6 +8524,11 @@ Locations:
   4-39, its note, as quoted.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the XTCE 1.2 and 1.3 ``BaseCalibratorType`` has no ``AliasSet``, and the
+Element Description describes XTCE 1.1. tcs-xtce refuses an ``AliasSet``
+on a calibrator.
+
 tcs-xtce's reading: `contradictory 52 in the manual
 <tcs-xtce.html#reading-contradictory-52>`__.
 
@@ -8474,6 +8561,10 @@ Locations:
 * XTCE 1.1 schema: not addressed; there is no ``changeThreshold``.
 * 660.1-G-2: 4.3.2.2.5.6.4, "changeThreshold", p. 4-33, as quoted.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+every schema that has ``changeThreshold`` makes it a number, and a flag's
+value such as ``true`` is refused.
 
 tcs-xtce's reading: `contradictory 53 in the manual
 <tcs-xtce.html#reading-contradictory-53>`__.
@@ -8568,6 +8659,10 @@ Locations:
   ``<xtce:FixedValue>176</xtce:FixedValue>``; against 4.3.2.4.2.7.2,
   "Encoding Attribute", p. 4-70, its note.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Option: none (the user, 2026-12-19). The issue is editorial: only the
+example is wrong. The schema and the Element Description's text agree that
+the mark is inside the size, and tcs-xtce reads it so.
 
 tcs-xtce's reading: `contradictory 55 in the manual
 <tcs-xtce.html#reading-contradictory-55>`__.
@@ -9423,6 +9518,12 @@ Locations:
   '1'."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The issue is editorial: read as
+written, the clause would include every entry whatever its condition,
+which the annotation's next sentence and the Element Description both
+contradict; XTCE 1.1's wording shows what it was meant to say. No other
+reading is reasonable.
+
 tcs-xtce's reading: `contradictory 45 in the manual
 <tcs-xtce.html#reading-contradictory-45>`__.
 
@@ -9583,6 +9684,11 @@ Locations:
   and their sizes are specified directly in the ArrayParameterType."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the XTCE 1.2 and 1.3 schemas require an array type's ``DimensionList``,
+and an entry's only takes a subset of it; the Element Description
+describes XTCE 1.1, and its own 2.3.2 lists the change.
+
 tcs-xtce's reading: `contradictory 58 in the manual
 <tcs-xtce.html#reading-contradictory-58>`__.
 
@@ -9627,6 +9733,11 @@ Locations:
   quoted.
 * 660.0-B-2: as XTCE 1.2, p. 26, and through Annex A, the XTCE 1.2
   schema.
+
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the XTCE 1.2 and 1.3 schemas make a CRC's ``Polynomial`` ``hexBinary``,
+and a polynomial written as terms is refused; the Element Description
+describes XTCE 1.1.
 
 tcs-xtce's reading: `contradictory 59 in the manual
 <tcs-xtce.html#reading-contradictory-59>`__.
@@ -9930,6 +10041,9 @@ Locations:
 * 660.1-G-2: 4.3.3.9, "SystemName Element", p. 4-128.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+no schema gives an argument a ``SystemName``, and tcs-xtce refuses one.
+
 tcs-xtce's reading: `contradictory 62 in the manual
 <tcs-xtce.html#reading-contradictory-62>`__.
 
@@ -9977,6 +10091,12 @@ Locations:
   quoted; 9.3.2.6, "Significance", p. 9-7, as quoted.
 * 660.0-B-2: as XTCE 1.2, p. 25, and through Annex A, the XTCE 1.2
   schema.
+
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the XTCE 1.2 and 1.3 schemas refuse the text's levels, and tcs-xtce
+refuses them. What a level means is a scope decision, not a reading of a
+document: no level changes a bit or a value, and tcs-xtce reports it for
+the commanding system to act on.
 
 tcs-xtce's reading: `contradictory 63 in the manual
 <tcs-xtce.html#reading-contradictory-63>`__.
@@ -10247,7 +10367,8 @@ The schemas give a ``MetaCommandStep`` its values in an
 ``ArgumentAssignmentList`` of ``ArgumentAssignment`` elements, each with
 ``argumentName`` and ``argumentValue``. The Element Description's
 example gives them in an ``ArgumentList`` of ``Argument`` elements, each
-with ``name`` and ``value``, which no schema allows.
+with ``name`` and ``value``: XTCE 1.1's form, which the XTCE 1.2 and 1.3
+schemas don't allow.
 
 Locations:
 
@@ -10257,10 +10378,17 @@ Locations:
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same, line 1964.
 * XTCE 1.1 specification: not addressed.
-* XTCE 1.1 schema: ``MetaCommandStep`` (line 167), the same.
+* XTCE 1.1 schema: ``MetaCommandStep`` (line 167), whose only element is
+  an ``ArgumentList`` (line 170) of ``Argument`` elements (line 173), each
+  with a ``name`` and a ``value``: the Element Description's form.
 * 660.1-G-2: 4.4.5.4.3, "BlockMetaCommand Element", pp. 4-180 and 4-181:
   ``<xtce:ArgumentList><xtce:Argument value="ON" name="ValveState"/>``.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Option: none (the user, 2026-12-19). The other reading is schema-invalid
+in XTCE 1.2 and 1.3: the Element Description's form is XTCE 1.1's.
+tcs-xtce refuses it in an XTCE 1.3 document, saying what to write instead,
+and tcs-xtcee converts an XTCE 1.1 document.
 
 tcs-xtce's reading: `contradictory 76 in the manual
 <tcs-xtce.html#reading-contradictory-76>`__.
@@ -10563,6 +10691,14 @@ Locations:
   formulas using a postfix notation"; its example in 5.11, "Defining
   Pseudo-Parameters", p. 5-31, has three operators and four operands.
 * 660.0-B-2: as XTCE 1.2, p. 21.
+
+Option: none (the user, 2026-12-19). A ``MathOperation`` of one operator
+on two operands means the same under both: it is a postfix expression of
+one operation. Only a longer one tells them apart, and the text's reading
+would refuse it, where the schema, which a document must validate against,
+allows it, and the Element Description's own example has three operators.
+So tcs-xtce evaluates the whole expression, and ``--resolve-open`` has no
+name for this issue.
 
 tcs-xtce's reading: `contradictory 31 in the manual
 <tcs-xtce.html#reading-contradictory-31>`__.
@@ -10913,6 +11049,11 @@ Locations:
   2583), the same seven values (lines 2586 to 2592).
 * 660.1-G-2: 4.2.7.6, "validationStatus Attribute", p. 4-6, as quoted.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+every schema makes ``validationStatus`` one of its seven values, and
+refuses others such as ``successful``. The attribute changes no bits or
+values.
 
 tcs-xtce's reading: `contradictory 69 in the manual
 <tcs-xtce.html#reading-contradictory-69>`__.

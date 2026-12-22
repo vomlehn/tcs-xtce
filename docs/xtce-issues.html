@@ -1778,6 +1778,12 @@ schema.&quot;</li>
 <li>660.1-G-2: not addressed.</li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). This is a scope decision, not a
+reading of a document: under either meaning of &quot;interpret&quot;, a document
+gives the same layout, values and data. What differs is whether the
+software that reads it also does what an element tells a ground system to
+do, and tcs-xtce, a parser and codec, leaves that to the commanding system
+and reports such elements as data.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-59">undefined 59 in the manual</a>.</p>
 </div>
 </div>
@@ -1817,10 +1823,18 @@ Element&quot;, p. 4-25, counted in the order sent: &quot;offset=0: the first bit
 in the stream of the item&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 <li>CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
-1.6.3, page not checked: &quot;The first bit in the field to be transmitted
-(i.e., the most left justified when drawing a figure) is defined to be
-'Bit 0'&quot;.</li>
+1.6.3, &quot;Conventions&quot;, p. 1-5: &quot;The first bit in the field to be
+transmitted (i.e., the most left justified when drawing a figure) is
+defined to be 'Bit 0'&quot;.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). Outside XTCE the numbering is
+settled: CCSDS 133.0-B-2 calls the first bit of a field to be sent bit 0,
+and has a binary value's most significant bit sent first (1.6.3,
+&quot;Conventions&quot;, p. 1-5), and Yamcs 5.14.2 reads bit 0 of a packet as the
+most significant bit of its first octet (its <tt class="docutils literal">org.yamcs.utils.BitBuffer</tt>,
+in its default, big-endian, order). No XTCE document gives another
+numbering, so <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> has no name for this issue. How fields
+of different bit order share an octet is <a class="reference internal" href="#undefined-2">undefined 2</a>.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-1">undefined 1 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-406">1112-406</a>.</p>
 </div>
@@ -2017,8 +2031,8 @@ element specifies a gap between the entries&quot;; 5.3.2.2.2, &quot;Example
 none says what the gap holds.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
 <li>CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
-1.6.3, page not checked: &quot;By CCSDS convention, all 'spare' bits shall be
-permanently set to '0'.&quot;</li>
+1.6.3, &quot;Conventions&quot;, p. 1-5: &quot;By CCSDS convention, all 'spare' bits
+shall be permanently set to '0'.&quot;</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-6">undefined 6 in the manual</a>.</p>
 </div>
@@ -2048,7 +2062,7 @@ can be derived&quot;; 4.3.4.7, &quot;BinaryEncoding Element&quot;, p. 4-137: &qu
 explicitly set the size of the container&quot;. None mentions octets.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
 <li>CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
-4.1.4.3.3, page not checked: &quot;the User Data Field shall consist of an
+4.1.4.3.3, p. 4-8: &quot;the User Data Field shall consist of an
 integral number of octets.&quot;</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-7">undefined 7 in the manual</a>.</p>
@@ -2100,6 +2114,12 @@ same annotation.</li>
 <li>660.1-G-2: not addressed.</li>
 <li>660.0-B-2: not addressed.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). No XTCE document places a value
+outside a container, so no reading of a document is at stake: a lone value
+is encoded only when an application asks tcs-xtce's run-time codec for it,
+and where it starts and how it is padded are part of that interface,
+defined by tcs-xtce and documented with it. So <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> has no
+name for this issue.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-9">undefined 9 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-10-how-a-fixedvalueentry-is-ordered">
@@ -6127,6 +6147,15 @@ container entries: 4.3.4.8.2, &quot;EntryList Entry Pattern&quot;, p. 4-141:
 gap&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). For aggregates, the XTCE 1.2 and 1.3
+annotations quoted above call the members contiguous and packed; for
+arrays, practice is the same. Yamcs 5.14.2 reads an array's elements, and
+an aggregate's members, each right after the one before
+(<tt class="docutils literal">SequenceEntryProcessor</tt>'s <tt class="docutils literal">extractArray</tt> and
+<tt class="docutils literal">extractAggregateDataType</tt>); space_packet_parser 6.2.0 has neither
+arrays nor aggregates; and no implementation examined pads them. A padded
+reading would also have no amount of padding to apply, as no document
+gives one. So <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> has no name for this issue.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-4">ambiguous 4 in the manual</a>.</p>
 </div>
 </div>
@@ -7086,6 +7115,12 @@ content as BinaryDataEncoding.&quot;; its NOTE 1: &quot;The
 should be ignored.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+XTCE 1.3's <tt class="docutils literal">ContainerBinaryDataEncodingType</tt> has no <tt class="docutils literal">bitOrder</tt> or
+<tt class="docutils literal">byteOrder</tt>, the Element Description says to ignore them, and the
+annotation's &quot;change byte order&quot; gives XTCE 1.3 no way to say one.
+tcs-xtce refuses either attribute, and tcs-xtcee converts a document of an
+earlier version.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-2">contradictory 2 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-073">1213-073</a>, <a class="reference external" href="xtce-version-differences.html#v1213-074">1213-074</a>.</p>
 </div>
@@ -7123,6 +7158,11 @@ attribute.&quot;, then the example <tt class="docutils literal">&lt;xtce:ByteOrd
 &quot;BinaryEncoding Element&quot;, p. 4-137: &quot;BinaryEncoding/ByteOrderList&quot;.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+<tt class="docutils literal">ByteOrderList</tt> is XTCE 1.1's element, which the XTCE 1.2 and 1.3
+schemas don't have, as the Element Description's own text says; only its
+example and its note keep it. tcs-xtce refuses the element, and tcs-xtcee
+converts an XTCE 1.1 document.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-3">contradictory 3 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-089">1112-089</a>, <a class="reference external" href="xtce-version-differences.html#v1112-090">1112-090</a>, <a class="reference external" href="xtce-version-differences.html#v1112-091">1112-091</a>, <a class="reference external" href="xtce-version-differences.html#v1112-151">1112-151</a>, <a class="reference external" href="xtce-version-differences.html#v1112-152">1112-152</a>, <a class="reference external" href="xtce-version-differences.html#v1112-197">1112-197</a>, <a class="reference external" href="xtce-version-differences.html#v1112-203">1112-203</a>, <a class="reference external" href="xtce-version-differences.html#v1112-204">1112-204</a>.</p>
 </div>
@@ -7153,6 +7193,11 @@ text.</li>
 to &quot;UTF-32BE.&quot;</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The text's &quot;(UTF-8 or UTF-16)&quot; reads
+as examples of an encoding, not as the complete list: the XTCE 1.2 and 1.3
+schemas, which a document must validate against, enumerate ten, and the
+Element Description lists the same ten. tcs-xtce supports all ten, and
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> has no name for a reading that would allow only two.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-4">contradictory 4 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-5-a-location-example">
@@ -7184,6 +7229,10 @@ should be placed 44 bits past the end of P1. If P1 is 16-bits wide, then
 P2's address is 50&quot;; Table 5-1, &quot;PrevEntry Example&quot;: &quot;50 = 44 + 16&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The issue is editorial: only the
+example's arithmetic is wrong. Its own words, 44 bits past the end of a
+16-bit entry at 0, and the schemas' <tt class="docutils literal">previousEntry</tt> both put the
+parameter at 60.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-5">contradictory 5 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-50-the-order-of-an-array-s-elements">
@@ -7603,6 +7652,10 @@ sentence).</li>
 </ul>
 <p><a class="reference internal" href="#undefined-94">Undefined 94</a> is near it: an encoding with no default, where no
 context matches.</p>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the empty context change can't be written, as every schema requires a
+<tt class="docutils literal">ContextCalibrator</tt>'s <tt class="docutils literal">Calibrator</tt>, and a document that leaves it out
+is refused.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-13">contradictory 13 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-052">1213-052</a>.</p>
 </div>
@@ -7687,6 +7740,10 @@ ParameterTypes, p. 4-117, Table 4-15: &quot;Settings for Calibrated Signed
 IntegerParameterTypes&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The issue is editorial: only the
+Element Description's table, its title and its example, is at fault. The
+schema's defaults settle what the example means, and no document is read
+differently because of the table.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-36">contradictory 36 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-37-table-4-1-s-initialvalue-row">
@@ -7785,6 +7842,10 @@ Atomic Time (TAI, January 1, 1958).&quot;; 2.3.1, General, p. 2-2, among
 XTCE 1.2's changes: &quot;Epoch time/date data type updated.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The issue is editorial: the Element
+Description's sentence describes XTCE 1.1's <tt class="docutils literal">EpochType</tt>, and the Element
+Description itself lists XTCE 1.2's change to it. Read as a rule, it would
+refuse epochs the XTCE 1.2 and 1.3 schemas allow.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-40">contradictory 40 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-221">1112-221</a>.</p>
 </div>
@@ -7959,6 +8020,9 @@ Table 4-12, pp. 4-114 and 4-115; Table 4-18, p. 4-120; 4.3.2.5.4.1, pp.
 <li>660.0-B-2: as XTCE 1.2, p. 26 (6.3, The Schema), and through Annex A,
 the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+XTCE requires a document to validate with the schema, and each example
+above is refused by the XTCE 1.3 schema, as tcs-xtce refuses it.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-42">contradictory 42 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-47-the-names-of-the-integer-encodings">
@@ -8046,6 +8110,11 @@ p. 4-78: &quot;the integer value associated with the label.&quot;; 4.3.2.4.3.8,
 MaxValue Attribute, and 4.3.2.4.3.9, Label Attribute, p. 4-79.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The issue is editorial: the sentence
+contradicts the Element Description's own next sections and the schema,
+under which the <tt class="docutils literal">EnumerationList</tt> gives each value's label. A mapping
+left to the implementation would leave that list meaning nothing, so no
+other reading is reasonable.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-49">contradictory 49 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-51-which-types-may-have-a-basetype">
@@ -8102,6 +8171,10 @@ extends <tt class="docutils literal">OptionalNameDescriptionType</tt> (line 2819
 4-39, its note, as quoted.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the XTCE 1.2 and 1.3 <tt class="docutils literal">BaseCalibratorType</tt> has no <tt class="docutils literal">AliasSet</tt>, and the
+Element Description describes XTCE 1.1. tcs-xtce refuses an <tt class="docutils literal">AliasSet</tt>
+on a calibrator.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-52">contradictory 52 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-160">1112-160</a>, <a class="reference external" href="xtce-version-differences.html#v1112-161">1112-161</a>, <a class="reference external" href="xtce-version-differences.html#v1112-163">1112-163</a>.</p>
 </div>
@@ -8126,6 +8199,9 @@ integer encoding and a <tt class="docutils literal">double</tt> on a float one; 
 <li>660.1-G-2: 4.3.2.2.5.6.4, &quot;changeThreshold&quot;, p. 4-33, as quoted.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+every schema that has <tt class="docutils literal">changeThreshold</tt> makes it a number, and a flag's
+value such as <tt class="docutils literal">true</tt> is refused.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-53">contradictory 53 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-192">1112-192</a>.</p>
 </div>
@@ -8207,6 +8283,9 @@ rule on a mark.</li>
 &quot;Encoding Attribute&quot;, p. 4-70, its note.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The issue is editorial: only the
+example is wrong. The schema and the Element Description's text agree that
+the mark is inside the size, and tcs-xtce reads it so.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-55">contradictory 55 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-56-a-parameter-without-a-datasource">
@@ -8928,6 +9007,11 @@ included if the parameter instance of CSFlag (instance 0) is set to
 '1'.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The issue is editorial: read as
+written, the clause would include every entry whatever its condition,
+which the annotation's next sentence and the Element Description both
+contradict; XTCE 1.1's wording shows what it was meant to say. No other
+reading is reasonable.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-45">contradictory 45 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-405">1112-405</a>.</p>
 </div>
@@ -9077,6 +9161,10 @@ as quoted; 5.9, &quot;Array Parameters&quot;, p. 5-29, as quoted; against 2.3.2,
 and their sizes are specified directly in the ArrayParameterType.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the XTCE 1.2 and 1.3 schemas require an array type's <tt class="docutils literal">DimensionList</tt>,
+and an entry's only takes a subset of it; the Element Description
+describes XTCE 1.1, and its own 2.3.2 lists the change.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-58">contradictory 58 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-239">1112-239</a>, <a class="reference external" href="xtce-version-differences.html#v1112-240">1112-240</a>, <a class="reference external" href="xtce-version-differences.html#v1112-241">1112-241</a>, <a class="reference external" href="xtce-version-differences.html#v1112-395">1112-395</a>, <a class="reference external" href="xtce-version-differences.html#v1112-399">1112-399</a>, <a class="reference external" href="xtce-version-differences.html#v1112-401">1112-401</a>, <a class="reference external" href="xtce-version-differences.html#v1112-487">1112-487</a>, <a class="reference external" href="xtce-version-differences.html#v1112-613">1112-613</a>.</p>
 </div>
@@ -9108,6 +9196,10 @@ quoted.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 26, and through Annex A, the XTCE 1.2
 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the XTCE 1.2 and 1.3 schemas make a CRC's <tt class="docutils literal">Polynomial</tt> <tt class="docutils literal">hexBinary</tt>,
+and a polynomial written as terms is refused; the Element Description
+describes XTCE 1.1.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-59">contradictory 59 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-094">1112-094</a>, <a class="reference external" href="xtce-version-differences.html#v1112-099">1112-099</a>, <a class="reference external" href="xtce-version-differences.html#v1112-103">1112-103</a>, <a class="reference external" href="xtce-version-differences.html#v1213-029">1213-029</a>, <a class="reference external" href="xtce-version-differences.html#v1213-033">1213-033</a>.</p>
 </div>
@@ -9363,6 +9455,8 @@ argument with a <tt class="docutils literal">SystemName</tt> is invalid.</p>
 <li>660.1-G-2: 4.3.3.9, &quot;SystemName Element&quot;, p. 4-128.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+no schema gives an argument a <tt class="docutils literal">SystemName</tt>, and tcs-xtce refuses one.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-62">contradictory 62 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-534">1112-534</a>.</p>
 </div>
@@ -9404,6 +9498,11 @@ quoted; 9.3.2.6, &quot;Significance&quot;, p. 9-7, as quoted.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 25, and through Annex A, the XTCE 1.2
 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+the XTCE 1.2 and 1.3 schemas refuse the text's levels, and tcs-xtce
+refuses them. What a level means is a scope decision, not a reading of a
+document: no level changes a bit or a value, and tcs-xtce reports it for
+the commanding system to act on.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-63">contradictory 63 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-512">1112-512</a>, <a class="reference external" href="xtce-version-differences.html#v1112-513">1112-513</a>, <a class="reference external" href="xtce-version-differences.html#v1112-514">1112-514</a>, <a class="reference external" href="xtce-version-differences.html#v1112-515">1112-515</a>, <a class="reference external" href="xtce-version-differences.html#v1213-149">1213-149</a>, <a class="reference external" href="xtce-version-differences.html#v1213-150">1213-150</a>.</p>
 </div>
@@ -9616,7 +9715,8 @@ overrides the parent's.&quot;</li>
 <tt class="docutils literal">ArgumentAssignmentList</tt> of <tt class="docutils literal">ArgumentAssignment</tt> elements, each with
 <tt class="docutils literal">argumentName</tt> and <tt class="docutils literal">argumentValue</tt>. The Element Description's
 example gives them in an <tt class="docutils literal">ArgumentList</tt> of <tt class="docutils literal">Argument</tt> elements, each
-with <tt class="docutils literal">name</tt> and <tt class="docutils literal">value</tt>, which no schema allows.</p>
+with <tt class="docutils literal">name</tt> and <tt class="docutils literal">value</tt>: XTCE 1.1's form, which the XTCE 1.2 and 1.3
+schemas don't allow.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -9625,11 +9725,17 @@ element is <tt class="docutils literal">ArgumentAssignmentList</tt>.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same, line 1964.</li>
 <li>XTCE 1.1 specification: not addressed.</li>
-<li>XTCE 1.1 schema: <tt class="docutils literal">MetaCommandStep</tt> (line 167), the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">MetaCommandStep</tt> (line 167), whose only element is
+an <tt class="docutils literal">ArgumentList</tt> (line 170) of <tt class="docutils literal">Argument</tt> elements (line 173), each
+with a <tt class="docutils literal">name</tt> and a <tt class="docutils literal">value</tt>: the Element Description's form.</li>
 <li>660.1-G-2: 4.4.5.4.3, &quot;BlockMetaCommand Element&quot;, pp. 4-180 and 4-181:
 <tt class="docutils literal"><span class="pre">&lt;xtce:ArgumentList&gt;&lt;xtce:Argument</span> <span class="pre">value=&quot;ON&quot;</span> <span class="pre">name=&quot;ValveState&quot;/&gt;</span></tt>.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid
+in XTCE 1.2 and 1.3: the Element Description's form is XTCE 1.1's.
+tcs-xtce refuses it in an XTCE 1.3 document, saying what to write instead,
+and tcs-xtcee converts an XTCE 1.1 document.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-76">contradictory 76 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-447">1112-447</a>, <a class="reference external" href="xtce-version-differences.html#v1112-448">1112-448</a>, <a class="reference external" href="xtce-version-differences.html#v1112-449">1112-449</a>, <a class="reference external" href="xtce-version-differences.html#v1112-450">1112-450</a>, <a class="reference external" href="xtce-version-differences.html#v1112-451">1112-451</a>, <a class="reference external" href="xtce-version-differences.html#v1112-452">1112-452</a>.</p>
 </div>
@@ -9881,6 +9987,13 @@ formulas using a postfix notation&quot;; its example in 5.11, &quot;Defining
 Pseudo-Parameters&quot;, p. 5-31, has three operators and four operands.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 21.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). A <tt class="docutils literal">MathOperation</tt> of one operator
+on two operands means the same under both: it is a postfix expression of
+one operation. Only a longer one tells them apart, and the text's reading
+would refuse it, where the schema, which a document must validate against,
+allows it, and the Element Description's own example has three operators.
+So tcs-xtce evaluates the whole expression, and <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> has no
+name for this issue.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-31">contradictory 31 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-32-what-a-name-may-hold">
@@ -10173,6 +10286,10 @@ reprints the values.</li>
 <li>660.1-G-2: 4.2.7.6, &quot;validationStatus Attribute&quot;, p. 4-6, as quoted.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Option: none (the user, 2026-12-19). The other reading is schema-invalid:
+every schema makes <tt class="docutils literal">validationStatus</tt> one of its seven values, and
+refuses others such as <tt class="docutils literal">successful</tt>. The attribute changes no bits or
+values.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-69">contradictory 69 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-70-aliases-in-references">

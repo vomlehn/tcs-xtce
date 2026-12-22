@@ -880,6 +880,34 @@ fn names_follow_the_schemas_name_type() {
     }
 }
 
+/// A reference with white space anywhere in it, before or after the
+/// name too, is refused as the schema refuses it: its reference types
+/// are normalizedStrings whose pattern has no space or tab, as in the
+/// Element Description's containerRef=" MyTimeStampHeader "
+/// (contradictory 42). They were once trimmed and read.
+#[test]
+fn references_with_white_space_are_refused() {
+    for r in [" T", "T ", " T ", "T\t", "T U"] {
+        let msg = refusal(&mission(
+            &format!(
+                r#"<ParameterTypeSet><IntegerParameterType name="T">
+                     <IntegerDataEncoding sizeInBits="8"/>
+                   </IntegerParameterType></ParameterTypeSet>
+                   <ParameterSet><Parameter name="P"
+                     parameterTypeRef="{r}"/></ParameterSet>"#
+            ),
+            "",
+        ));
+        assert!(
+            msg.contains(
+                "has white space in it, which an XTCE reference \
+                          can't hold"
+            ),
+            "{r:?}: {msg}"
+        );
+    }
+}
+
 #[test]
 fn name_characters_rejects_what_only_the_schema_allows() {
     // The schema's NameType allows every character but those above; the
