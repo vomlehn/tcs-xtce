@@ -48,5 +48,23 @@ k luhn 4 0 0 0 0 0 0 7992739871 0 28 3
 k verhoeff 4 0 0 0 0 0 0 0236 4 10 3
 k damm 4 0 0 0 0 0 0 0572 4 10 4
 k luhn 4 0 0 0 0 0 0 7a 0 8 error:InvalidValue
+# The readings of the named checksums (incomplete 24 and 25, ambiguous
+# 115): RFC 1071's example's Internet checksum, 220d, and an odd octet
+# padded; GNU sum -s of "123456789", 477; RFC 1146's Fletcher of "abcde",
+# A first, worked by hand, and of ff, where ones' complement keeps ff;
+# Fletcher-32 of "abcde", "abcdef" and "abcdefgh" of little-endian words,
+# the fletcher crate's values; and bits that aren't whole octets.
+k sum_ones 10 0 0 0 0 0 0 0001f203f4f5f6f7 0 40 220d
+k sum_ones 10 0 0 0 0 0 0 010203 0 18 fbfd
+k unix_sum_sysv 10 0 0 0 0 0 0 313233343536373839 0 48 1dd
+k fletcher_a_first 10 0 0 0 0 0 0 6162636465 0 28 f0c8
+k fletcher_a_first 10 0 0 0 0 0 0 ff 0 8 ffff
+k fletcher_a_first 20 0 0 0 0 0 0 6162636465 0 28 29c74ff0
+k fletcher_le 10 0 0 0 0 0 0 6162636465 0 28 c8f0
+k fletcher_le 20 0 0 0 0 0 0 6162636465 0 28 f04fc729
+k fletcher_le 20 0 0 0 0 0 0 616263646566 0 30 56502d2a
+k fletcher_le 20 0 0 0 0 0 0 6162636465666768 0 40 ebe19591
+k fletcher_a_first 10 0 0 0 0 0 0 616263 0 14 error:BadSize
+k adler32 20 0 0 0 0 0 0 616263 0 14 error:BadSize
 k parity 1 0 0 0 0 0 0 07 0 8 1
 k parity 1 0 0 0 0 0 1 07 0 8 0

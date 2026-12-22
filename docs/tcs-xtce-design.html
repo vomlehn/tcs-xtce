@@ -1217,15 +1217,24 @@ always known by then, as a condition on a later value is refused. Such a
 field in transformed data is refused for now: its check is computed
 before or after the transform at places noted whether or not the field
 is there.</p>
-<p>XTCE names the checksum algorithms without defining them. The names
-(<tt class="docutils literal">sum8</tt>, <tt class="docutils literal">unix_sum</tt>, <tt class="docutils literal">fletcher16</tt>, <tt class="docutils literal">luhn</tt> and the rest) are
-Jacksum's, so tcs-xtce uses Jacksum's definitions where it has them: a
-<tt class="docutils literal">sumN</tt> is the sum of the bytes, and <tt class="docutils literal">unix_sum</tt> is BSD <tt class="docutils literal">sum</tt>, which
-<tt class="docutils literal">tests/float/known.txt</tt> checks against the real <tt class="docutils literal">sum</tt> command's
-output. Fletcher's checksums take their words most significant bit
-first, like the rest of a packet, and the check digits take a decimal
-digit per 4 bits, as packed BCD does. CRCs follow the parameter model of
-the CRC catalogue, so the catalogue's check values test them.</p>
+<p>XTCE names the checksum algorithms without defining them, and the names
+(<tt class="docutils literal">sum8</tt>, <tt class="docutils literal">unix_sum</tt>, <tt class="docutils literal">fletcher16</tt>, <tt class="docutils literal">luhn</tt> and the rest) aren't
+those of any one tool. tcs-xtce offers a reading of a name only where a
+published standard or a reference implementation defines it, and
+refuses the rest (incomplete 24 to 26, ambiguous 115, undefined 141 and
+142; see Error detection in the manual). Each reading is one
+<tt class="docutils literal"><span class="pre">tcsxtce::packet::Checksum</span></tt> variant, implemented once in the Rust
+runtime from its published definition, which the C and Python bridges
+and the generated code of every language call: <tt class="docutils literal">Sum</tt> adds octets, as
+Jacksum's sums do, and <tt class="docutils literal">SumOnes</tt> is RFC 1071's Internet checksum;
+<tt class="docutils literal">UnixSum</tt> and <tt class="docutils literal">UnixSumSysv</tt> are BSD and System V <tt class="docutils literal">sum</tt>, which
+<tt class="docutils literal">tests/float/known.txt</tt> checks against GNU <tt class="docutils literal">sum</tt>'s output;
+<tt class="docutils literal">FletcherAFirst</tt> is RFC 1146's Fletcher checksum, and <tt class="docutils literal">Fletcher</tt> and
+<tt class="docutils literal">FletcherLe</tt> give the published Fletcher-16 and Fletcher-32 values.
+Each refuses bits that aren't whole octets with <tt class="docutils literal">BadSize</tt>. The check
+digits (<tt class="docutils literal">Luhn</tt>, <tt class="docutils literal">Verhoeff</tt>, <tt class="docutils literal">Damm</tt>) stay in the runtime for code
+generated earlier, but no reading gives them. CRCs follow the parameter
+model of the CRC catalogue, so the catalogue's check values test them.</p>
 </div>
 <div class="section" id="determinism-across-languages">
 <h2><a class="toc-backref" href="#toc-entry-22">Determinism across languages</a></h2>

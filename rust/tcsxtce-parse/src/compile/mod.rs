@@ -684,7 +684,10 @@ pub(crate) fn plain_digits(s: &str, radix: u32) -> Option<num_bigint::BigInt> {
 
 /// Checks a name against the schema's `NameType`, whose pattern
 /// `[^.\[\]:/ \t]+`, on a `normalizedString`, allows every character
-/// but `.`, `[`, `]`, `:`, `/` and white space, and at least one.
+/// but `.`, `[`, `]`, `:`, `/`, space and tab, and at least one. A
+/// carriage return and a line feed are refused too, as the
+/// `normalizedString` turns them into spaces before the pattern applies.
+/// Other white space, such as U+00A0 and U+2003, is allowed.
 ///
 /// # Arguments
 ///
@@ -695,11 +698,11 @@ pub(crate) fn plain_digits(s: &str, radix: u32) -> Option<num_bigint::BigInt> {
 ///
 /// Invalid, if the schema doesn't allow the name.
 pub fn check_name(name: &str, where_: &str) -> Result<()> {
-    let bad = |c: char| ".[]:/".contains(c) || c.is_whitespace();
+    let bad = |c: char| ".[]:/ \t\r\n".contains(c);
     if name.is_empty() || name.chars().any(bad) {
         return invalid(format!(
             "{where_}: name {} is not an XTCE name, which has no '.', '[', \
-             ']', ':', '/' or white space",
+             ']', ':', '/', space, tab or line break",
             repr(name)
         ));
     }

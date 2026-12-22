@@ -173,7 +173,7 @@ yamcs-quickstart/xtce.xml: schema valid; loaded by the binding
   digest d6e4c43cc875e8f3ee6e17de4f8126617e7695b69b2a4315b21226c984240438
 yamcs-cfs/CFE_EVS.xml: schema invalid (facets only); loaded by the binding
   with cfs-ccsds.xml
-  not compiled: yamcs-cfs/CFE_EVS.xml: 24:4: type /CFE_EVS/Payload_t: name 'AppData[0]' is not an XTCE name, which has no '.', '[', ']', ':', '/' or white space (also at yamcs-cfs/CFE_EVS.xml: 79:4, yamcs-cfs/CFE_EVS.xml: 83:4)
+  not compiled: yamcs-cfs/CFE_EVS.xml: 24:4: type /CFE_EVS/Payload_t: name 'AppData[0]' is not an XTCE name, which has no '.', '[', ']', ':', '/', space, tab or line break (also at yamcs-cfs/CFE_EVS.xml: 79:4, yamcs-cfs/CFE_EVS.xml: 83:4)
   digest fc3cbd7284a25207f441e8a2262f82363ecdf00abc3327507ae4691667d71588
 yamcs-cfs/cfs-ccsds.xml: schema valid; loaded by the binding
   1 packet, 0 not supported
@@ -194,7 +194,7 @@ mission pus (8 documents): 84 packets, 3 not supported
 mission pus-verifiers (2 documents): 9 packets, 1 not supported
     unsupported: yamcs-examples/pus-dt.xml: 41:4: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
   digest 0f72d38088aaa217dfa29ee4f3e8394a24ec588dfbba7f196c3c8f0c6e30515d
-mission cfs-evs (2 documents): not compiled: yamcs-cfs/CFE_EVS.xml: 24:4: type /CFE_EVS/Payload_t: name 'AppData[0]' is not an XTCE name, which has no '.', '[', ']', ':', '/' or white space (also at yamcs-cfs/CFE_EVS.xml: 79:4, yamcs-cfs/CFE_EVS.xml: 83:4)
+mission cfs-evs (2 documents): not compiled: yamcs-cfs/CFE_EVS.xml: 24:4: type /CFE_EVS/Payload_t: name 'AppData[0]' is not an XTCE name, which has no '.', '[', ']', ':', '/', space, tab or line break (also at yamcs-cfs/CFE_EVS.xml: 79:4, yamcs-cfs/CFE_EVS.xml: 83:4)
   digest 53c9a3d66637d9c1e2be54af86e3cb2bf4cff168cd6cfe1570a72924f2d765b7
 mission refsolver (3 documents): 0 packets, 0 not supported
   digest 66534ae8ef921ed6218c36e193c6b2ea395cc9c815116c9a9fe1042b124ef569

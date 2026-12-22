@@ -58,6 +58,8 @@ __pycache__/
 /rust/tests/mission/algorithm_output_*.rs
 /rust/tests/mission/dynamic_overlay.rs
 /rust/tests/mission/check_span_*.rs
+/rust/tests/mission/checksum_readings_*.rs
+/rust/tests/mission/checksum-readings-*.xtce
 /rust/tests/mission/check-span-to-field.xtce
 /rust/tests/mission/remainder_reflect_*.rs
 /rust/tests/mission/type_width.rs
@@ -81,6 +83,7 @@ __pycache__/
 /rust/tests/mission/validity_withhold_*.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
+/cpp/tests/mission/checksum_readings_*.h
 /cpp/tests/mission/remainder_reflect.h
 /cpp/tests/mission/type_width.h
 /cpp/tests/mission/string_leftover_*.h

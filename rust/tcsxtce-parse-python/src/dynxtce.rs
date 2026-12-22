@@ -118,7 +118,7 @@ fn run_error_in(
     }
     match e {
         xd::RunError::Unsupported(w) => UnsupportedError::new_err(
-            m.reason_as(w, Spelling::Python).into_owned(),
+            m.reason_as(w, Spelling::Python).to_string(),
         ),
         xd::RunError::Foreign => {
             PyValueError::new_err("a handle of another mission")

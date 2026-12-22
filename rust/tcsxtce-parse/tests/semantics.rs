@@ -880,6 +880,65 @@ fn names_follow_the_schemas_name_type() {
     }
 }
 
+/// Reads a mission with one Parameter of the given name.
+///
+/// # Arguments
+///
+/// * `name` - The name, as it goes between the quotes of the attribute.
+///
+/// # Returns
+///
+/// Nothing if the document was read.
+///
+/// # Errors
+///
+/// The refusal's text, if it was refused.
+fn read_named_parameter(name: &str) -> Result<(), String> {
+    let text = mission(
+        &format!(
+            r#"<ParameterTypeSet><IntegerParameterType name="T">
+                 <IntegerDataEncoding sizeInBits="8"/>
+               </IntegerParameterType></ParameterTypeSet>
+               <ParameterSet><Parameter name="{name}"
+                 parameterTypeRef="T"/></ParameterSet>"#
+        ),
+        "",
+    );
+    match Mission::read_from_with(numbered([text.as_bytes()]), &old()) {
+        Ok(_) => Ok(()),
+        Err(e) => Err(e.render(Spelling::CommandLine)),
+    }
+}
+
+#[test]
+fn names_may_hold_white_space_the_schema_does_not_refuse() {
+    // NameType's pattern `[^.\[\]:/ \t]+` refuses a space and a tab, and
+    // the normalizedString it restricts turns a carriage return and a
+    // line feed into spaces before the pattern applies; it allows every
+    // other character, Unicode white space such as a no-break space
+    // (U+00A0) and an em space (U+2003) among them.
+    for name in ["a&#xA0;b", "a&#x2003;b", "a&#x85;b", "&#xA0;"] {
+        if let Err(msg) = read_named_parameter(name) {
+            panic!("{name}: refused: {msg}");
+        }
+    }
+}
+
+#[test]
+fn names_refuse_the_white_space_the_schema_refuses() {
+    // A space, a tab, and a carriage return and a line feed, which
+    // normalizedString makes spaces: written as character references,
+    // which XML leaves as they are.
+    for name in ["a b", "a&#9;b", "a&#xD;b", "a&#xA;b"] {
+        match read_named_parameter(name) {
+            Err(msg) => {
+                assert!(msg.contains("is not an XTCE name"), "{name}: {msg}")
+            }
+            Ok(()) => panic!("{name}: read, and should be refused"),
+        }
+    }
+}
+
 #[test]
 fn name_characters_rejects_what_only_the_schema_allows() {
     // The schema's NameType allows every character but those above; the

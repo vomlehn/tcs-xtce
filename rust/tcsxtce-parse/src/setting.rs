@@ -47,7 +47,7 @@
 
 use crate::behaviour::{Kind, KINDS};
 pub use tcsxtce::setting::{
-    marks, render, Mark, Name, Role, Spelling, IN_FORCE, RELAXES,
+    marks, render, write, Mark, Name, Role, Spelling, IN_FORCE, RELAXES,
 };
 
 /// A setting an error names, with its value where the error gives one.

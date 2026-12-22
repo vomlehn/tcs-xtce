@@ -4508,8 +4508,7 @@ only <tt class="docutils literal"><span class="pre">--resolve-open</span> <span 
 (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). A value wider or narrower than its field (a 16-bit
 CRC in an 8-bit field, say) is refused, since XTCE doesn't say how it
 would fit, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-size:low-bits</span></tt> holds its low
-bits in the field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>). A check digit
-(<tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt>, <tt class="docutils literal">damm</tt>) needs 4 bits, a parity bit 1, and a
+bits in the field (<a class="reference external" href="xtce-issues.html#undefined-26">undefined 26</a>). A parity bit needs 1 bit, and a
 <tt class="docutils literal">custom</tt> checksum's size is the application's.
 For a check in a base container, the field may be in that container
 or a derived one.</p>
@@ -4582,11 +4581,14 @@ container. The field is then a member of the copy, which encoding
 fills in and decoding checks. A checksum field with a <tt class="docutils literal">RepeatEntry</tt>
 is refused, with no other reading (<a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a>).</p>
 <p>The algorithms, all over the covered bits taken most significant bit
-first, with a last partial word padded with zero bits:</p>
+first:</p>
 <ul class="simple">
 <li><tt class="docutils literal">CRC</tt>: the <tt class="docutils literal">width</tt>-bit CRC (1 to 64) of <tt class="docutils literal">Polynomial</tt> (without
 its top bit, as XTCE writes it), starting from <tt class="docutils literal">InitRemainder</tt> and
-ending XORed with <tt class="docutils literal">FinalXOR</tt>, each truncated to the width. With
+ending XORed with <tt class="docutils literal">FinalXOR</tt>; a bit set above the width in any of
+them is refused, but for the <tt class="docutils literal">Polynomial</tt>'s top term, bit
+<tt class="docutils literal">width</tt>, which <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-parameter-bits:full-polynomial</span></tt>
+drops (<a class="reference internal" href="#reading-incomplete-26">reading-incomplete-26</a>). With
 <tt class="docutils literal">reflectData</tt> each byte is taken least significant bit first, and
 with <tt class="docutils literal">reflectRemainder</tt> the remainder is reflected before the final
 XOR, as in the usual model of CRCs (so CRC-32 is width 32,
@@ -4595,23 +4597,39 @@ XOR, as in the usual model of CRCs (so CRC-32 is width 32,
 <tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> reflects the data too (both
 together cancel, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-direction</span></tt> says
 otherwise: see <a class="reference external" href="xtce-issues.html#undefined-51">undefined 51</a>).</li>
-<li><tt class="docutils literal">Checksum</tt>: <tt class="docutils literal">sum8</tt>, <tt class="docutils literal">sum16</tt>, <tt class="docutils literal">sum24</tt> and <tt class="docutils literal">sum32</tt>, the sum of
-the bytes modulo 2 to that many bits; <tt class="docutils literal">unix_sum</tt>, the checksum of
-BSD and GNU <tt class="docutils literal">sum</tt>; <tt class="docutils literal">fletcher4</tt>, <tt class="docutils literal">fletcher8</tt>, <tt class="docutils literal">fletcher16</tt> and
-<tt class="docutils literal">fletcher32</tt>, Fletcher's checksum of that many bits, on words of
-half as many bits; <tt class="docutils literal">adler32</tt>; and <tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt> and
-<tt class="docutils literal">damm</tt>, the check digit of the decimal digits in every 4 bits (a
-digit above 9 fails with <tt class="docutils literal">InvalidValue</tt>). <tt class="docutils literal">custom</tt> is the
-application's function (see Custom algorithms).
+<li><tt class="docutils literal">Checksum</tt>: XTCE names its algorithms without defining them.
+tcs-xtce offers a reading of a name only where a published standard
+or a reference implementation defines it, and refuses the rest:
+<tt class="docutils literal">sum8</tt>, <tt class="docutils literal">sum16</tt>, <tt class="docutils literal">sum24</tt> and <tt class="docutils literal">sum32</tt> under <tt class="docutils literal"><span class="pre">checksum-sum</span></tt>
+(<a class="reference internal" href="#reading-incomplete-24">reading-incomplete-24</a>); <tt class="docutils literal">unix_sum</tt> under
+<tt class="docutils literal"><span class="pre">checksum-unix-sum</span></tt> (<a class="reference internal" href="#reading-ambiguous-115">reading-ambiguous-115</a>); <tt class="docutils literal">fletcher16</tt>
+and <tt class="docutils literal">fletcher32</tt> under <tt class="docutils literal"><span class="pre">checksum-fletcher</span></tt>, which refuses
+<tt class="docutils literal">fletcher4</tt> and <tt class="docutils literal">fletcher8</tt> (<a class="reference internal" href="#reading-incomplete-25">reading-incomplete-25</a>); and
+<tt class="docutils literal">adler32</tt>, Adler-32 as RFC 1950 defines it. The check digits
+<tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt> and <tt class="docutils literal">damm</tt> are refused
+(<a class="reference internal" href="#reading-undefined-141">reading-undefined-141</a>). Each takes the bits in octets, and bits
+that aren't whole octets are refused (<a class="reference internal" href="#reading-undefined-142">reading-undefined-142</a>).
+<tt class="docutils literal">custom</tt> is the application's function (see Custom algorithms).
 <tt class="docutils literal">hashSizeInBits</tt> changes nothing.</li>
 <li><tt class="docutils literal">XOR</tt>: the exclusive or of the words the size of the field.</li>
 <li><tt class="docutils literal">Parity</tt>: the bit that makes the number of one bits even
 (<tt class="docutils literal">Even</tt>) or odd (<tt class="docutils literal">Odd</tt>), with the field's bit.</li>
 </ul>
-<p class="last">The names follow Jacksum's, whose <tt class="docutils literal">sum8</tt> to <tt class="docutils literal">sum32</tt> and
-<tt class="docutils literal">unix_sum</tt> they match. The demo's <tt class="docutils literal">Checked</tt> packet has one of most
-kinds, and an included <tt class="docutils literal">Block</tt> with its own check; its <tt class="docutils literal">Send</tt>
-command has a Luhn check digit.</p>
+<p class="last">XTCE's names aren't those of any one tool. The checksum program
+Jacksum computes some of them under names of its own: its &quot;sum&quot; of 8
+to 32 bits is <tt class="docutils literal">sum8</tt> to <tt class="docutils literal">sum32</tt> under <tt class="docutils literal"><span class="pre">checksum-sum:octets</span></tt>;
+its &quot;sum (BSD Unix)&quot;, &quot;sum (System V Unix)&quot; and &quot;sum (Minix)&quot; are
+readings of <tt class="docutils literal">unix_sum</tt>, &quot;sum (BSD Unix)&quot; <tt class="docutils literal"><span class="pre">checksum-unix-sum:bsd</span></tt>
+and &quot;sum (System V Unix)&quot; <tt class="docutils literal"><span class="pre">checksum-unix-sum:sysv</span></tt>, while &quot;sum
+(Minix)&quot; computes the same value as &quot;sum (BSD Unix)&quot; and prints it
+differently; its &quot;Fletcher's Checksum&quot; is <tt class="docutils literal">fletcher16</tt> under
+<tt class="docutils literal"><span class="pre">checksum-fletcher:b-first</span></tt>; and its &quot;Adler-32&quot; is <tt class="docutils literal">adler32</tt>. It
+has none of <tt class="docutils literal">fletcher4</tt>, <tt class="docutils literal">fletcher8</tt>, <tt class="docutils literal">fletcher32</tt>, <tt class="docutils literal">luhn</tt>,
+<tt class="docutils literal">verhoeff</tt> and <tt class="docutils literal">damm</tt> (Jacksum's list of algorithms,
+<tt class="docutils literal">docs/ALGORITHMS.md</tt> in its source repository, and its source).
+The demo's <tt class="docutils literal">Checked</tt> packet has one of most kinds, and an included
+<tt class="docutils literal">Block</tt> with its own check, CRC-8/SMBUS; its <tt class="docutils literal">Send</tt> command has a
+4-bit CRC, CRC-4/INTERLAKEN.</p>
 </dd>
 <dt>Criteria</dt>
 <dd><p class="first"><tt class="docutils literal">RestrictionCriteria</tt>, <tt class="docutils literal">IncludeCondition</tt> and <tt class="docutils literal">DiscreteLookup</tt>
@@ -8137,6 +8155,16 @@ accepts gives the same bytes under each reading that accepts it.
 The readings are tcs-xtce's own, applied alike in the generated
 Rust, C and Python and in the run-time codec.</p>
 </li>
+<li><p id="reading-undefined-141"><strong>How a check digit's decimal digits are held</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-141">undefined 141</a>). tcs-xtce refuses a <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">luhn</tt>,
+<tt class="docutils literal">verhoeff</tt> or <tt class="docutils literal">damm</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-digit:reject</span></tt>, its only resolution), with no reading: the
+published descriptions of the three algorithms work on decimal
+digits, and no published standard or reference implementation that
+tcs-xtce knows of says how they are held in binary data. tcs-xtce 0
+took one digit from every 4 bits; <tt class="docutils literal"><span class="pre">check-digit:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse them too, as nothing defines that.</p>
+</li>
 </ol>
 <ol class="arabic" start="93">
 <li><p id="reading-undefined-93"><strong>Who fills in an error check's field when encoding</strong>
@@ -8165,6 +8193,21 @@ wrong one on purpose, to test a receiver. Source: the XTCE 1.3
 schema's annotation of the <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt>,
 <tt class="docutils literal">CRCType</tt>, <tt class="docutils literal">ParityType</tt> and <tt class="docutils literal">XORType</tt>, which says that not
 every implementation creates the field from the definition.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="142">
+<li><p id="reading-undefined-142"><strong>A last partial octet of a checksum's bits</strong> (<a class="reference external" href="xtce-issues.html#undefined-142">undefined 142</a>).
+The named checksums take the bits they cover in octets, or in
+16-bit words of octets, which RFC 1071 and RFC 1146 fill out with a
+zero octet, and tcs-xtce does so. Nothing that defines one of them
+says what is done with a last partial octet, so tcs-xtce refuses
+one (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">checksum-partial-word:reject</span></tt>, its only
+resolution): as unsupported where it works out from the sizes of
+the entries covered that they aren't whole octets, and otherwise in
+the runtimes, where decoding and encoding fail with <tt class="docutils literal">BadSize</tt>,
+naming the checksum field. tcs-xtce 0 filled the octet out with zero
+bits; <tt class="docutils literal"><span class="pre">checksum-partial-word:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+refuse it too, as nothing defines that.</p>
 </li>
 </ol>
 <ol class="arabic" start="92">
@@ -9476,6 +9519,74 @@ both readings agree. The readings are tcs-xtce's own, applied alike
 in the generated Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="24">
+<li><p id="reading-incomplete-24"><strong>What</strong> <tt class="docutils literal">sum8</tt> <strong>to</strong> <tt class="docutils literal">sum32</tt> <strong>add</strong> (<a class="reference external" href="xtce-issues.html#incomplete-24">incomplete 24</a>). By
+default tcs-xtce refuses a <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">sum8</tt>, <tt class="docutils literal">sum16</tt>,
+<tt class="docutils literal">sum24</tt> or <tt class="docutils literal">sum32</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">checksum-sum:reject</span></tt>), as the readings give different values.
+<tt class="docutils literal"><span class="pre">checksum-sum:octets</span></tt> adds the octets, keeping the sum's low bits,
+as Jacksum's Sum8 to Sum32 compute them, and as tcs-xtce 0 did,
+which <tt class="docutils literal"><span class="pre">checksum-sum:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give; over
+the ASCII digits <tt class="docutils literal">123456789</tt> it gives <tt class="docutils literal">dd</tt> as <tt class="docutils literal">sum8</tt>.
+<tt class="docutils literal"><span class="pre">checksum-sum:ones-complement</span></tt> reads <tt class="docutils literal">sum16</tt> as RFC 1071's
+Internet checksum: the ones' complement of the ones' complement sum
+of 16-bit words, each most significant octet first, each carry out
+of the top bit added back at the bottom, an odd octet padded with a
+zero octet; RFC 1071's example's checksum is <tt class="docutils literal">220d</tt>. RFC 1071
+defines 16-bit words only, so under <tt class="docutils literal"><span class="pre">ones-complement</span></tt> <tt class="docutils literal">sum8</tt>,
+<tt class="docutils literal">sum24</tt> and <tt class="docutils literal">sum32</tt> are refused, naming <tt class="docutils literal">octets</tt>. Nothing
+tcs-xtce knows of defines a plain sum of words, which is not
+offered.</p>
+</li>
+<li><p id="reading-incomplete-25"><strong>What</strong> <tt class="docutils literal">fletcher4</tt> <strong>to</strong> <tt class="docutils literal">fletcher32</tt> <strong>compute</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-25">incomplete 25</a>). By default tcs-xtce refuses a <tt class="docutils literal">Checksum</tt> named
+<tt class="docutils literal">fletcher16</tt> or <tt class="docutils literal">fletcher32</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">checksum-fletcher:reject</span></tt>), as the readings give different values.
+It always refuses <tt class="docutils literal">fletcher4</tt> and <tt class="docutils literal">fletcher8</tt>, which nothing it
+knows of defines. Every reading keeps Fletcher's two running sums
+(J. G. Fletcher, &quot;An Arithmetic Checksum for Serial Transmissions&quot;,
+IEEE Transactions on Communications, 1982) over words of half the
+checksum's bits, both starting at 0: A adds each word, and B adds A
+after each word. RFC 1146 leaves how its 16-bit algorithm's two sums
+make one 32-bit value, and the byte order of its words, unsaid.</p>
+<ul>
+<li><tt class="docutils literal"><span class="pre">checksum-fletcher:a-first</span></tt> is RFC 1146's algorithm (Appendices
+I and II): A and B are ones' complement accumulators, each carry
+out of the top added back at the bottom, so that a sum may be all
+ones; A is given first, in the upper half. <tt class="docutils literal">fletcher32</tt>'s 16-bit
+words are taken most significant octet first, as TCP sends them,
+an odd octet padded with a zero octet. <tt class="docutils literal">fletcher16</tt> over
+<tt class="docutils literal">abcde</tt> gives <tt class="docutils literal">f0c8</tt>, and over the single octet <tt class="docutils literal">ff</tt>,
+<tt class="docutils literal">ffff</tt>.</li>
+<li><tt class="docutils literal"><span class="pre">checksum-fletcher:b-first</span></tt> adds the sums modulo 255 or 65535,
+and gives B first, in the upper half, the words most significant
+octet first, as the published Fletcher-16 check values give them,
+the Rust <tt class="docutils literal">fletcher</tt> crate and Jacksum compute them, and tcs-xtce
+0 did, which <tt class="docutils literal"><span class="pre">checksum-fletcher:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give. <tt class="docutils literal">fletcher16</tt> over <tt class="docutils literal">abcde</tt> gives
+<tt class="docutils literal">c8f0</tt>, and over <tt class="docutils literal">123456789</tt>, <tt class="docutils literal">1ede</tt>.</li>
+<li><tt class="docutils literal"><span class="pre">checksum-fletcher:b-first-little-endian</span></tt> is <tt class="docutils literal"><span class="pre">b-first</span></tt> with
+<tt class="docutils literal">fletcher32</tt>'s 16-bit words least significant octet first, as
+the <tt class="docutils literal">fletcher</tt> crate's published Fletcher-32 values are of them;
+<tt class="docutils literal">fletcher32</tt> over <tt class="docutils literal">abcde</tt>, <tt class="docutils literal">abcdef</tt> and <tt class="docutils literal">abcdefgh</tt> gives
+<tt class="docutils literal">f04fc729</tt>, <tt class="docutils literal">56502d2a</tt> and <tt class="docutils literal">ebe19591</tt>. <tt class="docutils literal">fletcher16</tt>, whose
+words are octets, is as <tt class="docutils literal"><span class="pre">b-first</span></tt> gives it.</li>
+</ul>
+</li>
+<li><p id="reading-incomplete-26"><strong>CRC parameters with bits above the width</strong> (<a class="reference external" href="xtce-issues.html#incomplete-26">incomplete 26</a>). By
+default tcs-xtce refuses, as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">crc-parameter-bits:reject</span></tt>), a <tt class="docutils literal">CRC</tt> whose <tt class="docutils literal">Polynomial</tt>,
+<tt class="docutils literal">InitRemainder</tt> or <tt class="docutils literal">FinalXOR</tt> sets a bit above its <tt class="docutils literal">width</tt>,
+naming which. <tt class="docutils literal"><span class="pre">crc-parameter-bits:full-polynomial</span></tt> reads a
+<tt class="docutils literal">Polynomial</tt> that sets bit <tt class="docutils literal">width</tt> as written with its top term,
+x to the width, as Python's crcmod writes polynomials, and drops
+that bit: CRC-8's <tt class="docutils literal">107</tt> reads as <tt class="docutils literal">07</tt>. Nothing tcs-xtce knows of
+gives a meaning to any other bit above the width, which is refused
+under either; tcs-xtce 0 cut every such bit off, which nothing
+defines, and so <tt class="docutils literal"><span class="pre">crc-parameter-bits:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse them too.</p>
+</li>
+</ol>
 <ol class="arabic" start="7">
 <li><p id="reading-incomplete-7"><strong>Encoding a container whose</strong> <tt class="docutils literal">RestrictionCriteria</tt> <strong>fixes
 values</strong> (<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Only the run-time codec meets the point.
@@ -10113,6 +10224,19 @@ own, applied alike in the generated Rust, C and Python and in the
 run-time codec: the <tt class="docutils literal">FrameSpec</tt> of Rust, <tt class="docutils literal">xtce_pk_frame_spec</tt> of
 C and <tt class="docutils literal">FrameSync</tt> of Python carry them as <tt class="docutils literal">invert_after</tt>,
 <tt class="docutils literal">invert_fails</tt> and <tt class="docutils literal">invert_revert</tt>.</p>
+</li>
+<li><p id="reading-ambiguous-115"><strong>Which Unix</strong> <tt class="docutils literal">sum</tt> <tt class="docutils literal">unix_sum</tt> <strong>is</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-115">ambiguous 115</a>). By
+default tcs-xtce refuses a <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">unix_sum</tt> as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">checksum-unix-sum:reject</span></tt>), as the
+two readings give different values. <tt class="docutils literal"><span class="pre">checksum-unix-sum:bsd</span></tt> is BSD
+<tt class="docutils literal">sum</tt>'s: before each octet is added, the 16-bit checksum is
+rotated right by one bit, as tcs-xtce 0 read it, which
+<tt class="docutils literal"><span class="pre">checksum-unix-sum:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give.
+<tt class="docutils literal"><span class="pre">checksum-unix-sum:sysv</span></tt> is System V <tt class="docutils literal">sum</tt>'s: the octets are
+added in 32 bits, and the total folded to 16 bits twice, its upper
+half added to its lower. Over the ASCII digits <tt class="docutils literal">123456789</tt> they
+give 53615 and 477, as GNU <tt class="docutils literal">sum <span class="pre">-r</span></tt> and <tt class="docutils literal">sum <span class="pre">-s</span></tt> print. Minix's
+<tt class="docutils literal">sum</tt> computes BSD's value, and is no third reading.</p>
 </li>
 </ol>
 <ol class="arabic" start="21">
@@ -11491,8 +11615,8 @@ two, only accepted or not.</p>
 </li>
 <li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). Every reading
 follows the XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt> as far as it
-goes: a name with <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt> or white space,
-or an empty one, is an issue. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+goes: a name with <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt>, a space, a tab
+or a line break, or an empty one, is an issue. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">name-characters:permissive</span></tt>, tcs-xtce 0's reading, a name may hold
 any other character, as <tt class="docutils literal">NameType</tt> says.</p>
 <p>By default tcs-xtce refuses as unsupported a name with a character
@@ -12797,6 +12921,12 @@ computes (<a class="reference external" href="xtce-issues.html#undefined-31">und
 <td>It reads the value the check computes, once the check is verified on
 decoding and written on encoding.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-digit</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">luhn</tt>, <tt class="docutils literal">verhoeff</tt> or <tt class="docutils literal">damm</tt> is refused
+as unsupported, as nothing says how the decimal digits are held in
+binary data (<a class="reference external" href="xtce-issues.html#undefined-141">undefined 141</a>). The only resolution.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-encode</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>The run-time codec refuses to pack a packet whose error check field
@@ -12914,6 +13044,30 @@ start to <tt class="docutils literal">bitsFromReference</tt> bits before the end
 tcs-xtce's own. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
 it.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">checksum-fletcher</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">fletcher16</tt> or <tt class="docutils literal">fletcher32</tt> is refused as
+unsupported, as XTCE doesn't say which form of Fletcher's checksum
+it is (<a class="reference external" href="xtce-issues.html#incomplete-25">incomplete 25</a>); <tt class="docutils literal">fletcher4</tt> and <tt class="docutils literal">fletcher8</tt> are
+refused under every resolution.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">a-first</span></tt></td>
+<td>Ones' complement sums, A first, 16-bit words most significant
+octet first. Source: RFC 1146, Appendices I and II.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">b-first</span></tt></td>
+<td>Sums modulo 255 or 65535, B first, 16-bit words most significant
+octet first. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it. Source: the published Fletcher-16 values; the <tt class="docutils literal">fletcher</tt>
+crate; Jacksum.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">b-first-little-endian</span></tt></td>
+<td>As <tt class="docutils literal"><span class="pre">b-first</span></tt>, with 16-bit words least significant octet first.
+Source: the <tt class="docutils literal">fletcher</tt> crate's Fletcher-32 values.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">checksum-input</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A checksum's or transform's algorithm given a checksum field of the
@@ -12926,6 +13080,44 @@ computed (<a class="reference external" href="xtce-issues.html#undefined-88">und
 <td>The input is the checksum received when decoding; encoding the
 packet fails with <tt class="docutils literal">Missing</tt>, naming the field. Source: tcs-xtce's
 own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">checksum-partial-word</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A named checksum whose bits aren't whole octets is refused: as
+unsupported where that is known when compiling, and otherwise
+with <tt class="docutils literal">BadSize</tt> when decoding or encoding (<a class="reference external" href="xtce-issues.html#undefined-142">undefined 142</a>). The
+only resolution.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">checksum-sum</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">sum8</tt>, <tt class="docutils literal">sum16</tt>, <tt class="docutils literal">sum24</tt> or <tt class="docutils literal">sum32</tt>
+is refused as unsupported, as XTCE doesn't say what it adds
+(<a class="reference external" href="xtce-issues.html#incomplete-24">incomplete 24</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">octets</tt></td>
+<td>The octets, keeping the sum's bits. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: Jacksum's Sum8 to Sum32.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">ones-complement</span></tt></td>
+<td><tt class="docutils literal">sum16</tt> only: the complement of the ones' complement sum of
+16-bit words, an odd octet padded. Source: RFC 1071.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">checksum-unix-sum</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">unix_sum</tt> is refused as unsupported, as
+XTCE doesn't say which Unix <tt class="docutils literal">sum</tt> it is (<a class="reference external" href="xtce-issues.html#ambiguous-115">ambiguous 115</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">bsd</tt></td>
+<td>BSD <tt class="docutils literal">sum</tt>'s 16-bit checksum. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: BSD and GNU <tt class="docutils literal">sum <span class="pre">-r</span></tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">sysv</tt></td>
+<td>System V <tt class="docutils literal">sum</tt>'s 16-bit checksum. Source: System V and GNU
+<tt class="docutils literal">sum <span class="pre">-s</span></tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base-check-transform</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13223,6 +13415,17 @@ Error Detection Algorithms&quot; (1993).</td>
 <td>The <tt class="docutils literal">InitRemainder</tt> is the value the augmented register starts
 from, the register of long division, through which the data is
 shifted, followed by <tt class="docutils literal">width</tt> zero bits. Source: the same.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">crc-parameter-bits</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CRC</tt> whose <tt class="docutils literal">Polynomial</tt>, <tt class="docutils literal">InitRemainder</tt> or <tt class="docutils literal">FinalXOR</tt>
+sets a bit above its <tt class="docutils literal">width</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#incomplete-26">incomplete 26</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">full-polynomial</span></tt></td>
+<td>A <tt class="docutils literal">Polynomial</tt>'s bit <tt class="docutils literal">width</tt> is its top term, and dropped; any
+other bit above the width is still refused. Source: crcmod.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-encoding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
