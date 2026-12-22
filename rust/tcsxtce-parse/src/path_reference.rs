@@ -57,11 +57,14 @@ pub enum Form<'a> {
         /// The one-character name.
         name: &'a str,
     },
-    /// The schema's pattern allows it but no reading gives it a meaning:
-    /// a name follows an index directly, with no `.` before it, as in
-    /// `ab[1]c`. tcs-xtce leaves it to be refused where the reference is
-    /// followed, as it always has.
-    PatternOnly,
+    /// The schema's pattern allows it but nothing in XTCE gives it a
+    /// meaning: a name follows an index directly, with no `.` before it,
+    /// as in `ab[1]c`. Every reading refuses it, and no setting takes it
+    /// (undefined 143).
+    NameAfterIndex {
+        /// Where in the reference the name begins, a byte offset.
+        at: usize,
+    },
     /// It holds a `:`, which only `--resolve-open alias-refs:namespace`
     /// reads, as an alias's namespace and the alias (contradictory 70);
     /// it is judged where that reading is.
@@ -121,6 +124,24 @@ fn accepts(dfa: &Dfa, s: &str) -> bool {
     )
 }
 
+/// Finds where a name follows an index directly, as in the `c` of
+/// `ab[1]c`.
+///
+/// # Arguments
+///
+/// * `value` - The reference.
+///
+/// # Returns
+///
+/// The byte offset of the first such name, if there is one.
+fn name_after_index(value: &str) -> Option<usize> {
+    let b = value.as_bytes();
+    (0..b.len().saturating_sub(1)).find_map(|i| {
+        let next = b[i + 1];
+        (b[i] == b']' && next != b'[' && next != b'.').then_some(i + 1)
+    })
+}
+
 /// Judges a reference of `ExpandedNameReferenceWithPathType` by each
 /// reading.
 ///
@@ -143,7 +164,13 @@ pub fn form(value: &str) -> Form<'_> {
             let end = last.find(['[', '.']).unwrap_or(last.len());
             Form::ShortName { name: &last[..end] }
         }
-        (true, false) => Form::PatternOnly,
+        // Only a name straight after an index separates the pattern from
+        // the annotation here; should something else ever do so, it is
+        // refused as no reading allows it, the safer side.
+        (true, false) => match name_after_index(value) {
+            Some(at) => Form::NameAfterIndex { at },
+            None => Form::Invalid,
+        },
         (false, false) => Form::Invalid,
     }
 }
@@ -167,6 +194,36 @@ pub fn invalid_message(value: &str) -> String {
          name; a name is one or more characters, none of them '.', '[', \
          ']', ':', '/' or white space; write it in that form",
         crate::pyfmt::repr(value)
+    )
+}
+
+/// Words the refusal of a name directly after an index, which every
+/// reading refuses and no setting relaxes (undefined 143).
+///
+/// # Arguments
+///
+/// * `value` - The reference.
+/// * `at`    - The byte offset where the name begins.
+///
+/// # Returns
+///
+/// The message, without what holds the reference or where it is.
+pub fn name_after_index_message(value: &str, at: usize) -> String {
+    let name: String = value[at..]
+        .chars()
+        .take_while(|c| !matches!(c, '[' | '.'))
+        .collect();
+    let fixed = format!("{}.{}", &value[..at], &value[at..]);
+    format!(
+        "reference {} has the name {} directly after an index. The \
+         pattern of XTCE 1.3's ExpandedNameReferenceWithPathType lets a \
+         name follow an index, but nothing in XTCE says what that \
+         means, so it is refused, and no setting allows it (undefined \
+         143); to name a member of the indexed element, put a '.' before \
+         its name, as in {}",
+        crate::pyfmt::repr(value),
+        crate::pyfmt::repr(&name),
+        crate::pyfmt::repr(&fixed)
     )
 }
 
@@ -249,8 +306,14 @@ mod tests {
         ] {
             assert_eq!(form(v), Form::ShortName { name }, "{v}");
         }
-        for v in ["ab[1]c", "ab[1]cd[2]", "ab.c[1]d"] {
-            assert_eq!(form(v), Form::PatternOnly, "{v}");
+        for (v, at) in [
+            ("ab[1]c", 5),
+            ("ab[1]cd[2]", 5),
+            ("ab.c[1]d", 7),
+            ("S/ab[1]c", 7),
+            ("ab[1][2]c", 8),
+        ] {
+            assert_eq!(form(v), Form::NameAfterIndex { at }, "{v}");
         }
         for v in ["ns:a", "S/ns:a[1]"] {
             assert_eq!(form(v), Form::Alias, "{v}");

@@ -2037,10 +2037,11 @@ impl<'a> Reader<'a> {
     /// space as [`Reader::attr_reference`] does, then one that no reading
     /// of the type allows, and one with an index or a member after a name
     /// of one character unless `--resolve-open path-short-name:any-name`
-    /// takes it (contradictory 89). One holding a `:` is left to
-    /// `--resolve-open alias-refs`, and one that only the type's pattern
-    /// allows, with a name directly after an index, to where the
-    /// reference is followed; see [`crate::path_reference`].
+    /// takes it (contradictory 89), and one with a name directly after an
+    /// index, as in `ab[1]c`, which the type's pattern allows and nothing
+    /// gives a meaning, under every reading (undefined 143). One holding a
+    /// `:` is left to `--resolve-open alias-refs`; see
+    /// [`crate::path_reference`].
     ///
     /// # Arguments
     ///
@@ -2058,7 +2059,8 @@ impl<'a> Reader<'a> {
     /// reading allows the reference, saying what a reference is; and,
     /// under `path-short-name:reject`, the default, if its name before an
     /// index or a member is one character, naming the resolution that
-    /// takes it.
+    /// takes it; and, under every reading, if a name follows an index
+    /// directly, saying to put a `.` before a member's name.
     pub fn attr_path_reference(
         &self,
         tag: &Tag<'a>,
@@ -2069,7 +2071,15 @@ impl<'a> Reader<'a> {
         let v = self.attr_reference(tag, name, raw)?;
         let where_ = || format!("attribute {name} on <{}>", tag.name);
         match pr::form(&v) {
-            Form::Valid | Form::PatternOnly | Form::Alias => Ok(v),
+            Form::Valid | Form::Alias => Ok(v),
+            Form::NameAfterIndex { at } => Err(self.error_at(
+                tag.offset,
+                format!(
+                    "{}: {}",
+                    where_(),
+                    pr::name_after_index_message(&v, at)
+                ),
+            )),
             Form::ShortName { .. } if self.short_name_any => Ok(v),
             Form::ShortName { name: one } => Err(self.error_at(
                 tag.offset,

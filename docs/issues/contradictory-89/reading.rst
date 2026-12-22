@@ -21,8 +21,9 @@
     the last ``/``, a path that ends in ``/``, ``.`` or ``..`` with no
     name, and a name directly after an index of a one-character name
     (``a[1]x``). A name directly after an index of a longer name, as in
-    ``ab[1]c``, which only the pattern allows, is refused where the
-    reference is followed, as a malformed reference, as tcs-xtce always
-    has. A reference with ``:`` is ``--resolve-open alias-refs``'s (see
-    `reading-contradictory-70`_). The check doesn't rest on a schema
-    validator's reading of the pattern: libxml2's takes ``a[1]x``.
+    ``ab[1]c``, which only the pattern allows, is refused too, as the
+    document is read, under every reading, with no setting to relax it
+    (`undefined 143`_). A reference with ``:`` is
+    ``--resolve-open alias-refs``'s (see `reading-contradictory-70`_). The
+    check doesn't rest on a schema validator's reading of the pattern:
+    libxml2's takes ``a[1]x``.

@@ -400,13 +400,74 @@ fn a_refusal_is_placed_at_its_element() {
     assert!(m.starts_with(&format!("{line}:")), "line {line}: {m}");
 }
 
+/// References with a name directly after an index, with the name's
+/// first character put in the message and the fix it gives.
+const AFTER_INDEX: [(&str, &str, &str); 4] = [
+    ("ab[1]c", "c", "ab[1].c"),
+    ("ab.c[1]d", "d", "ab.c[1].d"),
+    ("S/ab[1]c", "c", "S/ab[1].c"),
+    ("ab[1][2]c", "c", "ab[1][2].c"),
+];
+
+/// Every `--resolve-open` value that reads path-short-name: none, and
+/// each of its readings.
+const READINGS: [&str; 4] = [
+    "",
+    "path-short-name:reject",
+    "path-short-name:any-name",
+    "path-short-name:tcsxtce-0",
+];
+
 #[test]
-fn a_name_after_an_index_is_left_to_be_followed() {
-    // The pattern alone allows ab[1]c, which no reading gives a meaning;
-    // the reference is refused where it is followed, as before.
-    each_site("ab[1]c", "", |site, got| {
-        assert_eq!(got, Ok(()), "{}", site.element)
-    });
+fn every_reading_refuses_a_name_after_an_index() {
+    for resolve in READINGS {
+        for (r, name, fixed) in AFTER_INDEX {
+            each_site(r, resolve, |site, got| {
+                let m = got.expect_err(r);
+                let at =
+                    format!("attribute {} on <{}>", site.attr, site.element);
+                for want in [
+                    at,
+                    format!("reference '{r}' has the name '{name}' directly"),
+                    "after an index".to_string(),
+                    "nothing in XTCE says what that means".to_string(),
+                    "no setting allows it (undefined 143)".to_string(),
+                    format!("put a '.' before its name, as in '{fixed}'"),
+                ] {
+                    let m = m.replace("\n", " ");
+                    assert!(m.contains(&want), "{resolve}: {want}: {m}");
+                }
+                assert!(!m.contains("contradictory 89"), "{m}");
+            });
+        }
+    }
+}
+
+#[test]
+fn a_name_after_an_index_is_refused_at_its_element() {
+    let all = sites();
+    let (site, piece) = all
+        .iter()
+        .find(|(s, _)| s.element == "ParameterRefEntry" && !s.command)
+        .unwrap();
+    let text = document(site, piece, "ab[1]c");
+    let at = text.find("<ParameterRefEntry").unwrap();
+    let line = text[..at].matches('\n').count() + 1;
+    for resolve in READINGS {
+        let m = read_text(&text, resolve).unwrap_err();
+        assert!(m.starts_with(&format!("{line}:")), "line {line}: {m}");
+    }
+}
+
+#[test]
+fn a_member_or_another_index_after_an_index_is_taken() {
+    for resolve in READINGS {
+        for r in ["ab[1].c", "ab[1][2]", "ab[1].c[2]", "S/ab[1].c"] {
+            each_site(r, resolve, |site, got| {
+                assert_eq!(got, Ok(()), "{resolve}: {r} in {}", site.element)
+            });
+        }
+    }
 }
 
 #[test]

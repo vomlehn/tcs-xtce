@@ -22,7 +22,8 @@ allows ``a[1]``.
 The same pattern allows a name directly after an index, with no ``.``
 before it, as in ``ab[1]c``, which neither the annotation, the
 specification's "Note on Names" nor the Element Description gives a
-meaning.
+meaning; that is `undefined 143`_, a separate issue, as it holds under
+every reading of this one.
 
 The attributes of the type, each on the schema types named, and on those
 derived from them:
