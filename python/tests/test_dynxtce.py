@@ -549,6 +549,23 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.also(got), [header])
         self.assertEqual(m.also(header), [])
 
+    def test_an_abstract_container_refusal_names_the_setting_as_python(self):
+        """Packing an abstract container is refused, and the message names
+        the setting that packs it as a Python program writes it."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ContainerSet>'
+               b'<SequenceContainer name="A" abstract="true"><EntryList/>'
+               b"</SequenceContainer>"
+               b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc])
+        a = m.container(m.top, "/Sat/A")
+        with self.assertRaises(UnsupportedError) as caught:
+            m.pack(a, m.store())
+        text = str(caught.exception)
+        self.assertIn('resolve_open=["abstract-packet:pack"]', text)
+        self.assertNotIn("Resolutions::parse", text)
+        self.assertNotIn("--resolve-open", text)
+
     # Each mission of the readings of check-order (undefined 140),
     # auto-invert-count and auto-invert-lock-loss (ambiguous 114) and
     # message-match-layout (incomplete 21), the readings it is read with,
@@ -714,7 +731,14 @@ class DynamicTest(unittest.TestCase):
                 # The message says the earlier sample is 0, and names the
                 # setting in force.
                 self.assertIn("that sample is 0", str(e))
-                self.assertIn("percent-change-baseline-zero:error", str(e))
+                # ... as a Python program writes it, not as Rust or the
+                # tcs-xtce program does.
+                self.assertIn('resolve_open=["percent-change-baseline-zero:'
+                              'error"]', str(e))
+                self.assertIn('resolve_open=["percent-change-baseline-zero:'
+                              'no-alarm"]', str(e))
+                self.assertNotIn("Resolutions::parse", str(e))
+                self.assertNotIn("--resolve-open", str(e))
                 got.append("PercentOfZero")
                 break
             got.append(tuple(level for _, level in levels))

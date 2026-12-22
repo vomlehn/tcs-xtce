@@ -2523,6 +2523,18 @@ says which operation and which operand (<a class="reference external" href="xtce
 <tt class="docutils literal">XTCE_PK_UNDEFINED</tt>, 25, in C). A <tt class="docutils literal">MathAlgorithm</tt>'s output
 fails the same way, written <tt class="docutils literal">error(Undefined)</tt></td>
 </tr>
+<tr><td><tt class="docutils literal">PercentOfZero</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero:error</span></tt>, the
+default, the run-time codec can't judge a field's alarm: its
+<tt class="docutils literal">ChangeAlarmRanges</tt> takes the change as a percentage of the
+earlier sample (<tt class="docutils literal">changeBasis</tt> <tt class="docutils literal">percentageChange</tt>), and that
+sample is 0, which has no percentage (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>;
+<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt>, 26, in C). To fix it, give the alarm
+<tt class="docutils literal">changeBasis</tt> <tt class="docutils literal">absoluteChange</tt> if the field may be 0, or give
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero:no-alarm</span></tt> to let
+such a change raise nothing, or <tt class="docutils literal">:infinite</tt> to take it as
+infinite</td>
+</tr>
 </tbody>
 </table>
 </div>

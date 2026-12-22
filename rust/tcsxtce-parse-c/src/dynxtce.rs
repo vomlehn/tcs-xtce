@@ -1345,14 +1345,14 @@ fn describe(
                 detail,
             });
             match m {
-                Some(m) => m.write_error(&e, f),
+                Some(m) => m.write_error_in_as(&e, None, Spelling::C, f),
                 None => write!(f, "{e}"),
             }
         }
         XTCE_DYN_ERROR_UNSUPPORTED => {
             let w = RunError::Unsupported(u32::try_from(r.n).unwrap_or(0));
             match m {
-                Some(m) => m.write_error(&w, f),
+                Some(m) => m.write_error_in_as(&w, None, Spelling::C, f),
                 None => write!(f, "{w}"),
             }
         }
@@ -1373,7 +1373,7 @@ fn describe(
                         slot,
                         other,
                     };
-                    m.write_error(&e, f)
+                    m.write_error_in_as(&e, None, Spelling::C, f)
                 }
                 _ => write!(
                     f,
@@ -1387,13 +1387,14 @@ fn describe(
         XTCE_DYN_ERROR_REQUIRES => {
             let criterion = u32::try_from(r.n).unwrap_or(0);
             match result_place(r, m) {
-                Some((m, place, got)) => m.write_error_in(
+                Some((m, place, got)) => m.write_error_in_as(
                     &RunError::Requires {
                         place,
                         got,
                         criterion,
                     },
                     from,
+                    Spelling::C,
                     f,
                 ),
                 None => write!(
@@ -1411,7 +1412,7 @@ fn describe(
             let input = u32::try_from(r.n).unwrap_or(0);
             let why = packet_error(r.packet).map(|e| e.kind());
             match (result_place(r, m), why) {
-                (Some((m, place, got)), Some(why)) => m.write_error_in(
+                (Some((m, place, got)), Some(why)) => m.write_error_in_as(
                     &RunError::RawInput {
                         place,
                         got,
@@ -1419,6 +1420,7 @@ fn describe(
                         why,
                     },
                     from,
+                    Spelling::C,
                     f,
                 ),
                 _ => write!(
@@ -1433,9 +1435,12 @@ fn describe(
         }
         XTCE_DYN_ERROR_COMPUTED => {
             match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
-                Some((m, slot)) => {
-                    m.write_error(&RunError::Computed { slot }, f)
-                }
+                Some((m, slot)) => m.write_error_in_as(
+                    &RunError::Computed { slot },
+                    None,
+                    Spelling::C,
+                    f,
+                ),
                 None => write!(
                     f,
                     "a value is set, but not to what the packet works out \

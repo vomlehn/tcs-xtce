@@ -2082,6 +2082,17 @@ formats the message.
        says which operation and which operand (`undefined 47`_;
        ``XTCE_PK_UNDEFINED``, 25, in C). A ``MathAlgorithm``'s output
        fails the same way, written ``error(Undefined)``
+   * - ``PercentOfZero``
+     - With ``--resolve-open percent-change-baseline-zero:error``, the
+       default, the run-time codec can't judge a field's alarm: its
+       ``ChangeAlarmRanges`` takes the change as a percentage of the
+       earlier sample (``changeBasis`` ``percentageChange``), and that
+       sample is 0, which has no percentage (`incomplete 22`_;
+       ``XTCE_PK_PERCENT_OF_ZERO``, 26, in C). To fix it, give the alarm
+       ``changeBasis`` ``absoluteChange`` if the field may be 0, or give
+       ``--resolve-open percent-change-baseline-zero:no-alarm`` to let
+       such a change raise nothing, or ``:infinite`` to take it as
+       infinite
 
 
 Canonical text
