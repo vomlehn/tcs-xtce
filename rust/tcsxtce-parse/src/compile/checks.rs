@@ -7,7 +7,9 @@ use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 
 use super::bind::{checksum_size, plain_order};
-use super::layout::{conds, ends_on_byte, fixed_bits, max_bits, measure};
+use super::layout::{
+    conds, ends_on_byte, fixed_bits, max_bits, measure, static_end,
+};
 use super::mission::item_dyns;
 use super::types::hex_bytes;
 use super::{qname, AlgorithmDef, Bin, Compiler};
@@ -120,7 +122,7 @@ fn into_transform<T>(why: &str, runs: &str) -> Result<T> {
 /// # Arguments
 ///
 /// * `h`      - The digits, if given.
-/// * `mask`   - The width's mask.
+/// * `mask`   - The bits allowed.
 /// * `where_` - Where they are, for error messages.
 ///
 /// # Returns
@@ -138,6 +140,34 @@ fn hexnum(h: Option<&str>, mask: u64, where_: &str) -> Result<u64> {
     let n =
         BigInt::from_bytes_be(num_bigint::Sign::Plus, &b) & BigInt::from(mask);
     Ok(n.to_u64().expect("a masked number"))
+}
+
+/// Says whether a CRC parameter's hexadecimal digits set bits above those
+/// a mask allows: above the CRC's width, which XTCE gives no meaning
+/// (incomplete 26), or, for a Polynomial under
+/// `--resolve-open crc-parameter-bits:full-polynomial`, above bit
+/// `width`.
+///
+/// # Arguments
+///
+/// * `h`      - The digits, if given.
+/// * `mask`   - The bits allowed.
+/// * `where_` - Where they are, for error messages.
+///
+/// # Returns
+///
+/// Whether they do.
+///
+/// # Errors
+///
+/// Unsupported, if they aren't hexadecimal.
+fn above_width(h: Option<&str>, mask: u64, where_: &str) -> Result<bool> {
+    let Some(h) = h.filter(|h| !h.trim().is_empty()) else {
+        return Ok(false);
+    };
+    let b = hex_bytes(h, where_)?;
+    let n = BigInt::from_bytes_be(num_bigint::Sign::Plus, &b);
+    Ok(n > BigInt::from(mask))
 }
 
 /// Gives the value a direct register starts from that computes the CRC
@@ -175,6 +205,245 @@ fn augmented_init(width: i64, poly: u64, init: u64) -> u64 {
 }
 
 impl<'a> Compiler<'a> {
+    /// Gives the name in the model of a named checksum of XTCE's
+    /// `ChecksumType`, as `--resolve-open` reads what XTCE leaves open of
+    /// it. A reading is offered only where a published standard or a
+    /// reference implementation defines the checksum, and every other
+    /// use is refused:
+    ///
+    /// * `checksum-sum` (incomplete 24): `octets` reads `sum8` to `sum32`
+    ///   as Jacksum's Sum8 to Sum32 compute them, and `ones-complement`
+    ///   reads `sum16` as RFC 1071's Internet checksum.
+    /// * `checksum-unix-sum` (ambiguous 115): BSD's or System V's `sum`.
+    /// * `checksum-fletcher` (incomplete 25): `fletcher16` and
+    ///   `fletcher32` as RFC 1146 computes them (`a-first`), as the
+    ///   published values give them (`b-first`), or as the `fletcher`
+    ///   crate's Fletcher-32 values are of little-endian words
+    ///   (`b-first-little-endian`).
+    /// * `check-digit` (undefined 141): no reading.
+    ///
+    /// `adler32` is RFC 1950's, and no issue.
+    ///
+    /// # Arguments
+    ///
+    /// * `head`   - The XTCE name, less the bits of a sum or a Fletcher
+    ///              checksum: `sum`, `fletcher`, `unix_sum`, `adler32`,
+    ///              `luhn`, `verhoeff` or `damm`.
+    /// * `bits`   - The bits of a sum or a Fletcher checksum.
+    /// * `xtce`   - The whole XTCE name, for messages.
+    /// * `where_` - What the container is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The name in the model.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a checksum no reading chosen defines.
+    fn checksum_reading(
+        &self,
+        head: &str,
+        bits: Option<i64>,
+        xtce: &str,
+        where_: &str,
+    ) -> Result<String> {
+        use crate::resolve::{rejected, rejected_offering, rejected_only};
+        let what = format!("it has a Checksum named {xtce}");
+        match head {
+            "sum" => {
+                let why = format!(
+                    "{what}, and XTCE doesn't say what it adds or how \
+                     (incomplete 24)"
+                );
+                match self.resolve.get("checksum-sum") {
+                    "octets" => Ok("sum".into()),
+                    "ones-complement" if bits == Some(16) => {
+                        Ok("sum_ones".into())
+                    }
+                    "ones-complement" => rejected_offering(
+                        "checksum-sum",
+                        where_,
+                        &format!(
+                            "{why}; RFC 1071's ones' complement sum, which \
+                             checksum-sum:ones-complement reads, is of \
+                             16-bit words, and so defines sum16 only"
+                        ),
+                        &["octets"],
+                    ),
+                    _ if bits == Some(16) => {
+                        rejected("checksum-sum", where_, &why)
+                    }
+                    _ => rejected_offering(
+                        "checksum-sum",
+                        where_,
+                        &why,
+                        &["octets"],
+                    ),
+                }
+            }
+            "unix_sum" => match self.resolve.get("checksum-unix-sum") {
+                "bsd" => Ok("unix_sum".into()),
+                "sysv" => Ok("unix_sum_sysv".into()),
+                _ => rejected(
+                    "checksum-unix-sum",
+                    where_,
+                    &format!(
+                        "{what}, and the BSD and System V sum commands \
+                         compute different checksums, and XTCE doesn't \
+                         say which it is (ambiguous 115)"
+                    ),
+                ),
+            },
+            "fletcher" if !matches!(bits, Some(16 | 32)) => rejected_only(
+                "checksum-fletcher",
+                where_,
+                &format!(
+                    "{what}, and XTCE doesn't say which form of Fletcher's \
+                     checksum it is (incomplete 25); no published standard \
+                     or reference implementation that tcs-xtce knows of \
+                     defines {xtce}: those it knows define fletcher16 and \
+                     fletcher32 only"
+                ),
+            ),
+            "fletcher" => match self.resolve.get("checksum-fletcher") {
+                "a-first" => Ok("fletcher_a_first".into()),
+                "b-first" => Ok("fletcher".into()),
+                "b-first-little-endian" => Ok("fletcher_le".into()),
+                _ => rejected(
+                    "checksum-fletcher",
+                    where_,
+                    &format!(
+                        "{what}, and XTCE doesn't say which form of \
+                         Fletcher's checksum it is: how its two sums are \
+                         added, in which order they are given, and in \
+                         which byte order its words are (incomplete 25)"
+                    ),
+                ),
+            },
+            "luhn" | "verhoeff" | "damm" => rejected(
+                "check-digit",
+                where_,
+                &format!(
+                    "{what}, a check digit of decimal digits, and XTCE \
+                     doesn't say how the digits are held in binary data \
+                     (undefined 141); no published standard or reference \
+                     implementation that tcs-xtce knows of says either"
+                ),
+            ),
+            _ => Ok(head.into()),
+        }
+    }
+
+    /// Refuses a named checksum whose bits are not a whole number of the
+    /// octets it takes them in (undefined 142), where that is known from
+    /// the document; where it depends on the data, the runtimes refuse
+    /// the packet. RFC 1071 and RFC 1146 pad an odd octet to make a
+    /// 16-bit word, but nothing that defines one of these checksums says
+    /// what is done with a last partial octet.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `c`      - The check.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for such a check.
+    fn partial_word(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+        where_: &str,
+    ) -> Result<()> {
+        let Spec::Named(name, _) = &c.get(&self.recs).spec else {
+            return Ok(());
+        };
+        // The check digits take 4-bit digits and are refused anyway.
+        if matches!(name.as_str(), "luhn" | "verhoeff" | "damm") {
+            return Ok(());
+        }
+        let Some(n) = self.covered_bits(node, c).filter(|n| n % 8 != 0) else {
+            return Ok(());
+        };
+        let field = c.get(&self.recs).local.get(&self.recs).name.clone();
+        crate::resolve::rejected(
+            "checksum-partial-word",
+            where_,
+            &format!(
+                "the bits that the checksum in field {field} covers are {n} \
+                 bits, which aren't a whole number of octets, and neither \
+                 XTCE nor any published definition of the checksum says \
+                 what is done with a last partial octet (undefined 142); \
+                 make what it covers a whole number of octets"
+            ),
+        )
+    }
+
+    /// Finds how many bits a check covers, where that doesn't depend on
+    /// the data, as the generated code's regions take them (see
+    /// `region_skip` in the emitters).
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The packet.
+    /// * `c`    - The check.
+    ///
+    /// # Returns
+    ///
+    /// The bits, or `None` where they may depend on the data, or where
+    /// tcs-xtce doesn't work them out: a check of a field in a condition,
+    /// transformed data or a repeated container, or split into segments.
+    fn covered_bits(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+    ) -> Option<i64> {
+        let recs = &self.recs;
+        let c = c.get(recs);
+        if c.stop.is_some() || c.late.is_some() || !c.parts.is_empty() {
+            return None;
+        }
+        let items = node.all_items(recs);
+        let l = c.local;
+        let is_field =
+            |it: &Item| matches!(it, Item::Value(v) if v.local.same(&l));
+        // Where an item is, from the packet's start.
+        let at = |i: usize| static_end(&items[..i], 0, recs).map(|p| p.0);
+        if items.iter().filter(|it| is_field(it)).count() != 1 {
+            return None;
+        }
+        let field = at(items.iter().position(is_field)?)?;
+        let mark = |id: i64| {
+            if id == 0 {
+                return Some(0);
+            }
+            at(items
+                .iter()
+                .position(|it| matches!(it, Item::Mark(m) if m.id == id))?)
+        };
+        let fbits = fixed_bits(&l.get(recs).vt().clone())?;
+        let skip = if c.from_end { 0 } else { c.skip };
+        let start = mark(c.start)? + skip;
+        let end = match c.end {
+            Some(e) => mark(e)?,
+            // The packet's end is its last byte's.
+            None => (static_end(&items, 0, recs)?.0 + 7) / 8 * 8,
+        };
+        let n = if c.exclude {
+            let lo = field.clamp(start, end);
+            let hi = (field + fbits).clamp(start, end);
+            end - start - (hi - lo)
+        } else if c.from_end {
+            end - c.skip - start
+        } else if field >= start {
+            field - start
+        } else {
+            end - start
+        };
+        Some(n.max(0))
+    }
+
     /// Gives the value a CRC's register starts from, its InitRemainder
     /// read as `--resolve-open crc-init` says (ambiguous 21): as the
     /// direct register's, which the computation uses, under
@@ -407,6 +676,47 @@ impl<'a> Compiler<'a> {
                     "direction-wins" => reflect,
                     _ => reflect != lsb,
                 };
+                // Under crc-parameter-bits:full-polynomial the Polynomial
+                // may include the x^width term, bit `width`, which is
+                // dropped, as crcmod writes polynomials.
+                let full =
+                    self.resolve.is("crc-parameter-bits", "full-polynomial");
+                let top = if width < 64 { (m << 1) | 1 } else { m };
+                let poly = Some(c.polynomial.as_str());
+                let given = [
+                    ("Polynomial", poly, if full { top } else { m }),
+                    ("InitRemainder", c.init_remainder.as_deref(), m),
+                    ("FinalXOR", c.final_xor.as_deref(), m),
+                ];
+                for (what, h, limit) in given {
+                    if !above_width(h, limit, where_)? {
+                        continue;
+                    }
+                    let text = format!(
+                        "the {width}-bit CRC's {what}, {}, sets bits above \
+                         its width, and XTCE doesn't say what they mean \
+                         (incomplete 26); give it in no more than {width} \
+                         bits",
+                        h.unwrap_or_default().trim()
+                    );
+                    // Only a Polynomial's bit `width` has a reading.
+                    let offered = what == "Polynomial"
+                        && !full
+                        && !above_width(h, top, where_)?;
+                    return if offered {
+                        crate::resolve::rejected(
+                            "crc-parameter-bits",
+                            where_,
+                            &text,
+                        )
+                    } else {
+                        crate::resolve::rejected_only(
+                            "crc-parameter-bits",
+                            where_,
+                            &text,
+                        )
+                    };
+                }
                 let poly = hexnum(Some(&c.polynomial), m, where_)?;
                 let init = hexnum(c.init_remainder.as_deref(), m, where_)?;
                 let (reflect_rem, swap_rem) =
@@ -481,17 +791,17 @@ impl<'a> Compiler<'a> {
                         .iter()
                         .find_map(|p| algo.strip_prefix(p).map(|d| (*p, d)))
                         .unwrap_or(("", ""));
-                    if !head.is_empty()
+                    let (head, bits) = if !head.is_empty()
                         && !digits.is_empty()
                         && digits.chars().all(|c| c.is_ascii_digit())
                     {
-                        Spec::Named(
-                            head.into(),
-                            Some(digits.parse().expect("digits")),
-                        )
+                        (head, Some(digits.parse().expect("digits")))
                     } else {
-                        Spec::Named(algo.into(), None)
-                    }
+                        (algo, None)
+                    };
+                    let name =
+                        self.checksum_reading(head, bits, algo, where_)?;
+                    Spec::Named(name, bits)
                 }
             }
             E::XOR(_) => Spec::Xor(vt.enc.bits()),
@@ -894,6 +1204,7 @@ impl<'a> Compiler<'a> {
         }
         for c in &out {
             self.check_span(node, c, where_)?;
+            self.partial_word(node, c, where_)?;
         }
         groups.retain(|g| g.len() > 1);
         let orders: Vec<Vec<Shared<Check>>> = groups
@@ -960,6 +1271,7 @@ impl<'a> Compiler<'a> {
             out.iter().chain(&ended).cloned().collect();
         for k in &ended {
             self.check_span(node, k, where_)?;
+            self.partial_word(node, k, where_)?;
             self.exclude_limits(node, k, &every, where_)?;
         }
         stale_checks(node, &all, where_, &self.recs)?;
@@ -2145,7 +2457,7 @@ fn check_bits(spec: &Spec) -> Option<i64> {
         // A check digit is from 0 to 9.
         Spec::Named(name, None) => match name.as_str() {
             "adler32" => Some(32),
-            "unix_sum" => Some(16),
+            "unix_sum" | "unix_sum_sysv" => Some(16),
             "luhn" | "verhoeff" | "damm" => Some(4),
             _ => None,
         },

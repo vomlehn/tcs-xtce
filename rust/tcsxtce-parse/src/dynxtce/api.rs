@@ -15,7 +15,6 @@
 //! needs, so packing, unpacking, setting and committing allocate nothing,
 //! except for the message of an error.
 
-use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -1057,7 +1056,8 @@ impl Mission {
     }
 
     /// Gives the text of the reason a [`RunError::Unsupported`] gives the
-    /// number of. It doesn't allocate.
+    /// number of, naming any setting in the Rust library's terms. It
+    /// doesn't allocate: the text is written where it is shown.
     ///
     /// # Arguments
     ///
@@ -1065,8 +1065,9 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The text, or `?` for a number this mission didn't give.
-    pub fn reason(&self, reason: u32) -> Cow<'_, str> {
+    /// The text, to show with `Display`; `?` for a number this mission
+    /// didn't give.
+    pub fn reason(&self, reason: u32) -> ReasonText<'_> {
         self.reason_as(reason, Spelling::Library)
     }
 
@@ -1080,14 +1081,37 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The text, borrowed unless it names a setting.
-    pub fn reason_as(&self, reason: u32, spelling: Spelling) -> Cow<'_, str> {
-        let t = self.plan.name(reason);
-        if t.contains(['\u{1}', '\u{2}']) {
-            Cow::Owned(crate::setting::render(t, spelling))
-        } else {
-            Cow::Borrowed(t)
+    /// The text, to show with `Display`.
+    pub fn reason_as(&self, reason: u32, spelling: Spelling) -> ReasonText<'_> {
+        ReasonText {
+            text: self.plan.name(reason),
+            spelling,
         }
+    }
+}
+
+/// The text of a reason a [`RunError::Unsupported`] gives the number of,
+/// as [`Mission::reason_as`] gives it. It holds the mission's own text,
+/// which marks each setting it names, and writes it with each setting in
+/// the front end's terms as it is shown, so that making it, showing it
+/// into a buffer, or measuring it never allocates: turn it into a
+/// `String` with `to_string` only where one is wanted.
+///
+/// It is `Send` and `Sync`: it borrows the mission's text, and holds no
+/// state that changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReasonText<'m> {
+    /// The mission's text, with a mark where it names a setting; the
+    /// mission keeps it.
+    text: &'m str,
+    /// The terms each setting is named in when the text is written.
+    spelling: Spelling,
+}
+
+impl fmt::Display for ReasonText<'_> {
+    /// Writes the reason with each setting it names in the spelling.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        crate::setting::write(self.text, self.spelling, f)
     }
 }
 
@@ -3050,7 +3074,7 @@ impl Mission {
             })
             .filter_map(|n| {
                 let w = self.plan.unsupported(&n.node)?;
-                Some(self.reason(w).into_owned())
+                Some(self.reason(w).to_string())
             })
             .collect()
     }

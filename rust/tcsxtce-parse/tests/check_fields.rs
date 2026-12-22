@@ -9,8 +9,13 @@ use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Algorithm, Mission, Resolutions, RunError};
 use tcsxtce_parse::setting::Spelling;
 
+/// The reading of `sum8` to `sum32` the tests' sums are worked out under:
+/// the sum of the octets (incomplete 24).
+const OCTETS: &str = "checksum-sum:octets";
+
 /// Reads a mission into the run-time codec, its Unxor and Xor transforms
-/// XORing each byte with 0x5A.
+/// XORing each byte with 0x5A, its sums read as [`OCTETS`] unless
+/// `resolve` says otherwise.
 ///
 /// # Arguments
 ///
@@ -21,7 +26,8 @@ use tcsxtce_parse::setting::Spelling;
 ///
 /// The mission.
 fn run_time(text: &str, resolve: &[&str]) -> Mission {
-    let r = Resolutions::parse(resolve.iter().copied()).unwrap();
+    let all = std::iter::once(OCTETS).chain(resolve.iter().copied());
+    let r = Resolutions::parse(all).unwrap();
     let mut m =
         Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
@@ -513,7 +519,8 @@ fn check_span_rejects_bits_after_a_checks_field() {
 }
 
 /// A mission whose packet P holds N, of `bits` bits, and then S, an
-/// 8-bit field holding P's sum8, last.
+/// 8-bit field holding P's CRC-8, last. A CRC, as the named checksums
+/// refuse bits that aren't whole octets (undefined 142).
 ///
 /// # Arguments
 ///
@@ -535,9 +542,9 @@ fn short(bits: u32, reference: &str) -> String {
             <ParameterSet><Parameter name="N" parameterTypeRef="N"/>
               <Parameter name="S" parameterTypeRef="U8"/></ParameterSet>
             <ContainerSet><SequenceContainer name="P"><BinaryEncoding>
-              <ErrorDetectCorrect><Checksum name="sum8"
-              parameterRef="S" {reference}/></ErrorDetectCorrect>
-              </BinaryEncoding><EntryList>
+              <ErrorDetectCorrect><CRC width="8" parameterRef="S"
+              {reference}><Polynomial>07</Polynomial></CRC>
+              </ErrorDetectCorrect></BinaryEncoding><EntryList>
               <ParameterRefEntry parameterRef="N"/>
               <ParameterRefEntry parameterRef="S"/></EntryList>
             </SequenceContainer></ContainerSet>"#
@@ -691,7 +698,10 @@ fn exclude_field_refuses_what_it_cant_leave_out() {
     // Two checks here hold each other's fields; field-order, tcs-xtce 0's
     // reading of undefined 140, lets the refusal checked here be reached.
     let refused = |text: &str, flags: &[&'static str]| {
-        let all = flags.iter().copied().chain(["check-order:field-order"]);
+        let all = flags
+            .iter()
+            .copied()
+            .chain(["check-order:field-order", OCTETS]);
         let r = Resolutions::parse(all).unwrap();
         match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
             Ok(_) => panic!("{flags:?}: read"),

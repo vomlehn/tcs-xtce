@@ -587,7 +587,11 @@ What stays allocation-free while running, and what doesn't:
   ``NodeId`` handles they give to use while it runs.
 - ``RunError::Unsupported`` carries the number of its reason, which
   ``Mission::reason`` gives the text of, numbered when the mission is
-  read; ``RunError::Requires`` numbers its criterion the same way.
+  read, as a ``ReasonText``, which writes it with ``Display``, naming
+  any setting in the caller's terms, and allocates nothing (``to_string``
+  makes a ``String`` where one is wanted); ``Mission::reason_as`` takes
+  the terms as a ``Spelling``. ``RunError::Requires`` numbers its
+  criterion the same way.
 - ``Mission::describe_into(&e, from, &mut buf)`` writes an error's
   message into ``buf``, with ``from`` the ``Source::Store`` packing read
   or the ``Source::Scratch`` unpacking filled, to give a string or
@@ -1094,6 +1098,14 @@ The new crate starts at 0.8.0, the version the rest of tcs-xtce moves
 to. ``ByteOrder`` and ``StringSpec`` gaining a lifetime changes
 tcsxtce's API, so tcsxtce moves to 0.8.0 too, as any change to its API
 changes its minor version.
+
+Changes in 0.9.0, which break the API: ``Mission::reason`` and
+``Mission::reason_as`` give a ``ReasonText`` where they gave a
+``Cow<str>``, so that giving the text of a reason allocates nothing;
+call ``to_string()`` on it for a ``String``. ``Mission::value_text_as``
+and ``Mission::get_field_text_as`` take the ``Spelling`` an error names
+a setting in, which ``value_text`` and ``get_field_text`` always gave
+as the Rust library's.
 
 Embedded Documentation
 ======================

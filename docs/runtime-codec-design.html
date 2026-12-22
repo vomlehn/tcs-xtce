@@ -959,7 +959,11 @@ program looks up what it needs then, and keeps the <tt class="docutils literal">
 <tt class="docutils literal">NodeId</tt> handles they give to use while it runs.</li>
 <li><tt class="docutils literal"><span class="pre">RunError::Unsupported</span></tt> carries the number of its reason, which
 <tt class="docutils literal"><span class="pre">Mission::reason</span></tt> gives the text of, numbered when the mission is
-read; <tt class="docutils literal"><span class="pre">RunError::Requires</span></tt> numbers its criterion the same way.</li>
+read, as a <tt class="docutils literal">ReasonText</tt>, which writes it with <tt class="docutils literal">Display</tt>, naming
+any setting in the caller's terms, and allocates nothing (<tt class="docutils literal">to_string</tt>
+makes a <tt class="docutils literal">String</tt> where one is wanted); <tt class="docutils literal"><span class="pre">Mission::reason_as</span></tt> takes
+the terms as a <tt class="docutils literal">Spelling</tt>. <tt class="docutils literal"><span class="pre">RunError::Requires</span></tt> numbers its
+criterion the same way.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::describe_into(&amp;e,</span> from, &amp;mut buf)</tt> writes an error's
 message into <tt class="docutils literal">buf</tt>, with <tt class="docutils literal">from</tt> the <tt class="docutils literal"><span class="pre">Source::Store</span></tt> packing read
 or the <tt class="docutils literal"><span class="pre">Source::Scratch</span></tt> unpacking filled, to give a string or
@@ -1460,6 +1464,13 @@ all three of them, with tests in each.</p>
 to. <tt class="docutils literal">ByteOrder</tt> and <tt class="docutils literal">StringSpec</tt> gaining a lifetime changes
 tcsxtce's API, so tcsxtce moves to 0.8.0 too, as any change to its API
 changes its minor version.</p>
+<p>Changes in 0.9.0, which break the API: <tt class="docutils literal"><span class="pre">Mission::reason</span></tt> and
+<tt class="docutils literal"><span class="pre">Mission::reason_as</span></tt> give a <tt class="docutils literal">ReasonText</tt> where they gave a
+<tt class="docutils literal">Cow&lt;str&gt;</tt>, so that giving the text of a reason allocates nothing;
+call <tt class="docutils literal">to_string()</tt> on it for a <tt class="docutils literal">String</tt>. <tt class="docutils literal"><span class="pre">Mission::value_text_as</span></tt>
+and <tt class="docutils literal"><span class="pre">Mission::get_field_text_as</span></tt> take the <tt class="docutils literal">Spelling</tt> an error names
+a setting in, which <tt class="docutils literal">value_text</tt> and <tt class="docutils literal">get_field_text</tt> always gave
+as the Rust library's.</p>
 </div>
 <div class="section" id="embedded-documentation">
 <h1><a class="toc-backref" href="#toc-entry-18">Embedded Documentation</a></h1>
