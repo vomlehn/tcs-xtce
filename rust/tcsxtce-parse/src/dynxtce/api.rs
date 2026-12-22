@@ -527,10 +527,11 @@ impl Mission {
                     }
                     // The message names the value itself.
                     (PacketError::PercentOfZero { .. }, _) => {
-                        crate::packet::write_error_message(
+                        crate::packet::write_error_message_as(
                             "PercentOfZero",
                             name,
                             "",
+                            Spelling::Library,
                             f,
                         )
                         .unwrap_or(Ok(()))

@@ -479,8 +479,9 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
      - Resolve what XTCE leaves undefined, incomplete, ambiguous or
        contradictory another way than the default, such as
        ``--resolve-open=overlap:runtime-error,unused-bits:must-be-zero``; it may
-       be given more than once, and a later resolution of an issue wins (see
-       `Resolving open issues: --resolve-open`_)
+       be given more than once, the items adding up in the order given, and
+       the last resolution of an issue wins; an empty value or item is an
+       error (see `Resolving open issues: --resolve-open`_)
    * - ``--match-implementation DEPARTURE:IMPLEMENTATION[,...]``
      - Copy another implementation's departure from XTCE, such as
        ``--match-implementation=element-namespace:yamcs``, which reads
@@ -5055,15 +5056,15 @@ Alarms
      (`contradictory 88`_), per sample or (``changePerSecond``, the
      default) per second between the two samples' times, and with
      ``changeBasis="percentageChange"`` as a percentage of the earlier
-     sample's size: a change from Q to the later R is (R - Q) / Q, so
-     that a rise from 10 to 15 is 50% and a fall is negative. A
-     percentage of an earlier sample of 0 can't be judged: the alarm
-     monitor fails, naming the value, with the error ``PercentOfZero``
-     (``XTCE_PK_PERCENT_OF_ZERO`` in C), from the generated code's
-     ``monitor``, ``Mission::monitor_alarms`` and their C and Python
-     forms; that sample isn't recorded, and the values after it in the
-     packet aren't evaluated. Before, tcs-xtce let a change from 0 raise
-     nothing, which hid the sample's alarm. Until there is an earlier
+     sample: a change from a positive Q to the later R is
+     100 (R - Q) / Q, so that a rise from 10 to 15 is 50% and a fall is
+     negative. XTCE doesn't say what the percentage is when Q is 0 or
+     negative (`incomplete 22`_), so a ``ChangeAlarmRanges`` with
+     ``changeBasis="percentageChange"`` is refused by default; under
+     ``--resolve-open percent-change-baseline-negative:absolute`` a
+     negative Q gives 100 (R - Q) / \|Q\|, and under ``signed``
+     100 (R - Q) / Q, and ``percent-change-baseline-zero`` says what a
+     Q of 0 gives (see `reading-incomplete-22`_). Until there is an earlier
      sample, the value's level is as ``--resolve-open change-too-few``
      says (`incomplete 18`_): the change raises nothing, or the value has
      no level; between the samples judged under
@@ -6463,10 +6464,16 @@ implementations`_ gives those):
        --resolve-open=overlap:runtime-error,unused-bits:must-be-zero \
        mission.xtce mission.h
 
-Its value is a comma-separated list of ``issue:resolution`` items. The
-option may be given more than once; the items add up, and a later
-resolution of an issue replaces an earlier one. An unknown issue or
-resolution is an error that lists the known ones.
+Its value is a list of ``issue:resolution`` items separated by single
+commas. An empty value, or an empty item (two commas in a row, or a
+comma before the first item or after the last), is an error that says
+which item is empty. The option may be given more than once; the items
+of every one add up, read in the order given, and when an issue
+appears more than once, in one value or in several, its last
+occurrence overrides every earlier one, so that
+``--resolve-open overlap:runtime-error --resolve-open overlap:reject``
+reads ``overlap`` as ``reject``. An unknown issue or resolution is an
+error that lists the known ones.
 
 Every issue but ``excluded-value``, ``missing-terminator``,
 ``spline-outside`` and ``undefined-arithmetic`` has the resolution

@@ -62,6 +62,7 @@ __pycache__/
 /rust/tests/mission/remainder_reflect_*.rs
 /rust/tests/mission/type_width.rs
 /rust/tests/mission/change_unjudged_*.rs
+/rust/tests/mission/percent_change_baseline_*.rs
 /rust/tests/mission/string_leftover_*.rs
 /rust/tests/mission/negative_raw.rs
 /rust/tests/mission/forward_given.rs
@@ -94,6 +95,7 @@ __pycache__/
 /cpp/tests/mission/segment_bits_*.h
 /cpp/tests/mission/algorithm_output_value_*.h
 /cpp/tests/mission/change_unjudged_*.h
+/cpp/tests/mission/percent_change_baseline_*.h
 /cpp/tests/mission/undefined_arithmetic_*.h
 /python/tests/mission/demo*.py
 /examples/simple-string/rust/src/simple_string.rs

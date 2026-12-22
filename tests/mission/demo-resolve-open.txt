@@ -45,6 +45,8 @@ modulo-sign:floored
 multi-range-outside:watch
 non-abstract-base:derived
 overlap:overwrite
+percent-change-baseline-negative:absolute
+percent-change-baseline-zero:error
 range-form:outside
 repeat-count:count-all
 repeat-encode:each-copy

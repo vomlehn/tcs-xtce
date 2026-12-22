@@ -4,6 +4,7 @@
 //! an included file and its line.
 
 mod includes;
+mod xtce;
 
 use includes::{
     at, inc, part, refusals, top, Files, COLUMN, FIRST, PART_FIRST,
@@ -26,7 +27,7 @@ use tcsxtce_parse::Document;
 ///
 /// The resolutions.
 fn resolve(items: &str) -> Resolutions {
-    Resolutions::parse([items]).expect("valid resolutions")
+    Resolutions::parse(xtce::given([items])).expect("valid resolutions")
 }
 
 /// Reads a file as [`Document::read_at`] does.

@@ -906,8 +906,9 @@ which always fails the run (see <a class="reference internal" href="#issues-in-t
 <td>Resolve what XTCE leaves undefined, incomplete, ambiguous or
 contradictory another way than the default, such as
 <tt class="docutils literal"><span class="pre">--resolve-open=overlap:runtime-error,unused-bits:must-be-zero</span></tt>; it may
-be given more than once, and a later resolution of an issue wins (see
-<a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
+be given more than once, the items adding up in the order given, and
+the last resolution of an issue wins; an empty value or item is an
+error (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">DEPARTURE:IMPLEMENTATION[,...]</span></tt></td>
 <td>Copy another implementation's departure from XTCE, such as
@@ -5335,15 +5336,15 @@ for a span above 1 as <tt class="docutils literal"><span class="pre">--resolve-o
 (<a class="reference external" href="xtce-issues.html#contradictory-88">contradictory 88</a>), per sample or (<tt class="docutils literal">changePerSecond</tt>, the
 default) per second between the two samples' times, and with
 <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> as a percentage of the earlier
-sample's size: a change from Q to the later R is (R - Q) / Q, so
-that a rise from 10 to 15 is 50% and a fall is negative. A
-percentage of an earlier sample of 0 can't be judged: the alarm
-monitor fails, naming the value, with the error <tt class="docutils literal">PercentOfZero</tt>
-(<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the generated code's
-<tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their C and Python
-forms; that sample isn't recorded, and the values after it in the
-packet aren't evaluated. Before, tcs-xtce let a change from 0 raise
-nothing, which hid the sample's alarm. Until there is an earlier
+sample: a change from a positive Q to the later R is
+100 (R - Q) / Q, so that a rise from 10 to 15 is 50% and a fall is
+negative. XTCE doesn't say what the percentage is when Q is 0 or
+negative (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>), so a <tt class="docutils literal">ChangeAlarmRanges</tt> with
+<tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is refused by default; under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-negative:absolute</span></tt> a
+negative Q gives 100 (R - Q) / |Q|, and under <tt class="docutils literal">signed</tt>
+100 (R - Q) / Q, and <tt class="docutils literal"><span class="pre">percent-change-baseline-zero</span></tt> says what a
+Q of 0 gives (see <a class="reference internal" href="#reading-incomplete-22">reading-incomplete-22</a>). Until there is an earlier
 sample, the value's level is as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-too-few</span></tt>
 says (<a class="reference external" href="xtce-issues.html#incomplete-18">incomplete 18</a>): the change raises nothing, or the value has
 no level; between the samples judged under
@@ -9573,6 +9574,54 @@ have too few before them, and are <tt class="docutils literal"><span class="pre"
 (<a class="reference internal" href="#reading-incomplete-18">reading-incomplete-18</a>), not this issue's.</p>
 </li>
 </ol>
+<ol class="arabic" start="22">
+<li><p id="reading-incomplete-22"><strong>A change alarm's percentage of an earlier sample of 0 or below</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>). By default tcs-xtce refuses, as unsupported,
+every <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>,
+naming the alarm and the setting that relaxes the refusal, as every
+one may meet an earlier sample of 0 or below. The two points are read
+by two settings, both needed to read such an alarm.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero</span></tt> says what the change
+from an earlier sample Q of 0 is (<tt class="docutils literal">reject</tt>, the default, refuses
+the alarm):</p>
+<ul class="simple">
+<li><tt class="docutils literal">error</tt> (tcs-xtce 0's reading; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): the sample can't be judged, and the
+alarm monitor fails, naming the value, with the error
+<tt class="docutils literal">PercentOfZero</tt> (<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the
+generated code's <tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their
+C and Python forms; that sample isn't recorded, and the values
+after it in the packet aren't evaluated.</li>
+<li><tt class="docutils literal"><span class="pre">no-alarm</span></tt>: the change ranges raise nothing for the sample, as
+for a change per second with no time between the samples; the
+sample is recorded and counted, so that the value's level is
+normal unless another part of its alarm raises one.</li>
+<li><tt class="docutils literal">infinite</tt>: the change is infinite, positive for a rise from 0
+and negative for a fall, so that it lies in every range unbounded
+on its side and beyond every bound; a sample that is still 0 is a
+change of 0%, as nothing changed. It is divided per sample or per
+second as any other change, and stays infinite.</li>
+</ul>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-negative</span></tt> says what the
+change from a negative earlier sample Q is (<tt class="docutils literal">reject</tt>, the default,
+refuses the alarm):</p>
+<ul class="simple">
+<li><tt class="docutils literal">absolute</tt> (tcs-xtce 0's reading; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): 100 (R - Q) / |Q|, the change
+divided by Q's size, so that a rise is positive whatever Q's sign:
+a rise from -10 to -5 is 50%.</li>
+<li><tt class="docutils literal">signed</tt>: 100 (R - Q) / Q, the formula as written for any Q, so
+that a rise from a negative Q is negative: a rise from -10 to -5 is
+-50%.</li>
+</ul>
+<p>A positive Q gives 100 (R - Q) / Q under every reading. The C and
+Python runtimes take the readings as flags of the change rule:
+<tt class="docutils literal">XTCE_PK_CHANGE_ZERO_NO_ALARM</tt>, <tt class="docutils literal">XTCE_PK_CHANGE_ZERO_INFINITE</tt> and
+<tt class="docutils literal">XTCE_PK_CHANGE_NEGATIVE_SIGNED</tt> in C, and <tt class="docutils literal">CHANGE_ZERO_NO_ALARM</tt>,
+<tt class="docutils literal">CHANGE_ZERO_INFINITE</tt> and <tt class="docutils literal">CHANGE_NEGATIVE_SIGNED</tt> in Python;
+without them, the rule reads <tt class="docutils literal">error</tt> and <tt class="docutils literal">absolute</tt>.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="ambiguous">
@@ -11636,10 +11685,16 @@ tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>
 </span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>overlap:runtime-error,unused-bits:must-be-zero<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>mission.xtce<span class="whitespace"> </span>mission.h
 </pre>
-<p>Its value is a comma-separated list of <tt class="docutils literal">issue:resolution</tt> items. The
-option may be given more than once; the items add up, and a later
-resolution of an issue replaces an earlier one. An unknown issue or
-resolution is an error that lists the known ones.</p>
+<p>Its value is a list of <tt class="docutils literal">issue:resolution</tt> items separated by single
+commas. An empty value, or an empty item (two commas in a row, or a
+comma before the first item or after the last), is an error that says
+which item is empty. The option may be given more than once; the items
+of every one add up, read in the order given, and when an issue
+appears more than once, in one value or in several, its last
+occurrence overrides every earlier one, so that
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">overlap:runtime-error</span> <span class="pre">--resolve-open</span> overlap:reject</tt>
+reads <tt class="docutils literal">overlap</tt> as <tt class="docutils literal">reject</tt>. An unknown issue or resolution is an
+error that lists the known ones.</p>
 <p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt>,
 <tt class="docutils literal"><span class="pre">spline-outside</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> has the resolution
 <tt class="docutils literal">reject</tt>, which
@@ -14160,6 +14215,49 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td>It is looked for from the SpaceSystem the reference is in, then
 from each enclosing one in turn, as <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt> looks for
 an unqualified name. Source: Yamcs.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Every <tt class="docutils literal">ChangeAlarmRanges</tt> with
+<tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is refused as unsupported, as
+each may meet a negative earlier sample (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">absolute</tt></td>
+<td>The change from a negative earlier sample Q is
+100 (R - Q) / |Q|. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: tcs-xtce's own, as tcs-xtce 0 read it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">signed</tt></td>
+<td>The change from a negative earlier sample Q is 100 (R - Q) / Q, so
+that a rise is negative. Source: the formula for a positive Q,
+applied as written.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">percent-change-baseline-zero</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Every <tt class="docutils literal">ChangeAlarmRanges</tt> with
+<tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is refused as unsupported, as
+each may meet an earlier sample of 0 (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">error</tt></td>
+<td>A change from an earlier sample of 0 fails the alarm monitor with
+<tt class="docutils literal">PercentOfZero</tt>, naming the value. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as tcs-xtce 0 read
+it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-alarm</span></tt></td>
+<td>The change ranges raise nothing for a sample whose earlier sample
+is 0; it is recorded and counted. Source: tcs-xtce's own, as a
+change per second with no time between the samples raises nothing.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">infinite</tt></td>
+<td>A change from an earlier sample of 0 is infinite, signed as the
+change is; one that is still 0 is 0%. Source: tcs-xtce's own, the
+limit of the percentage as the earlier sample nears 0.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">polynomial-terms</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
