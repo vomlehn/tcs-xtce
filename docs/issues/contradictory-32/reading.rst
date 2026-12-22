@@ -2,8 +2,8 @@
 
     **What a name may hold** (`contradictory 32`_). Every reading
     follows the XTCE 1.2 and 1.3 schemas' ``NameType`` as far as it
-    goes: a name with ``.``, ``[``, ``]``, ``:``, ``/`` or white space,
-    or an empty one, is an issue. Under ``--resolve-open
+    goes: a name with ``.``, ``[``, ``]``, ``:``, ``/``, a space, a tab
+    or a line break, or an empty one, is an issue. Under ``--resolve-open
     name-characters:permissive``, tcs-xtce 0's reading, a name may hold
     any other character, as ``NameType`` says.
 
