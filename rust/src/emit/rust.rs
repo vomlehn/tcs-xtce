@@ -16,7 +16,7 @@ use tcsxtce_parse::model::{
     Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType, Watched,
     WholeArgument, NARROW_MAX_BYTES,
 };
-use tcsxtce_parse::packet::SpanUse;
+use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
@@ -6302,15 +6302,23 @@ impl<'m> RustEmitter<'m> {
                         SpanUse::Decimate => "Decimate",
                         _ => "Total",
                     };
+                    let zero = match rule.percent_zero {
+                        PercentZero::NoAlarm => "NoAlarm",
+                        PercentZero::Infinite => "Infinite",
+                        _ => "Error",
+                    };
                     self.line(
                         &format!(
                             "match s.change({}, t, pk::ChangeRule {{ span: \
                              {}, per_second: {}, percent: {}, span_use: \
-                             pk::SpanUse::{span_use} }}) {{",
+                             pk::SpanUse::{span_use}, percent_zero: \
+                             pk::PercentZero::{zero}, percent_signed: {} \
+                             }}) {{",
                             math_value(vt, "x", Lang::Rust),
                             rule.span,
                             tf(rule.per_second),
                             tf(rule.percent),
+                            tf(rule.percent_signed),
                         ),
                         depth,
                     );

@@ -1750,7 +1750,8 @@ pub fn xtce_dyn_mission_read(
 /// * `docs`    - The documents, with their names, in the order they
 ///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
-///               `issue:resolution`, or NULL for the defaults.
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
 /// * `out`     - Where the mission goes, to free with
 ///               `xtce_dyn_mission_free`; NULL on failure.
 /// * `err`     - Where why it couldn't be read goes on failure, to free
@@ -1779,7 +1780,8 @@ pub fn xtce_dyn_mission_read_resolved(
 /// * `docs`    - The documents, with their names, in the order they
 ///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
-///               `issue:resolution`, or NULL for the defaults.
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
 /// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
 /// * `out`     - Where the mission goes, to free with
 ///               `xtce_dyn_mission_free`; NULL on failure.
@@ -1828,7 +1830,8 @@ fn c_text<'s>(s: Option<char_p::Ref<'s>>) -> Option<&'s str> {
 /// * `docs`    - The documents, with their names, in the order they
 ///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
-///               `issue:resolution`, or NULL for the defaults.
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
 /// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
 /// * `leap`    - The text of a leap-seconds.list, as the IERS, NIST and
 ///               IANA publish it, or NULL for the table built in.
@@ -1884,7 +1887,8 @@ fn cleared(
 /// * `docs`    - The documents, with their names, in the order they
 ///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
-///               `issue:resolution`, or NULL for the defaults.
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
 /// * `matched` - A `--match-implementation` value: a comma-separated list
 ///               of `departure:implementation`, or NULL for none.
 /// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
@@ -1917,13 +1921,16 @@ pub fn xtce_dyn_mission_read_match(
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
         }
+        // NULL gives the defaults; an empty value is refused, as
+        // --resolve-open refuses one.
+        let given = resolve.is_some();
         let (Some(spec), Some(list), Some(departs)) =
             (c_text(resolve), c_text(leap), c_text(matched))
         else {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
         };
-        let mut resolve = match Resolutions::parse([spec]) {
+        let mut resolve = match Resolutions::parse(given.then_some(spec)) {
             Ok(r) => r,
             Err(e) => {
                 out.write(None);

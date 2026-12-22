@@ -845,7 +845,12 @@ ones, in the parser's own syntax:
 
 Each flag may be given more than once, and its items, given on the
 command line, take the place of the kept items of that flag; the kept
-ones are not changed.  The editor does not start if the parser would
+ones are not changed.  The items of every ``--resolve-open`` add up, in
+the order given, and when an issue appears more than once its last
+occurrence overrides every earlier one, as the parser reads them; an
+empty value or item (two commas in a row, or a comma first or last) is
+refused, as the parser refuses it.  In Tools > Readings, blank lines are
+passed over, but an empty item within a line is refused.  The editor does not start if the parser would
 refuse them, and says why.  Kept readings the parser would refuse, as
 from a settings file edited by hand, are kept as they are, and the
 status line says what is wrong with them.

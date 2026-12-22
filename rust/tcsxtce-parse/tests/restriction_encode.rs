@@ -59,6 +59,10 @@ fn read(flags: &str) -> Mission {
 ///
 /// The bytes, or why they couldn't be packed, as the error and its text,
 /// boxed as they are large.
+///
+/// # Errors
+///
+/// The packing's `RunError`, with its text, when a value is refused.
 fn pack(
     m: &Mission,
     apid: Option<i64>,

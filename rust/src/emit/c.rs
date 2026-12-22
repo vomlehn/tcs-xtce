@@ -27,7 +27,7 @@ use tcsxtce_parse::model::{
     VType, WholeArgument, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
-use tcsxtce_parse::packet::SpanUse;
+use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
@@ -8400,6 +8400,18 @@ impl<'m> CEmitter<'m> {
                     }
                     if rule.percent {
                         flags.push("XTCE_PK_CHANGE_PERCENT");
+                    }
+                    match rule.percent_zero {
+                        PercentZero::NoAlarm => {
+                            flags.push("XTCE_PK_CHANGE_ZERO_NO_ALARM")
+                        }
+                        PercentZero::Infinite => {
+                            flags.push("XTCE_PK_CHANGE_ZERO_INFINITE")
+                        }
+                        _ => {}
+                    }
+                    if rule.percent_signed {
+                        flags.push("XTCE_PK_CHANGE_NEGATIVE_SIGNED");
                     }
                     match rule.span_use {
                         SpanUse::PerSample => {

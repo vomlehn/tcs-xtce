@@ -194,6 +194,19 @@ pub const XTCE_PK_CHANGE_PER_SAMPLE: u32 = algorithm::CHANGE_PER_SAMPLE;
 /// (`--resolve-open change-sample-span:decimate`); it outweighs
 /// `XTCE_PK_CHANGE_PER_SAMPLE`.
 pub const XTCE_PK_CHANGE_DECIMATE: u32 = algorithm::CHANGE_DECIMATE;
+/// A change range's flag: a percentage of an earlier sample of 0 raises
+/// nothing (`--resolve-open percent-change-baseline-zero:no-alarm`).
+pub const XTCE_PK_CHANGE_ZERO_NO_ALARM: u32 = algorithm::CHANGE_ZERO_NO_ALARM;
+/// A change range's flag: a percentage of an earlier sample of 0 is
+/// infinite, 0 for no change (`--resolve-open
+/// percent-change-baseline-zero:infinite`); it outweighs
+/// `XTCE_PK_CHANGE_ZERO_NO_ALARM`.
+pub const XTCE_PK_CHANGE_ZERO_INFINITE: u32 = algorithm::CHANGE_ZERO_INFINITE;
+/// A change range's flag: a percentage of a negative earlier sample is
+/// divided by the signed sample (`--resolve-open
+/// percent-change-baseline-negative:signed`), not its absolute value.
+pub const XTCE_PK_CHANGE_NEGATIVE_SIGNED: u32 =
+    algorithm::CHANGE_NEGATIVE_SIGNED;
 
 /// Works out how much a value changed since an earlier sample, as a
 /// change range's flags say: as a percentage of the earlier sample, then

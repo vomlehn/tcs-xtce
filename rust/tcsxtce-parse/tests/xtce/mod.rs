@@ -44,6 +44,20 @@ pub struct Options {
 /// [`Options::current`] is set: tcs-xtce 0's defaults.
 pub const TCSXTCE_0: &str = "all:tcsxtce-0";
 
+/// Leaves out the `--resolve-open` values left empty, each standing for
+/// none, as `--resolve-open` refuses an empty value.
+///
+/// # Arguments
+///
+/// * `values` - The values.
+///
+/// # Returns
+///
+/// Those that aren't empty, in order.
+pub fn given<const N: usize>(values: [&str; N]) -> impl Iterator<Item = &str> {
+    values.into_iter().filter(|v| !v.is_empty())
+}
+
 /// Makes a document whose root SpaceSystem is `name`.
 ///
 /// # Arguments
@@ -548,10 +562,11 @@ impl Options {
     /// invalid, as it is the test that is wrong.
     pub fn resolutions(&self) -> Resolutions {
         let start = (!self.current).then_some(TCSXTCE_0);
-        let mut resolve = Resolutions::parse(
-            start.into_iter().chain(self.resolve.iter().copied()),
-        )
-        .expect("valid --resolve-open");
+        // A value left empty, for none, is no value at all, as
+        // --resolve-open refuses an empty one.
+        let given = self.resolve.iter().copied().filter(|f| !f.is_empty());
+        let mut resolve = Resolutions::parse(start.into_iter().chain(given))
+            .expect("valid --resolve-open");
         resolve
             .match_implementations(self.matching.iter().copied())
             .expect("valid --match-implementation");
@@ -1375,7 +1390,11 @@ pub const COUNT_THEN_ARRAY: &str = concat!(
 ///
 /// If it can't be read, or has something the codec can't run.
 pub fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
-    let resolve = Resolutions::parse([TCSXTCE_0, flags]).unwrap();
+    // An empty value is refused, as --resolve-open refuses one: nothing
+    // for none is no value at all.
+    let given = Some(flags).filter(|f| !f.is_empty());
+    let resolve =
+        Resolutions::parse([TCSXTCE_0].into_iter().chain(given)).unwrap();
     let m =
         dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
             .unwrap_or_else(|e| panic!("{flags}: {e}"));

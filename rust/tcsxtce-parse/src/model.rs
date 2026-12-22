@@ -2829,6 +2829,21 @@ pub struct Change {
     /// `unjudged_none` is `change-unjudged:normal`: the change ranges
     /// raise nothing.
     pub unjudged_carry: bool,
+    /// For a percentage, whether an earlier sample of 0 lets the change
+    /// ranges raise nothing, as `--resolve-open
+    /// percent-change-baseline-zero:no-alarm` reads it.
+    pub zero_no_alarm: bool,
+    /// For a percentage, whether the change from an earlier sample of 0
+    /// is infinite (0 for no change), as `--resolve-open
+    /// percent-change-baseline-zero:infinite` reads it. Neither this nor
+    /// `zero_no_alarm` is `percent-change-baseline-zero:error`: the
+    /// monitor fails with `PercentOfZero`.
+    pub zero_infinite: bool,
+    /// For a percentage, whether the change from a negative earlier
+    /// sample is divided by the signed sample, as `--resolve-open
+    /// percent-change-baseline-negative:signed` reads it, rather than by
+    /// its absolute value (`absolute`).
+    pub negative_signed: bool,
 }
 value_record!(
     Change,
@@ -2843,7 +2858,10 @@ value_record!(
         per_sample,
         decimate,
         unjudged_none,
-        unjudged_carry
+        unjudged_carry,
+        zero_no_alarm,
+        zero_infinite,
+        negative_signed
     ]
 );
 
@@ -2870,6 +2888,15 @@ impl Change {
         }
         if self.decimate {
             f |= al::CHANGE_DECIMATE;
+        }
+        if self.zero_no_alarm {
+            f |= al::CHANGE_ZERO_NO_ALARM;
+        }
+        if self.zero_infinite {
+            f |= al::CHANGE_ZERO_INFINITE;
+        }
+        if self.negative_signed {
+            f |= al::CHANGE_NEGATIVE_SIGNED;
         }
         f
     }

@@ -14,7 +14,7 @@ use tcsxtce_parse::model::{
     PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
     TailSeek, Term, Transform, VType, WholeArgument,
 };
-use tcsxtce_parse::packet::SpanUse;
+use tcsxtce_parse::packet::{PercentZero, SpanUse};
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
@@ -4730,6 +4730,18 @@ impl<'m> PythonEmitter<'m> {
                     }
                     if rule.percent {
                         flags.push("pk.CHANGE_PERCENT");
+                    }
+                    match rule.percent_zero {
+                        PercentZero::NoAlarm => {
+                            flags.push("pk.CHANGE_ZERO_NO_ALARM")
+                        }
+                        PercentZero::Infinite => {
+                            flags.push("pk.CHANGE_ZERO_INFINITE")
+                        }
+                        _ => {}
+                    }
+                    if rule.percent_signed {
+                        flags.push("pk.CHANGE_NEGATIVE_SIGNED");
                     }
                     match rule.span_use {
                         SpanUse::PerSample => {

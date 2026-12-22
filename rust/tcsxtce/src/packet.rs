@@ -21,7 +21,7 @@
 #[cfg(feature = "alloc")]
 use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
-pub use crate::flat::algorithm::{ChangeRule, Delta, SpanUse};
+pub use crate::flat::algorithm::{ChangeRule, Delta, PercentZero, SpanUse};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
@@ -470,8 +470,13 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             "the alarm of {n} can't be judged: its ChangeAlarmRanges \
              takes the change as a percentage (changeBasis \
              percentageChange) of the earlier sample, but that sample \
-             is 0, which has no percentage; give the alarm changeBasis \
-             absoluteChange if {n} may be 0"
+             is 0, which has no percentage under \
+             \u{2}--resolve-open percent-change-baseline-zero:error \
+             (incomplete 22); give the alarm changeBasis absoluteChange if \
+             {n} may be 0, or give \u{1}--resolve-open \
+             percent-change-baseline-zero:no-alarm to let such a change \
+             raise nothing, or \u{1}--resolve-open \
+             percent-change-baseline-zero:infinite to take it as infinite"
         ),
         "OutOfRange" => write!(
             f,

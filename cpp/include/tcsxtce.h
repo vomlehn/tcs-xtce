@@ -3652,6 +3652,19 @@ enum {
 	 * change-sample-span:decimate); it outweighs
 	 * XTCE_PK_CHANGE_PER_SAMPLE. */
 	XTCE_PK_CHANGE_DECIMATE = 8,
+	/* A percentage of an earlier sample of 0 raises nothing
+	 * (--resolve-open percent-change-baseline-zero:no-alarm), rather
+	 * than giving XTCE_PK_DELTA_PERCENT_OF_ZERO. */
+	XTCE_PK_CHANGE_ZERO_NO_ALARM = 16,
+	/* A percentage of an earlier sample of 0 is infinite, signed as the
+	 * change is, and 0 for no change (--resolve-open
+	 * percent-change-baseline-zero:infinite); it outweighs
+	 * XTCE_PK_CHANGE_ZERO_NO_ALARM. */
+	XTCE_PK_CHANGE_ZERO_INFINITE = 32,
+	/* A percentage of a negative earlier sample is divided by the signed
+	 * sample (--resolve-open percent-change-baseline-negative:signed),
+	 * not by its absolute value. */
+	XTCE_PK_CHANGE_NEGATIVE_SIGNED = 64,
 };
 
 /* What xtce_pk_alarm_change gives. */
@@ -13514,7 +13527,8 @@ xtce_dyn_result xtce_dyn_mission_read(xtce_dyn_documents docs,
  * @param docs     The documents, with their names, in the order they
  *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
- *                 `issue:resolution`, or NULL for the defaults.
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
  * @param err      Where why it couldn't be read goes on failure, to free
@@ -13538,7 +13552,8 @@ xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_dyn_documents docs,
  * @param docs     The documents, with their names, in the order they
  *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
- *                 `issue:resolution`, or NULL for the defaults.
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
  * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
@@ -13565,7 +13580,8 @@ xtce_dyn_result xtce_dyn_mission_read_opts(xtce_dyn_documents docs,
  * @param docs     The documents, with their names, in the order they
  *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
- *                 `issue:resolution`, or NULL for the defaults.
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
  * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
  * @param leap     The text of a leap-seconds.list, as the IERS, NIST and
  *                 IANA publish it, or NULL for the table built in.
@@ -13597,7 +13613,8 @@ xtce_dyn_result xtce_dyn_mission_read_leap(xtce_dyn_documents docs,
  * @param docs     The documents, with their names, in the order they
  *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
- *                 `issue:resolution`, or NULL for the defaults.
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
  * @param matched  A --match-implementation value: a comma-separated list
  *                 of `departure:implementation`, or NULL for none.
  * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
