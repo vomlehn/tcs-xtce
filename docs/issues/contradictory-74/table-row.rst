@@ -1,4 +1,4 @@
 * - `74 <contradictory 74_>`__
-  - Whether a base meta-command's significance adds to its own
+  - Moved to incomplete 27
   - Commands
-  - `reading <tcs-xtce.html#reading-contradictory-74>`__
+  - `reading <tcs-xtce.html#reading-incomplete-27>`__

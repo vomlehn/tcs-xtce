@@ -10,15 +10,26 @@
    another is refused with ``Requires``, under every reading, as no
    source says a value given is replaced.
 
-   Where the program leaves such a value unset, tcs-xtce refuses to pack
-   it by default (``--resolve-open restriction-encode:reject``), as the
+   A value a ``RestrictionCriteria`` in ``CommandMetaData`` fixes, that
+   of a meta-command's ``CommandContainer`` or of a container of a
+   ``CommandContainerSet``, that the program leaves unset is packed as the
+   one fixed, under every reading. Why no option for these: the
+   specification and the schemas leave open what encoding does with such
+   a value, and the Element Description settles it for commands, saying
+   that in ``CommandMetaData`` a ``RestrictionCriteria`` is an assertion
+   whose values the system finds (660.1-G-2, 4.4.5.2.4.8, p. 4-168), as
+   `Where the Element Description settles a point`_ says.
+
+   Where the program leaves unset a value a telemetry container's
+   ``RestrictionCriteria`` fixes, including one in a telemetry container
+   a command's container extends or includes, tcs-xtce refuses to pack it
+   by default (``--resolve-open restriction-encode:reject``), as the
    readings differ only there; the error, ``NotGiven``
    (``XTCE_DYN_ERROR_NOT_GIVEN`` in C), names the value, the criterion
    and the issue. ``restriction-encode:fill-missing`` packs the value
-   fixed, as the Element Description says of a command's criteria, that
-   the system finds the values that make them true (660.1-G-2, 4.4.5.2.4.8,
-   p. 4-168), and as tcs-xtce 0 did; ``restriction-encode:tcsxtce-0``
-   and ``all:tcsxtce-0`` give it too. ``restriction-encode:must-give``
+   fixed, as the Element Description says of a command's criteria, and
+   as tcs-xtce 0 did; ``restriction-encode:tcsxtce-0`` and
+   ``all:tcsxtce-0`` give it too. ``restriction-encode:must-give``
    refuses it with ``NotGiven``, as for any other value the program
    leaves unset. A value unpacking left in the store counts as given,
    and is written over with the one fixed, as under every reading. A

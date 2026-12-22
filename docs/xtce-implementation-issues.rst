@@ -293,10 +293,12 @@ Alarms
 Alarm range bounds and ``rangeForm``
    An alarm range's bounds are the normal values': with
    ``minInclusive="-5" maxInclusive="5"``, -5 and 5 are normal, where the
-   Element Description's example puts an inclusive bound in alarm
-   (`ambiguous 13 <xtce-issues.html#ambiguous-13>`__). It never reads
-   ``rangeForm``, so every range is of the outside form, the schema's
-   default (`contradictory 33 <xtce-issues.html#contradictory-33>`__).
+   Element Description's example puts an inclusive bound in alarm, which
+   settles a point the specification and schema leave open (`ambiguous 13
+   <xtce-issues.html#ambiguous-13>`__; Yamcs 5.14.2's
+   ``DoubleRange.fromXtceComplement`` and ``DoubleRange.inRange``). It
+   never reads ``rangeForm``, so every range is of the outside form, the
+   schema's default (`contradictory 33 <xtce-issues.html#contradictory-33>`__).
 
 Extensions
 ----------

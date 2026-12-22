@@ -11,8 +11,7 @@
 # ambiguous 104 was read), for rust/tests/validity_withhold.rs, which
 # generates its C and Python itself.
 VW       := tests/mission/validity-withhold.xtce
-VW_BASE  := --resolve-open alarm-bounds:bound-in-alarm \
-            --resolve-open calibrated-rounding:half-up \
+VW_BASE  := --resolve-open calibrated-rounding:half-up \
             --resolve-open context-alarms:first-active \
             --resolve-open trigger-update:every-sample
 VW_GEN   := rust/tests/mission/validity_withhold_no_alarm.rs \

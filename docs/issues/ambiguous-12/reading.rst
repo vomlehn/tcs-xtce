@@ -10,3 +10,8 @@
     meta-command's only as ``--resolve-open command-container-extend``
     says (`contradictory 23`_); both are refused as unsupported by
     default.
+
+    Why no option: the specification and the schemas leave open which
+    container names share a namespace, and the Element Description settles
+    it (3.3.2, p. 3-2), as `Where the Element Description settles a
+    point`_ says.

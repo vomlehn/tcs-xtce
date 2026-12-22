@@ -6,14 +6,13 @@ Undefined 57: Inheriting constraints, an Interlock and alarm suspensions
 The specification and the schemas say what a derived meta-command does
 with a base's arguments, verifiers and parameters to set, but not with
 its ``Interlock`` or ``ParametersToSuspendAlarmsOnSet``, and the
-specification says nothing of its ``TransmissionConstraintList``. The
-schemas' ``TransmissionConstraintListType`` says the derived command's
-constraints are "Appended to the TramsmissionConstraint List of the base
-command", checked in order; the Element Description says they are
-"prefixed to" the base's, the opposite order. Only the Element
-Description says the rest: its Interlock "will override" the base's,
-which it otherwise inherits; and its alarm suspensions are prefixed to
-the base's, one for the same parameter overriding the base's.
+specification says nothing of its ``TransmissionConstraintList``. Only the
+Element Description says how the first two are inherited: its Interlock
+"will override" the base's, which it otherwise inherits; and its alarm
+suspensions are prefixed to the base's, one for the same parameter
+overriding the base's. That settles them. The order of the constraints,
+on which the schemas and the Element Description disagree, is now
+`contradictory 90`_.
 
 Locations:
 
@@ -44,3 +43,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 57 in the manual
 <tcs-xtce.html#reading-undefined-57>`__.
+
+Why no option: the specification and the schemas leave how an ``Interlock``
+and ``ParametersToSuspendAlarmsOnSet`` are inherited open, and the Element
+Description's Table 4-20 settles both (pp. 4-164 and 4-165), so tcs-xtce
+follows it (`where the Element Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__).

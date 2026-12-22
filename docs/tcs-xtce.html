@@ -3500,6 +3500,14 @@ which is usually to refuse a document that relies on the point, with a message
 naming the option that relaxes it. Where more than one reading is reasonable,
 the user chooses with <tt class="docutils literal"><span class="pre">--resolve-open</span> ISSUE:READING</tt>. Where none is, or one
 would cost too much, the reading says why.</p>
+<p id="where-the-element-description-settles-a-point"><strong>Where the Element Description settles a point.</strong> Where the specification and
+its schema leave a point open but the Element Description defines it
+explicitly, tcs-xtce follows the Element Description, with no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+option and nothing refused. The point is still listed as an issue in XTCE, which
+says that the specification and schema leave it open, and cites where the
+Element Description settles it. Another implementation that reads such a point
+otherwise departs from the Element Description, and tcs-xtce copies it only
+when asked, with <tt class="docutils literal"><span class="pre">--match-implementation</span></tt>, as below.</p>
 <p><strong>Other implementations.</strong> Other XTCE implementations sometimes depart from the
 documents. tcs-xtce copies such a departure only when asked, with
 <tt class="docutils literal"><span class="pre">--match-implementation</span> DEPARTURE:IMPLEMENTATION</tt>, as checked against that
@@ -5017,10 +5025,10 @@ significance along the chain of base meta-commands, its own first,
 with its context's condition, <tt class="docutils literal">reasonForWarning</tt>,
 <tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>) and the
 SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>),
-<tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> the one that holds by default, and
-<tt class="docutils literal"><span class="pre">Mission::default_significances</span></tt> those that do as <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">significance-inheritance</span></tt> reads inheritance (see
-<a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a>). A comparison's value is given as
+<tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> the one that holds by default, the
+meta-command's own or its nearest base's, which
+<tt class="docutils literal"><span class="pre">Mission::default_significances</span></tt> gives too (see
+<a class="reference internal" href="#reading-incomplete-27">reading-incomplete-27</a>). A comparison's value is given as
 written, after checking that it fits the parameter's type; a
 duration as described in Durations below. A parameter, container or
 SpaceSystem named that doesn't exist, a value that doesn't fit, a
@@ -5052,7 +5060,8 @@ transmission constraint's condition, <tt class="docutils literal">ArgumentRestri
 <tt class="docutils literal">timeOut</tt> and <tt class="docutils literal">suspendable</tt>, and whether the command is held until
 the condition is true or while it is, as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">constraint-sense</span></tt> reads it (see <a class="reference internal" href="#reading-contradictory-64">reading-contradictory-64</a>), its own
-first and then each base's;
+and each base's in the order <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sending-inheritance</span></tt>
+gives them (see <a class="reference internal" href="#reading-contradictory-90">reading-contradictory-90</a>);
 <tt class="docutils literal"><span class="pre">Mission::interlock</span></tt> the <tt class="docutils literal">Interlock</tt> of the command or its
 nearest base, with the SpaceSystem it holds back (see
 <a class="reference internal" href="#reading-undefined-58">reading-undefined-58</a>), the stage to wait for, the percentage and
@@ -5274,8 +5283,8 @@ innermost; with <tt class="docutils literal">&quot;inside&quot;</tt>, a value in
 inclusive bound is in alarm and an exclusive one isn't, as the
 Element Description's example (4.3.2.3.7.2.1) has it: a
 <tt class="docutils literal">WarningRange</tt> with <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt> leaves
--5 &lt; x &lt; 5 normal (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt> makes
--5 &lt;= x &lt;= 5 normal, as Yamcs does). Inside, the bounds are the alarm
+-5 &lt; x &lt; 5 normal (<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">alarm-bounds:yamcs</span></tt>
+makes -5 &lt;= x &lt;= 5 normal, as Yamcs does). Inside, the bounds are the alarm
 range's. A missing bound is infinite, and a NaN is outside every
 range. A range, here or in
 a <tt class="docutils literal">ValidRange</tt>, with both <tt class="docutils literal">minInclusive</tt> and <tt class="docutils literal">minExclusive</tt>
@@ -6889,6 +6898,12 @@ document gives such a size a layout). A reading would cost too
 much: the spare bits could come first or last, and be zero or
 anything, and each choice is a layout of its own in every language's
 codec, for a size no known document uses.</p>
+<p>The sizes <tt class="docutils literal">BCD</tt> may have are settled: the specification and the
+schemas leave them open, and the Element Description gives them, &quot;4+
+in 4 or 8 bit increments&quot; (Table 4-7, p. 4-112). tcs-xtce follows it,
+as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says:
+<tt class="docutils literal"><span class="pre">bcd-size:nibbles</span></tt> takes only such sizes, and <tt class="docutils literal"><span class="pre">bcd-bits</span></tt> refuses
+any other. The digits' layout, filler and sign stay open.</p>
 </li>
 <li><p id="reading-undefined-12"><strong>What a string's size tag counts, and what its sizes include</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>). The schema's <tt class="docutils literal">LeadingSize</tt> gives &quot;the size of the
@@ -7053,6 +7068,12 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 resolution; see <a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a> too): no reasonable reading exists,
 as nothing says what number the text or bytes are before they are
 scaled.</p>
+<p>The TAI epoch's date is settled: the specification and the XTCE 1.2
+and 1.3 schemas name <tt class="docutils literal">TAI</tt> without an instant, and the Element
+Description gives it as &quot;International Atomic Time (TAI, January 1,
+1958)&quot; (4.3.2.4.8.6, p. 4-102), which tcs-xtce follows, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the
+Element Description settles a point</a> says. The rest of the point
+stays open.</p>
 </li>
 <li><p id="reading-undefined-16"><strong>A calibrator on an enumeration or boolean</strong> (<a class="reference external" href="xtce-issues.html#undefined-16">undefined 16</a>).
 tcs-xtce refuses it as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -8265,33 +8286,25 @@ the same SpaceSystem needs neither.</p>
 <ol class="arabic" start="57">
 <li><p id="reading-undefined-57"><strong>Inheriting constraints, an Interlock and alarm suspensions</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). tcs-xtce follows the Element Description's Table
-4-20: a meta-command's transmission constraints come first, then each
-base's in turn; its <tt class="docutils literal">Interlock</tt> replaces its bases', and it has its
-nearest base's when it gives none; and its alarm suspensions come
-first, each replacing a base's for the same parameter. Source: the
-Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
-the specification says nothing. <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">sending-inheritance:base-first</span></tt> puts each base's transmission
-constraints first instead, the furthest base's first, then the
-meta-command's own, and inherits the rest as <tt class="docutils literal">inherit</tt> does. Source:
-the schema, whose <tt class="docutils literal">TransmissionConstraintListType</tt> says a
-meta-command's constraints are &quot;Appended to the TramsmissionConstraint
-List of the base command. Constraints are checked in order.&quot; (XTCE 1.3
-schema, line 2394; XTCE 1.2, line 2320; XTCE 1.1, line 1013). The
-readings differ on a meta-command any of whose bases gives a
-<tt class="docutils literal">TransmissionConstraintList</tt>, an <tt class="docutils literal">Interlock</tt> or
-<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which another reading may leave
-out or combine otherwise.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sending-inheritance:reject</span></tt>); the
-reading above is <tt class="docutils literal"><span class="pre">sending-inheritance:inherit</span></tt>, which
-<tt class="docutils literal"><span class="pre">sending-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. It
-governs these three alone: a base's significances are reported as
-<a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a> says, its verifiers combine as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance</span></tt> (or <tt class="docutils literal"><span class="pre">--match-implementation</span>
+4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165): a meta-command's
+<tt class="docutils literal">Interlock</tt> replaces its bases', and it has its nearest base's when
+it gives none; and its alarm suspensions come first, then each base's,
+one for the same parameter as a suspension already taken being left
+out, so that the nearest one's for a parameter holds. The order of
+its transmission constraints and its bases' is <a class="reference external" href="xtce-issues.html#contradictory-90">contradictory 90</a>,
+which <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sending-inheritance</span></tt> reads
+(<a class="reference internal" href="#reading-contradictory-90">reading-contradictory-90</a>).</p>
+<p>Why no option: the specification and the schemas say nothing of how a
+derived meta-command inherits an <tt class="docutils literal">Interlock</tt> or
+<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, and the Element Description's
+Table 4-20 settles both, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a
+point</a> says. Before, <tt class="docutils literal"><span class="pre">sending-inheritance</span></tt> covered these too, and
+its <tt class="docutils literal">reject</tt> refused a meta-command whose base gave either.</p>
+<p>A base's significances are reported as <a class="reference internal" href="#reading-incomplete-27">reading-incomplete-27</a>
+says, its verifiers combine as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">verifier-inheritance</span></tt> (or <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">verifier-inheritance:yamcs</span></tt>) says, and its parameters to set as
-<tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt> says, none of them under
-<tt class="docutils literal"><span class="pre">sending-inheritance</span></tt>.</p>
+<tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt> says.</p>
 </li>
 <li><p id="reading-undefined-58"><strong>Which SpaceSystem an inherited Interlock holds back</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-58">undefined 58</a>). A meta-command's own <tt class="docutils literal">Interlock</tt> without
@@ -9713,15 +9726,25 @@ run-time codec holds such a value in a slot the program may set or
 leave unset. A value set to the one fixed is packed, and one set to
 another is refused with <tt class="docutils literal">Requires</tt>, under every reading, as no
 source says a value given is replaced.</p>
-<p>Where the program leaves such a value unset, tcs-xtce refuses to pack
-it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode:reject</span></tt>), as the
+<p>A value a <tt class="docutils literal">RestrictionCriteria</tt> in <tt class="docutils literal">CommandMetaData</tt> fixes, that
+of a meta-command's <tt class="docutils literal">CommandContainer</tt> or of a container of a
+<tt class="docutils literal">CommandContainerSet</tt>, that the program leaves unset is packed as the
+one fixed, under every reading. Why no option for these: the
+specification and the schemas leave open what encoding does with such
+a value, and the Element Description settles it for commands, saying
+that in <tt class="docutils literal">CommandMetaData</tt> a <tt class="docutils literal">RestrictionCriteria</tt> is an assertion
+whose values the system finds (660.1-G-2, 4.4.5.2.4.8, p. 4-168), as
+<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says.</p>
+<p>Where the program leaves unset a value a telemetry container's
+<tt class="docutils literal">RestrictionCriteria</tt> fixes, including one in a telemetry container
+a command's container extends or includes, tcs-xtce refuses to pack it
+by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode:reject</span></tt>), as the
 readings differ only there; the error, <tt class="docutils literal">NotGiven</tt>
 (<tt class="docutils literal">XTCE_DYN_ERROR_NOT_GIVEN</tt> in C), names the value, the criterion
 and the issue. <tt class="docutils literal"><span class="pre">restriction-encode:fill-missing</span></tt> packs the value
-fixed, as the Element Description says of a command's criteria, that
-the system finds the values that make them true (660.1-G-2, 4.4.5.2.4.8,
-p. 4-168), and as tcs-xtce 0 did; <tt class="docutils literal"><span class="pre">restriction-encode:tcsxtce-0</span></tt>
-and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">restriction-encode:must-give</span></tt>
+fixed, as the Element Description says of a command's criteria, and
+as tcs-xtce 0 did; <tt class="docutils literal"><span class="pre">restriction-encode:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">restriction-encode:must-give</span></tt>
 refuses it with <tt class="docutils literal">NotGiven</tt>, as for any other value the program
 leaves unset. A value unpacking left in the store counts as given,
 and is written over with the one fixed, as under every reading. A
@@ -9754,6 +9777,36 @@ refused an <tt class="docutils literal">xi:include</tt> as an element the schema
 which <tt class="docutils literal"><span class="pre">xinclude:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too, with a
 message that says what it is; that isn't a reading of its own, as it
 differs from <tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
+</li>
+</ol>
+</div>
+<div class="section" id="commands-1">
+<h3>Commands</h3>
+<ol class="arabic" start="27">
+<li><p id="reading-incomplete-27"><strong>Whether a base meta-command's significance adds to its own</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-27">incomplete 27</a>). tcs-xtce follows the Element Description's Table
+4-20 (4.4.5.2.3.4, p. 4-164). <tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> gives
+the significance that holds by default: the meta-command's own
+<tt class="docutils literal">DefaultSignificance</tt>, else its nearest base's, which overrides the
+others; <tt class="docutils literal"><span class="pre">Mission::default_significances</span></tt> gives that one too, or
+none. <tt class="docutils literal"><span class="pre">Mission::significance</span></tt> reports every significance along the
+chain of base meta-commands, each marked with the meta-command that
+gives it, the meta-command's own first and then each base's in turn,
+so that its own context significances come before its bases', as the
+table's &quot;prefixed to parent's content&quot; has them. The C bridge
+(<tt class="docutils literal">xtce_dyn_default_significance</tt>,
+<tt class="docutils literal">xtce_dyn_default_significance_count</tt> and
+<tt class="docutils literal">xtce_dyn_default_significance_at</tt>), the C++ wrapper and the Python
+bridge give the same. No order of the levels is needed, which XTCE
+doesn't give (<a class="reference external" href="xtce-issues.html#contradictory-63">contradictory 63</a>); judging the contexts is the
+application's.</p>
+<p>Why no option: the specification and the schemas leave the point
+open, and the Element Description settles it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element
+Description settles a point</a> says. Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for it, <tt class="docutils literal"><span class="pre">significance-inheritance</span></tt>, which
+refused a meta-command with more than one <tt class="docutils literal">DefaultSignificance</tt> on
+its chain by default; its reading <tt class="docutils literal">override</tt>, tcs-xtce 0's, is what
+tcs-xtce now always does.</p>
 </li>
 </ol>
 </div>
@@ -9887,6 +9940,10 @@ across the whole value is a further point, which <tt class="docutils literal"><s
 <span class="pre">bit-order-scope</span></tt> settles (<a class="reference internal" href="#reading-ambiguous-2">reading-ambiguous-2</a>): <tt class="docutils literal"><span class="pre">per-byte</span></tt> reads
 it for each group of 8 bits, <tt class="docutils literal"><span class="pre">whole-value</span></tt> for the whole value, and
 the default, <tt class="docutils literal">reject</tt>, refuses a value where the two differ.</p>
+<p>Why no option for what <tt class="docutils literal">bitOrder</tt> means: the specification and the
+schemas leave it open, and the Element Description settles it
+(4.3.2.2.5.2, p. 4-24), as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a
+point</a> says.</p>
 </li>
 <li><p id="reading-ambiguous-2"><tt class="docutils literal">bitOrder</tt> <strong>and</strong> <tt class="docutils literal">byteOrder</tt> <strong>together</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>).
 The readings differ only for a <tt class="docutils literal">leastSignificantBitFirst</tt> value of
@@ -10390,9 +10447,9 @@ codec compute the CRC alike under each.</p>
 </li>
 </ol>
 </div>
-<div class="section" id="commands-1">
+<div class="section" id="commands-2">
 <h3>Commands</h3>
-<ol class="arabic simple" start="12">
+<ol class="arabic" start="12">
 <li><p id="reading-ambiguous-12"><strong>Which names share a namespace</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-12">ambiguous 12</a>). tcs-xtce follows
 the Element Description (3.3.2): the containers of a <tt class="docutils literal">ContainerSet</tt>,
 of a <tt class="docutils literal">CommandContainerSet</tt> and of every <tt class="docutils literal">MetaCommand</tt> in a
@@ -10403,6 +10460,10 @@ container, and a <tt class="docutils literal">CommandContainerSet</tt> container
 meta-command's only as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend</span></tt>
 says (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>); both are refused as unsupported by
 default.</p>
+<p>Why no option: the specification and the schemas leave open which
+container names share a namespace, and the Element Description settles
+it (3.3.2, p. 3-2), as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a
+point</a> says.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="19">
@@ -10444,12 +10505,21 @@ tools.</p>
 <ol class="arabic" start="13">
 <li><p id="reading-ambiguous-13"><strong>Inclusive bounds of alarm ranges</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). tcs-xtce
 follows the Element Description: outside, an inclusive bound is in
-alarm. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt> takes a range as <tt class="docutils literal">[min,
-max]</tt>, as Yamcs does, so a value at an inclusive bound is normal.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">alarm-bounds:bound-in-alarm</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-bounds:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+alarm and an exclusive one normal, so <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span></tt> and
+<tt class="docutils literal"><span class="pre">maxInclusive=&quot;5&quot;</span></tt> give the normal range -5 &lt; x &lt; 5.
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">alarm-bounds:yamcs</span></tt> takes a range as <tt class="docutils literal">[min,
+max]</tt> instead, as Yamcs does, so a value at an inclusive bound is
+normal (<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
+<p>Why no option: the specification and the schemas leave open which side
+of a bound each attribute puts it on, and the Element Description
+settles it, with <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span></tt> and <tt class="docutils literal"><span class="pre">maxInclusive=&quot;5&quot;</span></tt> giving
+&quot;the normal range is -5 &lt; x &lt; 5&quot; (660.1-G-2, 4.3.2.3.7.2.1, p. 4-58), as
+<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says tcs-xtce then
+does. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point,
+<tt class="docutils literal"><span class="pre">alarm-bounds</span></tt>, which refused such a range by default; its reading
+<tt class="docutils literal"><span class="pre">bound-in-alarm</span></tt>, tcs-xtce 0's, is what tcs-xtce now always does,
+and its reading <tt class="docutils literal"><span class="pre">bound-normal</span></tt> is now <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">alarm-bounds:yamcs</span></tt>.</p>
 </li>
 <li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). The XTCE 1.3
 schema's annotation of <tt class="docutils literal">disabled</tt> (on <tt class="docutils literal">AlarmType</tt>, the only
@@ -10649,8 +10719,10 @@ are the defaults, <tt class="docutils literal">mostSignificantBitFirst</tt> and
 which it drops it (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">converting between versions</a> in the tcs-xtcee
 manual).</p>
 </li>
-<li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). tcs-xtce reads
-the <tt class="docutils literal">byteOrder</tt> attribute, as XTCE 1.3 has it.</p>
+<li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). In an XTCE 1.2
+or 1.3 document tcs-xtce reads the <tt class="docutils literal">byteOrder</tt> attribute only, as
+those schemas have it, and refuses the <tt class="docutils literal">ByteOrderList</tt> element the
+Element Description's example and note use, as the schema does.</p>
 <p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
 p. 16), and the XTCE 1.3 schema has only the <tt class="docutils literal">byteOrder</tt> attribute
 (line 3992), into which the Element Description itself says the element was
@@ -11424,7 +11496,7 @@ derived meta-command holds, stay refused under every resolution.</p>
 </li>
 </ol>
 </div>
-<div class="section" id="commands-2">
+<div class="section" id="commands-3">
 <h3>Commands</h3>
 <ol class="arabic" start="23">
 <li><p id="reading-contradictory-23"><strong>Referring to a meta-command's</strong> <tt class="docutils literal">CommandContainer</tt>
@@ -11526,6 +11598,28 @@ be sent&quot;, so <tt class="docutils literal"><span class="pre">constraint-sens
 <tt class="docutils literal"><span class="pre">send-when-true</span></tt>. The Rust, C and Python run-time interfaces report
 it alike; the generated code holds no transmission constraints.</p>
 </li>
+</ol>
+<ol class="arabic simple" start="90">
+<li><p id="reading-contradictory-90"><strong>The order of a base meta-command's transmission constraints</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-90">contradictory 90</a>). By default tcs-xtce refuses as unsupported a
+meta-command along whose chain of base meta-commands, its own
+included, more than one meta-command gives a
+<tt class="docutils literal">TransmissionConstraintList</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">sending-inheritance:reject</span></tt>), as the readings order them differently
+only there. <tt class="docutils literal"><span class="pre">sending-inheritance:inherit</span></tt> puts the meta-command's own
+constraints first, then each base's in turn, as the Element
+Description's Table 4-20 says; it was tcs-xtce 0's reading, which
+<tt class="docutils literal"><span class="pre">sending-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+<tt class="docutils literal"><span class="pre">sending-inheritance:base-first</span></tt> puts each base's first, the
+furthest base's first, then the meta-command's own, as the schema's
+<tt class="docutils literal">TransmissionConstraintListType</tt> says (XTCE 1.3 schema, line 2394;
+XTCE 1.2, line 2320; XTCE 1.1, line 1013). Where one meta-command
+alone gives constraints, every reading takes them as they are. An
+<tt class="docutils literal">Interlock</tt> and alarm suspensions are inherited as
+<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a> says, under every reading.</p>
+</li>
+</ol>
+<ol class="arabic" start="65">
 <li><p id="reading-contradictory-65"><strong>A transmission constraint's</strong> <tt class="docutils literal">timeOut</tt> (<a class="reference external" href="xtce-issues.html#contradictory-65">contradictory 65</a>). No
 reading needed: tcs-xtce reports a transmission constraint's
 <tt class="docutils literal">timeOut</tt> as data and never acts on it (see Sending a command under
@@ -11549,9 +11643,9 @@ verifier's stage to be its name;
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">verifier-inheritance:yamcs</span></tt> copies it.
 tcs-xtce reports transmission constraints and parameters to set as
 data (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): a meta-command's
-transmission constraints come first, then each base's in turn, as
-<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a> says, and its parameters to set combine with
-its bases' as <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a> says.</p>
+transmission constraints combine with its bases' as
+<a class="reference internal" href="#reading-contradictory-90">reading-contradictory-90</a> says, and its parameters to set as
+<a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a> says.</p>
 </li>
 <li><p id="reading-contradictory-67"><tt class="docutils literal">verificationProgressPercentage</tt> <strong>at other stages</strong> (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory
 67</a>). The attribute is an <tt class="docutils literal">Interlock</tt>'s, which tcs-xtce reports as
@@ -11579,31 +11673,8 @@ that acts on it meets the point itself.</p>
 </li>
 </ol>
 <ol class="arabic" start="74">
-<li><p id="reading-contradictory-74"><strong>Whether a base meta-command's significance adds to its own</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-74">contradictory 74</a>). tcs-xtce reports every significance along the
-chain of base meta-commands, the derived command's own first, each
-marked with the meta-command that gives it, so the application may
-read either way. <tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> gives the Element
-Description's reading of the default: the command's own
-<tt class="docutils literal">DefaultSignificance</tt>, else its nearest base's.
-<tt class="docutils literal"><span class="pre">Mission::default_significances</span></tt> gives the defaults as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">significance-inheritance</span></tt> reads them: under
-<tt class="docutils literal">override</tt>, the Element Description's reading, that one alone;
-under <tt class="docutils literal">additive</tt>, the specification's, every
-<tt class="docutils literal">DefaultSignificance</tt> on the chain, the command's own first. The C
-bridge (<tt class="docutils literal">xtce_dyn_default_significance_count</tt> and
-<tt class="docutils literal">xtce_dyn_default_significance_at</tt>, which give each one's place
-among <tt class="docutils literal">xtce_dyn_significance</tt>'s), the C++ wrapper and the Python
-bridge (<tt class="docutils literal">default_significances</tt>) give the same. No order of the
-levels is needed, which XTCE doesn't give (<a class="reference external" href="xtce-issues.html#contradictory-63">contradictory 63</a>);
-deciding what several defaults mean together is the application's.</p>
-<p>By default tcs-xtce refuses a meta-command with more than one
-<tt class="docutils literal">DefaultSignificance</tt> on its chain of bases as unsupported
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">significance-inheritance:reject</span></tt>), where the
-readings differ; <tt class="docutils literal"><span class="pre">significance-inheritance:override</span></tt>, the reading
-of tcs-xtce 0's <tt class="docutils literal">default_significance</tt>, is what
-<tt class="docutils literal"><span class="pre">significance-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give.
-Every significance is reported under each reading.</p>
+<li><p id="reading-contradictory-74"><strong>Moved to incomplete 27</strong> (<a class="reference external" href="xtce-issues.html#contradictory-74">contradictory 74</a>). See
+<a class="reference internal" href="#reading-incomplete-27">reading-incomplete-27</a>.</p>
 </li>
 <li><p id="reading-contradictory-75"><strong>Where a base meta-command's parameters to set go</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-75">contradictory 75</a>). Where only one meta-command along the chain
@@ -12248,22 +12319,6 @@ Green Book, 4.3.4.9.5.3, p. 4-154.</td>
 <td>It is laid out packed, with no alignment or padding, as any
 member, as <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt> lays
 it out too. Source: the Green Book, 4.3.2.4.11.2, p. 4-110.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An alarm range of the outside form with a bound is rejected; an inside
-range's bounds are read alike.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">bound-in-alarm</span></tt></td>
-<td>Outside, an alarm range's inclusive bound is in alarm, its exclusive one
-normal, as the Element Description's example has it (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). It
-was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">bound-normal</span></tt></td>
-<td>The bounds are the normal values', as Yamcs reads them: an
-inclusive bound is normal, an exclusive one in alarm.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-context-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15097,9 +15152,11 @@ reading exists (see <a class="reference internal" href="#reading-undefined-31">r
 <tr><td><tt class="docutils literal"><span class="pre">restriction-encode</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Packing with the run-time codec is refused where a value a
-<tt class="docutils literal">RestrictionCriteria</tt> fixes is left unset, with <tt class="docutils literal">NotGiven</tt>, as
-XTCE doesn't say whether it is filled in or must be given
-(<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Reading the document isn't refused.</td>
+telemetry container's <tt class="docutils literal">RestrictionCriteria</tt> fixes is left unset,
+with <tt class="docutils literal">NotGiven</tt>, as XTCE doesn't say whether it is filled in or
+must be given (<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Reading the document isn't refused.
+A value a <tt class="docutils literal">RestrictionCriteria</tt> in <tt class="docutils literal">CommandMetaData</tt> fixes is
+filled in under every reading, as the Element Description says.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">fill-missing</span></tt></td>
@@ -15195,26 +15252,25 @@ Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A meta-command whose base gives a <tt class="docutils literal">TransmissionConstraintList</tt>,
-an <tt class="docutils literal">Interlock</tt> or <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt> is refused
-as unsupported (<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). Significances, verifiers and
-parameters to set have issues of their own.</td>
+<td>A meta-command along whose chain of base meta-commands, its own
+included, more than one meta-command gives a
+<tt class="docutils literal">TransmissionConstraintList</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-90">contradictory 90</a>). An <tt class="docutils literal">Interlock</tt> and alarm suspensions are
+inherited as the Element Description says under every reading
+(<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">inherit</tt></td>
-<td>Its transmission constraints come first, then each base's; its
-<tt class="docutils literal">Interlock</tt> replaces its bases', or is its nearest base's; its
-alarm suspensions come first, each replacing a base's for the same
-parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
-Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
-4-164 and 4-165).</td>
+<td>Its own transmission constraints come first, then each base's in
+turn. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+the Element Description's Table 4-20 (4.4.5.2.3.4, p. 4-164).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">base-first</span></tt></td>
-<td>As <tt class="docutils literal">inherit</tt>, but each base's transmission constraints come
-first, the furthest base's first, then its own. Source: the
-schema's <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394;
-1.2, line 2320; 1.1, line 1013).</td>
+<td>Each base's transmission constraints come first, the furthest
+base's first, then its own. Source: the schema's
+<tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394; 1.2, line
+2320; 1.1, line 1013).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15258,27 +15314,6 @@ are still refused, as each would hold only 0.</td>
 under <tt class="docutils literal">twos</tt>; sign-magnitude and ones' complement read either bit
 as 0 (+0 and -0), and encode 0 as a 0 bit, refusing any other value
 with <tt class="docutils literal">OutOfRange</tt>.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">significance-inheritance</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A meta-command with more than one <tt class="docutils literal">DefaultSignificance</tt> on its
-chain of base meta-commands, its own included, is refused as
-unsupported, with those derived from it (<a class="reference external" href="xtce-issues.html#contradictory-74">contradictory 74</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">override</tt></td>
-<td>The nearest <tt class="docutils literal">DefaultSignificance</tt>, the command's own, else its
-nearest base's, overrides the others: <tt class="docutils literal">default_significances</tt>
-gives it alone. It was the default before 1.0, as
-<tt class="docutils literal">default_significance</tt> read it; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
-the Element Description's Table 4-20.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">additive</tt></td>
-<td>Every <tt class="docutils literal">DefaultSignificance</tt> on the chain holds:
-<tt class="docutils literal">default_significances</tt> gives each, the command's own first.
-Source: the specification's text (6.1.3.2.5), &quot;MetaCommands will
-also inherit any Significance defined in the Base MetaCommand&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-absent</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16218,6 +16253,19 @@ Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 these forms (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>); the two can't both be
 given.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Takes an alarm range of the outside form as the closed range
+<tt class="docutils literal">[min, max]</tt> of normal values, as Yamcs does: a value at an
+inclusive bound is normal, and one at an exclusive bound in alarm.
+Checked in Yamcs's <tt class="docutils literal">XtceStaxReader.readFloatRange</tt>,
+<tt class="docutils literal">DoubleRange.fromXtceComplement</tt>, <tt class="docutils literal">DoubleRange.inRange</tt> and
+<tt class="docutils literal">ParameterAlarmChecker.checkRange</tt>, at Yamcs 5.14.2. Yamcs never
+reads <tt class="docutils literal">rangeForm</tt>; that is not copied, and <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">range-form</span></tt> still says what a range without one is
+(<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). Without it, an inclusive bound is in alarm,
+as the Element Description's example has it (<a class="reference internal" href="#reading-ambiguous-13">reading-ambiguous-13</a>).</td>
+</tr>
 </tbody>
 </table>
 <p>The generated code's header names the departures copied. The run-time
@@ -16317,7 +16365,7 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
---resolve-open=alarm-bounds:bound-normal,base-type-merge:replace-or-merge
+--resolve-open=base-type-merge:replace-or-merge
 --resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
 --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
 --resolve-open=calibrated-rounding:half-up,path-scope:upward
@@ -16330,7 +16378,7 @@ for Yamcs, every departure it copies:</p>
 <pre class="literal-block">
 --match-implementation=element-namespace:yamcs,bit-order:yamcs
 --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
---match-implementation=container-size:yamcs
+--match-implementation=container-size:yamcs,alarm-bounds:yamcs
 </pre>
 <p>and for space_packet_parser,
 <tt class="docutils literal"><span class="pre">bit-order:spp,utf-byte-order:spp</span></tt>. Nor does
@@ -16436,8 +16484,9 @@ Yamcs's readings (<a class="reference external" href="xtce-issues.html#contradic
 <span class="pre">command-container-base:extend</span></tt>.</td>
 </tr>
 <tr><td>Alarm range bounds and <tt class="docutils literal">rangeForm</tt></td>
-<td>Takes Yamcs's reading of the bounds (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>) with
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt>.</td>
+<td>Follows the Element Description on the bounds (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>);
+copies Yamcs's reading of them with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">alarm-bounds:yamcs</span></tt>.</td>
 </tr>
 <tr><td>Extensions</td>
 <td><a class="reference external" href="xtce-extensions.html#yamcs">Extensions to XTCE in other implementations</a> says what tcs-xtce does with

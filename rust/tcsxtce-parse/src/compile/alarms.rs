@@ -46,8 +46,9 @@ struct Bounds {
 
 /// Converts one alarm range to a band. Outside, an inclusive bound is on
 /// the side in alarm, as the Element Description's example
-/// (4.3.2.3.7.2.1) has it, unless `alarm-bounds:bound-normal` puts it on the
-/// normal side.
+/// (4.3.2.3.7.2.1, p. 4-58) has it, where the specification and the
+/// schema leave it open (ambiguous 13), unless `--match-implementation
+/// alarm-bounds:yamcs` puts it on the normal side, as Yamcs does.
 ///
 /// # Arguments
 ///
@@ -70,7 +71,7 @@ fn band(
     let lo = r.min_inclusive.or(r.min_exclusive);
     let hi = r.max_inclusive.or(r.max_exclusive);
     // The band's bounds are the normal values'.
-    let alarm_side = !inside && res.is("alarm-bounds", "bound-in-alarm");
+    let alarm_side = !inside && res.departs("alarm-bounds").is_none();
     Band {
         level,
         lo: lo.map(|v| Num::Float(v * unit)),
@@ -282,26 +283,22 @@ fn inside_form(form: Option<x::RangeFormType>, res: &Resolutions) -> bool {
     }
 }
 
-/// Rejects, as `range-form:reject` and `alarm-bounds:reject` ask, an
-/// alarm range whose reading those issues leave open: one without a
-/// `rangeForm` (contradictory 33), and one of the outside form with a
-/// bound, which side of which is in alarm the documents disagree on
-/// (ambiguous 13). An inside range's bounds are read alike.
+/// Rejects, as `range-form:reject` asks, an alarm range without a
+/// `rangeForm`, which the schema makes outside and the Element
+/// Description inside (contradictory 33).
 ///
 /// # Arguments
 ///
 /// * `form`   - The range's rangeForm, if it has one.
-/// * `bounds` - Whether it gives any bound.
 /// * `res`    - The resolutions of what XTCE leaves open.
 /// * `what`   - The ranges, for the message.
 /// * `where_` - What has them, for the message.
 ///
 /// # Errors
 ///
-/// Invalid, if either issue's `reject` rejects it.
+/// Invalid, if `range-form:reject` rejects it.
 fn reject_open_range(
     form: Option<x::RangeFormType>,
-    bounds: bool,
     res: &Resolutions,
     what: &str,
     where_: &str,
@@ -316,22 +313,11 @@ fn reject_open_range(
             ),
         );
     }
-    if bounds && !inside_form(form, res) && res.is("alarm-bounds", "reject") {
-        return rejected(
-            "alarm-bounds",
-            where_,
-            &format!(
-                "{what} is of the outside form and has a bound, and \
-             whether a value at an inclusive or exclusive bound is in \
-             alarm is read both ways (ambiguous 13)"
-            ),
-        );
-    }
     Ok(())
 }
 
-/// Rejects, as `range-form:reject` and `alarm-bounds:reject` ask, the
-/// ranges of an AlarmRanges whose reading those issues leave open.
+/// Rejects, as `range-form:reject` asks, the ranges of an AlarmRanges
+/// without a `rangeForm` (contradictory 33).
 ///
 /// # Arguments
 ///
@@ -342,20 +328,14 @@ fn reject_open_range(
 ///
 /// # Errors
 ///
-/// Invalid, if either issue's `reject` rejects them.
+/// Invalid, if `range-form:reject` rejects them.
 fn reject_open_ranges(
     ranges: RangesRef<'_>,
     res: &Resolutions,
     what: &str,
     where_: &str,
 ) -> Result<()> {
-    let bounds = ranges.levels().iter().flatten().any(|r| {
-        r.min_inclusive.is_some()
-            || r.min_exclusive.is_some()
-            || r.max_inclusive.is_some()
-            || r.max_exclusive.is_some()
-    });
-    reject_open_range(ranges.range_form(), bounds, res, what, where_)
+    reject_open_range(ranges.range_form(), res, what, where_)
 }
 
 /// Converts an AlarmRanges to bands.
@@ -978,13 +958,8 @@ impl Compiler<'_> {
         let mut multi = Vec::new();
         for r in a.multi.iter().flat_map(|m| m.range.iter()) {
             let level = r.level.map(level_of).unwrap_or(0);
-            let bounds = r.min_inclusive.is_some()
-                || r.min_exclusive.is_some()
-                || r.max_inclusive.is_some()
-                || r.max_exclusive.is_some();
             reject_open_range(
                 r.range_form,
-                bounds,
                 &self.resolve,
                 "a range of an AlarmMultiRanges",
                 where_,

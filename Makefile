@@ -713,7 +713,7 @@ fmt: $(TCS_XTCE) pyalign
 	    $(MAKE) -C $$d generate && \
 	        (cd $$d/rust && $(CARGO) fmt) || exit 1; \
 	done
-	cd python && ../$(PYALIGN) $(PY_FILES)
+	cd python && $(abspath $(PYALIGN)) $(PY_FILES)
 
 # It runs the parser, tcs-xtce, to regenerate the examples' code, as fmt
 # does, and first makes the generated Rust that the crates it checks
@@ -730,7 +730,7 @@ fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
 	    $(MAKE) -C $$d generate && \
 	        (cd $$d/rust && $(CARGO) fmt --check) || exit 1; \
 	done
-	cd python && ../$(PYALIGN) --check $(PY_FILES)
+	cd python && $(abspath $(PYALIGN)) --check $(PY_FILES)
 
 # The documents as HTML: docs/ and the examples' READMEs. Committed beside
 # their sources and served by GitHub Pages, so remade before a commit that

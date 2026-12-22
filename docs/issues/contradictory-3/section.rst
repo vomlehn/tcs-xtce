@@ -3,13 +3,15 @@
 Contradictory 3: The form of a byte order list
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-XTCE 1.1 has a ``ByteOrderList`` element of ``Byte`` elements, each with a
-``byteSignificance``; XTCE 1.2 and 1.3 have instead a ``byteOrder``
-attribute holding ``mostSignificantByteFirst``,
+The Element Description contradicts itself, and the XTCE 1.2 and 1.3
+schemas it describes. XTCE 1.1 has a ``ByteOrderList`` element of ``Byte``
+elements, each with a ``byteSignificance``; XTCE 1.2 and 1.3 have instead a
+``byteOrder`` attribute holding ``mostSignificantByteFirst``,
 ``leastSignificantByteFirst`` or a comma-separated list of significances.
 The Element Description says the element "has been reworked in XTCE 1.2 to
-be a text-based attribute", but its example, and its note on containers,
-still use the element.
+be a text-based attribute", but its example of byte order (4.3.2.2.5.4) and
+its note on a container's ``BinaryEncoding`` (4.3.4.7) still use the XTCE
+1.1 element, which neither later schema has.
 
 Locations:
 

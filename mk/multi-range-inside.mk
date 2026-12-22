@@ -9,7 +9,7 @@
 # cpp/tests/multi_range_inside_test.c; the Rust test generates its Python
 # itself.
 MRI      := tests/mission/multi-range-inside.xtce
-MRI_RES  := multi-range-inside:normal-inside,alarm-bounds:bound-in-alarm
+MRI_RES  := multi-range-inside:normal-inside
 MRI_GEN  := rust/tests/mission/multi_range_inside.rs \
             cpp/tests/mission/multi_range_inside.h
 
