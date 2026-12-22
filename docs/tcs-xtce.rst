@@ -698,8 +698,11 @@ each message says what was found and what XTCE says, so that it can be
 judged. These issues are
 
 * a reference that names nothing, in an entry, a criterion, a size, a
-  trigger or anywhere else; two items of one name where XTCE says names
-  must be unique; and a name the schema's ``NameType`` doesn't allow;
+  trigger or anywhere else; a reference holding white space (a space, a
+  tab or a line break), which none of the schema's name reference types
+  allows, refused as the document is read; two items of one name where
+  XTCE says names must be unique; and a name the schema's ``NameType``
+  doesn't allow;
 * two inputs of one ``InputSet`` with one name, in any algorithm: a
   criterion's, a ``CustomAlgorithm``'s, a ``CustomAlarm``'s, a
   checksum's, a transform's, a stream's, or a verifier's, context's or
@@ -2086,6 +2089,17 @@ formats the message.
        says which operation and which operand (`undefined 47`_;
        ``XTCE_PK_UNDEFINED``, 25, in C). A ``MathAlgorithm``'s output
        fails the same way, written ``error(Undefined)``
+   * - ``PercentOfZero``
+     - With ``--resolve-open percent-change-baseline-zero:error``, the
+       default, the run-time codec can't judge a field's alarm: its
+       ``ChangeAlarmRanges`` takes the change as a percentage of the
+       earlier sample (``changeBasis`` ``percentageChange``), and that
+       sample is 0, which has no percentage (`incomplete 22`_;
+       ``XTCE_PK_PERCENT_OF_ZERO``, 26, in C). To fix it, give the alarm
+       ``changeBasis`` ``absoluteChange`` if the field may be 0, or give
+       ``--resolve-open percent-change-baseline-zero:no-alarm`` to let
+       such a change raise nothing, or ``:infinite`` to take it as
+       infinite
    * - ``Trailing``
      - With ``--resolve-open trailing-data:runtime-error``, the default,
        the bytes given to decode a packet go on after the container ends

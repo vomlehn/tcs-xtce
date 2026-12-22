@@ -1188,6 +1188,23 @@ fn abstract_nodes_are_refused_for_packing() {
                 Resolutions::parse([\"abstract-packet:pack\"]) to pack it as \
                 a packet of its own entries";
     assert_eq!(m.describe(&e), want);
+    // Each front end's spelling of the setting that packs it.
+    for (spelling, setting) in [
+        (Spelling::CommandLine, "--resolve-open abstract-packet:pack"),
+        (Spelling::C, "the resolve argument \"abstract-packet:pack\""),
+        (Spelling::Python, "resolve_open=[\"abstract-packet:pack\"]"),
+    ] {
+        let got = m.describe_as(&e, spelling);
+        assert!(got.contains(setting), "{got}");
+        assert!(!got.contains("Resolutions::parse"), "{got}");
+        assert_eq!(
+            got,
+            want.replace(
+                "Resolutions::parse([\"abstract-packet:pack\"])",
+                setting
+            )
+        );
+    }
     // Into a buffer, whole or cut short.
     let mut buf = [0u8; 512];
     assert_eq!(m.describe_into(&e, None, &mut buf), (want, want.len()));

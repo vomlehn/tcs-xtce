@@ -117,15 +117,15 @@ fn run_error_in(
         return k;
     }
     match e {
-        xd::RunError::Unsupported(w) => {
-            UnsupportedError::new_err(m.reason(w).to_string())
-        }
+        xd::RunError::Unsupported(w) => UnsupportedError::new_err(
+            m.reason_as(w, Spelling::Python).into_owned(),
+        ),
         xd::RunError::Foreign => {
             PyValueError::new_err("a handle of another mission")
         }
         e => PacketError::new_err(match from {
-            Some(from) => m.describe_in(&e, from),
-            None => m.describe(&e),
+            Some(from) => m.describe_in_as(&e, from, Spelling::Python),
+            None => m.describe_as(&e, Spelling::Python),
         }),
     }
 }

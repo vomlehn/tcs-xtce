@@ -1120,7 +1120,9 @@ static void run_readings_batch2(const char *dir)
  * 24): Header, holding an 8-bit kind, and Body, derived from it where
  * kind is 1, adding an 8-bit x. Under non-abstract-base:both, 01 aa is
  * Body to xtce_dyn_classify, and Header too; xtce_dyn_unpack decodes it
- * as Header, the container it is given. */
+ * as Header, the container it is given, where trailing-data:ignore-trailing
+ * leaves the byte after it; without it, the default refuses that byte
+ * (undefined 92), naming the settings as a C program writes them. */
 static void run_non_abstract_base(void)
 {
 	static const char doc[] =
@@ -1177,6 +1179,72 @@ static void run_non_abstract_base(void)
 	check(also.index == SIZE_MAX, "past the end is no node");
 	check(xtce_dyn_also_count(m, header) == 0, "Header is no other");
 	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+	m = NULL;
+	scratch = NULL;
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "non-abstract-base:both", &m,
+					       NULL),
+		NULL, "a base that isn't abstract, trailing bytes refused"))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Header", &header,
+			      NULL, 0, NULL),
+	   m, "Header");
+	{
+		char msg[1024];
+		xtce_dyn_result r = xtce_dyn_unpack(m, header, data,
+						    sizeof data, scratch,
+						    &got);
+
+		xtce_dyn_describe(&r, m, msg, sizeof msg);
+		check(r.status == XTCE_DYN_STATUS_PACKET
+		      && r.packet == XTCE_PK_TRAILING
+		      && strstr(msg, "the resolve argument "
+				"\"trailing-data:ignore-trailing\"") != NULL
+		      && strstr(msg, "--resolve-open") == NULL
+		      && strstr(msg, "Resolutions::parse") == NULL,
+		      msg);
+	}
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
+/** Packs an abstract container, which is refused, and checks that the
+ * message names the setting that packs it as a C program writes it. */
+static void run_abstract_packing(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ContainerSet>"
+		"<SequenceContainer name=\"A\" abstract=\"true\"><EntryList/>"
+		"</SequenceContainer></ContainerSet></TelemetryMetaData>"
+		"</SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node a;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+	char msg[1024];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, NULL, &m, NULL), NULL,
+		"an abstract container"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/A", &a, NULL, 0,
+			      NULL),
+	   m, "/Sat/A");
+	r = xtce_dyn_pack(m, a, store, &out);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.error == XTCE_DYN_ERROR_UNSUPPORTED
+	      && strstr(msg, "the resolve argument "
+			"\"abstract-packet:pack\"") != NULL
+	      && strstr(msg, "--resolve-open") == NULL
+	      && strstr(msg, "Resolutions::parse") == NULL,
+	      msg);
+	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
 }
 
@@ -1570,7 +1638,13 @@ static void run_restriction_encode(void)
 			check(r.status == XTCE_DYN_STATUS_PACKET
 			      && r.error == XTCE_DYN_ERROR_NOT_GIVEN
 			      && strstr(msg, "/Sat/Apid isn't set") == msg
-			      && strstr(msg, "/Sat/Hk requires") != NULL,
+			      && strstr(msg, "/Sat/Hk requires") != NULL
+			      /* Settings as a C program writes them. */
+			      && strstr(msg, "the resolve argument "
+					"\"restriction-encode:fill-missing\"")
+				 != NULL
+			      && strstr(msg, "--resolve-open") == NULL
+			      && strstr(msg, "Resolutions::parse") == NULL,
 			      msg);
 		}
 		d = xtce_dyn_int_datum(5);
@@ -1674,7 +1748,15 @@ static void run_check_encode(void)
 			check(r.status == XTCE_DYN_STATUS_PACKET
 			      && r.error == cases[i].set_error
 			      && strstr(msg, "/Sat/K is set") == msg
-			      && strstr(msg, "(undefined 93)") != NULL,
+			      && strstr(msg, "(undefined 93)") != NULL
+			      /* Settings as a C program writes them. */
+			      && strstr(msg, "the resolve argument "
+					"\"check-encode:compute\"") != NULL
+			      && strstr(msg, "the resolve argument "
+					"\"check-encode:caller-value\"")
+				 != NULL
+			      && strstr(msg, "--resolve-open") == NULL
+			      && strstr(msg, "Resolutions::parse") == NULL,
 			      msg);
 		}
 		xtce_dyn_store_free(store);
@@ -4452,9 +4534,24 @@ static void percent_run(const char *doc, const char *readings,
 		r = xtce_dyn_monitor_alarms(m, scratch, mon, (double)i,
 					    keep_pair_level, &l);
 		if (want[i][0] == -100) {
+			char msg[1024];
+
 			check(r.status == XTCE_DYN_STATUS_PACKET
 			      && r.packet == XTCE_PK_PERCENT_OF_ZERO,
 			      readings);
+			/* The message names the settings as a C program
+			 * writes them, not the library's or the tcs-xtce
+			 * program's. */
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(strstr(msg, "the resolve argument "
+				     "\"percent-change-baseline-zero:error\"")
+			      != NULL
+			      && strstr(msg, "the resolve argument "
+					"\"percent-change-baseline-zero:"
+					"no-alarm\"") != NULL
+			      && strstr(msg, "--resolve-open") == NULL
+			      && strstr(msg, "Resolutions::parse") == NULL,
+			      msg);
 			break;
 		}
 		if (!ok(r, m, readings))
@@ -4756,6 +4853,7 @@ int main(int argc, char **argv)
 	run_unlisted(docs, readings);
 	run_issue();
 	run_non_abstract_base();
+	run_abstract_packing();
 	run_readings_batch2(argv[1]);
 	run_number_format();
 	run_name_scope();
