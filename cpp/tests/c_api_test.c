@@ -124,6 +124,24 @@ static void errors(void) {
 	CHECK(strstr(err.message, "/nonexistent.xtce") != NULL);
 }
 
+/** Checks that a name reference holding white space is refused, through
+ * the Rust parser, at the attribute holding it. */
+static void reference_with_space(void) {
+	static const char doc[] =
+		"<SpaceSystem xmlns='http://www.omg.org/spec/XTCE/20250214'"
+		" name='S'>\n<TelemetryMetaData><ParameterSet>\n"
+		"<Parameter name='P' parameterTypeRef=' T'/>\n"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>";
+	xtce_parse_error err;
+
+	memset(&err, 0, sizeof err);
+	CHECK(xtce_read(doc, sizeof doc - 1, NULL, NULL, &err) == NULL);
+	CHECK(strstr(err.message, "attribute parameterTypeRef on <Parameter>: "
+			"the reference ' T' holds white space") != NULL);
+	CHECK(err.line == 3);
+	CHECK(err.column == 21);
+}
+
 /** Checks the hash under the digest against FIPS 180-4's SHA-256 example
  * of one block, "abc", and the digest's sizes. */
 static void sha256(void) {
@@ -147,6 +165,7 @@ int main(void) {
 	read_change_write();
 	own_tree();
 	errors();
+	reference_with_space();
 	sha256();
 	puts("c_api_test: ok");
 	return 0;

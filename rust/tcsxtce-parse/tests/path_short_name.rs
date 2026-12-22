@@ -213,8 +213,16 @@ fn document(site: &Site, piece: &str, r: &str) -> String {
 ///
 /// # Returns
 ///
-/// Nothing, or what the error says, as the command line words it, after
-/// its line and column.
+/// Nothing.
+///
+/// # Errors
+///
+/// Fails, if the document is refused, with what the error says, as the
+/// command line words it, after its line and column.
+///
+/// # Panics
+///
+/// Panics if `resolve` isn't a valid `--resolve-open` value.
 fn read_text(text: &str, resolve: &str) -> Result<(), String> {
     let given = [resolve].into_iter().filter(|r| !r.is_empty());
     let resolve = Resolutions::parse(given).expect("a valid --resolve-open");

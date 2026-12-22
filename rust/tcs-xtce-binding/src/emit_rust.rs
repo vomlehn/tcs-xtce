@@ -168,10 +168,11 @@ fn field_type(t: &str, card: Card, boxed: bool) -> String {
 ///
 /// # Returns
 ///
-/// The expression.
-fn read_value(t: &TypeRef) -> &'static str {
+/// The expression; for a name reference, one that refuses white space.
+pub(crate) fn read_value(t: &TypeRef) -> &'static str {
     match t {
         TypeRef::Complex(_) => "r.read_child()?",
+        t if t.is_name_reference() => "r.read_reference_leaf()?",
         _ => "r.read_leaf()?",
     }
 }
@@ -187,10 +188,14 @@ fn read_value(t: &TypeRef) -> &'static str {
 /// # Returns
 ///
 /// The expression; for a reference of `ExpandedNameReferenceWithPathType`,
-/// one that judges it by the readings of contradictory 89.
+/// one that refuses white space and judges it by the readings of
+/// contradictory 89; for any other name reference, one that refuses
+/// white space.
 pub(crate) fn read_attr(t: &TypeRef) -> &'static str {
     if t.is_expanded_path_reference() {
         "r.attr_path_reference(tag, k, raw)?"
+    } else if t.is_name_reference() {
+        "r.attr_reference(tag, k, raw)?"
     } else {
         "r.attr_value(tag, k, raw)?"
     }
