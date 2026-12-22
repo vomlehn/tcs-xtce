@@ -2,8 +2,8 @@
 <!-- An AlarmMultiRanges with a range of the outside form, for the readings
      of whether the values between its bounds are normal or in no range
      (ambiguous 26, resolved by multi-range-inside). The Makefile
-     generates its Rust and C with multi-range-inside:normal-inside and
-     alarm-bounds:bound-in-alarm; rust/tests/multi_range_inside.rs tests
+     generates its Rust and C with multi-range-inside:normal-inside;
+     rust/tests/multi_range_inside.rs tests
      the Rust, generates its Python and reads it into the run-time codec
      itself, and cpp/tests/multi_range_inside_test.c tests the C.
 

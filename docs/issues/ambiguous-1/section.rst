@@ -35,3 +35,11 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 1 in the manual
 <tcs-xtce.html#reading-ambiguous-1>`__.
+
+Why no option: the specification and the schemas leave what ``bitOrder`` means
+open, and the Element Description settles it as which bit "is the first bit in
+the stream" (4.3.2.2.5.2, p. 4-24), so tcs-xtce follows it (`where the Element
+Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__). Whether that
+order runs across the whole value or within each octet stays open, as
+`ambiguous 2`_.

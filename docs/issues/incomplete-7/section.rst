@@ -7,9 +7,10 @@ A derived container's ``RestrictionCriteria``, such as an APID compared
 with ``==``, say which packets are that container when decoding. The
 Element Description says what they mean when a command is encoded: they
 are assertions, and the system finds the values that make them true.
-Nothing says the same of a telemetry container that is encoded, nor
-whether a value the program gives that differs from the one fixed is
-refused or replaced, nor whether the program must give each such value.
+That settles the point for criteria in ``CommandMetaData``. Nothing says
+the same of a telemetry container that is encoded, nor whether a value
+the program gives that differs from the one fixed is refused or
+replaced, nor whether the program must give each such value.
 
 Locations:
 
@@ -39,10 +40,15 @@ Locations:
 * 660.0-B-2: as XTCE 1.2, and through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `incomplete 7 in the manual
-<tcs-xtce.html#reading-incomplete-7>`__, ``--resolve-open
-restriction-encode``, with the resolutions ``reject`` (encoding is
-refused where a value a ``RestrictionCriteria``, its own or a base's,
-fixes isn't given), the default, ``fill-missing`` (the encoder sets
-each fixed value not given, and refuses one given that differs, as
-tcs-xtce 0 did) and ``must-give`` (every fixed value must be given, and
-one that differs is refused).
+<tcs-xtce.html#reading-incomplete-7>`__. For a ``RestrictionCriteria`` in
+``CommandMetaData`` the encoder sets each fixed value not given, with no
+option: the specification and the schemas leave it open, and the Element
+Description settles it for commands, as quoted, so tcs-xtce follows it
+(`where the Element Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__). For a
+telemetry container's, ``--resolve-open restriction-encode`` reads it, with
+the resolutions ``reject`` (encoding is refused where a value a
+``RestrictionCriteria``, its own or a base's, fixes isn't given), the
+default, ``fill-missing`` (the encoder sets each fixed value not given, and
+refuses one given that differs, as tcs-xtce 0 did) and ``must-give`` (every
+fixed value must be given, and one that differs is refused).

@@ -49,3 +49,11 @@ Locations:
 
 tcs-xtce's reading: `undefined 15 in the manual
 <tcs-xtce.html#reading-undefined-15>`__.
+
+The TAI epoch's date is settled: the specification and the XTCE 1.2 and 1.3
+schemas leave it open, and the Element Description gives it, January 1, 1958
+(4.3.2.4.8.6, p. 4-102), so tcs-xtce follows it (`where the Element Description
+settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__).
+The order of a calibrator and ``scale`` and ``offset``, the other epochs'
+instants, the time scales and how ``OffsetFrom`` combines values stay open.

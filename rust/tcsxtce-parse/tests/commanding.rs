@@ -651,47 +651,45 @@ fn significances_are_listed_along_the_chain_its_own_first() {
 ///
 /// # Arguments
 ///
-/// * `text`    - The document.
-/// * `reading` - The significance-inheritance reading.
+/// * `text` - The document.
 ///
 /// # Returns
 ///
 /// Each one's reasonForWarning.
-fn defaults(text: &str, reading: &str) -> Vec<String> {
-    let (m, c) = read(text, &[reading]).unwrap();
+fn defaults(text: &str) -> Vec<String> {
+    let (m, c) = read(text, &[]).unwrap();
     m.default_significances(c)
         .map(|s| s.reason.clone())
         .collect()
 }
 
 #[test]
-fn default_significances_follow_significance_inheritance() {
-    // Contradictory 74: a base's DefaultSignificance overrides or adds.
+fn the_nearest_default_significance_overrides_the_others() {
+    // Incomplete 27: the specification and schema don't say what a
+    // derived meta-command's own DefaultSignificance does to its base's,
+    // and the Element Description's Table 4-20 settles it: the child's
+    // overrides the parent's. So no reading refuses a meta-command with
+    // both.
     let base = r#"<DefaultSignificance consequenceLevel="vital"
         reasonForWarning="base" spaceSystemAtRisk="/Sat"/>"#;
     let own = r#"<DefaultSignificance reasonForWarning="own"/>"#;
     let both = doc(base, own);
-    let reject = "significance-inheritance:reject";
-    let got = read(&both, &[reject]).map(|_| ()).unwrap_err();
-    assert!(got.contains("meta-command /Sat/Sub/Cmd"), "{got}");
-    assert!(got.contains("from its base /Sat/Base"), "{got}");
-    assert!(got.contains("(contradictory 74)"), "{got}");
-    assert!(got.contains("override, additive"), "{got}");
-    // One along the chain is read the same either way.
-    assert_eq!(defaults(&doc(base, ""), reject), ["base"]);
-    assert_eq!(defaults(&doc("", own), reject), ["own"]);
-    assert!(defaults(&doc("", ""), reject).is_empty());
-    // override: the nearest; additive: each, its own first.
-    let over = "significance-inheritance:override";
-    assert_eq!(defaults(&both, over), ["own"]);
-    let add = "significance-inheritance:additive";
-    assert_eq!(defaults(&both, add), ["own", "base"]);
-    // Every significance is reported under each, and the default alone is
-    // the nearest's.
-    for reading in [over, add] {
-        let (m, c) = read(&both, &[reading]).unwrap();
-        assert_eq!(m.significance(c).len(), 2, "{reading}");
-        assert_eq!(m.default_significance(c).unwrap().reason, "own");
+    assert_eq!(defaults(&both), ["own"]);
+    assert_eq!(defaults(&doc(base, "")), ["base"]);
+    assert_eq!(defaults(&doc("", own)), ["own"]);
+    assert!(defaults(&doc("", "")).is_empty());
+    // Every significance is still reported, and the default alone is the
+    // nearest's.
+    let (m, c) = read(&both, &[]).unwrap();
+    assert_eq!(m.significance(c).len(), 2);
+    assert_eq!(m.default_significance(c).unwrap().reason, "own");
+    // significance-inheritance is no issue of --resolve-open's now.
+    for gone in [
+        "significance-inheritance:reject",
+        "significance-inheritance:additive",
+        "significance-inheritance:override",
+    ] {
+        assert!(Resolutions::parse([gone]).is_err(), "{gone}");
     }
 }
 

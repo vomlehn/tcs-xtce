@@ -4306,6 +4306,13 @@ pub struct Require {
     /// are verified on decoding, and computed on encoding, as the criteria
     /// read a checksum field (`--resolve-open check-criteria:computed`).
     pub late: bool,
+    /// Whether they are a RestrictionCriteria in CommandMetaData, which
+    /// the Element Description says are assertions whose values the
+    /// system finds (660.1-G-2, 4.4.5.2.4.8, p. 4-168), so that encoding
+    /// fills in a value they fix that the program leaves unset, under
+    /// every reading of `--resolve-open restriction-encode` (incomplete
+    /// 7). Not part of the canonical text.
+    pub in_command_metadata: bool,
 }
 value_record!(Require, "Require", [criteria, container, text, fixes, late]);
 
@@ -4885,8 +4892,9 @@ pub struct Node {
     /// `--resolve-open verifier-inheritance` reads them. Not part of the
     /// canonical text.
     pub verifiers: Vec<Verifier>,
-    /// A meta-command's transmission constraints, its own first and then
-    /// each base's in turn. Not part of the canonical text.
+    /// A meta-command's transmission constraints, in the order
+    /// `--resolve-open sending-inheritance` reads (contradictory 90). Not
+    /// part of the canonical text.
     pub constraints: Vec<Constraint>,
     /// A meta-command's Interlock, its own or its nearest base's. Not
     /// part of the canonical text.
@@ -4923,6 +4931,12 @@ pub struct Node {
     /// withheld-input:skip` asks, rather than running without it
     /// (`absent`). Not part of the canonical text.
     pub skip_withheld: bool,
+    /// Whether it is a container of a CommandContainerSet or a
+    /// meta-command, both in CommandMetaData, whose RestrictionCriteria the
+    /// Element Description says are assertions whose values the system
+    /// finds (660.1-G-2, 4.4.5.2.4.8, p. 4-168; incomplete 7). Not part of
+    /// the canonical text.
+    pub in_command_metadata: bool,
 }
 shared_record!(
     Node,

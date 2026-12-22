@@ -42,7 +42,7 @@ use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings every use of the mission gives for the other points it
 /// meets, which these tests don't look at.
-const BASE: &str = "alarm-bounds:bound-in-alarm,calibrated-rounding:half-up,\
+const BASE: &str = "calibrated-rounding:half-up,\
                     context-alarms:first-active,custom-alarm-level:hook-level,\
                     trigger-update:every-sample";
 

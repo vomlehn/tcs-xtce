@@ -20,7 +20,7 @@
 # size-absent:runtime-error, for a size from an argument with an
 # IncludeCondition; and more, each described in the mission. The readings
 # tcs-xtce 0 took by default for the other issues it reaches, which reject would
-# refuse, are named too: alarm-bounds:bound-in-alarm to segment-order:msb-first.
+# refuse, are named too: algorithm-names:share to segment-order:msb-first.
 # It copies Yamcs's departures aggregate-array:yamcs and member-reference:yamcs,
 # for an aggregate member that is an array counted by the member before it. The
 # options are in ASG_OPTS, one to a line, which the tests read too.

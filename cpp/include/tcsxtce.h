@@ -13429,9 +13429,10 @@ typedef struct xtce_dyn_result {
  * from 0, as xtce_dyn_block_step_argument numbers them. */
 #define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 58
 
-/* A value in slot `at` that criterion `n` of a RestrictionCriteria fixes
- * isn't set, which --resolve-open restriction-encode:must-give and
- * restriction-encode:reject refuse (incomplete 7). */
+/* A value in slot `at` that criterion `n` of a telemetry container's
+ * RestrictionCriteria fixes isn't set, which --resolve-open
+ * restriction-encode:must-give and restriction-encode:reject refuse
+ * (incomplete 7). */
 #define XTCE_DYN_ERROR_NOT_GIVEN 59
 
 /* The program set the field of an error check in slot `at`, which
@@ -15436,7 +15437,7 @@ xtce_dyn_result xtce_dyn_significance_condition_input_text(
 
 /** Gives which of a meta-command's significances holds when no context's
  * does, as the Green Book reads inheritance: its own DefaultSignificance,
- * else its nearest base's (contradictory 74).
+ * else its nearest base's (incomplete 27).
  *
  * @param m    The mission.
  * @param h    The meta-command.
@@ -15449,10 +15450,11 @@ xtce_dyn_result xtce_dyn_default_significance(const xtce_dyn_mission* m,
 					      bool* has);
 
 /** Gives how many significances a meta-command has when no context's
- * holds, as --resolve-open significance-inheritance reads inheritance
- * (contradictory 74): under override, its own DefaultSignificance, else
- * its nearest base's, as xtce_dyn_default_significance gives it; under
- * additive, every DefaultSignificance on its chain of bases.
+ * holds: 0 or 1, the one xtce_dyn_default_significance gives, its own
+ * DefaultSignificance, else its nearest base's, as the Element
+ * Description's Table 4-20 settles inheritance (incomplete 27). It stays
+ * for programs written when --resolve-open
+ * significance-inheritance:additive could give more than one.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -15476,8 +15478,9 @@ xtce_dyn_result xtce_dyn_default_significance_at(const xtce_dyn_mission* m,
 						 xtce_dyn_node h, size_t k,
 						 size_t* i);
 
-/** Gives how many transmission constraints a meta-command has: its own
- * first, then each base's in turn.
+/** Gives how many transmission constraints a meta-command has, its own
+ * and its bases', in the order --resolve-open sending-inheritance reads
+ * (contradictory 90).
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -18296,10 +18299,10 @@ public:
 	}
 
 	/** Gives the significances a meta-command has when no context's
-	 * holds, as --resolve-open significance-inheritance reads
-	 * inheritance: under override, the one default_significance gives;
-	 * under additive, every DefaultSignificance on its chain of bases,
-	 * its own first.
+	 * holds: at most one, the one default_significance gives, as the
+	 * Element Description's Table 4-20 settles inheritance (incomplete
+	 * 27). It stays for programs written when --resolve-open
+	 * significance-inheritance:additive could give more than one.
 	 *
 	 * @param h  The meta-command.
 	 * @return   The significances, none for a container, or why they
@@ -18320,7 +18323,8 @@ public:
 	}
 
 	/** Gives a meta-command's transmission constraints, as data: its
-	 * own first, then each base's in turn.
+	 * own and its bases', in the order --resolve-open
+	 * sending-inheritance reads (contradictory 90).
 	 *
 	 * @param h  The meta-command.
 	 * @return   The constraints, none for a container, or why they

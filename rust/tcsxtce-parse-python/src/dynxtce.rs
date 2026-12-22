@@ -2258,10 +2258,10 @@ impl Mission {
     }
 
     /// Gives the significances a meta-command has when no context's
-    /// holds, as `--resolve-open significance-inheritance` reads
-    /// inheritance (contradictory 74): under `override`, the one
-    /// `default_significance` gives; under `additive`, every
-    /// DefaultSignificance on its chain of bases, its own first.
+    /// holds: at most one, the one `default_significance` gives, as the
+    /// Element Description's Table 4-20 settles inheritance (incomplete
+    /// 27). It stays for programs written when `--resolve-open
+    /// significance-inheritance:additive` could give more than one.
     ///
     /// # Arguments
     ///
@@ -2321,8 +2321,9 @@ impl Mission {
     }
 
     /// Gives a meta-command's transmission constraints, as data: its own
-    /// first, then each base's in turn. Checking them before sending the
-    /// command is the application's.
+    /// and its bases', in the order `--resolve-open sending-inheritance`
+    /// reads (contradictory 90). Checking them before sending the command
+    /// is the application's.
     ///
     /// # Arguments
     ///

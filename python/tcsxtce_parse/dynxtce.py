@@ -110,9 +110,9 @@ the call of the codec that called it.
 ``Mission.default_significances(node)``, ``Mission.constraints(node)``,
 ``Mission.interlock(node)``, ``Mission.parameters_to_set(node)`` and
 ``Mission.alarm_suspensions(node)`` give a meta-command's verifiers,
-significances (``default_significances`` a ``list`` of those that hold
-when no context's does, as ``--resolve-open significance-inheritance``
-reads inheritance), transmission constraints, Interlock (``None`` when it
+significances (``default_significances`` a ``list`` of the one that holds
+when no context's does, or none, as the Element Description's Table 4-20
+settles inheritance), transmission constraints, Interlock (``None`` when it
 has none), parameters to set and alarm suspensions as data, which tcs-xtce
 checks and doesn't evaluate.  Each is a ``dict`` keyed by the Rust
 codec's field names:

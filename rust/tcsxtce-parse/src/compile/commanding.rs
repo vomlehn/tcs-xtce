@@ -263,9 +263,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type; Rejected, where `--resolve-open verifier-inheritance`,
-    /// `space-system-at-risk` or `significance-inheritance` is left to
-    /// refuse what the document gives.
+    /// type; Rejected, where `--resolve-open verifier-inheritance` or
+    /// `space-system-at-risk` is left to refuse what the document gives.
     pub(super) fn commanding(
         &mut self,
         key: &Key,
@@ -298,7 +297,6 @@ impl<'a> Compiler<'a> {
                 significance.push(s);
             }
         }
-        self.reject_significances(key, &significance)?;
         let mut verifiers: Vec<Verifier> = Vec::new();
         let first_found =
             self.resolve.departs("verifier-inheritance").is_some();
@@ -312,47 +310,6 @@ impl<'a> Compiler<'a> {
         }
         let sending = self.sending(&chain)?;
         Ok((significance, verifiers, sending))
-    }
-
-    /// Refuses, under `--resolve-open significance-inheritance:reject`, a
-    /// meta-command with more than one DefaultSignificance on its chain of
-    /// bases, its own included, where the readings of contradictory 74
-    /// differ: the nearest overrides the others, or they all hold.
-    ///
-    /// # Arguments
-    ///
-    /// * `key`          - The meta-command.
-    /// * `significance` - Its significances, its own first and then each
-    ///                    base's in turn.
-    ///
-    /// # Errors
-    ///
-    /// Rejected, where it has more than one, naming the first two.
-    fn reject_significances(
-        &self,
-        key: &Key,
-        significance: &[Significance],
-    ) -> Result<()> {
-        if !self.resolve.is("significance-inheritance", "reject") {
-            return Ok(());
-        }
-        let mut defaults = significance.iter().filter(|s| s.context.is_none());
-        let (Some(first), Some(second)) = (defaults.next(), defaults.next())
-        else {
-            return Ok(());
-        };
-        crate::resolve::rejected(
-            "significance-inheritance",
-            &format!("meta-command {}", qname(key)),
-            &format!(
-                "it has a DefaultSignificance from meta-command {} and \
-                 another from its base {}, and XTCE's documents disagree \
-                 on whether the nearest overrides the other, as the \
-                 Element Description says, or both hold, as the \
-                 specification's text may mean (contradictory 74)",
-                first.by, second.by
-            ),
-        )
     }
 
     /// Gives the SpaceSystem an inherited Significance without

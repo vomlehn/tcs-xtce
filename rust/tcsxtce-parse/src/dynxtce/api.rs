@@ -126,9 +126,10 @@ pub enum RunError {
         /// The field's slot.
         slot: SlotId,
     },
-    /// A value a RestrictionCriteria of the node fixes isn't set, which
-    /// `--resolve-open restriction-encode:must-give` and
-    /// `restriction-encode:reject` refuse (incomplete 7).
+    /// A value a telemetry container's RestrictionCriteria of the node
+    /// fixes isn't set, which `--resolve-open
+    /// restriction-encode:must-give` and `restriction-encode:reject`
+    /// refuse (incomplete 7).
     NotGiven {
         /// The value's slot.
         slot: SlotId,
@@ -738,14 +739,15 @@ impl Mission {
                 let (n, t) = name.split_once(": ").unwrap_or((name, "?"));
                 let why = if self.resolve.is("restriction-encode", "reject") {
                     "XTCE doesn't say whether encoding fills in a value a \
-                     RestrictionCriteria fixes or needs it given \
-                     (incomplete 7), which \x02--resolve-open \
+                     telemetry container's RestrictionCriteria fixes or \
+                     needs it given (incomplete 7), which \x02--resolve-open \
                      restriction-encode:reject refuses: set it, or give \
                      \x01--resolve-open restriction-encode:fill-missing to \
                      have it filled in"
                 } else {
                     "\x02--resolve-open restriction-encode:must-give needs \
-                     each value a RestrictionCriteria fixes given: set it, \
+                     each value a telemetry container's RestrictionCriteria \
+                     fixes given: set it, \
                      or give \x01--resolve-open \
                      restriction-encode:fill-missing to have it filled in"
                 };
@@ -3528,8 +3530,9 @@ impl Mission {
         let mut fixed_by_restriction = Vec::with_capacity(self.nodes.len());
         for n in &self.nodes {
             let nb = n.node.get(recs);
-            // Each fixing criterion, with the container it is of.
-            let mut whose: Vec<(&str, &Shared<crate::model::Criterion>)> =
+            // Each fixing criterion, with the container it is of and
+            // whether it is in CommandMetaData (incomplete 7).
+            let mut whose: Vec<(&str, &Shared<crate::model::Criterion>, bool)> =
                 Vec::new();
             let chain = n.node.chain(recs);
             for (m, own) in
@@ -3539,7 +3542,11 @@ impl Mission {
                 let terms = if own { &nb.own_criteria } else { &mb.criteria };
                 for t in terms {
                     if let crate::model::Term::Criterion(c) = t {
-                        whose.push((mb.key.as_str(), c));
+                        whose.push((
+                            mb.key.as_str(),
+                            c,
+                            mb.in_command_metadata,
+                        ));
                     }
                 }
             }
@@ -3548,7 +3555,11 @@ impl Mission {
                 if let crate::model::Item::Require(r) = it {
                     for t in r.criteria.iter().filter(|_| r.fixes) {
                         if let crate::model::Term::Criterion(c) = t {
-                            whose.push((r.container.as_str(), c));
+                            whose.push((
+                                r.container.as_str(),
+                                c,
+                                r.in_command_metadata,
+                            ));
                         }
                     }
                 }
@@ -3569,8 +3580,8 @@ impl Mission {
                 if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
                     continue;
                 }
-                let Some((container, cs)) =
-                    whose.iter().find(|(_, c)| c.get(recs).local.same(l))
+                let Some((container, cs, in_commands)) =
+                    whose.iter().find(|(_, c, _)| c.get(recs).local.same(l))
                 else {
                     continue;
                 };
@@ -3582,8 +3593,14 @@ impl Mission {
                 checks.push((slot, v, id));
                 by_assignment
                     .push(self.assignment_criteria.contains(&cs.index()));
-                by_restriction
-                    .push(!self.all_assignment_criteria.contains(&cs.index()));
+                // A RestrictionCriteria in CommandMetaData is an assertion
+                // whose values the system finds, as the Element
+                // Description says, so it is filled in under every
+                // reading; only telemetry's is left to restriction-encode.
+                by_restriction.push(
+                    !self.all_assignment_criteria.contains(&cs.index())
+                        && !in_commands,
+                );
             }
             fixed_checks.push(checks);
             fixed_by_assignment.push(by_assignment);
@@ -4200,9 +4217,12 @@ impl Mission {
     /// its initialValue, has the value it fixes: one set as an
     /// engineering value is that value, and one set raw is the raw value
     /// encoding it gives. One unpacking filled is written over. One a
-    /// RestrictionCriteria fixes that has no value is filled in under
-    /// `--resolve-open restriction-encode:fill-missing`, and refused under
-    /// its other readings (incomplete 7).
+    /// telemetry container's RestrictionCriteria fixes that has no value
+    /// is filled in under `--resolve-open restriction-encode:fill-missing`,
+    /// and refused under its other readings (incomplete 7); one a
+    /// RestrictionCriteria in CommandMetaData fixes is filled in under
+    /// every reading, as the Element Description says (660.1-G-2,
+    /// 4.4.5.2.4.8, p. 4-168).
     ///
     /// # Arguments
     ///
@@ -4215,8 +4235,8 @@ impl Mission {
     ///
     /// Requires, naming the slot, its value and the criterion, for one
     /// that doesn't; NotGiven, naming the slot and the criterion, for one
-    /// a RestrictionCriteria fixes that is unset, unless
-    /// `restriction-encode:fill-missing`.
+    /// a telemetry container's RestrictionCriteria fixes that is unset,
+    /// unless `restriction-encode:fill-missing`.
     fn check_fixed(
         &self,
         node: usize,

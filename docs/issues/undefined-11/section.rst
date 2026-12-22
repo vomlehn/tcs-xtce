@@ -39,3 +39,10 @@ Locations:
 
 tcs-xtce's reading: `undefined 11 in the manual
 <tcs-xtce.html#reading-undefined-11>`__.
+
+The sizes are settled: the specification and the schemas leave them open, and
+the Element Description gives ``BCD`` sizes of 4 bits or more, in steps of 4 or
+8 (Table 4-7, p. 4-112), so tcs-xtce follows it (`where the Element Description
+settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__).
+How the digits are laid out, what fills a byte, and the sign stay open.

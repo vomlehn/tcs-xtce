@@ -577,9 +577,10 @@ pub const XTCE_DYN_ERROR_FORMAT: i32 = 57;
 /// step and `member` the value's place among those the step gives, each
 /// from 0, as `xtce_dyn_block_step_argument` numbers them.
 pub const XTCE_DYN_ERROR_BLOCK_STEP_VALUE: i32 = 58;
-/// A value in slot `at` that criterion `n` of a RestrictionCriteria fixes
-/// isn't set, which `--resolve-open restriction-encode:must-give` and
-/// `restriction-encode:reject` refuse (incomplete 7).
+/// A value in slot `at` that criterion `n` of a telemetry container's
+/// RestrictionCriteria fixes isn't set, which `--resolve-open
+/// restriction-encode:must-give` and `restriction-encode:reject` refuse
+/// (incomplete 7).
 pub const XTCE_DYN_ERROR_NOT_GIVEN: i32 = 59;
 /// The program set the field of an error check in slot `at`, which
 /// `--resolve-open check-encode:reject` refuses (undefined 93).
