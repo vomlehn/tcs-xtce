@@ -18,3 +18,10 @@
     much: the spare bits could come first or last, and be zero or
     anything, and each choice is a layout of its own in every language's
     codec, for a size no known document uses.
+
+    The sizes ``BCD`` may have are settled: the specification and the
+    schemas leave them open, and the Element Description gives them, "4+
+    in 4 or 8 bit increments" (Table 4-7, p. 4-112). tcs-xtce follows it,
+    as `Where the Element Description settles a point`_ says:
+    ``bcd-size:nibbles`` takes only such sizes, and ``bcd-bits`` refuses
+    any other. The digits' layout, filler and sign stay open.

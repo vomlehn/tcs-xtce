@@ -52,3 +52,8 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 12 in the manual
 <tcs-xtce.html#reading-ambiguous-12>`__.
+
+Why no option: the specification and the schemas leave the point open, and the
+Element Description settles it (3.3.2, p. 3-2), so tcs-xtce follows it
+(`where the Element Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__).

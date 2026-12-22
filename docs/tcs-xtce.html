@@ -6897,6 +6897,12 @@ document gives such a size a layout). A reading would cost too
 much: the spare bits could come first or last, and be zero or
 anything, and each choice is a layout of its own in every language's
 codec, for a size no known document uses.</p>
+<p>The sizes <tt class="docutils literal">BCD</tt> may have are settled: the specification and the
+schemas leave them open, and the Element Description gives them, &quot;4+
+in 4 or 8 bit increments&quot; (Table 4-7, p. 4-112). tcs-xtce follows it,
+as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says:
+<tt class="docutils literal"><span class="pre">bcd-size:nibbles</span></tt> takes only such sizes, and <tt class="docutils literal"><span class="pre">bcd-bits</span></tt> refuses
+any other. The digits' layout, filler and sign stay open.</p>
 </li>
 <li><p id="reading-undefined-12"><strong>What a string's size tag counts, and what its sizes include</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-12">undefined 12</a>). The schema's <tt class="docutils literal">LeadingSize</tt> gives &quot;the size of the
@@ -7061,6 +7067,12 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 resolution; see <a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a> too): no reasonable reading exists,
 as nothing says what number the text or bytes are before they are
 scaled.</p>
+<p>The TAI epoch's date is settled: the specification and the XTCE 1.2
+and 1.3 schemas name <tt class="docutils literal">TAI</tt> without an instant, and the Element
+Description gives it as &quot;International Atomic Time (TAI, January 1,
+1958)&quot; (4.3.2.4.8.6, p. 4-102), which tcs-xtce follows, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the
+Element Description settles a point</a> says. The rest of the point
+stays open.</p>
 </li>
 <li><p id="reading-undefined-16"><strong>A calibrator on an enumeration or boolean</strong> (<a class="reference external" href="xtce-issues.html#undefined-16">undefined 16</a>).
 tcs-xtce refuses it as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -9887,6 +9899,10 @@ across the whole value is a further point, which <tt class="docutils literal"><s
 <span class="pre">bit-order-scope</span></tt> settles (<a class="reference internal" href="#reading-ambiguous-2">reading-ambiguous-2</a>): <tt class="docutils literal"><span class="pre">per-byte</span></tt> reads
 it for each group of 8 bits, <tt class="docutils literal"><span class="pre">whole-value</span></tt> for the whole value, and
 the default, <tt class="docutils literal">reject</tt>, refuses a value where the two differ.</p>
+<p>Why no option for what <tt class="docutils literal">bitOrder</tt> means: the specification and the
+schemas leave it open, and the Element Description settles it
+(4.3.2.2.5.2, p. 4-24), as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a
+point</a> says.</p>
 </li>
 <li><p id="reading-ambiguous-2"><tt class="docutils literal">bitOrder</tt> <strong>and</strong> <tt class="docutils literal">byteOrder</tt> <strong>together</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-2">ambiguous 2</a>).
 The readings differ only for a <tt class="docutils literal">leastSignificantBitFirst</tt> value of
@@ -10392,7 +10408,7 @@ codec compute the CRC alike under each.</p>
 </div>
 <div class="section" id="commands-1">
 <h3>Commands</h3>
-<ol class="arabic simple" start="12">
+<ol class="arabic" start="12">
 <li><p id="reading-ambiguous-12"><strong>Which names share a namespace</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-12">ambiguous 12</a>). tcs-xtce follows
 the Element Description (3.3.2): the containers of a <tt class="docutils literal">ContainerSet</tt>,
 of a <tt class="docutils literal">CommandContainerSet</tt> and of every <tt class="docutils literal">MetaCommand</tt> in a
@@ -10403,6 +10419,10 @@ container, and a <tt class="docutils literal">CommandContainerSet</tt> container
 meta-command's only as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-extend</span></tt>
 says (<a class="reference external" href="xtce-issues.html#contradictory-23">contradictory 23</a>); both are refused as unsupported by
 default.</p>
+<p>Why no option: the specification and the schemas leave open which
+container names share a namespace, and the Element Description settles
+it (3.3.2, p. 3-2), as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a
+point</a> says.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="19">
@@ -10659,7 +10679,9 @@ which it drops it (see <a class="reference external" href="tcs-xtcee.html#conver
 manual).</p>
 </li>
 <li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). tcs-xtce reads
-the <tt class="docutils literal">byteOrder</tt> attribute, as XTCE 1.3 has it.</p>
+the <tt class="docutils literal">byteOrder</tt> attribute only, as XTCE 1.2 and 1.3 have it, and not
+the <tt class="docutils literal">ByteOrderList</tt> element the Element Description's example and
+note use.</p>
 <p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
 p. 16), and the XTCE 1.3 schema has only the <tt class="docutils literal">byteOrder</tt> attribute
 (line 3992), into which the Element Description itself says the element was
