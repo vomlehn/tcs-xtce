@@ -3500,6 +3500,14 @@ which is usually to refuse a document that relies on the point, with a message
 naming the option that relaxes it. Where more than one reading is reasonable,
 the user chooses with <tt class="docutils literal"><span class="pre">--resolve-open</span> ISSUE:READING</tt>. Where none is, or one
 would cost too much, the reading says why.</p>
+<p id="where-the-element-description-settles-a-point"><strong>Where the Element Description settles a point.</strong> Where the specification and
+its schema leave a point open but the Element Description defines it
+explicitly, tcs-xtce follows the Element Description, with no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+option and nothing refused. The point is still listed as an issue in XTCE, which
+says that the specification and schema leave it open, and cites where the
+Element Description settles it. Another implementation that reads such a point
+otherwise departs from the Element Description, and tcs-xtce copies it only
+when asked, with <tt class="docutils literal"><span class="pre">--match-implementation</span></tt>, as below.</p>
 <p><strong>Other implementations.</strong> Other XTCE implementations sometimes depart from the
 documents. tcs-xtce copies such a departure only when asked, with
 <tt class="docutils literal"><span class="pre">--match-implementation</span> DEPARTURE:IMPLEMENTATION</tt>, as checked against that
@@ -5274,8 +5282,8 @@ innermost; with <tt class="docutils literal">&quot;inside&quot;</tt>, a value in
 inclusive bound is in alarm and an exclusive one isn't, as the
 Element Description's example (4.3.2.3.7.2.1) has it: a
 <tt class="docutils literal">WarningRange</tt> with <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span> <span class="pre">maxInclusive=&quot;5&quot;</span></tt> leaves
--5 &lt; x &lt; 5 normal (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt> makes
--5 &lt;= x &lt;= 5 normal, as Yamcs does). Inside, the bounds are the alarm
+-5 &lt; x &lt; 5 normal (<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">alarm-bounds:yamcs</span></tt>
+makes -5 &lt;= x &lt;= 5 normal, as Yamcs does). Inside, the bounds are the alarm
 range's. A missing bound is infinite, and a NaN is outside every
 range. A range, here or in
 a <tt class="docutils literal">ValidRange</tt>, with both <tt class="docutils literal">minInclusive</tt> and <tt class="docutils literal">minExclusive</tt>
@@ -10436,12 +10444,21 @@ tools.</p>
 <ol class="arabic" start="13">
 <li><p id="reading-ambiguous-13"><strong>Inclusive bounds of alarm ranges</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). tcs-xtce
 follows the Element Description: outside, an inclusive bound is in
-alarm. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt> takes a range as <tt class="docutils literal">[min,
-max]</tt>, as Yamcs does, so a value at an inclusive bound is normal.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">alarm-bounds:bound-in-alarm</span></tt>, which <tt class="docutils literal"><span class="pre">alarm-bounds:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+alarm and an exclusive one normal, so <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span></tt> and
+<tt class="docutils literal"><span class="pre">maxInclusive=&quot;5&quot;</span></tt> give the normal range -5 &lt; x &lt; 5.
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">alarm-bounds:yamcs</span></tt> takes a range as <tt class="docutils literal">[min,
+max]</tt> instead, as Yamcs does, so a value at an inclusive bound is
+normal (<a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>).</p>
+<p>Why no option: the specification and the schemas leave open which side
+of a bound each attribute puts it on, and the Element Description
+settles it, with <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span></tt> and <tt class="docutils literal"><span class="pre">maxInclusive=&quot;5&quot;</span></tt> giving
+&quot;the normal range is -5 &lt; x &lt; 5&quot; (660.1-G-2, 4.3.2.3.7.2.1, p. 4-58), as
+<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says tcs-xtce then
+does. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point,
+<tt class="docutils literal"><span class="pre">alarm-bounds</span></tt>, which refused such a range by default; its reading
+<tt class="docutils literal"><span class="pre">bound-in-alarm</span></tt>, tcs-xtce 0's, is what tcs-xtce now always does,
+and its reading <tt class="docutils literal"><span class="pre">bound-normal</span></tt> is now <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">alarm-bounds:yamcs</span></tt>.</p>
 </li>
 <li><p id="reading-ambiguous-14"><strong>What</strong> <tt class="docutils literal">disabled</tt> <strong>cuts short</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>). The XTCE 1.3
 schema's annotation of <tt class="docutils literal">disabled</tt> (on <tt class="docutils literal">AlarmType</tt>, the only
@@ -12240,22 +12257,6 @@ Green Book, 4.3.4.9.5.3, p. 4-154.</td>
 <td>It is laid out packed, with no alignment or padding, as any
 member, as <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt> lays
 it out too. Source: the Green Book, 4.3.2.4.11.2, p. 4-110.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An alarm range of the outside form with a bound is rejected; an inside
-range's bounds are read alike.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">bound-in-alarm</span></tt></td>
-<td>Outside, an alarm range's inclusive bound is in alarm, its exclusive one
-normal, as the Element Description's example has it (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>). It
-was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">bound-normal</span></tt></td>
-<td>The bounds are the normal values', as Yamcs reads them: an
-inclusive bound is normal, an exclusive one in alarm.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-context-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16210,6 +16211,19 @@ Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 these forms (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>); the two can't both be
 given.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">alarm-bounds</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Takes an alarm range of the outside form as the closed range
+<tt class="docutils literal">[min, max]</tt> of normal values, as Yamcs does: a value at an
+inclusive bound is normal, and one at an exclusive bound in alarm.
+Checked in Yamcs's <tt class="docutils literal">XtceStaxReader.readFloatRange</tt>,
+<tt class="docutils literal">DoubleRange.fromXtceComplement</tt>, <tt class="docutils literal">DoubleRange.inRange</tt> and
+<tt class="docutils literal">ParameterAlarmChecker.checkRange</tt>, at Yamcs 5.14.2. Yamcs never
+reads <tt class="docutils literal">rangeForm</tt>; that is not copied, and <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">range-form</span></tt> still says what a range without one is
+(<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). Without it, an inclusive bound is in alarm,
+as the Element Description's example has it (<a class="reference internal" href="#reading-ambiguous-13">reading-ambiguous-13</a>).</td>
+</tr>
 </tbody>
 </table>
 <p>The generated code's header names the departures copied. The run-time
@@ -16309,7 +16323,7 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
---resolve-open=alarm-bounds:bound-normal,base-type-merge:replace-or-merge
+--resolve-open=base-type-merge:replace-or-merge
 --resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
 --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
 --resolve-open=calibrated-rounding:half-up,path-scope:upward
@@ -16322,7 +16336,7 @@ for Yamcs, every departure it copies:</p>
 <pre class="literal-block">
 --match-implementation=element-namespace:yamcs,bit-order:yamcs
 --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
---match-implementation=container-size:yamcs
+--match-implementation=container-size:yamcs,alarm-bounds:yamcs
 </pre>
 <p>and for space_packet_parser,
 <tt class="docutils literal"><span class="pre">bit-order:spp,utf-byte-order:spp</span></tt>. Nor does
@@ -16428,8 +16442,9 @@ Yamcs's readings (<a class="reference external" href="xtce-issues.html#contradic
 <span class="pre">command-container-base:extend</span></tt>.</td>
 </tr>
 <tr><td>Alarm range bounds and <tt class="docutils literal">rangeForm</tt></td>
-<td>Takes Yamcs's reading of the bounds (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>) with
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-bounds:bound-normal</span></tt>.</td>
+<td>Follows the Element Description on the bounds (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>);
+copies Yamcs's reading of them with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">alarm-bounds:yamcs</span></tt>.</td>
 </tr>
 <tr><td>Extensions</td>
 <td><a class="reference external" href="xtce-extensions.html#yamcs">Extensions to XTCE in other implementations</a> says what tcs-xtce does with

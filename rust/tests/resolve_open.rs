@@ -456,7 +456,7 @@ fn interop_13(doc: &str) -> String {
 /// open points Yamcs reads its own way, and its departures from XTCE.
 const YAMCS: &str =
     "fixed-value-short:reject,base-type-merge:replace-or-merge,\
-                     alarm-bounds:bound-normal,command-container-base:extend,\
+                     command-container-base:extend,alarm-bounds:yamcs,\
                      calibrated-rounding:half-up,path-scope:upward,\
                      element-namespace:yamcs,bit-order:yamcs,\
                      partial-byte-order:yamcs,utf-byte-order:yamcs,\
@@ -2248,7 +2248,7 @@ fn alarm_bounds() {
             ],
         ),
         (
-            "alarm-bounds:bound-normal",
+            "alarm-bounds:yamcs",
             [
                 "NORMAL", "NORMAL", "NORMAL", "WARNING", "WARNING", "WARNING",
             ],

@@ -7888,6 +7888,12 @@ implies that it 'points' towards -Infinity&quot;; 4.3.2.3.8.1,
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-13">ambiguous 13 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave the point open, and the
+Element Description settles it with its example, &quot;the normal range is -5 &lt; x &lt;
+5&quot; for <tt class="docutils literal"><span class="pre">minInclusive=&quot;-5&quot;</span></tt> and <tt class="docutils literal"><span class="pre">maxInclusive=&quot;5&quot;</span></tt> (4.3.2.3.7.2.1, p. 4-58),
+so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Yamcs reads
+the range as <tt class="docutils literal">[min, max]</tt>, which <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">alarm-bounds:yamcs</span></tt>
+copies.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-159">1213-159</a>, <a class="reference external" href="xtce-version-differences.html#v1213-160">1213-160</a>, <a class="reference external" href="xtce-version-differences.html#v1213-161">1213-161</a>.</p>
 </div>
 <div class="section" id="ambiguous-14-what-disabled-cuts-short">

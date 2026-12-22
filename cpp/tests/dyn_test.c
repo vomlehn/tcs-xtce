@@ -2793,7 +2793,7 @@ static void run_validity_withhold(const char *dir)
 {
 	static const unsigned char packet[] = {0, 1, 9, 7, 3};
 	static const char base[] =
-		"alarm-bounds:bound-in-alarm,calibrated-rounding:half-up,"
+		"calibrated-rounding:half-up,"
 		"context-alarms:first-active,trigger-update:every-sample";
 	/* Each reading, and the validity, level of Y, W and outputs it
 	 * gives. */

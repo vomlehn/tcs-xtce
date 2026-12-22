@@ -280,11 +280,6 @@ pub const ISSUES: &[Issue] = &[
     // as any member, which --match-implementation aggregate-array:yamcs
     // gives too.
     issue("aggregate-array", &["reject", "allow"]),
-    was(
-        "alarm-bounds",
-        &["reject", "bound-in-alarm", "bound-normal"],
-        &["bound-in-alarm"],
-    ),
     // Whether a run of samples that minViolations or minConformance
     // counts carries across a change of context (contradictory 83):
     // refused where the readings may differ, or one count per parameter,
@@ -1788,7 +1783,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 10] = [
+pub const DEPARTURES: [Departure; 11] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -1846,6 +1841,13 @@ pub const DEPARTURES: [Departure; 10] = [
                     syntax, whose booleans are true and false and whose \
                     numbers are not strings, and values must not exceed \
                     the characteristics of the type",
+    },
+    Departure {
+        tag: "alarm-bounds",
+        implementations: &[("yamcs", "bound-normal")],
+        statement: "an alarm range of the outside form puts an inclusive \
+                    bound in alarm and an exclusive one in the normal \
+                    range, as the Element Description's example has it",
     },
 ];
 
@@ -3238,7 +3240,6 @@ mod tests {
         ("absent-compare", "absent-lowest"),
         ("absent-initial", "absent"),
         ("absolute-path", "root-named"),
-        ("alarm-bounds", "bound-in-alarm"),
         ("alarm-context-count", "one-count"),
         ("alarm-disabled", "chosen"),
         ("alarm-kinds", "most-severe"),
@@ -3498,6 +3499,22 @@ mod tests {
     fn departures_given_to_resolve_open_point_to_match_implementation() {
         let m = refused("bit-order:yamcs");
         assert!(m.contains("give it to --match-implementation"), "{m}");
+        // The Element Description settles the bounds of an alarm range
+        // (ambiguous 13), so Yamcs's reading of them is a departure,
+        // and the issue's old readings are no longer taken.
+        for old in [
+            "alarm-bounds:reject",
+            "alarm-bounds:bound-normal",
+            "alarm-bounds:tcsxtce-0",
+        ] {
+            let m = refused(old);
+            assert!(m.contains("give it to --match-implementation"), "{m}");
+        }
+        let mut r = Resolutions::default();
+        assert_eq!(r.departs("alarm-bounds"), None);
+        r.match_implementations(["alarm-bounds:yamcs"]).unwrap();
+        assert_eq!(r.departs("alarm-bounds"), Some("bound-normal"));
+        assert_eq!(r.matched(), ["alarm-bounds:yamcs"]);
     }
 
     #[test]

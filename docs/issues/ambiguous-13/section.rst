@@ -44,6 +44,14 @@ Locations:
 tcs-xtce's reading: `ambiguous 13 in the manual
 <tcs-xtce.html#reading-ambiguous-13>`__.
 
+Why no option: the specification and the schemas leave the point open, and the
+Element Description settles it with its example, "the normal range is -5 < x <
+5" for ``minInclusive="-5"`` and ``maxInclusive="5"`` (4.3.2.3.7.2.1, p. 4-58),
+so tcs-xtce follows it (`where the Element Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__). Yamcs reads
+the range as ``[min, max]``, which ``--match-implementation alarm-bounds:yamcs``
+copies.
+
 Differences between XTCE versions that bear on it: `1213-159
 <xtce-version-differences.html#v1213-159>`__, `1213-160
 <xtce-version-differences.html#v1213-160>`__, `1213-161

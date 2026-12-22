@@ -1,6 +1,7 @@
 //! Checks the points where tcs-xtce follows the XTCE Element Description
-//! (CCSDS 660.1-G-2), and the `--resolve-open` resolutions that read them
-//! as the schema or Yamcs does, through the run-time codec.
+//! (CCSDS 660.1-G-2), and the `--resolve-open` resolutions and
+//! `--match-implementation` departures that read them as the schema or
+//! Yamcs does, through the run-time codec.
 
 mod xtce;
 use tcsxtce_parse::buffer::Buffer;
@@ -228,7 +229,10 @@ fn inclusive_alarm_bounds() {
         (-20.0, "Some(Critical)", "Some(Warning)"),
     ];
     let gb = read(&doc, "");
-    let yamcs = read(&doc, "alarm-bounds:bound-normal");
+    let mut r = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
+    r.match_implementations(["alarm-bounds:yamcs"]).unwrap();
+    let yamcs = Mission::read_from_with(numbered([doc.as_bytes()]), &r)
+        .expect("the document, as Yamcs reads it");
     for (x, want, want_yamcs) in cases {
         assert_eq!(level(&gb, &x.to_be_bytes()), want, "{x}");
         assert_eq!(level(&yamcs, &x.to_be_bytes()), want_yamcs, "{x}");

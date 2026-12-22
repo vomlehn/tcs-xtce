@@ -44,17 +44,14 @@ const WATCH: [&str; 9] = [
 /// Each reading tried, with the levels it gives [`XS`]: its outside
 /// range's inclusive bounds are in alarm.
 const READINGS: [(&str, [&str; 9]); 3] = [
+    ("multi-range-inside:normal-inside", NORMAL),
     (
-        "alarm-bounds:bound-in-alarm,multi-range-inside:normal-inside",
-        NORMAL,
-    ),
-    (
-        "alarm-bounds:bound-in-alarm,multi-range-inside:unspecified-inside,\
+        "multi-range-inside:unspecified-inside,\
          multi-range-outside:watch",
         WATCH,
     ),
     (
-        "alarm-bounds:bound-in-alarm,multi-range-inside:tcsxtce-0,\
+        "multi-range-inside:tcsxtce-0,\
          multi-range-outside:tcsxtce-0",
         WATCH,
     ),
@@ -72,7 +69,7 @@ fn doc() -> String {
 
 #[test]
 fn the_default_refuses_the_mission_naming_multi_range_inside() {
-    let opts = Options::current("alarm-bounds:bound-in-alarm");
+    let opts = Options::current("");
     let got = match try_compile_with(&[&doc()], &opts) {
         Err(Error::Unsupported(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
