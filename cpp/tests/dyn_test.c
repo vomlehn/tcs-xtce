@@ -3937,8 +3937,8 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(ok(xtce_dyn_default_significance(m, cmd, &i, &has), m,
 		 "the default significance")
 	      && has && i == 0, "its own default");
-	/* significance-inheritance:override, as the readings say: the
-	 * nearest DefaultSignificance alone. */
+	/* The nearest DefaultSignificance alone, as the Element
+	 * Description's Table 4-20 says (incomplete 27). */
 	i = 99;
 	check(xtce_dyn_default_significance_count(m, cmd) == 1
 	      && ok(xtce_dyn_default_significance_at(m, cmd, 0, &i), m,

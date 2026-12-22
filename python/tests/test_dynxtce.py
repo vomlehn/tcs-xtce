@@ -2126,18 +2126,18 @@ class CommandingTest(unittest.TestCase):
         self.assertIsNone(s[0]["context"])
         self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
         self.assertEqual(self.m.default_significance(self.cmd), s[0])
-        # significance-inheritance:override, as the readings say: the
-        # nearest DefaultSignificance alone.
+        # The nearest DefaultSignificance alone, as the Element
+        # Description's Table 4-20 says (incomplete 27).
         self.assertEqual(self.m.default_significances(self.cmd), [s[0]])
 
-    def test_additive_default_significances(self):
-        m = Mission([(MISSION / "commanding.xtce").read_bytes()],
+    def test_significance_inheritance_is_no_open_issue(self):
+        """significance-inheritance, which read whether a base's
+        DefaultSignificance adds to a derived meta-command's, is gone:
+        the Element Description settles it (incomplete 27)."""
+        with self.assertRaises(ValueError):
+            Mission([(MISSION / "commanding.xtce").read_bytes()],
                     resolve_open=[*COMMANDING_READINGS,
                                   "significance-inheritance:additive"])
-        cmd = m.meta_command(m.top, "/Sat/Sub/Cmd")
-        s = m.significance(cmd)
-        self.assertEqual(m.default_significances(cmd), [s[0], s[2]])
-        self.assertEqual(m.default_significance(cmd), s[0])
 
     def test_constraints_its_own_first(self):
         c = self.m.constraints(self.cmd)

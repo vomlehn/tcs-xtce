@@ -18,7 +18,7 @@
     point`_ says. Before, ``sending-inheritance`` covered these too, and
     its ``reject`` refused a meta-command whose base gave either.
 
-    A base's significances are reported as `reading-contradictory-74`_
+    A base's significances are reported as `reading-incomplete-27`_
     says, its verifiers combine as ``--resolve-open
     verifier-inheritance`` (or ``--match-implementation
     verifier-inheritance:yamcs``) says, and its parameters to set as

@@ -14,5 +14,4 @@ constraint-sense:send-when-true
 fixed-value-check:ignore
 instance-past:from-latest
 sending-inheritance:inherit
-significance-inheritance:override
 unlisted-enum:runtime-error

@@ -4744,10 +4744,10 @@ Verifiers and significance
    with its context's condition, ``reasonForWarning``,
    ``consequenceLevel`` (see `reading-contradictory-63`_) and the
    SpaceSystem at risk (see `reading-undefined-54`_),
-   ``Mission::default_significance`` the one that holds by default, and
-   ``Mission::default_significances`` those that do as ``--resolve-open
-   significance-inheritance`` reads inheritance (see
-   `reading-contradictory-74`_). A comparison's value is given as
+   ``Mission::default_significance`` the one that holds by default, the
+   meta-command's own or its nearest base's, which
+   ``Mission::default_significances`` gives too (see
+   `reading-incomplete-27`_). A comparison's value is given as
    written, after checking that it fits the parameter's type; a
    duration as described in Durations below. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a

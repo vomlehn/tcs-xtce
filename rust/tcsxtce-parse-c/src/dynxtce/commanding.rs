@@ -1932,7 +1932,7 @@ pub fn xtce_dyn_significance_condition_input_text(
 
 /// Gives which of a meta-command's significances holds when no context's
 /// does, as the Green Book reads inheritance: its own
-/// DefaultSignificance, else its nearest base's (contradictory 74).
+/// DefaultSignificance, else its nearest base's (incomplete 27).
 ///
 /// # Arguments
 ///
@@ -1968,11 +1968,11 @@ pub fn xtce_dyn_default_significance(
 }
 
 /// Gives how many significances a meta-command has when no context's
-/// holds, as `--resolve-open significance-inheritance` reads
-/// inheritance (contradictory 74): under `override`, its own
-/// DefaultSignificance, else its nearest base's, as
-/// `xtce_dyn_default_significance` gives it; under `additive`, every
-/// DefaultSignificance on its chain of bases.
+/// holds: 0 or 1, the one `xtce_dyn_default_significance` gives, its own
+/// DefaultSignificance, else its nearest base's, as the Element
+/// Description's Table 4-20 settles inheritance (incomplete 27). It
+/// stays for programs written when `--resolve-open
+/// significance-inheritance:additive` could give more than one.
 ///
 /// # Arguments
 ///
