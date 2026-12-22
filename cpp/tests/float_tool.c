@@ -114,11 +114,12 @@ static void print_hex(uint64_t hi, uint64_t lo) {
 /** Runs the cases on standard input, printing each result on standard
  * output.
  *
- * @return  0, or 1 if a case's operands can't be read. */
+ * @return  0, or 1 if a case's operands can't be read or its checksum
+ *          kind is unknown. */
 int main(void) {
-	char op[4], fmt[16], raw[40];
+	char op[4], fmt[24], raw[40];
 	unsigned bits;
-	while (scanf("%3s %15s", op, fmt) == 2) {
+	while (scanf("%3s %23s", op, fmt) == 2) {
 		xtce_pk_error err = XTCE_PK_ZERO;
 		uint64_t hi, lo;
 		int rc;
@@ -144,7 +145,14 @@ int main(void) {
 				  se) != 10)
 				return 1;
 			for (k = 0; k < nkinds; ++k)
-				if (!strcmp(fmt, kinds[k])) spec.kind = k;
+				if (!strcmp(fmt, kinds[k])) break;
+			if (k == nkinds) {
+				fprintf(stderr,
+					"float_tool: unknown checksum kind "
+					"'%s'\n", fmt);
+				return 1;
+			}
+			spec.kind = k;
 			parse_hex(sb, &hi, &lo);
 			spec.bits = (unsigned)lo;
 			parse_hex(sp, &hi, &spec.poly);
