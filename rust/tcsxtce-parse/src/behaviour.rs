@@ -121,18 +121,15 @@ impl Allowed {
     ///
     /// # Errors
     ///
-    /// Invalid, if the value or an item is empty, or an item isn't a kind or
-    /// `all`.
+    /// Invalid, if the value or an item is empty, has white space other than
+    /// one space after a comma, or is not a kind or `all`.
     pub fn parse<'s, I>(texts: I) -> Result<Allowed, Error>
     where
         I: IntoIterator<Item = &'s str>,
     {
         let mut out = Allowed::NONE;
         for text in texts {
-            // Split again without trimming, so that a kind with white
-            // space around it is still refused; no item is empty.
-            split_items("--allow-behaviour", "kind", text)?;
-            for item in text.split(',') {
+            for item in split_items("--allow-behaviour", "kind", text)? {
                 out = out.with(item)?;
             }
         }

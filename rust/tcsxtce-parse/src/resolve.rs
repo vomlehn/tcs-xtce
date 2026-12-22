@@ -1851,9 +1851,16 @@ const AGREEING: [(&str, &str, &str); 1] =
     [("aggregate-array", "allow", "yamcs")];
 
 /// Splits a flag's value into its comma-separated items, refusing an empty
-/// value and an empty item (two commas in a row, a comma first or last).
+/// value, an empty item (two commas in a row, a comma first or last) and
+/// any white space but the one space that may follow a comma.
 /// `--resolve-open`, `--match-implementation` and `--allow-behaviour` share
-/// it, so that all three refuse alike.
+/// it, so that all three refuse alike, wherever their values are read: the
+/// command line, the bridges and the editor.
+///
+/// Items are separated by a comma, or by a comma and exactly one space
+/// (`a,b` and `a, b` are the same two items). A space before a comma, two
+/// spaces, a tab or new line, white space first or last in the value, and
+/// a space inside an item are refused.
 ///
 /// # Arguments
 ///
@@ -1864,11 +1871,12 @@ const AGREEING: [(&str, &str, &str); 1] =
 ///
 /// # Returns
 ///
-/// The items, trimmed of white space, in order.
+/// The items, as written, in order.
 ///
 /// # Errors
 ///
-/// Invalid, naming the flag and which item is empty.
+/// Invalid, naming the flag, which item is wrong and the column in the
+/// value, and how to write it.
 pub(crate) fn split_items<'t>(
     flag: &str,
     form: &str,
@@ -1884,19 +1892,72 @@ pub(crate) fn split_items<'t>(
         ));
     }
     let mut items = Vec::new();
-    for (n, item) in text.split(',').map(str::trim).enumerate() {
-        if item.is_empty() {
+    let mut start = 0;
+    let pieces: Vec<&str> = text.split(',').collect();
+    for (n, raw) in pieces.iter().enumerate() {
+        let lead = usize::from(n > 0 && raw.starts_with(' '));
+        let body = &raw[lead..];
+        let at = start + lead;
+        start += raw.len() + 1;
+        let wrong = |column_at: usize, what: &str, fix: &str| {
+            let column = text[..column_at].chars().count() + 1;
+            Error::Invalid(
+                format!(
+                    "\x02{flag}: '{text}': item {}, column {column}: \
+                     {what}: {fix}",
+                    n + 1
+                )
+                .into(),
+            )
+        };
+        if body.is_empty() {
+            let column = text[..at].chars().count() + 1;
             return Err(Error::Invalid(
                 format!(
-                    "\x02{flag}: '{text}': item {} is empty: give {form} \
-                     items separated by single commas, with no comma \
-                     before the first or after the last",
+                    "\x02{flag}: '{text}': item {} is empty (column \
+                     {column}): give {form} items separated by single \
+                     commas, with no comma before the first or after the \
+                     last",
                     n + 1
                 )
                 .into(),
             ));
         }
-        items.push(item);
+        let Some((p, c)) = body.char_indices().find(|(_, c)| c.is_whitespace())
+        else {
+            items.push(body);
+            continue;
+        };
+        let name = match c {
+            ' ' => "a space".to_string(),
+            '\t' => "a tab".to_string(),
+            '\n' | '\r' => "a new line".to_string(),
+            c => format!("the white space character U+{:04X}", c as u32),
+        };
+        let after = &body[p + c.len_utf8()..];
+        let (what, fix) = if p == 0 {
+            (
+                format!("{name} starts the item"),
+                "separate items with a comma alone, or a comma and one \
+                 space, and leave no other white space",
+            )
+        } else if after.trim().is_empty() && n + 1 < pieces.len() {
+            (
+                format!("{name} comes before the comma"),
+                "remove it: a comma follows its item directly",
+            )
+        } else if after.trim().is_empty() {
+            (
+                format!("{name} ends the value"),
+                "remove the white space after the last item",
+            )
+        } else {
+            (
+                format!("{name} is inside the item"),
+                "remove it: an item has no white space in it",
+            )
+        };
+        return Err(wrong(at + p, &what, fix));
     }
     Ok(items)
 }

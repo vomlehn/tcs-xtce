@@ -558,11 +558,9 @@ fn json(
             Ok(())
         }
         (Encoding::Array(a), Lit::Array(items)) => {
-            // A run-time message names settings in the library's terms,
-            // whichever front end reads it.
-            json_array(a, items, vx, out).map_err(|m| {
-                crate::setting::render(&m, crate::setting::Spelling::Library)
-            })
+            // The error names a setting with a mark; `write_lit` words it
+            // in the caller's terms.
+            json_array(a, items, vx, out)
         }
         (_, Lit::Int(x)) if vt.kind == "enum" => {
             // Its label, as a string, where one is exactly its value;
@@ -753,9 +751,10 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `vt`   - The type.
-    /// * `lit`  - The value.
-    /// * `here` - Names the value, for error messages.
+    /// * `vt`       - The type.
+    /// * `lit`      - The value.
+    /// * `here`     - Names the value, for error messages.
+    /// * `spelling` - The terms an error names a setting in.
     ///
     /// # Returns
     ///
@@ -770,11 +769,14 @@ impl Mission {
         vt: &VType,
         lit: &Lit,
         here: &str,
+        spelling: crate::setting::Spelling,
     ) -> Result<String, ValueError> {
         let vx = self.value_rules();
+        // The reasons name a setting with a mark; each is worded in the
+        // caller's terms here, the one place they leave.
         let fail = |why: String| ValueError::Write {
             field: here.to_string(),
-            why,
+            why: crate::setting::render(&why, spelling),
         };
         let forms = if vt.kind == "array" || vt.kind == "aggregate" {
             let mut s = String::new();
@@ -848,6 +850,34 @@ impl Mission {
         values: &[Option<Datum<'_>>],
         out: &mut dyn fmt::Write,
     ) -> Result<(), ValueError> {
+        self.value_text_as(ty, values, out, crate::setting::Spelling::Library)
+    }
+
+    /// Writes a value of a type as text, as [`Mission::value_text`]
+    /// does, with an error naming any setting the way the caller's front
+    /// end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`       - The type, which must be this mission's.
+    /// * `values`   - Its scalars, as [`Mission::value_text`] takes them.
+    /// * `out`      - Where the text goes.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::value_text`]'s.
+    ///
+    /// # Panics
+    ///
+    /// If the type is another mission's.
+    pub fn value_text_as(
+        &self,
+        ty: &Type,
+        values: &[Option<Datum<'_>>],
+        out: &mut dyn fmt::Write,
+        spelling: crate::setting::Spelling,
+    ) -> Result<(), ValueError> {
         assert_eq!(ty.id.mission, self.id, "a Type of another mission");
         let here = format!("a value of type {}", ty.vt.key);
         let mut leaves = Vec::new();
@@ -881,7 +911,7 @@ impl Mission {
                 why: "it has no value".into(),
             });
         };
-        let text = self.write_lit(&ty.vt, &lit, &here)?;
+        let text = self.write_lit(&ty.vt, &lit, &here, spelling)?;
         out.write_str(&text).map_err(|_| ValueError::Write {
             field: here,
             why: "writing its text where it was to go failed".into(),
@@ -1309,6 +1339,45 @@ impl Mission {
         form: Form,
         out: &mut dyn fmt::Write,
     ) -> Result<bool, ValueError> {
+        self.get_field_text_as(
+            store,
+            node,
+            name,
+            form,
+            out,
+            crate::setting::Spelling::Library,
+        )
+    }
+
+    /// Gets a field's value as text, as [`Mission::get_field_text`]
+    /// does, with an error naming any setting the way the caller's front
+    /// end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `store`    - The store.
+    /// * `node`     - The container or meta-command.
+    /// * `name`     - The field's name.
+    /// * `form`     - Whether the value is an engineering or a raw one.
+    /// * `out`      - Where the text goes.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// Whether the field has a value; nothing is written if it hasn't.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::get_field_text`]'s.
+    pub fn get_field_text_as(
+        &self,
+        store: &Store,
+        node: NodeId,
+        name: &str,
+        form: Form,
+        out: &mut dyn fmt::Write,
+        spelling: crate::setting::Spelling,
+    ) -> Result<bool, ValueError> {
         let (slots, vt) = self.field_slots(node, name, form)?;
         let field = self.field_label(node, name);
         let mut at = 0;
@@ -1322,7 +1391,7 @@ impl Mission {
         let Some(lit) = gather(&vt, &field, &mut next)? else {
             return Ok(false);
         };
-        let text = self.write_lit(&vt, &lit, &field)?;
+        let text = self.write_lit(&vt, &lit, &field, spelling)?;
         out.write_str(&text).map_err(|_| ValueError::Write {
             field,
             why: "writing its text where it was to go failed".into(),

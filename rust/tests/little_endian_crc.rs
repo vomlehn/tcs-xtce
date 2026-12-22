@@ -565,8 +565,12 @@ fn tail_reject_refuses_data_that_always_leaves_bits_over() {
 
 #[test]
 fn crc_width_refuses_a_width_that_isnt_whole_bytes() {
+    // A 12-bit CRC, with parameters that fit in its 12 bits (incomplete
+    // 26): CRC-12's polynomial, 80F, and all ones to begin.
     let text = doc("little-endian-tail.xtce")
         .replace(r#"width="16""#, r#"width="12""#)
+        .replace("<Polynomial>1021<", "<Polynomial>80F<")
+        .replace("<InitRemainder>FFFF<", "<InitRemainder>FFF<")
         .replace(
             r#"name="U16" signed="false">
         <IntegerDataEncoding sizeInBits="16""#,

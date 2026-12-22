@@ -806,7 +806,11 @@ departure from XTCE only when asked to, with ``--match-implementation
 DEPARTURE:IMPLEMENTATION`` (`Resolving open issues
 <tcs-xtce.html#resolving-open-issues-resolve-open>`__, `Matching other
 implementations
-<tcs-xtce.html#matching-other-implementations-match-implementation>`__).
+<tcs-xtce.html#matching-other-implementations-match-implementation>`__);
+and which kinds of behaviour it reads without evaluating, as a build
+without its ``behaviour`` feature needs, with ``--allow-behaviour KIND``
+(`Structure and behaviour
+<tcs-xtce.html#structure-and-behaviour-allow-behaviour>`__).
 The editor gives the parser the readings Tools > Readings shows,
 whenever it runs it: for Packet layout, and for Encode and decode.  A
 mission whose calibrated values are held as integers, for example, is
@@ -817,7 +821,8 @@ Tools > Readings shows the items of each flag, one a line, to change.
 OK takes them if the parser would, and keeps them in the settings file
 (`Saving, autosave and recovery`_), a line each, as
 ``resolve-open=calibrated-rounding:half-up`` or
-``match-implementation=DEPARTURE:IMPLEMENTATION``; if the parser would
+``match-implementation=DEPARTURE:IMPLEMENTATION`` or
+``allow-behaviour=KIND``; if the parser would
 not, the dialog stays open and says why under the items, marked **E**
 and in orange, with the parser's own message: an item not written
 ``ISSUE:READING``, an issue or reading the parser does not know, or a
@@ -842,6 +847,7 @@ ones, in the parser's own syntax:
 
    tcs-xtcee --resolve-open calibrated-rounding:half-up FILE...
    tcs-xtcee --resolve-open=name-scope:upward,path-scope:exact FILE...
+   tcs-xtcee --allow-behaviour=alarms,verifiers FILE...
 
 Each flag may be given more than once, and its items, given on the
 command line, take the place of the kept items of that flag; the kept
@@ -849,8 +855,10 @@ ones are not changed.  The items of every ``--resolve-open`` add up, in
 the order given, and when an issue appears more than once its last
 occurrence overrides every earlier one, as the parser reads them; an
 empty value or item (two commas in a row, or a comma first or last) of
-either flag is refused, as the parser refuses it.  In Tools > Readings, blank lines are
-passed over, but an empty item within a line is refused.  The editor does not start if the parser would
+any flag is refused, as the parser refuses it, and so is white space other
+than the one space that may follow a comma, with a message that says which
+item and column.  In Tools > Readings, blank lines are passed over, but an
+empty item within a line is refused.  The editor does not start if the parser would
 refuse them, and says why.  Kept readings the parser would refuse, as
 from a settings file edited by hand, are kept as they are, and the
 status line says what is wrong with them.

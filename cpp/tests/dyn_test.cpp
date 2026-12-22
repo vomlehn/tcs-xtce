@@ -1292,6 +1292,42 @@ int main(int argc, char** argv) {
 			      unknown.error().message().find(
 				      "no resolution") != std::string::npos,
 		      "an unknown resolution");
+		for (const char* good : {"alarms", "alarms,verifiers",
+					 "alarms, verifiers", "all"}) {
+			auto ok = tcsxtce::Mission::make(
+				docs, readings.c_str(),
+				tcsxtce::DynamicAllocations::Off, nullptr, {},
+				good);
+			check(ok.has_value(), good);
+		}
+		struct Refused {
+			const char* value;
+			const char* says;
+		};
+		for (const Refused& r : {
+			     Refused{"", "a value is empty"},
+			     Refused{"alarm",
+				     "'alarm' is not a kind of behaviour"},
+			     Refused{"alarms ,verifiers",
+				     "item 1, column 7: a space comes before "
+				     "the comma"},
+			     Refused{"alarms,  verifiers",
+				     "item 2, column 9: a space starts the "
+				     "item"},
+			     Refused{"alarms,\tverifiers",
+				     "item 2, column 8: a tab starts the "
+				     "item"}}) {
+			auto refused = tcsxtce::Mission::make(
+				docs, nullptr,
+				tcsxtce::DynamicAllocations::Off, nullptr, {},
+				r.value);
+			check(!refused &&
+				      refused.error().error() ==
+					      XTCE_DYN_ERROR_ALLOW &&
+				      refused.error().message().find(
+					      r.says) != std::string::npos,
+			      r.value);
+		}
 		std::array<std::string_view, 1> junk{"<not-xtce/>"};
 		auto bad = tcsxtce::Mission::make(junk);
 		check(!bad && bad.error().error() == XTCE_DYN_ERROR_READ,

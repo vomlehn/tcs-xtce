@@ -44,6 +44,7 @@ use tcsxtce_c::text::XTCE_PK_OUTPUT_FLOAT;
 use tcsxtce_c::text::{
     XTCE_PK_OUTPUT_BOOL, XTCE_PK_OUTPUT_ENUM, XTCE_PK_OUTPUT_INT,
 };
+use tcsxtce_parse::behaviour::Allowed;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::{CodecError, NO_DETAIL};
 use tcsxtce_parse::dynxtce::{
@@ -583,6 +584,10 @@ pub const XTCE_DYN_ERROR_NOT_GIVEN: i32 = 59;
 /// The program set the field of an error check in slot `at`, which
 /// `--resolve-open check-encode:reject` refuses (undefined 93).
 pub const XTCE_DYN_ERROR_CHECK_GIVEN: i32 = 60;
+/// An `--allow-behaviour` value given to `xtce_dyn_mission_read_allow`
+/// isn't a kind of behaviour, or has an empty item or white space other
+/// than one space after a comma.
+pub const XTCE_DYN_ERROR_ALLOW: i32 = 61;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -632,7 +637,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 38] = [
+const MESSAGES: [(i32, &str); 39] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -683,6 +688,10 @@ const MESSAGES: [(i32, &str); 38] = [
     (
         XTCE_DYN_ERROR_MATCH,
         "a --match-implementation value that isn't known",
+    ),
+    (
+        XTCE_DYN_ERROR_ALLOW,
+        "an --allow-behaviour value that isn't a kind of behaviour",
     ),
     (
         XTCE_DYN_ERROR_INPUT_DEPTH,
@@ -1890,25 +1899,6 @@ pub fn xtce_dyn_mission_read_leap(
     xtce_dyn_mission_read_match(docs, resolve, None, flags, leap, out, err)
 }
 
-/// Clears where a read error goes, so that it is NULL unless reading
-/// fails.
-///
-/// # Arguments
-///
-/// * `err` - Where it goes, or `None`.
-///
-/// # Returns
-///
-/// Where it goes, NULL there now.
-fn cleared(
-    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
-) -> Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>> {
-    err.map(|mut e| {
-        e.reborrow().write(None);
-        e
-    })
-}
-
 /// Reads and resolves a mission from documents in memory, as
 /// `xtce_dyn_mission_read_leap` does, copying the departures from XTCE
 /// another implementation makes that a `--match-implementation` value
@@ -1947,6 +1937,72 @@ pub fn xtce_dyn_mission_read_match(
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
+    xtce_dyn_mission_read_allow(
+        docs, resolve, matched, None, flags, leap, out, err,
+    )
+}
+
+/// Clears where a read error goes, so that it is NULL unless reading
+/// fails.
+///
+/// # Arguments
+///
+/// * `err` - Where it goes, or `None`.
+///
+/// # Returns
+///
+/// Where it goes, NULL there now.
+fn cleared(
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
+) -> Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>> {
+    err.map(|mut e| {
+        e.reborrow().write(None);
+        e
+    })
+}
+
+/// Reads and resolves a mission from documents in memory, as
+/// `xtce_dyn_mission_read_match` does, with the kinds of behaviour an
+/// `--allow-behaviour` value allows.
+///
+/// # Arguments
+///
+/// * `docs`    - The documents, with their names, in the order they
+///               build on one another.
+/// * `resolve` - A `--resolve-open` value: a comma-separated list of
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
+/// * `matched` - A `--match-implementation` value: a comma-separated list
+///               of `departure:implementation`, or NULL for none.
+/// * `allowed` - An `--allow-behaviour` value: a comma-separated list of
+///               kinds of behaviour, or `all`, or NULL for none; an empty
+///               value or item is refused.
+/// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
+/// * `leap`    - The text of a leap-seconds.list, as the IERS, NIST and
+///               IANA publish it, or NULL for the table built in.
+/// * `out`     - Where the mission goes, to free with
+///               `xtce_dyn_mission_free`; NULL on failure.
+/// * `err`     - Where why it couldn't be read goes on failure, to free
+///               with `xtce_dyn_read_error_free`, or NULL; NULL on
+///               success.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_ARGUMENT` for a resolution, departure, kind
+/// of behaviour (`XTCE_DYN_ERROR_ALLOW`) or flag that isn't known, a name
+/// that isn't UTF-8 or a leap-seconds.list that isn't usable, or
+/// `XTCE_DYN_STATUS_READ`.
+#[ffi_export]
+pub fn xtce_dyn_mission_read_allow(
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
+    resolve: Option<char_p::Ref<'_>>,
+    matched: Option<char_p::Ref<'_>>,
+    allowed: Option<char_p::Ref<'_>>,
+    flags: u32,
+    leap: Option<char_p::Ref<'_>>,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
+) -> xtce_dyn_result {
     guard(move || {
         let err = cleared(err);
         if flags & !XTCE_DYN_DYNAMIC_ALLOCATIONS != 0 {
@@ -1957,9 +2013,13 @@ pub fn xtce_dyn_mission_read_match(
         // --resolve-open and --match-implementation refuse one.
         let given = resolve.is_some();
         let match_given = matched.is_some();
-        let (Some(spec), Some(list), Some(departs)) =
-            (c_text(resolve), c_text(leap), c_text(matched))
-        else {
+        let allow_given = allowed.is_some();
+        let (Some(spec), Some(list), Some(departs), Some(kinds)) = (
+            c_text(resolve),
+            c_text(leap),
+            c_text(matched),
+            c_text(allowed),
+        ) else {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
         };
@@ -1978,6 +2038,15 @@ pub fn xtce_dyn_mission_read_match(
             explain(err, e.reason().clone());
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);
         }
+        let allow_behaviour = match Allowed::parse(allow_given.then_some(kinds))
+        {
+            Ok(a) => a,
+            Err(e) => {
+                out.write(None);
+                explain(err, e.reason().clone());
+                return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_ALLOW);
+            }
+        };
         let leap_seconds = if leap.is_none() {
             LeapTable::default()
         } else {
@@ -1995,8 +2064,9 @@ pub fn xtce_dyn_mission_read_match(
             dynamic_allocations: flags & XTCE_DYN_DYNAMIC_ALLOCATIONS != 0,
             leap_seconds,
             // This library is built with the behaviour feature, which
-            // evaluates every kind whatever is allowed.
-            allow_behaviour: tcsxtce_parse::behaviour::Allowed::NONE,
+            // evaluates every kind whatever is allowed; the kinds are
+            // kept for a build without it.
+            allow_behaviour,
         };
         read(docs, &opts, out, err)
     })

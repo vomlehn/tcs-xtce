@@ -11,6 +11,7 @@
 
 #define DEMO_HOOKS /* this file defines the hooks of the demo mission */
 #include "mission/demo.h"
+#include "../../examples/error-text.h"
 
 static int failures = 0;
 
@@ -718,6 +719,30 @@ int main(void) {
 		char msg[512];
 		xtce_pk_error_message(&err, msg, sizeof msg);
 		CHECK(strstr(msg, "excluded-value:ignore") != NULL);
+	}
+	/* The examples' error text, given a buffer too small for the
+	 * message: it says so and gives the whole message's length, as
+	 * xtce_pk_error_message does (examples/error-text.h). */
+	{
+		char whole[512], small[48], tiny[8], one[1];
+		int need = example_error_text(&err, whole, sizeof whole);
+		char want[64];
+
+		CHECK(need > 0 && (size_t)need < sizeof whole);
+		CHECK(strlen(whole) == (size_t)need);
+		CHECK(example_error_text(&err, small, sizeof small) == need);
+		snprintf(want, sizeof want, "[cut short: %d characters in all]",
+			 need);
+		CHECK(strlen(small) == sizeof small - 1);
+		CHECK(strstr(small, want) != NULL);
+		/* What is left of the message still starts it. */
+		CHECK(strncmp(small, whole, 8) == 0);
+		/* A buffer too small for the note holds its beginning. */
+		CHECK(example_error_text(&err, tiny, sizeof tiny) == need);
+		CHECK(strlen(tiny) == sizeof tiny - 1 &&
+		      strncmp(tiny, "...[cut", 7) == 0);
+		CHECK(example_error_text(&err, one, sizeof one) == need);
+		CHECK(one[0] == '\0');
 	}
 	untimed.has_coarse_time = false;
 	CHECK(strcmp(ENCODE(demo_Event, &untimed), "Excluded") == 0);
