@@ -258,6 +258,10 @@ impl Look for Held<'_> {
     fn refuse(&self, f: interp::RawFault) {
         self.base.refuse(f)
     }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.base.waived(criterion)
+    }
 }
 
 /// Gives whether a field's ValidityCondition holds.

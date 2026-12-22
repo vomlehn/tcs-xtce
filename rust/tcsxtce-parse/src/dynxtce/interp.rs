@@ -2579,6 +2579,40 @@ pub trait Look {
     fn refuse(&self, f: RawFault) {
         let _ = f;
     }
+
+    /// Says whether packing waives a criterion: an ArgumentAssignment's,
+    /// whose argument a block's step gives a value of its own under
+    /// `--resolve-open block-step-override:step` (undefined 60). A waived
+    /// criterion holds whatever the values; values that keep no waivers
+    /// waive none.
+    ///
+    /// # Arguments
+    ///
+    /// * `criterion` - The criterion's place among the model's criteria.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is waived.
+    fn waived(&self, criterion: usize) -> bool {
+        let _ = criterion;
+        false
+    }
+}
+
+/// A criterion that packing waives (see [`Look::waived`]): an
+/// ArgumentAssignment's, whose argument a block's step gives a value of
+/// its own under `--resolve-open block-step-override:step` (undefined
+/// 60).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waiver {
+    /// The criterion's place among the model's criteria.
+    pub criterion: usize,
+    /// The number of the Local whose value it fixes, which packing leaves
+    /// as the program set it.
+    pub local: i64,
+    /// The Local's slot, which isn't checked against what the criterion
+    /// fixes.
+    pub slot: usize,
 }
 
 /// An algorithm input that packing refused: it reads the engineering
@@ -2629,6 +2663,9 @@ pub struct Values {
     /// notes it; set once, from a shared reference, and so a OnceLock,
     /// which can be shared between threads.
     refused: std::sync::OnceLock<RawFault>,
+    /// The criteria packing waives, as [`Look::waived`] says: empty but
+    /// while a block's step is packed.
+    waived: Vec<Waiver>,
 }
 
 /// Copies storage, keeping the room each string, binary value and array
@@ -2847,6 +2884,7 @@ impl Values {
             hooks: HookTable::default(),
             rules: Rules::default(),
             refused: std::sync::OnceLock::new(),
+            waived: Vec::new(),
         }
     }
 
@@ -2864,6 +2902,31 @@ impl Values {
         self.hooks.copy(h);
         self.rules = rules;
         self.refused.take();
+    }
+
+    /// Sets the criteria packing waives (see [`Look::waived`]), replacing
+    /// those set before; without allocating when there are none.
+    ///
+    /// # Arguments
+    ///
+    /// * `w` - The waived criteria.
+    pub fn set_waived(&mut self, w: &[Waiver]) {
+        self.waived.clear();
+        self.waived.extend_from_slice(w);
+    }
+
+    /// Says whether packing leaves a Local's value as the program set it,
+    /// rather than writing what a waived criterion fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of the Local.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    pub fn waives_local(&self, id: i64) -> bool {
+        self.waived.iter().any(|w| w.local == id)
     }
 
     /// Gives the first algorithm input packing refused since the values
@@ -3060,6 +3123,10 @@ impl Look for Values {
         // Only the first is kept: it stopped packing.
         let _ = self.refused.set(f);
     }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.waived.iter().any(|w| w.criterion == criterion)
+    }
 }
 
 /// Values with one more: the copy of a repeated container that its own
@@ -3102,6 +3169,10 @@ impl Look for With<'_> {
 
     fn refuse(&self, f: RawFault) {
         self.base.refuse(f)
+    }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.base.waived(criterion)
     }
 }
 
@@ -3477,6 +3548,8 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
                 _ => Err(PacketError::NoAlgorithm { name: F }),
             }
         }
+        // One a block's step overrides holds: the step's value is sent.
+        Term::Criterion(c) if vals.waived(c.index()) => Ok(true),
         Term::Criterion(c) => criterion(c.get(vals.recs()), vals),
     }
 }
@@ -8647,6 +8720,11 @@ pub fn encode<'b>(
     need_hooks(nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
         let l = l.get(plan.recs());
+        // A value a block's step gives in place of an assignment's is
+        // sent as the program set it.
+        if ws.vals.waives_local(l.id) {
+            continue;
+        }
         let mut x = ws.vals.take(l.id);
         lit_assign(&mut x, l.vt(), lit);
         ws.vals.put(l.id, x);

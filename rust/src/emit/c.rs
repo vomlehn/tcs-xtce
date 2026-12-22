@@ -17,6 +17,7 @@ use std::sync::Arc;
 use num_bigint::BigInt;
 use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::dump::{self, Mut, Shared};
+use tcsxtce_parse::model::{cal_raw_paths, expr_raw_paths, input_raw_paths};
 use tcsxtce_parse::model::{
     stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
     Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal,
@@ -41,20 +42,20 @@ use super::common::{
     alarms_return, binary_cap, bound_call, bound_check, bytes_inputs,
     chars_outside, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, doc_header, empty, eng_bounds, field_comment,
-    field_range, fixed_array, flt, format_c_name, format_fields, has_inputs,
-    header_lines, hex_items, hook_doc, ident, ignores_trailing, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward,
-    past_type, past_type_bounds, patched_at, pattern_name, pick_words,
-    post_place, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    field_range, flt, format_c_name, format_fields, has_inputs, header_lines,
+    hex_items, hook_doc, ident, ignores_trailing, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, inverter_inputs, invertible,
+    items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int, lit_truth,
+    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, past_type,
+    past_type_bounds, patched_at, pattern_name, pick_words, post_place, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
+    refuses_excluded, refuses_overflow, region, region_skip, resolved,
     rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, skipped_by, str_cap, stream_algorithm, stream_doc,
-    stream_fn, stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    used_checked_name, validity_inputs, validity_of, withholds, BoundCall, Doc,
-    FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, MONITOR_C_RETURNS,
+    size_args, size_span, skipped_by, starts_full, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks, tf,
+    unscaled_time, used_checked_name, validity_inputs, validity_of, withholds,
+    BoundCall, Doc, FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, MONITOR_C_RETURNS,
 };
 use super::expr::{held_place, Amount, Exprs};
 use super::Error;
@@ -1111,15 +1112,20 @@ impl<'m> Cx<'m> {
     ///
     /// # Arguments
     ///
-    /// * `vt`  - The field's type.
-    /// * `v`   - Its initialValue, as the model holds it, or `None`.
-    /// * `x`   - The C expression of the field.
-    /// * `out` - Receives the statements.
+    /// * `vt`   - The field's type.
+    /// * `v`    - Its initialValue, as the model holds it, or `None`.
+    /// * `x`    - The C expression of the field.
+    /// * `zero` - Whether it is, or is part of, an argument that
+    ///            `--resolve-open argument-no-value:zero` sends as zero
+    ///            where the program sets nothing (see `Local::zero_fill`),
+    ///            whose fixed-size arrays start full.
+    /// * `out`  - Receives the statements.
     fn initial(
         &self,
         vt: &VType,
         v: Option<&Lit>,
         x: &str,
+        zero: bool,
         out: &mut Vec<String>,
     ) {
         if let Encoding::Aggregate(e) = &vt.enc {
@@ -1141,6 +1147,7 @@ impl<'m> Cx<'m> {
                         &m.vtype,
                         mv,
                         &format!("{x}.{}", m.ident),
+                        zero,
                         out,
                     );
                 }
@@ -1149,21 +1156,30 @@ impl<'m> Cx<'m> {
         }
         let Some(v) = v else {
             // A fixed-size array whose elements have starting values starts
-            // full, each element with its type's starting value.
-            if let (Encoding::Array(a), true) = (&vt.enc, fixed_array(vt)) {
+            // full, each element with its type's starting value, and under
+            // zero any of a fixed size does, its elements zero where they
+            // have none, as the struct starts zeroed.
+            let full = starts_full(vt, zero);
+            if let (Encoding::Array(a), true) = (&vt.enc, full) {
                 let Count::Int(n) = a.count else {
                     unreachable!("a fixed count")
                 };
                 out.push(format!("{x}.len = {n};"));
+                // One index for each array the element is in, so that an
+                // array of arrays doesn't reuse its outer one's.
+                let i = format!("i{}", x.matches(".data[").count());
                 let mut each = Vec::new();
                 self.initial(
                     &a.elem,
                     a.elem.initial.as_ref(),
-                    &format!("{x}.data[i]"),
+                    &format!("{x}.data[{i}]"),
+                    zero,
                     &mut each,
                 );
                 if !each.is_empty() {
-                    out.push(format!("for (size_t i = 0; i < {n}; i++) {{"));
+                    out.push(format!(
+                        "for (size_t {i} = 0; {i} < {n}; {i}++) {{"
+                    ));
                     out.extend(each.into_iter().map(|e| format!("\t{e}")));
                     out.push("}".into());
                 }
@@ -1182,6 +1198,7 @@ impl<'m> Cx<'m> {
                         &a.elem,
                         Some(item),
                         &format!("{x}.data[{k}]"),
+                        zero,
                         out,
                     );
                 }
@@ -5391,6 +5408,7 @@ impl<'m> CEmitter<'m> {
                     l.field_vt(),
                     l.field_initial(),
                     &format!("p->{name}"),
+                    l.zero_fill,
                     &mut sets,
                 );
             }
@@ -6988,7 +7006,8 @@ impl<'m> CEmitter<'m> {
     fn scatter(&mut self, l: &Local, w: &WholeArgument, x: &str, depth: usize) {
         let id = l.id;
         let mut sets = Vec::new();
-        self.cx.initial(&w.vtype, w.initial.as_ref(), x, &mut sets);
+        self.cx
+            .initial(&w.vtype, w.initial.as_ref(), x, false, &mut sets);
         let open = if l.optional {
             format!("if (h{id}) {{")
         } else {
@@ -7069,6 +7088,36 @@ impl<'m> CEmitter<'m> {
             self.line(
                 &format!(
                     "{} {} = p->{name}.{};",
+                    self.cx.ctype(&r.vt),
+                    r.var,
+                    r.field
+                ),
+                depth,
+            );
+        }
+    }
+
+    /// Declares the locals that algorithms read some kept raw values from,
+    /// each zero when the packet's struct keeps none, as it doesn't for a
+    /// packet the program builds.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `paths` - The values and steps whose raw values are read.
+    /// * `depth` - The indentation level.
+    fn declare_kept(
+        &mut self,
+        n: &Node,
+        paths: &[(Shared<Local>, Vec<PathStep>)],
+        depth: usize,
+    ) {
+        let raws = record_raws(n, self.cx.recs);
+        let rn = raws_field(n);
+        for r in raws_read(&raws, paths) {
+            self.line(
+                &format!(
+                    "{} {} = p->has_{rn} ? p->{rn}.{} : 0;",
                     self.cx.ctype(&r.vt),
                     r.var,
                     r.field
@@ -7487,6 +7536,7 @@ impl<'m> CEmitter<'m> {
     /// * `place` - Gives the Acc of a Local the expression uses.
     fn output_math(
         &mut self,
+        n: &Node,
         t: &str,
         i: usize,
         alg: &Algorithm,
@@ -7514,6 +7564,9 @@ impl<'m> CEmitter<'m> {
             0,
         );
         self.line("(void)p;", 1);
+        let mut paths = Vec::new();
+        expr_raw_paths(expr, self.cx.recs, &mut paths);
+        self.declare_kept(n, &paths, 1);
         let f = cs(&alg.name);
         let e = self.math_steps(expr, "0.0", (&f, "NULL"), place, 1, &mut 0);
         self.line(&format!("*y = {e};"), 1);
@@ -7595,6 +7648,7 @@ impl<'m> CEmitter<'m> {
     /// * `place` - Gives the Acc of a Local the calibrator uses.
     fn output_cal(
         &mut self,
+        n: &Node,
         t: &str,
         i: usize,
         alg: &Algorithm,
@@ -7613,6 +7667,9 @@ impl<'m> CEmitter<'m> {
         self.line("xtce_pk_error* err = &e_;", 1);
         self.line("(void)p;", 1);
         self.line("(void)err;", 1);
+        let mut paths = Vec::new();
+        cal_raw_paths(cal, self.cx.recs, &mut paths);
+        self.declare_kept(n, &paths, 1);
         let f = cs(&alg.name);
         self.apply_cal(Some(cal), "x", "*y", &f, 1, place, "err");
         self.line("return 0;", 1);
@@ -7717,12 +7774,12 @@ impl<'m> CEmitter<'m> {
         }
         for (i, alg) in n.algorithms.iter().enumerate() {
             if let Some(cal) = &alg.cal {
-                self.output_cal(t, i, alg, cal, &place);
+                self.output_cal(n, t, i, alg, cal, &place);
             }
             if let (true, None, Some(e)) =
                 (cx.undefined_fails(), &alg.hook, &alg.expr)
             {
-                self.output_math(t, i, alg, e, aplace);
+                self.output_math(n, t, i, alg, e, aplace);
             }
         }
         self.blank();
@@ -7735,12 +7792,33 @@ impl<'m> CEmitter<'m> {
         );
         self.line("(void)p;", 1);
         self.line("(void)out;", 1);
+        // The raw values read here: a custom algorithm's inputs', and a
+        // MathAlgorithm's operands' where <t>_math<i> doesn't compute it.
+        let mut paths = Vec::new();
+        for alg in &n.algorithms {
+            input_raw_paths(&alg.inputs, &mut paths);
+            match &alg.expr {
+                Some(e) if !cx.undefined_fails() => {
+                    expr_raw_paths(e, recs, &mut paths)
+                }
+                _ => {}
+            }
+        }
+        self.declare_kept(n, &paths, 1);
+        let rn = raws_field(n);
         for (i, alg) in n.algorithms.iter().enumerate() {
             self.line(&format!("out[{i}].name = {};", cs(&alg.name)), 1);
-            let skip: Vec<String> = skipped_by(n, alg, recs)
+            let mut skip: Vec<String> = skipped_by(n, alg, recs)
                 .iter()
                 .map(|f| format!("!{}", invalid(f)))
                 .collect();
+            // A packet the program builds keeps no raw values, and an
+            // algorithm reading one is then absent.
+            let mut read = Vec::new();
+            alg.raw_paths(recs, &mut read);
+            if !read.is_empty() {
+                skip.push(format!("p->has_{rn}"));
+            }
             if let Some(h) = &alg.hook {
                 let f = cx.hook(h);
                 let f = if skip.is_empty() {
