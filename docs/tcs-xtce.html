@@ -5060,7 +5060,8 @@ transmission constraint's condition, <tt class="docutils literal">ArgumentRestri
 <tt class="docutils literal">timeOut</tt> and <tt class="docutils literal">suspendable</tt>, and whether the command is held until
 the condition is true or while it is, as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">constraint-sense</span></tt> reads it (see <a class="reference internal" href="#reading-contradictory-64">reading-contradictory-64</a>), its own
-first and then each base's;
+and each base's in the order <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sending-inheritance</span></tt>
+gives them (see <a class="reference internal" href="#reading-contradictory-90">reading-contradictory-90</a>);
 <tt class="docutils literal"><span class="pre">Mission::interlock</span></tt> the <tt class="docutils literal">Interlock</tt> of the command or its
 nearest base, with the SpaceSystem it holds back (see
 <a class="reference internal" href="#reading-undefined-58">reading-undefined-58</a>), the stage to wait for, the percentage and
@@ -8285,33 +8286,25 @@ the same SpaceSystem needs neither.</p>
 <ol class="arabic" start="57">
 <li><p id="reading-undefined-57"><strong>Inheriting constraints, an Interlock and alarm suspensions</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). tcs-xtce follows the Element Description's Table
-4-20: a meta-command's transmission constraints come first, then each
-base's in turn; its <tt class="docutils literal">Interlock</tt> replaces its bases', and it has its
-nearest base's when it gives none; and its alarm suspensions come
-first, each replacing a base's for the same parameter. Source: the
-Element Description's Table 4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165);
-the specification says nothing. <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">sending-inheritance:base-first</span></tt> puts each base's transmission
-constraints first instead, the furthest base's first, then the
-meta-command's own, and inherits the rest as <tt class="docutils literal">inherit</tt> does. Source:
-the schema, whose <tt class="docutils literal">TransmissionConstraintListType</tt> says a
-meta-command's constraints are &quot;Appended to the TramsmissionConstraint
-List of the base command. Constraints are checked in order.&quot; (XTCE 1.3
-schema, line 2394; XTCE 1.2, line 2320; XTCE 1.1, line 1013). The
-readings differ on a meta-command any of whose bases gives a
-<tt class="docutils literal">TransmissionConstraintList</tt>, an <tt class="docutils literal">Interlock</tt> or
-<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, which another reading may leave
-out or combine otherwise.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sending-inheritance:reject</span></tt>); the
-reading above is <tt class="docutils literal"><span class="pre">sending-inheritance:inherit</span></tt>, which
-<tt class="docutils literal"><span class="pre">sending-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. It
-governs these three alone: a base's significances are reported as
-<a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a> says, its verifiers combine as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-inheritance</span></tt> (or <tt class="docutils literal"><span class="pre">--match-implementation</span>
+4-20 (4.4.5.2.3.4, pp. 4-164 and 4-165): a meta-command's
+<tt class="docutils literal">Interlock</tt> replaces its bases', and it has its nearest base's when
+it gives none; and its alarm suspensions come first, then each base's,
+one for the same parameter as a suspension already taken being left
+out, so that the nearest one's for a parameter holds. The order of
+its transmission constraints and its bases' is <a class="reference external" href="xtce-issues.html#contradictory-90">contradictory 90</a>,
+which <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sending-inheritance</span></tt> reads
+(<a class="reference internal" href="#reading-contradictory-90">reading-contradictory-90</a>).</p>
+<p>Why no option: the specification and the schemas say nothing of how a
+derived meta-command inherits an <tt class="docutils literal">Interlock</tt> or
+<tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, and the Element Description's
+Table 4-20 settles both, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a
+point</a> says. Before, <tt class="docutils literal"><span class="pre">sending-inheritance</span></tt> covered these too, and
+its <tt class="docutils literal">reject</tt> refused a meta-command whose base gave either.</p>
+<p>A base's significances are reported as <a class="reference internal" href="#reading-contradictory-74">reading-contradictory-74</a>
+says, its verifiers combine as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">verifier-inheritance</span></tt> (or <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">verifier-inheritance:yamcs</span></tt>) says, and its parameters to set as
-<tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt> says, none of them under
-<tt class="docutils literal"><span class="pre">sending-inheritance</span></tt>.</p>
+<tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt> says.</p>
 </li>
 <li><p id="reading-undefined-58"><strong>Which SpaceSystem an inherited Interlock holds back</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-58">undefined 58</a>). A meta-command's own <tt class="docutils literal">Interlock</tt> without
@@ -10678,10 +10671,10 @@ are the defaults, <tt class="docutils literal">mostSignificantBitFirst</tt> and
 which it drops it (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">converting between versions</a> in the tcs-xtcee
 manual).</p>
 </li>
-<li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). tcs-xtce reads
-the <tt class="docutils literal">byteOrder</tt> attribute only, as XTCE 1.2 and 1.3 have it, and not
-the <tt class="docutils literal">ByteOrderList</tt> element the Element Description's example and
-note use.</p>
+<li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). In an XTCE 1.2
+or 1.3 document tcs-xtce reads the <tt class="docutils literal">byteOrder</tt> attribute only, as
+those schemas have it, and refuses the <tt class="docutils literal">ByteOrderList</tt> element the
+Element Description's example and note use, as the schema does.</p>
 <p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
 p. 16), and the XTCE 1.3 schema has only the <tt class="docutils literal">byteOrder</tt> attribute
 (line 3992), into which the Element Description itself says the element was
@@ -11557,6 +11550,28 @@ be sent&quot;, so <tt class="docutils literal"><span class="pre">constraint-sens
 <tt class="docutils literal"><span class="pre">send-when-true</span></tt>. The Rust, C and Python run-time interfaces report
 it alike; the generated code holds no transmission constraints.</p>
 </li>
+</ol>
+<ol class="arabic simple" start="90">
+<li><p id="reading-contradictory-90"><strong>The order of a base meta-command's transmission constraints</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-90">contradictory 90</a>). By default tcs-xtce refuses as unsupported a
+meta-command along whose chain of base meta-commands, its own
+included, more than one meta-command gives a
+<tt class="docutils literal">TransmissionConstraintList</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">sending-inheritance:reject</span></tt>), as the readings order them differently
+only there. <tt class="docutils literal"><span class="pre">sending-inheritance:inherit</span></tt> puts the meta-command's own
+constraints first, then each base's in turn, as the Element
+Description's Table 4-20 says; it was tcs-xtce 0's reading, which
+<tt class="docutils literal"><span class="pre">sending-inheritance:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+<tt class="docutils literal"><span class="pre">sending-inheritance:base-first</span></tt> puts each base's first, the
+furthest base's first, then the meta-command's own, as the schema's
+<tt class="docutils literal">TransmissionConstraintListType</tt> says (XTCE 1.3 schema, line 2394;
+XTCE 1.2, line 2320; XTCE 1.1, line 1013). Where one meta-command
+alone gives constraints, every reading takes them as they are. An
+<tt class="docutils literal">Interlock</tt> and alarm suspensions are inherited as
+<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a> says, under every reading.</p>
+</li>
+</ol>
+<ol class="arabic" start="65">
 <li><p id="reading-contradictory-65"><strong>A transmission constraint's</strong> <tt class="docutils literal">timeOut</tt> (<a class="reference external" href="xtce-issues.html#contradictory-65">contradictory 65</a>). No
 reading needed: tcs-xtce reports a transmission constraint's
 <tt class="docutils literal">timeOut</tt> as data and never acts on it (see Sending a command under
@@ -11580,9 +11595,9 @@ verifier's stage to be its name;
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">verifier-inheritance:yamcs</span></tt> copies it.
 tcs-xtce reports transmission constraints and parameters to set as
 data (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): a meta-command's
-transmission constraints come first, then each base's in turn, as
-<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a> says, and its parameters to set combine with
-its bases' as <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a> says.</p>
+transmission constraints combine with its bases' as
+<a class="reference internal" href="#reading-contradictory-90">reading-contradictory-90</a> says, and its parameters to set as
+<a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a> says.</p>
 </li>
 <li><p id="reading-contradictory-67"><tt class="docutils literal">verificationProgressPercentage</tt> <strong>at other stages</strong> (<a class="reference external" href="xtce-issues.html#contradictory-67">contradictory
 67</a>). The attribute is an <tt class="docutils literal">Interlock</tt>'s, which tcs-xtce reports as
@@ -15210,26 +15225,25 @@ Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A meta-command whose base gives a <tt class="docutils literal">TransmissionConstraintList</tt>,
-an <tt class="docutils literal">Interlock</tt> or <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt> is refused
-as unsupported (<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>). Significances, verifiers and
-parameters to set have issues of their own.</td>
+<td>A meta-command along whose chain of base meta-commands, its own
+included, more than one meta-command gives a
+<tt class="docutils literal">TransmissionConstraintList</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-90">contradictory 90</a>). An <tt class="docutils literal">Interlock</tt> and alarm suspensions are
+inherited as the Element Description says under every reading
+(<a class="reference external" href="xtce-issues.html#undefined-57">undefined 57</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">inherit</tt></td>
-<td>Its transmission constraints come first, then each base's; its
-<tt class="docutils literal">Interlock</tt> replaces its bases', or is its nearest base's; its
-alarm suspensions come first, each replacing a base's for the same
-parameter. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
-Source: the Element Description's Table 4-20 (4.4.5.2.3.4, pp.
-4-164 and 4-165).</td>
+<td>Its own transmission constraints come first, then each base's in
+turn. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
+the Element Description's Table 4-20 (4.4.5.2.3.4, p. 4-164).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">base-first</span></tt></td>
-<td>As <tt class="docutils literal">inherit</tt>, but each base's transmission constraints come
-first, the furthest base's first, then its own. Source: the
-schema's <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394;
-1.2, line 2320; 1.1, line 1013).</td>
+<td>Each base's transmission constraints come first, the furthest
+base's first, then its own. Source: the schema's
+<tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394; 1.2, line
+2320; 1.1, line 1013).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

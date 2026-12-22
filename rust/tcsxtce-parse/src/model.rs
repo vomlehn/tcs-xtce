@@ -4885,8 +4885,9 @@ pub struct Node {
     /// `--resolve-open verifier-inheritance` reads them. Not part of the
     /// canonical text.
     pub verifiers: Vec<Verifier>,
-    /// A meta-command's transmission constraints, its own first and then
-    /// each base's in turn. Not part of the canonical text.
+    /// A meta-command's transmission constraints, in the order
+    /// `--resolve-open sending-inheritance` reads (contradictory 90). Not
+    /// part of the canonical text.
     pub constraints: Vec<Constraint>,
     /// A meta-command's Interlock, its own or its nearest base's. Not
     /// part of the canonical text.

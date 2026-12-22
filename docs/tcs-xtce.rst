@@ -4780,7 +4780,8 @@ Sending a command
    ``timeOut`` and ``suspendable``, and whether the command is held until
    the condition is true or while it is, as ``--resolve-open
    constraint-sense`` reads it (see `reading-contradictory-64`_), its own
-   first and then each base's;
+   and each base's in the order ``--resolve-open sending-inheritance``
+   gives them (see `reading-contradictory-90`_);
    ``Mission::interlock`` the ``Interlock`` of the command or its
    nearest base, with the SpaceSystem it holds back (see
    `reading-undefined-58`_), the stage to wait for, the percentage and

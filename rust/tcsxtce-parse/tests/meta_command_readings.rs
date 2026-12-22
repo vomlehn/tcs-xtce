@@ -4,9 +4,11 @@
 //! (`base-assignments`), a base's initialValue against a derived
 //! meta-command's assignment (`assignment-initial`), criteria on a
 //! command's fields (`command-criteria`), an Interlock's progress
-//! percentage at other stages (`progress-stage`) and inheriting what a
-//! base gives about sending it (`sending-inheritance`): each default
-//! refusal, and each other reading's effect on the run-time codec.
+//! percentage at other stages (`progress-stage`) and the order of
+//! inherited transmission constraints (`sending-inheritance`): each
+//! default refusal, and each other reading's effect on the run-time
+//! codec; and an inherited Interlock and alarm suspensions, which need no
+//! reading.
 
 mod xtce;
 
@@ -199,35 +201,36 @@ fn sending(base: &str, own: &str) -> String {
 const INTERLOCK: &str = r#"<Interlock scopeToSpaceSystem="/Sat"/>"#;
 
 #[test]
-fn inherited_sending_details_follow_sending_inheritance() {
-    // Undefined 57: only the Element Description's Table 4-20 says how a
-    // derived meta-command inherits its base's transmission constraints,
-    // Interlock and alarm suspensions.
+fn an_inherited_interlock_and_suspensions_need_no_reading() {
+    // Undefined 57: the specification and schema don't say how a derived
+    // meta-command inherits its base's Interlock and alarm suspensions,
+    // and the Element Description's Table 4-20 settles it, so the default
+    // takes them as it says, refusing nothing.
     let text = sending(INTERLOCK, "");
-    assert_rejects(
-        &text,
-        &sending("", INTERLOCK),
-        "sending-inheritance:reject",
-    );
-    let got = resolved(&text, "sending-inheritance:reject").unwrap_err();
-    assert!(got.contains("/Sat/Base gives an Interlock"), "{got}");
-    assert!(got.contains("(undefined 57)"), "{got}");
-    for base in [
-        r#"<TransmissionConstraintList><TransmissionConstraint>
-          <Comparison parameterRef="P" value="1"/></TransmissionConstraint>
-          </TransmissionConstraintList>"#,
-        r#"<ParametersToSuspendAlarmsOnSet><ParameterToSuspendAlarmsOn
-          parameterRef="P" suspenseTime="PT1S"/>
-          </ParametersToSuspendAlarmsOnSet>"#,
-    ] {
-        let got = resolved(&sending(base, ""), "sending-inheritance:reject");
-        let got = got.unwrap_err();
-        assert!(got.contains("(undefined 57)"), "{got}");
-    }
-    // inherit: D has Base's Interlock.
-    let m = runtime(&text, "sending-inheritance:inherit");
+    let m = runtime(&text, "sending-inheritance:reject");
     let d = m.meta_command(m.top(), "/Sat/D").unwrap();
     assert_eq!(m.interlock(d).map(|i| i.by.as_str()), Some("/Sat/Base"));
+    // D's own Interlock overrides its base's.
+    let m =
+        runtime(&sending(INTERLOCK, INTERLOCK), "sending-inheritance:reject");
+    let d = m.meta_command(m.top(), "/Sat/D").unwrap();
+    assert_eq!(m.interlock(d).map(|i| i.by.as_str()), Some("/Sat/D"));
+    let suspend = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="P" suspenseTime="PT1S"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    assert_eq!(
+        resolved(&sending(suspend, ""), "sending-inheritance:reject"),
+        Ok(())
+    );
+    // One TransmissionConstraintList alone, a base's, is in one order
+    // under either reading.
+    assert_eq!(
+        resolved(
+            &sending(&constraint(1), ""),
+            "sending-inheritance:reject,constraint-sense:send-when-true"
+        ),
+        Ok(())
+    );
 }
 
 /// A TransmissionConstraintList of one constraint, that P is a value.
@@ -249,13 +252,22 @@ fn constraint(value: u8) -> String {
 
 #[test]
 fn inherited_constraints_come_in_the_order_each_reading_says() {
-    // Undefined 57: the Element Description's Table 4-20 puts D's own
-    // constraints before its base's; the schema appends them to its
+    // Contradictory 90: the Element Description's Table 4-20 puts D's
+    // own constraints before its base's; the schema appends them to its
     // base's.
     let text = sending(&constraint(1), &constraint(2));
+    assert_rejects(
+        &text,
+        &sending("", &constraint(2)),
+        "sending-inheritance:reject",
+    );
     let got = resolved(&text, "sending-inheritance:reject").unwrap_err();
-    assert!(got.contains("gives a TransmissionConstraintList"), "{got}");
-    assert!(got.contains("the schema appends"), "{got}");
+    assert!(got.contains("/Sat/D and /Sat/Base"), "{got}");
+    assert!(
+        got.contains("each give a TransmissionConstraintList"),
+        "{got}"
+    );
+    assert!(got.contains("(contradictory 90)"), "{got}");
     for (reading, want) in [
         ("sending-inheritance:inherit", ["/Sat/D", "/Sat/Base"]),
         ("sending-inheritance:base-first", ["/Sat/Base", "/Sat/D"]),

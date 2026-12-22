@@ -15476,8 +15476,9 @@ xtce_dyn_result xtce_dyn_default_significance_at(const xtce_dyn_mission* m,
 						 xtce_dyn_node h, size_t k,
 						 size_t* i);
 
-/** Gives how many transmission constraints a meta-command has: its own
- * first, then each base's in turn.
+/** Gives how many transmission constraints a meta-command has, its own
+ * and its bases', in the order --resolve-open sending-inheritance reads
+ * (contradictory 90).
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -18320,7 +18321,8 @@ public:
 	}
 
 	/** Gives a meta-command's transmission constraints, as data: its
-	 * own first, then each base's in turn.
+	 * own and its bases', in the order --resolve-open
+	 * sending-inheritance reads (contradictory 90).
 	 *
 	 * @param h  The meta-command.
 	 * @return   The constraints, none for a container, or why they

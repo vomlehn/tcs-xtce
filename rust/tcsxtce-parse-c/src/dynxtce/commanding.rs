@@ -2343,8 +2343,9 @@ fn suspension_text(
     })
 }
 
-/// Gives how many transmission constraints a meta-command has: its own
-/// first, then each base's in turn.
+/// Gives how many transmission constraints a meta-command has, its own
+/// and its bases', in the order `--resolve-open sending-inheritance`
+/// reads (contradictory 90).
 ///
 /// # Arguments
 ///

@@ -2,13 +2,14 @@
 //! to set and parameters whose alarms it suspends, as data: resolved and
 //! checked, but never acted on, which is a commanding system's work.
 //!
-//! How each combines with a base meta-command's: transmission constraints
-//! and alarm suspensions as the Element Description's Table 4-20 says
-//! (undefined 57) under `--resolve-open sending-inheritance:inherit`, the
-//! derived command's first, a suspension replacing a base's for the same
-//! parameter; the Interlock the nearest one's; and
-//! parameters to set as `--resolve-open parameter-to-set-inheritance`
-//! reads them (contradictory 75).
+//! How each combines with a base meta-command's: the Interlock and alarm
+//! suspensions as the Element Description's Table 4-20 settles it where
+//! the specification and schema leave it open (undefined 57), the
+//! Interlock the nearest one's and the derived command's suspensions
+//! first, one replacing a base's for the same parameter; transmission
+//! constraints in the order `--resolve-open sending-inheritance` reads
+//! (contradictory 90); and parameters to set as `--resolve-open
+//! parameter-to-set-inheritance` reads them (contradictory 75).
 
 use crate::generated as x;
 use crate::model::{
@@ -25,7 +26,8 @@ use super::{prefixed, qname, Compiler, Key, Result};
 /// What a meta-command gives about sending it, with its bases'.
 #[derive(Debug, Default)]
 pub(super) struct Sending {
-    /// Its transmission constraints, its own first.
+    /// Its transmission constraints, in the order `--resolve-open
+    /// sending-inheritance` reads (contradictory 90).
     pub constraints: Vec<Constraint>,
     /// Its Interlock, its own or its nearest base's.
     pub interlock: Option<Interlock>,
@@ -57,16 +59,16 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type; Rejected, where `--resolve-open interlock-scope` or
-    /// `parameter-to-set-inheritance` is left to refuse what the document
-    /// gives.
+    /// type; Rejected, where `--resolve-open interlock-scope`,
+    /// `sending-inheritance` or `parameter-to-set-inheritance` is left to
+    /// refuse what the document gives.
     pub(super) fn sending(&mut self, chain: &[Key]) -> Result<Sending> {
         if self.resolve.is("sending-inheritance", "reject") {
             self.reject_sending_inheritance(chain)?;
         }
         let mut out = Sending::default();
         // The Element Description's Table 4-20 puts a meta-command's own
-        // first; the schema appends them to its base's (undefined 57).
+        // first; the schema appends them to its base's (contradictory 90).
         let base_first = self.resolve.is("sending-inheritance", "base-first");
         for i in 0..chain.len() {
             let k = if base_first {
@@ -97,10 +99,12 @@ impl<'a> Compiler<'a> {
     }
 
     /// Rejects, as `--resolve-open sending-inheritance:reject` asks, a
-    /// meta-command with a base that gives transmission constraints, which
-    /// the schema appends its own to and the Element Description's Table
-    /// 4-20 puts its own before, or an Interlock or alarm suspensions,
-    /// which only the Element Description says it inherits (undefined 57).
+    /// meta-command along whose chain more than one meta-command gives
+    /// transmission constraints, whose order the schema and the Element
+    /// Description's Table 4-20 give differently (contradictory 90): the
+    /// schema appends a derived meta-command's constraints to its base's,
+    /// and the Element Description puts them before its base's. Where one
+    /// meta-command alone gives them, both orders are the same.
     ///
     /// # Arguments
     ///
@@ -110,44 +114,31 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if it is rejected.
     fn reject_sending_inheritance(&self, chain: &[Key]) -> Result<()> {
-        for k in &chain[1..] {
-            let mc = &self.mcs.get(k).unwrap().1;
-            let (what, how) = if mc.transmission_constraint_list.is_some() {
-                (
-                    "a TransmissionConstraintList",
-                    "the schema appends a derived meta-command's constraints \
-                     to its base's, and the Element Description's Table 4-20 \
-                     puts them before its base's; the specification says \
-                     nothing",
-                )
-            } else if mc.interlock.is_some() {
-                (
-                    "an Interlock",
-                    "only the Element Description's Table 4-20 says how a \
-                     derived meta-command inherits it; the specification \
-                     and the schema don't",
-                )
-            } else if mc.parameters_to_suspend_alarms_on_set.is_some() {
-                (
-                    "a ParametersToSuspendAlarmsOnSet",
-                    "only the Element Description's Table 4-20 says how a \
-                     derived meta-command inherits it; the specification \
-                     and the schema don't",
-                )
-            } else {
-                continue;
-            };
-            return rejected(
-                "sending-inheritance",
-                &format!("meta-command {}", qname(&chain[0])),
-                &format!(
-                    "its base meta-command {} gives {what}, and {how} \
-                     (undefined 57)",
-                    qname(k)
-                ),
-            );
-        }
-        Ok(())
+        let giving: Vec<&Key> = chain
+            .iter()
+            .filter(|k| {
+                let mc = &self.mcs.get(k).unwrap().1;
+                mc.transmission_constraint_list
+                    .as_ref()
+                    .is_some_and(|l| !l.transmission_constraint.is_empty())
+            })
+            .collect();
+        let [nearer, further, ..] = giving.as_slice() else {
+            return Ok(());
+        };
+        rejected(
+            "sending-inheritance",
+            &format!("meta-command {}", qname(&chain[0])),
+            &format!(
+                "meta-commands {} and {}, along its chain of base \
+                 meta-commands, each give a TransmissionConstraintList, and \
+                 the schema appends a derived meta-command's constraints to \
+                 its base's, where the Element Description's Table 4-20 \
+                 puts them before its base's (contradictory 90)",
+                qname(nearer),
+                qname(further)
+            ),
+        )
     }
 
     /// Reads a meta-command's own transmission constraints.

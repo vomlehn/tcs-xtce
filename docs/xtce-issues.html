@@ -1940,6 +1940,11 @@ normal</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-89">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#contradictory-90">90</a></td>
+<td>The order of a base meta-command's transmission constraints</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-90">reading</a></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -4550,14 +4555,13 @@ command&quot;, with no default.</li>
 <p>The specification and the schemas say what a derived meta-command does
 with a base's arguments, verifiers and parameters to set, but not with
 its <tt class="docutils literal">Interlock</tt> or <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt>, and the
-specification says nothing of its <tt class="docutils literal">TransmissionConstraintList</tt>. The
-schemas' <tt class="docutils literal">TransmissionConstraintListType</tt> says the derived command's
-constraints are &quot;Appended to the TramsmissionConstraint List of the base
-command&quot;, checked in order; the Element Description says they are
-&quot;prefixed to&quot; the base's, the opposite order. Only the Element
-Description says the rest: its Interlock &quot;will override&quot; the base's,
-which it otherwise inherits; and its alarm suspensions are prefixed to
-the base's, one for the same parameter overriding the base's.</p>
+specification says nothing of its <tt class="docutils literal">TransmissionConstraintList</tt>. Only the
+Element Description says how the first two are inherited: its Interlock
+&quot;will override&quot; the base's, which it otherwise inherits; and its alarm
+suspensions are prefixed to the base's, one for the same parameter
+overriding the base's. That settles them. The order of the constraints,
+on which the schemas and the Element Description disagree, is now
+<a class="reference internal" href="#contradictory-90">contradictory 90</a>.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.3.2.4, 6.1.3.2.6 and
@@ -4586,6 +4590,10 @@ gets parent's content if specified&quot;; <tt class="docutils literal">Parameter
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-57">undefined 57 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave how an <tt class="docutils literal">Interlock</tt>
+and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt> are inherited open, and the Element
+Description's Table 4-20 settles both (pp. 4-164 and 4-165), so tcs-xtce
+follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>).</p>
 </div>
 <div class="section" id="undefined-58-which-spacesystem-an-inherited-interlock-holds-back">
 <span id="undefined-58"></span><h3>Undefined 58: Which SpaceSystem an inherited Interlock holds back</h3>
@@ -10707,6 +10715,39 @@ condition is true, as the Element Description says, and as Yamcs does).
 tcs-xtce never acts on a constraint: it reports the reading with each one,
 for the application to apply.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-535">1112-535</a>.</p>
+</div>
+<div class="section" id="contradictory-90-the-order-of-a-base-meta-command-s-transmission-constraints">
+<span id="contradictory-90"></span><h3>Contradictory 90: The order of a base meta-command's transmission constraints</h3>
+<p>Where a derived meta-command and one or more of its base meta-commands each
+give a <tt class="docutils literal">TransmissionConstraintList</tt>, the schemas say the derived command's
+constraints are &quot;Appended to the TramsmissionConstraint List of the base
+command&quot;, and that &quot;Constraints are checked in order&quot;, so the base's come
+first. The Element Description's Table 4-20 says the derived command's
+content is &quot;prefixed to parent's content&quot;, so its own come first. The
+specification says nothing of how they combine. The two orders differ
+wherever more than one meta-command along the chain gives constraints. This
+point was part of <a class="reference internal" href="#undefined-57">undefined 57</a>, whose other parts the Element Description
+settles.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.4, p. 15, describes the
+list without inheritance.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">TransmissionConstraintListType</tt>'s annotation (line
+2394), as quoted; <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">TransmissionConstraintList</tt>
+(line 2064).</li>
+<li>XTCE 1.2 specification: not addressed; the same section, p. 15.</li>
+<li>XTCE 1.2 schema: the same annotation (line 2320); the element at line
+2000.</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.3.2.4, p. 17.</li>
+<li>XTCE 1.1 schema: the same annotation, of <tt class="docutils literal">MetaCommandType</tt>'s
+<tt class="docutils literal">TransmissionConstraintList</tt> (line 1013).</li>
+<li>660.1-G-2: 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+p. 4-164: <tt class="docutils literal">TransmissionConstraintList</tt>, &quot;Child's content prefixed to
+parent's content if present&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-90">contradictory 90 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">sending-inheritance</span></tt>.</p>
 </div>
 <div class="section" id="contradictory-65-a-transmission-constraint-s-timeout">
 <span id="contradictory-65"></span><h3>Contradictory 65: A transmission constraint's <tt class="docutils literal">timeOut</tt></h3>

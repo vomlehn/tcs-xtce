@@ -4156,9 +4156,9 @@ impl Mission {
     }
 
     /// Gives a meta-command's transmission constraints, as data: its own
-    /// first, then each base's in turn, as the Element Description's
-    /// Table 4-20 says (undefined 57). Checking them before sending the
-    /// command is the application's.
+    /// and its bases', in the order `--resolve-open sending-inheritance`
+    /// reads (contradictory 90). Checking them before sending the command
+    /// is the application's.
     ///
     /// # Arguments
     ///

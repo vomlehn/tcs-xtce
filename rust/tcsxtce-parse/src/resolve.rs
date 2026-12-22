@@ -1414,11 +1414,14 @@ pub const ISSUES: &[Issue] = &[
     // document, and the path to path-scope, which the pin tcsxtce-0 still
     // gives.
     issue("self-name", &["reject", "includes-self"]),
-    // A meta-command whose base gives transmission constraints, an Interlock
-    // or alarm suspensions (undefined 57): refused; inherited as the
-    // Element Description's Table 4-20 says, its own constraints first, as
-    // tcs-xtce 0 read it; or so, but with its base's constraints first, as
-    // the schema says.
+    // The order of a meta-command's transmission constraints where more
+    // than one meta-command along its chain gives some (contradictory
+    // 90): refused; its own first, then each base's in turn, as the
+    // Element Description's Table 4-20 says and tcs-xtce 0 read it; or
+    // each base's first, the furthest base's first, as the schema says.
+    // An Interlock and alarm suspensions, which only the Element
+    // Description says how to inherit (undefined 57), are inherited as it
+    // says under every reading.
     was(
         "sending-inheritance",
         &["reject", "inherit", "base-first"],
