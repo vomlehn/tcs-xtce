@@ -906,20 +906,23 @@ which always fails the run (see <a class="reference internal" href="#issues-in-t
 <td>Resolve what XTCE leaves undefined, incomplete, ambiguous or
 contradictory another way than the default, such as
 <tt class="docutils literal"><span class="pre">--resolve-open=overlap:runtime-error,unused-bits:must-be-zero</span></tt>; it may
-be given more than once, and a later resolution of an issue wins (see
-<a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
+be given more than once, the items adding up in the order given, and
+the last resolution of an issue wins; an empty value or item is an
+error (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">DEPARTURE:IMPLEMENTATION[,...]</span></tt></td>
 <td>Copy another implementation's departure from XTCE, such as
 <tt class="docutils literal"><span class="pre">--match-implementation=element-namespace:yamcs</span></tt>, which reads
-elements in any namespace or none; it may be given more than once
+elements in any namespace or none; it may be given more than once,
+and an empty value or item is an error
 (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--allow-behaviour</span> <span class="pre">KIND[,...]</span></tt></td>
 <td>In a build without the <tt class="docutils literal">behaviour</tt> feature, read documents with
 these kinds of behaviour instead of refusing them: <tt class="docutils literal">alarms</tt>,
 <tt class="docutils literal">algorithms</tt>, <tt class="docutils literal">calibrators</tt>, <tt class="docutils literal">verifiers</tt>, or <tt class="docutils literal">all</tt>; it may
-be given more than once (see <a class="reference internal" href="#structure-and-behaviour-allow-behaviour">Structure and behaviour:
+be given more than once, and an empty value or item is an error
+(see <a class="reference internal" href="#structure-and-behaviour-allow-behaviour">Structure and behaviour:
 --allow-behaviour</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--size-report</span></tt></td>
@@ -2118,7 +2121,9 @@ type, shown here for <tt class="docutils literal">T</tt> = <tt class="docutils l
 <tr><td><tt class="docutils literal"><span class="pre">decode(&amp;[u8])</span> <span class="pre">-&gt;</span> Result&lt;Self&gt;</tt></td>
 <td><tt class="docutils literal">int T_decode(T* out, const uint8_t* data, size_t len, xtce_pk_error* err)</tt></td>
 <td><tt class="docutils literal">decode(data)</tt> (class or static method)</td>
-<td>Decode a packet that starts at byte 0; trailing bytes are ignored</td>
+<td>Decode a packet that starts at byte 0: bytes after it fail with
+<tt class="docutils literal">Trailing</tt>, or are ignored under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">trailing-data:ignore-trailing</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">encode_into(&amp;mut</span> BitWriter)</tt></td>
 <td><tt class="docutils literal">int T_encode_into(const T*, xtce_pk_writer*)</tt></td>
@@ -2521,6 +2526,15 @@ undefined, such as <tt class="docutils literal">/</tt> by 0, gives a field's val
 says which operation and which operand (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>;
 <tt class="docutils literal">XTCE_PK_UNDEFINED</tt>, 25, in C). A <tt class="docutils literal">MathAlgorithm</tt>'s output
 fails the same way, written <tt class="docutils literal">error(Undefined)</tt></td>
+</tr>
+<tr><td><tt class="docutils literal">Trailing</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trailing-data:runtime-error</span></tt>, the default,
+the bytes given to decode a packet go on after the container ends
+(<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>; <tt class="docutils literal">XTCE_PK_TRAILING</tt>, 27, in C). Only the
+functions that decode a whole packet give it: <tt class="docutils literal">decode</tt>, and the
+run-time codec's <tt class="docutils literal">unpack</tt> and <tt class="docutils literal">classify</tt>; those that decode a
+packet at the start of more bytes, <tt class="docutils literal">decode_prefix</tt>, a batch's and
+a stream's, never do</td>
 </tr>
 <tr><td><tt class="docutils literal">PartWord</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect:little-endian</span></tt> and
@@ -3761,9 +3775,12 @@ come before its base type's. It can't change its base type's data
 encoding, apart from its calibrators and transform algorithms, nor its
 <tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal">signed</tt>, <tt class="docutils literal">characterWidth</tt>, <tt class="docutils literal">oneStringValue</tt>,
 <tt class="docutils literal">zeroStringValue</tt> or <tt class="docutils literal">validRangeAppliesToCalibrated</tt>: what it gives
-of them is replaced by its base type's, with a warning, and a data
-encoding where its base type has none is refused. A time type's
-<tt class="docutils literal">Encoding</tt> is likewise its base type's. <tt class="docutils literal"><span class="pre">--resolve-open</span>
+of these attributes is replaced by its base type's, with a warning. A
+data encoding it gives that differs from its base type's, apart from
+its calibrators and transform algorithms, or that it gives where its
+base type has none, is refused, or read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">derived-encoding</span></tt> says (see <a class="reference internal" href="#reading-contradictory-9">reading-contradictory-9</a>). A time
+type's <tt class="docutils literal">Encoding</tt> is likewise its base type's. <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">base-type-merge:replace-or-merge</span></tt> inherits as Yamcs does instead (see
 <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues: --resolve-open</a>). An integer or float argument
 type's <tt class="docutils literal">ValidRangeSet</tt>, where its base type has one too, replaces it, comes
@@ -4468,10 +4485,13 @@ default, as no XTCE document says which field then holds its value
 (<a class="reference internal" href="#reading-undefined-104">reading-undefined-104</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-location:ignore</span></tt>
 leaves it out, with a warning. A document converted from XTCE 1.1 or
 1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added for the check to be
-made. The
-field is not a field of the generated struct: encoding computes it once
-the packet is written, and decoding computes it and fails with
-<tt class="docutils literal">BadChecksum</tt> if the field differs. It must be an uncalibrated
+made. Decoding computes the check and fails with <tt class="docutils literal">BadChecksum</tt> if the
+field differs. Who fills in the field when encoding is as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode</span></tt> says (<a class="reference internal" href="#reading-undefined-93">reading-undefined-93</a>): by
+default, and under <tt class="docutils literal"><span class="pre">check-encode:compute</span></tt>, the field is not a field
+of the generated struct, and encoding computes it once the packet is
+written; under <tt class="docutils literal"><span class="pre">check-encode:caller-value</span></tt> it is a field like any
+other, and encoding writes the value the program gives. It must be an uncalibrated
 unsigned binary integer, big or little endian in whole bytes, or, with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw-bits</span></tt>, any value on an
 <tt class="docutils literal">IntegerDataEncoding</tt> most significant bit first, whose raw bits hold
@@ -4997,7 +5017,10 @@ the same.</dd>
 reported as data by the run-time codec as verifiers are: resolved and
 checked, never acted on. <tt class="docutils literal"><span class="pre">Mission::constraints</span></tt> gives each
 transmission constraint's condition, <tt class="docutils literal">ArgumentRestrictionList</tt>,
-<tt class="docutils literal">timeOut</tt> and <tt class="docutils literal">suspendable</tt>, its own first and then each base's;
+<tt class="docutils literal">timeOut</tt> and <tt class="docutils literal">suspendable</tt>, and whether the command is held until
+the condition is true or while it is, as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">constraint-sense</span></tt> reads it (see <a class="reference internal" href="#reading-contradictory-64">reading-contradictory-64</a>), its own
+first and then each base's;
 <tt class="docutils literal"><span class="pre">Mission::interlock</span></tt> the <tt class="docutils literal">Interlock</tt> of the command or its
 nearest base, with the SpaceSystem it holds back (see
 <a class="reference internal" href="#reading-undefined-58">reading-undefined-58</a>), the stage to wait for, the percentage and
@@ -5347,15 +5370,15 @@ for a span above 1 as <tt class="docutils literal"><span class="pre">--resolve-o
 (<a class="reference external" href="xtce-issues.html#contradictory-88">contradictory 88</a>), per sample or (<tt class="docutils literal">changePerSecond</tt>, the
 default) per second between the two samples' times, and with
 <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> as a percentage of the earlier
-sample's size: a change from Q to the later R is (R - Q) / Q, so
-that a rise from 10 to 15 is 50% and a fall is negative. A
-percentage of an earlier sample of 0 can't be judged: the alarm
-monitor fails, naming the value, with the error <tt class="docutils literal">PercentOfZero</tt>
-(<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the generated code's
-<tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their C and Python
-forms; that sample isn't recorded, and the values after it in the
-packet aren't evaluated. Before, tcs-xtce let a change from 0 raise
-nothing, which hid the sample's alarm. Until there is an earlier
+sample: a change from a positive Q to the later R is
+100 (R - Q) / Q, so that a rise from 10 to 15 is 50% and a fall is
+negative. XTCE doesn't say what the percentage is when Q is 0 or
+negative (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>), so a <tt class="docutils literal">ChangeAlarmRanges</tt> with
+<tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is refused by default; under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-negative:absolute</span></tt> a
+negative Q gives 100 (R - Q) / |Q|, and under <tt class="docutils literal">signed</tt>
+100 (R - Q) / Q, and <tt class="docutils literal"><span class="pre">percent-change-baseline-zero</span></tt> says what a
+Q of 0 gives (see <a class="reference internal" href="#reading-incomplete-22">reading-incomplete-22</a>). Until there is an earlier
 sample, the value's level is as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-too-few</span></tt>
 says (<a class="reference external" href="xtce-issues.html#incomplete-18">incomplete 18</a>): the change raises nothing, or the value has
 no level; between the samples judged under
@@ -6165,39 +6188,6 @@ parts of XTCE it lacks, and are under <a class="reference internal" href="#limit
 <dl class="docutils">
 <dt>High priority</dt>
 <dd><ul class="first last simple">
-<li><p id="planned-undefined-92"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trailing-data</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>, a packet
-longer than its container: <tt class="docutils literal"><span class="pre">runtime-error</span></tt> would make decoding
-fail where the packet goes on after the container ends, and
-<tt class="docutils literal"><span class="pre">ignore-trailing</span></tt> would ignore the octets after it. It would have
-no <tt class="docutils literal">reject</tt>, as any document can meet a longer packet. Once it is
-built, <tt class="docutils literal"><span class="pre">runtime-error</span></tt> will be the default, replacing today's
-leniency, and <tt class="docutils literal"><span class="pre">ignore-trailing</span></tt> selectable: until then, decoding
-ignores those octets, as <tt class="docutils literal"><span class="pre">ignore-trailing</span></tt> would (see <a class="reference internal" href="#known-limitations">Known
-limitations</a>). Evidence: none; core; cost: small.</p>
-</li>
-<li><p id="planned-undefined-93"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>, who fills in
-an error check's field when encoding: <tt class="docutils literal">reject</tt> would refuse to
-encode a container with an error check that names its field,
-<tt class="docutils literal">compute</tt> would compute the check and write it into the field,
-refusing a value given for it that differs, and <tt class="docutils literal"><span class="pre">caller-value</span></tt>
-would write the value the program gives. Until then, encoding
-computes it, as <tt class="docutils literal">compute</tt> would (see &quot;Error
-detection&quot; under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>): the generated code has no field
-for it, and the run-time codec refuses a value the program sets that
-differs from the one it computes. Evidence: none; core; cost: small.</p>
-</li>
-<li><p id="planned-incomplete-7"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode</span></tt>, for <a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>,
-encoding a container whose <tt class="docutils literal">RestrictionCriteria</tt>, its own or a
-base's, fixes values: <tt class="docutils literal">reject</tt> would refuse to encode it,
-<tt class="docutils literal"><span class="pre">fill-missing</span></tt> would set each fixed value the program doesn't give
-and refuse one given that differs, and <tt class="docutils literal"><span class="pre">must-give</span></tt> would need every
-fixed value given and refuse one that differs. Until then, encoding
-does as <tt class="docutils literal"><span class="pre">fill-missing</span></tt> would: the generated code has no field for
-a value a criterion fixes, and writes it as a constant, and the
-run-time codec starts each such value at the one fixed and refuses
-one the program sets that differs. Evidence: none; core; cost:
-small.</p>
-</li>
 <li><p id="planned-undefined-138"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">rate-in-stream-basis</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-138">undefined 138</a>, what
 a <tt class="docutils literal">perContainerUpdate</tt> rate in a container's
 <tt class="docutils literal">DefaultRateInStream</tt> or <tt class="docutils literal">RateInStreamSet</tt> counts the
@@ -6211,44 +6201,6 @@ tcs-xtce doesn't have: until then a rate in stream is read and
 ignored, of either basis. Evidence: none; core; cost: large, as it
 needs the processor.</p>
 </li>
-<li><p id="planned-ambiguous-21"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-init</span></tt>, for <a class="reference external" href="xtce-issues.html#ambiguous-21">ambiguous 21</a>, when a CRC's
-<tt class="docutils literal">InitRemainder</tt> is applied: <tt class="docutils literal">reject</tt> would refuse a CRC whose
-<tt class="docutils literal">InitRemainder</tt> isn't zero, <tt class="docutils literal"><span class="pre">direct-register</span></tt> would combine each
-data bit with the bit shifted out of the top of the register, and
-<tt class="docutils literal"><span class="pre">augmented-register</span></tt> would shift the data through the register,
-followed by <tt class="docutils literal">width</tt> zero bits. Until then, every CRC is computed as
-<tt class="docutils literal"><span class="pre">direct-register</span></tt> would. Evidence: none; core; cost: small.</p>
-</li>
-<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt>, for <a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>:
-<tt class="docutils literal">reject</tt> would refuse an integer type where the readings give it
-different values: where its <tt class="docutils literal">signed</tt> disagrees with its raw
-encoding under the Element Description's rule, such as
-<tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> with <tt class="docutils literal">twosComplement</tt>, and a raw value with its
-top bit set can occur, as only there do <tt class="docutils literal"><span class="pre">keep-raw</span></tt> and <tt class="docutils literal">wrap</tt>
-differ; <tt class="docutils literal"><span class="pre">keep-raw</span></tt> would take
-<tt class="docutils literal">signed</tt> as only a hint and the value as the encoding's, so that an
-8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is -1; and <tt class="docutils literal">wrap</tt> would let the
-type's sign govern, reading the raw bits as unsigned for an unsigned
-type and as two's complement for a signed one, so that <tt class="docutils literal">FF</tt> is 255
-for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt>, and an <tt class="docutils literal">unsigned</tt> encoding's <tt class="docutils literal">FF</tt> is -1
-for <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>. Its default would be <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, with
-<tt class="docutils literal">reject</tt> and <tt class="docutils literal">wrap</tt> selectable: an exception, approved by the
-user, to the rule that the most restrictive reading is the default,
-as <tt class="docutils literal"><span class="pre">keep-raw</span></tt> is the schema's reading and what tcs-xtce does now.
-Until then, an uncalibrated value is the encoding's, as under
-<tt class="docutils literal"><span class="pre">keep-raw</span></tt>, and <tt class="docutils literal">signed</tt> gives the range of a calibrated one (see
-<a class="reference internal" href="#reading-contradictory-54">reading-contradictory-54</a>). Evidence: none; core; cost: small.</li>
-<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-encoding</span></tt>, beside <tt class="docutils literal"><span class="pre">base-type-merge</span></tt> for
-<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>, for a data encoding under
-<tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>: <tt class="docutils literal">reject</tt> would refuse a derived
-type whose data encoding differs from its base type's, apart from
-its calibrators and transform algorithms, or that gives one where
-its base type has none; and <tt class="docutils literal"><span class="pre">keep-base</span></tt> would ignore the derived
-type's data encoding but for those, using its base type's, and none
-where its base type has none. Until then, a differing data encoding
-is replaced by the base type's, with a warning, and one where the
-base type has none is refused (see Parameter and argument types under
-<a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Evidence: none; core; cost: small.</li>
 </ul>
 </dd>
 <dt>Medium priority</dt>
@@ -6304,27 +6256,14 @@ not core; cost: small for each.</li>
 </dd>
 <dt>Low priority</dt>
 <dd><ul class="first last simple">
-<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constraint-sense</span></tt>, for <a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>, which
-way a transmission constraint works: <tt class="docutils literal">reject</tt> would refuse a
-meta-command that has a <tt class="docutils literal">TransmissionConstraint</tt>,
-<tt class="docutils literal"><span class="pre">block-when-true</span></tt> would report that the command is held while the
-condition is true, as the specification and the schema say, and
-<tt class="docutils literal"><span class="pre">send-when-true</span></tt> that it is held until the condition is true, as
-the Element Description says and Yamcs does (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with other
-XTCE implementations</a>).
-tcs-xtce never acts on a constraint; the name would let it report
-which reading an application should apply. Until then, it reports
-the condition alone
-(see <a class="reference internal" href="#reading-contradictory-64">reading-contradictory-64</a>). Evidence: weak (one Yamcs test
-document, refused as schema-invalid, has a constraint); not core;
-cost: small.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-context-count:count-per-context</span></tt>, a reading
 of <a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a> in which each alarm definition counts only
 the samples it judges, as the Green Book's 4.3.2.3.4 (p. 4-53) gives
-each context alarm a state of its own. With it comes <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">context-run:reject|pause|reset</span></tt>, default <tt class="docutils literal">reject</tt>, for whether a
-context's run pauses or starts again while another context applies
-(<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). Until then, <tt class="docutils literal"><span class="pre">alarm-context-count:reject</span></tt> refuses
+each context alarm a state of its own. With it come the readings
+<tt class="docutils literal">pause</tt> and <tt class="docutils literal">reset</tt> of <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-run</span></tt>, for
+whether a context's run pauses or starts again while another
+context applies (<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>), which are refused until then.
+Until then, <tt class="docutils literal"><span class="pre">alarm-context-count:reject</span></tt> refuses
 an alarm the readings differ on and <tt class="docutils literal"><span class="pre">one-count</span></tt> keeps one count per
 parameter. Evidence: none; not core; cost: small.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:history</span></tt>, a reading of
@@ -6336,16 +6275,6 @@ then, <tt class="docutils literal"><span class="pre">instance-past</span></tt>'s
 <tt class="docutils literal"><span class="pre">from-instance-zero</span></tt>, read it within the packet, and <tt class="docutils literal">reject</tt>
 refuses it where those two differ. Evidence: none; not core; cost:
 medium.</li>
-<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">idle-pattern:fill-gaps</span></tt>, the schema's reading of
-<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>, in which a container's <tt class="docutils literal">idlePattern</tt> is
-written into the bits no entry occupies when encoding, and checked
-when decoding under <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>. XTCE doesn't say
-how wide one repeat of the pattern is, which bit of it comes first,
-whether a derived container's bits take its base's pattern, nor where
-the repeats start: at the container's start, or at each gap's. Until
-those are read, <tt class="docutils literal"><span class="pre">idle-pattern:reject</span></tt> refuses a non-zero pattern
-where there are such bits, and <tt class="docutils literal"><span class="pre">whole-container</span></tt> leaves them zero.
-Evidence: none; core; cost: small.</li>
 <li>A <tt class="docutils literal">MetaCommandRef</tt> that names a <tt class="docutils literal">BlockMetaCommand</tt>, which XTCE
 neither allows nor forbids (<a class="reference external" href="xtce-issues.html#undefined-61">undefined 61</a>): refused as
 unsupported, or, with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, left out with a
@@ -6542,8 +6471,7 @@ length fields under <a class="reference internal" href="#generated-packet-types"
 construct sizes an entry from it, encoding works it out from that
 entry.</p>
 </li>
-<li><p class="first">Decoding ignores bytes after the packet (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>; a reading
-is planned, see <a class="reference internal" href="#not-implemented">Not implemented</a>). Spare bits and gaps are written
+<li><p class="first">Spare bits and gaps are written
 as zeros, so re-encoding a decoded packet can change them.</p>
 </li>
 <li><p class="first">Binary fields default to empty and must be set to their exact size
@@ -8214,6 +8142,56 @@ The readings are tcs-xtce's own, applied alike in the generated
 Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic" start="93">
+<li><p id="reading-undefined-93"><strong>Who fills in an error check's field when encoding</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>). Decoding computes the check and refuses a packet
+whose field differs, with <tt class="docutils literal">BadChecksum</tt>, under every reading: the
+point is about encoding only. Refusing a document isn't offered, as
+it would refuse nearly every document with a check, telemetry as well
+as commands, though only encoding relies on the point.</p>
+<p>By default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode:reject</span></tt>) the generated
+code has no field for the check and computes it, as there is nothing
+the program could give; the run-time codec computes it where the
+program leaves the field unset, and refuses to pack where the program
+set it, with <tt class="docutils literal">CheckGiven</tt> (<tt class="docutils literal">XTCE_DYN_ERROR_CHECK_GIVEN</tt> in C),
+whatever the value, as only there do the readings differ.</p>
+<p><tt class="docutils literal"><span class="pre">check-encode:compute</span></tt> computes the check and writes it into the
+field, as the example command of 660.1-G-2 (9.3.2.2, p. 9-6) says of
+its checksum, that the system calculates it and inserts it; the
+run-time codec takes a value the program set that agrees with the one
+computed, and refuses one that differs with <tt class="docutils literal">Computed</tt>. tcs-xtce 0
+did this; <tt class="docutils literal"><span class="pre">check-encode:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it.</p>
+<p><tt class="docutils literal"><span class="pre">check-encode:caller-value</span></tt> writes the value the program gives, as
+for any other field: the generated struct has a field for it, and the
+run-time codec refuses a packet whose field is unset with <tt class="docutils literal">Unset</tt>.
+It is for a program that computes the check itself, or that sends a
+wrong one on purpose, to test a receiver. Source: the XTCE 1.3
+schema's annotation of the <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt>,
+<tt class="docutils literal">CRCType</tt>, <tt class="docutils literal">ParityType</tt> and <tt class="docutils literal">XORType</tt>, which says that not
+every implementation creates the field from the definition.</p>
+</li>
+</ol>
+<ol class="arabic" start="92">
+<li><p id="reading-undefined-92"><strong>A packet longer than its container</strong> (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trailing-data:runtime-error</span></tt>, the default, decoding
+a packet fails with <tt class="docutils literal">Trailing</tt> where the bytes it is given go on
+after the container ends, in the generated Rust, C and Python
+(<tt class="docutils literal">decode</tt>) and in the run-time codec (<tt class="docutils literal">unpack</tt> and
+<tt class="docutils literal">classify</tt>). Under <tt class="docutils literal"><span class="pre">trailing-data:ignore-trailing</span></tt> those bytes are
+ignored, as tcs-xtce 0 did; <tt class="docutils literal"><span class="pre">trailing-data:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. The functions that decode a packet at
+the start of more bytes, which they leave for what follows, are the
+same under both: <tt class="docutils literal">decode_prefix</tt>, which gives the bytes the packet
+took, a batch's and a stream's. Both readings are tcs-xtce's own.</p>
+<p>Refusing the document isn't offered, so <tt class="docutils literal"><span class="pre">trailing-data</span></tt> has no
+<tt class="docutils literal">reject</tt>, an exception the user approved (2026-12-19) to the rule
+that the most restrictive reading is the default: any container may
+meet a packet longer than itself, as a packet's length is known only
+when it arrives, so refusing the documents that could meet one would
+refuse every document. Only the bytes a program gives rely on the
+point, which the default refuses when they come.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -8889,11 +8867,10 @@ did: unresolved under <tt class="docutils literal"><span class="pre">path-scope:
 </ol>
 <ol class="arabic" start="89">
 <li><p id="reading-undefined-89"><strong>A context's run of alarm samples while another context applies</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). tcs-xtce has no reading yet. The issue arises
-only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-context-count:count-per-context</span></tt>,
-a reading of <a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a> that is not implemented (see <a class="reference internal" href="#not-implemented">Not
-implemented</a>); it comes with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">context-run:reject|pause|reset</span></tt>. By default,
+(<a class="reference external" href="xtce-issues.html#undefined-89">undefined 89</a>). The issue arises only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">alarm-context-count:count-per-context</span></tt>, a reading of <a class="reference external" href="xtce-issues.html#contradictory-83">contradictory
+83</a> that is not implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>), and is read
+by <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-run</span></tt>. By default,
 <tt class="docutils literal"><span class="pre">context-run:reject</span></tt>, an alarm is to be refused as unsupported
 where it has more than one definition (two or more <tt class="docutils literal">ContextAlarm</tt>
 elements, or a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>) and any of
@@ -8904,7 +8881,11 @@ a definition's run keeps its count while another definition judges
 the samples, and goes on from it when its context applies again;
 under <tt class="docutils literal"><span class="pre">context-run:reset</span></tt> it starts again from zero each time its
 context applies again. Both are tcs-xtce's own readings, as XTCE
-says nothing of it.</p>
+says nothing of it. Until <tt class="docutils literal"><span class="pre">count-per-context</span></tt> is built,
+<tt class="docutils literal"><span class="pre">context-run:reject</span></tt> refuses nothing, as no count of tcs-xtce's
+has a run of one context alone, and giving <tt class="docutils literal"><span class="pre">context-run:pause</span></tt> or
+<tt class="docutils literal"><span class="pre">context-run:reset</span></tt> is an error that says they are not
+implemented.</p>
 </li>
 <li><p id="reading-undefined-90"><strong>What a negative</strong> <tt class="docutils literal">instance</tt> <strong>refers to</strong> (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>).
 tcs-xtce reads a negative <tt class="docutils literal">instance</tt> as an earlier value of the
@@ -9569,6 +9550,35 @@ setting's <tt class="docutils literal">reject</tt>. The readings are tcs-xtce's 
 in the generated Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic" start="7">
+<li><p id="reading-incomplete-7"><strong>Encoding a container whose</strong> <tt class="docutils literal">RestrictionCriteria</tt> <strong>fixes
+values</strong> (<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Only the run-time codec meets the point.
+The generated code has no field for a value a <tt class="docutils literal">RestrictionCriteria</tt>
+fixes and writes it as a constant, so no such value is ever left
+unset there, and the code is the same under every reading. The
+run-time codec holds such a value in a slot the program may set or
+leave unset. A value set to the one fixed is packed, and one set to
+another is refused with <tt class="docutils literal">Requires</tt>, under every reading, as no
+source says a value given is replaced.</p>
+<p>Where the program leaves such a value unset, tcs-xtce refuses to pack
+it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-encode:reject</span></tt>), as the
+readings differ only there; the error, <tt class="docutils literal">NotGiven</tt>
+(<tt class="docutils literal">XTCE_DYN_ERROR_NOT_GIVEN</tt> in C), names the value, the criterion
+and the issue. <tt class="docutils literal"><span class="pre">restriction-encode:fill-missing</span></tt> packs the value
+fixed, as the Element Description says of a command's criteria, that
+the system finds the values that make them true (660.1-G-2, 4.4.5.2.4.8,
+p. 4-168), and as tcs-xtce 0 did; <tt class="docutils literal"><span class="pre">restriction-encode:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">restriction-encode:must-give</span></tt>
+refuses it with <tt class="docutils literal">NotGiven</tt>, as for any other value the program
+leaves unset. A value unpacking left in the store counts as given,
+and is written over with the one fixed, as under every reading. A
+value an <tt class="docutils literal">ArgumentAssignment</tt> fixes isn't a
+<tt class="docutils literal">RestrictionCriteria</tt>'s, and is filled in under every reading.
+Refusing the document isn't offered: every derived container has such
+a value, so only an encoding that leaves one unset relies on the
+point, which <tt class="docutils literal">reject</tt> refuses when it comes.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="documents">
 <h3>Documents</h3>
@@ -9660,6 +9670,54 @@ monitor last reported for it, as nothing new is known: the sample is
 recorded, and isn't counted. The samples before the first one judged
 have too few before them, and are <tt class="docutils literal"><span class="pre">change-too-few</span></tt>'s
 (<a class="reference internal" href="#reading-incomplete-18">reading-incomplete-18</a>), not this issue's.</p>
+</li>
+</ol>
+<ol class="arabic" start="22">
+<li><p id="reading-incomplete-22"><strong>A change alarm's percentage of an earlier sample of 0 or below</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>). By default tcs-xtce refuses, as unsupported,
+every <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>,
+naming the alarm and the setting that relaxes the refusal, as every
+one may meet an earlier sample of 0 or below. The two points are read
+by two settings, both needed to read such an alarm.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero</span></tt> says what the change
+from an earlier sample Q of 0 is (<tt class="docutils literal">reject</tt>, the default, refuses
+the alarm):</p>
+<ul class="simple">
+<li><tt class="docutils literal">error</tt> (tcs-xtce 0's reading; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): the sample can't be judged, and the
+alarm monitor fails, naming the value, with the error
+<tt class="docutils literal">PercentOfZero</tt> (<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the
+generated code's <tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their
+C and Python forms; that sample isn't recorded, and the values
+after it in the packet aren't evaluated.</li>
+<li><tt class="docutils literal"><span class="pre">no-alarm</span></tt>: the change ranges raise nothing for the sample, as
+for a change per second with no time between the samples; the
+sample is recorded and counted, so that the value's level is
+normal unless another part of its alarm raises one.</li>
+<li><tt class="docutils literal">infinite</tt>: the change is infinite, positive for a rise from 0
+and negative for a fall, so that it lies in every range unbounded
+on its side and beyond every bound; a sample that is still 0 is a
+change of 0%, as nothing changed. It is divided per sample or per
+second as any other change, and stays infinite.</li>
+</ul>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-negative</span></tt> says what the
+change from a negative earlier sample Q is (<tt class="docutils literal">reject</tt>, the default,
+refuses the alarm):</p>
+<ul class="simple">
+<li><tt class="docutils literal">absolute</tt> (tcs-xtce 0's reading; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): 100 (R - Q) / |Q|, the change
+divided by Q's size, so that a rise is positive whatever Q's sign:
+a rise from -10 to -5 is 50%.</li>
+<li><tt class="docutils literal">signed</tt>: 100 (R - Q) / Q, the formula as written for any Q, so
+that a rise from a negative Q is negative: a rise from -10 to -5 is
+-50%.</li>
+</ul>
+<p>A positive Q gives 100 (R - Q) / Q under every reading. The C and
+Python runtimes take the readings as flags of the change rule:
+<tt class="docutils literal">XTCE_PK_CHANGE_ZERO_NO_ALARM</tt>, <tt class="docutils literal">XTCE_PK_CHANGE_ZERO_INFINITE</tt> and
+<tt class="docutils literal">XTCE_PK_CHANGE_NEGATIVE_SIGNED</tt> in C, and <tt class="docutils literal">CHANGE_ZERO_NO_ALARM</tt>,
+<tt class="docutils literal">CHANGE_ZERO_INFINITE</tt> and <tt class="docutils literal">CHANGE_NEGATIVE_SIGNED</tt> in Python;
+without them, the rule reads <tt class="docutils literal">error</tt> and <tt class="docutils literal">absolute</tt>.</p>
 </li>
 </ol>
 </div>
@@ -10142,6 +10200,29 @@ C and <tt class="docutils literal">FrameSync</tt> of Python carry them as <tt cl
 <tt class="docutils literal">invert_fails</tt> and <tt class="docutils literal">invert_revert</tt>.</p>
 </li>
 </ol>
+<ol class="arabic" start="21">
+<li><p id="reading-ambiguous-21"><strong>When a CRC's</strong> <tt class="docutils literal">InitRemainder</tt> <strong>is applied</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-21">ambiguous 21</a>).
+A CRC's register may start from its <tt class="docutils literal">InitRemainder</tt> in either of the
+two usual algorithms: the direct one, in which each data bit is
+combined with the bit shifted out of the top of the register, or the
+augmented one, which follows long division and shifts the data
+through the register, followed by <tt class="docutils literal">width</tt> zero bits. From zero the
+two give the same CRC, and from any other value they don't: CRC-16 of
+polynomial <tt class="docutils literal">1021</tt> over the ASCII <tt class="docutils literal">123456789</tt>, from <tt class="docutils literal">FFFF</tt>, is
+<tt class="docutils literal">29B1</tt> by the direct algorithm and <tt class="docutils literal">E5CC</tt> by the augmented one.</p>
+<p>By default tcs-xtce refuses as unsupported a CRC whose
+<tt class="docutils literal">InitRemainder</tt> isn't zero (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">crc-init:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">crc-init:direct-register</span></tt> starts the direct register from it, as
+table-driven code does, and as tcs-xtce 0 did;
+<tt class="docutils literal"><span class="pre">crc-init:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.
+<tt class="docutils literal"><span class="pre">crc-init:augmented-register</span></tt> starts the augmented register from
+it, which tcs-xtce computes as the direct register started from the
+<tt class="docutils literal">InitRemainder</tt> times x to the power <tt class="docutils literal">width</tt>, modulo the
+polynomial (<tt class="docutils literal">1D0F</tt> for <tt class="docutils literal">FFFF</tt> above), as Williams (1993) shows the
+two to be the same. The generated Rust, C and Python and the run-time
+codec compute the CRC alike under each.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands-1">
 <h3>Commands</h3>
@@ -10513,9 +10594,19 @@ is on.</p>
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, which <tt class="docutils literal"><span class="pre">base-type-merge:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
-<p>Under <tt class="docutils literal"><span class="pre">table-rules</span></tt>, a choice of readings for a derived type's data
-encoding, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-encoding</span></tt>, is planned though not
-yet implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+<p>Under <tt class="docutils literal"><span class="pre">table-rules</span></tt>, a derived type's data encoding that differs
+from its base type's, apart from its calibrators and transform
+algorithms, or that it gives where its base type has none, is refused
+as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">derived-encoding:reject</span></tt>), as the schema lets a type give one and the
+Element Description's Table 4-1 doesn't. <tt class="docutils literal"><span class="pre">derived-encoding:keep-base</span></tt>
+ignores it, with a warning, but for its calibrators and transform
+algorithms: its base type's is used, and where its base type has none
+the type has none either. tcs-xtce 0 ignored one that differs, as
+<tt class="docutils literal"><span class="pre">keep-base</span></tt> does, and refused one where the base type has none;
+<tt class="docutils literal"><span class="pre">derived-encoding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> read them so.
+The generated Rust, C and Python and the run-time codec lay the type
+out alike under each.</p>
 </li>
 <li><p id="reading-contradictory-10"><strong>An enumeration's value written as a number</strong> (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>).
 tcs-xtce takes a label, and otherwise reads the value as an integer,
@@ -10677,13 +10768,42 @@ of its output depends on the reading; the schema's types (XTCE 1.3 schema,
 lines 4075 and 4167) decide only what a document may hold.</p>
 </li>
 <li><p id="reading-contradictory-54"><strong>What</strong> <tt class="docutils literal">signed</tt> <strong>means, and its values</strong> (<a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>).
-tcs-xtce follows the schema: <tt class="docutils literal">signed</tt> is a boolean that says whether a
-calibrated integer's value is signed, and the encoding alone says how the
-raw value is held. This covers <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> too: a signed
-type may have a BCD encoding, whose raw digits are unsigned, and a
-calibrator may give it negative values.</p>
-<p>A choice of readings, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt>, is planned
-though not yet implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+The XML form is not in doubt: tcs-xtce reads <tt class="docutils literal">signed</tt> as the
+schema's <tt class="docutils literal">xs:boolean</tt>, <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. What it means is
+chosen by <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt>, and only for an
+uncalibrated integer type, argument and parameter types alike. A
+calibrated type's <tt class="docutils literal">signed</tt> is the sign of the value its calibrator
+gives, which both sources allow, and its raw value is the encoding's
+under every reading; that covers <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> too, whose
+raw digits are unsigned while a calibrator may give negative values.</p>
+<p>The readings differ only for an uncalibrated type whose <tt class="docutils literal">signed</tt>
+disagrees with its encoding: <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> on a
+<tt class="docutils literal">twosComplement</tt>, <tt class="docutils literal">signMagnitude</tt> or <tt class="docutils literal">onesComplement</tt> encoding,
+or <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>, which is the schema's default, on an
+<tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> one.</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">signed-encoding:keep-raw</span></tt>, the default, follows the schema:
+<tt class="docutils literal">signed</tt> says nothing of the raw value, and the value is the
+encoding's, so that an 8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is -1
+whatever <tt class="docutils literal">signed</tt> says. tcs-xtce 0 read it so, and
+<tt class="docutils literal"><span class="pre">signed-encoding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it. It is
+the default though <tt class="docutils literal">reject</tt> is offered, an exception the user
+approved to the rule that the most restrictive reading is the
+default: <tt class="docutils literal">reject</tt> would refuse every uncalibrated type on an
+<tt class="docutils literal">unsigned</tt> encoding that leaves <tt class="docutils literal">signed</tt> at its default, which
+is most of them.</li>
+<li><tt class="docutils literal"><span class="pre">signed-encoding:reject</span></tt> refuses such a type, naming the issue.</li>
+<li><tt class="docutils literal"><span class="pre">signed-encoding:wrap</span></tt> lets the type's <tt class="docutils literal">signed</tt> govern, as the
+Element Description ties it to the encoding: the encoding's bits
+are read as unsigned for an unsigned type and as two's complement
+for a signed one, and written the same way, so that <tt class="docutils literal">FF</tt> is 255
+for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> on a <tt class="docutils literal">twosComplement</tt> encoding, and -1 for
+<tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt> on an <tt class="docutils literal">unsigned</tt> one. A signed type on a
+<tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> encoding is refused, as decimal digits have
+no two's complement form; so is a signed type on a 1-bit encoding
+while <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:reject</span></tt> refuses a 1-bit two's
+complement value (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>).</li>
+</ul>
 </li>
 <li><p id="reading-contradictory-55"><strong>A</strong> <tt class="docutils literal"><span class="pre">UTF-16</span></tt> <strong>example without room for its mark</strong> (<a class="reference external" href="xtce-issues.html#contradictory-55">contradictory
 55</a>). tcs-xtce follows the schema: the mark is inside the size, so the
@@ -11217,14 +11337,28 @@ the reader.</p>
 acts on it, so none of its output depends on the reading; a program that
 acts on it meets the point itself.</p>
 </li>
-<li><p id="reading-contradictory-64"><strong>Which way a transmission constraint works</strong> (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>). No
-reading needed: tcs-xtce reports a transmission constraint's condition
-as data and never acts on it (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported
-XTCE</a>), so the application decides whether a true condition allows
-sending or blocks it.</p>
-<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constraint-sense</span></tt>, which would let tcs-xtce report
-the reading an application should apply, is planned though not yet
-implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+<li><p id="reading-contradictory-64"><strong>Which way a transmission constraint works</strong> (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>).
+tcs-xtce gives a transmission constraint to the application as data
+and never acts on it (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>), so the reading is one it reports: each constraint carries
+<tt class="docutils literal">send_when_true</tt>, which says whether the application is to hold
+the command until the condition is true or while it is true.</p>
+<p>By default tcs-xtce refuses as unsupported a meta-command that has a
+<tt class="docutils literal">TransmissionConstraint</tt>, its own or one it inherits
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constraint-sense:reject</span></tt>), as only there does the
+point arise. <tt class="docutils literal"><span class="pre">constraint-sense:block-when-true</span></tt> reports that the
+command is held while the condition is true (<tt class="docutils literal">send_when_true</tt>
+false), as the specification's description of
+<tt class="docutils literal">TransmissionConstraintList</tt> and the schema's annotation of it say.
+<tt class="docutils literal"><span class="pre">constraint-sense:send-when-true</span></tt> reports that it is held until the
+condition is true (<tt class="docutils literal">send_when_true</tt> true), as the Element
+Description says, and as Yamcs does: its command queue keeps a command
+waiting until each constraint's criteria hold (Yamcs 5.14,
+<tt class="docutils literal">CommandQueueManager</tt>). tcs-xtce 0 reported the condition without a
+reading, describing it as one &quot;that must hold before the command may
+be sent&quot;, so <tt class="docutils literal"><span class="pre">constraint-sense:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+<tt class="docutils literal"><span class="pre">send-when-true</span></tt>. The Rust, C and Python run-time interfaces report
+it alike; the generated code holds no transmission constraints.</p>
 </li>
 <li><p id="reading-contradictory-65"><strong>A transmission constraint's</strong> <tt class="docutils literal">timeOut</tt> (<a class="reference external" href="xtce-issues.html#contradictory-65">contradictory 65</a>). No
 reading needed: tcs-xtce reports a transmission constraint's
@@ -11756,10 +11890,16 @@ tcs-xtce<span class="whitespace"> </span>--lang<span class="whitespace"> </span>
 </span><span class="whitespace">    </span>--resolve-open<span class="operator">=</span>overlap:runtime-error,unused-bits:must-be-zero<span class="whitespace"> </span><span class="literal string escape">\
 </span><span class="whitespace">    </span>mission.xtce<span class="whitespace"> </span>mission.h
 </pre>
-<p>Its value is a comma-separated list of <tt class="docutils literal">issue:resolution</tt> items. The
-option may be given more than once; the items add up, and a later
-resolution of an issue replaces an earlier one. An unknown issue or
-resolution is an error that lists the known ones.</p>
+<p>Its value is a list of <tt class="docutils literal">issue:resolution</tt> items separated by single
+commas. An empty value, or an empty item (two commas in a row, or a
+comma before the first item or after the last), is an error that says
+which item is empty. The option may be given more than once; the items
+of every one add up, read in the order given, and when an issue
+appears more than once, in one value or in several, its last
+occurrence overrides every earlier one, so that
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">overlap:runtime-error</span> <span class="pre">--resolve-open</span> overlap:reject</tt>
+reads <tt class="docutils literal">overlap</tt> as <tt class="docutils literal">reject</tt>. An unknown issue or resolution is an
+error that lists the known ones.</p>
 <p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt>,
 <tt class="docutils literal"><span class="pre">spline-outside</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> has the resolution
 <tt class="docutils literal">reject</tt>, which
@@ -12754,6 +12894,28 @@ computes (<a class="reference external" href="xtce-issues.html#undefined-31">und
 <td>It reads the value the check computes, once the check is verified on
 decoding and written on encoding.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-encode</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>The run-time codec refuses to pack a packet whose error check field
+the program set, with <tt class="docutils literal">CheckGiven</tt>, as XTCE doesn't say whether
+the encoder computes the field or writes the value given
+(<a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>); one left unset is computed, and generated code
+computes it. Decoding verifies the check.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">compute</tt></td>
+<td>Encoding computes the check and writes it into the field; the
+run-time codec refuses a value set for it that differs. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the example
+command of 660.1-G-2, 9.3.2.2, p. 9-6, whose checksum &quot;is calculated
+by the system&quot;.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">caller-value</span></tt></td>
+<td>Encoding writes the value the program gives, and the generated
+struct has a field for it. Source: the schema's annotation of an
+error check's <tt class="docutils literal">parameterRef</tt> (XTCE 1.3 schema, line 2543).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-field</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A checksum field that isn't an uncalibrated unsigned binary integer,
@@ -13009,6 +13171,25 @@ it. Source: the schema, &quot;Bitwise not operation&quot;.</td>
 <td><tt class="docutils literal">~</tt> gives 1 for 0 and 0 otherwise, as <tt class="docutils literal">!</tt> does. Source: the
 schema, &quot;The result of this can only be 0 or 1&quot;.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">constraint-sense</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command that has a <tt class="docutils literal">TransmissionConstraint</tt>, its own or
+one it inherits, is refused as unsupported, as XTCE doesn't say
+whether the constraint holds the command while its condition is true
+or until it is (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">block-when-true</span></tt></td>
+<td>Each constraint is reported as holding the command while its
+condition is true. Source: the specification and the schema's
+annotation of <tt class="docutils literal">TransmissionConstraintList</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">send-when-true</span></tt></td>
+<td>Each constraint is reported as holding the command until its
+condition is true. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element
+Description; Yamcs does the same.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">container-segment-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td><tt class="docutils literal">ContainerSegmentRefEntry</tt> segments of a container that add up to
@@ -13076,6 +13257,27 @@ as for a type with no calibrator. It was the default before 1.0;
 <td>Where no context matches, decoding and encoding refuse the value
 with <tt class="docutils literal">Calibration</tt>. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">context-run</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under a reading of <tt class="docutils literal"><span class="pre">alarm-context-count</span></tt> that counts each alarm
+definition's samples apart, an alarm with more than one definition,
+any of them with <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> above 1,
+is to be refused as unsupported, as XTCE doesn't say what a
+context's run does while another context applies (<a class="reference external" href="xtce-issues.html#undefined-89">undefined
+89</a>). No such reading is built yet, so it refuses nothing.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">pause</tt></td>
+<td>A definition's run keeps its count while another definition judges
+the samples. Source: tcs-xtce's own. Not implemented: giving it is
+an error until <tt class="docutils literal"><span class="pre">alarm-context-count:count-per-context</span></tt> is built.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reset</tt></td>
+<td>A definition's run starts again from zero each time its context
+applies again. Source: tcs-xtce's own. Not implemented, as
+<tt class="docutils literal">pause</tt>.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A CRC with both a <tt class="docutils literal">direction</tt> and <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is rejected;
@@ -13097,6 +13299,27 @@ data, and both together reflect it once.</td>
 <td>A <tt class="docutils literal">direction</tt> written in the document decides alone whether the
 data is reflected, and <tt class="docutils literal">reflectData</tt> is used only without one;
 the schema's default <tt class="docutils literal">direction</tt> doesn't count as written.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">crc-init</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A CRC whose <tt class="docutils literal">InitRemainder</tt> isn't zero is refused as unsupported,
+as XTCE doesn't say which register it starts (<a class="reference external" href="xtce-issues.html#ambiguous-21">ambiguous 21</a>);
+from zero the readings agree.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">direct-register</span></tt></td>
+<td>The <tt class="docutils literal">InitRemainder</tt> is the value the direct register starts
+from, the register in which each data bit is combined with the
+bit shifted out of its top, as table-driven code and the Rocksoft
+model of CRCs have it. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: Williams, &quot;A Painless Guide to CRC
+Error Detection Algorithms&quot; (1993).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">augmented-register</span></tt></td>
+<td>The <tt class="docutils literal">InitRemainder</tt> is the value the augmented register starts
+from, the register of long division, through which the data is
+shifted, followed by <tt class="docutils literal">width</tt> zero bits. Source: the same.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">custom-alarm-level</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13185,6 +13408,23 @@ still reads it.</td>
 <td><tt class="docutils literal"><span class="pre">whole-data</span></tt></td>
 <td>All the bits the CRC covers are one word, rounded up to whole
 bytes.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">derived-encoding</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, a type whose data encoding
+differs from its base type's, apart from its calibrators and
+transform algorithms, or that gives one where its base type has
+none, is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">keep-base</span></tt></td>
+<td>Its data encoding is ignored, with a warning, but for its
+calibrators and transform algorithms: its base type's is used, and
+where its base type has none it has none either. Source: the
+Element Description, Table 4-1 (p. 4-18), &quot;cannot be overridden or
+changed by the child&quot;. It was the default before 1.0 for an
+encoding that differs; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it there, and refuses
+one where the base type has none, as tcs-xtce 0 did.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13552,11 +13792,15 @@ rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">whole-container</span></tt></td>
-<td>An <tt class="docutils literal">idlePattern</tt> is the pattern of a whole container sent when
+<td><p class="first">An <tt class="docutils literal">idlePattern</tt> is the pattern of a whole container sent when
 there is no telemetry, which a packet codec never makes, and is
 ignored; unallocated bits are zero (<a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>). It was
 the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Green
-Book, 4.3.4.4 (p. 4-135).</td>
+Book, 4.3.4.4 (p. 4-135).</p>
+<p class="last">Why no option for writing the pattern into the gaps: no source says
+which bits of the pattern fill them, and <tt class="docutils literal"><span class="pre">whole-container</span></tt> covers
+the use.</p>
+</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">included-assignment</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -14369,6 +14613,49 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 from each enclosing one in turn, as <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt> looks for
 an unqualified name. Source: Yamcs.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Every <tt class="docutils literal">ChangeAlarmRanges</tt> with
+<tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is refused as unsupported, as
+each may meet a negative earlier sample (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">absolute</tt></td>
+<td>The change from a negative earlier sample Q is
+100 (R - Q) / |Q|. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: tcs-xtce's own, as tcs-xtce 0 read it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">signed</tt></td>
+<td>The change from a negative earlier sample Q is 100 (R - Q) / Q, so
+that a rise is negative. Source: the formula for a positive Q,
+applied as written.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">percent-change-baseline-zero</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Every <tt class="docutils literal">ChangeAlarmRanges</tt> with
+<tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> is refused as unsupported, as
+each may meet an earlier sample of 0 (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">error</tt></td>
+<td>A change from an earlier sample of 0 fails the alarm monitor with
+<tt class="docutils literal">PercentOfZero</tt>, naming the value. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as tcs-xtce 0 read
+it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-alarm</span></tt></td>
+<td>The change ranges raise nothing for a sample whose earlier sample
+is 0; it is recorded and counted. Source: tcs-xtce's own, as a
+change per second with no time between the samples raises nothing.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">infinite</tt></td>
+<td>A change from an earlier sample of 0 is infinite, signed as the
+change is; one that is still 0 is 0%. Source: tcs-xtce's own, the
+limit of the percentage as the earlier sample nears 0.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">polynomial-terms</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">PolynomialCalibrator</tt> with two or more <tt class="docutils literal">Term</tt> elements of one
@@ -14510,6 +14797,25 @@ checks cover the copy, an included container's that container.</td>
 (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). It is the only resolution, as no reasonable
 reading exists (see <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">restriction-encode</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Packing with the run-time codec is refused where a value a
+<tt class="docutils literal">RestrictionCriteria</tt> fixes is left unset, with <tt class="docutils literal">NotGiven</tt>, as
+XTCE doesn't say whether it is filled in or must be given
+(<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Reading the document isn't refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">fill-missing</span></tt></td>
+<td>Such a value is packed as the one fixed. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element Description's
+reading of a command's criteria, as assertions the system makes true
+(4.4.5.2.4.8, p. 4-168).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">must-give</span></tt></td>
+<td>Such a value must be given, as any other value must, and is refused
+with <tt class="docutils literal">NotGiven</tt> where it isn't. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">restriction-pattern</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A string type's <tt class="docutils literal">restrictionPattern</tt> is refused as unsupported,
@@ -14618,6 +14924,26 @@ schema's <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 
 <td>A <tt class="docutils literal">VariableFrameStream</tt>'s flag of fewer than 2 bits is refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). It is the only resolution, as no
 reasonable reading exists (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">signed-encoding</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">keep-raw</span></tt></td>
+<td>An uncalibrated integer type's value is its encoding's, whatever its
+<tt class="docutils literal">signed</tt> says (<a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>). The default, though <tt class="docutils literal">reject</tt>
+is offered, as the user approved; it was the default before 1.0, and
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the XTCE 1.3 schema's annotation of
+<tt class="docutils literal">signed</tt> (line 3664).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An uncalibrated integer type whose <tt class="docutils literal">signed</tt> disagrees with its
+encoding is refused.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">wrap</tt></td>
+<td>The encoding's bits are read and written as the type's <tt class="docutils literal">signed</tt>
+says: unsigned for an unsigned type, two's complement for a signed
+one; a signed type on a BCD encoding is refused. Source: the Element
+Description's <tt class="docutils literal">signed</tt> (660.1-G-2, 4.3.2.4.4.4, p. 4-86).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">signed-one-bit</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15053,6 +15379,18 @@ exists (see <a class="reference internal" href="#reading-undefined-15">reading-u
 epoch or an epoch given as a date. Source: tcs-xtce's own; the Element
 Description only recommends a zone (3.4.3.2.6, p. 3-9).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">trailing-data</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding a packet fails with <tt class="docutils literal">Trailing</tt> where the bytes given go
+on after its container ends (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>). No document is
+refused, as any container may meet such a packet: only the bytes
+a program gives rely on the point. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">ignore-trailing</span></tt></td>
+<td>The bytes after the container are ignored. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">transform-bit-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Transformed binary data whose <tt class="docutils literal">bitOrder</tt> is
@@ -15420,7 +15758,10 @@ and the Element Description, and documents written for them rely on it
 departure, as that implementation makes it. It may be given more than
 once, and with several items; an implementation's departures are
 listed, and so copied, one by one, as a document written for it may
-rely on only some. Without it, tcs-xtce follows XTCE.</p>
+rely on only some. Without it, tcs-xtce follows XTCE. As for
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, an empty value, or an empty item (two commas in a row,
+or a comma before the first item or after the last), is an error that
+says which item is empty.</p>
 <p>It is apart from <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, which reads what XTCE leaves open:
 a departure goes against what XTCE says. A tag given to both, as
 <tt class="docutils literal"><span class="pre">partial-byte-order</span></tt> may be (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -15639,7 +15980,9 @@ with the kind each is:</p>
 refused, though an algorithm written in one is.</p>
 <p><tt class="docutils literal"><span class="pre">--allow-behaviour</span></tt> takes a comma-separated list of kinds, or <tt class="docutils literal">all</tt>,
 and may be given more than once; the kinds of every one given are
-allowed. A build with the <tt class="docutils literal">behaviour</tt> feature evaluates every kind,
+allowed. An empty value, or an empty item (two commas in a row, or a
+comma before the first item or after the last), is an error that says
+which item is empty. A build with the <tt class="docutils literal">behaviour</tt> feature evaluates every kind,
 whatever it says. The run-time codec takes the same choice, in Rust as
 <tt class="docutils literal"><span class="pre">Options::allow_behaviour</span></tt>, which <tt class="docutils literal"><span class="pre">Allowed::parse</span></tt> reads from the
 option's values.</p>

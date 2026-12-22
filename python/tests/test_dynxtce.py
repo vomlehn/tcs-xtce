@@ -34,6 +34,9 @@ def readings(name: str) -> list[str]:
 DEMO_READINGS = readings("demo-resolve-open.txt")
 # The readings commanding.xtce is read with.
 COMMANDING_READINGS = readings("commanding-resolve-open.txt")
+# The crc-init reading check-order.xtce and check-order-tail.xtce are read
+# with, as their CRCs start from FFFF (ambiguous 21).
+CRC_INIT = "crc-init:direct-register"
 
 
 def ms(s: float):
@@ -331,6 +334,90 @@ class DynamicTest(unittest.TestCase):
             with self.assertRaisesRegex(SetError, "more than its encoding"):
                 store.set_raw(x, 256)
 
+
+    def test_check_encode_readings(self):
+        """Packs P, whose XOR's field is K, under each reading of
+        --resolve-open check-encode (undefined 93), with K unset and set
+        to the XOR: reject, the default, computes K unset and refuses K
+        set; compute takes both; caller-value refuses K unset and writes
+        K set."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="A" parameterTypeRef="U8"/>'
+               b'<Parameter name="K" parameterTypeRef="U8"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="P"><BinaryEncoding>'
+               b'<ErrorDetectCorrect><XOR parameterRef="K"/>'
+               b"</ErrorDetectCorrect></BinaryEncoding><EntryList>"
+               b'<ParameterRefEntry parameterRef="A"/>'
+               b'<ParameterRefEntry parameterRef="K"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        both = bytes([0x5a, 0x5a])
+        for readings, unset, given in (
+                ([], both, None), (["check-encode:reject"], both, None),
+                (["check-encode:compute"], both, both),
+                (["check-encode:caller-value"], None, both)):
+            with self.subTest(readings=readings):
+                m = Mission([doc], resolve_open=readings)
+                p = m.container(m.top, "/Sat/P")
+                store = m.store()
+                store.set(m.parameter(m.top, "/Sat/A"), 0x5a)
+                if unset is None:
+                    with self.assertRaises(PacketError):
+                        m.pack(p, store)
+                else:
+                    self.assertEqual(m.pack(p, store), unset)
+                store.set(m.parameter(m.top, "/Sat/K"), 0x5a)
+                if given is None:
+                    with self.assertRaisesRegex(PacketError,
+                                                "^/Sat/K is set.*undefined 93"):
+                        m.pack(p, store)
+                else:
+                    self.assertEqual(m.pack(p, store), given)
+
+    def test_restriction_encode_readings(self):
+        """Packs Hk, whose base's RestrictionCriteria fixes Apid at 5,
+        with Apid unset under each reading of --resolve-open
+        restriction-encode (incomplete 7): fill-missing packs 5, and
+        reject, the default, and must-give refuse it; Apid set to 5 packs
+        under every reading."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="Apid" parameterTypeRef="U8"/>'
+               b'<Parameter name="V" parameterTypeRef="U8"/></ParameterSet>'
+               b"<ContainerSet>"
+               b'<SequenceContainer name="Header" abstract="true">'
+               b'<EntryList><ParameterRefEntry parameterRef="Apid"/>'
+               b"</EntryList></SequenceContainer>"
+               b'<SequenceContainer name="Hk"><EntryList>'
+               b'<ParameterRefEntry parameterRef="V"/></EntryList>'
+               b'<BaseContainer containerRef="Header"><RestrictionCriteria>'
+               b'<Comparison parameterRef="Apid" value="5"/>'
+               b"</RestrictionCriteria></BaseContainer></SequenceContainer>"
+               b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
+        for readings, fills in (([], False),
+                                (["restriction-encode:fill-missing"], True),
+                                (["restriction-encode:must-give"], False),
+                                (["restriction-encode:reject"], False)):
+            with self.subTest(readings=readings):
+                m = Mission([doc], resolve_open=readings)
+                hk = m.container(m.top, "/Sat/Hk")
+                store = m.store()
+                store.set(m.parameter(m.top, "/Sat/V"), 9)
+                if fills:
+                    self.assertEqual(m.pack(hk, store), bytes([5, 9]))
+                else:
+                    with self.assertRaisesRegex(PacketError,
+                                                "^/Sat/Apid isn't set"):
+                        m.pack(hk, store)
+                store.set(m.parameter(m.top, "/Sat/Apid"), 5)
+                self.assertEqual(m.pack(hk, store), bytes([5, 9]))
     def test_a_value_outside_its_type_is_refused_when_set(self):
         # X is unsigned, calibrated through y = x - 10: -1 would be raw 9,
         # which decodes to another value. Y is an uncalibrated 8-bit one.
@@ -535,21 +622,25 @@ class DynamicTest(unittest.TestCase):
         text = (MISSION / "little-endian-crc.xtce").read_bytes()
         with self.assertRaisesRegex(
                 ValueError, r"(?s)\(incomplete 23\).*" r"data-reflect-word"):
-            Mission([text], resolve_open=["data-reflect:little-endian"])
+            Mission([text], resolve_open=["data-reflect:little-endian",
+                                  "crc-init:direct-register"])
         with self.assertRaisesRegex(ValueError, r"(?s)data-reflect-direction"):
             Mission([text],
                     resolve_open=["data-reflect:little-endian",
                                   "data-reflect-word:crc-width",
                                   "data-reflect-tail:pad-front",
-                                  "check-span:to-field"])
+                                  "check-span:to-field",
+                                  "crc-init:direct-register"])
         with self.assertRaisesRegex(ValueError, r"(?s)data-reflect-tail"):
             Mission([text],
                     resolve_open=["data-reflect:little-endian",
                                   "data-reflect-word:crc-width",
                                   "data-reflect-direction:independent",
-                                  "check-span:to-field"])
+                                  "check-span:to-field",
+                                  "crc-init:direct-register"])
         common = ["data-reflect:little-endian", "check-span:to-field",
-                  "data-reflect-direction:independent"]
+                  "data-reflect-direction:independent",
+                  "crc-init:direct-register"]
         for word, tail, odd, bits in [
                 ("crc-width", "pad-front", "313233e712", "315f70"),
                 ("crc-width", "pad-back", "313233b1e4", "3155b0"),
@@ -569,7 +660,8 @@ class DynamicTest(unittest.TestCase):
         # varies is refused when a packet leaves bits over.
         m = Mission([(MISSION / "little-endian-tail.xtce").read_bytes()],
                     resolve_open=["data-reflect:little-endian",
-                                  "data-reflect-word:crc-width"])
+                                  "data-reflect-word:crc-width",
+                              "crc-init:direct-register"])
         c = m.container(m.top, "/Tail/Var")
         m.unpack(c, bytes.fromhex("014133d3"), m.scratch())
         with self.assertRaises(PacketError) as cm:
@@ -591,6 +683,32 @@ class DynamicTest(unittest.TestCase):
             f"{spell('data-reflect-tail:pad-front')}, "
             f"{spell('data-reflect-tail:pad-back')} or "
             f"{spell('data-reflect-tail:leave')}")
+
+    def test_idle_pattern_readings(self):
+        # A container with an idlePattern and bits no entry occupies (4 of
+        # 8) is refused under idle-pattern:reject, naming the setting, and
+        # read under whole-container, which ignores the pattern.
+        text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                b'20250214" name="Sat"><TelemetryMetaData>'
+                b'<ParameterTypeSet><IntegerParameterType name="U4" '
+                b'signed="false"><IntegerDataEncoding sizeInBits="4"/>'
+                b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+                b'<Parameter name="A" parameterTypeRef="U4"/></ParameterSet>'
+                b'<ContainerSet><SequenceContainer name="P" '
+                b'idlePattern="0xAA"><EntryList><ParameterRefEntry '
+                b'parameterRef="A"/></EntryList></SequenceContainer>'
+                b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
+        with self.assertRaisesRegex(ValueError,
+                                    r'idle-pattern:reject"\] rejects it'):
+            Mission([text],
+                    resolve_open=["all:tcsxtce-0", "idle-pattern:reject"])
+        m = Mission([text],
+                    resolve_open=["all:tcsxtce-0",
+                                  "idle-pattern:whole-container"])
+        scratch, store = m.scratch(), m.store()
+        m.unpack(m.container(m.top, "/Sat/P"), bytes([0xA5]), scratch)
+        store.commit(scratch)
+        self.assertEqual(store.get(m.parameter(m.top, "/Sat/A")), 10)
 
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
@@ -664,7 +782,11 @@ class DynamicTest(unittest.TestCase):
                b'<Comparison parameterRef="kind" value="1"/>'
                b"</RestrictionCriteria></BaseContainer></SequenceContainer>"
                b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
-        m = Mission([doc], resolve_open=["non-abstract-base:both"])
+        # The byte after Header's is Body's x, which unpacking as Header
+        # leaves (undefined 92).
+        m = Mission([doc],
+                    resolve_open=["non-abstract-base:both",
+                                  "trailing-data:ignore-trailing"])
         header = m.container(m.top, "/Sat/Header")
         body = m.container(m.top, "/Sat/Body")
         scratch = m.scratch()
@@ -679,18 +801,20 @@ class DynamicTest(unittest.TestCase):
     # message-match-layout (incomplete 21), the readings it is read with,
     # and None where it is read, or text its refusal holds.
     BATCH2 = [
-        ("check-order.xtce", ["check-span:to-field"], "undefined 140"),
+        ("check-order.xtce", ["check-span:to-field", CRC_INIT],
+         "undefined 140"),
         ("check-order.xtce",
-         ["check-span:to-field", "check-order:document-order"],
+         ["check-span:to-field", CRC_INIT, "check-order:document-order"],
          "check-order:document-order"),
-        ("check-order.xtce", ["check-span:to-field", "check-order:field-order"],
-         None),
-        ("check-order.xtce", ["check-span:to-field", "check-order:as-received"],
+        ("check-order.xtce",
+         ["check-span:to-field", CRC_INIT, "check-order:field-order"], None),
+        ("check-order.xtce",
+         ["check-span:to-field", CRC_INIT, "check-order:as-received"], None),
+        ("check-order-tail.xtce",
+         ["check-span:exclude-field", CRC_INIT, "check-order:document-order"],
          None),
         ("check-order-tail.xtce",
-         ["check-span:exclude-field", "check-order:document-order"], None),
-        ("check-order-tail.xtce",
-         ["check-span:exclude-field", "check-order:field-order"],
+         ["check-span:exclude-field", CRC_INIT, "check-order:field-order"],
          "check-span:exclude-field"),
         ("auto-invert.xtce",
          ["sync-check:consecutive", "auto-invert-lock-loss:keep"],
@@ -786,6 +910,104 @@ class DynamicTest(unittest.TestCase):
             Mission([self.TWO_ISSUES], resolve_open=["no-such-issue:x"])
         self.assertTrue(str(caught.exception).startswith("resolve_open: "),
                         str(caught.exception))
+
+    def test_empty_resolve_open_values_and_items_are_refused(self):
+        for bad, says in (("name-scope:local,,overlap:overwrite", "item 2"),
+                          (",name-scope:local", "item 1"),
+                          ("name-scope:local,", "item 2"),
+                          ("", "a value is empty")):
+            with self.assertRaises(ValueError) as caught:
+                Mission([self.TWO_ISSUES], resolve_open=[bad])
+            self.assertTrue(str(caught.exception).startswith("resolve_open: "),
+                            str(caught.exception))
+            self.assertIn(says, str(caught.exception))
+
+    def test_empty_match_implementation_values_and_items_are_refused(self):
+        for bad, says in (
+                ("aggregate-array:yamcs,,json-initial:yamcs", "item 2"),
+                (",aggregate-array:yamcs", "item 1"),
+                ("aggregate-array:yamcs,", "item 2"), ("", "a value is empty")):
+            with self.assertRaises(ValueError) as caught:
+                Mission([self.TWO_ISSUES], match_implementation=[bad])
+            self.assertTrue(
+                str(caught.exception).startswith("match_implementation: "),
+                str(caught.exception))
+            self.assertIn(says, str(caught.exception))
+
+    def test_the_last_reading_of_an_issue_wins(self):
+        # Several values add up, in order, and an issue's last reading
+        # overrides every earlier one, in one value or across values.
+        doc = (MISSION / "percent-change-baseline.xtce").read_bytes()
+        base = "change-too-few:normal,change-sign:signed"
+        zero = "percent-change-baseline-zero"
+        negative = "percent-change-baseline-negative"
+        m = Mission([doc],
+                    resolve_open=[f"{base},{zero}:error,{negative}:signed",
+                                  f"{zero}:infinite", f"{negative}:absolute"])
+        self.assertEqual(self.percent_levels(m, (0, 5, -10, -5))[1],
+                         ("warning", "normal"))
+        with self.assertRaisesRegex(ValueError, f'{zero}:reject"\\]'):
+            Mission([doc],
+                    resolve_open=[f"{base},{zero}:infinite",
+                                  f"{negative}:absolute", f"{zero}:reject"])
+
+    def percent_levels(self, m, values):
+        """Monitors a packet of each value of tests/mission/
+        percent-change-baseline.xtce, X and Y both holding it.
+
+        Args:
+            m:      The mission.
+            values: The values, one a second.
+
+        Returns:
+            The levels of X and Y in each packet, or "PercentOfZero" in
+            place of the pair where the monitor fails, after which no more
+            are monitored.
+        """
+        p = m.container(m.top, "/PercentBaseline/P")
+        mon, got = m.monitor(), []
+        for t, x in enumerate(values):
+            scratch = m.scratch()
+            m.unpack(p, bytes([x & 0xff, x & 0xff]), scratch)
+            try:
+                levels = m.monitor_alarms(scratch, mon, float(t))
+            except PacketError as e:
+                # The message says the earlier sample is 0, and names the
+                # setting in force.
+                self.assertIn("that sample is 0", str(e))
+                self.assertIn("percent-change-baseline-zero:error", str(e))
+                got.append("PercentOfZero")
+                break
+            got.append(tuple(level for _, level in levels))
+        return got
+
+    def test_a_percentage_of_0_or_below_follows_its_settings(self):
+        # Incomplete 22: each setting's reject refuses the mission; X is a
+        # warning on a rise of 40% or more, Y on a fall of 40% or more.
+        doc = (MISSION / "percent-change-baseline.xtce").read_bytes()
+        base = "change-too-few:normal,change-sign:signed"
+        zero = "percent-change-baseline-zero"
+        negative = "percent-change-baseline-negative"
+        for refused in (zero, negative):
+            other = negative if refused == zero else zero
+            with self.assertRaisesRegex(ValueError,
+                                        f'{refused}:reject"\\] rejects it'):
+                Mission([doc],
+                        resolve_open=[f"{base},{other}:tcsxtce-0,{refused}"
+                                      ":reject"])
+        values = (0, 5, 0, 0, -10, -5)
+        n, w = "normal", "warning"
+        for readings, want in (
+                ([f"{zero}:tcsxtce-0", f"{negative}:tcsxtce-0"],
+                 [(n, n), "PercentOfZero"]),
+                ([f"{zero}:no-alarm", f"{negative}:signed"],
+                 [(n, n), (n, n), (n, w), (n, n), (n, n), (n, w)]),
+                ([f"{zero}:infinite", f"{negative}:absolute"],
+                 [(n, n), (w, n), (n, w), (n, n), (n, w), (w, n)])):
+            m = Mission([doc], resolve_open=[base, *readings])
+            self.assertEqual(self.percent_levels(m, values), want, readings)
+        m = Mission([doc], resolve_open=[base, "all:tcsxtce-0"])
+        self.assertEqual(self.percent_levels(m, (-10, -5)), [(n, n), (w, n)])
 
     def test_a_read_error_says_where_it_is_as_attributes(self):
         with self.assertRaises(ValueError) as caught:
@@ -1847,11 +2069,29 @@ class CommandingTest(unittest.TestCase):
                   "conditions": [compare(param("Mode"), "==", value("On")),
                                  compare(param("T"), "<", value("2"))]},
               "arguments": [("Op", "7")], "time_out": "PT3S",
-              "suspendable": True, "time_out_duration": seconds(3)},
+              "suspendable": True, "time_out_duration": seconds(3),
+              "send_when_true": True},
              {"by": "/Sat/Base",
               "condition": compare(param("On"), "==", value("true")),
               "arguments": [], "time_out": None, "suspendable": False,
-              "time_out_duration": None}])
+              "time_out_duration": None, "send_when_true": True}])
+
+    def test_constraint_sense_readings(self):
+        """--resolve-open constraint-sense (contradictory 64): reject
+        refuses a TransmissionConstraint, and block-when-true gives each
+        constraint as holding the command while its condition is true;
+        send-when-true, the readings', is checked above."""
+        doc = (MISSION / "commanding.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "constraint-sense:reject"])
+        self.assertIn("constraint-sense:reject", str(e.exception))
+        m = Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "constraint-sense:block-when-true"])
+        c = m.constraints(m.meta_command(m.top, "/Sat/Sub/Cmd"))
+        self.assertEqual([x["send_when_true"] for x in c], [False, False])
 
     def test_the_interlock(self):
         self.assertEqual(self.m.interlock(self.cmd),

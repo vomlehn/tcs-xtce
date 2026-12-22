@@ -3619,9 +3619,9 @@ fn show_readings(app: &Shared, key: u64) {
         if ok {
             let resolve = d.get_resolve_open();
             let matched = d.get_match_implementation();
-            match settings::Readings::parse(
-                [resolve.as_str()],
-                [matched.as_str()],
+            match settings::Readings::parse_lines(
+                resolve.as_str(),
+                matched.as_str(),
             ) {
                 Ok(r) => {
                     let msg = set_readings(&a2, r);

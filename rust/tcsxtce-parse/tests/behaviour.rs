@@ -148,8 +148,13 @@ fn allowed_refuses_an_empty_item_or_stray_space() {
 fn read(allowed: &[&str]) -> Result<Mission, tcsxtce_parse::dynxtce::Error> {
     let opts = Options {
         allow_behaviour: Allowed::parse(allowed.iter().copied()).unwrap(),
-        // The integer type's calibrated value is rounded.
-        resolve: Resolutions::parse(["calibrated-rounding:half-up"]).unwrap(),
+        // The integer type's calibrated value is rounded, and its CustomAlarm's
+        // algorithm returns the level (undefined 42).
+        resolve: Resolutions::parse([
+            "calibrated-rounding:half-up",
+            "custom-alarm-level:hook-level",
+        ])
+        .unwrap(),
         ..Options::default()
     };
     Mission::read_from_opts([("b.xtce", DOC.as_bytes())], &opts)

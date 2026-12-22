@@ -21,7 +21,7 @@
 #[cfg(feature = "alloc")]
 use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
-pub use crate::flat::algorithm::{ChangeRule, Delta, SpanUse};
+pub use crate::flat::algorithm::{ChangeRule, Delta, PercentZero, SpanUse};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
@@ -161,6 +161,10 @@ pub enum PacketError {
     /// change is a percentage of the earlier sample, as that sample is 0,
     /// which has no percentage.
     PercentOfZero { field: &'static str },
+    /// When decoding a whole packet, the bytes given go on after the
+    /// packet of `container` ends, under `--resolve-open
+    /// trailing-data:runtime-error` (undefined 92).
+    Trailing { container: &'static str },
     /// The CRC in `field` takes its data in little-endian order, `word`
     /// bits at a time, under `--resolve-open data-reflect:little-endian`,
     /// but the data it covers is `bits` bits long, not a whole number of
@@ -176,7 +180,7 @@ pub enum PacketError {
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 27] = [
+    pub const KINDS: [&'static str; 28] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -203,6 +207,7 @@ impl PacketError {
         "Unformattable",
         "Undefined",
         "PercentOfZero",
+        "Trailing",
         "PartWord",
     ];
 
@@ -236,6 +241,7 @@ impl PacketError {
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
             Self::Unterminated { .. } => "Unterminated",
+            Self::Trailing { .. } => "Trailing",
             Self::Undecodable { .. } => "Undecodable",
             Self::Unformattable { .. } => "Unformattable",
             Self::Undefined { .. } => "Undefined",
@@ -295,6 +301,7 @@ impl PacketError {
                 condition: second,
             },
             "Unterminated" => Self::Unterminated { field },
+            "Trailing" => Self::Trailing { container: field },
             "Undecodable" => Self::Undecodable {
                 container: field,
                 condition: second,
@@ -346,6 +353,7 @@ impl PacketError {
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
+            | Self::Trailing { container: n }
             | Self::NoAlgorithm { name: n }
             | Self::Truncated { field: n }
             | Self::BadPosition { field: n }
@@ -512,8 +520,13 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             "the alarm of {n} can't be judged: its ChangeAlarmRanges \
              takes the change as a percentage (changeBasis \
              percentageChange) of the earlier sample, but that sample \
-             is 0, which has no percentage; give the alarm changeBasis \
-             absoluteChange if {n} may be 0"
+             is 0, which has no percentage under \
+             \u{2}--resolve-open percent-change-baseline-zero:error \
+             (incomplete 22); give the alarm changeBasis absoluteChange if \
+             {n} may be 0, or give \u{1}--resolve-open \
+             percent-change-baseline-zero:no-alarm to let such a change \
+             raise nothing, or \u{1}--resolve-open \
+             percent-change-baseline-zero:infinite to take it as infinite"
         ),
         "OutOfRange" => write!(
             f,
@@ -529,6 +542,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              packet; where another value gives its size, --resolve-open \
              missing-terminator:fill-allocation takes the string to the end \
              of that size instead"
+        ),
+        "Trailing" => write!(
+            f,
+            "the bytes given go on after the packet of {n} ends, which \
+             \u{2}--resolve-open trailing-data:runtime-error refuses: give \
+             the packet's bytes alone, or decode it with decode_prefix, \
+             which gives the bytes it took; \u{1}--resolve-open \
+             trailing-data:ignore-trailing ignores the bytes after it"
         ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
         "NotInvertible" => {
@@ -622,10 +643,35 @@ pub trait Packet: Sized {
     /// Upper bound on the encoded size, used to preallocate buffers.
     const MAX_BYTES: usize;
 
-    /// Decodes a packet that starts at the first byte of `data`.  Bytes after
-    /// the packet are ignored.
+    /// Whether bytes after the packet are ignored when it is decoded, as
+    /// generated code made with `--resolve-open
+    /// trailing-data:ignore-trailing` says; otherwise they are refused
+    /// (undefined 92).
+    const IGNORE_TRAILING: bool = false;
+
+    /// Decodes a packet that starts at the first byte of `data` and, unless
+    /// [`Packet::IGNORE_TRAILING`], ends at its last.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The packet.
+    ///
+    /// # Returns
+    ///
+    /// The packet.
+    ///
+    /// # Errors
+    ///
+    /// The [`PacketError`] that stopped decoding, or `Trailing` if `data`
+    /// goes on after the packet and its bytes aren't ignored.
     fn decode(data: &[u8]) -> Result<Self> {
-        Self::decode_prefix(data).map(|(p, _)| p)
+        let (p, used) = Self::decode_prefix(data)?;
+        if used < data.len() && !Self::IGNORE_TRAILING {
+            return Err(PacketError::Trailing {
+                container: Self::NAME,
+            });
+        }
+        Ok(p)
     }
 
     /// Decodes a packet that starts at the first byte of `data`.

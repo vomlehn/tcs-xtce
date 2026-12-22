@@ -2829,6 +2829,21 @@ pub struct Change {
     /// `unjudged_none` is `change-unjudged:normal`: the change ranges
     /// raise nothing.
     pub unjudged_carry: bool,
+    /// For a percentage, whether an earlier sample of 0 lets the change
+    /// ranges raise nothing, as `--resolve-open
+    /// percent-change-baseline-zero:no-alarm` reads it.
+    pub zero_no_alarm: bool,
+    /// For a percentage, whether the change from an earlier sample of 0
+    /// is infinite (0 for no change), as `--resolve-open
+    /// percent-change-baseline-zero:infinite` reads it. Neither this nor
+    /// `zero_no_alarm` is `percent-change-baseline-zero:error`: the
+    /// monitor fails with `PercentOfZero`.
+    pub zero_infinite: bool,
+    /// For a percentage, whether the change from a negative earlier
+    /// sample is divided by the signed sample, as `--resolve-open
+    /// percent-change-baseline-negative:signed` reads it, rather than by
+    /// its absolute value (`absolute`).
+    pub negative_signed: bool,
 }
 value_record!(
     Change,
@@ -2843,7 +2858,10 @@ value_record!(
         per_sample,
         decimate,
         unjudged_none,
-        unjudged_carry
+        unjudged_carry,
+        zero_no_alarm,
+        zero_infinite,
+        negative_signed
     ]
 );
 
@@ -2870,6 +2888,15 @@ impl Change {
         }
         if self.decimate {
             f |= al::CHANGE_DECIMATE;
+        }
+        if self.zero_no_alarm {
+            f |= al::CHANGE_ZERO_NO_ALARM;
+        }
+        if self.zero_infinite {
+            f |= al::CHANGE_ZERO_INFINITE;
+        }
+        if self.negative_signed {
+            f |= al::CHANGE_NEGATIVE_SIGNED;
         }
         f
     }
@@ -3302,6 +3329,13 @@ pub struct Local {
     pub optional: bool,
     /// Whether it holds a checksum.
     pub checksum: bool,
+    /// Whether, though it holds a checksum, encoding writes the value the
+    /// program gives rather than computing it, under `--resolve-open
+    /// check-encode:caller-value` (undefined 93): the generated struct
+    /// then has a field for it. Decoding verifies the checksum either way.
+    /// Not part of the model the parsers compare: `checksum` and the
+    /// readings in force give it.
+    pub caller_value: bool,
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
@@ -4678,7 +4712,8 @@ pub struct Significance {
 }
 
 /// One of a meta-command's transmission constraints, as data: a
-/// condition that must hold before the command may be sent.
+/// condition that holds the command back, either while it is true or
+/// until it is, as [`Constraint::send_when_true`] says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Constraint {
     /// The qualified name of the meta-command that gives it.
@@ -4692,6 +4727,12 @@ pub struct Constraint {
     pub time_out: Option<Duration>,
     /// Whether it may be suspended.
     pub suspendable: bool,
+    /// Whether the command is held until the condition is true, under
+    /// `--resolve-open constraint-sense:send-when-true`, rather than while
+    /// it is true, under `constraint-sense:block-when-true`
+    /// (contradictory 64): which an application that sends commands is
+    /// to apply.
+    pub send_when_true: bool,
 }
 
 /// A meta-command's Interlock, as data: it holds back the next command
@@ -5431,14 +5472,15 @@ impl Local {
         self.raw_members.iter().position(|(p, _)| p == path)
     }
 
-    /// Says whether generated code computes the value: it is not a field
-    /// of the generated struct.
+    /// Says whether encoding computes the value: it is not a field of the
+    /// generated struct, and the run-time codec fills it in.
     ///
     /// # Returns
     ///
-    /// True for a checksum field.
+    /// True for a checksum field, unless encoding writes the value the
+    /// program gives (`check-encode:caller-value`).
     pub fn computed(&self) -> bool {
-        self.checksum
+        self.checksum && !self.caller_value
     }
 
     /// Gives the value's type.

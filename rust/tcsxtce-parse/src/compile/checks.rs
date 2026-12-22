@@ -143,7 +143,90 @@ fn hexnum(h: Option<&str>, mask: u64, where_: &str) -> Result<u64> {
     Ok(n.to_u64().expect("a masked number"))
 }
 
+/// Gives the value a direct register starts from that computes the CRC
+/// an augmented register gives from `init`: `init` times x to the power
+/// `width`, modulo the polynomial, which is what the augmented register
+/// holds once the first `width` bits of the message have reached its top
+/// (Williams, "A Painless Guide to CRC Error Detection Algorithms", 1993,
+/// sections 7 and 10). From zero the two are the same.
+///
+/// # Arguments
+///
+/// * `width` - The CRC's width in bits, 1 to 64.
+/// * `poly`  - Its polynomial, without the top term.
+/// * `init`  - The augmented register's initial value.
+///
+/// # Returns
+///
+/// The direct register's initial value.
+fn augmented_init(width: i64, poly: u64, init: u64) -> u64 {
+    let top = 1u64 << (width - 1);
+    let mask = if width == 64 {
+        u64::MAX
+    } else {
+        (1u64 << width) - 1
+    };
+    let mut reg = init;
+    for _ in 0..width {
+        let carry = reg & top != 0;
+        reg = (reg << 1) & mask;
+        if carry {
+            reg ^= poly;
+        }
+    }
+    reg
+}
+
 impl<'a> Compiler<'a> {
+    /// Gives the value a CRC's register starts from, its InitRemainder
+    /// read as `--resolve-open crc-init` says (ambiguous 21): as the
+    /// direct register's, which the computation uses, under
+    /// `direct-register`, or as an augmented register's, turned into the
+    /// direct register's, under `augmented-register`. The two differ only
+    /// where it isn't zero, and only there does `reject`, the default,
+    /// refuse it.
+    ///
+    /// # Arguments
+    ///
+    /// * `width`  - The CRC's width in bits, 1 to 64.
+    /// * `poly`   - Its polynomial, without the top term.
+    /// * `init`   - Its InitRemainder, 0 if none is given.
+    /// * `where_` - Where the CRC is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The direct register's initial value.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for an InitRemainder other than zero under
+    /// `crc-init:reject`.
+    fn crc_init(
+        &self,
+        width: i64,
+        poly: u64,
+        init: u64,
+        where_: &str,
+    ) -> Result<u64> {
+        if init == 0 {
+            return Ok(0);
+        }
+        match self.resolve.get("crc-init") {
+            "direct-register" => Ok(init),
+            "augmented-register" => Ok(augmented_init(width, poly, init)),
+            _ => crate::resolve::rejected(
+                "crc-init",
+                where_,
+                &format!(
+                    "a CRC with the InitRemainder {init:X}, which the \
+                     direct register, of table-driven code, and the \
+                     augmented one, of long division, start from to give \
+                     different CRCs (ambiguous 21)"
+                ),
+            ),
+        }
+    }
+
     /// Handles each ErrorDetectCorrect item of a container's
     /// BinaryEncoding that names no parameter to hold its value, as
     /// `--resolve-open check-location` says (undefined 104): no XTCE
@@ -333,12 +416,14 @@ impl<'a> Compiler<'a> {
                 } else {
                     (self.crc_direction(reflect, c.direction, where_)?, None)
                 };
+                let poly = hexnum(Some(&c.polynomial), m, where_)?;
+                let init = hexnum(c.init_remainder.as_deref(), m, where_)?;
                 let (reflect_rem, swap_rem) =
                     self.remainder(width, c.reflect_remainder, where_)?;
                 Spec::Crc(
                     width,
-                    hexnum(Some(&c.polynomial), m, where_)?,
-                    hexnum(c.init_remainder.as_deref(), m, where_)?,
+                    poly,
+                    self.crc_init(width, poly, init, where_)?,
                     hexnum(c.final_xor.as_deref(), m, where_)?,
                     reflect,
                     reflect_rem,
@@ -460,7 +545,12 @@ impl<'a> Compiler<'a> {
                 );
             }
         }
-        local.get_mut(&mut self.recs).checksum = true;
+        // Who fills in the field when encoding (undefined 93): computed,
+        // unless check-encode:caller-value has the program give it.
+        let caller = self.resolve.is("check-encode", "caller-value");
+        let l = local.get_mut(&mut self.recs);
+        l.checksum = true;
+        l.caller_value = caller;
         self.claims.insert(id, me);
         Ok(Shared::new(
             &mut self.recs,
@@ -2139,7 +2229,14 @@ impl<'a> Compiler<'a> {
                     }
                 }
                 c.get_mut(&mut self.recs).late = Some(outer);
-                outer.get_mut(&mut self.recs).keeps = true;
+                // Encoding keeps the bytes to compute the check from, but
+                // writes the value the program gives under
+                // check-encode:caller-value (undefined 93).
+                let computed =
+                    c.get(&self.recs).local.get(&self.recs).computed();
+                if computed {
+                    outer.get_mut(&mut self.recs).keeps = true;
+                }
                 return Ok(());
             }
         }

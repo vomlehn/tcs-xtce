@@ -10,6 +10,7 @@ argument-no-value:zero
 base-assignments:optional
 block-packets:per-step
 boolean-value:boolean
+constraint-sense:send-when-true
 fixed-value-check:ignore
 instance-past:from-latest
 sending-inheritance:inherit

@@ -769,6 +769,21 @@ pub fn refuses_excluded(mission: &Mission) -> bool {
     !resolved(mission, "excluded-value:ignore")
 }
 
+/// Says whether the generated `decode` functions ignore bytes after the
+/// packet, as `--resolve-open trailing-data:ignore-trailing` asks, rather
+/// than fail with `Trailing` (undefined 92).
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn ignores_trailing(mission: &Mission) -> bool {
+    resolved(mission, "trailing-data:ignore-trailing")
+}
+
 /// Says whether the generated decoders check that the bits no entry
 /// occupies are zero, as `--resolve-open unused-bits:must-be-zero` asks.
 ///
@@ -2739,14 +2754,16 @@ pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
 /// change that can't be judged.
 pub const MONITOR_FAILS: &str =
     "When a change range's change is a percentage of a sample of 0, which \
-     can't be judged (PercentOfZero, naming the value): that sample isn't \
-     recorded, and the values after it aren't evaluated.";
+     can't be judged under --resolve-open percent-change-baseline-zero:error \
+     (PercentOfZero, naming the value): that sample isn't recorded, and the \
+     values after it aren't evaluated.";
 
 /// What a generated C `_monitor` function returns.
 pub const MONITOR_C_RETURNS: &str =
     "XTCE_PK_OK, or XTCE_PK_PERCENT_OF_ZERO when a change range's change \
-     is a percentage of a sample of 0, which can't be judged: that sample \
-     isn't recorded, and the values after it aren't evaluated.";
+     is a percentage of a sample of 0, which can't be judged under \
+     --resolve-open percent-change-baseline-zero:error: that sample isn't \
+     recorded, and the values after it aren't evaluated.";
 
 /// The parameters of the generated monitor methods, in Rust and Python.
 pub const MONITOR_PARAMS: [(&str, &str); 2] = [

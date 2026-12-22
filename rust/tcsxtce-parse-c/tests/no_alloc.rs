@@ -1331,6 +1331,29 @@ fn refused_unsupported(doc: &[u8], resolve: &CStr) -> String {
     why
 }
 
+/// A document of SpaceSystem `Sat` whose container `P` has an idlePattern
+/// and 4 bits no entry occupies (contradictory 21).
+const IDLE_PATTERN: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"U4\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"4\"/></IntegerParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"A\" parameterTypeRef=\"U4\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\" idlePattern=\"0xAA\">\
+    <EntryList><ParameterRefEntry parameterRef=\"A\"/></EntryList>\
+    </SequenceContainer></ContainerSet></TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn idle_pattern_follows_the_reading() {
+    // Refused under reject, naming the setting.
+    let why =
+        refused_unsupported(IDLE_PATTERN, c"all:tcsxtce-0,idle-pattern:reject");
+    assert!(why.contains("\"idle-pattern:reject\" rejects it"), "{why}");
+    // Read under whole-container, which ignores the pattern.
+    read_resolved(IDLE_PATTERN, c"all:tcsxtce-0,idle-pattern:whole-container");
+}
+
 /// A document whose FixedFrameStream `/Sat/S` carries container F, with
 /// the Element Description's sync pattern 1ACFFC1D and a
 /// patternLengthInBits of 8 (contradictory 43).
@@ -1353,7 +1376,7 @@ const LONG_SYNC: &[u8] = b"<SpaceSystem \
 
 #[test]
 fn a_sync_pattern_longer_than_its_length_follows_the_reading() {
-    let why = refused_unsupported(LONG_SYNC, c"");
+    let why = refused_unsupported(LONG_SYNC, c"sync-pattern-length:reject");
     assert!(why.contains("(contradictory 43)"), "{why}");
     assert!(why.contains("sync-pattern-length"), "{why}");
     read_resolved(LONG_SYNC, c"sync-pattern-length:truncate-left");
@@ -1380,7 +1403,7 @@ const REFLECTED_CRC: &[u8] = b"<SpaceSystem \
 
 #[test]
 fn a_crc_with_reflect_data_follows_the_reading() {
-    let why = refused_unsupported(REFLECTED_CRC, c"");
+    let why = refused_unsupported(REFLECTED_CRC, c"data-reflect:reject");
     assert!(why.contains("(ambiguous 11)"), "{why}");
     assert!(why.contains("data-reflect"), "{why}");
     read_resolved(REFLECTED_CRC, c"data-reflect:reflect-bits");
@@ -1405,7 +1428,7 @@ const CUSTOM_ALARM: &[u8] = b"<SpaceSystem \
 
 #[test]
 fn a_custom_alarm_follows_the_reading() {
-    let why = refused_unsupported(CUSTOM_ALARM, c"");
+    let why = refused_unsupported(CUSTOM_ALARM, c"custom-alarm-level:reject");
     assert!(why.contains("(undefined 42)"), "{why}");
     assert!(why.contains("custom-alarm-level"), "{why}");
     read_resolved(CUSTOM_ALARM, c"custom-alarm-level:hook-level");
@@ -1464,18 +1487,22 @@ fn a_crc_with_little_endian_data_follows_the_readings() {
     // Incomplete 23: tests/mission/little-endian-crc.xtce, whose packets
     // rust/tests/little_endian_crc.rs works out.
     let doc = mission_file("little-endian-crc.xtce");
-    let why = refused_unsupported(&doc, c"data-reflect:little-endian");
+    let why = refused_unsupported(
+        &doc,
+        c"data-reflect:little-endian,crc-init:direct-register",
+    );
     assert!(why.contains("(incomplete 23)"), "{why}");
     assert!(why.contains("data-reflect-word"), "{why}");
     let why = refused_unsupported(
         &doc,
         c"data-reflect:little-endian,data-reflect-word:crc-width,\
-          check-span:to-field",
+          check-span:to-field,crc-init:direct-register",
     );
     assert!(why.contains("data-reflect-direction"), "{why}");
     assert!(why.contains("data-reflect-tail"), "{why}");
     let common = "data-reflect:little-endian,check-span:to-field,\
-                  data-reflect-direction:independent";
+                  data-reflect-direction:independent,\
+                  crc-init:direct-register";
     for (set, odd, bits) in [
         (
             "data-reflect-word:crc-width,data-reflect-tail:pad-front",
@@ -1513,7 +1540,8 @@ fn a_crc_with_little_endian_data_follows_the_readings() {
     // is refused when a packet leaves bits over.
     let tail = read_resolved(
         &mission_file("little-endian-tail.xtce"),
-        c"data-reflect:little-endian,data-reflect-word:crc-width",
+        c"data-reflect:little-endian,data-reflect-word:crc-width,\
+          crc-init:direct-register",
     );
     let m = &*tail;
     let r = unpack_as(m, c"/Tail/Var", &[0x01, 0x41, 0x33, 0xd3]);

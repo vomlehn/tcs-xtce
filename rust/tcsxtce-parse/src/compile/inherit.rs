@@ -19,6 +19,33 @@ pub struct Notes<'a> {
     /// Whether the type gives a data encoding where its base type has
     /// none, which the Element Description doesn't allow.
     pub no_base_encoding: bool,
+    /// How a data encoding the Element Description's rules don't let the
+    /// type give is read (contradictory 9).
+    pub derived: Derived,
+    /// Whether the type's data encoding differs from its base type's,
+    /// apart from its calibrators and transform algorithms, under
+    /// [`Derived::Reject`], which refuses it.
+    pub differs: bool,
+}
+
+/// How a data encoding that the Element Description's Table 4-1 doesn't
+/// let a type give is read, under `--resolve-open
+/// base-type-merge:table-rules`, as `--resolve-open derived-encoding`
+/// says (contradictory 9): one that differs from its base type's, apart
+/// from its calibrators and transform algorithms, or one where its base
+/// type has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Derived {
+    /// Refused as unsupported (`derived-encoding:reject`).
+    Reject,
+    /// Ignored, but for its calibrators and transform algorithms, with a
+    /// warning: its base type's is used, and none where its base type
+    /// has none (`derived-encoding:keep-base`).
+    KeepBase,
+    /// As tcs-xtce 0 read it (`derived-encoding:tcsxtce-0`): one that
+    /// differs is ignored, with a warning, as under `KeepBase`, and one
+    /// where its base type has none is refused.
+    Version0,
 }
 
 impl Notes<'_> {
@@ -35,8 +62,13 @@ impl Notes<'_> {
         ));
     }
 
-    /// Notes that a type gives a data encoding it can't.
+    /// Notes that a type gives a data encoding it can't: refused later
+    /// under [`Derived::Reject`], or else warned of.
     fn encoding(&mut self) {
+        if self.derived == Derived::Reject {
+            self.differs = true;
+            return;
+        }
         self.warnings.push(format!(
             "{}: the data encoding it gives isn't its base type's, which a \
              type can't change (Element Description, Table 4-1): its base \
@@ -302,7 +334,11 @@ macro_rules! choice {
                 if $notes.green_book {
                     $notes.no_base_encoding = true;
                 }
-                Some(o.clone())
+                if $notes.green_book && $notes.derived == Derived::KeepBase {
+                    None
+                } else {
+                    Some(o.clone())
+                }
             }
             (None, b) => b.clone(),
         }
@@ -441,15 +477,42 @@ pub fn inherit(
     } else {
         yamcs(t, base, out, notes)
     };
+    if notes.differs {
+        return crate::resolve::rejected(
+            "derived-encoding",
+            notes.where_,
+            "the data encoding it gives isn't its base type's, apart from \
+             its calibrators and transform algorithms, which the Element \
+             Description's Table 4-1 says a type can't change and the \
+             schema lets it (contradictory 9)",
+        );
+    }
     if notes.no_base_encoding {
-        return Err(Error::Unsupported(
-            format!(
-            "{}: it gives a data encoding and its base type has none, which \
-             the Element Description doesn't allow (Table 4-1)",
-            notes.where_
-        )
-            .into(),
-        ));
+        let what = "it gives a data encoding and its base type has none, \
+                    which the Element Description's Table 4-1 doesn't allow \
+                    and the schema does (contradictory 9)";
+        match notes.derived {
+            Derived::KeepBase => notes.warnings.push(format!(
+                "{}: {what}: it has none, as its base type, as \
+                 derived-encoding:keep-base reads it",
+                notes.where_
+            )),
+            Derived::Reject => {
+                return crate::resolve::rejected(
+                    "derived-encoding",
+                    notes.where_,
+                    what,
+                );
+            }
+            Derived::Version0 => {
+                return crate::resolve::rejected_as(
+                    "derived-encoding",
+                    notes.where_,
+                    what,
+                    true,
+                );
+            }
+        }
     }
     Ok(out)
 }
@@ -586,7 +649,12 @@ fn green_book(
                 ancillary_data
             );
             match (&$t.encoding, &$b.encoding) {
-                (Some(_), None) => notes.no_base_encoding = true,
+                (Some(_), None) => {
+                    notes.no_base_encoding = true;
+                    if notes.derived == Derived::KeepBase {
+                        $o.encoding = None;
+                    }
+                }
                 (Some(e), Some(b)) => {
                     if e != b {
                         notes.encoding();

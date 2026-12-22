@@ -2,6 +2,7 @@
 //! (CCSDS 660.1-G-2), and the `--resolve-open` resolutions that read them
 //! as the schema or Yamcs does, through the run-time codec.
 
+mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
@@ -19,7 +20,7 @@ use tcsxtce_parse::setting::Spelling;
 /// The mission.
 fn read(text: &str, flags: &str) -> Mission {
     // tcs-xtce 0's defaults, which these tests were written for.
-    let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
+    let r = Resolutions::parse(xtce::given(["all:tcsxtce-0", flags])).unwrap();
     let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     m
@@ -37,7 +38,7 @@ fn read(text: &str, flags: &str) -> Mission {
 /// The error's message, or "" if it can be read.
 fn refusal(text: &str, flags: &str) -> String {
     // tcs-xtce 0's defaults, which these tests were written for.
-    let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
+    let r = Resolutions::parse(xtce::given(["all:tcsxtce-0", flags])).unwrap();
     match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(m) => m.unsupported().join("\n"),
         Err(e) => e.render(Spelling::CommandLine),
@@ -458,7 +459,7 @@ fn run_time_names_follow_name_scope() {
     // document whose own reference is a path, so it reads under every
     // reading.
     let read = |flags: &str| {
-        let r = Resolutions::parse([flags]).unwrap();
+        let r = Resolutions::parse(xtce::given([flags])).unwrap();
         let m =
             Mission::read_from_with(numbered([nested("../X").as_bytes()]), &r)
                 .unwrap_or_else(|e| panic!("{flags}: {e}"));
@@ -551,7 +552,9 @@ fn paths(ref_: &str) -> String {
 ///
 /// The parameter's path, or why the mission can't be read.
 fn path_names(ref_: &str, flags: &str) -> String {
-    let r = Resolutions::parse([flags]).unwrap();
+    // The two bytes unpacked are more than an 8-bit X takes.
+    let trailing = "trailing-data:ignore-trailing";
+    let r = Resolutions::parse(xtce::given([flags, trailing])).unwrap();
     let m =
         match Mission::read_from_with(numbered([paths(ref_).as_bytes()]), &r) {
             Ok(m) => m,

@@ -24,8 +24,9 @@ from typing import Optional
 
 from ._buffer import ManagedBuffer
 from ._native import (
-    BATCH_LENGTH_BYTES, CHANGE_DECIMATE, CHANGE_PERCENT, CHANGE_PER_SAMPLE,
-    CHANGE_PER_SECOND, DELTA_CHANGE, DELTA_PERCENT_OF_ZERO, DELTA_SKIP,
+    BATCH_LENGTH_BYTES, CHANGE_DECIMATE, CHANGE_NEGATIVE_SIGNED, CHANGE_PERCENT,
+    CHANGE_PER_SAMPLE, CHANGE_PER_SECOND, CHANGE_ZERO_INFINITE,
+    CHANGE_ZERO_NO_ALARM, DELTA_CHANGE, DELTA_PERCENT_OF_ZERO, DELTA_SKIP,
     DELTA_UNKNOWN, DELTA_WAIT, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
     ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat,
     alarm_index, alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string,
@@ -119,9 +120,9 @@ class PacketError(ValueError):
     ``Missing``, ``BadSize``, ``BadLength``, ``InvalidValue``,
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
-    ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``
-    or ``PartWord``. The messages are the Rust runtime's, with ``{0}`` to
-    ``{3}`` for the names and numbers in ``what``.
+    ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``,
+    ``Trailing`` or ``PartWord``. The messages are the Rust runtime's, with
+    ``{0}`` to ``{3}`` for the names and numbers in ``what``.
 
     Attributes:
         kind: The error's name.
@@ -151,18 +152,53 @@ class PacketError(ValueError):
         self.what = what
 
 
+def _whole(cls, data):
+    """Decodes a whole packet with a class's ``decode_prefix``.
+
+    Args:
+        cls:  The packet or kind class.
+        data: The packet.
+
+    Returns:
+        The packet.
+
+    Raises:
+        PacketError: Why it couldn't be decoded, or ``Trailing`` if
+            ``data`` goes on after it and ``cls.IGNORE_TRAILING`` is false.
+    """
+    p, used = cls.decode_prefix(data)
+    if used < len(data) and not cls.IGNORE_TRAILING:
+        raise PacketError("Trailing", cls.NAME)
+    return p
+
+
 class Packet:
     """Base of every generated packet class."""
 
     __slots__ = ()
     NAME = ""
     MAX_BYTES = 0
+    # Whether bytes after the packet are ignored when it is decoded, as a
+    # module generated with --resolve-open trailing-data:ignore-trailing
+    # says; otherwise they are refused (undefined 92).
+    IGNORE_TRAILING = False
 
     @classmethod
     def decode(cls, data):
-        """Decode a packet that starts at the first byte of ``data``.  Bytes
-        after the packet are ignored."""
-        return cls.decode_prefix(data)[0]
+        """Decodes a packet that starts at the first byte of ``data``.
+
+        Args:
+            data: The packet.
+
+        Returns:
+            The packet.
+
+        Raises:
+            PacketError: Why it couldn't be decoded: ``Trailing`` if
+                ``data`` goes on after the packet, unless
+                ``IGNORE_TRAILING``.
+        """
+        return _whole(cls, data)
 
     # Generated packet classes override these.
     @classmethod
@@ -226,12 +262,24 @@ class PacketKind:
     NAME = ""
     MAX_BYTES = 0
     MEMBERS: tuple = ()
+    # As Packet's.
+    IGNORE_TRAILING = False
 
     @classmethod
     def decode(cls, data):
-        """Decode a packet that starts at the first byte of ``data`` as the
-        member whose criteria match."""
-        return cls.decode_prefix(data)[0]
+        """Decodes a packet that starts at the first byte of ``data`` as the
+        member whose criteria match.
+
+        Args:
+            data: The packet.
+
+        Returns:
+            The member's packet.
+
+        Raises:
+            PacketError: As Packet.decode's.
+        """
+        return _whole(cls, data)
 
     @classmethod
     def parse(cls, text: str):

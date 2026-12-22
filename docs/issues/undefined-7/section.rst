@@ -28,7 +28,7 @@ Locations:
   explicitly set the size of the container". None mentions octets.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
 * CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
-  4.1.4.3.3, page not checked: "the User Data Field shall consist of an
+  4.1.4.3.3, p. 4-8: "the User Data Field shall consist of an
   integral number of octets."
 
 tcs-xtce's reading: `undefined 7 in the manual

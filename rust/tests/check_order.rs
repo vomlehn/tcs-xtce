@@ -32,11 +32,13 @@ use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
-/// The check-span reading check-order.xtce is read with.
-const TO_FIELD: &str = "check-span:to-field";
+/// The check-span reading check-order.xtce is read with, and the
+/// crc-init reading both are, as their CRCs start from FFFF (ambiguous 21).
+const TO_FIELD: &str = "check-span:to-field,crc-init:direct-register";
 
-/// The check-span reading check-order-tail.xtce is read with.
-const EXCLUDE: &str = "check-span:exclude-field";
+/// The check-span reading check-order-tail.xtce is read with, and the
+/// crc-init reading.
+const EXCLUDE: &str = "check-span:exclude-field,crc-init:direct-register";
 
 /// Reads a mission of `tests/mission`.
 ///

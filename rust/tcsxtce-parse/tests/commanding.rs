@@ -905,9 +905,10 @@ fn the_bridges_fixture_reads_as_they_expect() {
         (
             c[0].by.as_str(),
             c[0].time_out.as_ref().map(|d| d.text.as_str()),
-            c[0].suspendable
+            c[0].suspendable,
+            c[0].send_when_true
         ),
-        ("/Sat/Sub/Cmd", Some("PT3S"), true)
+        ("/Sat/Sub/Cmd", Some("PT3S"), true, true)
     );
     assert_eq!(c[0].arguments, [("Op".to_string(), "7".to_string())]);
     let Condition::All(both) = &c[0].condition else {
@@ -1067,6 +1068,36 @@ fn transmission_constraints_are_listed_its_own_first() {
     let bad = base.replace("PT5S", "5 seconds");
     let e = read(&doc(&bad, ""), &[]).err().unwrap();
     assert!(e.contains("5 seconds"), "{e}");
+}
+
+#[test]
+fn constraint_sense_says_which_way_a_constraint_works() {
+    // Contradictory 64: the readings file gives send-when-true; reject
+    // refuses any constraint, own or inherited, and block-when-true and
+    // the pin of tcs-xtce 0 give each constraint their sense.
+    let base = r#"<TransmissionConstraintList>
+        <TransmissionConstraint>
+          <Comparison parameterRef="/Sat/T" value="1"/>
+        </TransmissionConstraint></TransmissionConstraintList>"#;
+    for (own, inherited) in [(base, ""), ("", base)] {
+        let e = read(&doc(inherited, own), &["constraint-sense:reject"])
+            .err()
+            .unwrap();
+        assert!(e.contains("constraint-sense:reject rejects it"), "{e}");
+        assert!(e.contains("contradictory 64"), "{e}");
+    }
+    for (reading, send) in [
+        ("constraint-sense:send-when-true", true),
+        ("constraint-sense:block-when-true", false),
+        ("constraint-sense:tcsxtce-0", true),
+    ] {
+        let (m, c) = read(&doc(base, base), &[reading]).unwrap();
+        let got: Vec<_> =
+            m.constraints(c).iter().map(|k| k.send_when_true).collect();
+        assert_eq!(got, [send, send], "{reading}");
+    }
+    // Without a constraint, no reading is needed.
+    assert!(read(&doc("", ""), &["constraint-sense:reject"]).is_ok());
 }
 
 #[test]

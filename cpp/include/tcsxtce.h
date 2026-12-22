@@ -525,6 +525,9 @@ enum {
 	 * change is a percentage of the earlier sample, as that sample is
 	 * 0. */
 	XTCE_PK_PERCENT_OF_ZERO = 26,
+	/* When decoding a whole packet, the bytes given go on after the
+	 * packet ends (--resolve-open trailing-data:runtime-error). */
+	XTCE_PK_TRAILING = 27,
 	/* A CRC that takes its data in little-endian words covers data
 	 * that isn't a whole number of them (--resolve-open
 	 * data-reflect-tail:reject): the error's bits and word say how
@@ -3693,6 +3696,19 @@ enum {
 	 * change-sample-span:decimate); it outweighs
 	 * XTCE_PK_CHANGE_PER_SAMPLE. */
 	XTCE_PK_CHANGE_DECIMATE = 8,
+	/* A percentage of an earlier sample of 0 raises nothing
+	 * (--resolve-open percent-change-baseline-zero:no-alarm), rather
+	 * than giving XTCE_PK_DELTA_PERCENT_OF_ZERO. */
+	XTCE_PK_CHANGE_ZERO_NO_ALARM = 16,
+	/* A percentage of an earlier sample of 0 is infinite, signed as the
+	 * change is, and 0 for no change (--resolve-open
+	 * percent-change-baseline-zero:infinite); it outweighs
+	 * XTCE_PK_CHANGE_ZERO_NO_ALARM. */
+	XTCE_PK_CHANGE_ZERO_INFINITE = 32,
+	/* A percentage of a negative earlier sample is divided by the signed
+	 * sample (--resolve-open percent-change-baseline-negative:signed),
+	 * not by its absolute value. */
+	XTCE_PK_CHANGE_NEGATIVE_SIGNED = 64,
 };
 
 /* What xtce_pk_alarm_change gives. */
@@ -13401,6 +13417,15 @@ typedef struct xtce_dyn_result {
  * from 0, as xtce_dyn_block_step_argument numbers them. */
 #define XTCE_DYN_ERROR_BLOCK_STEP_VALUE 58
 
+/* A value in slot `at` that criterion `n` of a RestrictionCriteria fixes
+ * isn't set, which --resolve-open restriction-encode:must-give and
+ * restriction-encode:reject refuse (incomplete 7). */
+#define XTCE_DYN_ERROR_NOT_GIVEN 59
+
+/* The program set the field of an error check in slot `at`, which
+ * --resolve-open check-encode:reject refuses (undefined 93). */
+#define XTCE_DYN_ERROR_CHECK_GIVEN 60
+
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
 #define XTCE_DYN_RANGE_UNSIGNED_TYPE 0
@@ -13548,7 +13573,8 @@ xtce_dyn_result xtce_dyn_mission_read(xtce_dyn_documents docs,
  * @param docs     The documents, with their names, in the order they
  *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
- *                 `issue:resolution`, or NULL for the defaults.
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
  * @param err      Where why it couldn't be read goes on failure, to free
@@ -13572,7 +13598,8 @@ xtce_dyn_result xtce_dyn_mission_read_resolved(xtce_dyn_documents docs,
  * @param docs     The documents, with their names, in the order they
  *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
- *                 `issue:resolution`, or NULL for the defaults.
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
  * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
  * @param out      Where the mission goes, to free with
  *                 xtce_dyn_mission_free; NULL on failure.
@@ -13599,7 +13626,8 @@ xtce_dyn_result xtce_dyn_mission_read_opts(xtce_dyn_documents docs,
  * @param docs     The documents, with their names, in the order they
  *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
- *                 `issue:resolution`, or NULL for the defaults.
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
  * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
  * @param leap     The text of a leap-seconds.list, as the IERS, NIST and
  *                 IANA publish it, or NULL for the table built in.
@@ -13631,7 +13659,8 @@ xtce_dyn_result xtce_dyn_mission_read_leap(xtce_dyn_documents docs,
  * @param docs     The documents, with their names, in the order they
  *                 build on one another.
  * @param resolve  A --resolve-open value: a comma-separated list of
- *                 `issue:resolution`, or NULL for the defaults.
+ *                 `issue:resolution`, or NULL for the defaults; an
+ *                 empty value or item is refused.
  * @param matched  A --match-implementation value: a comma-separated list
  *                 of `departure:implementation`, or NULL for none.
  * @param flags    XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
@@ -14912,6 +14941,10 @@ typedef struct xtce_dyn_constraint_info {
 	bool has_time_out;
 	/* Whether it may be suspended. */
 	bool suspendable;
+	/* Whether the command is held until the condition is true
+	 * (--resolve-open constraint-sense:send-when-true), rather than
+	 * while it is true (constraint-sense:block-when-true). */
+	bool send_when_true;
 } xtce_dyn_constraint_info;
 
 /* A meta-command's Interlock: its numbers.  Its texts are written by
@@ -18073,6 +18106,10 @@ public:
 		bool suspendable;
 		/* Its timeOut, read into its parts, if given. */
 		std::optional<xtce_dyn_duration> time_out_duration;
+		/* Whether the command is held until the condition is true
+		 * (--resolve-open constraint-sense:send-when-true), rather
+		 * than while it is true (constraint-sense:block-when-true). */
+		bool send_when_true;
 	};
 
 	/* A meta-command's Interlock, as data: it holds back the next
@@ -19060,7 +19097,8 @@ private:
 			});
 		if (!a) return std::unexpected(a.error());
 		Constraint out{std::move(by), std::move(*c), std::move(*a),
-			       std::nullopt, v.suspendable, std::nullopt};
+			       std::nullopt, v.suspendable, std::nullopt,
+			       v.send_when_true};
 		if (v.has_time_out) {
 			out.time_out = std::move(time_out);
 			xtce_dyn_duration d{};

@@ -42,6 +42,10 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use xtce::{try_compile_with, Options};
 
+/// The reading of the InitRemainder FFFF of the documents' CRCs (ambiguous
+/// 21), which every read here is given.
+const CRC_INIT: &str = "crc-init:direct-register";
+
 /// The readings every mission of the main document is read with:
 /// little-endian data, a direction taken as written, and Bits' CRC
 /// stopping at its field (undefined 25).
@@ -141,6 +145,7 @@ fn resolutions(flags: &[&str]) -> Resolutions {
         .iter()
         .flat_map(|f| f.split(','))
         .filter(|f| !f.is_empty())
+        .chain([CRC_INIT])
         .collect();
     Resolutions::parse(all).unwrap()
 }
@@ -289,6 +294,7 @@ fn options(flags: &[&str]) -> Options {
         .iter()
         .flat_map(|f| f.split(','))
         .filter(|f| !f.is_empty())
+        .chain([CRC_INIT])
         .map(|f| &*Box::leak(f.to_string().into_boxed_str()))
         .collect();
     Options {

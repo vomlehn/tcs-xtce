@@ -29,8 +29,10 @@ change-sample-span:total
 change-sign:signed
 change-too-few:normal
 charset-byte-order:charset-wins
+check-encode:compute
 check-size:low-bits
 check-span:to-field
+crc-init:direct-register
 message-container:with-base
 segment-repeat-order:count-up
 command-calibrator:invert
@@ -46,9 +48,12 @@ modulo-sign:floored
 multi-range-outside:watch
 non-abstract-base:derived
 overlap:overwrite
+percent-change-baseline-negative:absolute
+percent-change-baseline-zero:error
 range-form:outside
 repeat-count:count-all
 repeat-encode:each-copy
+restriction-encode:fill-missing
 calibrated-rounding:half-up
 segment-order:msb-first
 size-tag-unit:bytes
@@ -59,6 +64,7 @@ string-bit-order:per-byte
 string-size-includes:counted-in
 string-sizes:tag-or-terminator
 sync-check:consecutive
+trailing-data:ignore-trailing
 transform-check:before
 trigger-update:every-sample
 unlisted-enum:runtime-error

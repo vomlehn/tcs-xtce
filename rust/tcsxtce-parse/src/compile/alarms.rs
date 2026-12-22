@@ -855,6 +855,11 @@ impl Compiler<'_> {
             let absolute = change_sign(cr, &self.resolve, where_)?;
             let percent =
                 cr.change_basis == Some(x::ChangeBasisType::PercentageChange);
+            let (zero_no_alarm, zero_infinite, negative_signed) = if percent {
+                percent_change_baseline(&self.resolve, where_)?
+            } else {
+                (false, false, false)
+            };
             let no_level =
                 change_too_few(&self.resolve, where_, "ChangeAlarmRanges")?;
             let samples = cr
@@ -883,6 +888,9 @@ impl Compiler<'_> {
                 decimate,
                 unjudged_none,
                 unjudged_carry,
+                zero_no_alarm,
+                zero_infinite,
+                negative_signed,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -941,6 +949,9 @@ impl Compiler<'_> {
                 decimate: false,
                 unjudged_none: false,
                 unjudged_carry: false,
+                zero_no_alarm: false,
+                zero_infinite: false,
+                negative_signed: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -1403,6 +1414,58 @@ fn change_unjudged(
         "carry-previous" => Ok((false, true)),
         _ => Ok((false, false)),
     }
+}
+
+/// Reads how a ChangeAlarmRanges with changeBasis="percentageChange"
+/// takes the percentage of an earlier sample of 0 or below, as
+/// `--resolve-open percent-change-baseline-zero` and
+/// `percent-change-baseline-negative` say (incomplete 22): XTCE says the
+/// change is a percentage, and not what it is of a sample of 0, nor
+/// whether a negative sample's sign is kept.
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+///
+/// # Returns
+///
+/// Whether an earlier sample of 0 lets the ranges raise nothing
+/// (`no-alarm`), whether it gives an infinite change (`infinite`),
+/// neither under `error`; and whether a negative earlier sample divides
+/// the change signed (`signed`) rather than as its absolute value.
+///
+/// # Errors
+///
+/// Unsupported, under `percent-change-baseline-zero:reject` or
+/// `percent-change-baseline-negative:reject`.
+fn percent_change_baseline(
+    res: &Resolutions,
+    where_: &str,
+) -> Result<(bool, bool, bool)> {
+    let zero = res.get("percent-change-baseline-zero");
+    if zero == "reject" {
+        return rejected(
+            "percent-change-baseline-zero",
+            where_,
+            "its ChangeAlarmRanges takes the change as a percentage of the \
+             earlier sample (changeBasis=\"percentageChange\"), and XTCE \
+             doesn't say what the change is when that sample is 0 \
+             (incomplete 22)",
+        );
+    }
+    let negative = res.get("percent-change-baseline-negative");
+    if negative == "reject" {
+        return rejected(
+            "percent-change-baseline-negative",
+            where_,
+            "its ChangeAlarmRanges takes the change as a percentage of the \
+             earlier sample (changeBasis=\"percentageChange\"), and XTCE \
+             doesn't say whether the change is divided by a negative \
+             sample or by its absolute value (incomplete 22)",
+        );
+    }
+    Ok((zero == "no-alarm", zero == "infinite", negative == "signed"))
 }
 
 /// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open

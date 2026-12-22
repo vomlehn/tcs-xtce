@@ -563,4 +563,61 @@ mod tests {
         assert!(e.contains("--resolve-open"), "{e}");
         assert!(e.contains("sideways"), "{e}");
     }
+
+    /// Several --resolve-open flags accumulate, in the order given, and
+    /// the last one for an issue wins.
+    #[test]
+    fn the_last_resolve_open_for_an_issue_wins() {
+        let o = Opening::parse(&args(&[
+            "--resolve-open",
+            "path-scope:upward,overlap:overwrite",
+            "--resolve-open=path-scope:exact",
+            "a.xtce",
+        ]))
+        .unwrap();
+        let r = o.readings(&Readings::default()).unwrap();
+        let res = r.resolutions().unwrap();
+        assert!(res.is("path-scope", "exact"));
+        assert!(res.is("overlap", "overwrite"));
+    }
+
+    /// An empty --resolve-open value or item is refused, naming the flag.
+    #[test]
+    fn empty_resolve_open_values_and_items_are_refused() {
+        for (bad, says) in [
+            (
+                "--resolve-open=path-scope:exact,,overlap:overwrite",
+                "item 2",
+            ),
+            ("--resolve-open=,path-scope:exact", "item 1"),
+            ("--resolve-open=path-scope:exact,", "item 2"),
+            ("--resolve-open=", "a value is empty"),
+        ] {
+            let o = Opening::parse(&args(&[bad])).unwrap();
+            let e = o.readings(&Readings::default()).unwrap_err();
+            assert!(e.starts_with("--resolve-open"), "{bad}: {e}");
+            assert!(e.contains(says), "{bad}: {e}");
+        }
+    }
+
+    /// An empty --match-implementation value or item is refused, naming
+    /// the flag.
+    #[test]
+    fn empty_match_implementation_values_and_items_are_refused() {
+        for (bad, says) in [
+            (
+                "--match-implementation=aggregate-array:yamcs,,\
+                 json-initial:yamcs",
+                "item 2",
+            ),
+            ("--match-implementation=,aggregate-array:yamcs", "item 1"),
+            ("--match-implementation=aggregate-array:yamcs,", "item 2"),
+            ("--match-implementation=", "a value is empty"),
+        ] {
+            let o = Opening::parse(&args(&[bad])).unwrap();
+            let e = o.readings(&Readings::default()).unwrap_err();
+            assert!(e.starts_with("--match-implementation"), "{bad}: {e}");
+            assert!(e.contains(says), "{bad}: {e}");
+        }
+    }
 }

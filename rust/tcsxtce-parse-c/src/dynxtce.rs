@@ -576,6 +576,13 @@ pub const XTCE_DYN_ERROR_FORMAT: i32 = 57;
 /// step and `member` the value's place among those the step gives, each
 /// from 0, as `xtce_dyn_block_step_argument` numbers them.
 pub const XTCE_DYN_ERROR_BLOCK_STEP_VALUE: i32 = 58;
+/// A value in slot `at` that criterion `n` of a RestrictionCriteria fixes
+/// isn't set, which `--resolve-open restriction-encode:must-give` and
+/// `restriction-encode:reject` refuse (incomplete 7).
+pub const XTCE_DYN_ERROR_NOT_GIVEN: i32 = 59;
+/// The program set the field of an error check in slot `at`, which
+/// `--resolve-open check-encode:reject` refuses (undefined 93).
+pub const XTCE_DYN_ERROR_CHECK_GIVEN: i32 = 60;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -760,7 +767,7 @@ const MESSAGES: [(i32, &str); 38] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 27] = [
+const PACKET_KINDS: [(i32, &str); 28] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -786,6 +793,7 @@ const PACKET_KINDS: [(i32, &str); 27] = [
     (pk::XTCE_PK_UNFORMATTABLE, "Unformattable"),
     (pk::XTCE_PK_UNDEFINED, "Undefined"),
     (pk::XTCE_PK_PERCENT_OF_ZERO, "PercentOfZero"),
+    (pk::XTCE_PK_TRAILING, "Trailing"),
     (pk::XTCE_PK_PART_WORD, "PartWord"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
@@ -1057,6 +1065,17 @@ fn run_error(
             mission: number(m),
             at: Mission::slot_raw(*slot).1,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COMPUTED)
+        },
+        RunError::CheckGiven { slot } => xtce_dyn_result {
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_CHECK_GIVEN)
+        },
+        RunError::NotGiven { slot, criterion } => xtce_dyn_result {
+            mission: number(m),
+            at: Mission::slot_raw(*slot).1,
+            n: *criterion as usize,
+            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_NOT_GIVEN)
         },
         RunError::Requires {
             place,
@@ -1466,6 +1485,36 @@ fn describe(
                 ),
             }
         }
+        XTCE_DYN_ERROR_CHECK_GIVEN => {
+            match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
+                Some((m, slot)) => {
+                    m.write_error(&RunError::CheckGiven { slot }, f)
+                }
+                None => write!(
+                    f,
+                    "the field of an error check is set, which the \
+                     mission's reading of --resolve-open check-encode \
+                     refuses (slot number {} of the mission; give the \
+                     mission for its name)",
+                    r.at
+                ),
+            }
+        }
+        XTCE_DYN_ERROR_NOT_GIVEN => {
+            let criterion = u32::try_from(r.n).unwrap_or(0);
+            match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
+                Some((m, slot)) => {
+                    m.write_error(&RunError::NotGiven { slot, criterion }, f)
+                }
+                None => write!(
+                    f,
+                    "a value a criterion of its container fixes isn't set \
+                     (slot number {} and criterion number {criterion} of \
+                     the mission; give the mission for their names)",
+                    r.at
+                ),
+            }
+        }
         // One too wide for the result to hold.
         XTCE_DYN_ERROR_SET_RANGE => write!(
             f,
@@ -1722,7 +1771,8 @@ pub fn xtce_dyn_mission_read(
 /// * `docs`    - The documents, with their names, in the order they
 ///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
-///               `issue:resolution`, or NULL for the defaults.
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
 /// * `out`     - Where the mission goes, to free with
 ///               `xtce_dyn_mission_free`; NULL on failure.
 /// * `err`     - Where why it couldn't be read goes on failure, to free
@@ -1751,7 +1801,8 @@ pub fn xtce_dyn_mission_read_resolved(
 /// * `docs`    - The documents, with their names, in the order they
 ///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
-///               `issue:resolution`, or NULL for the defaults.
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
 /// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
 /// * `out`     - Where the mission goes, to free with
 ///               `xtce_dyn_mission_free`; NULL on failure.
@@ -1800,7 +1851,8 @@ fn c_text<'s>(s: Option<char_p::Ref<'s>>) -> Option<&'s str> {
 /// * `docs`    - The documents, with their names, in the order they
 ///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
-///               `issue:resolution`, or NULL for the defaults.
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
 /// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
 /// * `leap`    - The text of a leap-seconds.list, as the IERS, NIST and
 ///               IANA publish it, or NULL for the table built in.
@@ -1856,7 +1908,8 @@ fn cleared(
 /// * `docs`    - The documents, with their names, in the order they
 ///               build on one another.
 /// * `resolve` - A `--resolve-open` value: a comma-separated list of
-///               `issue:resolution`, or NULL for the defaults.
+///               `issue:resolution`, or NULL for the defaults; an empty
+///               value or item is refused.
 /// * `matched` - A `--match-implementation` value: a comma-separated list
 ///               of `departure:implementation`, or NULL for none.
 /// * `flags`   - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
@@ -1889,13 +1942,17 @@ pub fn xtce_dyn_mission_read_match(
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
         }
+        // NULL gives the defaults; an empty value is refused, as
+        // --resolve-open and --match-implementation refuse one.
+        let given = resolve.is_some();
+        let match_given = matched.is_some();
         let (Some(spec), Some(list), Some(departs)) =
             (c_text(resolve), c_text(leap), c_text(matched))
         else {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
         };
-        let mut resolve = match Resolutions::parse([spec]) {
+        let mut resolve = match Resolutions::parse(given.then_some(spec)) {
             Ok(r) => r,
             Err(e) => {
                 out.write(None);
@@ -1903,7 +1960,9 @@ pub fn xtce_dyn_mission_read_match(
                 return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE);
             }
         };
-        if let Err(e) = resolve.match_implementations([departs]) {
+        if let Err(e) =
+            resolve.match_implementations(match_given.then_some(departs))
+        {
             out.write(None);
             explain(err, e.reason().clone());
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);

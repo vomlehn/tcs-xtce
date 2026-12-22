@@ -72,6 +72,10 @@ fn swapped() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+/// The crc-init reading the mission is read with, as most of its CRCs
+/// start from a value other than zero (ambiguous 21).
+const CRC_INIT: &str = "crc-init:direct-register";
+
 #[test]
 fn reject_refuses_every_crc_of_2_bits_or_more() {
     let got = match xtce::try_compile_with(&[&doc()], &Options::current("")) {
@@ -190,8 +194,9 @@ const DATA_REFLECT: &str = "data-reflect:reflect-bits";
 /// The mission.
 fn runtime(flags: &str) -> dynxtce::Mission {
     // Crc32 has reflectData="true" (ambiguous 11).
-    let flags = format!("{flags},{DATA_REFLECT}");
-    let r = Resolutions::parse(flags.split(',')).unwrap();
+    let r =
+        Resolutions::parse(flags.split(',').chain([DATA_REFLECT, CRC_INIT]))
+            .unwrap();
     dynxtce::Mission::read_from_with(
         [("remainder-reflect.xtce", doc().as_bytes())],
         &r,
@@ -331,7 +336,7 @@ except pk.PacketError as e:
         ));
     }
     let opts = Options {
-        resolve: vec![flags, DATA_REFLECT],
+        resolve: vec![flags, DATA_REFLECT, CRC_INIT],
         ..Options::current("")
     };
     let m = compile_with(&[&doc()], &opts);

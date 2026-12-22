@@ -298,6 +298,21 @@ fn resolve_open() {
         assert_eq!(status, 2);
         assert!(err.contains("is not issue:resolution"), "{err}");
     }
+    // An empty value, and an empty item anywhere in one, are refused.
+    for (bad, says) in [
+        (
+            "--resolve-open=overlap:overwrite,,unused-bits:unchecked",
+            "item 2",
+        ),
+        ("--resolve-open=,overlap:overwrite", "item 1"),
+        ("--resolve-open=overlap:overwrite,", "item 2"),
+        ("--resolve-open=", "a value is empty"),
+    ] {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", bad]);
+        assert_eq!(status, 2, "{bad}");
+        assert!(err.contains("--resolve-open"), "{bad}: {err}");
+        assert!(err.contains(says), "{bad}: {err}");
+    }
 }
 
 #[test]
@@ -314,12 +329,43 @@ fn allow_behaviour() {
         let (status, _, err) = tcs_xtce(&args);
         assert_eq!(status, 0, "{err}");
     }
-    for bad in ["alarm", "alarms,", "alarms, verifiers"] {
+    for bad in ["alarm", "alarms, verifiers"] {
         let arg = format!("--allow-behaviour={bad}");
         let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", &arg]);
         assert_eq!(status, 2);
         assert!(err.contains("is not a kind of behaviour"), "{err}");
         assert!(err.contains("alarms, algorithms, calibrators"), "{err}");
+    }
+    // An empty value, and an empty item anywhere in one, are refused.
+    for (bad, says) in [
+        ("--allow-behaviour=alarms,,verifiers", "item 2"),
+        ("--allow-behaviour=,alarms", "item 1"),
+        ("--allow-behaviour=alarms,", "item 2"),
+        ("--allow-behaviour=", "a value is empty"),
+    ] {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", bad]);
+        assert_eq!(status, 2, "{bad}");
+        assert!(err.contains("--allow-behaviour"), "{bad}: {err}");
+        assert!(err.contains(says), "{bad}: {err}");
+    }
+}
+
+#[test]
+fn match_implementation_refuses_empty_values_and_items() {
+    let demo = demo();
+    for (bad, says) in [
+        (
+            "--match-implementation=aggregate-array:yamcs,,json-initial:yamcs",
+            "item 2",
+        ),
+        ("--match-implementation=,aggregate-array:yamcs", "item 1"),
+        ("--match-implementation=aggregate-array:yamcs,", "item 2"),
+        ("--match-implementation=", "a value is empty"),
+    ] {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", bad]);
+        assert_eq!(status, 2, "{bad}");
+        assert!(err.contains("--match-implementation"), "{bad}: {err}");
+        assert!(err.contains(says), "{bad}: {err}");
     }
 }
 

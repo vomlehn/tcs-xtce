@@ -60,7 +60,8 @@ fn bytes(h: &str) -> Vec<u8> {
 ///
 /// The mission.
 fn read_with(doc: &str, readings: &str) -> Mission {
-    let r = tcsxtce_parse::dynxtce::Resolutions::parse([readings]).unwrap();
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse(xtce::given([readings]))
+        .unwrap();
     Mission::read_from_with(numbered([doc.as_bytes()]), &r).unwrap()
 }
 

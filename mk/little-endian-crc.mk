@@ -10,8 +10,11 @@
 # crc-width with pad-front, crc-width with pad-back, and whole-data with
 # leave; the C of each has a prefix of its own, so that one test holds
 # all three. Each has check-span:to-field too (undefined 25), for Bits,
-# whose CRC stops at its field with 4 bits after it. tests/mission/little-endian-tail.xtce's are generated with
-# crc-width and data-reflect-tail's default, reject. For
+# whose CRC stops at its field with 4 bits after it, and
+# crc-init:direct-register (ambiguous 21), for the InitRemainder FFFF of
+# its CRCs. tests/mission/little-endian-tail.xtce's are generated with
+# crc-width, crc-init:direct-register and data-reflect-tail's default,
+# reject. For
 # rust/tests/little_endian_crc.rs and cpp/tests/little_endian_crc_test.c;
 # the Rust test generates its Python itself.
 LE       := tests/mission/little-endian-crc.xtce
@@ -19,7 +22,8 @@ LE_TAIL  := tests/mission/little-endian-tail.xtce
 LE_TOOL  := $(TCS_XTCE) $(LE) --source-name $(LE) \
             --resolve-open data-reflect:little-endian \
             --resolve-open data-reflect-direction:independent \
-            --resolve-open check-span:to-field
+            --resolve-open check-span:to-field \
+            --resolve-open crc-init:direct-register
 LE_FRONT := --resolve-open data-reflect-word:crc-width \
             --resolve-open data-reflect-tail:pad-front
 LE_BACK  := --resolve-open data-reflect-word:crc-width \
@@ -55,9 +59,11 @@ $(LE_GEN) &: $(LE) $(LE_TAIL) $(TCS_XTCE)
 	$(TCS_XTCE) $(LE_TAIL) --source-name $(LE_TAIL) \
 		rust/tests/mission/little_endian_tail.rs --lang rust \
 		--resolve-open data-reflect:little-endian \
-		--resolve-open data-reflect-word:crc-width
+		--resolve-open data-reflect-word:crc-width \
+		--resolve-open crc-init:direct-register
 	$(TCS_XTCE) $(LE_TAIL) --source-name $(LE_TAIL) \
 		cpp/tests/mission/little_endian_tail.h --lang c \
 		--resolve-open data-reflect:little-endian \
-		--resolve-open data-reflect-word:crc-width
+		--resolve-open data-reflect-word:crc-width \
+		--resolve-open crc-init:direct-register
 	@touch $(LE_GEN)

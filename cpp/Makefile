@@ -452,6 +452,39 @@ $(BUILD)/sb_last_test_cxx: $(SB_SRC) $(SB_H)_last.h $(SB_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DSB_LAST \
 		-x c++ $< -x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/percent-change-baseline.xtce, generated three
+# ways (incomplete 22): PB_OLD, PB_NO_ALARM and PB_INFINITE choose the
+# header.
+PB_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
+PB_SRC  := tests/percent_change_baseline_test.c
+PB_H    := tests/mission/percent_change_baseline
+
+$(BUILD)/pb_old_test: $(PB_SRC) $(PB_H)_old.h $(PB_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DPB_OLD $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/pb_old_test_cxx: $(PB_SRC) $(PB_H)_old.h $(PB_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DPB_OLD \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/pb_no_alarm_test: $(PB_SRC) $(PB_H)_no_alarm.h $(PB_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DPB_NO_ALARM $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/pb_no_alarm_test_cxx: $(PB_SRC) $(PB_H)_no_alarm.h $(PB_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DPB_NO_ALARM \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
+$(BUILD)/pb_infinite_test: $(PB_SRC) $(PB_H)_infinite.h $(PB_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DPB_INFINITE $< \
+		$(RT_LIBS) -o $@
+
+$(BUILD)/pb_infinite_test_cxx: $(PB_SRC) $(PB_H)_infinite.h $(PB_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DPB_INFINITE \
+		-x c++ $< -x none $(RT_LIBS) -o $@
+
 # The codecs of tests/mission/change-unjudged.xtce, generated three ways
 # (incomplete 19): UJ_NORMAL, UJ_NO_LEVEL and UJ_CARRY choose the header.
 UJ_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
@@ -549,6 +582,9 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/uj_normal_test $(BUILD)/uj_normal_test_cxx \
       $(BUILD)/uj_no_level_test $(BUILD)/uj_no_level_test_cxx \
       $(BUILD)/uj_carry_test $(BUILD)/uj_carry_test_cxx \
+      $(BUILD)/pb_old_test $(BUILD)/pb_old_test_cxx \
+      $(BUILD)/pb_no_alarm_test $(BUILD)/pb_no_alarm_test_cxx \
+      $(BUILD)/pb_infinite_test $(BUILD)/pb_infinite_test_cxx \
       $(BUILD)/sl_unchecked_test $(BUILD)/sl_unchecked_test_cxx \
       $(BUILD)/sl_zero_test $(BUILD)/sl_zero_test_cxx
 	$(BUILD)/roundtrip_test $(SAMPLES)
@@ -611,6 +647,12 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/uj_no_level_test_cxx
 	$(BUILD)/uj_carry_test
 	$(BUILD)/uj_carry_test_cxx
+	$(BUILD)/pb_old_test
+	$(BUILD)/pb_old_test_cxx
+	$(BUILD)/pb_no_alarm_test
+	$(BUILD)/pb_no_alarm_test_cxx
+	$(BUILD)/pb_infinite_test
+	$(BUILD)/pb_infinite_test_cxx
 	$(BUILD)/sl_unchecked_test
 	$(BUILD)/sl_unchecked_test_cxx
 	$(BUILD)/sl_zero_test

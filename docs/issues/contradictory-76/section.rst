@@ -7,7 +7,8 @@ The schemas give a ``MetaCommandStep`` its values in an
 ``ArgumentAssignmentList`` of ``ArgumentAssignment`` elements, each with
 ``argumentName`` and ``argumentValue``. The Element Description's
 example gives them in an ``ArgumentList`` of ``Argument`` elements, each
-with ``name`` and ``value``, which no schema allows.
+with ``name`` and ``value``: XTCE 1.1's form, which the XTCE 1.2 and 1.3
+schemas don't allow.
 
 Locations:
 
@@ -17,7 +18,9 @@ Locations:
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same, line 1964.
 * XTCE 1.1 specification: not addressed.
-* XTCE 1.1 schema: ``MetaCommandStep`` (line 167), the same.
+* XTCE 1.1 schema: ``MetaCommandStep`` (line 167), whose only element is
+  an ``ArgumentList`` (line 170) of ``Argument`` elements (line 173), each
+  with a ``name`` and a ``value``: the Element Description's form.
 * 660.1-G-2: 4.4.5.4.3, "BlockMetaCommand Element", pp. 4-180 and 4-181:
   ``<xtce:ArgumentList><xtce:Argument value="ON" name="ValveState"/>``.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.

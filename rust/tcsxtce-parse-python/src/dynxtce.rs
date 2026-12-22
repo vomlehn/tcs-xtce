@@ -1353,8 +1353,10 @@ impl Mission {
     ///                            another.
     /// * `resolve_open`         - `--resolve-open` values, each a
     ///                            comma-separated list of
-    ///                            `issue:resolution`, or `None` for the
-    ///                            defaults.
+    ///                            `issue:resolution`, read in order, the
+    ///                            last for an issue winning; an empty
+    ///                            value or item is refused; or `None` for
+    ///                            the defaults.
     /// * `match_implementation` - `--match-implementation` values, each a
     ///                            comma-separated list of
     ///                            `departure:implementation`, or `None` for
