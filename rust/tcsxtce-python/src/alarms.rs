@@ -269,8 +269,8 @@ impl AlarmState {
     /// * `t`     - Its time, in seconds.
     /// * `k`     - How many samples before it to compare with.
     /// * `flags` - `CHANGE_*` flags, or'ed: per second, a percentage of
-    ///             the earlier or the later sample, and only every `k`th
-    ///             sample judged.
+    ///             the earlier sample, how a span is used, and what a
+    ///             percentage of an earlier sample of 0 or below is.
     ///
     /// # Returns
     ///
@@ -743,6 +743,9 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("CHANGE_PERCENT", algorithm::CHANGE_PERCENT)?;
     m.add("CHANGE_PER_SAMPLE", algorithm::CHANGE_PER_SAMPLE)?;
     m.add("CHANGE_DECIMATE", algorithm::CHANGE_DECIMATE)?;
+    m.add("CHANGE_ZERO_NO_ALARM", algorithm::CHANGE_ZERO_NO_ALARM)?;
+    m.add("CHANGE_ZERO_INFINITE", algorithm::CHANGE_ZERO_INFINITE)?;
+    m.add("CHANGE_NEGATIVE_SIGNED", algorithm::CHANGE_NEGATIVE_SIGNED)?;
     m.add("DELTA_CHANGE", algorithm::DELTA_CHANGE)?;
     m.add("DELTA_UNKNOWN", algorithm::DELTA_UNKNOWN)?;
     m.add("DELTA_WAIT", algorithm::DELTA_WAIT)?;

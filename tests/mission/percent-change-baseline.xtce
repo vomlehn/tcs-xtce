@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Change alarms on a percentage change, for what the percentage is when
+     the earlier sample is 0 or negative (incomplete 22). The Makefile
+     (mk/percent-change-baseline.mk) generates its Rust and C with
+     percent-change-baseline-zero:tcsxtce-0 and
+     percent-change-baseline-negative:tcsxtce-0 (error and absolute),
+     with no-alarm and signed, and with infinite and absolute;
+     rust/tests/percent_change_baseline.rs tests the Rust, and
+     cpp/tests/percent_change_baseline_test.c tests the C. The run-time
+     codec and the C and Python bridges read it as it is.
+
+     Container P holds X and Y, each an 8-bit signed value whose change
+     since the sample before it is taken as a percentage of that sample.
+     X's change is a warning when it is a rise of 40% or more, Y's when it
+     is a fall of 40% or more, so that the sign of the change shows. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="PercentBaseline">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Rise" signed="true">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+        <DefaultAlarm>
+          <ChangeAlarmRanges changeType="changePerSample"
+              changeBasis="percentageChange" spanOfInterestInSamples="1"
+              rangeForm="inside">
+            <WarningRange minInclusive="40"/>
+          </ChangeAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+      <IntegerParameterType name="Fall" signed="true">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+        <DefaultAlarm>
+          <ChangeAlarmRanges changeType="changePerSample"
+              changeBasis="percentageChange" spanOfInterestInSamples="1"
+              rangeForm="inside">
+            <WarningRange maxInclusive="-40"/>
+          </ChangeAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="X" parameterTypeRef="Rise"/>
+      <Parameter name="Y" parameterTypeRef="Fall"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

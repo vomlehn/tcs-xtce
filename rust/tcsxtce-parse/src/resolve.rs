@@ -1148,6 +1148,24 @@ pub const ISSUES: &[Issue] = &[
     // Description says, or looked for from each enclosing SpaceSystem in
     // turn, as Yamcs does.
     was("path-scope", &["reject", "exact", "upward"], &["exact"]),
+    // A ChangeAlarmRanges percentage change whose earlier sample is
+    // negative (incomplete 22): refused, the change divided by the
+    // sample's absolute value, as tcs-xtce 0 read it, or by the signed
+    // sample.
+    was(
+        "percent-change-baseline-negative",
+        &["reject", "absolute", "signed"],
+        &["absolute"],
+    ),
+    // A ChangeAlarmRanges percentage change whose earlier sample is 0
+    // (incomplete 22): refused, the monitor failing with PercentOfZero,
+    // as tcs-xtce 0 read it, the change ranges raising nothing, or an
+    // infinite change, signed as the change is, and 0 for no change.
+    was(
+        "percent-change-baseline-zero",
+        &["reject", "error", "no-alarm", "infinite"],
+        &["error"],
+    ),
     // Two or more of a PolynomialCalibrator's Terms with one exponent
     // (contradictory 86): refused; accumulated, every one counted so that
     // their coefficients add, as tcs-xtce 0 and space_packet_parser read
@@ -2032,7 +2050,10 @@ impl Default for Resolutions {
 impl Resolutions {
     /// Parses `--resolve-open` values: each a comma-separated list of
     /// `issue:resolution`, `issue:tcsxtce-<major>` or
-    /// `all:tcsxtce-<major>`; a later one for the same issue wins.
+    /// `all:tcsxtce-<major>`. The values accumulate, read in the order
+    /// given, and a later one for the same issue wins, within one value or
+    /// across values. An empty value, or an empty item (two commas in a
+    /// row, or a comma first or last), is refused.
     ///
     /// # Arguments
     ///
@@ -2044,7 +2065,8 @@ impl Resolutions {
     ///
     /// # Errors
     ///
-    /// Invalid, if an item isn't one of those forms, names an unknown
+    /// Invalid, if a value or an item is empty, an item isn't one of
+    /// those forms, names an unknown
     /// issue or resolution, or a version that is
     /// newer than this tcs-xtce, has a minor number, or predates the
     /// issue.
@@ -2054,9 +2076,20 @@ impl Resolutions {
     {
         let mut out = Resolutions::default();
         for text in texts {
-            for item in text.split(',').map(str::trim) {
+            if text.trim().is_empty() {
+                return Err(invalid(format!(
+                    "a value is empty ('{text}'): give one or more \
+                     issue:resolution items separated by single commas"
+                )));
+            }
+            for (n, item) in text.split(',').map(str::trim).enumerate() {
                 if item.is_empty() {
-                    continue;
+                    return Err(invalid(format!(
+                        "'{text}': item {} is empty: give issue:resolution \
+                         items separated by single commas, with no comma \
+                         before the first or after the last",
+                        n + 1
+                    )));
                 }
                 let Some((issue, resolution)) = item.split_once(':') else {
                     return Err(invalid(format!(
@@ -2482,6 +2515,20 @@ impl Resolutions {
 mod tests {
     use super::*;
 
+    /// Leaves out the `--resolve-open` values left empty, each standing for
+    /// none, as `--resolve-open` refuses an empty value.
+    ///
+    /// # Arguments
+    ///
+    /// * `values` - The values.
+    ///
+    /// # Returns
+    ///
+    /// Those that aren't empty, in order.
+    fn given<const N: usize>(values: [&str; N]) -> impl Iterator<Item = &str> {
+        values.into_iter().filter(|v| !v.is_empty())
+    }
+
     /// Parses a value expected to be refused, and gives the message.
     ///
     /// # Arguments
@@ -2513,6 +2560,47 @@ mod tests {
         for bad in ["overlap=reject", "nope:x", "overlap:maybe"] {
             refused(bad);
         }
+    }
+
+    #[test]
+    fn empty_values_and_items_are_refused() {
+        for (bad, says) in [
+            ("overlap:runtime-error,,path-scope:exact", "item 2 is empty"),
+            (",overlap:runtime-error", "item 1 is empty"),
+            ("overlap:runtime-error,", "item 2 is empty"),
+            (
+                "overlap:runtime-error, ,path-scope:exact",
+                "item 2 is empty",
+            ),
+            ("", "a value is empty"),
+            ("  ", "a value is empty"),
+        ] {
+            let m = refused(bad);
+            assert!(m.contains(says), "{bad}: {m}");
+            assert!(m.contains("--resolve-open"), "{bad}: {m}");
+            assert!(m.contains("separated by single commas"), "{bad}: {m}");
+        }
+        // An empty value among good ones is refused too.
+        assert!(Resolutions::parse(["overlap:runtime-error", ""]).is_err());
+    }
+
+    #[test]
+    fn the_last_value_for_an_issue_wins_across_values() {
+        let r = Resolutions::parse([
+            "overlap:runtime-error,path-scope:upward",
+            "path-scope:exact",
+            "overlap:reject",
+        ])
+        .unwrap();
+        assert!(r.is("overlap", "reject"));
+        assert!(r.is("path-scope", "exact"));
+        // A later pin wins over an earlier reading, and the reverse.
+        let r =
+            Resolutions::parse(["all:tcsxtce-0", "path-scope:upward"]).unwrap();
+        assert!(r.is("path-scope", "upward"));
+        let r =
+            Resolutions::parse(["path-scope:upward", "all:tcsxtce-0"]).unwrap();
+        assert!(r.is("path-scope", "exact"));
     }
 
     #[test]
@@ -2850,6 +2938,8 @@ mod tests {
         ("overlap", "overwrite"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
+        ("percent-change-baseline-negative", "absolute"),
+        ("percent-change-baseline-zero", "error"),
         ("polynomial-terms", "accumulate"),
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
@@ -2952,7 +3042,7 @@ mod tests {
     ///
     /// The error's text, naming settings as the command line's options.
     fn unmatched(resolve: &str, bad: &str) -> String {
-        let mut r = Resolutions::parse([resolve]).unwrap();
+        let mut r = Resolutions::parse(given([resolve])).unwrap();
         match r.match_implementations([bad]) {
             Err(Error::Invalid(m)) => {
                 m.render(crate::setting::Spelling::CommandLine)

@@ -265,7 +265,7 @@ fn bcd_of_6_10_or_14_bits_is_refused_by_every_codec() {
                 let text = bcd(bits, encoding);
                 let got = resolved(&text, resolve).unwrap_err();
                 assert!(got.contains("aren't whole 4-bit groups"), "{got}");
-                let flags = Resolutions::parse([resolve]).unwrap();
+                let flags = Resolutions::parse(xtce::given([resolve])).unwrap();
                 let read = Mission::read_from_with(
                     numbered([text.as_bytes()]),
                     &flags,

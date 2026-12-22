@@ -1256,6 +1256,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-21">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-22">22</a></td>
+<td>A change alarm's percentage of an earlier sample of 0 or below</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-22">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -6485,6 +6490,39 @@ given.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-19">incomplete 19 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-22-a-change-alarm-s-percentage-of-an-earlier-sample-of-0-or-below">
+<span id="incomplete-22"></span><h3>Incomplete 22: A change alarm's percentage of an earlier sample of 0 or below</h3>
+<p>A <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt> judges
+the change between samples as a percentage, which tcs-xtce takes of the
+earlier sample Q: a change from Q to the later R is 100 (R - Q) / Q.
+XTCE says only that &quot;the percentage change between samples is
+calculated&quot;. It doesn't say what the percentage is when Q is 0, where
+the division has no result: whether the sample can't be judged and the
+monitor fails, whether the alarm raises nothing for it, or whether the
+change is taken as infinite. Nor does it say what it is when Q is
+negative: whether the change is divided by Q itself, so that a rise
+from -10 to -5 is a change of -50%, or by Q's size, so that the same
+rise is +50%. The readings differ for every such alarm whose value can
+be 0 or negative.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ChangeAlarmRangesType</tt> (line 5918), its
+annotation (line 5920), which says the change may be &quot;relative (as a
+percentage change)&quot;; <tt class="docutils literal">ChangeBasisType</tt> (line 5931), which lists
+<tt class="docutils literal">percentageChange</tt>.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ChangeAlarmRangesType</tt> (line 5524) and
+<tt class="docutils literal">ChangeBasisType</tt> (line 5537).</li>
+<li>XTCE 1.1 specification: A.2, &quot;Schema Text&quot;, p. 76, the same.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ChangeAlarmRanges</tt> (line 3113), its annotation
+(line 3115) and its <tt class="docutils literal">changeBasis</tt> attribute (line 3128).</li>
+<li>660.1-G-2: 4.3.2.3.7.3.3, &quot;changeBasis Attribute&quot;, p. 4-61, which
+says only that the percentage change between samples is calculated.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-22">incomplete 22 in the manual</a>.</p>
 </div>
 </div>
 </div>
