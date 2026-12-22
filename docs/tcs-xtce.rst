@@ -698,8 +698,11 @@ each message says what was found and what XTCE says, so that it can be
 judged. These issues are
 
 * a reference that names nothing, in an entry, a criterion, a size, a
-  trigger or anywhere else; two items of one name where XTCE says names
-  must be unique; and a name the schema's ``NameType`` doesn't allow;
+  trigger or anywhere else; a reference holding white space (a space, a
+  tab or a line break), which none of the schema's name reference types
+  allows, refused as the document is read; two items of one name where
+  XTCE says names must be unique; and a name the schema's ``NameType``
+  doesn't allow;
 * two inputs of one ``InputSet`` with one name, in any algorithm: a
   criterion's, a ``CustomAlgorithm``'s, a ``CustomAlarm``'s, a
   checksum's, a transform's, a stream's, or a verifier's, context's or
@@ -2086,6 +2089,17 @@ formats the message.
        says which operation and which operand (`undefined 47`_;
        ``XTCE_PK_UNDEFINED``, 25, in C). A ``MathAlgorithm``'s output
        fails the same way, written ``error(Undefined)``
+   * - ``PercentOfZero``
+     - With ``--resolve-open percent-change-baseline-zero:error``, the
+       default, the run-time codec can't judge a field's alarm: its
+       ``ChangeAlarmRanges`` takes the change as a percentage of the
+       earlier sample (``changeBasis`` ``percentageChange``), and that
+       sample is 0, which has no percentage (`incomplete 22`_;
+       ``XTCE_PK_PERCENT_OF_ZERO``, 26, in C). To fix it, give the alarm
+       ``changeBasis`` ``absoluteChange`` if the field may be 0, or give
+       ``--resolve-open percent-change-baseline-zero:no-alarm`` to let
+       such a change raise nothing, or ``:infinite`` to take it as
+       infinite
    * - ``Trailing``
      - With ``--resolve-open trailing-data:runtime-error``, the default,
        the bytes given to decode a packet go on after the container ends
@@ -4195,8 +4209,7 @@ Error detection
    (`undefined 31`_). A value wider or narrower than its field (a 16-bit
    CRC in an 8-bit field, say) is refused, since XTCE doesn't say how it
    would fit, unless ``--resolve-open check-size:low-bits`` holds its low
-   bits in the field (`undefined 26`_). A check digit
-   (``luhn``, ``verhoeff``, ``damm``) needs 4 bits, a parity bit 1, and a
+   bits in the field (`undefined 26`_). A parity bit needs 1 bit, and a
    ``custom`` checksum's size is the application's.
    For a check in a base container, the field may be in that container
    or a derived one.
@@ -4276,40 +4289,58 @@ Error detection
    is refused, with no other reading (`reading-undefined-31`_).
 
    The algorithms, all over the covered bits taken most significant bit
-   first, with a last partial word padded with zero bits:
+   first:
 
    * ``CRC``: the ``width``-bit CRC (1 to 64) of ``Polynomial`` (without
      its top bit, as XTCE writes it), starting from ``InitRemainder`` and
-     ending XORed with ``FinalXOR``, each truncated to the width. With
-     ``reflectData`` each byte is taken least significant bit first, or
-     the data is taken as little-endian words, once ``--resolve-open
-     data-reflect`` says which (see `ambiguous 11`_ and `incomplete
-     23`_), and with ``reflectRemainder`` the remainder is reflected
-     before the final XOR, as in the usual model of CRCs (so CRC-32 is
-     width 32, ``04C11DB7``, ``FFFFFFFF`` both ways and both
-     reflections), once ``--resolve-open remainder-reflect`` says so: see
-     `ambiguous 109`_. ``direction="leastSignificantBitFirst"`` reflects
-     the data too (both together cancel, unless ``--resolve-open
-     crc-direction`` says otherwise: see `undefined 51`_; with
-     little-endian data, ``data-reflect-direction`` says how it goes with
-     the byte order).
-   * ``Checksum``: ``sum8``, ``sum16``, ``sum24`` and ``sum32``, the sum of
-     the bytes modulo 2 to that many bits; ``unix_sum``, the checksum of
-     BSD and GNU ``sum``; ``fletcher4``, ``fletcher8``, ``fletcher16`` and
-     ``fletcher32``, Fletcher's checksum of that many bits, on words of
-     half as many bits; ``adler32``; and ``luhn``, ``verhoeff`` and
-     ``damm``, the check digit of the decimal digits in every 4 bits (a
-     digit above 9 fails with ``InvalidValue``). ``custom`` is the
-     application's function (see Custom algorithms).
+     ending XORed with ``FinalXOR``; a bit set above the width in any of
+     them is refused, but for the ``Polynomial``'s top term, bit
+     ``width``, which ``--resolve-open crc-parameter-bits:full-polynomial``
+     drops (`reading-incomplete-26`_). With ``reflectData`` each byte is
+     taken least significant bit first, or the data is taken as
+     little-endian words, once ``--resolve-open data-reflect`` says which
+     (see `ambiguous 11`_ and `incomplete 23`_), and with
+     ``reflectRemainder`` the remainder is reflected before the final
+     XOR, as in the usual model of CRCs (so CRC-32 is width 32,
+     ``04C11DB7``, ``FFFFFFFF`` both ways and both reflections), once
+     ``--resolve-open remainder-reflect`` says so: see `ambiguous 109`_.
+     ``direction="leastSignificantBitFirst"`` reflects the data too (both
+     together cancel, unless ``--resolve-open crc-direction`` says
+     otherwise: see `undefined 51`_; with little-endian data,
+     ``data-reflect-direction`` says how it goes with the byte order).
+   * ``Checksum``: XTCE names its algorithms without defining them.
+     tcs-xtce offers a reading of a name only where a published standard
+     or a reference implementation defines it, and refuses the rest:
+     ``sum8``, ``sum16``, ``sum24`` and ``sum32`` under ``checksum-sum``
+     (`reading-incomplete-24`_); ``unix_sum`` under
+     ``checksum-unix-sum`` (`reading-ambiguous-115`_); ``fletcher16``
+     and ``fletcher32`` under ``checksum-fletcher``, which refuses
+     ``fletcher4`` and ``fletcher8`` (`reading-incomplete-25`_); and
+     ``adler32``, Adler-32 as RFC 1950 defines it. The check digits
+     ``luhn``, ``verhoeff`` and ``damm`` are refused
+     (`reading-undefined-141`_). Each takes the bits in octets, and bits
+     that aren't whole octets are refused (`reading-undefined-142`_).
+     ``custom`` is the application's function (see Custom algorithms).
      ``hashSizeInBits`` changes nothing.
    * ``XOR``: the exclusive or of the words the size of the field.
    * ``Parity``: the bit that makes the number of one bits even
      (``Even``) or odd (``Odd``), with the field's bit.
 
-   The names follow Jacksum's, whose ``sum8`` to ``sum32`` and
-   ``unix_sum`` they match. The demo's ``Checked`` packet has one of most
-   kinds, and an included ``Block`` with its own check; its ``Send``
-   command has a Luhn check digit.
+   XTCE's names aren't those of any one tool. The checksum program
+   Jacksum computes some of them under names of its own: its "sum" of 8
+   to 32 bits is ``sum8`` to ``sum32`` under ``checksum-sum:octets``;
+   its "sum (BSD Unix)", "sum (System V Unix)" and "sum (Minix)" are
+   readings of ``unix_sum``, "sum (BSD Unix)" ``checksum-unix-sum:bsd``
+   and "sum (System V Unix)" ``checksum-unix-sum:sysv``, while "sum
+   (Minix)" computes the same value as "sum (BSD Unix)" and prints it
+   differently; its "Fletcher's Checksum" is ``fletcher16`` under
+   ``checksum-fletcher:b-first``; and its "Adler-32" is ``adler32``. It
+   has none of ``fletcher4``, ``fletcher8``, ``fletcher32``, ``luhn``,
+   ``verhoeff`` and ``damm`` (Jacksum's list of algorithms,
+   ``docs/ALGORITHMS.md`` in its source repository, and its source).
+   The demo's ``Checked`` packet has one of most kinds, and an included
+   ``Block`` with its own check, CRC-8/SMBUS; its ``Send`` command has a
+   4-bit CRC, CRC-4/INTERLAKEN.
 
 Criteria
    ``RestrictionCriteria``, ``IncludeCondition`` and ``DiscreteLookup``

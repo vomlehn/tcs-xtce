@@ -202,6 +202,22 @@ $(BUILD)/little_endian_crc_test_cxx: tests/little_endian_crc_test.c \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs generated under the three sets of readings of the named
+# checksums.
+CKS_DEPS := tests/mission/checksum_readings_a.h \
+            tests/mission/checksum_readings_b.h \
+            tests/mission/checksum_readings_c.h include/tcsxtce.h \
+            $(TCSXTCE_LIB)
+
+$(BUILD)/checksum_readings_test: tests/checksum_readings_test.c $(CKS_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/checksum_readings_test_cxx: tests/checksum_readings_test.c \
+		$(CKS_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
 # The codecs generated with --resolve-open remainder-reflect:byte-swap.
 REM_DEPS := tests/mission/remainder_reflect.h include/tcsxtce.h \
 	$(TCSXTCE_LIB)
@@ -557,6 +573,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/packet_test $(BUILD)/packet_test_cxx \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
+      $(BUILD)/checksum_readings_test \
+      $(BUILD)/checksum_readings_test_cxx \
       $(BUILD)/remainder_reflect_test $(BUILD)/remainder_reflect_test_cxx \
       $(BUILD)/little_endian_crc_test $(BUILD)/little_endian_crc_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
@@ -599,6 +617,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/assigned_test_cxx
 	$(BUILD)/check_span_test
 	$(BUILD)/check_span_test_cxx
+	$(BUILD)/checksum_readings_test
+	$(BUILD)/checksum_readings_test_cxx
 	$(BUILD)/remainder_reflect_test
 	$(BUILD)/remainder_reflect_test_cxx
 	$(BUILD)/little_endian_crc_test

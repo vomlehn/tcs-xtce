@@ -875,15 +875,24 @@ field in transformed data is refused for now: its check is computed
 before or after the transform at places noted whether or not the field
 is there.
 
-XTCE names the checksum algorithms without defining them. The names
-(``sum8``, ``unix_sum``, ``fletcher16``, ``luhn`` and the rest) are
-Jacksum's, so tcs-xtce uses Jacksum's definitions where it has them: a
-``sumN`` is the sum of the bytes, and ``unix_sum`` is BSD ``sum``, which
-``tests/float/known.txt`` checks against the real ``sum`` command's
-output. Fletcher's checksums take their words most significant bit
-first, like the rest of a packet, and the check digits take a decimal
-digit per 4 bits, as packed BCD does. CRCs follow the parameter model of
-the CRC catalogue, so the catalogue's check values test them.
+XTCE names the checksum algorithms without defining them, and the names
+(``sum8``, ``unix_sum``, ``fletcher16``, ``luhn`` and the rest) aren't
+those of any one tool. tcs-xtce offers a reading of a name only where a
+published standard or a reference implementation defines it, and
+refuses the rest (incomplete 24 to 26, ambiguous 115, undefined 141 and
+142; see Error detection in the manual). Each reading is one
+``tcsxtce::packet::Checksum`` variant, implemented once in the Rust
+runtime from its published definition, which the C and Python bridges
+and the generated code of every language call: ``Sum`` adds octets, as
+Jacksum's sums do, and ``SumOnes`` is RFC 1071's Internet checksum;
+``UnixSum`` and ``UnixSumSysv`` are BSD and System V ``sum``, which
+``tests/float/known.txt`` checks against GNU ``sum``'s output;
+``FletcherAFirst`` is RFC 1146's Fletcher checksum, and ``Fletcher`` and
+``FletcherLe`` give the published Fletcher-16 and Fletcher-32 values.
+Each refuses bits that aren't whole octets with ``BadSize``. The check
+digits (``Luhn``, ``Verhoeff``, ``Damm``) stay in the runtime for code
+generated earlier, but no reading gives them. CRCs follow the parameter
+model of the CRC catalogue, so the catalogue's check values test them.
 
 Determinism across languages
 ----------------------------

@@ -4178,7 +4178,11 @@ pub enum Spec {
     ),
     /// `("custom", hook)`.
     Custom(Shared<Hook>),
-    /// A named checksum: `(name, bits)`, or `(name,)` without bits.
+    /// A named checksum: `(name, bits)`, or `(name,)` without bits. The
+    /// name is the runtimes' (`sum_ones`, `unix_sum`, `unix_sum_sysv`,
+    /// `sum`, `fletcher`, `fletcher_a_first`, `fletcher_le`, `adler32`,
+    /// and the older `luhn`, `verhoeff` and `damm`, which no reading
+    /// gives), which the readings of `--resolve-open` give for XTCE's.
     Named(String, Option<i64>),
     /// `("xor", bits)`.
     Xor(i64),

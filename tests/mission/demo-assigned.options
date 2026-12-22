@@ -60,5 +60,6 @@
 --resolve-open calibrated-rounding:half-up
 --resolve-open non-abstract-base:derived
 --resolve-open validity-effect:no-alarm
+--resolve-open checksum-sum:octets
 --resolve-open custom-alarm-level:hook-level
 --resolve-open data-reflect:reflect-bits

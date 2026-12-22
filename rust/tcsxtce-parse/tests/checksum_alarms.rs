@@ -75,6 +75,7 @@ fn read(text: &str) -> Mission {
     let r = Resolutions::parse([
         "range-form:outside,alarm-bounds:bound-in-alarm,check-span:to-field,\
          custom-alarm-level:hook-level",
+        "checksum-sum:octets",
     ])
     .unwrap();
     let mut m =

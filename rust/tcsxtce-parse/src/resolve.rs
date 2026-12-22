@@ -614,6 +614,10 @@ pub const ISSUES: &[Issue] = &[
     // the value the check computes, once the checks are verified or
     // written.
     issue("check-criteria", &["reject", "computed"]),
+    // How the decimal digits of a luhn, verhoeff or damm check digit are
+    // held in binary data (undefined 141): refused, the only reading, as
+    // no published standard or reference implementation says.
+    issue("check-digit", &["reject"]),
     // Who fills in an error check's field when a packet is encoded
     // (undefined 93): refused where the program gives it, in the run-time
     // codec, computed, as tcs-xtce 0 did, or written as the program gives
@@ -662,10 +666,36 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "exclude-field", "to-field"],
         &["to-field"],
     ),
+    // What fletcher4 to fletcher32 compute (incomplete 25): refused, or,
+    // for fletcher16 and fletcher32 only, RFC 1146's algorithm, A first;
+    // the sums modulo 2^k-1, B first, as tcs-xtce 0 computed them and
+    // the published values give them; or that with little-endian 16-bit
+    // words, as the fletcher crate's Fletcher-32 values are. Nothing
+    // defines fletcher4 or fletcher8.
+    was(
+        "checksum-fletcher",
+        &["reject", "a-first", "b-first", "b-first-little-endian"],
+        &["b-first"],
+    ),
     // A checksum field as an input of a transform algorithm or checksum
     // (undefined 88): refused, or the value received, with encoding
     // refused at run time.
     issue("checksum-input", &["reject", "received"]),
+    // A last partial octet of the bits a named checksum covers
+    // (undefined 142): refused, the only reading, as no published
+    // definition of the checksums says what is done with one.
+    issue("checksum-partial-word", &["reject"]),
+    // What sum8 to sum32 add (incomplete 24): refused, the octets modulo
+    // 2^n, as Jacksum's Sum8 to Sum32 do and tcs-xtce 0 did, or, for
+    // sum16 only, RFC 1071's Internet checksum.
+    was(
+        "checksum-sum",
+        &["reject", "octets", "ones-complement"],
+        &["octets"],
+    ),
+    // Which Unix sum command's checksum unix_sum is (ambiguous 115):
+    // refused, BSD's, as tcs-xtce 0 read it, or System V's.
+    was("checksum-unix-sum", &["reject", "bsd", "sysv"], &["bsd"]),
     // Transform algorithms or ErrorDetectCorrect in a base container of a
     // container a command includes or extends (undefined 81): refused,
     // the only reading.
@@ -775,6 +805,12 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "direct-register", "augmented-register"],
         &["direct-register"],
     ),
+    // Bits above a CRC's width set in its Polynomial, InitRemainder or
+    // FinalXOR (incomplete 26): refused, or, for the Polynomial's bit
+    // `width` only, the x^width term, dropped, as crcmod writes
+    // polynomials. tcs-xtce 0 cut every such bit off, which nothing
+    // defines.
+    issue("crc-parameter-bits", &["reject", "full-polynomial"]),
     // The level a CustomAlarm raises, its algorithm returning a boolean
     // (undefined 42): refused, or the level the application's hook
     // returns, 0 to 5, as tcs-xtce 0 read it.
@@ -2002,7 +2038,12 @@ fn worded(
             format!(", or give {}", named.join(" or "))
         }
     };
-    let old = is.versions.first().filter(|v| **v != "reject" && !pinned);
+    // The pin is offered only where the reading it gives reads the
+    // construct.
+    let old = is
+        .versions
+        .first()
+        .filter(|v| **v != "reject" && !pinned && (all || others.contains(*v)));
     if let Some(old) = old {
         let v = is.since;
         instead.push_str(&format!(
@@ -3175,6 +3216,9 @@ mod tests {
         ("check-order", "field-order"),
         ("check-size", "low-bits"),
         ("check-span", "to-field"),
+        ("checksum-fletcher", "b-first"),
+        ("checksum-sum", "octets"),
+        ("checksum-unix-sum", "bsd"),
         ("command-calibrator", "invert"),
         ("command-container-base", "no-extend"),
         ("command-criteria", "checked"),
