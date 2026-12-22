@@ -42,13 +42,13 @@ use super::common::{
     chars_outside, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, doc_header, empty, eng_bounds, field_comment,
     field_range, fixed_array, flt, format_c_name, format_fields, has_inputs,
-    header_lines, hex_items, hook_doc, ident, inputs, int_bytes, int_enc,
-    int_encoding, int_role, int_width, inverter_inputs, invertible,
-    items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int, lit_truth,
-    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, past_type,
-    past_type_bounds, patched_at, pattern_name, pick_words, post_place, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    header_lines, hex_items, hook_doc, ident, ignores_trailing, inputs,
+    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
+    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
+    lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward,
+    past_type, past_type_bounds, patched_at, pattern_name, pick_words,
+    post_place, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
     rounding, scaled_time, seek_call, site_level_summary, site_state,
     size_args, size_span, skipped_by, str_cap, stream_algorithm, stream_doc,
     stream_fn, stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
@@ -6790,11 +6790,13 @@ impl<'m> CEmitter<'m> {
         early: bool,
         place: Place<'_>,
     ) {
-        if !patched_at(c, early) {
-            return;
-        }
         let cx = self.cx;
         let lc = cx.local(&c.local);
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if !patched_at(c, early) || !lc.computed() {
+            return;
+        }
         let e = lc.vt().enc.bits();
         // Only if the field is there, when it may be absent: `l<id>` is
         // then SIZE_MAX until it is written.
@@ -6876,6 +6878,10 @@ impl<'m> CEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let cx = self.cx;
         let lc = cx.local(&c.local);
+        if !lc.computed() {
+            // check-encode:caller-value: the program gives it.
+            return;
+        }
         let late = c.late.expect("a late check").get(cx.recs);
         let t = late.start;
         // Only if the field is there, when it may be absent: `l<id>` is
@@ -9597,10 +9603,32 @@ impl<'m> CEmitter<'m> {
         // Set, though decode_prefix sets it on success, since GCC can't
         // always see that (-Wmaybe-uninitialized).
         self.line("size_t used = 0;", 1);
-        self.line(
-            &format!("return {t}_decode_prefix(out, data, len, &used, err);"),
-            1,
-        );
+        if ignores_trailing(self.cx.m) {
+            self.line(
+                &format!(
+                    "return {t}_decode_prefix(out, data, len, &used, err);"
+                ),
+                1,
+            );
+        } else {
+            // Bytes after the packet fail (trailing-data:runtime-error).
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY({t}_decode_prefix(out, data, len, &used, \
+                     err));"
+                ),
+                1,
+            );
+            self.line("if (used < len)", 1);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(err, XTCE_PK_TRAILING, {t}_NAME, \
+                     NULL);"
+                ),
+                2,
+            );
+            self.line("return XTCE_PK_OK;", 1);
+        }
         self.line("}", 0);
     }
 

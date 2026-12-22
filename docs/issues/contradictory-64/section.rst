@@ -30,15 +30,14 @@ Locations:
 tcs-xtce's reading: `contradictory 64 in the manual
 <tcs-xtce.html#reading-contradictory-64>`__.
 
-Planned, and not yet implemented, is ``--resolve-open
-constraint-sense``, with the resolutions ``reject`` (a meta-command
-that has a ``TransmissionConstraint`` is refused), ``block-when-true``
+Its readings are ``--resolve-open constraint-sense``, with the
+resolutions ``reject`` (a meta-command that has a
+``TransmissionConstraint`` is refused), the default, ``block-when-true``
 (the command is held while the condition is true, as the specification
 and the schema say) and ``send-when-true`` (it is held until the
 condition is true, as the Element Description says, and as Yamcs does).
-tcs-xtce never acts on a constraint; the name would let it report which
-reading an application should apply. See `Not implemented in the manual
-<tcs-xtce.html#not-implemented>`__.
+tcs-xtce never acts on a constraint: it reports the reading with each one,
+for the application to apply.
 
 Differences between XTCE versions that bear on it: `1112-535
 <xtce-version-differences.html#v1112-535>`__.

@@ -30,14 +30,14 @@ use super::common::{
     bound_check, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
     field_comment, field_range, fixed_array, flt, format_fields, header_lines,
-    hook_doc, ident, inputs, int_role, invertible, items_hooks, late_requires,
-    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    member_sources, monitor_summary, notes, num_str, outward, patched_at,
-    pattern_name, pick_words, post_place, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refuses_excluded, refuses_overflow,
-    region, region_skip, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, skipped_by,
-    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
+    hook_doc, ident, ignores_trailing, inputs, int_role, invertible,
+    items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth, lsb_bytes,
+    mark, mask_hex, member_sources, monitor_summary, notes, num_str, outward,
+    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    skipped_by, stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
     unscaled_time, validity_inputs, validity_of, withholds, Doc, FormatValue,
     IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
     RegionSyntax, Rounding, MONITOR_FAILS, MONITOR_PARAMS,
@@ -3398,10 +3398,12 @@ impl<'m> PythonEmitter<'m> {
         early: bool,
         place: Place<'_>,
     ) {
-        if !patched_at(c, early) {
+        let lc = self.cx.local(&c.local);
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if !patched_at(c, early) || !lc.computed() {
             return;
         }
-        let lc = self.cx.local(&c.local);
         let (start, end) = self.cx.region(c, "w");
         // A field split into segments: each gets its bits of the value.
         for p in &c.parts {
@@ -3455,6 +3457,10 @@ impl<'m> PythonEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let recs = self.cx.recs;
         let lc = self.cx.local(&c.local);
+        if !lc.computed() {
+            // check-encode:caller-value: the program gives it.
+            return;
+        }
         let (start, end) = self.cx.region(c, "w");
         let t = c.late.expect("a late check").get(recs);
         let s = t.start;
@@ -3694,6 +3700,9 @@ impl<'m> PythonEmitter<'m> {
         self.blank();
         self.line(&format!("NAME: ClassVar[str] = {}", pstr(&n.key)), 1);
         self.line(&format!("MAX_BYTES: ClassVar[int] = {}", n.max_bytes), 1);
+        if ignores_trailing(cx.m) {
+            self.line("IGNORE_TRAILING: ClassVar[bool] = True", 1);
+        }
         if !n.fields.is_empty() {
             self.blank();
         }
@@ -4895,6 +4904,9 @@ impl<'m> PythonEmitter<'m> {
         self.blank();
         self.line(&format!("NAME: ClassVar[str] = {}", pstr(&root.key)), 1);
         self.line(&format!("MAX_BYTES: ClassVar[int] = {}", k.max_bytes), 1);
+        if ignores_trailing(cx.m) {
+            self.line("IGNORE_TRAILING: ClassVar[bool] = True", 1);
+        }
         let members: Vec<&str> = k
             .members
             .iter()

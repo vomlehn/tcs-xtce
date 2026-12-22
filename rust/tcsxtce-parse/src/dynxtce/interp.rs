@@ -3963,6 +3963,10 @@ pub struct Plan {
     /// packet, as `--resolve-open excluded-value:runtime-error`, the
     /// default, asks; `excluded-value:ignore` drops it.
     pub check_excluded: bool,
+    /// Whether bytes given after a whole packet are ignored, as
+    /// `--resolve-open trailing-data:ignore-trailing` asks, rather than
+    /// refused, as `trailing-data:runtime-error`, the default, does.
+    pub ignore_trailing: bool,
     /// How decoding picks the packet among the containers or
     /// meta-commands derived from one whose criteria hold, as
     /// `--resolve-open derived-match` reads it.
@@ -4148,6 +4152,7 @@ impl Plan {
             check_unused: false,
             check_fixed: false,
             check_excluded: true,
+            ignore_trailing: false,
             pick: DerivedPick::First,
             rules: Rules::default(),
             size,
@@ -5760,6 +5765,21 @@ pub struct Decoded {
 /// The type, or `None` for a Local that isn't calibrated.
 pub fn raw_type_of(plan: &Plan, id: i64) -> Option<Arc<VType>> {
     plan.raw_type(id).cloned()
+}
+
+/// Refuses the bytes given after a whole packet, as `--resolve-open
+/// trailing-data:runtime-error` does (undefined 92).
+///
+/// # Arguments
+///
+/// * `plan` - The plan.
+/// * `key`  - The container or meta-command decoded.
+///
+/// # Returns
+///
+/// The error.
+pub fn trailing(plan: &Plan, key: &str) -> CodecError {
+    at(plan, key)(PacketError::Trailing { container: F })
 }
 
 /// Starts a decoding.
@@ -7927,10 +7947,12 @@ impl Enc<'_, '_> {
     ///
     /// The runtime's, if the bits it covers aren't all written.
     fn patch(&mut self, c: &Check, early: bool) -> CodecResult<()> {
-        if c.late.is_some() || c.stop.is_some() != early {
+        let l = c.local.get(self.plan.recs());
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if c.late.is_some() || c.stop.is_some() != early || !l.computed() {
             return Ok(());
         }
-        let l = c.local.get(self.plan.recs());
         let Encoding::Int(e) = &l.vt().enc else {
             unreachable!("an integer")
         };

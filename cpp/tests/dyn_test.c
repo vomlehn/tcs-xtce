@@ -1014,18 +1014,23 @@ typedef struct batch2_case {
  * @param dir  The directory of the missions' files. */
 static void run_readings_batch2(const char *dir)
 {
+	/* The crc-init reading the check-order missions are read with, as
+	 * their CRCs start from FFFF (ambiguous 21). */
+#define CRC_INIT "crc-init:direct-register"
 	static const batch2_case cases[] = {
-		{"check-order.xtce", "check-span:to-field",
+		{"check-order.xtce", "check-span:to-field," CRC_INIT,
 		 "undefined 140"},
-		{"check-order.xtce", "check-span:to-field,"
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
 		 "check-order:document-order", "check-order:document-order"},
-		{"check-order.xtce", "check-span:to-field,"
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
 		 "check-order:field-order", NULL},
-		{"check-order.xtce", "check-span:to-field,"
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
 		 "check-order:as-received", NULL},
-		{"check-order-tail.xtce", "check-span:exclude-field,"
+		{"check-order-tail.xtce",
+		 "check-span:exclude-field," CRC_INIT ","
 		 "check-order:document-order", NULL},
-		{"check-order-tail.xtce", "check-span:exclude-field,"
+		{"check-order-tail.xtce",
+		 "check-span:exclude-field," CRC_INIT ","
 		 "check-order:field-order", "check-span:exclude-field"},
 		{"auto-invert.xtce", "sync-check:consecutive,"
 		 "auto-invert-lock-loss:keep", "ambiguous 114"},
@@ -1045,6 +1050,7 @@ static void run_readings_batch2(const char *dir)
 		{"message-match-layout.xtce", "message-container:with-base,"
 		 "message-match-layout:each-candidate", NULL},
 	};
+#undef CRC_INIT
 	static const uint8_t ox[2] = {1, 7}, sb[2] = {2, 9};
 	size_t i;
 
@@ -1143,9 +1149,12 @@ static void run_non_abstract_base(void)
 	xtce_dyn_node header, body, got, also;
 
 	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, sizeof doc - 1);
+	/* The byte after Header's is Body's x, which unpacking as Header
+	 * leaves (undefined 92). */
 	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
-					       "non-abstract-base:both", &m,
-					       NULL),
+					       "non-abstract-base:both,"
+					       "trailing-data:ignore-trailing",
+					       &m, NULL),
 		NULL, "a base that isn't abstract, read as both"))
 		return;
 	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
@@ -1480,6 +1489,197 @@ static void run_raw_range(void)
 	}
 	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
+}
+
+/** Packs a container whose base's RestrictionCriteria fixes Apid at 5,
+ * with Apid left unset, under each reading of --resolve-open
+ * restriction-encode (incomplete 7): fill-missing packs 5, and reject,
+ * the default, and must-give refuse it with XTCE_DYN_ERROR_NOT_GIVEN.
+ * Apid set to 5 packs under every reading. */
+static void run_restriction_encode(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"U8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"Apid\" parameterTypeRef=\"U8\"/>"
+		"<Parameter name=\"V\" parameterTypeRef=\"U8\"/>"
+		"</ParameterSet><ContainerSet>"
+		"<SequenceContainer name=\"Header\" abstract=\"true\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"Apid\"/>"
+		"</EntryList></SequenceContainer>"
+		"<SequenceContainer name=\"Hk\"><EntryList>"
+		"<ParameterRefEntry parameterRef=\"V\"/></EntryList>"
+		"<BaseContainer containerRef=\"Header\"><RestrictionCriteria>"
+		"<Comparison parameterRef=\"Apid\" value=\"5\"/>"
+		"</RestrictionCriteria></BaseContainer></SequenceContainer>"
+		"</ContainerSet></TelemetryMetaData></SpaceSystem>";
+	/* Each reading, and whether it packs Apid unset. */
+	static const struct {
+		/* The --resolve-open value. */
+		const char *resolve;
+		/* Whether Apid left unset is packed as 5. */
+		bool fills;
+	} cases[] = {
+		{"", false},
+		{"restriction-encode:fill-missing", true},
+		{"restriction-encode:must-give", false},
+		{"restriction-encode:reject", false},
+	};
+	xtce_dyn_document docs[1];
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_slot apid, v;
+		xtce_dyn_node hk;
+		xtce_dyn_datum d;
+		xtce_dyn_result r;
+		xtce_bytes_ref out;
+		char msg[1024];
+
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						       cases[i].resolve[0]
+						       ? cases[i].resolve
+						       : NULL, &m, NULL),
+			NULL, cases[i].resolve))
+			continue;
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Apid", &apid,
+				      NULL, 0, NULL),
+		   m, "/Sat/Apid");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/V", &v, NULL,
+				      0, NULL),
+		   m, "/Sat/V");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Hk", &hk,
+				      NULL, 0, NULL),
+		   m, "/Sat/Hk");
+		d = xtce_dyn_int_datum(9);
+		ok(xtce_dyn_store_set(m, store, v, &d), m, "V");
+		r = xtce_dyn_pack(m, hk, store, &out);
+		if (cases[i].fills) {
+			check(ok(r, m, cases[i].resolve) && out.len == 2
+			      && out.ptr[0] == 5 && out.ptr[1] == 9,
+			      "fill-missing packs Apid unset as 5");
+		} else {
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(r.status == XTCE_DYN_STATUS_PACKET
+			      && r.error == XTCE_DYN_ERROR_NOT_GIVEN
+			      && strstr(msg, "/Sat/Apid isn't set") == msg
+			      && strstr(msg, "/Sat/Hk requires") != NULL,
+			      msg);
+		}
+		d = xtce_dyn_int_datum(5);
+		ok(xtce_dyn_store_set(m, store, apid, &d), m, "Apid");
+		r = xtce_dyn_pack(m, hk, store, &out);
+		check(ok(r, m, cases[i].resolve) && out.len == 2
+		      && out.ptr[0] == 5 && out.ptr[1] == 9,
+		      "Apid set to 5 packs under every reading");
+		xtce_dyn_store_free(store);
+		xtce_dyn_mission_free(m);
+	}
+}
+
+/** Packs a container whose CRC's field is K under each reading of
+ * --resolve-open check-encode (undefined 93), with K unset and set:
+ * reject, the default, computes K unset and refuses K set with
+ * XTCE_DYN_ERROR_CHECK_GIVEN; compute computes it and takes K set to the
+ * value computed; caller-value writes K as set. */
+static void run_check_encode(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"U8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"A\" parameterTypeRef=\"U8\"/>"
+		"<Parameter name=\"K\" parameterTypeRef=\"U8\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<BinaryEncoding><ErrorDetectCorrect>"
+		"<XOR parameterRef=\"K\"/></ErrorDetectCorrect>"
+		"</BinaryEncoding><EntryList>"
+		"<ParameterRefEntry parameterRef=\"A\"/>"
+		"<ParameterRefEntry parameterRef=\"K\"/></EntryList>"
+		"</SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	/* Each reading: what K unset and K set to 0x5a give. */
+	static const struct {
+		/* The --resolve-open value. */
+		const char *resolve;
+		/* The second byte packed with K unset, or -1 for a refusal. */
+		int unset;
+		/* The second byte packed with K 0x5a, or -1 for a refusal. */
+		int set;
+		/* The error a refusal of K set gives. */
+		int set_error;
+	} cases[] = {
+		{"", 0x5a, -1, XTCE_DYN_ERROR_CHECK_GIVEN},
+		{"check-encode:caller-value", -1, 0x5a, 0},
+		{"check-encode:compute", 0x5a, 0x5a, 0},
+		{"check-encode:reject", 0x5a, -1, XTCE_DYN_ERROR_CHECK_GIVEN},
+	};
+	xtce_dyn_document docs[1];
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_slot a, k;
+		xtce_dyn_node p;
+		xtce_dyn_datum d;
+		xtce_dyn_result r;
+		xtce_bytes_ref out;
+		char msg[1024];
+
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						       cases[i].resolve[0]
+						       ? cases[i].resolve
+						       : NULL, &m, NULL),
+			NULL, cases[i].resolve))
+			continue;
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/A", &a, NULL,
+				      0, NULL),
+		   m, "/Sat/A");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/K", &k, NULL,
+				      0, NULL),
+		   m, "/Sat/K");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL),
+		   m, "/Sat/P");
+		d = xtce_dyn_int_datum(0x5a);
+		ok(xtce_dyn_store_set(m, store, a, &d), m, "A");
+		r = xtce_dyn_pack(m, p, store, &out);
+		if (cases[i].unset >= 0)
+			check(ok(r, m, cases[i].resolve) && out.len == 2
+			      && out.ptr[1] == cases[i].unset,
+			      "K unset is computed");
+		else
+			check(r.status != XTCE_DYN_STATUS_OK,
+			      "caller-value refuses K unset");
+		ok(xtce_dyn_store_set(m, store, k, &d), m, "K");
+		r = xtce_dyn_pack(m, p, store, &out);
+		if (cases[i].set >= 0) {
+			check(ok(r, m, cases[i].resolve) && out.len == 2
+			      && out.ptr[1] == cases[i].set,
+			      "K set is packed");
+		} else {
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(r.status == XTCE_DYN_STATUS_PACKET
+			      && r.error == cases[i].set_error
+			      && strstr(msg, "/Sat/K is set") == msg
+			      && strstr(msg, "(undefined 93)") != NULL,
+			      msg);
+		}
+		xtce_dyn_store_free(store);
+		xtce_dyn_mission_free(m);
+	}
 }
 
 /** Unpacks a packet of two times held as integers, one scaled and
@@ -3684,7 +3884,7 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(xtce_dyn_constraint_count(m, cmd) == 2, "two constraints");
 	check(ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own constraint")
 	      && c.conditions == 3 && c.arguments == 1 && c.has_time_out
-	      && c.suspendable
+	      && c.suspendable && c.send_when_true
 	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_BY,
 		      "/Sat/Sub/Cmd")
 	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_TIME_OUT,
@@ -3712,7 +3912,7 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      == XTCE_DYN_ERROR_NO_RESTRICTION, "past the last restriction");
 	check(ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
 	      && c.conditions == 1 && c.arguments == 0 && !c.has_time_out
-	      && !c.suspendable
+	      && !c.suspendable && c.send_when_true
 	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_BY, "/Sat/Base")
 	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_TIME_OUT, ""),
 	      "the base's constraint");
@@ -3721,6 +3921,46 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(xtce_dyn_constraint_text(m, cmd, 0, XTCE_DYN_TEXT_SCOPE, NULL, 0,
 				       NULL).error
 	      == XTCE_DYN_ERROR_NO_TEXT, "an Interlock's text of a constraint");
+}
+
+/** Checks the readings of --resolve-open constraint-sense (contradictory
+ * 64) on commanding.xtce, read with its readings but that one: reject
+ * refuses its constraints, and block-when-true gives each constraint as
+ * holding the command while its condition is true. send-when-true, which
+ * its readings give, is checked by check_constraints.
+ *
+ * @param docs      The document.
+ * @param readings  Its readings, a --resolve-open value. */
+static void check_constraint_sense(xtce_dyn_document *docs,
+				   const char *readings)
+{
+	char resolve[2048];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_constraint_info c;
+	xtce_dyn_result r;
+
+	snprintf(resolve, sizeof resolve, "%s,constraint-sense:reject",
+		 readings);
+	r = xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "constraint-sense:reject refuses a TransmissionConstraint");
+	xtce_dyn_read_error_free(err);
+	snprintf(resolve, sizeof resolve,
+		 "%s,constraint-sense:block-when-true", readings);
+	r = xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL);
+	if (!ok(r, NULL, "read with constraint-sense:block-when-true"))
+		return;
+	check(ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd",
+				       &cmd, NULL, 0, NULL),
+		 m, "the meta-command")
+	      && ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own")
+	      && !c.send_when_true
+	      && ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
+	      && !c.send_when_true,
+	      "constraint-sense:block-when-true: held while true");
+	xtce_dyn_mission_free(m);
 }
 
 /** Checks a meta-command's Interlock, as commanding.xtce gives it.
@@ -4069,6 +4309,7 @@ static void run_commanding(const char *dir)
 		free(doc);
 		return;
 	}
+	check_constraint_sense(docs, readings);
 	free(readings);
 	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd", &cmd,
 				     NULL, 0, NULL),
@@ -4253,6 +4494,12 @@ static void run_percent_change_baseline(const char *dir)
 		"name-scope:local,",
 		"",
 	};
+	static const char *const empty_match[] = {
+		"aggregate-array:yamcs,,json-initial:yamcs",
+		",aggregate-array:yamcs",
+		"aggregate-array:yamcs,",
+		"",
+	};
 	char path[4096];
 	size_t len, i;
 	unsigned char *raw;
@@ -4317,6 +4564,19 @@ static void run_percent_change_baseline(const char *dir)
 		    "percent-change-baseline-negative:absolute,"
 		    "percent-change-baseline-zero:infinite",
 		    values, 6, infinite);
+	for (i = 0; i < sizeof empty_match / sizeof empty_match[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_match(
+			docs, 1, NULL, empty_match[i], 0, NULL, &m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_MATCH && m == NULL
+		      && read_error_says(why, *empty_match[i]
+					       ? "is empty"
+					       : "a value is empty"),
+		      "an empty --match-implementation value or item");
+	}
 	for (i = 0; i < sizeof empty / sizeof empty[0]; i++) {
 		xtce_dyn_mission *m = NULL;
 		xtce_dyn_read_error *why = NULL;
@@ -4455,6 +4715,8 @@ int main(int argc, char **argv)
 	run_setting_named_as_argument();
 	run_range();
 	run_raw_range();
+	run_restriction_encode();
+	run_check_encode();
 	run_time_raw();
 	free(doc);
 	free(readings);

@@ -33,13 +33,12 @@ Locations:
   4-25: "Other CRC details may need to be stored in AncillaryData."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: none yet. Planned, and not yet implemented, is
-``--resolve-open crc-init``, with the resolutions ``reject`` (a CRC
-whose ``InitRemainder`` isn't zero is refused, as only there do the
-readings differ), ``direct-register`` (the direct algorithm, the one
-tcs-xtce uses now) and ``augmented-register`` (the augmented
-algorithm). See `Not implemented in the manual
-<tcs-xtce.html#planned-ambiguous-21>`__.
+tcs-xtce's reading: `ambiguous 21 in the manual
+<tcs-xtce.html#reading-ambiguous-21>`__, ``--resolve-open crc-init``,
+with the resolutions ``reject`` (a CRC whose ``InitRemainder`` isn't
+zero is refused, as only there do the readings differ), the default,
+``direct-register`` (the direct algorithm, tcs-xtce 0's reading) and
+``augmented-register`` (the augmented algorithm).
 
 Differences between XTCE versions that bear on it: `1112-102
 <xtce-version-differences.html#v1112-102>`__, `1213-032

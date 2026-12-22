@@ -257,6 +257,7 @@ impl Compiler<'_> {
                 vtype: Some(vt),
                 optional: false,
                 checksum: false,
+                caller_value: false,
                 initial: None,
                 fill: InitialFill::Element,
                 copy: Vec::new(),

@@ -1448,6 +1448,92 @@ impl Compiler<'_> {
         rejected(tag, where_, what)
     }
 
+    /// Settles, as `--resolve-open signed-encoding` says (contradictory
+    /// 54), what an uncalibrated integer type's `signed` does where it
+    /// disagrees with its raw encoding: `signed="false"` with a signed
+    /// encoding, or `signed="true"` (the schema's default) with an
+    /// unsigned or BCD one. `keep-raw`, the default, leaves the value the
+    /// encoding's; `wrap` reads the encoding's bits as the type's sign
+    /// says, as unsigned for an unsigned type and as two's complement for
+    /// a signed one, by making its encoding `unsigned` or
+    /// `twosComplement`; `reject` refuses the type. A calibrated type's
+    /// raw value is the encoding's under every reading, as its `signed` is
+    /// that of the value its calibrator gives.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE type.
+    /// * `vt`     - Its compiled type, on an integer encoding.
+    /// * `where_` - What the type is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `signed-encoding:reject`, for a type whose
+    /// `signed` disagrees with its encoding; under `signed-encoding:wrap`,
+    /// for a signed type on a BCD encoding, which has no two's complement
+    /// form, and for a 1-bit signed one where `--resolve-open
+    /// signed-one-bit:reject` refuses a 1-bit two's complement value.
+    fn signed_encoding(
+        &self,
+        t: &XType,
+        vt: &mut VType,
+        where_: &str,
+    ) -> Result<()> {
+        let Encoding::Int(e) = &mut vt.enc else {
+            return Ok(());
+        };
+        let signed = t.int_size().1 != Some(false);
+        let keep = self.resolve.is("signed-encoding", "keep-raw");
+        if signed == e.signed() || keep {
+            return Ok(());
+        }
+        let (enc, bits) = (e.encoding.clone(), e.bits);
+        let attr = if signed {
+            "signed=\"true\", the default,"
+        } else {
+            "signed=\"false\""
+        };
+        if self.resolve.is("signed-encoding", "reject") {
+            return crate::resolve::rejected(
+                "signed-encoding",
+                where_,
+                &format!(
+                    "an integer type with {attr} on a {enc} encoding: the \
+                     Element Description ties signed to the raw encoding, \
+                     and the schema to the value (contradictory 54), and so \
+                     XTCE doesn't say whether a value is read as the \
+                     encoding or as the type's sign says; make signed agree \
+                     with the encoding"
+                ),
+            );
+        }
+        if signed && e.bcd() {
+            return unsupported(format!(
+                "{where_}: an integer type with {attr} on a {enc} \
+                 encoding, whose digits have no two's complement form for \
+                 \x02--resolve-open signed-encoding:wrap to read them in: \
+                 give signed=\"false\", or \x01--resolve-open \
+                 signed-encoding:keep-raw to read the digits as they are"
+            ));
+        }
+        if signed && bits < 2 && self.resolve.is("signed-one-bit", "reject") {
+            return crate::resolve::rejected(
+                "signed-one-bit",
+                where_,
+                &format!(
+                    "an integer type with {attr} on a 1-bit {enc} encoding, \
+                     which \x02--resolve-open signed-encoding:wrap reads as \
+                     a 1-bit twosComplement integer, which XTCE doesn't \
+                     define (undefined 21): give signed=\"false\", or \
+                     \x01--resolve-open signed-one-bit:twos or \
+                     signed-one-bit:arithmetic to hold 0 and -1"
+                ),
+            );
+        }
+        e.encoding = if signed { "twosComplement" } else { "unsigned" }.into();
+        Ok(())
+    }
+
     /// Settles which value a calibrated type's ValidRange (or an argument
     /// type's ValidRangeSet) applies to, as `--resolve-open
     /// valid-range-domain` says (contradictory 35): the calibrated value,
@@ -2234,6 +2320,9 @@ impl Compiler<'_> {
                         }
                         vt.eng = Some((bits, signed != Some(false)));
                     }
+                    if !calibrated && !text {
+                        self.signed_encoding(&t, &mut vt, &where_)?;
+                    }
                     vt.valid_range = integer_range(&t, calibrated);
                     vt.valid = valid_bands(&t, &vt, calibrated);
                     self.valid_domain(&t, &mut vt, &where_)?;
@@ -2387,12 +2476,27 @@ impl Compiler<'_> {
         seen2.push(key.clone());
         let base = self.inherited(&bkey, table, &seen2)?;
         let reject = self.resolve.is("base-type-merge", "reject");
+        use super::inherit::Derived;
+        // Under base-type-merge:reject the two readings are compared as
+        // tcs-xtce 0 read them, and refused where they differ.
+        let derived = match self.resolve.get("derived-encoding") {
+            _ if reject => Derived::Version0,
+            "keep-base"
+                if self.resolve.pinned("derived-encoding").is_some() =>
+            {
+                Derived::Version0
+            }
+            "keep-base" => Derived::KeepBase,
+            _ => Derived::Reject,
+        };
         let mut notes = super::inherit::Notes {
             where_: &where_,
             green_book: reject
                 || self.resolve.is("base-type-merge", "table-rules"),
             warnings: Vec::new(),
             no_base_encoding: false,
+            derived,
+            differs: false,
         };
         let out = super::inherit::inherit(&t, &base, &mut notes);
         if reject {
@@ -2402,6 +2506,8 @@ impl Compiler<'_> {
                 green_book: false,
                 warnings: Vec::new(),
                 no_base_encoding: false,
+                derived,
+                differs: false,
             };
             let other = super::inherit::inherit(&t, &base, &mut yamcs);
             let same = match (&out, &other) {

@@ -123,8 +123,10 @@ codec's field names:
   ``at_risk``;
 - a transmission constraint: ``by``, ``condition``, ``arguments`` (a
   list of ``(argument, value)``), ``time_out`` (``None`` when not given),
-  ``suspendable`` and ``time_out_duration`` (a duration, ``None`` when
-  not given);
+  ``suspendable``, ``time_out_duration`` (a duration, ``None`` when
+  not given) and ``send_when_true`` (whether the command is held until
+  the condition is true, rather than while it is, as ``--resolve-open
+  constraint-sense`` reads it);
 - an Interlock: ``by``, ``scope``, ``wait_for`` (``"complete"`` and so
   on, as the schema's VerifierEnumerationType names them), ``percent``
   (``None`` when not given) and ``suspendable``;

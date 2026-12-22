@@ -51,13 +51,12 @@ Locations:
 tcs-xtce's reading: `contradictory 9 in the manual
 <tcs-xtce.html#reading-contradictory-9>`__.
 
-Planned, and not yet implemented, beside ``--resolve-open
-base-type-merge``, is ``--resolve-open derived-encoding``, for a data
-encoding under ``base-type-merge:table-rules``, with the resolutions
-``reject`` (a derived type whose data encoding differs from its base
-type's, apart from its calibrators and transform algorithms, or that
-gives one where its base type has none, is refused) and ``keep-base``
+Beside ``--resolve-open base-type-merge`` is ``--resolve-open
+derived-encoding``, for a data encoding under
+``base-type-merge:table-rules``, with the resolutions ``reject`` (a
+derived type whose data encoding differs from its base type's, apart
+from its calibrators and transform algorithms, or that gives one where
+its base type has none, is refused), the default, and ``keep-base``
 (the derived type's data encoding is ignored but for its calibrators and
 transform algorithms: its base type's is used, and where the base type
-has none, the derived type has none either). See `Not implemented in the
-manual <tcs-xtce.html#not-implemented>`__.
+has none, the derived type has none either).
