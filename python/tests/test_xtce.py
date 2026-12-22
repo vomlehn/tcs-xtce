@@ -105,6 +105,19 @@ class Errors(unittest.TestCase):
         self.assertEqual(cm.exception.line, 2)
         self.assertIn("Bogus", cm.exception.message)
 
+    def test_reference_with_white_space(self):
+        """A name reference holding white space is refused, at its line."""
+        with self.assertRaises(XtceError) as cm:
+            Document.from_bytes(
+                b"<SpaceSystem xmlns='http://www.omg.org/spec/XTCE/20250214'"
+                b" name='S'>\n<TelemetryMetaData><ParameterSet>\n"
+                b"<Parameter name='P' parameterTypeRef='A B'/>\n"
+                b"</ParameterSet></TelemetryMetaData></SpaceSystem>")
+        self.assertEqual(cm.exception.line, 3)
+        self.assertIn("attribute parameterTypeRef on <Parameter>: the "
+                      "reference 'A B' holds white space",
+                      cm.exception.message)
+
     def test_missing_attribute(self):
         with self.assertRaisesRegex(XtceError, "name"):
             Document.from_bytes(b"<SpaceSystem/>")

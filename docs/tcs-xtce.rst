@@ -696,8 +696,11 @@ each message says what was found and what XTCE says, so that it can be
 judged. These issues are
 
 * a reference that names nothing, in an entry, a criterion, a size, a
-  trigger or anywhere else; two items of one name where XTCE says names
-  must be unique; and a name the schema's ``NameType`` doesn't allow;
+  trigger or anywhere else; a reference holding white space (a space, a
+  tab or a line break), which none of the schema's name reference types
+  allows, refused as the document is read; two items of one name where
+  XTCE says names must be unique; and a name the schema's ``NameType``
+  doesn't allow;
 * two inputs of one ``InputSet`` with one name, in any algorithm: a
   criterion's, a ``CustomAlgorithm``'s, a ``CustomAlarm``'s, a
   checksum's, a transform's, a stream's, or a verifier's, context's or

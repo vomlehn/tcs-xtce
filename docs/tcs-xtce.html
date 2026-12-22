@@ -1121,8 +1121,11 @@ each message says what was found and what XTCE says, so that it can be
 judged. These issues are</p>
 <ul class="simple">
 <li>a reference that names nothing, in an entry, a criterion, a size, a
-trigger or anywhere else; two items of one name where XTCE says names
-must be unique; and a name the schema's <tt class="docutils literal">NameType</tt> doesn't allow;</li>
+trigger or anywhere else; a reference holding white space (a space, a
+tab or a line break), which none of the schema's name reference types
+allows, refused as the document is read; two items of one name where
+XTCE says names must be unique; and a name the schema's <tt class="docutils literal">NameType</tt>
+doesn't allow;</li>
 <li>two inputs of one <tt class="docutils literal">InputSet</tt> with one name, in any algorithm: a
 criterion's, a <tt class="docutils literal">CustomAlgorithm</tt>'s, a <tt class="docutils literal">CustomAlarm</tt>'s, a
 checksum's, a transform's, a stream's, or a verifier's, context's or
