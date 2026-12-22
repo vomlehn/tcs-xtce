@@ -115,8 +115,7 @@ class Errors(unittest.TestCase):
                 b"</ParameterSet></TelemetryMetaData></SpaceSystem>")
         self.assertEqual(cm.exception.line, 3)
         self.assertIn("attribute parameterTypeRef on <Parameter>: the "
-                      "reference 'A B' holds white space",
-                      cm.exception.message)
+                      "reference 'A B' holds white space", cm.exception.message)
 
     def test_missing_attribute(self):
         with self.assertRaisesRegex(XtceError, "name"):
