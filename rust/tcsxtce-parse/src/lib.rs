@@ -64,6 +64,7 @@ pub mod leap;
 pub mod model;
 pub mod names;
 pub mod namespace;
+pub mod path_reference;
 pub mod pyfmt;
 pub mod regex;
 pub mod resolve;

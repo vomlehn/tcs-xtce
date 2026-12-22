@@ -128,6 +128,26 @@ impl TypeRef {
         }
     }
 
+    /// Tells whether this is XTCE 1.3's `ExpandedNameReferenceWithPathType`,
+    /// the type of every `parameterRef` and `outputParameterRef`, whose
+    /// values the reader judges by the readings of its pattern and its
+    /// annotation, which contradict each other (contradictory 89), after
+    /// checking them for white space as it does every name reference's
+    /// (see [`TypeRef::is_name_reference`]).
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub fn is_expanded_path_reference(&self) -> bool {
+        matches!(
+            self,
+            TypeRef::Scalar(ScalarRef {
+                simple_name: Some(n),
+                ..
+            }) if n == "ExpandedNameReferenceWithPathType"
+        )
+    }
+
     /// Tells whether this is one of XTCE 1.3's name reference types,
     /// whose values the reader checks for white space.
     ///
@@ -137,6 +157,8 @@ impl TypeRef {
     /// before the pattern is applied; so no value holding white space is
     /// valid. The schema's `NameType` is restricted the same way, but a
     /// name is checked where the model is compiled, so it isn't listed.
+    /// `ExpandedNameReferenceWithPathType` is checked further; see
+    /// [`TypeRef::is_expanded_path_reference`].
     ///
     /// # Returns
     ///

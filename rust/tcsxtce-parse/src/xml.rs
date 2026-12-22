@@ -1307,6 +1307,11 @@ pub struct Reader<'a> {
     /// infinity of its sign, as `--resolve-open double-overflow:infinity`
     /// asks (undefined 99), rather than refused.
     overflow_to_infinity: bool,
+    /// Whether a reference of `ExpandedNameReferenceWithPathType` may have
+    /// an index or a member after a name of one character, as
+    /// `--resolve-open path-short-name:any-name` asks (contradictory 89),
+    /// rather than refused.
+    short_name_any: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -1367,6 +1372,7 @@ impl<'a> Reader<'a> {
             text: String::with_capacity(256),
             bindings: Vec::with_capacity(8),
             overflow_to_infinity: false,
+            short_name_any: false,
         }
     }
 
@@ -1855,13 +1861,17 @@ impl<'a> Reader<'a> {
 
     /// Says how a finite number too large for a double is read, as
     /// `--resolve-open double-overflow` does (undefined 99): refused, the
-    /// default, or as an infinity of its sign.
+    /// default, or as an infinity of its sign; and how a reference with an
+    /// index or a member after a name of one character is, as
+    /// `--resolve-open path-short-name` does (contradictory 89): refused,
+    /// the default, or taken.
     ///
     /// # Arguments
     ///
     /// * `resolve` - The resolutions of what XTCE leaves open.
     pub fn resolve_open(&mut self, resolve: &crate::resolve::Resolutions) {
         self.overflow_to_infinity = resolve.is("double-overflow", "infinity");
+        self.short_name_any = resolve.is("path-short-name", "any-name");
     }
 
     /// Refuses a value that is an infinity only because its text is a
@@ -2022,8 +2032,74 @@ impl<'a> Reader<'a> {
         self.not_overflowed(v, &s, where_, tag.offset)
     }
 
+    /// Parses an attribute holding a reference of XTCE 1.3's
+    /// `ExpandedNameReferenceWithPathType`: refuses one holding white
+    /// space as [`Reader::attr_reference`] does, then one that no reading
+    /// of the type allows, and one with an index or a member after a name
+    /// of one character unless `--resolve-open path-short-name:any-name`
+    /// takes it (contradictory 89), and one with a name directly after an
+    /// index, as in `ab[1]c`, which the type's pattern allows and nothing
+    /// gives a meaning, under every reading (undefined 143). One holding a
+    /// `:` is left to `--resolve-open alias-refs`; see
+    /// [`crate::path_reference`].
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`  - The start tag the attribute is on.
+    /// * `name` - The attribute's name, as written.
+    /// * `raw`  - Its value, as written, between its quotes.
+    ///
+    /// # Returns
+    ///
+    /// The reference.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Reader::attr_reference`] does; at the start tag, if no
+    /// reading allows the reference, saying what a reference is; and,
+    /// under `path-short-name:reject`, the default, if its name before an
+    /// index or a member is one character, naming the resolution that
+    /// takes it; and, under every reading, if a name follows an index
+    /// directly, saying to put a `.` before a member's name.
+    pub fn attr_path_reference(
+        &self,
+        tag: &Tag<'a>,
+        name: &str,
+        raw: &'a str,
+    ) -> Result<String> {
+        use crate::path_reference::{self as pr, Form};
+        let v = self.attr_reference(tag, name, raw)?;
+        let where_ = || format!("attribute {name} on <{}>", tag.name);
+        match pr::form(&v) {
+            Form::Valid | Form::Alias => Ok(v),
+            Form::NameAfterIndex { at } => Err(self.error_at(
+                tag.offset,
+                format!(
+                    "{}: {}",
+                    where_(),
+                    pr::name_after_index_message(&v, at)
+                ),
+            )),
+            Form::ShortName { .. } if self.short_name_any => Ok(v),
+            Form::ShortName { name: one } => Err(self.error_at(
+                tag.offset,
+                crate::resolve::rejection(
+                    "path-short-name",
+                    &where_(),
+                    &pr::short_name_message(&v, one),
+                ),
+            )),
+            Form::Invalid => Err(self.error_at(
+                tag.offset,
+                format!("{}: {}", where_(), pr::invalid_message(&v)),
+            )),
+        }
+    }
+
     /// Reads an attribute holding a name reference, one of the schema's
     /// `NameReference...Type`s, refusing one that holds white space.
+    /// One of `ExpandedNameReferenceWithPathType` is read through
+    /// [`Reader::attr_path_reference`], which calls this first.
     ///
     /// # Arguments
     ///
