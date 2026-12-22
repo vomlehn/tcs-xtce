@@ -210,7 +210,16 @@ signed="false"><IntegerDataEncoding sizeInBits="8"/>
 ///
 /// # Returns
 ///
-/// The bytes, or the packing's error.
+/// The bytes.
+///
+/// # Errors
+///
+/// The packing's error, such as `NotGiven` for Apid left unset where
+/// the reading refuses it.
+///
+/// # Panics
+///
+/// If the flags or the document are refused.
 fn pack_command(doc: &str, flags: &str) -> Result<Vec<u8>, RunError> {
     // Op is always set, so how an argument with no value is sent
     // (undefined 37) doesn't matter.
