@@ -41,8 +41,8 @@ Locations:
   none says what the gap holds.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
 * CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
-  1.6.3, page not checked: "By CCSDS convention, all 'spare' bits shall be
-  permanently set to '0'."
+  1.6.3, "Conventions", p. 1-5: "By CCSDS convention, all 'spare' bits
+  shall be permanently set to '0'."
 
 tcs-xtce's reading: `undefined 6 in the manual
 <tcs-xtce.html#reading-undefined-6>`__.

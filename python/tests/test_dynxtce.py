@@ -528,6 +528,32 @@ class DynamicTest(unittest.TestCase):
         for reading in ("reject", "accumulate", "override"):
             self.assertEqual(decoded(square, reading), 2.0)
 
+    def test_idle_pattern_readings(self):
+        # A container with an idlePattern and bits no entry occupies (4 of
+        # 8) is refused under idle-pattern:reject, naming the setting, and
+        # read under whole-container, which ignores the pattern.
+        text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                b'20250214" name="Sat"><TelemetryMetaData>'
+                b'<ParameterTypeSet><IntegerParameterType name="U4" '
+                b'signed="false"><IntegerDataEncoding sizeInBits="4"/>'
+                b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+                b'<Parameter name="A" parameterTypeRef="U4"/></ParameterSet>'
+                b'<ContainerSet><SequenceContainer name="P" '
+                b'idlePattern="0xAA"><EntryList><ParameterRefEntry '
+                b'parameterRef="A"/></EntryList></SequenceContainer>'
+                b"</ContainerSet></TelemetryMetaData></SpaceSystem>")
+        with self.assertRaisesRegex(ValueError,
+                                    r'idle-pattern:reject"\] rejects it'):
+            Mission([text],
+                    resolve_open=["all:tcsxtce-0", "idle-pattern:reject"])
+        m = Mission([text],
+                    resolve_open=["all:tcsxtce-0",
+                                  "idle-pattern:whole-container"])
+        scratch, store = m.scratch(), m.store()
+        m.unpack(m.container(m.top, "/Sat/P"), bytes([0xA5]), scratch)
+        store.commit(scratch)
+        self.assertEqual(store.get(m.parameter(m.top, "/Sat/A")), 10)
+
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
         # one's raw value is the count the packet held, not its seconds.
