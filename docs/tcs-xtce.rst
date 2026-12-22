@@ -485,13 +485,15 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
    * - ``--match-implementation DEPARTURE:IMPLEMENTATION[,...]``
      - Copy another implementation's departure from XTCE, such as
        ``--match-implementation=element-namespace:yamcs``, which reads
-       elements in any namespace or none; it may be given more than once
+       elements in any namespace or none; it may be given more than once,
+       and an empty value or item is an error
        (see `Matching other implementations: --match-implementation`_)
    * - ``--allow-behaviour KIND[,...]``
      - In a build without the ``behaviour`` feature, read documents with
        these kinds of behaviour instead of refusing them: ``alarms``,
        ``algorithms``, ``calibrators``, ``verifiers``, or ``all``; it may
-       be given more than once (see `Structure and behaviour:
+       be given more than once, and an empty value or item is an error
+       (see `Structure and behaviour:
        --allow-behaviour`_)
    * - ``--size-report``
      - Write a size report instead of code (see `Size report`_), to
@@ -6545,7 +6547,10 @@ and the Element Description, and documents written for them rely on it
 departure, as that implementation makes it. It may be given more than
 once, and with several items; an implementation's departures are
 listed, and so copied, one by one, as a document written for it may
-rely on only some. Without it, tcs-xtce follows XTCE.
+rely on only some. Without it, tcs-xtce follows XTCE. As for
+``--resolve-open``, an empty value, or an empty item (two commas in a row,
+or a comma before the first item or after the last), is an error that
+says which item is empty.
 
 It is apart from ``--resolve-open``, which reads what XTCE leaves open:
 a departure goes against what XTCE says. A tag given to both, as
@@ -6741,7 +6746,9 @@ refused, though an algorithm written in one is.
 
 ``--allow-behaviour`` takes a comma-separated list of kinds, or ``all``,
 and may be given more than once; the kinds of every one given are
-allowed. A build with the ``behaviour`` feature evaluates every kind,
+allowed. An empty value, or an empty item (two commas in a row, or a
+comma before the first item or after the last), is an error that says
+which item is empty. A build with the ``behaviour`` feature evaluates every kind,
 whatever it says. The run-time codec takes the same choice, in Rust as
 ``Options::allow_behaviour``, which ``Allowed::parse`` reads from the
 option's values.

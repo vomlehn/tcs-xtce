@@ -647,6 +647,18 @@ class DynamicTest(unittest.TestCase):
                             str(caught.exception))
             self.assertIn(says, str(caught.exception))
 
+    def test_empty_match_implementation_values_and_items_are_refused(self):
+        for bad, says in (
+                ("aggregate-array:yamcs,,json-initial:yamcs", "item 2"),
+                (",aggregate-array:yamcs", "item 1"),
+                ("aggregate-array:yamcs,", "item 2"), ("", "a value is empty")):
+            with self.assertRaises(ValueError) as caught:
+                Mission([self.TWO_ISSUES], match_implementation=[bad])
+            self.assertTrue(
+                str(caught.exception).startswith("match_implementation: "),
+                str(caught.exception))
+            self.assertIn(says, str(caught.exception))
+
     def test_the_last_reading_of_an_issue_wins(self):
         # Several values add up, in order, and an issue's last reading
         # overrides every earlier one, in one value or across values.

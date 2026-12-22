@@ -1873,8 +1873,9 @@ pub fn xtce_dyn_mission_read_match(
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
         }
         // NULL gives the defaults; an empty value is refused, as
-        // --resolve-open refuses one.
+        // --resolve-open and --match-implementation refuse one.
         let given = resolve.is_some();
+        let match_given = matched.is_some();
         let (Some(spec), Some(list), Some(departs)) =
             (c_text(resolve), c_text(leap), c_text(matched))
         else {
@@ -1889,7 +1890,9 @@ pub fn xtce_dyn_mission_read_match(
                 return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_RESOLVE);
             }
         };
-        if let Err(e) = resolve.match_implementations([departs]) {
+        if let Err(e) =
+            resolve.match_implementations(match_given.then_some(departs))
+        {
             out.write(None);
             explain(err, e.reason().clone());
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);

@@ -8,6 +8,7 @@
 //! model: what a thing is made of, and what it does.
 
 use crate::model::{Error, Location};
+use crate::resolve::split_items;
 use crate::setting::{Setting, Spelling};
 use crate::xml::{decode, Event, Reader};
 
@@ -120,13 +121,17 @@ impl Allowed {
     ///
     /// # Errors
     ///
-    /// Invalid, if an item is empty or isn't a kind or `all`.
+    /// Invalid, if the value or an item is empty, or an item isn't a kind or
+    /// `all`.
     pub fn parse<'s, I>(texts: I) -> Result<Allowed, Error>
     where
         I: IntoIterator<Item = &'s str>,
     {
         let mut out = Allowed::NONE;
         for text in texts {
+            // Split again without trimming, so that a kind with white
+            // space around it is still refused; no item is empty.
+            split_items("--allow-behaviour", "kind", text)?;
             for item in text.split(',') {
                 out = out.with(item)?;
             }
@@ -155,11 +160,7 @@ impl Allowed {
             Some((_, k)) => Ok(Allowed(self.0 | k.bit())),
             None => {
                 let names: Vec<&str> = KINDS.iter().map(|(n, _)| *n).collect();
-                let found = if item.is_empty() {
-                    "an empty item".to_string()
-                } else {
-                    format!("'{item}'")
-                };
+                let found = format!("'{item}'");
                 Err(Error::Invalid(
                     format!(
                         "\x02--allow-behaviour: {found} is not a kind of \

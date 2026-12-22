@@ -913,14 +913,16 @@ error (see <a class="reference internal" href="#resolving-open-issues-resolve-op
 <tr><td><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">DEPARTURE:IMPLEMENTATION[,...]</span></tt></td>
 <td>Copy another implementation's departure from XTCE, such as
 <tt class="docutils literal"><span class="pre">--match-implementation=element-namespace:yamcs</span></tt>, which reads
-elements in any namespace or none; it may be given more than once
+elements in any namespace or none; it may be given more than once,
+and an empty value or item is an error
 (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations: --match-implementation</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--allow-behaviour</span> <span class="pre">KIND[,...]</span></tt></td>
 <td>In a build without the <tt class="docutils literal">behaviour</tt> feature, read documents with
 these kinds of behaviour instead of refusing them: <tt class="docutils literal">alarms</tt>,
 <tt class="docutils literal">algorithms</tt>, <tt class="docutils literal">calibrators</tt>, <tt class="docutils literal">verifiers</tt>, or <tt class="docutils literal">all</tt>; it may
-be given more than once (see <a class="reference internal" href="#structure-and-behaviour-allow-behaviour">Structure and behaviour:
+be given more than once, and an empty value or item is an error
+(see <a class="reference internal" href="#structure-and-behaviour-allow-behaviour">Structure and behaviour:
 --allow-behaviour</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">--size-report</span></tt></td>
@@ -15296,7 +15298,10 @@ and the Element Description, and documents written for them rely on it
 departure, as that implementation makes it. It may be given more than
 once, and with several items; an implementation's departures are
 listed, and so copied, one by one, as a document written for it may
-rely on only some. Without it, tcs-xtce follows XTCE.</p>
+rely on only some. Without it, tcs-xtce follows XTCE. As for
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, an empty value, or an empty item (two commas in a row,
+or a comma before the first item or after the last), is an error that
+says which item is empty.</p>
 <p>It is apart from <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>, which reads what XTCE leaves open:
 a departure goes against what XTCE says. A tag given to both, as
 <tt class="docutils literal"><span class="pre">partial-byte-order</span></tt> may be (<tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -15515,7 +15520,9 @@ with the kind each is:</p>
 refused, though an algorithm written in one is.</p>
 <p><tt class="docutils literal"><span class="pre">--allow-behaviour</span></tt> takes a comma-separated list of kinds, or <tt class="docutils literal">all</tt>,
 and may be given more than once; the kinds of every one given are
-allowed. A build with the <tt class="docutils literal">behaviour</tt> feature evaluates every kind,
+allowed. An empty value, or an empty item (two commas in a row, or a
+comma before the first item or after the last), is an error that says
+which item is empty. A build with the <tt class="docutils literal">behaviour</tt> feature evaluates every kind,
 whatever it says. The run-time codec takes the same choice, in Rust as
 <tt class="docutils literal"><span class="pre">Options::allow_behaviour</span></tt>, which <tt class="docutils literal"><span class="pre">Allowed::parse</span></tt> reads from the
 option's values.</p>
