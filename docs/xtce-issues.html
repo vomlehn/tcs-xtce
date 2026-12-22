@@ -1153,6 +1153,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-140">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-143">143</a></td>
+<td>What a name directly after an index means</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-143">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4870,6 +4875,47 @@ not saying whether a raw value with no label is one.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-46">undefined 46 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-669">1112-669</a>.</p>
+</div>
+<div class="section" id="undefined-143-what-a-name-directly-after-an-index-means">
+<span id="undefined-143"></span><h3>Undefined 143: What a name directly after an index means</h3>
+<p>The pattern of <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>, the type of every
+<tt class="docutils literal">parameterRef</tt> and <tt class="docutils literal">outputParameterRef</tt> in XTCE 1.3 (the attributes
+<a class="reference internal" href="#contradictory-89">contradictory 89</a> lists), ends in a group that may repeat, and each
+repetition begins with a name. The pattern therefore allows a name
+directly after an index, with no <tt class="docutils literal">.</tt> before it: <tt class="docutils literal">ab[1]c</tt>,
+<tt class="docutils literal">ab.c[1]d</tt>, <tt class="docutils literal">S/ab[1]c</tt> and <tt class="docutils literal"><span class="pre">ab[1][2]c</span></tt> all match it. Nothing in
+XTCE says what such a reference refers to. The type's annotation says
+only that the name is a <tt class="docutils literal">NameType</tt>, &quot;Note on Names&quot; reserves <tt class="docutils literal">.</tt> for
+selecting a member of an aggregate and the square brackets for array
+indexes, and the Green Book's syntax rules put a member or a cell after
+the name and nothing else after a cell.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1, &quot;The Root Object - The
+SpaceSystem&quot;, &quot;Note on Names&quot;, p. 5.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt> (line 5366), its
+annotation (line 5368) and its pattern (line 5371).</li>
+<li>XTCE 1.2 specification: not addressed; 6.1, &quot;Note on Names&quot;, p. 5.</li>
+<li>XTCE 1.2 schema: no such reference; every <tt class="docutils literal">parameterRef</tt> is a
+<tt class="docutils literal">NameReferenceType</tt> (line 5011), whose pattern (line 5016) allows no
+index or member at all.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: no such reference; <tt class="docutils literal">NameReferenceType</tt> (line 2759) is
+any string.</li>
+<li>660.1-G-2: not addressed; 3.3.3.2, &quot;ParameterInstanceReference Syntax
+Rules&quot;, p. 3-3, gives a path, the name, then a member or a cell.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Python's <tt class="docutils literal">re.fullmatch</tt>, which reads the pattern
+as XML Schema does, takes <tt class="docutils literal">ab[1]c</tt>; the check in tcs-xtce doesn't rest on
+a schema validator.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-143">undefined 143 in the manual</a>.</p>
+<p>Why no option: no reading of the pattern is reasonable. Nothing in XTCE
+says what a name after an index would name: the annotation, &quot;Note on
+Names&quot; and the Green Book's syntax rules each give a member only after a
+<tt class="docutils literal">.</tt> and a cell only in brackets. A reading would be invented, not read,
+and the one plausible intent, a member of the indexed element, is what
+<tt class="docutils literal"><span class="pre">ab[1].c</span></tt> already says.</p>
 </div>
 <div class="section" id="undefined-47-undefined-operations">
 <span id="undefined-47"></span><h3>Undefined 47: Undefined operations</h3>
@@ -10855,7 +10901,8 @@ allows <tt class="docutils literal">a[1]</tt>.</p>
 <p>The same pattern allows a name directly after an index, with no <tt class="docutils literal">.</tt>
 before it, as in <tt class="docutils literal">ab[1]c</tt>, which neither the annotation, the
 specification's &quot;Note on Names&quot; nor the Element Description gives a
-meaning.</p>
+meaning; that is <a class="reference internal" href="#undefined-143">undefined 143</a>, a separate issue, as it holds under
+every reading of this one.</p>
 <p>The attributes of the type, each on the schema types named, and on those
 derived from them:</p>
 <ul class="simple">

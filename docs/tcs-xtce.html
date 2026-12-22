@@ -8476,6 +8476,28 @@ the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">unli
 which <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
 too.</p>
 </li>
+</ol>
+<ol class="arabic" start="143">
+<li><p id="reading-undefined-143"><strong>What a name directly after an index means</strong> (<a class="reference external" href="xtce-issues.html#undefined-143">undefined 143</a>).
+tcs-xtce refuses, as it reads the document, a <tt class="docutils literal">parameterRef</tt> or
+<tt class="docutils literal">outputParameterRef</tt> with a name directly after an index, with no
+<tt class="docutils literal">.</tt> before it, such as <tt class="docutils literal">ab[1]c</tt>, <tt class="docutils literal">ab.c[1]d</tt>, <tt class="docutils literal">S/ab[1]c</tt> or
+<tt class="docutils literal"><span class="pre">ab[1][2]c</span></tt>, naming the value, the attribute and the element, and
+saying to put a <tt class="docutils literal">.</tt> before a member's name, as in <tt class="docutils literal"><span class="pre">ab[1].c</span></tt>. It
+does so under every reading of <a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>, and no setting
+relaxes it.</p>
+<p>Why no option: no reading of the pattern is reasonable. Nothing in
+XTCE says what a name after an index would name: the annotation of
+<tt class="docutils literal">ExpandedNameReferenceWithPathType</tt> says the reference is an array
+element or an aggregate member, the specification's &quot;Note on Names&quot;
+reserves <tt class="docutils literal">.</tt> for a member and the square brackets for an index,
+and 660.1-G-2, 3.3.3.2, gives a member or a cell only after a <tt class="docutils literal">.</tt>
+or a bracket. A reading would be invented, not read, and the
+one plausible intent, a member of the indexed element, is what
+<tt class="docutils literal"><span class="pre">ab[1].c</span></tt> already says.</p>
+</li>
+</ol>
+<ol class="arabic" start="47">
 <li><p id="reading-undefined-47"><strong>Undefined operations</strong> (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). The schema names
 conditions in which an operator is undefined, such as <tt class="docutils literal">/</tt> by 0, and
 doesn't say what follows. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -11516,11 +11538,12 @@ after it (<tt class="docutils literal">a.</tt>, <tt class="docutils literal"><sp
 the last <tt class="docutils literal">/</tt>, a path that ends in <tt class="docutils literal">/</tt>, <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> with no
 name, and a name directly after an index of a one-character name
 (<tt class="docutils literal">a[1]x</tt>). A name directly after an index of a longer name, as in
-<tt class="docutils literal">ab[1]c</tt>, which only the pattern allows, is refused where the
-reference is followed, as a malformed reference, as tcs-xtce always
-has. A reference with <tt class="docutils literal">:</tt> is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs</span></tt>'s (see
-<a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>). The check doesn't rest on a schema
-validator's reading of the pattern: libxml2's takes <tt class="docutils literal">a[1]x</tt>.</p>
+<tt class="docutils literal">ab[1]c</tt>, which only the pattern allows, is refused too, as the
+document is read, under every reading, with no setting to relax it
+(<a class="reference external" href="xtce-issues.html#undefined-143">undefined 143</a>). A reference with <tt class="docutils literal">:</tt> is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs</span></tt>'s (see <a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>). The
+check doesn't rest on a schema validator's reading of the pattern:
+libxml2's takes <tt class="docutils literal">a[1]x</tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="33">

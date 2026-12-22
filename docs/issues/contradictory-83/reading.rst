@@ -127,6 +127,7 @@
 .. _undefined 131: xtce-issues.html#undefined-131
 .. _undefined 138: xtce-issues.html#undefined-138
 .. _undefined 140: xtce-issues.html#undefined-140
+.. _undefined 143: xtce-issues.html#undefined-143
 .. _incomplete 1: xtce-issues.html#incomplete-1
 .. _incomplete 2: xtce-issues.html#incomplete-2
 .. _incomplete 3: xtce-issues.html#incomplete-3
