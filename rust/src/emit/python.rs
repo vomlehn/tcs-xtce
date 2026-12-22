@@ -2100,6 +2100,15 @@ impl Exprs for Cx<'_> {
         reach(acc, path, &self.name(lc))
     }
 
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path, acc)
+    }
+
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
         let f = if super::common::op_rounds_correctly(self.m, op) {
             "correctly_rounded_op"

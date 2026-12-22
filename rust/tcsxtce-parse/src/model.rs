@@ -2171,13 +2171,18 @@ pub struct ValueRef {
     pub local: Option<Shared<Local>>,
     /// Bound, the path into it.
     pub member: Vec<PathStep>,
-    /// Bound, the type there.
+    /// Bound, the type there: the raw value's type where `raw`.
     pub vtype: Option<Arc<VType>>,
+    /// Bound, whether it reads the raw value that decoding and encoding
+    /// keep beside the value (see [`Local::raw`]), as a
+    /// `useCalibratedValue` false asks of a value whose raw value differs
+    /// from it, rather than the value itself.
+    pub raw: bool,
 }
 shared_record!(
     ValueRef,
     "ValueRef",
-    [ref_ as "ref", path, local, member, vtype]
+    [ref_ as "ref", path, local, member, vtype, raw]
 );
 
 /// A node of a MathOperationCalibrator's expression tree, written as the

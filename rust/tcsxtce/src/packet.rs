@@ -555,9 +555,15 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              trailing-data:ignore-trailing ignores the bytes after it"
         ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
-        "NotInvertible" => {
-            write!(f, "the calibrator of {n} cannot be inverted for encoding")
-        }
+        "NotInvertible" => write!(
+            f,
+            "the calibrator of {n} cannot be inverted for encoding, so its \
+             engineering value can't be packed: tcs-xtce inverts a \
+             PolynomialCalibrator only of degree 1, a SplineCalibrator only \
+             of order 1 whose calibrated values steadily rise or fall, and \
+             never a MathOperationCalibrator; set its raw value instead, \
+             which packing writes as it is"
+        ),
         "Missing" => write!(
             f,
             "{n} has no value, but its include condition requires one"

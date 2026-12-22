@@ -1894,6 +1894,15 @@ impl Exprs for Cx<'_> {
         access(&acc.expr, path)
     }
 
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        _acc: &Acc,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path)
+    }
+
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
         // xtce_pk_correctly_rounded is in libtcsxtce only with its
         // coremath-c feature, so that the code fails to link without it

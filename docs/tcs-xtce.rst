@@ -3815,7 +3815,16 @@ Calibrators
    its raw value, the value calibrated, as the schema says the raw value
    is named (``MathOperationCalibratorType``); naming its calibrated
    value, as ``useCalibratedValue`` does when it isn't given, is
-   `ambiguous 23`_. An operand naming a value the packet decodes after
+   `ambiguous 23`_. One naming another parameter with
+   ``useCalibratedValue="false"`` is that parameter's raw value, which
+   decoding and encoding keep beside its engineering value where a
+   calibrator makes the two differ, as for a comparison of it (XTCE 1.3
+   schema, ``MathOperationCalibratorType``: "If the raw value is needed,
+   specify it explicitly using ParameterInstanceRefOperand"; CCSDS
+   660.1-G-2, 3.4.4). No ``MathOperationCalibrator`` is inverted for
+   encoding: packing a value it calibrates from its engineering value
+   fails with ``NotInvertible``, and its raw value must be set instead.
+   An operand naming a value the packet decodes after
    the one calibrated has no value yet, and is refused (`undefined
    85`_). Every
    operator is supported, with the operands from the bottom of the stack

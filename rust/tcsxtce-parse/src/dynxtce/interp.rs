@@ -980,12 +980,22 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
         Expr::Raw => x,
         Expr::Value(r) => {
             let r = r.get(vals.recs());
-            let l = r.local.as_ref().expect("a bound ValueRef");
-            let v = vals
-                .val(l.get(vals.recs()).id)
-                .ok_or(PacketError::Missing { field: F })?;
-            let (v, vt) = reach(v, l.get(vals.recs()).vt(), &r.member)?;
-            math_value(&*eng_view(v, vt, vals)?)?
+            let l =
+                r.local.as_ref().expect("a bound ValueRef").get(vals.recs());
+            if r.raw {
+                // The raw value kept beside the value, as a comparison of
+                // it reads it.
+                let t = r.vtype.as_deref().expect("a raw value's type");
+                let v =
+                    vals.raw(l.id).ok_or(PacketError::Missing { field: F })?;
+                let (v, _) = compared(v, l.vt(), t, true, &r.member)?;
+                math_value(v)?
+            } else {
+                let v =
+                    vals.val(l.id).ok_or(PacketError::Missing { field: F })?;
+                let (v, vt) = reach(v, l.vt(), &r.member)?;
+                math_value(&*eng_view(v, vt, vals)?)?
+            }
         }
         Expr::Op(op, args) => {
             let a = math(&args[0], x, vals)?;

@@ -3344,6 +3344,15 @@ impl Exprs for Cx<'_> {
         reach(acc, path, &self.name(lc))
     }
 
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path, acc)
+    }
+
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
         // pk::correctly_rounded is there only with the runtime's
         // coremath-c feature, so that the code fails to build without it
