@@ -3478,8 +3478,8 @@ dynamically included as a union.&quot;</li>
 </div>
 <div class="section" id="undefined-25-what-an-error-check-covers">
 <span id="undefined-25"></span><h3>Undefined 25: What an error check covers</h3>
-<p>The bits an error check covers may start at the beginning or the end of the
-container, offset by <tt class="docutils literal">bitsFromReference</tt>, but nothing says where they
+<p>The bits an error check covers are counted from the container's start or
+from its end, offset by <tt class="docutils literal">bitsFromReference</tt>, but nothing says where they
 stop, nor whether the field that holds the check value is left out. The
 Element Description says, only for a parameter's encoding, that a parity
 runs from its start to the last bit of the item, leaving out the parity bit,
@@ -3587,7 +3587,8 @@ on the wire without saying so.</li>
 <div class="section" id="undefined-28-containerend-in-a-container-whose-size-varies">
 <span id="undefined-28"></span><h3>Undefined 28: <tt class="docutils literal">containerEnd</tt> in a container whose size varies</h3>
 <p><tt class="docutils literal">containerEnd</tt> is an offset from the end of the container, and the
-Element Description says its use depends on a known fixed size or range,
+Element Description makes its use rest on the container's size being
+fixed, or known within a range,
 but nothing says where the end of a packet whose size varies is. The 1.2
 and 1.3 schemas also propose <tt class="docutils literal">nextEntry</tt> for deprecation, without saying
 what a reader is to do with a document that uses it.</p>
@@ -8660,8 +8661,8 @@ octal representation.&quot;, with the example <tt class="docutils literal"><span
 <span id="contradictory-9"></span><h3>Contradictory 9: Inheriting a type through <tt class="docutils literal">baseType</tt></h3>
 <p>The schema says a derived type inherits &quot;all the attributes&quot; of its
 <tt class="docutils literal">baseType</tt>, &quot;any of which may be redefined&quot;, and says nothing of child
-elements. The Element Description says only certain elements and
-attributes may be overridden or inherited; that a <tt class="docutils literal">DataEncoding</tt>, apart
+elements. The Element Description says that a child may inherit or redefine
+some elements and attributes and not others; that a <tt class="docutils literal">DataEncoding</tt>, apart
 from its calibrators, can't be changed; that a <tt class="docutils literal">ContextAlarmList</tt> and an
 <tt class="docutils literal">AncillaryDataSet</tt> are prefixed to the parent's; that enumerations may
 only be added; and that a child given its own <tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal">signed</tt>,
@@ -9966,8 +9967,9 @@ attribute is matched&quot;, with an example putting <tt class="docutils literal"
 </div>
 <div class="section" id="contradictory-19-indirectparameterrefentry">
 <span id="contradictory-19"></span><h3>Contradictory 19: <tt class="docutils literal">IndirectParameterRefEntry</tt></h3>
-<p>In an entry list, the schema calls an <tt class="docutils literal">IndirectParameterRefEntry</tt> a
-previous, not last reported, value of a parameter. Its type's
+<p>In an entry list, the schema describes an <tt class="docutils literal">IndirectParameterRefEntry</tt>
+as an earlier value of a parameter, other than the one reported most
+recently. Its type's
 annotation, and the Element Description, make it an entry whose
 parameter is named by the value of a <tt class="docutils literal">ParameterInstance</tt>, for dwell
 telemetry.</p>
@@ -11105,8 +11107,8 @@ calculated&quot;, which can be read either way.</li>
 </div>
 <div class="section" id="contradictory-28-instance-0">
 <span id="contradictory-28"></span><h3>Contradictory 28: Instance 0</h3>
-<p>The schema says an <tt class="docutils literal">instance</tt> of 0 means the current value of the
-parameter or the first value in a container; the Element Description says
+<p>By the schema, an <tt class="docutils literal">instance</tt> of 0 selects a parameter's present value,
+or, inside a container, its first occurrence there; the Element Description says
 it means the last value decoded. They differ for a parameter that is
 twice in one container.</p>
 <p>Locations:</p>
@@ -11137,8 +11139,8 @@ instance)&quot;.</li>
 </div>
 <div class="section" id="contradictory-29-where-an-unqualified-name-is-looked-for">
 <span id="contradictory-29"></span><h3>Contradictory 29: Where an unqualified name is looked for</h3>
-<p>The XTCE 1.2 and 1.3 schemas say an unqualified name refers to an item in
-the <tt class="docutils literal">SpaceSystem</tt> the reference is used in. The Element Description, and
+<p>By the XTCE 1.2 and 1.3 schemas, an unqualified name names an item of the
+<tt class="docutils literal">SpaceSystem</tt> that holds the reference. The Element Description, and
 the XTCE 1.1 schema, say it is looked for there first and then in each
 <tt class="docutils literal">SpaceSystem</tt> above. Whether a relative path is looked for from each
 <tt class="docutils literal">SpaceSystem</tt> above too is <a class="reference internal" href="#undefined-91">undefined 91</a>.</p>

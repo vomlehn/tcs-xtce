@@ -6896,12 +6896,12 @@ int main(void) {{
 
 #[test]
 fn a_disabled_context_whose_match_holds_gives_no_alarm() {
-    // The XTCE 1.3 schema's annotation of disabled: a disabled alarm
-    // cuts short the contexts after it and the default, so no alarm is
-    // active. M == 1 (SAFE) is disabled, and the default warns for X
-    // from 0 to 5: X = 3 in SAFE gives no alarm under every reading of
-    // contradictory 82, and a warning otherwise. fall-through went on to
-    // the default.
+    // The XTCE 1.3 schema's annotation of disabled: once a disabled
+    // alarm matches, neither the later contexts nor the default are
+    // tried, and the parameter has no alarm. M == 1 (SAFE) is disabled,
+    // and the default warns for X from 0 to 5: X = 3 in SAFE gives no
+    // alarm under every reading of contradictory 82, and a warning
+    // otherwise. fall-through went on to the default.
     let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
     let doc = context_doc(&off, WARN_0_5);
     let packets = [[1, 3], [0, 3], [1, 12]];
