@@ -102,6 +102,8 @@ CARGO   ?= cargo
 CURL    ?= curl -fsSL --retry 3 --retry-delay 2
 
 XSD     := references/SpaceSystem.xsd
+# Each XTCE version's schema, as the editor and tcs-xtce-schema read it.
+EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
 RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 # The C binding of the XTCE tree, which libtcsxtce-parse gives C and C++:
 # the Rust of rust/tcsxtce-parse-c that defines it, and its declarations,
@@ -350,9 +352,11 @@ test-rust: rust $(SAMPLES) $(RT_NATIVE) c-runtime
 # Every crate of the workspace tested in a debug build, as test-rust's
 # release builds can't: their debug_assert! checks, such as that a wide
 # integer's storage is made at setup, and arithmetic overflow, which a
-# release build lets wrap, panic here.
+# release build lets wrap, panic here.  The workspace holds
+# tcs-xtce-schema, whose tests read each version's schema from
+# references/, so those are fetched first.
 .PHONY: test-debug
-test-debug: rust $(SAMPLES) $(RT_NATIVE) c-runtime
+test-debug: rust $(SAMPLES) $(RT_NATIVE) c-runtime $(EDITOR_XSD)
 	cd rust && $(CARGO) test --workspace
 
 # libtcsxtce, the packet runtime that generated C links, as cpp/Makefile
@@ -386,7 +390,6 @@ tcsxtce-h-check: $(C_GEN)
 # They ask the parser, which the editor runs in its own process, and its
 # tester runs the Python codecs the parser writes on the tcsxtce package,
 # so they need that package's extension module.
-EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
 
 $(EDITOR_XSD):
 	$(MAKE) -C references editor
