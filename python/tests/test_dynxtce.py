@@ -335,6 +335,34 @@ class DynamicTest(unittest.TestCase):
                 store.set_raw(x, 256)
 
 
+    def test_a_float_in_an_integer_encoding_has_an_integer_raw_value(self):
+        # A float type in an 8-bit unsigned integer encoding without a
+        # calibrator: its raw value is the integer the encoding holds,
+        # whether unpacked or set, as the Rust store gives it; a value the
+        # encoding can't hold is refused when it is set.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<FloatParameterType name="F">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</FloatParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="F"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="P"><EntryList>'
+               b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        # How a float is rounded to the integer is open (undefined 14).
+        m = Mission([doc], resolve_open=["calibrated-rounding:half-up"])
+        x = m.parameter(m.top, "/Sat/X")
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        store.set(x, 42.0)
+        raw = store.get_raw(x)
+        self.assertEqual((type(raw), raw), (int, 42))
+        self.assertEqual(store.get(x), 42.0)
+        self.assertEqual(m.pack(p, store), bytes([42]))
+        with self.assertRaisesRegex(SetError, "256 is more than its encoding"):
+            store.set(x, 256.0)
+
     def test_check_encode_readings(self):
         """Packs P, whose XOR's field is K, under each reading of
         --resolve-open check-encode (undefined 93), with K unset and set

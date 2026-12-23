@@ -1128,6 +1128,13 @@ pub struct Compiler<'a> {
     pub tc_containers: Table<(Key, &'a x::SequenceContainerType)>,
     /// The types compiled so far.
     pub vtypes: HashMap<(TypeTable, Key), Arc<VType>>,
+    /// The types without a data encoding compiled so far for values only
+    /// read or set, never laid out (see `value_vtype`), kept apart from
+    /// `vtypes`, whose types packets lay out.
+    pub unencoded: HashMap<(TypeTable, Key), Arc<VType>>,
+    /// Whether the type being compiled is for a value only read or set,
+    /// never laid out, which needs no data encoding (see `value_vtype`).
+    pub value_only: bool,
     /// The last number given to a Local.
     pub ids: i64,
     /// The aggregates being compiled, to find cycles.
@@ -1388,6 +1395,8 @@ impl<'a> Compiler<'a> {
             given_names: Vec::new(),
             tc_containers: Table::default(),
             vtypes: HashMap::new(),
+            unencoded: HashMap::new(),
+            value_only: false,
             ids: 0,
             aggregating: HashSet::new(),
             checking: false,

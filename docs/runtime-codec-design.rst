@@ -738,7 +738,13 @@ The interface
   ``--resolve-open unlisted-enum:accept``), or the text its string
   encoding holds, its ``oneStringValue`` or ``zeroStringValue``; an
   enumeration's is its integer; and a float's, in an integer encoding,
-  the integer. A comparison with
+  the integer. A float set with ``Store::set`` in an integer encoding
+  without a calibrator has the integer that encoding holds for it,
+  rounded as packing rounds it, as its raw value at once; ``set``
+  refuses one the encoding can't hold, as it refuses such an integer.
+  A calibrated value or a time set so gives its engineering value
+  through ``get_raw`` until it is packed and unpacked, since its
+  calibrator may read other values. A comparison with
   ``useCalibratedValue="false"`` reads the raw value that unpacking
   read or packing wrote, kept beside the slot (``Values::kept``, sized
   with the plan).
