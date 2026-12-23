@@ -508,6 +508,28 @@ class DynamicTest(unittest.TestCase):
                                     r"holds: .* holds 0 to 255"):
             store.set(y, 300)
 
+    def test_a_boolean_initial_value_under_boolean_value_string(self):
+        # Under boolean-value:string (ambiguous 22) a boolean's value is
+        # the text of its oneStringValue or zeroStringValue, and a store
+        # starts with its type's initialValue as that text.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<BooleanParameterType name="B" oneStringValue="true"'
+               b' zeroStringValue="false" initialValue="false">'
+               b'<IntegerDataEncoding sizeInBits="1"/>'
+               b"</BooleanParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="Flag" parameterTypeRef="B"/>'
+               b"</ParameterSet></TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["boolean-value:string"])
+        flag = m.parameter(m.top, "/Sat/Flag")
+        store = m.store()
+        self.assertEqual(store.get(flag), "false")
+        store.set(flag, "true")
+        self.assertEqual(store.get(flag), "true")
+        # It takes the text, not a bool.
+        with self.assertRaisesRegex(TypeError, "^a string value$"):
+            store.set(flag, True)
+
     def test_polynomial_terms_of_one_exponent(self):
         # Contradictory 86: X is 2 + 1x + 3x, two terms of exponent 1.
         # Refused by default; 2 + 4x under accumulate and 2 + 3x under

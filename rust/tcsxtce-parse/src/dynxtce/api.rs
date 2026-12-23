@@ -1191,6 +1191,26 @@ pub(crate) fn kind_name(kind: &str) -> &'static str {
     kinds.iter().find(|k| **k == kind).copied().unwrap_or(other)
 }
 
+/// Gives the name of the kind of value a slot of a type takes: its kind's,
+/// but `string` for a boolean under `--resolve-open boolean-value:string`
+/// (ambiguous 22), which takes the text of its oneStringValue or
+/// zeroStringValue.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The name, as [`kind_name`] gives it.
+pub(crate) fn value_kind_name(vt: &VType) -> &'static str {
+    if vt.bool_text {
+        "string"
+    } else {
+        kind_name(&vt.kind)
+    }
+}
+
 /// Why a value can't be given to a slot.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -2610,11 +2630,7 @@ pub(crate) fn put_datum(
     d: Datum<'_>,
 ) -> Result<(), SetError> {
     let kind = || SetError::Kind {
-        want: if vt.bool_text {
-            "string"
-        } else {
-            kind_name(&vt.kind)
-        },
+        want: value_kind_name(vt),
     };
     match (vt.kind.as_str(), d) {
         ("int", Datum::Int(i)) if vt.wide() => {

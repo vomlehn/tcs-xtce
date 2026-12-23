@@ -3052,7 +3052,13 @@ fn datum<'a>(
     text: &'a mut String,
     data: &'a mut Vec<u8>,
 ) -> PyResult<Datum<'a>> {
-    let bad = || PyTypeError::new_err(format!("a {} value", t.kind()));
+    // A boolean under boolean-value:string takes a str, as a string does.
+    let want = if t.model().bool_text {
+        "string"
+    } else {
+        t.kind()
+    };
+    let bad = || PyTypeError::new_err(format!("a {want} value"));
     let int = |v: &Bound<'_, PyAny>| -> PyResult<Result<i128, Vec<u8>>> {
         if let Ok(i) = v.extract::<i128>() {
             return Ok(Ok(i));
@@ -3084,6 +3090,13 @@ fn datum<'a>(
         };
     }
     match t.kind() {
+        // Under --resolve-open boolean-value:string (ambiguous 22) a
+        // boolean's value is the text of its oneStringValue or
+        // zeroStringValue, as the slot takes it.
+        "bool" if t.model().bool_text => {
+            *text = v.extract::<String>().map_err(|_| bad())?;
+            Ok(Datum::Str(text))
+        }
         "bool" => v.extract::<bool>().map(Datum::Bool).map_err(|_| bad()),
         "string" => {
             *text = v.extract::<String>().map_err(|_| bad())?;
@@ -3187,7 +3200,9 @@ impl Store {
 
     /// Gives a slot a value, checked against its type: an int, float,
     /// bool, str or bytes as the slot's kind takes, an enumeration's
-    /// value or label, or a time's seconds.
+    /// value or label, a time's seconds, or, for a boolean under
+    /// `--resolve-open boolean-value:string`, the str of its
+    /// oneStringValue or zeroStringValue.
     ///
     /// # Arguments
     ///
