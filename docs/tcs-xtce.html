@@ -6400,8 +6400,8 @@ doesn't hold before it.</li>
 only find frames.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> with an <tt class="docutils literal">OutputSet</tt>
 is refused as unsupported: XTCE says its outputs &quot;may be used to set
-decoding quality parameters&quot;, which is the work of the system
-processing the data. Leave the <tt class="docutils literal">OutputSet</tt> out.</li>
+decoding quality parameters&quot; (XTCE 1.3 schema, line 2952), which is
+the work of the system processing the data. Leave the <tt class="docutils literal">OutputSet</tt> out.</li>
 <li>A sequence entry's <tt class="docutils literal">TimeAssociation</tt> (on a <tt class="docutils literal">ParameterRefEntry</tt>,
 <tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerRefEntry</tt>,
 <tt class="docutils literal">ContainerSegmentRefEntry</tt>, <tt class="docutils literal">StreamSegmentEntry</tt>,
@@ -9056,15 +9056,15 @@ names nothing from anywhere is an unresolved reference, an issue in
 the document, under every reading. Under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> it
 names only what it points to from its own SpaceSystem, as the Element
 Description says (&quot;a qualified NameReference refers to an item
-specifically pointed to by the path&quot;); tcs-xtce 0 read it so, which
-<tt class="docutils literal"><span class="pre">path-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under
-<tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is looked for from the SpaceSystem the
-reference is in, then from each that encloses it in turn, nearest
-first, and last from the top of the tree, as Yamcs does (its
-<tt class="docutils literal">ReferenceFinder</tt>), the first that names something winning. The
-run-time codec's lookups by path (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the
-like) follow the reading the mission was read with, and under
-<tt class="docutils literal">reject</tt> refuse such a path with a <tt class="docutils literal">LookupError</tt> that says why.</p>
+specifically pointed to by the path&quot;, 660.1-G-2, 3.3.1, p. 3-2); tcs-xtce 0
+read it so, which <tt class="docutils literal"><span class="pre">path-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+Under <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is looked for from the SpaceSystem the
+reference is in, then from each that encloses it in turn, nearest first, and
+last from the top of the tree, as Yamcs does (its <tt class="docutils literal">ReferenceFinder</tt>), the
+first that names something winning. The run-time codec's lookups by path
+(<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) follow the reading the mission was
+read with, and under <tt class="docutils literal">reject</tt> refuse such a path with a <tt class="docutils literal">LookupError</tt>
+that says why.</p>
 </li>
 </ol>
 <ol class="arabic" start="100">
@@ -11861,8 +11861,8 @@ either case, digits, <tt class="docutils literal">_</tt>, <tt class="docutils li
 <tt class="docutils literal"><span class="pre">name-characters:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 <p>The specification's own set isn't offered as a reading: read
 literally, its &quot;numeric, a-z letters, underscores, hyphens, or
-backslashes&quot; refuses an uppercase letter, and so almost every
-document.</p>
+backslashes&quot; (XTCE 1.2 specification, p. 5) refuses an uppercase letter, and
+so almost every document.</p>
 </li>
 </ol>
 <ol class="arabic" start="89">
@@ -12732,7 +12732,8 @@ above the bits that don't make a whole byte. A string held as such
 data is still refused, a limitation of tcs-xtce's own. It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own,
 agreeing with the schema's rule for a binary <tt class="docutils literal">initialValue</tt>,
-&quot;Extra bits are truncated from the MSB (leftmost)&quot;.</td>
+&quot;Extra bits are truncated from the MSB (leftmost)&quot; (XTCE 1.3 schema, line
+3351).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">binary-span</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12748,7 +12749,8 @@ XTCE doesn't say whether it occupies the rest of its last byte
 <td>It occupies its <tt class="docutils literal">SizeInBits</tt> exactly, and the next entry follows
 at once. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: the schema's <tt class="docutils literal">SizeInBits</tt>, &quot;Number of bits this value
-occupies on the stream&quot;, and <tt class="docutils literal">LocationInContainerInBitsType</tt>.</td>
+occupies on the stream&quot; (XTCE 1.3 schema, line 3839), and
+<tt class="docutils literal">LocationInContainerInBitsType</tt>.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">whole-bytes</span></tt></td>
@@ -13513,7 +13515,8 @@ it. Source: the schema, &quot;Bitwise not operation&quot;.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">logical</tt></td>
 <td><tt class="docutils literal">~</tt> gives 1 for 0 and 0 otherwise, as <tt class="docutils literal">!</tt> does. Source: the
-schema, &quot;The result of this can only be 0 or 1&quot;.</td>
+schema, &quot;The result of this can only be 0 or 1&quot; (XTCE 1.3 schema, line
+5160).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">constraint-sense</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15437,7 +15440,7 @@ end that isn't flat (order 0) is refused as unsupported
 <td>Below the first point and above the last, the interpolation of the
 segment at that end is extended. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema's &quot;the closest outside
-point and the associated interpolation&quot;.</td>
+point and the associated interpolation&quot; (XTCE 1.3 schema, line 2920).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">clamp</tt></td>
@@ -17385,7 +17388,7 @@ dual licensed as above, without any additional terms or conditions.</p>
 standard, which tcs-xtce implements: its latest version, currently 1.3.
 <tt class="docutils literal">make references</tt> downloads its schema, <tt class="docutils literal">SpaceSystem.xsd</tt>, and its
 specification, <tt class="docutils literal">XTCE.pdf</tt>, from this page.</dd>
-<dt><a class="reference external" href="https://ccsds.org/Pubs/660x0b2.pdf">CCSDS 660.0-B-2, XML Telemetric and Command Exchange (XTCE)</a></dt>
+<dt><a class="reference external" href="https://ccsds.org/Pubs/660x0b2.pdf">CCSDS 660.0-B-2</a>, <em>XML Telemetric and Command Exchange (XTCE)</em></dt>
 <dd>The CCSDS Blue Book that adopts XTCE 1.2 as a space data systems
 standard.</dd>
 </dl>

@@ -876,8 +876,9 @@ fn context_calibrators_pick_by_earlier_values() {
 
 #[test]
 fn the_first_context_calibrator_to_match_is_used() {
-    // The schema: "The first in the list to match takes precedence". M is
-    // 1, so both contexts match, and the first, x2, calibrates raw 5.
+    // The schema: "The first in the list to match takes precedence" (XTCE 1.3
+    // schema, line 4060). M is 1, so both contexts match, and the first, x2,
+    // calibrates raw 5.
     let poly = |c: i64| {
         format!(
             r#"<PolynomialCalibrator><Term coefficient="{c}" exponent="1"/>

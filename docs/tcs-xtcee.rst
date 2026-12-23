@@ -225,7 +225,7 @@ of an element, and following a reference to what it names.
 .. figure:: shots/tcs-xtcee-browse-1.png
    :alt: The outline with ParameterTypeSet closed, and under the name
          ParameterSet a box saying "A list of Parameters for this Space
-         System."
+         System" (XTCE 1.3 schema, line 236).
 
    **3.** ParameterTypeSet closed with the triangle beside it, and the
    pointer resting on the name ParameterSet, which shows what the schema

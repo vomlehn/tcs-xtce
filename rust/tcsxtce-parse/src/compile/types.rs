@@ -2254,9 +2254,9 @@ impl Compiler<'_> {
                 None => return self.no_encoding(&where_),
             },
             // BaseDataType: "Encoding is only necessary when the type is
-            // telemetered in some form", without saying what a type
-            // without one is when it is (incomplete 3). One no packet lays
-            // out isn't refused.
+            // telemetered in some form" (XTCE 1.3 schema, line 3205), without
+            // saying what a type without one is when it is (incomplete 3). One
+            // no packet lays out isn't refused.
             None => return self.no_encoding(&where_),
         };
         let cal = if self.commanded(key, table) {
@@ -3441,8 +3441,8 @@ impl Compiler<'_> {
                 && self.resolve.departs("aggregate-array").is_none()
             {
                 // XTCE's MemberType: "References to an array data type is
-                // currently not supported", though the schema allows one
-                // (contradictory 77).
+                // currently not supported" (XTCE 1.3 schema, line 3672), though
+                // the schema allows one (contradictory 77).
                 return crate::resolve::rejected(
                     "aggregate-array",
                     where_,

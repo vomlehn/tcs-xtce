@@ -2971,7 +2971,7 @@ impl<'a> Compiler<'a> {
             );
         }
         // XTCE: "If the value is larger, the most significant unnecessary
-        // bits are dropped."
+        // bits are dropped" (XTCE 1.3 schema, line 346).
         let value: BigInt =
             BigInt::from_bytes_be(num_bigint::Sign::Plus, &bytes)
                 & ((BigInt::from(1) << (bits as usize)) - 1);

@@ -3172,9 +3172,9 @@ fn abstract_packet() {
         let rs = rust::emit(&generated(&doc, flags), "test.xtce", true);
         assert!(!rs.contains("pub struct MyPacket1 "), "{rs}");
     }
-    // Under pack, each is a packet of its own entries: MyPacket1 is the
-    // three entries ID, Length and Volt, "when ID is equal to 10", as the
-    // example says, and AllMyPackets the two of its own otherwise.
+    // Under pack, each is a packet of its own entries: MyPacket1 holds ID,
+    // Length and Volt, and is chosen where ID is 10, as in the Green
+    // Book's example; AllMyPackets holds its own two otherwise.
     let flags = "abstract-packet:pack";
     let m = runtime(&doc, flags);
     let all = m.container(m.top(), "/Sat/AllMyPackets").unwrap();

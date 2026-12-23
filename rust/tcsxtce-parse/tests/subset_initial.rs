@@ -223,7 +223,7 @@ fn a_subset_with_no_initial_value_compiles_as_before() {
 
 #[test]
 fn a_dimension_list_of_the_whole_array_keeps_its_initial_value() {
-    // "It's not a subset if its the same size."
+    // "It's not a subset if its the same size" (XTCE 1.3 schema, line 281).
     let text = subset(OWN, "", 0, "<FixedValue>3</FixedValue>", "");
     assert_eq!(x_initial(&text, ""), Some(ints(&[1, 2, 3, 4])));
 }

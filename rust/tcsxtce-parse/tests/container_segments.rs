@@ -155,7 +155,8 @@ fn ints(vs: &[i64]) -> Vec<String> {
 #[test]
 fn segments_in_order_make_up_the_container() {
     // The schema's annotation of ContainerSegmentRefEntryType: "the first
-    // part of a container is first". In's first 8 bits are A, the rest B.
+    // part of a container is first" (XTCE 1.3 schema, line 508). In's first 8
+    // bits are A, the rest B.
     let text = doc(
         &(p("A") + &p("B")),
         &(seg(8, None) + &p("X") + &seg(8, None)),

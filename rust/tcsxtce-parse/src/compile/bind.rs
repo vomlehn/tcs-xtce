@@ -973,8 +973,9 @@ impl Compiler<'_> {
                 ));
             }
         }
-        // "It's not a subset if its the same size": a DimensionList that
-        // gives the whole array keeps the whole array's initial value.
+        // "It's not a subset if its the same size" (XTCE 1.3 schema, line 281):
+        // a DimensionList that gives the whole array keeps the whole array's
+        // initial value.
         let whole = !full.shape.is_empty()
             && enc.shape == full.shape
             && enc.starts == full.starts;
@@ -1777,11 +1778,11 @@ impl Compiler<'_> {
     /// `useCalibratedValue="false"` it names the raw value, the value
     /// being calibrated: the schema's MathOperationCalibratorType says
     /// "If the raw value is needed, specify it explicitly using
-    /// ParameterInstanceRefOperand". Its calibrated value, which
-    /// useCalibratedValue's default asks for, is either the value the
-    /// calibrator computes or the one it computed before (ambiguous 23):
-    /// refused under `--resolve-open calibrated-self:reject`, and as a
-    /// loop under `calibrated-self:circular`.
+    /// ParameterInstanceRefOperand" (XTCE 1.3 schema, line 2866). Its
+    /// calibrated value, which useCalibratedValue's default asks for, is either
+    /// the value the calibrator computes or the one it computed before
+    /// (ambiguous 23): refused under `--resolve-open calibrated-self:reject`,
+    /// and as a loop under `calibrated-self:circular`.
     ///
     /// # Arguments
     ///

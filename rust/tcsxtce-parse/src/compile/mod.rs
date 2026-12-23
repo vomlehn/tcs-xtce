@@ -732,8 +732,8 @@ pub fn check_name_characters(
         return Ok(());
     }
     // The text allows "numeric, a-z letters, underscores, hyphens, or
-    // backslashes". Letters of either case are taken as its: read
-    // literally, "a-z" would refuse nearly every document.
+    // backslashes" (XTCE 1.2 specification, p. 5). Letters of either case are
+    // taken as its: read literally, "a-z" would refuse nearly every document.
     let narrow = |c: &char| c.is_ascii_alphanumeric() || "_-\\".contains(*c);
     let Some(c) = name.chars().find(|c| !narrow(c)) else {
         return Ok(());
@@ -2260,17 +2260,17 @@ impl<'a> Compiler<'a> {
 
     /// Reads each ParameterRef of a ParameterSet, which XTCE says
     /// includes "a Parameter defined in another sub-system in this
-    /// sub-system" without saying how a name finds it there (undefined
-    /// 69). Under `--resolve-open parameter-set-ref:also-here` it gives
-    /// the parameter it names its own name in the ParameterRef's
-    /// SpaceSystem too, in `param_imports`, so that a reference finds it
-    /// there as it would one declared there; the parameter stays one
-    /// parameter, compiled where it is defined. Under `ignore` it has no
-    /// effect on names, its reference only having to name a parameter.
-    /// Under `reject`, the default, the names are recorded as under
-    /// `also-here`, and a name that would find a parameter only by way of
-    /// one is refused, here or in [`Compiler::resolve_param`], as are
-    /// what `also-here` alone refuses.
+    /// sub-system" (XTCE 1.3 schema, line 5505) without saying how a name finds
+    /// it there (undefined 69). Under `--resolve-open
+    /// parameter-set-ref:also-here` it gives the parameter it names its own
+    /// name in the ParameterRef's SpaceSystem too, in `param_imports`, so that
+    /// a reference finds it there as it would one declared there; the parameter
+    /// stays one parameter, compiled where it is defined. Under `ignore` it has
+    /// no effect on names, its reference only having to name a parameter. Under
+    /// `reject`, the default, the names are recorded as under `also-here`, and
+    /// a name that would find a parameter only by way of one is refused, here
+    /// or in [`Compiler::resolve_param`], as are what `also-here` alone
+    /// refuses.
     ///
     /// # Errors
     ///

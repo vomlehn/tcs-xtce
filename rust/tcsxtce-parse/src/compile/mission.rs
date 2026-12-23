@@ -3511,7 +3511,7 @@ impl<'a> Compiler<'a> {
 
     /// Checks that an algorithm's triggers name what exists: XTCE says
     /// "All name references must resolve to a named item (i.e. no dangling
-    /// name references)."
+    /// name references)" (XTCE 1.3 schema, line 5360).
     ///
     /// # Arguments
     ///
@@ -3700,7 +3700,8 @@ impl<'a> Compiler<'a> {
     /// Refuses, as `--resolve-open trigger-container:reject` does
     /// (ambiguous 106), a CustomAlgorithm with a triggerContainer, which
     /// XTCE calls the "First telemetry container from which the output
-    /// parameter should be calculated" without saying what that does.
+    /// parameter should be calculated" (XTCE 1.3 schema, line 2626) without
+    /// saying what that does.
     ///
     /// # Arguments
     ///
