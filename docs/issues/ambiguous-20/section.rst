@@ -23,11 +23,10 @@ Locations:
 
 * XTCE 1.3 specification: not addressed.
 * XTCE 1.3 schema: ``ContainerSegmentRefEntryType`` (line 506), its
-  annotation (line 508): "An entry that is only a portion of a container
-  indicating that the entire container must be assembled from other
-  container segments. It is assumed that container segments happen
-  sequentially in time, that is the first part of a container is
-  first"; its ``sizeInBits`` (line 513).
+  annotation (line 508): the entry is part of a container, which "must
+  be assembled from other container segments", and "It is assumed that
+  container segments happen sequentially in time, that is the first part
+  of a container is first"; its ``sizeInBits`` (line 513).
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same, ``ContainerSegmentRefEntryType`` (lines 469
   and 471).

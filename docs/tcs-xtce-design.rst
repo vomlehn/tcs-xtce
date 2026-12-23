@@ -1638,7 +1638,7 @@ See Also
     ``make references`` downloads its schema, ``SpaceSystem.xsd``, and its
     specification, ``XTCE.pdf``, from this page.
 
-`CCSDS 660.0-B-2, XML Telemetric and Command Exchange (XTCE)`__
+`CCSDS 660.0-B-2`__, *XML Telemetric and Command Exchange (XTCE)*
     The CCSDS Blue Book that adopts XTCE 1.2 as a space data systems
     standard.
 
