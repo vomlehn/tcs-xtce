@@ -895,8 +895,8 @@ class Checker:
             if not line.startswith(want):
                 self.fail(rel, i,
                           f"the heading of {kind} {n}'s section reads "
-                          f"{line!r}, which doesn't start with {want!r} as "
-                          "its anchor says: correct the heading's number")
+                          f"{line!r}, which doesn't start with {want!r} as its "
+                          "anchor says: correct the heading's number")
             return
 
 
