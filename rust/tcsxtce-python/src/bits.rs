@@ -442,6 +442,31 @@ impl Reader {
         self.with(|r| r.used_checked(F)).or_raise(field)
     }
 
+    /// The bytes of the packet read so far, as `used_checked` gives them,
+    /// for a packet whose last byte, where it isn't whole, holds a value
+    /// read by `le_yamcs`, which fills each byte from its least
+    /// significant bit: the bits after the last entry in that byte are then
+    /// its most significant ones, and they are the ones checked, when asked
+    /// to, are zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Unused` if one of those bits is not zero.
+    fn used_checked_fill(
+        &mut self,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<usize> {
+        self.with(|r| r.used_checked_fill(F)).or_raise(field)
+    }
+
     /// Reads the bytes of strings and binary data, and their size tags,
     /// least significant bit first when `lsb`.
     ///

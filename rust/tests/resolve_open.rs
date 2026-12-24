@@ -648,17 +648,55 @@ fn yamcs_layout_shares_octets_only_with_its_own() {
             assert!(got.contains(says), "{says}: {got}");
         }
     }
-    // A packet ending part way through X's last octet leaves bits no entry
-    // occupies, which unused-bits:must-be-zero would check where X's may
-    // be, and so is refused; unchecked, they are left alone.
+    // A packet ending part way through X's last octet leaves that octet's
+    // four most significant bits to no entry, X's being its four least
+    // significant: unused-bits:must-be-zero checks those four, where the
+    // layout leaves them, under the departure and the reading alike;
+    // unchecked, they are left alone.
     let doc = container(&types, params, x, "");
-    let zero = "partial-byte-order:yamcs,unused-bits:must-be-zero";
-    let got = refused(&doc, zero);
-    assert!(got.contains("bits checked may be X's"), "{got}");
-    assert!(got.contains("leave the departure off"), "{got}");
+    let x_only = ["/Sat/X".to_string()];
+    for zero in [
+        "partial-byte-order:yamcs,unused-bits:must-be-zero",
+        "partial-byte-order:lsb-first-fill,unused-bits:must-be-zero",
+    ] {
+        let m = runtime(&doc, zero);
+        let p = unhex("bc0a");
+        assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+        let got = unpacked(&m, "/Sat/P", &p, &x_only, debug);
+        assert_eq!(got.unwrap(), ["Int(2748)"], "{zero}");
+        let e = unpacked(&m, "/Sat/P", &unhex("bc1a"), &x_only, debug);
+        assert!(e.unwrap_err().contains("aren't zero"), "{zero}");
+        let script = r#"print(" ".join(f"{v:x}" for v in vals(sat.P.decode(
+    bytes.fromhex("bc0a")))))
+print(attempt(lambda: sat.P.decode(bytes.fromhex("bc1a"))))
+"#;
+        if let Some(got) = in_python(&doc, zero, script) {
+            assert_eq!(got, ["abc", "error Unused"], "{zero}");
+        }
+        let g = generated(&doc, zero);
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert!(rs.contains("r.used_checked_fill(\"/Sat/P\")"), "{rs}");
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        assert!(cs.contains("xtce_pk_read_used_checked_fill(r, "), "{cs}");
+        if have_cc() {
+            assert_compiles(&cs, &["c", "c++"]);
+        }
+    }
     let m = runtime(&doc, "partial-byte-order:yamcs,unused-bits:unchecked");
     let p = unhex("bc0a");
     assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+    assert!(unpacked(&m, "/Sat/P", &unhex("bcfa"), &x_only, debug).is_ok());
+    // A gap a location leaves in X's last octet would still be checked
+    // where the stream places it, where X's bits are, and so is refused.
+    let w = r#"<ParameterRefEntry parameterRef="B"><LocationInContainerInBits
+        referenceLocation="previousEntry"><FixedValue>4</FixedValue>
+        </LocationInContainerInBits></ParameterRefEntry>"#;
+    let doc = container(&types, params, &format!("{x}{w}"), "");
+    let got =
+        refused(&doc, "partial-byte-order:yamcs,unused-bits:must-be-zero");
+    assert!(got.contains("a gap a location may leave"), "{got}");
+    assert!(got.contains("bits checked may be X's"), "{got}");
+    assert!(got.contains("leave the departure off"), "{got}");
     // Little-endian values share octets with each other, and a run of
     // them that starts and ends on octet boundaries is read and written
     // as Yamcs does: H a byte, X 0x1234 in 16 bits, Y 0xABC in 12 and Z 5
@@ -2377,6 +2415,45 @@ print(attempt(lambda: sat.P.decode(bytes([5])).monitor(m, 1.0)))
 }
 
 #[test]
+fn a_value_that_cant_be_judged_leaves_the_others_judged() {
+    // Q394: X's rise from 0 can't be judged; the generated Python's
+    // monitor raises PercentOfZero naming X once Y after it is judged,
+    // and the exception carries every level: X none, Y a warning.
+    let doc = container(
+        r#"<IntegerParameterType name="A" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <ChangeAlarmRanges changeType="changePerSample"
+            changeBasis="percentageChange" rangeForm="inside">
+            <WarningRange minInclusive="40"/></ChangeAlarmRanges>
+            </DefaultAlarm></IntegerParameterType>
+            <IntegerParameterType name="B" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
+            <StaticAlarmRanges rangeForm="inside">
+            <WarningRange minInclusive="10" maxInclusive="20"/>
+            </StaticAlarmRanges></DefaultAlarm></IntegerParameterType>"#,
+        r#"<Parameter name="X" parameterTypeRef="A"/>
+            <Parameter name="Y" parameterTypeRef="B"/>"#,
+        r#"<ParameterRefEntry parameterRef="X"/>
+            <ParameterRefEntry parameterRef="Y"/>"#,
+        "",
+    );
+    let script = r#"m = sat.AlarmMonitor()
+sat.P.decode(bytes([0, 15])).monitor(m, 0.0)
+try:
+    sat.P.decode(bytes([5, 15])).monitor(m, 1.0)
+    print("no error")
+except pk.PacketError as e:
+    print(e.kind, e.what[0])
+    for name, level in e.levels:
+        print(name, level.name if level is not None else None)
+"#;
+    let flags = "change-too-few:normal,percent-change-baseline-zero:error";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["PercentOfZero x", "x None", "y WARNING"]);
+    }
+}
+
+#[test]
 fn percent_change_baseline() {
     // Incomplete 22: a change from 0, and a rise from -10 to -5, under
     // each reading, in the generated Python, Rust and C. A rise of 40% or
@@ -2407,15 +2484,16 @@ for t, x in enumerate((0, 5, 0, 0, -10, -5)):
     print(attempt(lambda: sat.P.decode(bytes([x & 0xff])).monitor(
         m, float(t))[0][1].name))
 "#;
-    // Under error, no sample after the first is recorded, as each fails
-    // against the first, 0.
+    // Under error, a change from 0 fails, but its sample is recorded
+    // (Q404): 0 after 5 is a fall of 100%, and -5 after -10 a rise of
+    // 50%.
     let (n, w, e) = ("NORMAL", "WARNING", "error PercentOfZero");
     for (flags, want, rs, c_flags) in [
         (
             "change-too-few:normal,change-sign:signed,\
              percent-change-baseline-zero:tcsxtce-0,\
              percent-change-baseline-negative:tcsxtce-0",
-            [n, e, e, e, e, e],
+            [n, e, n, e, e, w],
             "percent_zero: pk::PercentZero::Error, percent_signed: false",
             "",
         ),
@@ -3134,9 +3212,9 @@ fn abstract_packet() {
         let rs = rust::emit(&generated(&doc, flags), "test.xtce", true);
         assert!(!rs.contains("pub struct MyPacket1 "), "{rs}");
     }
-    // Under pack, each is a packet of its own entries: MyPacket1 is the
-    // three entries ID, Length and Volt, "when ID is equal to 10", as the
-    // example says, and AllMyPackets the two of its own otherwise.
+    // Under pack, each is a packet of its own entries: MyPacket1 holds ID,
+    // Length and Volt, and is chosen where ID is 10, as in the Green
+    // Book's example; AllMyPackets holds its own two otherwise.
     let flags = "abstract-packet:pack";
     let m = runtime(&doc, flags);
     let all = m.container(m.top(), "/Sat/AllMyPackets").unwrap();
@@ -6858,12 +6936,12 @@ int main(void) {{
 
 #[test]
 fn a_disabled_context_whose_match_holds_gives_no_alarm() {
-    // The XTCE 1.3 schema's annotation of disabled: a disabled alarm
-    // cuts short the contexts after it and the default, so no alarm is
-    // active. M == 1 (SAFE) is disabled, and the default warns for X
-    // from 0 to 5: X = 3 in SAFE gives no alarm under every reading of
-    // contradictory 82, and a warning otherwise. fall-through went on to
-    // the default.
+    // The XTCE 1.3 schema's annotation of disabled: once a disabled
+    // alarm matches, neither the later contexts nor the default are
+    // tried, and the parameter has no alarm. M == 1 (SAFE) is disabled,
+    // and the default warns for X from 0 to 5: X = 3 in SAFE gives no
+    // alarm under every reading of contradictory 82, and a warning
+    // otherwise. fall-through went on to the default.
     let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
     let doc = context_doc(&off, WARN_0_5);
     let packets = [[1, 3], [0, 3], [1, 12]];

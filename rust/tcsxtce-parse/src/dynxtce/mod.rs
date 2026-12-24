@@ -17,6 +17,7 @@ pub mod api;
 mod funcs;
 mod inputs;
 pub mod interp;
+mod metadata;
 mod streams;
 mod text;
 mod values;
@@ -25,8 +26,14 @@ pub use crate::model::{
     numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
     Constraint, DocumentName, Duration, Interlock, Issue, Location, Operand,
     ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
-    Significance, Verifier, Window,
+    Significance, Unit, UnitForm, Verifier, Window,
 };
+pub use crate::model::{
+    AlgorithmInfo, AlgorithmText, AncillaryData, CharacterWidth,
+    CharacterWidthError, DataSource, ItemKind, ParameterProperties,
+    SpaceSystemInfo, SystemType,
+};
+pub use metadata::ItemId;
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
 };
@@ -226,7 +233,7 @@ pub struct LookupError {
 
 impl LookupError {
     /// Everything a lookup looks for, as `what` names it.
-    pub const WHATS: [&'static str; 9] = [
+    pub const WHATS: [&'static str; 15] = [
         "SpaceSystem",
         "container",
         "meta-command",
@@ -236,6 +243,12 @@ impl LookupError {
         "parameter type",
         "stream",
         "algorithm",
+        "argument type",
+        "BlockMetaCommand",
+        "command container",
+        "member",
+        "message",
+        "service",
     ];
 }
 
@@ -1337,6 +1350,9 @@ pub struct Mission {
     model: Arc<crate::model::Mission>,
     /// The key of each SpaceSystem, the top (empty) first.
     spaces: Vec<Key>,
+    /// What the documents say of their items beyond how they are laid
+    /// out, resolved when the mission is read.
+    meta: metadata::Metadata,
     /// The containers and meta-commands.
     nodes: Vec<NodeEntry>,
     /// The parameters.
@@ -1375,6 +1391,9 @@ pub struct Mission {
     /// Each ParameterType of the documents: its qualified name, and its
     /// place in `types`, or why it couldn't be resolved.
     ptypes: Vec<(String, std::result::Result<usize, String>)>,
+    /// Each ArgumentType of the documents, as `ptypes` holds each
+    /// ParameterType.
+    atypes: Vec<(String, std::result::Result<usize, String>)>,
     /// The most bytes each string or binary slot holds.
     slot_caps: std::sync::Arc<Vec<usize>>,
     /// Each algorithm whose function the application supplies: its
@@ -2198,6 +2217,7 @@ impl Mission {
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
         c.recs = std::mem::take(&mut model.recs);
+        let meta = metadata::Metadata::new(&mut c, &spaces);
         let monitored = alarms::Monitored::new(&model.monitored);
         let patterns = streams::Patterns::new(&model.streams, &c.recs);
         let mut slots = Vec::new();
@@ -2252,16 +2272,21 @@ impl Mission {
                 fixed: Vec::new(),
             });
         }
-        // Every ParameterType, those no parameter has too, which a program
-        // can name for values of its own.
-        let mut ptype_vts = Vec::new();
-        for key in c.types(TypeTable::Param).keys().to_vec() {
-            let at = c.types(TypeTable::Param).get(&key).unwrap().1.at();
-            let got = c
-                .vtype(&key, TypeTable::Param)
-                .map_err(|e| c.locate(e, &key, at).marked());
-            ptype_vts.push((qname(&key), got));
-        }
+        // Every ParameterType and every ArgumentType, those no parameter
+        // or argument has too, which a program can name for values of its
+        // own or ask the properties of.
+        let [ptype_vts, atype_vts] =
+            [TypeTable::Param, TypeTable::Arg].map(|table| {
+                let mut vts = Vec::new();
+                for key in c.types(table).keys().to_vec() {
+                    let at = c.types(table).get(&key).unwrap().1.at();
+                    let got = c
+                        .vtype(&key, table)
+                        .map_err(|e| c.locate(e, &key, at).marked());
+                    vts.push((qname(&key), got));
+                }
+                vts
+            });
         let mut nodes = Vec::new();
         let mut args = Vec::new();
         // Telemetry's containers, then those of CommandContainerSets.
@@ -2573,26 +2598,31 @@ impl Mission {
                 )
             })
             .collect();
-        let ptypes = ptype_vts
-            .into_iter()
-            .map(|(name, got)| {
-                let got = got.map(|t| {
-                    // Its scalars' types too, which value_types gives.
-                    let mut leaves = Vec::new();
-                    let _ = values::scalars("", &t, &mut leaves);
-                    for vt in leaves.iter().map(|l| &l.1).chain([&t]) {
-                        type_index
-                            .entry(Arc::as_ptr(vt) as usize)
-                            .or_insert_with(|| {
-                                types.push(vt.clone());
-                                types.len() - 1
-                            });
-                    }
-                    type_index[&(Arc::as_ptr(&t) as usize)]
-                });
-                (name, got)
-            })
-            .collect();
+        // Gives each type its place in `types`, with its scalars' types.
+        let mut index_types =
+            |vts: Vec<(String, std::result::Result<_, String>)>| {
+                vts.into_iter()
+                    .map(|(name, got)| {
+                        let got = got.map(|t| {
+                            // Its scalars' types too, which value_types gives.
+                            let mut leaves = Vec::new();
+                            let _ = values::scalars("", &t, &mut leaves);
+                            for vt in leaves.iter().map(|l| &l.1).chain([&t]) {
+                                type_index
+                                    .entry(Arc::as_ptr(vt) as usize)
+                                    .or_insert_with(|| {
+                                        types.push(vt.clone());
+                                        types.len() - 1
+                                    });
+                            }
+                            type_index[&(Arc::as_ptr(&t) as usize)]
+                        });
+                        (name, got)
+                    })
+                    .collect::<Vec<_>>()
+            };
+        let ptypes = index_types(ptype_vts);
+        let atypes = index_types(atype_vts);
         let id = NEXT_MISSION.fetch_add(1, Ordering::Relaxed);
         // Those the documents give no maximum size: the maximum field size
         // bounds them instead.
@@ -2647,6 +2677,7 @@ impl Mission {
             id,
             model,
             spaces,
+            meta,
             nodes,
             params,
             args,
@@ -2663,6 +2694,7 @@ impl Mission {
             type_index,
             slot_type_index,
             ptypes,
+            atypes,
             slot_caps: Arc::new(slot_caps),
             owner_slots,
             entries,
@@ -3704,10 +3736,66 @@ impl Mission {
         base: SpaceSystemId,
         path: &str,
     ) -> Result<Type, LookupError> {
-        let b = self.base(base, "parameter type", path)?;
-        let (name, got) = self.find(b, path, "parameter type", |k| {
+        self.named_type(&self.ptypes, "parameter type", base, path)
+    }
+
+    /// Looks an ArgumentType up from a base, by its own path, as
+    /// [`Mission::parameter_type`] looks a ParameterType up: one the
+    /// documents define, whether or not an argument has it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path, such as `/Demo/LevelArgType` or
+    ///            `LevelArgType`.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no ArgumentType has the path, or the one that
+    /// has it can't be resolved.
+    pub fn argument_type(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<Type, LookupError> {
+        self.named_type(&self.atypes, "argument type", base, path)
+    }
+
+    /// Looks a type up from a base in one of the lists of types by name,
+    /// for [`Mission::parameter_type`] and [`Mission::argument_type`].
+    ///
+    /// # Arguments
+    ///
+    /// * `list` - The types: each one's qualified name, and its place in
+    ///            `types` or why it couldn't be resolved.
+    /// * `what` - What the list holds, such as `parameter type`, for a
+    ///            LookupError.
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The type's path.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no type in the list has the path, or the one that
+    /// has it can't be resolved.
+    fn named_type(
+        &self,
+        list: &[(String, std::result::Result<usize, String>)],
+        what: &'static str,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<Type, LookupError> {
+        let b = self.base(base, what, path)?;
+        let (name, got) = self.find(b, path, what, |k| {
             let key = qname(k);
-            self.ptypes.iter().find(|p| p.0 == key)
+            list.iter().find(|p| p.0 == key)
         })?;
         match got {
             Ok(index) => Ok(self.type_of(TypeId {
@@ -3715,7 +3803,7 @@ impl Mission {
                 index: *index,
             })),
             Err(e) => Err(LookupError {
-                what: "parameter type",
+                what,
                 path: name.clone(),
                 tried: Vec::new(),
                 reason: Some(e.clone()),

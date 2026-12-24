@@ -220,6 +220,28 @@ pub trait Exprs {
         path: &[PathStep],
     ) -> String;
 
+    /// Gives the expression for the raw value a value keeps beside it, or
+    /// that of a member or element of it (see `Local::raw`), for a
+    /// MathOperationCalibrator's operand with `useCalibratedValue` false.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`   - The value's Local.
+    /// * `acc`  - How the code reaches the value, in which an element is
+    ///            reached.
+    /// * `path` - The member names and Indexes leading to the part; empty
+    ///            for the whole value.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        acc: &Self::Acc,
+        path: &[PathStep],
+    ) -> String;
+
     /// Gives the runtime's call computing a MathOperator that isn't plain
     /// arithmetic.
     ///
@@ -405,9 +427,14 @@ pub trait Exprs {
             Expr::Value(r) => {
                 let r = r.get(self.recs());
                 let lc = r.local.expect("a bound value");
+                let x = if r.raw {
+                    self.kept_raw(&lc, &place(&lc), &r.member)
+                } else {
+                    self.member(&lc, &place(&lc), &r.member)
+                };
                 math_value(
                     r.vtype.as_ref().expect("a bound value's type"),
-                    &self.member(&lc, &place(&lc), &r.member),
+                    &x,
                     self.lang(),
                 )
             }

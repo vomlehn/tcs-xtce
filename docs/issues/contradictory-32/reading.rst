@@ -16,5 +16,5 @@
 
     The specification's own set isn't offered as a reading: read
     literally, its "numeric, a-z letters, underscores, hyphens, or
-    backslashes" refuses an uppercase letter, and so almost every
-    document.
+    backslashes" (XTCE 1.2 specification, p. 5) refuses an uppercase letter, and
+    so almost every document.

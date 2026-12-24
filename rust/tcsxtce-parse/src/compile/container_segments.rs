@@ -125,15 +125,15 @@ impl<'a> Compiler<'a> {
     /// attributes give (all or none of them must have one), or else in
     /// the order they come, the first from its start, as the schema's
     /// annotation of ContainerSegmentRefEntryType says ("the first part of
-    /// a container is first"). Then both readings of ambiguous 20, the
-    /// segments laid from the container's start or counted back from its
-    /// end, agree. Segments that add up to more than the container, though
-    /// less than two copies of it, are assembled as
-    /// `--resolve-open container-segment-bits` says: under `first-bits`
-    /// the last segment, and under `last-bits` the first, holds fewer
-    /// bits than its sizeInBits, and takes only those bits of the packet.
-    /// Segments that add up to less than their container are fields of
-    /// their own, as the rest of it is elsewhere.
+    /// a container is first", XTCE 1.3 schema, line 508). Then both readings
+    /// of ambiguous 20, the segments laid from the container's start or counted
+    /// back from its end, agree. Segments that add up to more than the
+    /// container, though less than two copies of it, are assembled as
+    /// `--resolve-open container-segment-bits` says: under `first-bits` the
+    /// last segment, and under `last-bits` the first, holds fewer bits than its
+    /// sizeInBits, and takes only those bits of the packet. Segments that add
+    /// up to less than their container are fields of their own, as the rest of
+    /// it is elsewhere.
     ///
     /// # Arguments
     ///

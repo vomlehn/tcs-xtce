@@ -10,4 +10,5 @@
     data is still refused, a limitation of tcs-xtce's own. It was the
     default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own,
     agreeing with the schema's rule for a binary ``initialValue``,
-    "Extra bits are truncated from the MSB (leftmost)".
+    "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3 schema, line
+    3351).

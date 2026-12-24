@@ -555,9 +555,15 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              trailing-data:ignore-trailing ignores the bytes after it"
         ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
-        "NotInvertible" => {
-            write!(f, "the calibrator of {n} cannot be inverted for encoding")
-        }
+        "NotInvertible" => write!(
+            f,
+            "the calibrator of {n} cannot be inverted for encoding, so its \
+             engineering value can't be packed: tcs-xtce inverts a \
+             PolynomialCalibrator only of degree 1, a SplineCalibrator only \
+             of order 1 whose calibrated values steadily rise or fall, and \
+             never a MathOperationCalibrator; set its raw value instead, \
+             which packing writes as it is"
+        ),
         "Missing" => write!(
             f,
             "{n} has no value, but its include condition requires one"
@@ -1432,6 +1438,48 @@ impl<'a> BitReader<'a> {
     ///
     /// `Unused` if one of those bits is not zero.
     pub fn used_checked(&self, field: &'static str) -> Result<usize> {
+        self.checked_end(field, false)
+    }
+
+    /// The bytes of the packet read so far, as [`BitReader::used_checked`]
+    /// gives them, for a packet whose last byte, where it isn't whole,
+    /// holds a value read by [`BitReader::le_yamcs`], which fills each
+    /// byte from its least significant bit: the bits after the last entry
+    /// in that byte are then its most significant ones, and they are the
+    /// ones checked, when asked to, are zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if one of those bits is not zero.
+    pub fn used_checked_fill(&self, field: &'static str) -> Result<usize> {
+        self.checked_end(field, true)
+    }
+
+    /// Does the work of [`BitReader::used_checked`] and
+    /// [`BitReader::used_checked_fill`].
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet's name, for errors.
+    /// * `fill`  - Whether the last byte, where it isn't whole, is filled
+    ///             from its least significant bit.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if one of the bits checked is not zero.
+    fn checked_end(&self, field: &'static str, fill: bool) -> Result<usize> {
         if self.check_unused {
             let (mut gaps, mut n) = (self.gaps, self.ngaps.min(MAX_GAPS));
             if let Some((a, b)) =
@@ -1443,7 +1491,18 @@ impl<'a> BitReader<'a> {
                 self.unused(gaps[2 * i], gaps[2 * i + 1], field)?;
             }
         }
-        self.unused(self.end, self.end.div_ceil(8) * 8, field)?;
+        let tail = self.end.div_ceil(8) * 8;
+        if !fill {
+            self.unused(self.end, tail, field)?;
+        } else if self.check_unused && self.end < tail {
+            // Bit k of a filled byte is bit k % 8 counted from its least
+            // significant end, as `le_yamcs` reads it, so the bits after
+            // the last entry are the byte's most significant ones.
+            let byte = self.data.get(self.end / 8).copied().unwrap_or(0);
+            if byte >> (self.end % 8) != 0 {
+                return Err(PacketError::Unused { field });
+            }
+        }
         Ok(self.used())
     }
 
@@ -10544,6 +10603,35 @@ mod tests {
             w.le_yamcs(*n, v).unwrap();
         }
         assert_eq!(buf.as_bytes(), &data);
+    }
+
+    /// A 12-bit value filling bytes from their least significant bit, as
+    /// `--resolve-open partial-byte-order:lsb-first-fill` lays it out,
+    /// leaves the second byte's four most significant bits unused: those
+    /// are the bits `used_checked_fill` checks, not the four least
+    /// significant ones, which hold the value's.
+    #[test]
+    fn unused_bits_after_a_filled_value() {
+        let read = |data: &[u8], fill: bool| {
+            let mut r = BitReader::new(data);
+            r.set_check_unused(true);
+            let v = r.le_yamcs(12, "v").unwrap();
+            let used = if fill {
+                r.used_checked_fill("p")
+            } else {
+                r.used_checked("p")
+            };
+            (v, used)
+        };
+        assert_eq!(read(&[0xbc, 0x0a], true), (0xabc, Ok(2)));
+        let unused = || Err(PacketError::Unused { field: "p" });
+        assert_eq!(read(&[0xbc, 0x1a], true), (0xabc, unused()));
+        // Read most significant bit first, the value's own bits fail.
+        assert_eq!(read(&[0xbc, 0x0a], false).1, unused());
+        // Unchecked, nothing fails.
+        let mut r = BitReader::new(&[0xbc, 0xfa]);
+        r.le_yamcs(12, "v").unwrap();
+        assert_eq!(r.used_checked_fill("p"), Ok(2));
     }
 
     #[test]
