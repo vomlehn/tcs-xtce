@@ -2064,10 +2064,6 @@ class RefusedExtensionsTest(unittest.TestCase):
         self.assertIsNotNone(m.top)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def param(name: str, instance: int = 0, calibrated: bool = True) -> dict:
     """Builds a reference to a parameter of Sat, as the codec gives one.
 
@@ -2719,3 +2715,122 @@ class MetadataTest(unittest.TestCase):
 
     def test_an_absent_character_width_is_all_of_unicode(self):
         self.assertEqual(self.m.character_width(self.slot("OpenP")), "unicode")
+
+
+# Containers whose checks name no field: Crc's CRC, its attributes left
+# out, and Par's Parity, counted from the end; and Placed, whose sum8
+# Checksum names its field.
+CHECKS = b"""<SpaceSystem name="Demo"
+    xmlns="http://www.omg.org/spec/XTCE/20250214"><TelemetryMetaData>
+  <ParameterTypeSet>
+    <IntegerParameterType name="U32" signed="false" sizeInBits="32">
+      <IntegerDataEncoding sizeInBits="32"/></IntegerParameterType>
+    <IntegerParameterType name="U8" signed="false" sizeInBits="8">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+    <Parameter name="d" parameterTypeRef="U32"/>
+    <Parameter name="s" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+    <SequenceContainer name="Crc">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <CRC width="8"><Polynomial>07</Polynomial></CRC>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="Par">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Parity type="Even" reference="end"/>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="Placed">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="sum8" parameterRef="s"/>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/>
+        <ParameterRefEntry parameterRef="s"/></EntryList>
+    </SequenceContainer>
+  </ContainerSet></TelemetryMetaData></SpaceSystem>"""
+
+# The readings CHECKS is read with, but check-location's.
+CHECKS_READINGS = ["checksum-sum:octets", "check-span:to-field"]
+
+
+class ContainerChecksTest(unittest.TestCase):
+    """Mission.container_checks: a container's checks, as written with the
+    schema's defaults filled in, kept under --resolve-open
+    check-location:ignore though they are then unused (undefined 104)."""
+
+    def setUp(self):
+        self.m = Mission(
+            [CHECKS], resolve_open=["check-location:ignore"] + CHECKS_READINGS)
+
+    def checks(self, path: str) -> list[dict]:
+        """Gives a container's checks.
+
+        Args:
+            path: The container's path.
+
+        Returns:
+            Its checks.
+        """
+        return self.m.container_checks(self.m.container(self.m.top, path))
+
+    def test_an_unplaced_check_is_given_as_written_under_ignore(self):
+        self.assertEqual(self.checks("/Demo/Crc"),
+                         [{"algorithm": "CRC", "checksum": None,
+                           "reference": "start", "reflect_data": False,
+                           "reflect_remainder": False, "parameter": None}])
+        self.assertEqual(self.checks("/Demo/Par"),
+                         [{"algorithm": "Parity", "checksum": None,
+                           "reference": "end", "reflect_data": None,
+                           "reflect_remainder": None, "parameter": None}])
+
+    def test_a_placed_check_gives_its_field(self):
+        placed = self.m.container(self.m.top, "/Demo/Placed")
+        [c] = self.m.container_checks(placed)
+        self.assertEqual((c["algorithm"], c["checksum"]), ("Checksum", "sum8"))
+        self.assertEqual(c["parameter"], self.m.entry(placed, "s"))
+
+    def test_an_unplaced_check_is_refused_under_reject(self):
+        with self.assertRaisesRegex(Exception, "check-location"):
+            Mission([CHECKS],
+                    resolve_open=["check-location:reject"] + CHECKS_READINGS)
+
+
+class IncludedAssignmentsTest(unittest.TestCase):
+    """Mission.included_assignments on the demo mission: SetLimits holds
+    Limits' container plainly, whose LimitKind the codec writes under
+    every reading of --resolve-open included-assignment, then where Both
+    holds, whose LimitKind the application sets under checked and the
+    codec writes under fixed (undefined 39)."""
+
+    def test_each_reading(self):
+        doc = (MISSION / "demo.xtce").read_bytes()
+        for reading, set_by in [("checked", "application"), ("fixed", "codec")]:
+            with self.subTest(reading=reading):
+                m = Mission([doc],
+                            resolve_open=DEMO_READINGS
+                            + ["included-assignment:" + reading])
+                sl = m.meta_command(m.top, "/Demo/SetLimits")
+                plain, cond = m.included_assignments(sl)
+                self.assertEqual(plain,
+                                 {"argument": "LimitsContainer[0].LimitKind",
+                                  "by": "/Demo/Limits", "value": "7",
+                                  "set_by": "codec", "slot": None})
+                self.assertEqual((cond["argument"], cond["set_by"]),
+                                 ("LimitsContainer[1].LimitKind", set_by))
+                if set_by == "application":
+                    self.assertEqual(cond["slot"],
+                                     m.entry(sl,
+                                             "LimitsContainer[1].LimitKind"))
+                else:
+                    self.assertIsNone(cond["slot"])
+                limits = m.meta_command(m.top, "/Demo/Limits")
+                self.assertEqual(m.included_assignments(limits), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

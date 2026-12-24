@@ -300,11 +300,12 @@ pub const XTCE_DYN_POSTFIX_ARGUMENT: xtce_dyn_postfix_kind = 4;
 pub type xtce_dyn_text = i32;
 
 /// A verifier's name; a container's or algorithm's node's name; an
-/// algorithm's input's name.
+/// algorithm's input's name; a container's Checksum's name.
 pub const XTCE_DYN_TEXT_NAME: xtce_dyn_text = 0;
 /// The qualified name of the meta-command that gives a verifier, a
 /// significance, a transmission constraint, an Interlock, a parameter to
-/// set or an alarm suspension.
+/// set, an alarm suspension or an included container's argument
+/// assignment.
 pub const XTCE_DYN_TEXT_BY: xtce_dyn_text = 1;
 /// When a verifier's checking starts: a CheckWindow's
 /// `timeToStartChecking`, as written (an xs:duration), or the name of
@@ -333,8 +334,9 @@ pub const XTCE_DYN_TEXT_LEFT_PARAMETER: xtce_dyn_text = 10;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_LEFT_PATH: xtce_dyn_text = 11;
 /// The value a comparison compares it with, as written; a parameter to
-/// set's NewValue, a derivation's ValueOperand, or an algorithm's
-/// Constant input's value.
+/// set's NewValue, a derivation's ValueOperand, an algorithm's Constant
+/// input's value, or an included container's argument assignment's
+/// argumentValue.
 pub const XTCE_DYN_TEXT_VALUE: xtce_dyn_text = 12;
 /// The qualified name of the parameter a comparison compares it with.
 pub const XTCE_DYN_TEXT_RIGHT_PARAMETER: xtce_dyn_text = 13;
@@ -353,7 +355,9 @@ pub const XTCE_DYN_TEXT_PARAMETER: xtce_dyn_text = 17;
 pub const XTCE_DYN_TEXT_PATH: xtce_dyn_text = 18;
 /// An operator of a derivation, as the schema names it, such as `+`.
 pub const XTCE_DYN_TEXT_OPERATOR: xtce_dyn_text = 19;
-/// The name of the argument an item of a derivation reads.
+/// The name of the argument an item of a derivation reads, or that an
+/// included container's argument assignment assigns, through the
+/// includes.
 pub const XTCE_DYN_TEXT_ARGUMENT: xtce_dyn_text = 20;
 /// An alarm suspension's suspenseTime, as written (an xs:duration).
 pub const XTCE_DYN_TEXT_TIME: xtce_dyn_text = 21;

@@ -1297,6 +1297,7 @@ impl<'a> Compiler<'a> {
                     fixes: false,
                     late: false,
                     in_command_metadata: false,
+                    assigned: Vec::new(),
                 }));
             }
         }
@@ -2062,6 +2063,7 @@ impl<'a> Compiler<'a> {
                             fixes: false,
                             late: false,
                             in_command_metadata: false,
+                            assigned: Vec::new(),
                         })],
                         group,
                         choice: Choice::Exclusive,
@@ -2149,6 +2151,7 @@ impl<'a> Compiler<'a> {
                 fixes: false,
                 late: false,
                 in_command_metadata: false,
+                assigned: Vec::new(),
             }),
         );
         Ok(out)
@@ -3419,9 +3422,14 @@ impl<'a> Compiler<'a> {
                         );
                     }
                     let mut crit = Vec::new();
+                    // Each criterion's argumentValue as written, for one
+                    // an ArgumentAssignment makes.
+                    let mut written = Vec::new();
                     let fixing = r.fixes
                         && self.resolve.is("included-assignment", "fixed");
-                    for c in &r.criteria {
+                    for (ci, c) in r.criteria.iter().enumerate() {
+                        let as_written: Vec<String> =
+                            r.assigned.get(ci).cloned().into_iter().collect();
                         let inside =
                             c.paths(&self.recs).iter().all(|(l, _)| {
                                 idents.iter().any(|i| i.0 == l.index())
@@ -3463,8 +3471,9 @@ impl<'a> Compiler<'a> {
                             let mem = mem.clone();
                             let value = cr.value.clone().expect("a value");
                             let text = cr.text.clone();
-                            let fix =
-                                self.member_fix(&this, value, text, &mem, r);
+                            let fix = self.member_fix(
+                                &this, value, text, &mem, r, as_written,
+                            );
                             let ident = mem.ident;
                             members
                                 .iter_mut()
@@ -3493,6 +3502,7 @@ impl<'a> Compiler<'a> {
                         };
                         let new = Shared::new(&mut self.recs, new);
                         crit.push(Term::Criterion(new));
+                        written.extend(as_written);
                     }
                     if crit.is_empty() {
                         continue;
@@ -3509,6 +3519,7 @@ impl<'a> Compiler<'a> {
                         fixes: false,
                         late: false,
                         in_command_metadata: r.in_command_metadata,
+                        assigned: written,
                     });
                 }
                 // Placed by the entries: sizes of the copy or of included
@@ -3734,12 +3745,14 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `this`  - The copy's aggregate value.
-    /// * `value` - The value the criterion, `==` a constant, compares
-    ///             the member's with.
-    /// * `text`  - The criterion as written.
-    /// * `mem`   - The member.
-    /// * `r`     - The Require the criterion is in.
+    /// * `this`     - The copy's aggregate value.
+    /// * `value`    - The value the criterion, `==` a constant, compares
+    ///                the member's with.
+    /// * `text`     - The criterion as written.
+    /// * `mem`      - The member.
+    /// * `r`        - The Require the criterion is in.
+    /// * `assigned` - The argumentValue as written, for a criterion an
+    ///                ArgumentAssignment makes; empty for another.
     ///
     /// # Returns
     ///
@@ -3752,6 +3765,7 @@ impl<'a> Compiler<'a> {
         text: String,
         mem: &Member,
         r: &Require,
+        assigned: Vec<String>,
     ) -> MemberFix {
         let check = Criterion {
             local: *this,
@@ -3778,6 +3792,7 @@ impl<'a> Compiler<'a> {
                 fixes: true,
                 late: false,
                 in_command_metadata: r.in_command_metadata,
+                assigned,
             },
         }
     }

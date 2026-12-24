@@ -18,6 +18,7 @@ mod funcs;
 mod inputs;
 pub mod interp;
 mod metadata;
+mod node_meta;
 mod streams;
 mod text;
 mod values;
@@ -34,6 +35,9 @@ pub use crate::model::{
     SpaceSystemInfo, SystemType,
 };
 pub use metadata::ItemId;
+pub use node_meta::{
+    CheckAlgorithm, CheckInfo, IncludedAssignment, ReferencePoint, SetBy,
+};
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
 };
@@ -1479,6 +1483,13 @@ pub struct Mission {
     /// The leap seconds a date and time is converted with, for a time
     /// counted from the TAI, GPS or J2000 epochs.
     leap: crate::leap::LeapTable,
+    /// Each node's checks, as [`Mission::container_checks`] gives them, by
+    /// its place.
+    checks: Vec<Vec<CheckInfo>>,
+    /// The values each node's included containers' ArgumentAssignments
+    /// assign, as [`Mission::included_assignments`] gives them, by its
+    /// place.
+    included: Vec<Vec<IncludedAssignment>>,
 }
 
 /// Gives the resolutions a value given as text at run time is read with:
@@ -2719,6 +2730,8 @@ impl Mission {
             alone,
             resolve: text_resolutions(&c.resolve),
             leap: c.leap.clone(),
+            checks: Vec::new(),
+            included: Vec::new(),
         };
         // Binding gives every array in a packet a largest count, at most
         // what the maximum field size holds (dyn_units, in
@@ -2726,6 +2739,8 @@ impl Mission {
         debug_assert!(m.growing().is_none(), "{:?}", m.growing());
         m.find_wholes();
         m.find_required();
+        m.find_checks(&c);
+        m.find_included();
         Ok(m)
     }
 

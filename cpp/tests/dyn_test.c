@@ -1514,6 +1514,235 @@ static void run_metadata(void)
 	run_type_metadata();
 }
 
+/* Containers whose checks name no field: Crc's CRC, all its attributes
+ * left out, and Par's Parity, counted from the end, and CRC, reflecting
+ * both ways; and Placed, whose sum8 Checksum and XOR name theirs. */
+static const char checks_doc[] =
+	"<SpaceSystem name=\"Demo\" "
+	"xmlns=\"http://www.omg.org/spec/XTCE/20250214\"><TelemetryMetaData>"
+	"<ParameterTypeSet>"
+	"<IntegerParameterType name=\"U32\" signed=\"false\" sizeInBits=\"32\">"
+	"<IntegerDataEncoding sizeInBits=\"32\"/></IntegerParameterType>"
+	"<IntegerParameterType name=\"U8\" signed=\"false\" sizeInBits=\"8\">"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>"
+	"</ParameterTypeSet><ParameterSet>"
+	"<Parameter name=\"d\" parameterTypeRef=\"U32\"/>"
+	"<Parameter name=\"s\" parameterTypeRef=\"U8\"/>"
+	"<Parameter name=\"t\" parameterTypeRef=\"U8\"/>"
+	"</ParameterSet><ContainerSet>"
+	"<SequenceContainer name=\"Crc\"><BinaryEncoding><ErrorDetectCorrect>"
+	"<CRC width=\"8\"><Polynomial>07</Polynomial></CRC>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/></EntryList>"
+	"</SequenceContainer>"
+	"<SequenceContainer name=\"Par\"><BinaryEncoding><ErrorDetectCorrect>"
+	"<Parity type=\"Even\" reference=\"end\"/>"
+	"<CRC width=\"8\" reflectData=\"true\" reflectRemainder=\"true\">"
+	"<Polynomial>07</Polynomial></CRC>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/></EntryList>"
+	"</SequenceContainer>"
+	"<SequenceContainer name=\"Placed\"><BinaryEncoding>"
+	"<ErrorDetectCorrect><Checksum name=\"sum8\" parameterRef=\"s\"/>"
+	"<XOR parameterRef=\"t\"/></ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/>"
+	"<ParameterRefEntry parameterRef=\"s\"/>"
+	"<ParameterRefEntry parameterRef=\"t\"/></EntryList>"
+	"</SequenceContainer>"
+	"</ContainerSet></TelemetryMetaData></SpaceSystem>\n";
+
+/** Reads one document with --resolve-open readings.
+ *
+ * @param name     The document's name, for messages.
+ * @param doc      The document.
+ * @param len      Its length.
+ * @param resolve  The readings.
+ * @param m        Where the mission goes.
+ * @return         What reading it gave. */
+static xtce_dyn_result read_one(const char *name, const char *doc,
+				size_t len, const char *resolve,
+				xtce_dyn_mission **m)
+{
+	xtce_dyn_document docs[1];
+
+	docs[0] = XTCE_DYN_DOC(name, doc, len);
+	return xtce_dyn_mission_read_resolved(docs, 1, resolve, m, NULL);
+}
+
+/** Checks a container's checks (xtce_dyn_container_check and _text):
+ * under check-location:ignore, Crc's and Par's, which name no field, are
+ * given as written with the schema's defaults filled in; Placed's give
+ * their fields' slots and the Checksum's name; past the last is an
+ * error; and under check-location:reject the document is refused. */
+static void run_container_checks(void)
+{
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_node crc, par, placed;
+	xtce_dyn_container_check_info c;
+	xtce_dyn_slot s;
+	xtce_dyn_result r;
+	char text[16];
+	size_t len = 0;
+
+	r = read_one("checks.xtce", checks_doc, sizeof checks_doc - 1,
+		     "check-location:reject,checksum-sum:octets,"
+		     "check-span:to-field",
+		     &m);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "an unplaced check is refused under check-location:reject");
+	xtce_dyn_mission_free(m);
+	m = NULL;
+	if (!ok(read_one("checks.xtce", checks_doc, sizeof checks_doc - 1,
+			 "check-location:ignore,checksum-sum:octets,"
+			 "check-span:to-field",
+			 &m),
+		NULL, "read the checks"))
+		return;
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Demo/Crc", &crc, NULL, 0,
+			      NULL),
+	   m, "/Demo/Crc");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Demo/Par", &par, NULL, 0,
+			      NULL),
+	   m, "/Demo/Par");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Demo/Placed", &placed,
+			      NULL, 0, NULL),
+	   m, "/Demo/Placed");
+	check(xtce_dyn_container_check_count(m, crc) == 1, "Crc has one");
+	check(ok(xtce_dyn_container_check(m, crc, 0, &c), m, "Crc's check")
+	      && c.algorithm == XTCE_DYN_EDC_CRC
+	      && c.reference == XTCE_DYN_REFERENCE_START && c.has_reflect
+	      && !c.reflect_data && !c.reflect_remainder && !c.has_parameter,
+	      "Crc's CRC has the defaults and no field");
+	check(ok(xtce_dyn_container_check_text(m, crc, 0, XTCE_DYN_TEXT_NAME,
+					       text, sizeof text, &len),
+		 m, "Crc's name")
+	      && len == 0, "a CRC has no Checksum name");
+	check(xtce_dyn_container_check_count(m, par) == 2, "Par has two");
+	check(ok(xtce_dyn_container_check(m, par, 0, &c), m, "Par's first")
+	      && c.algorithm == XTCE_DYN_EDC_PARITY
+	      && c.reference == XTCE_DYN_REFERENCE_END && !c.has_reflect,
+	      "Par's Parity counts from the end and has no reflection");
+	check(ok(xtce_dyn_container_check(m, par, 1, &c), m, "Par's second")
+	      && c.algorithm == XTCE_DYN_EDC_CRC && c.has_reflect
+	      && c.reflect_data && c.reflect_remainder,
+	      "Par's CRC reflects both ways");
+	r = xtce_dyn_container_check(m, par, 2, &c);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_CHECK, "past the last check");
+	r = xtce_dyn_container_check_text(m, par, 0, XTCE_DYN_TEXT_BY, text,
+					  sizeof text, &len);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_TEXT, "a check has no BY");
+	check(ok(xtce_dyn_container_check(m, placed, 0, &c), m,
+		 "Placed's first")
+	      && c.algorithm == XTCE_DYN_EDC_CHECKSUM && c.has_parameter
+	      && ok(xtce_dyn_entry(m, placed, "s", &s, NULL, 0, NULL), m, "s")
+	      && c.parameter.index == s.index,
+	      "Placed's Checksum is in s");
+	check(ok(xtce_dyn_container_check_text(m, placed, 0,
+					       XTCE_DYN_TEXT_NAME, text,
+					       sizeof text, &len),
+		 m, "Placed's Checksum's name")
+	      && strcmp(text, "sum8") == 0, "the Checksum is sum8");
+	check(ok(xtce_dyn_container_check(m, placed, 1, &c), m,
+		 "Placed's second")
+	      && c.algorithm == XTCE_DYN_EDC_XOR && c.has_parameter
+	      && ok(xtce_dyn_entry(m, placed, "t", &s, NULL, 0, NULL), m, "t")
+	      && c.parameter.index == s.index,
+	      "Placed's XOR is in t");
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks the values included containers' ArgumentAssignments assign
+ * (xtce_dyn_included_assignment and _text), in the demo mission:
+ * SetLimits holds Limits' container plainly, whose LimitKind the codec
+ * writes under every reading, then where Both holds, whose LimitKind the
+ * application sets under included-assignment:checked and the codec
+ * writes under fixed.
+ *
+ * @param docs      The demo mission's document.
+ * @param readings  Its --resolve-open readings, which say checked. */
+static void run_included_assignments(const xtce_dyn_document *docs,
+				     const char *readings)
+{
+	static const char *const reading[2] = { "checked", "fixed" };
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_node sl, mode;
+	xtce_dyn_included_assignment_info a;
+	xtce_dyn_slot s;
+	xtce_dyn_result r;
+	char resolve[4096], text[64];
+	size_t len = 0;
+	int k;
+
+	for (k = 0; k < 2; k++) {
+		int fixed = k == 1;
+
+		snprintf(resolve, sizeof resolve,
+			 "%s,included-assignment:%s", readings, reading[k]);
+		m = NULL;
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m,
+						       NULL),
+			NULL, reading[k]))
+			continue;
+		ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Demo/SetLimits",
+					 &sl, NULL, 0, NULL),
+		   m, "/Demo/SetLimits");
+		check(xtce_dyn_included_assignment_count(m, sl) == 2,
+		      "SetLimits has two");
+		check(ok(xtce_dyn_included_assignment(m, sl, 0, &a), m,
+			 "the plain copy's")
+		      && a.set_by == XTCE_DYN_SET_BY_CODEC && !a.has_slot,
+		      "the plain copy's LimitKind is the codec's");
+		check(ok(xtce_dyn_included_assignment_text(
+				 m, sl, 0, XTCE_DYN_TEXT_ARGUMENT, text,
+				 sizeof text, &len),
+			 m, "its argument")
+		      && strcmp(text, "LimitsContainer[0].LimitKind") == 0,
+		      "the plain copy's is named through the includes");
+		check(ok(xtce_dyn_included_assignment_text(
+				 m, sl, 0, XTCE_DYN_TEXT_BY, text,
+				 sizeof text, &len),
+			 m, "its meta-command")
+		      && strcmp(text, "/Demo/Limits") == 0,
+		      "Limits assigns it");
+		check(ok(xtce_dyn_included_assignment_text(
+				 m, sl, 0, XTCE_DYN_TEXT_VALUE, text,
+				 sizeof text, &len),
+			 m, "its value")
+		      && strcmp(text, "7") == 0, "it is assigned 7");
+		check(ok(xtce_dyn_included_assignment(m, sl, 1, &a), m,
+			 "the conditional copy's")
+		      && a.set_by == (fixed ? XTCE_DYN_SET_BY_CODEC
+					    : XTCE_DYN_SET_BY_APPLICATION)
+		      && a.has_slot == !fixed,
+		      fixed ? "under fixed the codec writes it"
+			    : "under checked the application sets it");
+		if (!fixed)
+			check(ok(xtce_dyn_entry(m, sl,
+						"LimitsContainer[1].LimitKind",
+						&s, NULL, 0, NULL),
+				 m, "its slot")
+			      && a.slot.index == s.index,
+			      "the slot is the copy's");
+		r = xtce_dyn_included_assignment(m, sl, 2, &a);
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT,
+		      "past the last included assignment");
+		r = xtce_dyn_included_assignment_text(
+			m, sl, 0, XTCE_DYN_TEXT_NAME, text, sizeof text, &len);
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_NO_TEXT,
+		      "an included assignment has no NAME");
+		ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Demo/Limits",
+					 &mode, NULL, 0, NULL),
+		   m, "/Demo/Limits");
+		check(xtce_dyn_included_assignment_count(m, mode) == 0,
+		      "Limits includes none");
+		xtce_dyn_mission_free(m);
+	}
+}
+
 /** One reading of a mission tried by run_readings_batch2: the mission's
  * file, the --resolve-open readings it is read with, and what reading it
  * gives. */
@@ -5475,6 +5704,8 @@ int main(int argc, char **argv)
 	run_number_format();
 	run_units();
 	run_metadata();
+	run_container_checks();
+	run_included_assignments(docs, readings);
 	run_name_scope();
 	run_percent_change_baseline(argv[1]);
 	run_setting_named_as_argument();
