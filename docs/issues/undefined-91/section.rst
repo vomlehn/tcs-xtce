@@ -29,11 +29,11 @@ Locations:
   separator (Unix and HTTP style)".
 * XTCE 1.3 schema: ``NameReferenceWithPathType`` (line 5358) and
   ``ExpandedNameReferenceWithPathType`` (line 5366), their annotations
-  (lines 5360 and 5368): "The path portion is similar to the directory
-  path used in file system names and the path characters have similar
-  meaning (e.g., SimpleSat/Bus/EPDS/BatteryOne/Voltage). There are three
-  overall forms for name references:  absolute path, relative path and
-  just the name." and "All name references must resolve to a named item
+  (lines 5360 and 5368) liken the path to "the directory path used in
+  file system names", with the example
+  ``SimpleSat/Bus/EPDS/BatteryOne/Voltage``; give "three overall forms
+  for name references:  absolute path, relative path and just the
+  name."; and say "All name references must resolve to a named item
   (i.e. no dangling name references)."; nothing on where a relative path
   is looked for from.
 * XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.
@@ -48,11 +48,11 @@ Locations:
   higher SpaceSystems."; nothing on a relative path.
 * 660.1-G-2: 3.3.1, "General", p. 3-2: "The rules governing
   NameReferences are as follows and differ in some aspects to file
-  paths", and "If a NameReference consists of the name of the item and a
+  paths"; "If a NameReference consists of the name of the item and a
   path, it is a qualified NameReference; a qualified NameReference refers
-  to an item specifically pointed to by the path. The path is formed
-  using SpaceSystem names and some optional reserved special characters.
-  The path form may be relative or absolute."
+  to an item specifically pointed to by the path."; the path is made of
+  SpaceSystem names and optional special characters, and "may be
+  relative or absolute."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 91 in the manual

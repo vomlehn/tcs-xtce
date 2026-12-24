@@ -3,8 +3,8 @@
 Contradictory 28: Instance 0
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The schema says an ``instance`` of 0 means the current value of the
-parameter or the first value in a container; the Element Description says
+By the schema, an ``instance`` of 0 selects a parameter's present value,
+or, inside a container, its first occurrence there; the Element Description says
 it means the last value decoded. They differ for a parameter that is
 twice in one container.
 

@@ -8,6 +8,7 @@
 
 use core::fmt;
 use core::ops::{Deref, DerefMut};
+use core::str::FromStr;
 
 /// The value does not fit in the capacity of a fixed-capacity container.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,13 +228,42 @@ impl<const N: usize> FixedString<N> {
     }
 }
 
-impl<const N: usize> TryFrom<&str> for FixedString<N> {
-    type Error = CapacityError;
+impl<const N: usize> FromStr for FixedString<N> {
+    type Err = CapacityError;
 
-    fn try_from(s: &str) -> Result<Self, CapacityError> {
+    /// Makes a fixed-capacity string holding a copy of `s`.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - the text to copy.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityError`] if `s` is longer, in bytes, than the capacity `N`.
+    fn from_str(s: &str) -> Result<Self, CapacityError> {
         let mut out = Self::new();
         out.push_str(s)?;
         Ok(out)
+    }
+}
+
+/// Kept beside [`FromStr`] for callers, generated code among them, that
+/// convert with `try_from`; it gives the same result as `s.parse()`.
+impl<const N: usize> TryFrom<&str> for FixedString<N> {
+    type Error = CapacityError;
+
+    /// Makes a fixed-capacity string holding a copy of `s`, as
+    /// [`FromStr::from_str`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - the text to copy.
+    ///
+    /// # Errors
+    ///
+    /// [`CapacityError`] if `s` is longer, in bytes, than the capacity `N`.
+    fn try_from(s: &str) -> Result<Self, CapacityError> {
+        s.parse()
     }
 }
 
@@ -325,6 +355,8 @@ mod tests {
         assert_eq!(s.len(), 6);
         assert_eq!(s, FixedString::<16>::try_from("héllo").unwrap());
         assert!(FixedString::<4>::try_from("too long").is_err());
+        assert_eq!(s, "héllo".parse::<FixedString<8>>().unwrap());
+        assert!("too long".parse::<FixedString<4>>().is_err());
         let bad = FixedBytes::<2>::try_from(&[0xff, 0xfe][..]).unwrap();
         assert!(FixedString::from_utf8(bad).is_err());
     }

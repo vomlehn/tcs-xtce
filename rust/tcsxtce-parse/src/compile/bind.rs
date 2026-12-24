@@ -974,8 +974,9 @@ impl Compiler<'_> {
                 ));
             }
         }
-        // "It's not a subset if its the same size": a DimensionList that
-        // gives the whole array keeps the whole array's initial value.
+        // "It's not a subset if its the same size" (XTCE 1.3 schema, line 281):
+        // a DimensionList that gives the whole array keeps the whole array's
+        // initial value.
         let whole = !full.shape.is_empty()
             && enc.shape == full.shape
             && enc.starts == full.starts;
@@ -1812,11 +1813,11 @@ impl Compiler<'_> {
     /// `useCalibratedValue="false"` it names the raw value, the value
     /// being calibrated: the schema's MathOperationCalibratorType says
     /// "If the raw value is needed, specify it explicitly using
-    /// ParameterInstanceRefOperand". Its calibrated value, which
-    /// useCalibratedValue's default asks for, is either the value the
-    /// calibrator computes or the one it computed before (ambiguous 23):
-    /// refused under `--resolve-open calibrated-self:reject`, and as a
-    /// loop under `calibrated-self:circular`.
+    /// ParameterInstanceRefOperand" (XTCE 1.3 schema, line 2866). Its
+    /// calibrated value, which useCalibratedValue's default asks for, is either
+    /// the value the calibrator computes or the one it computed before
+    /// (ambiguous 23): refused under `--resolve-open calibrated-self:reject`,
+    /// and as a loop under `calibrated-self:circular`.
     ///
     /// # Arguments
     ///
@@ -2314,6 +2315,53 @@ impl Compiler<'_> {
         &mut self,
         pkey: &Key,
     ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
+        self.param_parts_as(pkey, true)
+    }
+
+    /// Compiles what a parameter is apart from where it is, as
+    /// [`Self::param_parts`] does, for a value only read or set, never
+    /// laid out in a packet, whose type needs no data encoding (see
+    /// [`Self::value_vtype`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `pkey` - The parameter's key.
+    ///
+    /// # Returns
+    ///
+    /// The type and the initial value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::param_parts`]'s.
+    pub fn param_value_parts(
+        &mut self,
+        pkey: &Key,
+    ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
+        self.param_parts_as(pkey, false)
+    }
+
+    /// Compiles what a parameter is apart from where it is, for
+    /// [`Self::param_parts`] and [`Self::param_value_parts`].
+    ///
+    /// # Arguments
+    ///
+    /// * `pkey` - The parameter's key.
+    /// * `laid` - Whether a packet may lay its value out, which needs its
+    ///            type to have a data encoding.
+    ///
+    /// # Returns
+    ///
+    /// The type and the initial value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::param_parts`]'s.
+    fn param_parts_as(
+        &mut self,
+        pkey: &Key,
+        laid: bool,
+    ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
         self.reach(super::Checked::Param, pkey);
         let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
         let tkey = self.resolve_type(
@@ -2322,7 +2370,11 @@ impl Compiler<'_> {
             TypeTable::Param,
             "parameter type",
         )?;
-        let vt = self.vtype(&tkey, TypeTable::Param)?;
+        let vt = if laid {
+            self.vtype(&tkey, TypeTable::Param)?
+        } else {
+            self.value_vtype(&tkey, TypeTable::Param)?
+        };
         super::refuse_own_ancillary(
             &|w| p.write_xml(w, "Parameter"),
             &format!("parameter {}", qname(pkey)),

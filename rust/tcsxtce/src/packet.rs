@@ -564,7 +564,7 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              tcs-xtce inverts a PolynomialCalibrator only of degree 1, a \
              SplineCalibrator only of order 1 whose calibrated values \
              steadily rise or fall, and never a MathOperationCalibrator, as \
-             XTCE doesn't say how to invert one (undefined 145; \
+             XTCE doesn't say how to invert one (undefined 151; \
              \u{2}--resolve-open math-calibrator-inverse:reject, its only \
              reading so far); to encode it, set its raw value instead, \
              which packing writes as it is"

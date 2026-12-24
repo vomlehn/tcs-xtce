@@ -3,8 +3,8 @@
 Contradictory 29: Where an unqualified name is looked for
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The XTCE 1.2 and 1.3 schemas say an unqualified name refers to an item in
-the ``SpaceSystem`` the reference is used in. The Element Description, and
+By the XTCE 1.2 and 1.3 schemas, an unqualified name names an item of the
+``SpaceSystem`` that holds the reference. The Element Description, and
 the XTCE 1.1 schema, say it is looked for there first and then in each
 ``SpaceSystem`` above. Whether a relative path is looked for from each
 ``SpaceSystem`` above too is `undefined 91`_.

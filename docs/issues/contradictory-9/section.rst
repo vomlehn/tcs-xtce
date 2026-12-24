@@ -5,8 +5,8 @@ Contradictory 9: Inheriting a type through ``baseType``
 
 The schema says a derived type inherits "all the attributes" of its
 ``baseType``, "any of which may be redefined", and says nothing of child
-elements. The Element Description says only certain elements and
-attributes may be overridden or inherited; that a ``DataEncoding``, apart
+elements. The Element Description says that a child may inherit or redefine
+some elements and attributes and not others; that a ``DataEncoding``, apart
 from its calibrators, can't be changed; that a ``ContextAlarmList`` and an
 ``AncillaryDataSet`` are prefixed to the parent's; that enumerations may
 only be added; and that a child given its own ``sizeInBits``, ``signed``,

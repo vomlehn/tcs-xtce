@@ -1362,6 +1362,28 @@ impl Compiler<'_> {
         if let Some(vt) = self.vtypes.get(&cache) {
             return Ok(vt.clone());
         }
+        let vt = Arc::new(self.vtype_built(key, table)?);
+        self.vtypes.insert(cache, vt.clone());
+        Ok(vt)
+    }
+
+    /// Compiles a parameter or argument type, as [`Self::vtype`] does,
+    /// without looking for it among those compiled already or keeping
+    /// it.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    ///
+    /// # Returns
+    ///
+    /// The compiled type, with a parameter type's alarm.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::vtype`]'s.
+    fn vtype_built(&mut self, key: &Key, table: TypeTable) -> Result<VType> {
         let mut vt = self.vtype_inner(key, table)?;
         if table == TypeTable::Param && vt.alarm.is_none() {
             let path = self.ptypes.get(key).expect("a type's key").0.clone();
@@ -1375,6 +1397,24 @@ impl Compiler<'_> {
             );
         }
         let t = self.inherited(key, table, &[])?;
+        // Under --match-implementation unit-inheritance:yamcs, a type has
+        // only the Units it gives itself, as Yamcs never inherits them.
+        let own = self.types(table).get(key).map(|(_, x)| x);
+        let units_of = match self.resolve.departs("unit-inheritance") {
+            Some(_) => own.and_then(|o| o.unit_set()),
+            None => t.unit_set(),
+        };
+        let trim = self.resolve.is("unit-text-space", "trim");
+        vt.units = units_of
+            .map(|s| {
+                s.unit
+                    .iter()
+                    .map(|u| crate::model::Unit::from_xtce(u, trim))
+                    .collect()
+            })
+            .unwrap_or_default();
+        vt.size_in_bits = t.integer_size_in_bits().map(|b| b.unwrap_or(32));
+        vt.character_width = t.character_width();
         if let Some(v) = t.initial_value() {
             // A type's own JSON gives the members it leaves out nothing:
             // they start with their own.
@@ -1418,8 +1458,81 @@ impl Compiler<'_> {
             }
             vt.initial = Some(lit);
         }
-        let vt = Arc::new(vt);
-        self.vtypes.insert(cache, vt.clone());
+        Ok(vt)
+    }
+
+    /// Refuses a type without a data encoding where a packet lays it out
+    /// (incomplete 3), through [`Self::unlaid`].
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What the type is, for the message.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported, naming `no-encoding`.
+    fn no_encoding<T>(&mut self, where_: &str) -> Result<T> {
+        self.unlaid(
+            "no-encoding",
+            where_,
+            "a type without a data encoding, laid out in a packet; XTCE \
+             needs an encoding only for a value that is telemetered in \
+             some form, but doesn't say what bits one without it takes \
+             (incomplete 3): give the type a data encoding",
+        )
+    }
+
+    /// Compiles a parameter type as [`Self::vtype`] does, for a value that
+    /// is only read or set, never laid out in a packet: the value of a
+    /// ParameterToSet, or of a condition's or a verifier's parameter.
+    /// Such a value needs no data encoding (BaseDataType's annotation:
+    /// local values typically need none), and so an integer, float,
+    /// enumerated or boolean type without one is compiled with an
+    /// encoding that holds just the values the type's own attributes
+    /// give, kept apart from the types packets lay out, which still
+    /// refuse it (see `no_encoding`). Any other type is compiled
+    /// as [`Self::vtype`] compiles it.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    ///
+    /// # Returns
+    ///
+    /// The compiled type.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::vtype`]'s.
+    pub fn value_vtype(
+        &mut self,
+        key: &Key,
+        table: TypeTable,
+    ) -> Result<Arc<VType>> {
+        let t = self.inherited(key, table, &[])?;
+        let kind = t.kind();
+        let base = kind
+            .replace("ParameterType", "")
+            .replace("ArgumentType", "");
+        if t.data_encoding().is_some() || value_encoding(&t, &base).is_none() {
+            return self.vtype(key, table);
+        }
+        let cache = (table, key.clone());
+        if let Some(vt) = self.unencoded.get(&cache) {
+            return Ok(vt.clone());
+        }
+        self.reach(super::Checked::Type(table), key);
+        self.value_only = true;
+        let r = self.vtype_built(key, table);
+        // Cleared again, should compiling fail before it is taken.
+        self.value_only = false;
+        let vt = Arc::new(r?);
+        self.unencoded.insert(cache, vt.clone());
         Ok(vt)
     }
 
@@ -2101,6 +2214,9 @@ impl Compiler<'_> {
     /// Unsupported, if the type uses something not supported, such as
     /// AncillaryData of a removed tcs-xtce extension; Cycle, for a loop.
     fn vtype_inner(&mut self, key: &Key, table: TypeTable) -> Result<VType> {
+        // Taken at once, so that a type compiled on the way, such as one a
+        // context alarm's condition reads, is compiled as one laid out.
+        let value_only = std::mem::take(&mut self.value_only);
         let (path, kind) = {
             let (p, t) = self.types(table).get(key).expect("a type's key");
             (p.clone(), t.kind())
@@ -2143,23 +2259,24 @@ impl Compiler<'_> {
                 ))
             }
         }
-        let Some(e) = t.data_encoding() else {
+        let (enc_name, mut enc, cal) = match t.data_encoding() {
+            Some(e) => {
+                let (enc, cal) = self.encoding(e, &path, &where_)?;
+                (e.name(), enc, cal)
+            }
+            // A value only read or set, never laid out, such as a local
+            // parameter a ParameterToSet sets, needs no encoding: its
+            // type's own attributes say what values it holds.
+            None if value_only => match value_encoding(&t, &base) {
+                Some(enc) => ("no encoding", enc, None),
+                None => return self.no_encoding(&where_),
+            },
             // BaseDataType: "Encoding is only necessary when the type is
-            // telemetered in some form", without saying what a type
-            // without one is when it is (incomplete 3). One no packet lays
-            // out isn't refused.
-            return self.unlaid(
-                "no-encoding",
-                &where_,
-                "a type without a data encoding, laid out in a \
-                 packet; XTCE needs an encoding only for a value that is \
-                 telemetered in some form, but doesn't say what bits one \
-                 without it takes (incomplete 3): give the type a data \
-                 encoding",
-            );
+            // telemetered in some form" (XTCE 1.3 schema, line 3205), without
+            // saying what a type without one is when it is (incomplete 3). One
+            // no packet lays out isn't refused.
+            None => return self.no_encoding(&where_),
         };
-        let enc_name = e.name();
-        let (mut enc, cal) = self.encoding(e, &path, &where_)?;
         let cal = if self.commanded(key, table) {
             let int = base == "Integer";
             self.command_calibrator(cal, &enc, int, false, &where_)?
@@ -2422,7 +2539,11 @@ impl Compiler<'_> {
         if matches!(vt.kind.as_str(), "int" | "float") {
             vt.format = self.number_format(&t, &vt, &where_)?;
         }
-        reject_runtime_checks(&vt, &self.resolve, &where_)?;
+        // A value no packet holds is never decoded, and so never meets
+        // what these checks are about: a raw value an encoding holds.
+        if !value_only {
+            reject_runtime_checks(&vt, &self.resolve, &where_)?;
+        }
         Ok(vt)
     }
 
@@ -3338,8 +3459,8 @@ impl Compiler<'_> {
                 && self.resolve.departs("aggregate-array").is_none()
             {
                 // XTCE's MemberType: "References to an array data type is
-                // currently not supported", though the schema allows one
-                // (contradictory 77).
+                // currently not supported" (XTCE 1.3 schema, line 3672), though
+                // the schema allows one (contradictory 77).
                 return crate::resolve::rejected(
                     "aggregate-array",
                     where_,
@@ -5794,6 +5915,52 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
     DynSize {
         table: Some((path.clone(), l)),
         ..DynSize::default()
+    }
+}
+
+/// Gives the encoding a type without a data encoding is compiled with
+/// where its value is only read or set, never laid out (see
+/// [`Compiler::value_vtype`]): one that holds just the values the type's
+/// own attributes give. An integer type's are its `sizeInBits` and
+/// `signed`, 32 and true by default; a float type's its `sizeInBits`,
+/// where given, else a 64-bit float, which holds every value of a
+/// smaller one; an enumeration's its labels' values, which a 64-bit
+/// integer holds; and a boolean's 0 and 1. No packet holds the encoding:
+/// the types packets lay out refuse a type without one.
+///
+/// # Arguments
+///
+/// * `t`    - The type.
+/// * `base` - Its kind without `ParameterType` or `ArgumentType`, such
+///            as `Integer`.
+///
+/// # Returns
+///
+/// The encoding, or `None` for a kind whose values its attributes don't
+/// bound, such as a string, binary, time, array or aggregate type.
+fn value_encoding(t: &XType, base: &str) -> Option<Encoding> {
+    let int = |bits: i64, signed: bool| {
+        Encoding::Int(IntEnc {
+            bits,
+            encoding: if signed { "twosComplement" } else { "unsigned" }.into(),
+            order: Order::Be,
+            lsb: false,
+        })
+    };
+    match base {
+        "Integer" => {
+            let (size, signed) = t.int_size();
+            Some(int(size.unwrap_or(32), signed != Some(false)))
+        }
+        "Float" => Some(Encoding::Float(FloatEnc {
+            bits: t.float_size().unwrap_or(64),
+            fmt: "IEEE754".into(),
+            order: Order::Be,
+            lsb: false,
+        })),
+        "Enumerated" => Some(int(64, true)),
+        "Boolean" => Some(int(1, false)),
+        _ => None,
     }
 }
 

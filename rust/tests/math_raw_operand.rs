@@ -113,7 +113,7 @@ fn the_run_time_codec_gives_an_algorithm_the_raw_value() {
 #[test]
 fn encoding_y_is_refused_as_its_calibrator_has_no_inverse() {
     // No MathOperationCalibrator is inverted for encoding, this one no
-    // more than any other, as XTCE doesn't say how (undefined 145): Y's
+    // more than any other, as XTCE doesn't say how (undefined 151): Y's
     // engineering value can't be packed, though its raw value can. The
     // refusal names the resolution that makes it.
     let m = runtime();
@@ -129,7 +129,7 @@ fn encoding_y_is_refused_as_its_calibrator_has_no_inverse() {
         "Y: ",
         "cannot be inverted for encoding",
         "never a MathOperationCalibrator",
-        "(undefined 145",
+        "(undefined 151",
         "math-calibrator-inverse:reject",
         "set its raw value instead",
     ] {
@@ -155,7 +155,7 @@ fn the_generated_python_reads_the_raw_value() {
 
 #[test]
 fn the_generated_python_refuses_to_invert_the_calibrator() {
-    // As the run-time codec does (undefined 145), naming the resolution
+    // As the run-time codec does (undefined 151), naming the resolution
     // in the Python bridge's terms.
     let m = compile_with(&[&doc()], &Options::current(FLAGS));
     let code = python::emit(&m, "test.xtce").unwrap();
@@ -170,7 +170,7 @@ fn the_generated_python_refuses_to_invert_the_calibrator() {
     if let Some(out) = run_python(&code, script) {
         for says in [
             "NotInvertible ",
-            "(undefined 145",
+            "(undefined 151",
             "math-calibrator-inverse:reject",
         ] {
             assert!(out.contains(says), "{says}: {out}");

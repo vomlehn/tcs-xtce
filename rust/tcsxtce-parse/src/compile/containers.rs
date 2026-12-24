@@ -4320,6 +4320,27 @@ impl<'a> Compiler<'a> {
             node.get_mut(&mut self.recs).base = Some(b);
             scope = b.scope(&self.recs);
             if let Some(rc) = &bc.restriction_criteria {
+                if let Some(nc) = &rc.next_container {
+                    if !self.resolve.is("next-container", "direct-only") {
+                        return crate::resolve::rejected(
+                            "next-container",
+                            &where_,
+                            &format!(
+                                "a NextContainer in its \
+                                 RestrictionCriteria, naming {} as the \
+                                 container that must follow it in a \
+                                 stream (contradictory 18): XTCE leaves \
+                                 unsaid which packet must follow it and \
+                                 what happens when another does; leave \
+                                 the NextContainer out, or, to decode \
+                                 this container only when it is asked \
+                                 for by name and never through its base, \
+                                 choose direct-only",
+                                nc.container_ref
+                            ),
+                        );
+                    }
+                }
                 self.restricting = true;
                 let crit = self.match_(
                     CritRef::restriction(rc),
@@ -4340,7 +4361,9 @@ impl<'a> Compiler<'a> {
                 }
                 if let Some(nc) = &rc.next_container {
                     // It also depends on the container that follows it in
-                    // a stream: decoding its base never picks it.
+                    // a stream: under --resolve-open
+                    // next-container:direct-only, decoding its base never
+                    // picks it (contradictory 18).
                     node.get_mut(&mut self.recs).next_container =
                         Some(nc.container_ref.clone());
                 }

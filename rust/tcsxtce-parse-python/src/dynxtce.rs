@@ -20,6 +20,7 @@ use tcsxtce_parse::setting::{render, Mention, Role, Setting, Spelling};
 use xd::{Algorithm, Datum};
 
 mod commanding;
+mod metadata;
 
 create_exception!(
     dynxtce,
@@ -432,6 +433,16 @@ pub struct Block {
     index: usize,
 }
 
+/// A named item of a mission, as `Mission.item` looks one up.
+#[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Item {
+    /// The mission's number.
+    mission: u64,
+    /// Its place in the mission's list of items.
+    index: usize,
+}
+
 /// One scalar value of a mission.
 #[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -478,6 +489,20 @@ fn py_space(h: xd::SpaceSystemId) -> Space {
 fn py_node(h: xd::NodeId) -> Node {
     let (mission, index) = xd::Mission::node_raw(h);
     Node { mission, index }
+}
+
+/// Gives an item's Python handle.
+///
+/// # Arguments
+///
+/// * `h` - The Rust handle.
+///
+/// # Returns
+///
+/// The Python handle.
+fn py_item(h: xd::ItemId) -> Item {
+    let (mission, index) = xd::Mission::item_raw(h);
+    Item { mission, index }
 }
 
 /// Gives a block's Python handle.
@@ -578,6 +603,25 @@ impl Mission {
     fn block_id(&self, h: &Block) -> PyResult<xd::BlockId> {
         self.m
             .block_from_raw(h.mission, h.index)
+            .ok_or_else(|| PyValueError::new_err(FOREIGN))
+    }
+
+    /// Gives the Rust handle of an item.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The Python handle.
+    ///
+    /// # Returns
+    ///
+    /// The Rust handle.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, if it isn't the mission's.
+    fn item_id(&self, h: &Item) -> PyResult<xd::ItemId> {
+        self.m
+            .item_from_raw(h.mission, h.index)
             .ok_or_else(|| PyValueError::new_err(FOREIGN))
     }
 
@@ -1706,6 +1750,253 @@ impl Mission {
         Err(PyTypeError::new_err("a Space, Node or Slot"))
     }
 
+    /// Gives the Units of a slot's type's UnitSet, in document order:
+    /// for a parameter or argument its type's, for a member or element
+    /// its own type's, as inherited from a base type, as `--resolve-open
+    /// base-type-merge` reads it (contradictory 9), with the schema's
+    /// defaults for the attributes not given.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// Each Unit, as a `dict` that `tcsxtce_parse.dynxtce` describes;
+    /// none for a type with no UnitSet or a time.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's slot; fails if Python can't
+    /// make a `dict`.
+    fn units<'py>(
+        &self,
+        py: Python<'py>,
+        slot: &Slot,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let s = self.slot(slot)?;
+        self.m
+            .units(s)
+            .iter()
+            .map(|u| metadata::unit(py, u))
+            .collect()
+    }
+
+    /// Gives what a SpaceSystem says of itself: its Header's
+    /// classification and its systemType and assetType, with the XTCE 1.3
+    /// schema's defaults for those not given.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `space` - The SpaceSystem.
+    ///
+    /// # Returns
+    ///
+    /// A `dict` that `tcsxtce_parse.dynxtce` describes, or `None` for the
+    /// top, which is no SpaceSystem of the documents.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's SpaceSystem; fails if Python
+    /// can't make a `dict`.
+    fn space_system_info<'py>(
+        &self,
+        py: Python<'py>,
+        space: &Space,
+    ) -> PyResult<Option<Bound<'py, PyDict>>> {
+        let s = self.space(space)?;
+        self.m
+            .space_system_info(s)
+            .map(|i| metadata::space_system(py, i))
+            .transpose()
+    }
+
+    /// Looks a named item up from a base: by its absolute path, or one
+    /// relative to the base.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `kind` - What kind of item it is, as `tcsxtce_parse.dynxtce`
+    ///            lists them, such as `"Parameter"`.
+    /// * `path` - The item's path.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's base or a kind that isn't
+    /// one; `LookupError`, if no item of the kind has the path.
+    fn item(&self, base: &Space, kind: &str, path: &str) -> PyResult<Item> {
+        let b = self.space(base)?;
+        let k = metadata::item_kind(kind)?;
+        self.m.item(b, k, path).map(py_item).map_err(lookup_error)
+    }
+
+    /// Gives the AncillaryData of an item's AncillaryDataSet, in
+    /// document order; a type's as inherited from its base type, as
+    /// `--resolve-open base-type-merge` reads it (contradictory 9); a
+    /// container's, command container's or meta-command's its own and
+    /// then each base's, nearest first (incomplete 33).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `item` - The item.
+    ///
+    /// # Returns
+    ///
+    /// Each AncillaryData, as a `dict` that `tcsxtce_parse.dynxtce`
+    /// describes; none for an item with no AncillaryDataSet.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's item; fails if Python can't
+    /// make a `dict`.
+    fn ancillary_data<'py>(
+        &self,
+        py: Python<'py>,
+        item: &Item,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let i = self.item_id(item)?;
+        self.m
+            .ancillary_data(i)
+            .iter()
+            .map(|a| metadata::ancillary(py, a))
+            .collect()
+    }
+
+    /// Gives a parameter's ParameterProperties, with the schemas'
+    /// defaults for the attributes not given.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `item` - The parameter.
+    ///
+    /// # Returns
+    ///
+    /// A `dict` that `tcsxtce_parse.dynxtce` describes, or `None` where
+    /// the parameter gives no ParameterProperties.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's item or one that isn't a
+    /// parameter; fails if Python can't make a `dict`.
+    fn parameter_properties<'py>(
+        &self,
+        py: Python<'py>,
+        item: &Item,
+    ) -> PyResult<Option<Bound<'py, PyDict>>> {
+        let i = self.item_id(item)?;
+        if self.m.item_kind(i) != xd::ItemKind::Parameter {
+            return Err(PyValueError::new_err(format!(
+                "{} isn't a parameter, the only kind of item with \
+                 ParameterProperties",
+                self.m.path_of_item(i)
+            )));
+        }
+        self.m
+            .parameter_properties(i)
+            .map(|p| metadata::parameter_properties(py, p))
+            .transpose()
+    }
+
+    /// Gives what an algorithm of an AlgorithmSet says of itself, with
+    /// the schemas' defaults.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `item` - The algorithm.
+    ///
+    /// # Returns
+    ///
+    /// A `dict` that `tcsxtce_parse.dynxtce` describes.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's item or one that isn't an
+    /// algorithm; fails if Python can't make a `dict`.
+    fn algorithm_info<'py>(
+        &self,
+        py: Python<'py>,
+        item: &Item,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let i = self.item_id(item)?;
+        let a = self.m.algorithm_info(i).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "{} isn't an algorithm of an AlgorithmSet",
+                self.m.path_of_item(i)
+            ))
+        })?;
+        metadata::algorithm(py, a)
+    }
+
+    /// Gives the own sizeInBits of a slot's integer type, as inherited
+    /// from its base type, 32 where not given: the type's, not its
+    /// encoding's.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The size.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's slot or one whose type isn't
+    /// an integer type.
+    fn integer_size(&self, slot: &Slot) -> PyResult<i64> {
+        let s = self.slot(slot)?;
+        self.m.integer_size_in_bits(s).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "{}: its type isn't an integer type, the only kind with a \
+                 sizeInBits of its own",
+                self.m.path_of_slot(s)
+            ))
+        })
+    }
+
+    /// Gives the characterWidth of a slot's string type, as inherited
+    /// from its base type; where the type gives none, all of Unicode, as
+    /// the Green Book says (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The width in bits, an `int`, or `"unicode"`.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's slot or one whose type isn't
+    /// a string type.
+    fn character_width<'py>(
+        &self,
+        py: Python<'py>,
+        slot: &Slot,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let s = self.slot(slot)?;
+        let w = self.m.character_width(s).map_err(|e| {
+            PyValueError::new_err(format!(
+                "{}: {}",
+                self.m.path_of_slot(s),
+                e.render(Spelling::Python)
+            ))
+        })?;
+        metadata::character_width(py, w)
+    }
+
     /// Gives the type of a slot.
     ///
     /// # Arguments
@@ -1888,6 +2179,30 @@ impl Mission {
         let t = self
             .m
             .parameter_type(self.space(base)?, path)
+            .map_err(lookup_error)?;
+        let (mission, index) = xd::Mission::type_raw(t.id());
+        Ok(Type { mission, index })
+    }
+
+    /// Looks an ArgumentType up by its own path, whether or not an
+    /// argument has it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// `LookupError`, if no ArgumentType has the path.
+    fn argument_type(&self, base: &Space, path: &str) -> PyResult<Type> {
+        let t = self
+            .m
+            .argument_type(self.space(base)?, path)
             .map_err(lookup_error)?;
         let (mission, index) = xd::Mission::type_raw(t.id());
         Ok(Type { mission, index })
@@ -2852,6 +3167,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
+    /// * `py`      - The Python interpreter.
     /// * `scratch` - What unpacking gave.
     /// * `monitor` - The alarm monitor.
     /// * `t`       - The packet's time, in seconds.
@@ -2864,20 +3180,34 @@ impl Mission {
     ///
     /// What a supplied function raised; `PacketError` when a change
     /// range's change is a percentage of a sample of 0, which can't be
-    /// judged, naming the value.
+    /// judged under `resolve_open=["percent-change-baseline-zero:error"]`,
+    /// naming the value (the first, when more than one can't be judged).
+    /// Its attribute `levels` holds what would have been returned: every
+    /// value's name and level, `None` for each that can't be judged, the
+    /// others judged as ever.
     fn monitor_alarms(
         &self,
+        py: Python<'_>,
         scratch: &Scratch,
         monitor: &mut Monitor,
         t: f64,
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
-        self.m
-            .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
-                v.push((alarm_name(n, ix), l.map(|l| l.name())))
-            })
-            .map_err(|e| run_error(&self.m, e))?;
+        let got =
+            self.m
+                .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
+                    v.push((alarm_name(n, ix), l.map(|l| l.name())))
+                });
+        // What a supplied function raised comes first.
         raise_kept()?;
+        if let Err(e) = got {
+            let packet = matches!(e, xd::RunError::Packet(_));
+            let err = run_error(&self.m, e);
+            if packet {
+                err.value(py).setattr("levels", v)?;
+            }
+            return Err(err);
+        }
         Ok(v)
     }
 
@@ -3052,7 +3382,13 @@ fn datum<'a>(
     text: &'a mut String,
     data: &'a mut Vec<u8>,
 ) -> PyResult<Datum<'a>> {
-    let bad = || PyTypeError::new_err(format!("a {} value", t.kind()));
+    // A boolean under boolean-value:string takes a str, as a string does.
+    let want = if t.model().bool_text {
+        "string"
+    } else {
+        t.kind()
+    };
+    let bad = || PyTypeError::new_err(format!("a {want} value"));
     let int = |v: &Bound<'_, PyAny>| -> PyResult<Result<i128, Vec<u8>>> {
         if let Ok(i) = v.extract::<i128>() {
             return Ok(Ok(i));
@@ -3084,6 +3420,13 @@ fn datum<'a>(
         };
     }
     match t.kind() {
+        // Under --resolve-open boolean-value:string (ambiguous 22) a
+        // boolean's value is the text of its oneStringValue or
+        // zeroStringValue, as the slot takes it.
+        "bool" if t.model().bool_text => {
+            *text = v.extract::<String>().map_err(|_| bad())?;
+            Ok(Datum::Str(text))
+        }
         "bool" => v.extract::<bool>().map(Datum::Bool).map_err(|_| bad()),
         "string" => {
             *text = v.extract::<String>().map_err(|_| bad())?;
@@ -3187,7 +3530,9 @@ impl Store {
 
     /// Gives a slot a value, checked against its type: an int, float,
     /// bool, str or bytes as the slot's kind takes, an enumeration's
-    /// value or label, or a time's seconds.
+    /// value or label, a time's seconds, or, for a boolean under
+    /// `--resolve-open boolean-value:string`, the str of its
+    /// oneStringValue or zeroStringValue.
     ///
     /// # Arguments
     ///
@@ -3321,6 +3666,7 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Space>()?;
     m.add_class::<Node>()?;
     m.add_class::<Block>()?;
+    m.add_class::<Item>()?;
     m.add_class::<Slot>()?;
     m.add_class::<Type>()?;
     m.add_class::<Issue>()?;

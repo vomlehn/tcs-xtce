@@ -990,6 +990,530 @@ static void run_number_format(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** Gives the Units of a slot's type (xtce_dyn_unit_count, xtce_dyn_unit
+ * and xtce_dyn_unit_text): Plain's Unit gives no attributes, so it has
+ * the schema's defaults, power 1, factor "1" and form calibrated, and no
+ * description; Given's gives them all; Accel's three keep their order;
+ * Derived inherits its base type's; None has none.  A place past the
+ * last Unit, a text that isn't a Unit's and too small a buffer are
+ * refused or cut short as the other texts are. */
+static void run_units(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"U\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Plain\">"
+		"<UnitSet><Unit>m</Unit></UnitSet>"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"<FloatParameterType name=\"Given\"><UnitSet>"
+		"<Unit power=\"-2\" factor=\"1E3\" description=\"per area\""
+		" form=\"raw\">m</Unit></UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<FloatParameterType name=\"Accel\"><UnitSet>"
+		"<Unit>m</Unit><Unit power=\"-2\" form=\"uncalibrated\">s"
+		"</Unit><Unit factor=\"0.5\" description=\"\">kg</Unit>"
+		"</UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<IntegerParameterType name=\"Derived\" baseType=\"Plain\"/>\n"
+		"<IntegerParameterType name=\"None\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet>\n<ParameterSet>"
+		"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\"/>"
+		"<Parameter name=\"GivenP\" parameterTypeRef=\"Given\"/>"
+		"<Parameter name=\"AccelP\" parameterTypeRef=\"Accel\"/>"
+		"<Parameter name=\"DerivedP\" parameterTypeRef=\"Derived\"/>"
+		"<Parameter name=\"NoneP\" parameterTypeRef=\"None\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_slot plain, given, accel, derived, none;
+	xtce_dyn_unit_info u;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	docs[0] = XTCE_DYN_DOC("units.xtce", doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, NULL, &m, NULL), NULL,
+		"read the units mission"))
+		return;
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/PlainP", &plain, NULL,
+			      0, NULL),
+	   m, "PlainP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/GivenP", &given, NULL,
+			      0, NULL),
+	   m, "GivenP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/AccelP", &accel, NULL,
+			      0, NULL),
+	   m, "AccelP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/DerivedP", &derived,
+			      NULL, 0, NULL),
+	   m, "DerivedP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/NoneP", &none, NULL, 0,
+			      NULL),
+	   m, "NoneP");
+
+	check(xtce_dyn_unit_count(m, plain) == 1, "Plain has one Unit");
+	check(ok(xtce_dyn_unit(m, plain, 0, &u), m, "Plain's Unit")
+	      && u.power == 1.0 && u.form == XTCE_DYN_UNIT_FORM_CALIBRATED
+	      && !u.has_description,
+	      "Plain's Unit has the schema's defaults");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len),
+		 m, "Plain's Unit's text")
+	      && len == 1 && strcmp(text, "m") == 0, "Plain is in m");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_FACTOR, text,
+				    sizeof text, &len),
+		 m, "Plain's factor")
+	      && strcmp(text, "1") == 0, "Plain's factor is 1");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, sizeof text, &len),
+		 m, "Plain's description")
+	      && len == 0 && text[0] == 0, "Plain has no description");
+
+	check(ok(xtce_dyn_unit(m, given, 0, &u), m, "Given's Unit")
+	      && u.power == -2.0 && u.form == XTCE_DYN_UNIT_FORM_RAW
+	      && u.has_description,
+	      "Given's Unit keeps its power and form");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_FACTOR, text,
+				    sizeof text, &len),
+		 m, "Given's factor")
+	      && strcmp(text, "1E3") == 0, "Given's factor is 1E3 as written");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, sizeof text, &len),
+		 m, "Given's description")
+	      && strcmp(text, "per area") == 0, "Given's description");
+
+	check(xtce_dyn_unit_count(m, accel) == 3, "Accel has three Units");
+	check(ok(xtce_dyn_unit_text(m, accel, 1, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len),
+		 m, "Accel's second Unit")
+	      && strcmp(text, "s") == 0, "Accel's Units keep their order");
+	check(ok(xtce_dyn_unit(m, accel, 1, &u), m, "Accel's s")
+	      && u.form == XTCE_DYN_UNIT_FORM_UNCALIBRATED,
+	      "Accel's s is uncalibrated");
+	check(ok(xtce_dyn_unit(m, accel, 2, &u), m, "Accel's kg")
+	      && u.has_description,
+	      "an empty description is told from none");
+
+	check(xtce_dyn_unit_count(m, derived) == 1
+	      && ok(xtce_dyn_unit_text(m, derived, 0, XTCE_DYN_TEXT_UNIT,
+				       text, sizeof text, &len),
+		    m, "Derived's Unit")
+	      && strcmp(text, "m") == 0,
+	      "Derived inherits its base type's Unit");
+	check(xtce_dyn_unit_count(m, none) == 0, "None has no Units");
+
+	r = xtce_dyn_unit(m, plain, 1, &u);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_UNIT,
+	      "a place past the last Unit is refused");
+	r = xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_TIME, text,
+			       sizeof text, &len);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_TEXT,
+	      "a text that isn't a Unit's is refused");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, 4, &len),
+		 m, "a short buffer")
+	      && len == 8 && strcmp(text, "per") == 0,
+	      "a text is cut short to fit, its whole length given");
+	xtce_dyn_mission_free(m);
+}
+
+/* A mission with an item of each kind the metadata covers, for
+ * run_metadata: each attribute left out in one place and given in
+ * another. */
+static const char metadata_doc[] =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"M\" systemType=\"assetGroup\" assetType=\"fleet\">"
+	"<AncillaryDataSet><AncillaryData name=\"owner\">ops"
+	"</AncillaryData></AncillaryDataSet>"
+	"<Header validationStatus=\"Working\"/>"
+	"<TelemetryMetaData><ParameterTypeSet>\n"
+	"<IntegerParameterType name=\"Plain\"><AncillaryDataSet>"
+	"<AncillaryData name=\"a\"> x </AncillaryData>"
+	"<AncillaryData name=\"b\" mimeType=\"text/html\" href=\"\">y"
+	"</AncillaryData></AncillaryDataSet>"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\n"
+	"<IntegerParameterType name=\"Wide\" sizeInBits=\"64\">"
+	"<IntegerDataEncoding sizeInBits=\"16\"/></IntegerParameterType>\n"
+	"<StringParameterType name=\"Narrow\" characterWidth=\"8\">"
+	"<StringDataEncoding encoding=\"UTF-8\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"<StringParameterType name=\"Open\">"
+	"<StringDataEncoding encoding=\"UTF-8\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"</ParameterTypeSet>\n<ParameterSet>"
+	"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\">"
+	"<ParameterProperties/></Parameter>"
+	"<Parameter name=\"WideP\" parameterTypeRef=\"Wide\">"
+	"<ParameterProperties dataSource=\"ground\" readOnly=\"true\""
+	" persistence=\"false\"/></Parameter>"
+	"<Parameter name=\"NarrowP\" parameterTypeRef=\"Narrow\"/>"
+	"<Parameter name=\"OpenP\" parameterTypeRef=\"Open\"/>"
+	"</ParameterSet>\n<ContainerSet><SequenceContainer name=\"P\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet>"
+	"<EntryList><ParameterRefEntry parameterRef=\"PlainP\"/>"
+	"<ParameterRefEntry parameterRef=\"WideP\"/>"
+	"<ParameterRefEntry parameterRef=\"NarrowP\"/>"
+	"<ParameterRefEntry parameterRef=\"OpenP\"/>"
+	"</EntryList></SequenceContainer>\n"
+	"<SequenceContainer name=\"D\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">own"
+	"</AncillaryData></AncillaryDataSet><EntryList/>"
+	"<BaseContainer containerRef=\"P\"/></SequenceContainer>"
+	"</ContainerSet>\n"
+	"<AlgorithmSet><CustomAlgorithm name=\"Plain\">"
+	"<AlgorithmText>x</AlgorithmText></CustomAlgorithm>"
+	"<CustomAlgorithm name=\"Given\" thread=\"true\">"
+	"<AlgorithmText language=\"lua\">y</AlgorithmText>"
+	"</CustomAlgorithm><CustomAlgorithm name=\"Bare\"/>"
+	"</AlgorithmSet></TelemetryMetaData>\n"
+	"<CommandMetaData><MetaCommandSet>"
+	"<MetaCommand name=\"BaseC\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet></MetaCommand>"
+	"<MetaCommand name=\"C\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<BaseMetaCommand metaCommandRef=\"BaseC\"/></MetaCommand>"
+	"</MetaCommandSet></CommandMetaData>\n"
+	"<SpaceSystem name=\"Sub\"/></SpaceSystem>\n";
+
+/** Reads metadata_doc with tcs-xtce 0's resolutions and then one more.
+ *
+ * @param extra  The further resolution, or "" for none.
+ * @return       The mission, or NULL if it can't be read. */
+static xtce_dyn_mission *metadata_mission(const char *extra)
+{
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	char resolve[128];
+
+	snprintf(resolve, sizeof resolve, "all:tcsxtce-0%s%s",
+		 *extra ? "," : "", extra);
+	docs[0] = XTCE_DYN_DOC("metadata.xtce", metadata_doc,
+			       sizeof metadata_doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL),
+		NULL, "read the metadata mission"))
+		return NULL;
+	return m;
+}
+
+/** Gives a parameter's slot in metadata_doc.
+ *
+ * @param m     The mission.
+ * @param path  The parameter's path.
+ * @return      Its slot. */
+static xtce_dyn_slot metadata_slot(const xtce_dyn_mission *m,
+				   const char *path)
+{
+	xtce_dyn_slot s = { 0, 0 };
+
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), path, &s, NULL, 0, NULL), m,
+	   path);
+	return s;
+}
+
+/** Gives a named item of metadata_doc.
+ *
+ * @param m     The mission.
+ * @param kind  Its kind.
+ * @param path  Its path.
+ * @return      Its handle. */
+static xtce_dyn_item metadata_item(const xtce_dyn_mission *m,
+				   xtce_dyn_item_kind kind, const char *path)
+{
+	xtce_dyn_item i = { 0, 0 };
+
+	ok(xtce_dyn_find_item(m, xtce_dyn_top(m), kind, path, &i, NULL, 0,
+			      NULL),
+	   m, path);
+	return i;
+}
+
+/** Checks what a SpaceSystem says of itself
+ * (xtce_dyn_space_system_details and _text): M gives its systemType and
+ * assetType and a Header without a classification, so it is
+ * NotClassified; Sub gives none of them, so it has the defaults and no
+ * classification; the top has none.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_space_system_info(const xtce_dyn_mission *m)
+{
+	xtce_dyn_space ss, sub;
+	xtce_dyn_space_system_info v;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	ok(xtce_dyn_space_system(m, xtce_dyn_top(m), "/M", &ss, NULL, 0,
+				 NULL),
+	   m, "/M");
+	ok(xtce_dyn_space_system(m, xtce_dyn_top(m), "/M/Sub", &sub, NULL, 0,
+				 NULL),
+	   m, "/M/Sub");
+	check(ok(xtce_dyn_space_system_details(m, ss, &v), m, "M's info")
+	      && v.system_type == XTCE_DYN_SYSTEM_TYPE_ASSET_GROUP
+	      && v.has_classification,
+	      "M keeps its systemType and has a Header");
+	check(ok(xtce_dyn_space_system_text(m, ss,
+					    XTCE_DYN_TEXT_CLASSIFICATION, text,
+					    sizeof text, &len),
+		 m, "M's classification")
+	      && strcmp(text, "NotClassified") == 0,
+	      "a Header without a classification is NotClassified");
+	check(ok(xtce_dyn_space_system_text(m, ss, XTCE_DYN_TEXT_ASSET_TYPE,
+					    text, sizeof text, &len),
+		 m, "M's assetType")
+	      && strcmp(text, "fleet") == 0, "M keeps its assetType");
+	check(ok(xtce_dyn_space_system_details(m, sub, &v), m, "Sub's info")
+	      && v.system_type == XTCE_DYN_SYSTEM_TYPE_UNKNOWN
+	      && !v.has_classification,
+	      "Sub has the default systemType and no classification");
+	check(ok(xtce_dyn_space_system_text(m, sub, XTCE_DYN_TEXT_ASSET_TYPE,
+					    text, sizeof text, &len),
+		 m, "Sub's assetType")
+	      && strcmp(text, "unknown") == 0, "Sub's assetType is unknown");
+	r = xtce_dyn_space_system_details(m, xtce_dyn_top(m), &v);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_TOP,
+	      "the top says nothing of itself");
+}
+
+/** Checks the AncillaryData of items (xtce_dyn_find_item,
+ * xtce_dyn_ancillary and _text): Plain's two keep their order, the first
+ * taking the default mimeType and no href, the second an empty href told
+ * from none; M's is its own; a parameter without any has none.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_ancillary(const xtce_dyn_mission *m)
+{
+	xtce_dyn_item plain, space, wide, bad;
+	xtce_dyn_ancillary_info a;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	plain = metadata_item(m, XTCE_DYN_ITEM_PARAMETER_TYPE, "/M/Plain");
+	space = metadata_item(m, XTCE_DYN_ITEM_SPACE_SYSTEM, "/M");
+	wide = metadata_item(m, XTCE_DYN_ITEM_PARAMETER, "/M/WideP");
+	check(xtce_dyn_ancillary_count(m, plain) == 2, "Plain has two");
+	check(ok(xtce_dyn_ancillary(m, plain, 0, &a), m, "Plain's first")
+	      && !a.has_href, "Plain's first has no href");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 0,
+					 XTCE_DYN_TEXT_ANCILLARY_VALUE, text,
+					 sizeof text, &len),
+		 m, "Plain's first value")
+	      && strcmp(text, " x ") == 0, "a value is kept as written");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 0, XTCE_DYN_TEXT_MIME_TYPE,
+					 text, sizeof text, &len),
+		 m, "Plain's first mimeType")
+	      && strcmp(text, "text/plain") == 0, "the default mimeType");
+	check(ok(xtce_dyn_ancillary(m, plain, 1, &a), m, "Plain's second")
+	      && a.has_href, "an empty href is told from none");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 1,
+					 XTCE_DYN_TEXT_ANCILLARY_NAME, text,
+					 sizeof text, &len),
+		 m, "Plain's second name")
+	      && strcmp(text, "b") == 0, "the AncillaryData keep their order");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 1, XTCE_DYN_TEXT_MIME_TYPE,
+					 text, sizeof text, &len),
+		 m, "Plain's second mimeType")
+	      && strcmp(text, "text/html") == 0, "a given mimeType is kept");
+	check(xtce_dyn_ancillary_count(m, space) == 1
+	      && ok(xtce_dyn_ancillary_text(m, space, 0,
+					    XTCE_DYN_TEXT_ANCILLARY_VALUE,
+					    text, sizeof text, &len),
+		    m, "M's")
+	      && strcmp(text, "ops") == 0, "a SpaceSystem has its own");
+	check(xtce_dyn_ancillary_count(m, wide) == 0, "WideP has none");
+	r = xtce_dyn_ancillary(m, plain, 2, &a);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_ANCILLARY,
+	      "a place past the last is refused");
+	r = xtce_dyn_ancillary_text(m, plain, 0, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_TEXT,
+	      "a text that isn't an AncillaryData's is refused");
+	r = xtce_dyn_find_item(m, xtce_dyn_top(m), 99, "/M/Plain", &bad, NULL,
+			       0, NULL);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_ITEM_KIND,
+	      "a kind that isn't one is refused");
+	r = xtce_dyn_find_item(m, xtce_dyn_top(m), XTCE_DYN_ITEM_PARAMETER,
+			       "/M/Plain", &bad, NULL, 0, NULL);
+	check(r.status == XTCE_DYN_STATUS_LOOKUP,
+	      "a parameter type isn't found as a parameter");
+}
+
+/** Checks that a derived container and a derived meta-command have their
+ * own AncillaryData and then their base's, as the Green Book's Tables 4-19
+ * and 4-20 have them (incomplete 33), the same name kept twice.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_inherited_ancillary(const xtce_dyn_mission *m)
+{
+	static const char *const paths[] = { "/M/D", "/M/C" };
+	static const xtce_dyn_item_kind kinds[] = {
+		XTCE_DYN_ITEM_CONTAINER, XTCE_DYN_ITEM_META_COMMAND
+	};
+	static const char *const want[] = { "own", "base" };
+	size_t k, i;
+
+	for (k = 0; k < 2; k++) {
+		xtce_dyn_item h = metadata_item(m, kinds[k], paths[k]);
+
+		check(xtce_dyn_ancillary_count(m, h) == 2,
+		      "its own AncillaryData and its base's");
+		for (i = 0; i < 2; i++) {
+			char text[16];
+			size_t len = 0;
+
+			check(ok(xtce_dyn_ancillary_text(
+					 m, h, i, XTCE_DYN_TEXT_ANCILLARY_VALUE,
+					 text, sizeof text, &len),
+				 m, paths[k])
+			      && strcmp(text, want[i]) == 0,
+			      "its own first, then its base's");
+		}
+	}
+}
+
+/** Checks ParameterProperties and algorithms' information: PlainP's
+ * properties give nothing, so take the defaults; WideP's give all;
+ * NarrowP has none; algorithm Plain takes the defaults, Given keeps its
+ * own, and Bare has no AlgorithmText; and each refuses an item of
+ * another kind.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_properties_and_algorithms(const xtce_dyn_mission *m)
+{
+	xtce_dyn_parameter_properties_info p;
+	xtce_dyn_algorithm_info a;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+	xtce_dyn_item plain = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					    "/M/PlainP");
+	xtce_dyn_item wide = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					   "/M/WideP");
+	xtce_dyn_item narrow = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					     "/M/NarrowP");
+	xtce_dyn_item alg = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					  "/M/Plain");
+	xtce_dyn_item given = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					    "/M/Given");
+	xtce_dyn_item bare = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					   "/M/Bare");
+
+	check(ok(xtce_dyn_parameter_properties(m, plain, &p), m, "PlainP's")
+	      && p.present && !p.has_data_source && !p.read_only
+	      && p.persistence,
+	      "ParameterProperties left out take the defaults");
+	check(ok(xtce_dyn_parameter_properties(m, wide, &p), m, "WideP's")
+	      && p.present && p.has_data_source
+	      && p.data_source == XTCE_DYN_DATA_SOURCE_GROUND && p.read_only
+	      && !p.persistence,
+	      "ParameterProperties given are kept");
+	check(ok(xtce_dyn_parameter_properties(m, narrow, &p), m, "NarrowP's")
+	      && !p.present, "a parameter without them has none");
+	r = xtce_dyn_parameter_properties(m, alg, &p);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NOT_PARAMETER,
+	      "an algorithm has no ParameterProperties");
+
+	check(ok(xtce_dyn_algorithm_details(m, alg, &a), m, "Plain's info")
+	      && a.has_thread && !a.thread && a.has_text,
+	      "an algorithm's thread is false by default");
+	check(ok(xtce_dyn_algorithm_text(m, alg, XTCE_DYN_TEXT_LANGUAGE, text,
+					 sizeof text, &len),
+		 m, "Plain's language")
+	      && strcmp(text, "pseudo") == 0, "the default language");
+	check(ok(xtce_dyn_algorithm_details(m, given, &a), m, "Given's info")
+	      && a.thread, "a given thread is kept");
+	check(ok(xtce_dyn_algorithm_text(m, given, XTCE_DYN_TEXT_LANGUAGE,
+					 text, sizeof text, &len),
+		 m, "Given's language")
+	      && strcmp(text, "lua") == 0, "a given language is kept");
+	check(ok(xtce_dyn_algorithm_text(m, given,
+					 XTCE_DYN_TEXT_ALGORITHM_TEXT, text,
+					 sizeof text, &len),
+		 m, "Given's text")
+	      && strcmp(text, "y") == 0, "an AlgorithmText's text");
+	check(ok(xtce_dyn_algorithm_details(m, bare, &a), m, "Bare's info")
+	      && !a.has_text, "Bare has no AlgorithmText");
+	r = xtce_dyn_algorithm_details(m, plain, &a);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NOT_ALGORITHM,
+	      "a parameter is no algorithm");
+}
+
+/** Checks an integer type's own sizeInBits and a string type's
+ * characterWidth: Narrow's given width is given, and Open, which gives
+ * none, holds all of Unicode, as the Green Book says. */
+static void run_type_metadata(void)
+{
+	xtce_dyn_mission *m = metadata_mission("");
+	xtce_dyn_character_width_info w;
+	xtce_dyn_result r;
+	int64_t bits = 0;
+
+	if (m == NULL)
+		return;
+	check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/PlainP"),
+				       &bits),
+		 m, "PlainP's size")
+	      && bits == 32, "an integer type's size is 32 by default");
+	check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/WideP"),
+				       &bits),
+		 m, "WideP's size")
+	      && bits == 64, "an integer type's own size, not its encoding's");
+	r = xtce_dyn_integer_size(m, metadata_slot(m, "/M/NarrowP"), &bits);
+	check(r.error == XTCE_DYN_ERROR_NOT_INTEGER,
+	      "a string has no integer size");
+	check(ok(xtce_dyn_character_width(m, metadata_slot(m, "/M/NarrowP"),
+					  &w),
+		 m, "Narrow's width")
+	      && w.kind == XTCE_DYN_CHARACTER_WIDTH_BITS && w.bits == 8,
+	      "a given width is given");
+	r = xtce_dyn_character_width(m, metadata_slot(m, "/M/PlainP"), &w);
+	check(r.error == XTCE_DYN_ERROR_NOT_STRING,
+	      "an integer has no character width");
+	check(ok(xtce_dyn_character_width(m, metadata_slot(m, "/M/OpenP"),
+					  &w),
+		 m, "Open's width")
+	      && w.kind == XTCE_DYN_CHARACTER_WIDTH_UNICODE && w.bits == 0,
+	      "an absent width is all of Unicode");
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks the metadata beyond units: what SpaceSystems say of
+ * themselves, AncillaryData, ParameterProperties, algorithms, and types'
+ * sizes and widths. */
+static void run_metadata(void)
+{
+	xtce_dyn_mission *m = metadata_mission("");
+
+	if (m != NULL) {
+		run_space_system_info(m);
+		run_ancillary(m);
+		run_inherited_ancillary(m);
+		run_properties_and_algorithms(m);
+		xtce_dyn_mission_free(m);
+	}
+	run_type_metadata();
+}
+
 /** One reading of a mission tried by run_readings_batch2: the mission's
  * file, the --resolve-open readings it is read with, and what reading it
  * gives. */
@@ -1478,6 +2002,66 @@ static void run_range(void)
 	      msg);
 	d = xtce_dyn_int_datum(255);
 	ok(xtce_dyn_store_set(m, store, slot, &d), m, "255 is in range");
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Sets a float type held in an 8-bit unsigned IntegerDataEncoding
+ * without a calibrator: its raw value is the integer the encoding holds,
+ * XTCE_DYN_KIND_INT, as the Rust store gives it, and a value the encoding
+ * can't hold is refused with XTCE_DYN_ERROR_SET_RANGE when it is set. */
+static void run_float_int_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<FloatParameterType name=\"F\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</FloatParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"F\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_node p;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+	bool has;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	/* How a float is rounded to the integer is open (undefined 14). */
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						"calibrated-rounding:half-up",
+						&m, NULL),
+		NULL, "a float in an integer encoding"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	d = xtce_dyn_float_datum(42.0);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "42.0 is set");
+	ok(xtce_dyn_store_get_raw(m, store, slot, &d, &has), m,
+	   "its raw value");
+	check(has && d.kind == XTCE_DYN_KIND_INT && d.i == 42,
+	      "the raw value of 42.0 is the integer 42");
+	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack 42.0")
+	      && out.len == 1 && out.ptr[0] == 42,
+	      "42.0 is packed as 42");
+	d = xtce_dyn_float_datum(256.0);
+	r = xtce_dyn_store_set(m, store, slot, &d);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE,
+	      "256.0 is more than the encoding holds");
 	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
 }
@@ -3388,6 +3972,19 @@ static void run_values(xtce_dyn_mission *m)
 	      == XTCE_DYN_STATUS_LOOKUP, "a missing type");
 	ok(xtce_dyn_parameter_type(m, top, "/Demo/U4", &u4, NULL, 0, NULL), m,
 	   "U4");
+	ok(xtce_dyn_argument_type(m, top, "/Demo/SettingType", &mode, NULL, 0,
+				  NULL),
+	   m, "the argument type SettingType");
+	check(xtce_dyn_type_kind(m, mode, path, sizeof path) == 6
+	      && strcmp(path, "binary") == 0, "SettingType is binary");
+	check(xtce_dyn_parameter_type(m, top, "/Demo/SettingType", &mode, NULL,
+				      0, NULL).status
+	      == XTCE_DYN_STATUS_LOOKUP,
+	      "an argument type isn't a parameter type");
+	check(xtce_dyn_argument_type(m, top, "/Demo/ProbesType", &mode, NULL,
+				     0, NULL).status
+	      == XTCE_DYN_STATUS_LOOKUP,
+	      "a parameter type isn't an argument type");
 	check(xtce_dyn_value_count(m, probes, &n) && n == 6, "6 scalars");
 	check(xtce_dyn_max_encoded_bytes(m, probes, &n) && n == 3,
 	      "3 bytes");
@@ -4497,13 +5094,17 @@ static void keep_pair_level(void *ctx, const char *pattern, size_t len,
  *
  * @param doc       The mission.
  * @param readings  The --resolve-open value it is read with.
- * @param values    The value of both X and Y in each packet.
+ * @param values    The value of X in each packet, and of Y too where `y`
+ *                  is NULL.
+ * @param y         The value of Y in each packet, or NULL.
  * @param n         How many packets there are.
- * @param want      The levels of X and Y in each packet; -100 for both
- *                  where the monitor fails with XTCE_PK_PERCENT_OF_ZERO,
- *                  after which the run stops. */
+ * @param want      The levels of X and Y in each packet; -1 for no level.
+ *                  Where X has none, the monitor fails with
+ *                  XTCE_PK_PERCENT_OF_ZERO naming X, having still given
+ *                  every level, and the run goes on. */
 static void percent_run(const char *doc, const char *readings,
-			const int8_t *values, size_t n, const level_pair *want)
+			const int8_t *values, const int8_t *y, size_t n,
+			const level_pair *want)
 {
 	xtce_dyn_document docs[1];
 	xtce_dyn_mission *m = NULL;
@@ -4523,7 +5124,8 @@ static void percent_run(const char *doc, const char *readings,
 	   m, "P");
 	for (i = 0; i < n; i++) {
 		const uint8_t data[2] = {(uint8_t)values[i],
-					 (uint8_t)values[i]};
+					 (uint8_t)(y != NULL ? y[i]
+						   : values[i])};
 		struct levels l = {0, {0, 0}};
 		xtce_dyn_result r;
 
@@ -4533,7 +5135,10 @@ static void percent_run(const char *doc, const char *readings,
 			break;
 		r = xtce_dyn_monitor_alarms(m, scratch, mon, (double)i,
 					    keep_pair_level, &l);
-		if (want[i][0] == -100) {
+		check(l.n == 2 && l.level[0] == want[i][0]
+		      && l.level[1] == want[i][1],
+		      readings);
+		if (want[i][0] == -1) {
 			char msg[1024];
 
 			check(r.status == XTCE_DYN_STATUS_PACKET
@@ -4552,13 +5157,11 @@ static void percent_run(const char *doc, const char *readings,
 			      && strstr(msg, "--resolve-open") == NULL
 			      && strstr(msg, "Resolutions::parse") == NULL,
 			      msg);
-			break;
+			check(strstr(msg, "the alarm of X") != NULL, msg);
+			continue;
 		}
 		if (!ok(r, m, readings))
 			break;
-		check(l.n == 2 && l.level[0] == want[i][0]
-		      && l.level[1] == want[i][1],
-		      readings);
 	}
 	xtce_dyn_monitor_free(mon);
 	xtce_dyn_scratch_free(scratch);
@@ -4576,8 +5179,17 @@ static void run_percent_change_baseline(const char *dir)
 {
 	static const int8_t values[] = {0, 5, 0, 0, -10, -5};
 	static const int8_t negative[] = {-10, -5};
-	enum { N = XTCE_PK_NORMAL, W = XTCE_PK_WARNING, F = -100 };
-	static const level_pair fails[] = {{N, N}, {F, F}};
+	/* Q394: X's rise from 0 can't be judged, but Y's fall from 10 to 5
+	 * is. */
+	static const int8_t x_from_0[] = {0, 5};
+	static const int8_t y_from_10[] = {10, 5};
+	enum { N = XTCE_PK_NORMAL, W = XTCE_PK_WARNING, F = -1 };
+	/* A change from 0 fails, but its sample is recorded (Q404): 0 after
+	 * 5 is judged, and -5 after -10. */
+	static const level_pair fails[] = {
+		{N, N}, {F, F}, {N, W}, {F, F}, {F, F}, {W, N},
+	};
+	static const level_pair others_judged[] = {{N, N}, {F, W}};
 	static const level_pair absolute[] = {{N, N}, {W, N}};
 	static const level_pair no_alarm[] = {
 		{N, N}, {N, N}, {N, W}, {N, N}, {N, N}, {N, W},
@@ -4667,22 +5279,27 @@ static void run_percent_change_baseline(const char *dir)
 		    "change-too-few:normal,change-sign:signed,"
 		    "percent-change-baseline-zero:tcsxtce-0,"
 		    "percent-change-baseline-negative:tcsxtce-0",
-		    values, 2, fails);
+		    values, NULL, 6, fails);
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:tcsxtce-0,"
+		    "percent-change-baseline-negative:tcsxtce-0",
+		    x_from_0, y_from_10, 2, others_judged);
 	percent_run(doc, "change-too-few:normal,change-sign:signed,"
 			 "all:tcsxtce-0",
-		    negative, 2, absolute);
+		    negative, NULL, 2, absolute);
 	percent_run(doc,
 		    "change-too-few:normal,change-sign:signed,"
 		    "percent-change-baseline-zero:no-alarm,"
 		    "percent-change-baseline-negative:signed",
-		    values, 6, no_alarm);
+		    values, NULL, 6, no_alarm);
 	/* The last reading of an issue wins: reject, then infinite. */
 	percent_run(doc,
 		    "change-too-few:normal,change-sign:signed,"
 		    "percent-change-baseline-zero:reject,"
 		    "percent-change-baseline-negative:absolute,"
 		    "percent-change-baseline-zero:infinite",
-		    values, 6, infinite);
+		    values, NULL, 6, infinite);
 	for (i = 0; i < sizeof empty_match / sizeof empty_match[0]; i++) {
 		xtce_dyn_mission *m = NULL;
 		xtce_dyn_read_error *why = NULL;
@@ -4856,11 +5473,14 @@ int main(int argc, char **argv)
 	run_abstract_packing();
 	run_readings_batch2(argv[1]);
 	run_number_format();
+	run_units();
+	run_metadata();
 	run_name_scope();
 	run_percent_change_baseline(argv[1]);
 	run_setting_named_as_argument();
 	run_range();
 	run_raw_range();
+	run_float_int_raw();
 	run_restriction_encode();
 	run_check_encode();
 	run_time_raw();
