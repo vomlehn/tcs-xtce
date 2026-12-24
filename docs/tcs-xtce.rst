@@ -4817,10 +4817,18 @@ Sending a command
    `reading-undefined-153`_); and
    ``Mission::alarm_suspensions`` each parameter whose alarms it
    suspends, with the ``suspenseTime`` and the stage that starts it (see
-   `reading-undefined-57`_). A ``verificationProgressPercentage`` given
-   with a stage other than ``queued`` or ``executing``, which the schema
-   says it doesn't apply to, is reported as given, with a warning, under
-   ``--resolve-open progress-stage:as-given`` (see `contradictory 67`_).
+   `reading-undefined-57`_). A stage that none of the meta-command's
+   verifiers checks is reached when the stage before it is, as the
+   Element Description has it for a parameter to set; an ``Interlock``
+   or an alarm suspension that waits for one is refused unless
+   ``--resolve-open stage-without-verifier:assumed`` reads it so too,
+   but for those of a meta-command with no verifiers at all, whose
+   suspensions start at its release and whose ``Interlock`` is
+   released at once (see `reading-incomplete-12`_). A
+   ``verificationProgressPercentage`` given with a stage other than
+   ``queued`` or ``executing``, which the schema says it doesn't apply
+   to, is reported as given, with a warning, under ``--resolve-open
+   progress-stage:as-given`` (see `contradictory 67`_).
    The C
    and Python bridges give the same.
 

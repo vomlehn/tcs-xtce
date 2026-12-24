@@ -1542,6 +1542,15 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 131): refused, or the value on top. One that leaves none,
     // or whose operator finds too few operands, is invalid.
     issue("stack-result", &["reject", "top"]),
+    // An Interlock or an alarm suspension waiting for a stage no verifier
+    // of the meta-command checks (incomplete 12): refused, or the stage
+    // taken as reached when the stage before it is, as the Element
+    // Description has it for a parameter to set, as tcs-xtce 0 took it.
+    was(
+        "stage-without-verifier",
+        &["reject", "assumed"],
+        &["assumed"],
+    ),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -3391,6 +3400,7 @@ mod tests {
         ("spline-extrapolate", "end-segment"),
         ("spline-order", "per-segment"),
         ("spline-point-order", "sort"),
+        ("stage-without-verifier", "assumed"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
         ("string-fixed-padding", "keep-padding"),
