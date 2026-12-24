@@ -17,6 +17,7 @@ pub mod api;
 mod funcs;
 mod inputs;
 pub mod interp;
+mod metadata;
 mod streams;
 mod text;
 mod values;
@@ -27,6 +28,12 @@ pub use crate::model::{
     ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
     Significance, Unit, UnitForm, Verifier, Window,
 };
+pub use crate::model::{
+    AlgorithmInfo, AlgorithmText, AncillaryData, CharacterWidth,
+    CharacterWidthError, DataSource, ItemKind, ParameterProperties,
+    SpaceSystemInfo, SystemType,
+};
+pub use metadata::ItemId;
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
 };
@@ -226,7 +233,7 @@ pub struct LookupError {
 
 impl LookupError {
     /// Everything a lookup looks for, as `what` names it.
-    pub const WHATS: [&'static str; 9] = [
+    pub const WHATS: [&'static str; 15] = [
         "SpaceSystem",
         "container",
         "meta-command",
@@ -236,6 +243,12 @@ impl LookupError {
         "parameter type",
         "stream",
         "algorithm",
+        "argument type",
+        "BlockMetaCommand",
+        "command container",
+        "member",
+        "message",
+        "service",
     ];
 }
 
@@ -1337,6 +1350,9 @@ pub struct Mission {
     model: Arc<crate::model::Mission>,
     /// The key of each SpaceSystem, the top (empty) first.
     spaces: Vec<Key>,
+    /// What the documents say of their items beyond how they are laid
+    /// out, resolved when the mission is read.
+    meta: metadata::Metadata,
     /// The containers and meta-commands.
     nodes: Vec<NodeEntry>,
     /// The parameters.
@@ -2198,6 +2214,7 @@ impl Mission {
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
         c.recs = std::mem::take(&mut model.recs);
+        let meta = metadata::Metadata::new(&mut c, &spaces);
         let monitored = alarms::Monitored::new(&model.monitored);
         let patterns = streams::Patterns::new(&model.streams, &c.recs);
         let mut slots = Vec::new();
@@ -2647,6 +2664,7 @@ impl Mission {
             id,
             model,
             spaces,
+            meta,
             nodes,
             params,
             args,

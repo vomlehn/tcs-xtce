@@ -991,6 +991,77 @@ fn units_are_given_without_allocating() {
     assert_eq!(past.error, XTCE_DYN_ERROR_NO_UNIT);
 }
 
+#[test]
+fn metadata_is_given_without_allocating() {
+    let m = demo();
+    let top = xtce_dyn_top(&m);
+    let origin = parameter(&m, c"/Demo/Origin");
+    let count = parameter(&m, c"/Demo/ScienceCount");
+    let mut ss = xtce_dyn_space {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_space_system(
+        &m,
+        top,
+        path(c"/Demo"),
+        Some(&mut ss),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    let mut alg = xtce_dyn_item::default();
+    let r = xtce_dyn_find_item(
+        &m,
+        top,
+        XTCE_DYN_ITEM_ALGORITHM,
+        path(c"/Demo/SpeedToKph"),
+        Some(&mut alg),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    let mut buf = [0u8; 512];
+    let mut len = 0;
+    let mut info = xtce_dyn_space_system_info::default();
+    let mut a = xtce_dyn_algorithm_info::default();
+    let mut bits = 0i64;
+    let mut width = xtce_dyn_character_width_info::default();
+    let before = allocs();
+    let i = xtce_dyn_space_system_details(&m, ss, Some(&mut info));
+    let t = xtce_dyn_space_system_text(
+        &m,
+        ss,
+        XTCE_DYN_TEXT_ASSET_TYPE,
+        c_slice::Mut::from(&mut buf[..32]),
+        Some(&mut len),
+    );
+    let n = xtce_dyn_ancillary_count(&m, alg);
+    let d = xtce_dyn_algorithm_details(&m, alg, Some(&mut a));
+    let s = xtce_dyn_integer_size(&m, count, Some(&mut bits));
+    // The demo's string gives no characterWidth, so it holds all of
+    // Unicode; asking a width of an integer is refused, and the message
+    // allocates nothing either.
+    let w = xtce_dyn_character_width(&m, origin, Some(&mut width));
+    let no = xtce_dyn_character_width(&m, count, None);
+    let wrote =
+        xtce_dyn_describe(&no, Some(&m), c_slice::Mut::from(&mut buf[32..]));
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    for r in [&i, &t, &d, &s, &w] {
+        assert_eq!(r.status, 0, "{}", msg(r, Some(&m)));
+    }
+    assert_eq!(info.system_type, XTCE_DYN_SYSTEM_TYPE_UNKNOWN);
+    assert_eq!(&buf[..len], b"unknown");
+    assert_eq!(n, 0);
+    assert!(!a.has_thread, "a MathAlgorithm has no thread");
+    assert_eq!(bits, 64);
+    assert_eq!(width.kind, XTCE_DYN_CHARACTER_WIDTH_UNICODE);
+    assert_eq!(no.error, XTCE_DYN_ERROR_NOT_STRING);
+    let text = String::from_utf8_lossy(&buf[32..32 + wrote]);
+    assert!(text.contains("isn't a string type"), "{text}");
+}
+
 /// Gives no room for a message, for a call given none.
 ///
 /// # Returns

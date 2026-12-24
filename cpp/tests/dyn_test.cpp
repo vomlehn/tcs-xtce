@@ -692,6 +692,136 @@ void run_units() {
 	      "a place past the last Unit is refused");
 }
 
+/* A mission with an item of each kind the metadata covers, for
+ * run_metadata. */
+const char* const metadata_doc =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"M\" systemType=\"assetComponent\">"
+	"<AncillaryDataSet><AncillaryData name=\"owner\" href=\"h\">ops"
+	"</AncillaryData></AncillaryDataSet>"
+	"<Header validationStatus=\"Working\" classification=\"Open\"/>"
+	"<TelemetryMetaData><ParameterTypeSet>\n"
+	"<IntegerParameterType name=\"Plain\">"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\n"
+	"<StringParameterType name=\"Wide\" characterWidth=\"32\">"
+	"<StringDataEncoding encoding=\"UTF-32BE\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00000000</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"<StringParameterType name=\"Open\">"
+	"<StringDataEncoding encoding=\"UTF-8\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"</ParameterTypeSet>\n<ParameterSet>"
+	"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\">"
+	"<ParameterProperties persistence=\"false\"/></Parameter>"
+	"<Parameter name=\"WideP\" parameterTypeRef=\"Wide\"/>"
+	"<Parameter name=\"OpenP\" parameterTypeRef=\"Open\"/>"
+	"</ParameterSet>\n<ContainerSet><SequenceContainer name=\"P\">"
+	"<EntryList><ParameterRefEntry parameterRef=\"PlainP\"/>"
+	"<ParameterRefEntry parameterRef=\"WideP\"/>"
+	"<ParameterRefEntry parameterRef=\"OpenP\"/>"
+	"</EntryList></SequenceContainer>\n"
+	"<SequenceContainer name=\"D\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<EntryList/><BaseContainer containerRef=\"B\"/></SequenceContainer>"
+	"<SequenceContainer name=\"B\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base</AncillaryData>"
+	"</AncillaryDataSet><EntryList/></SequenceContainer>"
+	"</ContainerSet>\n"
+	"<AlgorithmSet><CustomAlgorithm name=\"A\" thread=\"true\">"
+	"<AlgorithmText>z</AlgorithmText></CustomAlgorithm>"
+	"</AlgorithmSet></TelemetryMetaData>\n"
+	"<CommandMetaData><MetaCommandSet>"
+	"<MetaCommand name=\"BaseC\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet></MetaCommand>"
+	"<MetaCommand name=\"C\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<BaseMetaCommand metaCommandRef=\"BaseC\"/></MetaCommand>"
+	"</MetaCommandSet></CommandMetaData></SpaceSystem>\n";
+
+/** Checks the C++ metadata calls: Mission::space_system_info (M's
+ * systemType and classification kept, the default assetType),
+ * ancillary_data (an href kept, the default mimeType), parameter_properties,
+ * algorithm_info (the default language), integer_size,
+ * character_width (all of Unicode where the type gives none), and the
+ * AncillaryData a derived container and meta-command inherit. */
+void run_metadata() {
+	{
+		std::array<std::string_view, 1> docs{metadata_doc};
+		auto m = tcsxtce::Mission::make(docs, "all:tcsxtce-0");
+		if (!expect(m, "the metadata mission")) return;
+		auto top = m->top();
+		auto open = m->parameter(top, "/M/OpenP");
+		auto wide = m->parameter(top, "/M/WideP");
+		auto plain = m->parameter(top, "/M/PlainP");
+		if (!expect(open, "OpenP", &*m)
+		    || !expect(wide, "WideP", &*m)
+		    || !expect(plain, "PlainP", &*m))
+			return;
+		auto w = m->character_width(*wide);
+		check(w && w->kind == XTCE_DYN_CHARACTER_WIDTH_BITS
+			      && w->bits == 32,
+		      "a given width is given");
+		auto o = m->character_width(*open);
+		check(o && o->kind == XTCE_DYN_CHARACTER_WIDTH_UNICODE,
+		      "an absent width is all of Unicode");
+		auto size = m->integer_size(*plain);
+		check(size && *size == 32, "an integer type's size defaults");
+		check(!m->integer_size(*wide), "a string has no integer size");
+
+		auto ss = m->space_system(top, "/M");
+		if (!expect(ss, "/M", &*m)) return;
+		auto info = m->space_system_info(*ss);
+		check(info
+			      && info->system_type
+					 == XTCE_DYN_SYSTEM_TYPE_ASSET_COMPONENT
+			      && info->classification == "Open"
+			      && info->asset_type == "unknown",
+		      "M's information, with the default assetType");
+		auto top_info = m->space_system_info(top);
+		check(!top_info
+			      && top_info.error().error() == XTCE_DYN_ERROR_TOP,
+		      "the top says nothing of itself");
+
+		auto item = m->item(top, XTCE_DYN_ITEM_SPACE_SYSTEM, "/M");
+		if (!expect(item, "the item /M", &*m)) return;
+		auto a = m->ancillary_data(*item);
+		check(a && a->size() == 1 && (*a)[0].name == "owner"
+			      && (*a)[0].value == "ops"
+			      && (*a)[0].mime_type == "text/plain"
+			      && (*a)[0].href == "h",
+		      "M's AncillaryData, with the default mimeType");
+
+		auto p = m->item(top, XTCE_DYN_ITEM_PARAMETER, "/M/PlainP");
+		if (!expect(p, "the item PlainP", &*m)) return;
+		auto props = m->parameter_properties(*p);
+		check(props && props->present && !props->read_only
+			      && !props->persistence && !props->has_data_source,
+		      "PlainP's ParameterProperties");
+
+		auto alg = m->item(top, XTCE_DYN_ITEM_ALGORITHM, "/M/A");
+		if (!expect(alg, "the item A", &*m)) return;
+		auto ai = m->algorithm_info(*alg);
+		check(ai && ai->thread == true && ai->text
+			      && ai->text->language == "pseudo"
+			      && ai->text->text == "z",
+		      "A's thread kept, its language the default");
+		check(!m->algorithm_info(*p), "a parameter is no algorithm");
+
+		for (auto [kind, path] :
+		     {std::pair{XTCE_DYN_ITEM_CONTAINER, "/M/D"},
+		      std::pair{XTCE_DYN_ITEM_META_COMMAND, "/M/C"}}) {
+			auto d = m->item(top, kind, path);
+			if (!expect(d, path, &*m)) return;
+			auto da = m->ancillary_data(*d);
+			check(da && da->size() == 2 && (*da)[0].value == "own"
+				      && (*da)[1].value == "base",
+			      "its own AncillaryData, then its base's");
+		}
+	}
+}
+
 /** Checks that transforms and a checksum are given their inputs, in the
  * assigned demo mission read with tests/mission/demo-assigned.options:
  * Keyed's KeyK 0x10 is the key, KeyB 01 02 is 11 12 on the wire, KeyT 6 s
@@ -1467,6 +1597,7 @@ int main(int argc, char** argv) {
 		run_raw_range();
 		run_format();
 		run_units();
+		run_metadata();
 		run_given(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
 		if (expect(d, "Downlink", &mission)) dl = std::move(*d);

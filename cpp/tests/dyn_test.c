@@ -1122,6 +1122,398 @@ static void run_units(void)
 	xtce_dyn_mission_free(m);
 }
 
+/* A mission with an item of each kind the metadata covers, for
+ * run_metadata: each attribute left out in one place and given in
+ * another. */
+static const char metadata_doc[] =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"M\" systemType=\"assetGroup\" assetType=\"fleet\">"
+	"<AncillaryDataSet><AncillaryData name=\"owner\">ops"
+	"</AncillaryData></AncillaryDataSet>"
+	"<Header validationStatus=\"Working\"/>"
+	"<TelemetryMetaData><ParameterTypeSet>\n"
+	"<IntegerParameterType name=\"Plain\"><AncillaryDataSet>"
+	"<AncillaryData name=\"a\"> x </AncillaryData>"
+	"<AncillaryData name=\"b\" mimeType=\"text/html\" href=\"\">y"
+	"</AncillaryData></AncillaryDataSet>"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\n"
+	"<IntegerParameterType name=\"Wide\" sizeInBits=\"64\">"
+	"<IntegerDataEncoding sizeInBits=\"16\"/></IntegerParameterType>\n"
+	"<StringParameterType name=\"Narrow\" characterWidth=\"8\">"
+	"<StringDataEncoding encoding=\"UTF-8\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"<StringParameterType name=\"Open\">"
+	"<StringDataEncoding encoding=\"UTF-8\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"</ParameterTypeSet>\n<ParameterSet>"
+	"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\">"
+	"<ParameterProperties/></Parameter>"
+	"<Parameter name=\"WideP\" parameterTypeRef=\"Wide\">"
+	"<ParameterProperties dataSource=\"ground\" readOnly=\"true\""
+	" persistence=\"false\"/></Parameter>"
+	"<Parameter name=\"NarrowP\" parameterTypeRef=\"Narrow\"/>"
+	"<Parameter name=\"OpenP\" parameterTypeRef=\"Open\"/>"
+	"</ParameterSet>\n<ContainerSet><SequenceContainer name=\"P\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet>"
+	"<EntryList><ParameterRefEntry parameterRef=\"PlainP\"/>"
+	"<ParameterRefEntry parameterRef=\"WideP\"/>"
+	"<ParameterRefEntry parameterRef=\"NarrowP\"/>"
+	"<ParameterRefEntry parameterRef=\"OpenP\"/>"
+	"</EntryList></SequenceContainer>\n"
+	"<SequenceContainer name=\"D\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">own"
+	"</AncillaryData></AncillaryDataSet><EntryList/>"
+	"<BaseContainer containerRef=\"P\"/></SequenceContainer>"
+	"</ContainerSet>\n"
+	"<AlgorithmSet><CustomAlgorithm name=\"Plain\">"
+	"<AlgorithmText>x</AlgorithmText></CustomAlgorithm>"
+	"<CustomAlgorithm name=\"Given\" thread=\"true\">"
+	"<AlgorithmText language=\"lua\">y</AlgorithmText>"
+	"</CustomAlgorithm><CustomAlgorithm name=\"Bare\"/>"
+	"</AlgorithmSet></TelemetryMetaData>\n"
+	"<CommandMetaData><MetaCommandSet>"
+	"<MetaCommand name=\"BaseC\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet></MetaCommand>"
+	"<MetaCommand name=\"C\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<BaseMetaCommand metaCommandRef=\"BaseC\"/></MetaCommand>"
+	"</MetaCommandSet></CommandMetaData>\n"
+	"<SpaceSystem name=\"Sub\"/></SpaceSystem>\n";
+
+/** Reads metadata_doc with tcs-xtce 0's resolutions and then one more.
+ *
+ * @param extra  The further resolution, or "" for none.
+ * @return       The mission, or NULL if it can't be read. */
+static xtce_dyn_mission *metadata_mission(const char *extra)
+{
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	char resolve[128];
+
+	snprintf(resolve, sizeof resolve, "all:tcsxtce-0%s%s",
+		 *extra ? "," : "", extra);
+	docs[0] = XTCE_DYN_DOC("metadata.xtce", metadata_doc,
+			       sizeof metadata_doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL),
+		NULL, "read the metadata mission"))
+		return NULL;
+	return m;
+}
+
+/** Gives a parameter's slot in metadata_doc.
+ *
+ * @param m     The mission.
+ * @param path  The parameter's path.
+ * @return      Its slot. */
+static xtce_dyn_slot metadata_slot(const xtce_dyn_mission *m,
+				   const char *path)
+{
+	xtce_dyn_slot s = { 0, 0 };
+
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), path, &s, NULL, 0, NULL), m,
+	   path);
+	return s;
+}
+
+/** Gives a named item of metadata_doc.
+ *
+ * @param m     The mission.
+ * @param kind  Its kind.
+ * @param path  Its path.
+ * @return      Its handle. */
+static xtce_dyn_item metadata_item(const xtce_dyn_mission *m,
+				   xtce_dyn_item_kind kind, const char *path)
+{
+	xtce_dyn_item i = { 0, 0 };
+
+	ok(xtce_dyn_find_item(m, xtce_dyn_top(m), kind, path, &i, NULL, 0,
+			      NULL),
+	   m, path);
+	return i;
+}
+
+/** Checks what a SpaceSystem says of itself
+ * (xtce_dyn_space_system_details and _text): M gives its systemType and
+ * assetType and a Header without a classification, so it is
+ * NotClassified; Sub gives none of them, so it has the defaults and no
+ * classification; the top has none.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_space_system_info(const xtce_dyn_mission *m)
+{
+	xtce_dyn_space ss, sub;
+	xtce_dyn_space_system_info v;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	ok(xtce_dyn_space_system(m, xtce_dyn_top(m), "/M", &ss, NULL, 0,
+				 NULL),
+	   m, "/M");
+	ok(xtce_dyn_space_system(m, xtce_dyn_top(m), "/M/Sub", &sub, NULL, 0,
+				 NULL),
+	   m, "/M/Sub");
+	check(ok(xtce_dyn_space_system_details(m, ss, &v), m, "M's info")
+	      && v.system_type == XTCE_DYN_SYSTEM_TYPE_ASSET_GROUP
+	      && v.has_classification,
+	      "M keeps its systemType and has a Header");
+	check(ok(xtce_dyn_space_system_text(m, ss,
+					    XTCE_DYN_TEXT_CLASSIFICATION, text,
+					    sizeof text, &len),
+		 m, "M's classification")
+	      && strcmp(text, "NotClassified") == 0,
+	      "a Header without a classification is NotClassified");
+	check(ok(xtce_dyn_space_system_text(m, ss, XTCE_DYN_TEXT_ASSET_TYPE,
+					    text, sizeof text, &len),
+		 m, "M's assetType")
+	      && strcmp(text, "fleet") == 0, "M keeps its assetType");
+	check(ok(xtce_dyn_space_system_details(m, sub, &v), m, "Sub's info")
+	      && v.system_type == XTCE_DYN_SYSTEM_TYPE_UNKNOWN
+	      && !v.has_classification,
+	      "Sub has the default systemType and no classification");
+	check(ok(xtce_dyn_space_system_text(m, sub, XTCE_DYN_TEXT_ASSET_TYPE,
+					    text, sizeof text, &len),
+		 m, "Sub's assetType")
+	      && strcmp(text, "unknown") == 0, "Sub's assetType is unknown");
+	r = xtce_dyn_space_system_details(m, xtce_dyn_top(m), &v);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_TOP,
+	      "the top says nothing of itself");
+}
+
+/** Checks the AncillaryData of items (xtce_dyn_find_item,
+ * xtce_dyn_ancillary and _text): Plain's two keep their order, the first
+ * taking the default mimeType and no href, the second an empty href told
+ * from none; M's is its own; a parameter without any has none.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_ancillary(const xtce_dyn_mission *m)
+{
+	xtce_dyn_item plain, space, wide, bad;
+	xtce_dyn_ancillary_info a;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	plain = metadata_item(m, XTCE_DYN_ITEM_PARAMETER_TYPE, "/M/Plain");
+	space = metadata_item(m, XTCE_DYN_ITEM_SPACE_SYSTEM, "/M");
+	wide = metadata_item(m, XTCE_DYN_ITEM_PARAMETER, "/M/WideP");
+	check(xtce_dyn_ancillary_count(m, plain) == 2, "Plain has two");
+	check(ok(xtce_dyn_ancillary(m, plain, 0, &a), m, "Plain's first")
+	      && !a.has_href, "Plain's first has no href");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 0,
+					 XTCE_DYN_TEXT_ANCILLARY_VALUE, text,
+					 sizeof text, &len),
+		 m, "Plain's first value")
+	      && strcmp(text, " x ") == 0, "a value is kept as written");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 0, XTCE_DYN_TEXT_MIME_TYPE,
+					 text, sizeof text, &len),
+		 m, "Plain's first mimeType")
+	      && strcmp(text, "text/plain") == 0, "the default mimeType");
+	check(ok(xtce_dyn_ancillary(m, plain, 1, &a), m, "Plain's second")
+	      && a.has_href, "an empty href is told from none");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 1,
+					 XTCE_DYN_TEXT_ANCILLARY_NAME, text,
+					 sizeof text, &len),
+		 m, "Plain's second name")
+	      && strcmp(text, "b") == 0, "the AncillaryData keep their order");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 1, XTCE_DYN_TEXT_MIME_TYPE,
+					 text, sizeof text, &len),
+		 m, "Plain's second mimeType")
+	      && strcmp(text, "text/html") == 0, "a given mimeType is kept");
+	check(xtce_dyn_ancillary_count(m, space) == 1
+	      && ok(xtce_dyn_ancillary_text(m, space, 0,
+					    XTCE_DYN_TEXT_ANCILLARY_VALUE,
+					    text, sizeof text, &len),
+		    m, "M's")
+	      && strcmp(text, "ops") == 0, "a SpaceSystem has its own");
+	check(xtce_dyn_ancillary_count(m, wide) == 0, "WideP has none");
+	r = xtce_dyn_ancillary(m, plain, 2, &a);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_ANCILLARY,
+	      "a place past the last is refused");
+	r = xtce_dyn_ancillary_text(m, plain, 0, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_TEXT,
+	      "a text that isn't an AncillaryData's is refused");
+	r = xtce_dyn_find_item(m, xtce_dyn_top(m), 99, "/M/Plain", &bad, NULL,
+			       0, NULL);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_ITEM_KIND,
+	      "a kind that isn't one is refused");
+	r = xtce_dyn_find_item(m, xtce_dyn_top(m), XTCE_DYN_ITEM_PARAMETER,
+			       "/M/Plain", &bad, NULL, 0, NULL);
+	check(r.status == XTCE_DYN_STATUS_LOOKUP,
+	      "a parameter type isn't found as a parameter");
+}
+
+/** Checks that a derived container and a derived meta-command have their
+ * own AncillaryData and then their base's, as the Green Book's Tables 4-19
+ * and 4-20 have them (incomplete 33), the same name kept twice.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_inherited_ancillary(const xtce_dyn_mission *m)
+{
+	static const char *const paths[] = { "/M/D", "/M/C" };
+	static const xtce_dyn_item_kind kinds[] = {
+		XTCE_DYN_ITEM_CONTAINER, XTCE_DYN_ITEM_META_COMMAND
+	};
+	static const char *const want[] = { "own", "base" };
+	size_t k, i;
+
+	for (k = 0; k < 2; k++) {
+		xtce_dyn_item h = metadata_item(m, kinds[k], paths[k]);
+
+		check(xtce_dyn_ancillary_count(m, h) == 2,
+		      "its own AncillaryData and its base's");
+		for (i = 0; i < 2; i++) {
+			char text[16];
+			size_t len = 0;
+
+			check(ok(xtce_dyn_ancillary_text(
+					 m, h, i, XTCE_DYN_TEXT_ANCILLARY_VALUE,
+					 text, sizeof text, &len),
+				 m, paths[k])
+			      && strcmp(text, want[i]) == 0,
+			      "its own first, then its base's");
+		}
+	}
+}
+
+/** Checks ParameterProperties and algorithms' information: PlainP's
+ * properties give nothing, so take the defaults; WideP's give all;
+ * NarrowP has none; algorithm Plain takes the defaults, Given keeps its
+ * own, and Bare has no AlgorithmText; and each refuses an item of
+ * another kind.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_properties_and_algorithms(const xtce_dyn_mission *m)
+{
+	xtce_dyn_parameter_properties_info p;
+	xtce_dyn_algorithm_info a;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+	xtce_dyn_item plain = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					    "/M/PlainP");
+	xtce_dyn_item wide = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					   "/M/WideP");
+	xtce_dyn_item narrow = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					     "/M/NarrowP");
+	xtce_dyn_item alg = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					  "/M/Plain");
+	xtce_dyn_item given = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					    "/M/Given");
+	xtce_dyn_item bare = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					   "/M/Bare");
+
+	check(ok(xtce_dyn_parameter_properties(m, plain, &p), m, "PlainP's")
+	      && p.present && !p.has_data_source && !p.read_only
+	      && p.persistence,
+	      "ParameterProperties left out take the defaults");
+	check(ok(xtce_dyn_parameter_properties(m, wide, &p), m, "WideP's")
+	      && p.present && p.has_data_source
+	      && p.data_source == XTCE_DYN_DATA_SOURCE_GROUND && p.read_only
+	      && !p.persistence,
+	      "ParameterProperties given are kept");
+	check(ok(xtce_dyn_parameter_properties(m, narrow, &p), m, "NarrowP's")
+	      && !p.present, "a parameter without them has none");
+	r = xtce_dyn_parameter_properties(m, alg, &p);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NOT_PARAMETER,
+	      "an algorithm has no ParameterProperties");
+
+	check(ok(xtce_dyn_algorithm_details(m, alg, &a), m, "Plain's info")
+	      && a.has_thread && !a.thread && a.has_text,
+	      "an algorithm's thread is false by default");
+	check(ok(xtce_dyn_algorithm_text(m, alg, XTCE_DYN_TEXT_LANGUAGE, text,
+					 sizeof text, &len),
+		 m, "Plain's language")
+	      && strcmp(text, "pseudo") == 0, "the default language");
+	check(ok(xtce_dyn_algorithm_details(m, given, &a), m, "Given's info")
+	      && a.thread, "a given thread is kept");
+	check(ok(xtce_dyn_algorithm_text(m, given, XTCE_DYN_TEXT_LANGUAGE,
+					 text, sizeof text, &len),
+		 m, "Given's language")
+	      && strcmp(text, "lua") == 0, "a given language is kept");
+	check(ok(xtce_dyn_algorithm_text(m, given,
+					 XTCE_DYN_TEXT_ALGORITHM_TEXT, text,
+					 sizeof text, &len),
+		 m, "Given's text")
+	      && strcmp(text, "y") == 0, "an AlgorithmText's text");
+	check(ok(xtce_dyn_algorithm_details(m, bare, &a), m, "Bare's info")
+	      && !a.has_text, "Bare has no AlgorithmText");
+	r = xtce_dyn_algorithm_details(m, plain, &a);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NOT_ALGORITHM,
+	      "a parameter is no algorithm");
+}
+
+/** Checks an integer type's own sizeInBits and a string type's
+ * characterWidth: Narrow's given width is given, and Open, which gives
+ * none, holds all of Unicode, as the Green Book says. */
+static void run_type_metadata(void)
+{
+	xtce_dyn_mission *m = metadata_mission("");
+	xtce_dyn_character_width_info w;
+	xtce_dyn_result r;
+	int64_t bits = 0;
+
+	if (m == NULL)
+		return;
+	check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/PlainP"),
+				       &bits),
+		 m, "PlainP's size")
+	      && bits == 32, "an integer type's size is 32 by default");
+	check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/WideP"),
+				       &bits),
+		 m, "WideP's size")
+	      && bits == 64, "an integer type's own size, not its encoding's");
+	r = xtce_dyn_integer_size(m, metadata_slot(m, "/M/NarrowP"), &bits);
+	check(r.error == XTCE_DYN_ERROR_NOT_INTEGER,
+	      "a string has no integer size");
+	check(ok(xtce_dyn_character_width(m, metadata_slot(m, "/M/NarrowP"),
+					  &w),
+		 m, "Narrow's width")
+	      && w.kind == XTCE_DYN_CHARACTER_WIDTH_BITS && w.bits == 8,
+	      "a given width is given");
+	r = xtce_dyn_character_width(m, metadata_slot(m, "/M/PlainP"), &w);
+	check(r.error == XTCE_DYN_ERROR_NOT_STRING,
+	      "an integer has no character width");
+	check(ok(xtce_dyn_character_width(m, metadata_slot(m, "/M/OpenP"),
+					  &w),
+		 m, "Open's width")
+	      && w.kind == XTCE_DYN_CHARACTER_WIDTH_UNICODE && w.bits == 0,
+	      "an absent width is all of Unicode");
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks the metadata beyond units: what SpaceSystems say of
+ * themselves, AncillaryData, ParameterProperties, algorithms, and types'
+ * sizes and widths. */
+static void run_metadata(void)
+{
+	xtce_dyn_mission *m = metadata_mission("");
+
+	if (m != NULL) {
+		run_space_system_info(m);
+		run_ancillary(m);
+		run_inherited_ancillary(m);
+		run_properties_and_algorithms(m);
+		xtce_dyn_mission_free(m);
+	}
+	run_type_metadata();
+}
+
 /** One reading of a mission tried by run_readings_batch2: the mission's
  * file, the --resolve-open readings it is read with, and what reading it
  * gives. */
@@ -5069,6 +5461,7 @@ int main(int argc, char **argv)
 	run_readings_batch2(argv[1]);
 	run_number_format();
 	run_units();
+	run_metadata();
 	run_name_scope();
 	run_percent_change_baseline(argv[1]);
 	run_setting_named_as_argument();

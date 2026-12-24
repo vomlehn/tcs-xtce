@@ -199,6 +199,50 @@ further fields of them as further keys.
     # [{"text": "degC", "power": 1.0, "factor": "1",
     #   "form": "calibrated", "description": None}]
 
+``Mission.space_system_info(space)`` gives what a SpaceSystem says of
+itself, with the XTCE 1.3 schema's defaults for what it leaves out: a
+``dict`` of ``classification``, its Header's (``"NotClassified"`` where
+the Header leaves it out; ``None`` where it has no Header, to which the
+default belongs), ``system_type`` (``"asset"``, ``"assetGroup"``,
+``"assetComponent"`` or ``"unknown"``, when not given) and
+``asset_type`` (``"unknown"`` when not given); ``None`` for
+``Mission.top``, which is no SpaceSystem of the documents.
+
+``Mission.item(base, kind, path)`` looks a named item up, as the other
+lookups do, giving an ``Item``; ``kind`` is one of ``"Algorithm"``,
+``"Argument"`` (its path a meta-command's followed by its name),
+``"ArgumentType"``, ``"BlockMetaCommand"``, ``"CommandContainer"``,
+``"Container"``, ``"Member"`` (its path an aggregate type's followed by
+its name), ``"Message"``, ``"MetaCommand"``, ``"Parameter"``,
+``"ParameterType"``, ``"Service"``, ``"SpaceSystem"`` and ``"Stream"``.
+``Mission.ancillary_data(item)`` gives the AncillaryData of its
+AncillaryDataSet in document order (a type's as inherited from its base
+type, as ``--resolve-open base-type-merge`` reads it; a container's,
+command container's or meta-command's its own and then each base's,
+nearest first, incomplete 33), each a ``dict``:
+``name``, ``value`` (its text, as written), ``mime_type``
+(``"text/plain"`` when not given) and ``href`` (``None`` when not
+given).  ``Mission.parameter_properties(item)`` gives a parameter's
+ParameterProperties, a ``dict`` of ``data_source`` (``None`` when not
+given, which has no default; else as the schema spells it, such as
+``"telemetered"``), ``read_only`` (``False`` when not given) and
+``persistence`` (``True`` when not given), or ``None`` where the
+parameter gives none; ``Mission.algorithm_info(item)`` an algorithm's,
+a ``dict`` of ``thread`` (``False`` when not given, ``None`` for a
+MathAlgorithm) and ``text``, ``None`` without an AlgorithmText, else a
+``dict`` of its ``language`` (``"pseudo"`` when not given) and
+``text``.  Each raises ``ValueError`` for an item of another kind.
+
+``Mission.integer_size(slot)`` gives the own ``sizeInBits`` of a slot's
+integer type (32 when not given), not its encoding's; and
+``Mission.character_width(slot)`` a string type's ``characterWidth`` in
+bits, or ``"unicode"`` where the type gives none, as the Green Book
+says such a type holds every character of Unicode (incomplete 32).
+Each raises ``ValueError`` for a slot of another kind of type.
+
+    m.integer_size(m.parameter(m.top, "/Demo/ScienceCount"))
+    # 64
+
 ``Mission.format(type_or_slot, value)`` shows an int or a float as text,
 as the type's ``ToString`` ``NumberFormat`` asks, with the
 ``--resolve-open`` readings of NumberFormat the mission was read with
@@ -217,6 +261,7 @@ Monitor = _dynxtce.Monitor
 Deframer = _dynxtce.Deframer
 SyncStatus = _dynxtce.SyncStatus
 Issue = _dynxtce.Issue
+Item = _dynxtce.Item
 Space = _dynxtce.Space
 Node = _dynxtce.Node
 Block = _dynxtce.Block
@@ -228,6 +273,7 @@ UnsupportedError = _dynxtce.UnsupportedError
 InvalidError = _dynxtce.InvalidError
 SetError = _dynxtce.SetError
 
-__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Mission", "Monitor",
-           "Node", "PacketError", "Scratch", "SetError", "Slot", "Space",
-           "Store", "SyncStatus", "Type", "UnsupportedError", "ValueSpace"]
+__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Item", "Mission",
+           "Monitor", "Node", "PacketError", "Scratch", "SetError", "Slot",
+           "Space", "Store", "SyncStatus", "Type", "UnsupportedError",
+           "ValueSpace"]

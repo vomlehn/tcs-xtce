@@ -2477,3 +2477,231 @@ class UnitsTest(unittest.TestCase):
         slot = other.parameter(other.top, "/U/PlainP")
         with self.assertRaises(ValueError):
             self.m.units(slot)
+
+
+class UnitReadingsTest(unittest.TestCase):
+    """A Unit's text with white space at an end, as unit-text-space reads
+    it, and units as Yamcs inherits them (unit-inheritance:yamcs)."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="U">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Spaced">
+        <UnitSet><Unit> m </Unit></UnitSet>
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="Derived" baseType="Spaced"/>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="SpacedP" parameterTypeRef="Spaced"/>
+      <Parameter name="DerivedP" parameterTypeRef="Derived"/>
+    </ParameterSet>
+  </TelemetryMetaData>
+</SpaceSystem>"""
+
+    def texts(self, m: Mission, name: str) -> list[str]:
+        """Gives the texts of a parameter's Units.
+
+        Args:
+            m:    The mission.
+            name: The parameter's name, in the SpaceSystem U.
+
+        Returns:
+            Each Unit's text.
+        """
+        return [u["text"] for u in m.units(m.parameter(m.top, f"/U/{name}"))]
+
+    def test_white_space_at_an_end_is_refused_by_default(self):
+        with self.assertRaisesRegex(ValueError, "unit-text-space"):
+            Mission([self.DOC])
+
+    def test_as_written_keeps_the_white_space(self):
+        m = Mission([self.DOC], resolve_open=["unit-text-space:as-written"])
+        self.assertEqual(self.texts(m, "SpacedP"), [" m "])
+
+    def test_trim_drops_the_white_space_at_its_ends(self):
+        m = Mission([self.DOC], resolve_open=["unit-text-space:trim"])
+        self.assertEqual(self.texts(m, "SpacedP"), ["m"])
+        self.assertEqual(self.texts(m, "DerivedP"), ["m"])
+
+    def test_yamcs_never_inherits_units(self):
+        m = Mission([self.DOC], resolve_open=["unit-text-space:trim"],
+                    match_implementation=["unit-inheritance:yamcs"])
+        self.assertEqual(self.texts(m, "DerivedP"), [])
+
+
+class MetadataTest(unittest.TestCase):
+    """What SpaceSystems say of themselves, AncillaryData,
+    ParameterProperties, algorithms, an integer type's own sizeInBits and
+    a string type's characterWidth, all of Unicode where it is left
+    out."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="M" systemType="asset" assetType="lander">
+  <AncillaryDataSet>
+    <AncillaryData name="owner" mimeType="text/csv">a,b</AncillaryData>
+  </AncillaryDataSet>
+  <Header validationStatus="Working"/>
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Plain" sizeInBits="16">
+        <AncillaryDataSet>
+          <AncillaryData name="x" href="http://example.com">y</AncillaryData>
+        </AncillaryDataSet>
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <StringParameterType name="Narrow" characterWidth="16">
+        <StringDataEncoding encoding="UTF-16BE">
+          <Variable maxSizeInBits="64">
+            <TerminationChar>0000</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </StringParameterType>
+      <StringParameterType name="Open">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="64">
+            <TerminationChar>00</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </StringParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="PlainP" parameterTypeRef="Plain">
+        <ParameterProperties dataSource="local"/>
+      </Parameter>
+      <Parameter name="NarrowP" parameterTypeRef="Narrow"/>
+      <Parameter name="OpenP" parameterTypeRef="Open"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="B" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="k">base</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+      </SequenceContainer>
+      <SequenceContainer name="D">
+        <AncillaryDataSet>
+          <AncillaryData name="k">own</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+        <BaseContainer containerRef="B"/>
+      </SequenceContainer>
+    </ContainerSet>
+    <AlgorithmSet>
+      <CustomAlgorithm name="A">
+        <AlgorithmText language="c">x++;</AlgorithmText>
+      </CustomAlgorithm>
+    </AlgorithmSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <MetaCommandSet>
+      <MetaCommand name="BaseC" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="k">base</AncillaryData>
+        </AncillaryDataSet>
+      </MetaCommand>
+      <MetaCommand name="C">
+        <AncillaryDataSet>
+          <AncillaryData name="k">own</AncillaryData>
+        </AncillaryDataSet>
+        <BaseMetaCommand metaCommandRef="BaseC"/>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+  <SpaceSystem name="Sub"/>
+</SpaceSystem>"""
+
+    def mission(self, *readings: str) -> Mission:
+        """Reads DOC with tcs-xtce 0's readings and then those given.
+
+        Args:
+            readings: Further --resolve-open readings.
+
+        Returns:
+            The mission.
+        """
+        return Mission([self.DOC], resolve_open=["all:tcsxtce-0", *readings])
+
+    def setUp(self):
+        self.m = self.mission()
+
+    def slot(self, name: str):
+        """Gives a parameter's slot.
+
+        Args:
+            name: The parameter's name, in the SpaceSystem M.
+
+        Returns:
+            Its slot.
+        """
+        return self.m.parameter(self.m.top, f"/M/{name}")
+
+    def test_a_space_systems_information(self):
+        m = self.m
+        self.assertEqual(m.space_system_info(m.space_system(m.top, "/M")),
+                         {"classification": "NotClassified",
+                          "system_type": "asset", "asset_type": "lander"})
+        self.assertEqual(m.space_system_info(m.space_system(m.top, "/M/Sub")),
+                         {"classification": None, "system_type": "unknown",
+                          "asset_type": "unknown"})
+        self.assertIsNone(m.space_system_info(m.top))
+
+    def test_ancillary_data(self):
+        m = self.m
+        ss = m.item(m.top, "SpaceSystem", "/M")
+        self.assertEqual(m.ancillary_data(ss),
+                         [{"name": "owner", "value": "a,b",
+                           "mime_type": "text/csv", "href": None}])
+        t = m.item(m.top, "ParameterType", "/M/Plain")
+        self.assertEqual(m.ancillary_data(t),
+                         [{"name": "x", "value": "y", "mime_type": "text/plain",
+                           "href": "http://example.com"}])
+        p = m.item(m.top, "Parameter", "/M/NarrowP")
+        self.assertEqual(m.ancillary_data(p), [])
+
+    def test_derived_items_have_their_own_then_their_bases(self):
+        m = self.m
+        for kind, path in (("Container", "/M/D"), ("MetaCommand", "/M/C")):
+            values = [a["value"]
+                      for a in m.ancillary_data(m.item(m.top, kind, path))]
+            self.assertEqual(values, ["own", "base"], path)
+
+    def test_an_unknown_kind_or_path_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "ParameterType"):
+            self.m.item(self.m.top, "Nothing", "/M/Plain")
+        with self.assertRaises(LookupError):
+            self.m.item(self.m.top, "Parameter", "/M/Plain")
+
+    def test_parameter_properties(self):
+        m = self.m
+        p = m.item(m.top, "Parameter", "/M/PlainP")
+        self.assertEqual(m.parameter_properties(p),
+                         {"data_source": "local", "read_only": False,
+                          "persistence": True})
+        n = m.item(m.top, "Parameter", "/M/NarrowP")
+        self.assertIsNone(m.parameter_properties(n))
+        with self.assertRaisesRegex(ValueError, "isn't a parameter"):
+            m.parameter_properties(m.item(m.top, "Algorithm", "/M/A"))
+
+    def test_algorithm_info(self):
+        m = self.m
+        a = m.item(m.top, "Algorithm", "/M/A")
+        self.assertEqual(m.algorithm_info(a),
+                         {"thread": False,
+                          "text": {"language": "c", "text": "x++;"}})
+        with self.assertRaisesRegex(ValueError, "isn't an algorithm"):
+            m.algorithm_info(m.item(m.top, "Parameter", "/M/PlainP"))
+
+    def test_integer_size(self):
+        self.assertEqual(self.m.integer_size(self.slot("PlainP")), 16)
+        with self.assertRaisesRegex(ValueError, "isn't an integer type"):
+            self.m.integer_size(self.slot("NarrowP"))
+
+    def test_a_given_character_width(self):
+        self.assertEqual(self.m.character_width(self.slot("NarrowP")), 16)
+        with self.assertRaisesRegex(ValueError, "isn't a string type"):
+            self.m.character_width(self.slot("PlainP"))
+
+    def test_an_absent_character_width_is_all_of_unicode(self):
+        self.assertEqual(self.m.character_width(self.slot("OpenP")), "unicode")

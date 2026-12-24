@@ -1668,6 +1668,10 @@ pub const ISSUES: &[Issue] = &[
         &["runtime-error", "float-result"],
         &["float-result"],
     ),
+    // A Unit whose text has XML white space at either end, which XTCE
+    // leaves unsaid whether the unit includes (the user, 2026-12-24,
+    // Q396): refused, its text kept as written, or trimmed at both ends.
+    issue("unit-text-space", &["reject", "as-written", "trim"]),
     was(
         "unlisted-enum",
         &["reject", "runtime-error", "accept"],
@@ -1788,7 +1792,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 11] = [
+pub const DEPARTURES: [Departure; 12] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -1853,6 +1857,13 @@ pub const DEPARTURES: [Departure; 11] = [
         statement: "an alarm range of the outside form puts an inclusive \
                     bound in alarm and an exclusive one in the normal \
                     range, as the Element Description's example has it",
+    },
+    Departure {
+        tag: "unit-inheritance",
+        implementations: &[("yamcs", "never")],
+        statement: "a type with a baseType and no UnitSet of its own has \
+                    its base type's, as every --resolve-open \
+                    base-type-merge reading has it",
     },
 ];
 

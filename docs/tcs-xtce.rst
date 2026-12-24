@@ -6171,23 +6171,27 @@ Dropped extensions
 
 Ignored, without a warning
    What describes data rather than lays it out, which a codec has no
-   use for: ``ParameterProperties`` (``dataSource``, ``readOnly``,
-   ``persistence``, ``SystemName``, ``PhysicalAddressSet``,
-   ``TimeAssociation``; its ``ValidityCondition`` is supported, see
-   Validity conditions),
+   use for: ``ParameterProperties`` (``SystemName``,
+   ``PhysicalAddressSet``, ``TimeAssociation``; its ``dataSource``,
+   ``readOnly`` and ``persistence`` are reported, see the metadata
+   below, and its ``ValidityCondition`` is supported, see Validity
+   conditions),
    ``DefaultRateInStream``,
-   ``LongDescription`` and ``shortDescription``, a ``Header``, an
-   integer or float encoding's ``changeThreshold`` (see
-   `reading-contradictory-53`_), and
-   ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
+   ``LongDescription`` and ``shortDescription``, a ``Header`` but for
+   its ``classification``, which is reported, an integer or float
+   encoding's ``changeThreshold`` (see `reading-contradictory-53`_), and
+   ``AncillaryData`` other than tcs-xtce's own (see Ancillary data),
+   which is reported. A
    container's ``idlePattern`` is ignored too under ``--resolve-open
    idle-pattern:whole-container``, as unallocated bits are zero (see
    `contradictory 21`_); so are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
-   find frames. A string type's ``characterWidth`` is ignored too: the
-   schema calls it a hint about the size of the value to use internally,
-   and the encoding gives the sizes in the packet. A float type's
+   find frames. A string type's ``characterWidth`` is ignored too, but
+   for being reported: the schema calls it a hint about the size of the
+   value to use internally, and the encoding gives the sizes in the
+   packet. So is an integer type's own ``sizeInBits``, apart from its
+   encoding's. A float type's
    ``sizeInBits``, which the schema calls a hint too, is read as
    `reading-ambiguous-25`_ says: by default a written one narrower than
    what the type may have to hold is refused, and otherwise it changes
@@ -6221,12 +6225,68 @@ Ignored, without a warning
      (``XTCE_DYN_TEXT_UNIT``, ``_FACTOR`` or ``_DESCRIPTION``), none of
      which allocates; C++ through ``Mission::units(slot)``, a vector of
      ``Mission::Unit``; and Python through ``Mission.units(slot)``, a
-     list of ``dict``\ s;
+     list of ``dict``\ s. A ``Unit`` whose text starts or ends with
+     white space is read as ``--resolve-open unit-text-space`` says; and
+     ``--match-implementation unit-inheritance:yamcs`` gives a type only
+     its own units, as Yamcs does;
+   * the rest of the metadata the run-time codec reports, each value
+     with the XTCE 1.3 schema's default where the document leaves it
+     out, all resolved when the mission is read, so that asking
+     allocates nothing but a lookup by path:
+
+     * ``Mission::space_system_info(space)``, a ``SpaceSystemInfo``: a
+       ``SpaceSystem``'s ``systemType`` (a ``SystemType``, ``Unknown``
+       when left out), ``assetType`` (``"unknown"`` when left out) and
+       its ``Header``'s ``classification`` (``"NotClassified"`` when the
+       ``Header`` leaves it out, ``None`` with no ``Header``, to which
+       the default belongs); ``None`` for the top, which is no
+       ``SpaceSystem`` of the documents;
+     * ``Mission::item(base, kind, path)`` looks up a named item of an
+       ``ItemKind`` (an algorithm, argument, argument type,
+       BlockMetaCommand, command container, container, aggregate's
+       member, message, meta-command, parameter, parameter type,
+       service, SpaceSystem or stream), giving an ``ItemId``;
+       ``Mission::ancillary_data(item)`` gives its ``AncillaryData`` in
+       document order, each an ``AncillaryData`` (``name``, ``value``,
+       ``mime_type``, ``"text/plain"`` when left out, and ``href``): a
+       type's as inherited, as ``--resolve-open base-type-merge`` says
+       (`contradictory 9`_); a container's, command container's or
+       meta-command's its own and then each base's, nearest first, as
+       the Element Description has them (`incomplete 33`_); and any
+       other item's its own;
+     * ``Mission::parameter_properties(item)``, a parameter's
+       ``ParameterProperties``: ``data_source`` (a ``DataSource``,
+       ``None`` when left out, as it has no default), ``read_only``
+       (``false`` when left out) and ``persistence`` (``true`` when
+       left out); ``None`` where the parameter has none, to which the
+       defaults belong;
+     * ``Mission::algorithm_info(item)``, an algorithm's ``thread``
+       (``false`` when left out; ``None`` for a ``MathAlgorithm``, which
+       has none) and ``AlgorithmText`` (its ``language``, ``"pseudo"``
+       when left out, and text);
+     * ``Mission::integer_size_in_bits(slot)``, the ``sizeInBits`` of a
+       slot's integer type, 32 when left out; and
+       ``Mission::character_width(slot)``, a string type's
+       ``characterWidth``: where the type and its base types leave it
+       out, ``CharacterWidth::Unicode``, as the Green Book says such a
+       type holds every character of Unicode (`incomplete 32`_).
+
+     The C bridge gives the same through ``xtce_dyn_space_system_details``
+     and ``xtce_dyn_space_system_text``; ``xtce_dyn_find_item``;
+     ``xtce_dyn_ancillary_count``, ``xtce_dyn_ancillary`` and
+     ``xtce_dyn_ancillary_text``; ``xtce_dyn_parameter_properties``;
+     ``xtce_dyn_algorithm_details`` and ``xtce_dyn_algorithm_text``;
+     ``xtce_dyn_integer_size``; and ``xtce_dyn_character_width``, each
+     returning a status, with a ``has_`` flag for a value that may be
+     absent. C++ gives them as ``tcsxtce::Mission``'s
+     ``space_system_info``, ``item``, ``ancillary_data``,
+     ``parameter_properties``, ``algorithm_info``, ``integer_size`` and
+     ``character_width``, and Python as ``Mission``'s methods of the
+     same names, ``dict``\ s for the structures;
    * a ``MetaCommand``'s ``SystemName``;
-   * a ``SpaceSystem``'s ``systemType``, ``assetType``,
-     ``operationalStatus`` and ``xml:base`` (which matters only to a
-     relative address, such as an ``AncillaryData``'s ``href``, which is
-     ignored too);
+   * a ``SpaceSystem``'s ``operationalStatus`` and ``xml:base`` (which
+     matters only to a relative address, such as an ``AncillaryData``'s
+     ``href``, which is reported as written);
    * a ``SpaceSystem``'s ``AliasSet``, but for a reference path that
      uses one of its aliases as a step, which is refused (see
      `undefined 70`_);
@@ -6733,6 +6793,17 @@ that depart differently.
        range-form`` still says what a range without one is
        (`contradictory 33`_). Without it, an inclusive bound is in alarm,
        as the Element Description's example has it (`reading-ambiguous-13`_).
+   * - ``unit-inheritance``
+     - ``yamcs``
+     - Gives a type only the units of its own ``UnitSet``, never its base
+       type's, as Yamcs does: its ``BaseDataType`` builder starts each
+       type with an empty list of units, so the copy from the base type,
+       made only where the list is missing, never happens. Checked in
+       Yamcs's ``BaseDataType.java`` (lines 24, 35-36 and 86), at Yamcs
+       5.14.3-SNAPSHOT (commit 36b935a, December 2026). Without it, a
+       type with no units of its own has its base type's, as every
+       ``--resolve-open base-type-merge`` reading has it
+       (`contradictory 9`_).
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

@@ -290,7 +290,8 @@ pub const XTCE_DYN_POSTFIX_ARGUMENT: xtce_dyn_postfix_kind = 4;
 
 /// Which text of a verifier, a significance, a condition's node, a
 /// transmission constraint, an Interlock, a parameter to set, an item of
-/// its derivation, an alarm suspension or a Unit to write: one of the
+/// its derivation, an alarm suspension, a Unit, a SpaceSystem, an
+/// AncillaryData or an algorithm to write: one of the
 /// `XTCE_DYN_TEXT_` constants, a verifier's first, then a significance's,
 /// then a node's, each in the order of its fields, then those the others
 /// add, in the same way; codes are only ever added after the last. A
@@ -365,6 +366,31 @@ pub const XTCE_DYN_TEXT_FACTOR: xtce_dyn_text = 23;
 /// A Unit's `description`; empty when not given, which its
 /// `xtce_dyn_unit_info`'s `has_description` tells from one given empty.
 pub const XTCE_DYN_TEXT_DESCRIPTION: xtce_dyn_text = 24;
+/// A SpaceSystem's Header's classification, `NotClassified`, the
+/// schema's default, where the Header leaves it out; empty where the
+/// SpaceSystem has no Header, which its `xtce_dyn_space_system_info`'s
+/// `has_classification` tells (`xtce_dyn_space_system_text`).
+pub const XTCE_DYN_TEXT_CLASSIFICATION: xtce_dyn_text = 25;
+/// A SpaceSystem's assetType, as written, or `unknown`, the schema's
+/// default.
+pub const XTCE_DYN_TEXT_ASSET_TYPE: xtce_dyn_text = 26;
+/// An AncillaryData's name (`xtce_dyn_ancillary_text`).
+pub const XTCE_DYN_TEXT_ANCILLARY_NAME: xtce_dyn_text = 27;
+/// An AncillaryData's text content, as written.
+pub const XTCE_DYN_TEXT_ANCILLARY_VALUE: xtce_dyn_text = 28;
+/// An AncillaryData's mimeType, as written, or `text/plain`, the
+/// schemas' default.
+pub const XTCE_DYN_TEXT_MIME_TYPE: xtce_dyn_text = 29;
+/// An AncillaryData's href; empty when not given, which its
+/// `xtce_dyn_ancillary_info`'s `has_href` tells from one given empty.
+pub const XTCE_DYN_TEXT_HREF: xtce_dyn_text = 30;
+/// An algorithm's AlgorithmText's language, as written, or `pseudo`, the
+/// schemas' default; empty where it has no AlgorithmText
+/// (`xtce_dyn_algorithm_text`).
+pub const XTCE_DYN_TEXT_LANGUAGE: xtce_dyn_text = 31;
+/// An algorithm's AlgorithmText's text content, as written; empty where
+/// it has no AlgorithmText.
+pub const XTCE_DYN_TEXT_ALGORITHM_TEXT: xtce_dyn_text = 32;
 
 /// The numbers of a reference to a parameter that a condition, a
 /// ReturnParmRef, a PercentComplete or a derivation reads, or that a
