@@ -5829,6 +5829,54 @@ pub fn xtce_dyn_alarms(
     })
 }
 
+/// Gives the alarm level of each value the program has set in a store for
+/// a container or meta-command whose type is a parameter type a
+/// CommandMetaData defines, as `--resolve-open command-alarm-check:on-set`
+/// checks it when it is set (undefined 153), and as `xtce_dyn_alarms`
+/// gives a decoded packet's.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `n`   - The container or meta-command.
+/// * `s`   - The values set.
+/// * `f`   - Called with each.
+/// * `ctx` - What `f` is given first.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_UNSUPPORTED` under any other reading of
+/// `command-alarm-check`, with a reason naming the reading in force and
+/// `on-set`; or another failure's result.
+#[ffi_export]
+pub fn xtce_dyn_set_alarms(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    s: &xtce_dyn_store,
+    f: xtce_dyn_level_fn,
+    ctx: *mut c_void,
+) -> xtce_dyn_result {
+    let Some(n) = node(&m.m, n) else {
+        return FOREIGN;
+    };
+    guard(|| {
+        let r = m.m.set_alarms(n, &s.s, |name, ix, l| {
+            f(
+                ctx,
+                name.as_ptr().cast(),
+                name.len(),
+                ix.as_ptr(),
+                ix.len(),
+                level(l),
+            )
+        });
+        match r {
+            Ok(()) => OK,
+            Err(e) => run_error(&m.m, &e, Some(n)),
+        }
+    })
+}
+
 /// Gives whether the ValidityCondition of each field of the packet last
 /// unpacked into a scratch holds, for each field whose parameter has one.
 ///

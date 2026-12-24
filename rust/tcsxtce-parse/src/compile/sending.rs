@@ -13,8 +13,8 @@
 
 use crate::generated as x;
 use crate::model::{
-    AlarmSuspension, Constraint, Interlock, ParamRef, ParameterToSet, Postfix,
-    SetValue,
+    AlarmSuspension, Constraint, Encoding, Interlock, ParamRef, ParameterToSet,
+    Postfix, SetValue, VType, Verifier,
 };
 use crate::resolve::rejected;
 
@@ -331,7 +331,10 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if a name doesn't resolve, a NewValue doesn't fit its
     /// parameter's type, or a Derivation is malformed or uses a value
-    /// that isn't a number.
+    /// that isn't a number; Unsupported, under `--resolve-open
+    /// command-alarm-check:reject`, the default, for one that sets a
+    /// value whose type, one a CommandMetaData defines, has an alarm
+    /// (undefined 153).
     fn own_to_set(&mut self, key: &Key) -> Result<Vec<ParameterToSet>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.parameter_to_set_list else {
@@ -347,6 +350,19 @@ impl<'a> Compiler<'a> {
             );
             let (parameter, vt) =
                 self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
+            let alarmed = vt.as_deref().is_some_and(command_alarm);
+            if alarmed && self.resolve.is("command-alarm-check", "reject") {
+                return rejected(
+                    "command-alarm-check",
+                    &where_,
+                    "it sets a value whose type is a parameter type of \
+                     CommandMetaData with an alarm, and XTCE doesn't say \
+                     whether the alarm of a value set rather than decoded \
+                     is checked (undefined 153)",
+                );
+            }
+            let check_alarm =
+                alarmed && self.resolve.is("command-alarm-check", "on-set");
             let value = match &p.choice {
                 x::ParameterToSetChoice::NewValue(v) => {
                     if let Some(vt) = &vt {
@@ -375,6 +391,7 @@ impl<'a> Compiler<'a> {
                     .unwrap_or(x::VerifierEnumerationType::Complete)
                     .as_str()
                     .to_string(),
+                check_alarm,
             });
         }
         Ok(out)
@@ -575,6 +592,132 @@ impl<'a> Compiler<'a> {
             });
         }
         Ok(out)
+    }
+
+    /// Rejects, as `--resolve-open stage-without-verifier:reject` asks,
+    /// an Interlock or an alarm suspension that waits for a stage which
+    /// none of the meta-command's verifiers, with its bases', checks
+    /// (incomplete 12). The Element Description settles the case only
+    /// for a parameter to set (660.1-G-2 4.4.5.3.7): the stage is
+    /// reached when the stage before it is, which tcs-xtce follows with
+    /// no option, and so a parameter to set is never refused here.
+    /// `release`, which no verifier checks, and `failed`, which isn't a
+    /// step in the order of stages, are never refused here either; nor
+    /// is anything of a meta-command with no verifiers at all, its
+    /// bases' included: the Element Description starts its alarm
+    /// suspensions at its release (660.1-G-2 4.4.5.3.8), and its
+    /// Interlock is released at once, every stage it could wait for
+    /// being reached at release.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`       - The meta-command's key.
+    /// * `verifiers` - Its verifiers, its bases' combined with its own.
+    /// * `sending`   - What it gives about sending it, with its bases'.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one is rejected.
+    pub(super) fn stages_without_verifiers(
+        &self,
+        key: &Key,
+        verifiers: &[Verifier],
+        sending: &Sending,
+    ) -> Result<()> {
+        // A meta-command with no verifiers at all starts its suspensions
+        // at release, as the Element Description settles, and releases
+        // its Interlock at once.
+        if verifiers.is_empty()
+            || !self.resolve.is("stage-without-verifier", "reject")
+        {
+            return Ok(());
+        }
+        let mut waiting: Vec<(String, &str, &str)> = Vec::new();
+        if let Some(il) = &sending.interlock {
+            waiting.push((
+                format!("its Interlock (given by {})", il.by),
+                "verificationToWaitFor",
+                &il.wait_for,
+            ));
+        }
+        for s in &sending.suspensions {
+            waiting.push((
+                format!(
+                    "its ParameterToSuspendAlarmsOn {} (given by {})",
+                    s.parameter.parameter, s.by
+                ),
+                "verifierToTriggerOn",
+                &s.trigger_on,
+            ));
+        }
+        for (what, attribute, stage) in waiting {
+            let Some(element) = verifier_element(stage) else {
+                continue;
+            };
+            let stage_of = &element[..element.len() - "Verifier".len()];
+            if verifiers.iter().any(|v| v.stage == stage_of) {
+                continue;
+            }
+            return rejected(
+                "stage-without-verifier",
+                &format!("meta-command {}", qname(key)),
+                &format!(
+                    "{what} waits for the stage {attribute}=\"{stage}\", \
+                     but neither the meta-command nor any base it extends \
+                     gives a {element}, so nothing tells when that stage \
+                     is reached; XTCE says when such a stage is reached \
+                     only for a parameter to set (incomplete 12)"
+                ),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Gives the verifier element that checks a stage, as a
+/// VerifierEnumerationType value names the stage.
+///
+/// # Arguments
+///
+/// * `stage` - The stage, as the schema names it, such as `executing`.
+///
+/// # Returns
+///
+/// The element's name, such as `ExecutionVerifier`; `None` for `release`,
+/// which no verifier checks, and for `failed`, which isn't a step in the
+/// order of stages that the others follow.
+fn verifier_element(stage: &str) -> Option<&'static str> {
+    match stage {
+        "transferredToRange" => Some("TransferredToRangeVerifier"),
+        "sentFromRange" => Some("SentFromRangeVerifier"),
+        "received" => Some("ReceivedVerifier"),
+        "accepted" => Some("AcceptedVerifier"),
+        "queued" => Some("QueuedVerifier"),
+        "executing" => Some("ExecutionVerifier"),
+        "complete" => Some("CompleteVerifier"),
+        _ => None,
+    }
+}
+
+/// Says whether a value has an alarm of a parameter type a CommandMetaData
+/// defines, its own or a member's or element's: one whose alarm on a value
+/// set rather than decoded `--resolve-open command-alarm-check` reads
+/// (undefined 153).
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+///
+/// # Returns
+///
+/// Whether it has.
+fn command_alarm(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Array(e) => command_alarm(&e.elem),
+        Encoding::Aggregate(e) => {
+            e.members.iter().any(|m| command_alarm(&m.vtype))
+        }
+        _ => vt.alarm.as_ref().is_some_and(|a| a.command),
     }
 }
 

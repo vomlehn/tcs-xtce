@@ -2993,6 +2993,126 @@ static void keep_level(void *ctx, const char *pattern, size_t len,
 		a->level = level;
 }
 
+/** Reads the mission of run_command_alarm_check under a reading of
+ * --resolve-open command-alarm-check (undefined 153).
+ *
+ * @param doc      The document.
+ * @param len      Its bytes.
+ * @param reading  The reading, such as "command-alarm-check:on-set", or
+ *                 NULL for the default.
+ * @param m        Where the mission goes.
+ * @return         The result of reading it. */
+static xtce_dyn_result read_command_alarm(const char *doc, size_t len,
+					  const char *reading,
+					  xtce_dyn_mission **m)
+{
+	xtce_dyn_document docs[1];
+
+	docs[0] = XTCE_DYN_DOC("cac.xtce", doc, len);
+	return xtce_dyn_mission_read_resolved(docs, 1, reading, m, NULL);
+}
+
+/** Checks --resolve-open command-alarm-check (undefined 153) through the
+ * C bridge: Lvl, of a CommandMetaData's parameter type with a warning
+ * outside 0 to 10, is set by Cmd's ParameterToSet and packed by Cmd.
+ * The default, reject, refuses the document; on-set says the
+ * ParameterToSet's alarm is checked (check_alarm) and
+ * xtce_dyn_set_alarms gives Lvl's level as set; decode-only says it
+ * isn't, and refuses xtce_dyn_set_alarms, naming on-set. */
+static void run_command_alarm_check(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><CommandMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Level\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/><DefaultAlarm>"
+		"<StaticAlarmRanges rangeForm=\"outside\">"
+		"<WarningRange minInclusive=\"0\" maxInclusive=\"10\"/>"
+		"</StaticAlarmRanges></DefaultAlarm></IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"Lvl\" parameterTypeRef=\"Level\"/>"
+		"</ParameterSet><ArgumentTypeSet>"
+		"<IntegerArgumentType name=\"A8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerArgumentType>"
+		"</ArgumentTypeSet><MetaCommandSet>\n"
+		"<MetaCommand name=\"Cmd\"><ArgumentList>"
+		"<Argument name=\"Op\" argumentTypeRef=\"A8\""
+		" initialValue=\"0\"/>"
+		"</ArgumentList>"
+		"<CommandContainer name=\"CmdC\"><EntryList>"
+		"<ArgumentRefEntry argumentRef=\"Op\"/>"
+		"<ParameterRefEntry parameterRef=\"Lvl\"/>"
+		"</EntryList></CommandContainer><ParameterToSetList>"
+		"<ParameterToSet parameterRef=\"Lvl\"><NewValue>5</NewValue>"
+		"</ParameterToSet></ParameterToSetList></MetaCommand>\n"
+		"</MetaCommandSet></CommandMetaData></SpaceSystem>\n";
+	static const char *const readings[2] = {
+		"command-alarm-check:on-set", "command-alarm-check:decode-only"
+	};
+	xtce_dyn_mission *m = NULL;
+	size_t i;
+
+	check(read_command_alarm(doc, sizeof doc - 1, NULL, &m).status
+	      != XTCE_DYN_STATUS_OK,
+	      "command-alarm-check:reject refuses the document");
+	xtce_dyn_mission_free(m);
+	for (i = 0; i < 2; i++) {
+		int on_set = i == 0;
+		xtce_dyn_parameter_to_set_info s;
+		struct alarm_value lvl = {"Lvl", 99};
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_node cmd;
+		xtce_dyn_slot op, slot;
+		xtce_dyn_datum d;
+		xtce_dyn_result r;
+		char msg[512];
+
+		m = NULL;
+		if (!ok(read_command_alarm(doc, sizeof doc - 1, readings[i],
+					   &m),
+			NULL, readings[i]))
+			continue;
+		if (!ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Cmd",
+					      &cmd, NULL, 0, NULL),
+			m, "Cmd")
+		    || !ok(xtce_dyn_argument(m, cmd, "Op", &op, NULL, 0, NULL),
+			   m, "Op")
+		    || !ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Lvl",
+					      &slot, NULL, 0, NULL),
+			   m, "Lvl")
+		    || !ok(xtce_dyn_store_new(m, &store), m, "a store")) {
+			xtce_dyn_mission_free(m);
+			continue;
+		}
+		check(ok(xtce_dyn_parameter_to_set(m, cmd, 0, &s), m,
+			 "Lvl's ParameterToSet")
+		      && s.check_alarm == on_set,
+		      on_set ? "on-set checks a ParameterToSet's alarm"
+			     : "decode-only doesn't check its alarm");
+		memset(&d, 0, sizeof d);
+		d.kind = XTCE_DYN_KIND_INT;
+		d.i = 1;
+		ok(xtce_dyn_store_set(m, store, op, &d), m, "set Op");
+		d.i = 11;
+		ok(xtce_dyn_store_set(m, store, slot, &d), m, "set Lvl");
+		r = xtce_dyn_set_alarms(m, cmd, store, keep_level, &lvl);
+		if (on_set) {
+			check(ok(r, m, "the alarms of values set")
+			      && lvl.level == XTCE_PK_WARNING,
+			      "on-set: Lvl set to 11 is at warning");
+		} else {
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(r.status == XTCE_DYN_STATUS_UNSUPPORTED
+			      && lvl.level == 99
+			      && strstr(msg, "command-alarm-check:on-set")
+			      && strstr(msg, "undefined 153"),
+			      "decode-only refuses the alarms of values set");
+		}
+		xtce_dyn_store_free(store);
+		xtce_dyn_mission_free(m);
+	}
+}
+
 /** Counts frames.
  *
  * @param ctx    The count.
@@ -5814,6 +5934,7 @@ int main(int argc, char **argv)
 	run_string_escapes();
 	run_readings_batch2(argv[1]);
 	run_number_format();
+	run_command_alarm_check();
 	run_units();
 	run_metadata();
 	run_container_checks();

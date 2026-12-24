@@ -580,6 +580,10 @@ pub struct xtce_dyn_parameter_to_set_info {
     /// Its setOnVerification: an `XTCE_DYN_VERIFICATION_` code,
     /// `XTCE_DYN_VERIFICATION_COMPLETE` when not given.
     pub set_on: xtce_dyn_verification,
+    /// Whether the program is to check the parameter's alarm when it
+    /// sets the value, as `--resolve-open command-alarm-check:on-set`
+    /// reads XTCE (undefined 153).
+    pub check_alarm: bool,
 }
 
 /// One item of a parameter to set's derivation: its numbers. Its texts
@@ -2807,6 +2811,7 @@ pub fn xtce_dyn_parameter_to_set(
                     value,
                     postfix,
                     set_on: verification(&s.set_on)?,
+                    check_alarm: s.check_alarm,
                 })
             })
             .map(|s| give(out, s)),

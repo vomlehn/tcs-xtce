@@ -55,5 +55,14 @@ Locations:
   relative or absolute."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Text to add, for a committee proposal: the schema's annotation of
+``NameReferenceWithPathType`` and ``ExpandedNameReferenceWithPathType``
+should say whether a relative path that names nothing from the
+SpaceSystem the reference is in is looked for from each enclosing
+SpaceSystem in turn, as an unqualified name is, or names only what it
+points to from there, as the Element Description's 3.3.1 b reads.
+tcs-xtce looks for it from each enclosing SpaceSystem by default, as
+Yamcs does, by the user's decision, until the committee settles it.
+
 tcs-xtce's reading: `undefined 91 in the manual
 <tcs-xtce.html#reading-undefined-91>`__.
