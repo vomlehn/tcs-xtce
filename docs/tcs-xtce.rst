@@ -4812,11 +4812,13 @@ Sending a command
    verifiers checks is reached when the stage before it is, as the
    Element Description has it for a parameter to set; an ``Interlock``
    or an alarm suspension that waits for one is refused unless
-   ``--resolve-open stage-without-verifier:assumed`` reads it so too
-   (see `reading-incomplete-12`_). A ``verificationProgressPercentage`` given
-   with a stage other than ``queued`` or ``executing``, which the schema
-   says it doesn't apply to, is reported as given, with a warning, under
-   ``--resolve-open progress-stage:as-given`` (see `contradictory 67`_).
+   ``--resolve-open stage-without-verifier:assumed`` reads it so too,
+   but for a suspension of a meta-command with no verifiers at all,
+   which starts at its release (see `reading-incomplete-12`_). A
+   ``verificationProgressPercentage`` given with a stage other than
+   ``queued`` or ``executing``, which the schema says it doesn't apply
+   to, is reported as given, with a warning, under ``--resolve-open
+   progress-stage:as-given`` (see `contradictory 67`_).
    The C
    and Python bridges give the same.
 

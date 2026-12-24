@@ -3373,6 +3373,7 @@ mod tests {
         ("spline-extrapolate", "end-segment"),
         ("spline-order", "per-segment"),
         ("spline-point-order", "sort"),
+        ("stage-without-verifier", "assumed"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
         ("string-fixed-padding", "keep-padding"),

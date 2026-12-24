@@ -1187,9 +1187,10 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
     let other = set(&simple("Accepted", "", 1));
     let e = read(&doc(&other, il), &[reject]).err().unwrap();
     assert!(e.contains("QueuedVerifier"), "{e}");
-    // An alarm suspension starting at a stage no verifier checks is
-    // refused; one at release, the default, which no verifier checks, is
-    // not, and nor is one at failed or an Interlock waiting for it.
+    // An alarm suspension starting at a stage no verifier checks, in a
+    // meta-command with some verifiers, is refused; one at release, the
+    // default, which no verifier checks, is not, and nor is one at
+    // failed or an Interlock waiting for it.
     let suspend = |at: &str| {
         format!(
             r#"<ParametersToSuspendAlarmsOnSet>
@@ -1198,23 +1199,19 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
             </ParametersToSuspendAlarmsOnSet>"#
         )
     };
-    let e = read(
-        &doc("", &suspend(r#"verifierToTriggerOn="received""#)),
-        &[reject],
-    )
-    .err()
-    .unwrap();
+    let received = suspend(r#"verifierToTriggerOn="received""#);
+    let e = read(&doc(&other, &received), &[reject]).err().unwrap();
     assert!(e.contains("ReceivedVerifier"), "{e}");
     assert!(e.contains("ParameterToSuspendAlarmsOn /Sat/T"), "{e}");
-    let (m, c) = read(
-        &doc("", &suspend(r#"verifierToTriggerOn="received""#)),
-        &[assumed],
-    )
-    .unwrap();
+    let (m, c) = read(&doc(&other, &received), &[assumed]).unwrap();
     assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
     for at in ["", r#"verifierToTriggerOn="failed""#] {
-        assert!(read(&doc("", &suspend(at)), &[reject]).is_ok(), "{at}");
+        assert!(read(&doc(&other, &suspend(at)), &[reject]).is_ok(), "{at}");
     }
+    // A meta-command with no verifiers at all starts its suspensions at
+    // release, as 660.1-G-2 4.4.5.3.8 settles, so none is refused.
+    let (m, c) = read(&doc("", &received), &[reject]).unwrap();
+    assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
     let failed = r#"<Interlock verificationToWaitFor="failed"/>"#;
     assert!(read(&doc("", failed), &[reject]).is_ok());
 }

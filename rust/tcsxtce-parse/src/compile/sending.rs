@@ -585,7 +585,10 @@ impl<'a> Compiler<'a> {
     /// reached when the stage before it is, which tcs-xtce follows with
     /// no option, and so a parameter to set is never refused here.
     /// `release`, which no verifier checks, and `failed`, which isn't a
-    /// step in the order of stages, are never refused here either.
+    /// step in the order of stages, are never refused here either; nor
+    /// is an alarm suspension of a meta-command with no verifiers at all,
+    /// which the Element Description starts at the command's release
+    /// (660.1-G-2 4.4.5.3.8).
     ///
     /// # Arguments
     ///
@@ -613,7 +616,14 @@ impl<'a> Compiler<'a> {
                 &il.wait_for,
             ));
         }
-        for s in &sending.suspensions {
+        // A meta-command with no verifiers at all starts its suspensions
+        // at release, as the Element Description settles.
+        let suspensions = if verifiers.is_empty() {
+            &[][..]
+        } else {
+            &sending.suspensions[..]
+        };
+        for s in suspensions {
             waiting.push((
                 format!(
                     "its ParameterToSuspendAlarmsOn {} (given by {})",
