@@ -14,7 +14,7 @@
 use crate::generated as x;
 use crate::model::{
     AlarmSuspension, Constraint, Interlock, ParamRef, ParameterToSet, Postfix,
-    SetValue,
+    SetValue, Verifier,
 };
 use crate::resolve::rejected;
 
@@ -575,6 +575,110 @@ impl<'a> Compiler<'a> {
             });
         }
         Ok(out)
+    }
+
+    /// Rejects, as `--resolve-open stage-without-verifier:reject` asks,
+    /// an Interlock or an alarm suspension that waits for a stage which
+    /// none of the meta-command's verifiers, with its bases', checks
+    /// (incomplete 12). The Element Description settles the case only
+    /// for a parameter to set (660.1-G-2 4.4.5.3.7): the stage is
+    /// reached when the stage before it is, which tcs-xtce follows with
+    /// no option, and so a parameter to set is never refused here.
+    /// `release`, which no verifier checks, and `failed`, which isn't a
+    /// step in the order of stages, are never refused here either; nor
+    /// is anything of a meta-command with no verifiers at all, its
+    /// bases' included: the Element Description starts its alarm
+    /// suspensions at its release (660.1-G-2 4.4.5.3.8), and its
+    /// Interlock is released at once, every stage it could wait for
+    /// being reached at release.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`       - The meta-command's key.
+    /// * `verifiers` - Its verifiers, its bases' combined with its own.
+    /// * `sending`   - What it gives about sending it, with its bases'.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one is rejected.
+    pub(super) fn stages_without_verifiers(
+        &self,
+        key: &Key,
+        verifiers: &[Verifier],
+        sending: &Sending,
+    ) -> Result<()> {
+        // A meta-command with no verifiers at all starts its suspensions
+        // at release, as the Element Description settles, and releases
+        // its Interlock at once.
+        if verifiers.is_empty()
+            || !self.resolve.is("stage-without-verifier", "reject")
+        {
+            return Ok(());
+        }
+        let mut waiting: Vec<(String, &str, &str)> = Vec::new();
+        if let Some(il) = &sending.interlock {
+            waiting.push((
+                format!("its Interlock (given by {})", il.by),
+                "verificationToWaitFor",
+                &il.wait_for,
+            ));
+        }
+        for s in &sending.suspensions {
+            waiting.push((
+                format!(
+                    "its ParameterToSuspendAlarmsOn {} (given by {})",
+                    s.parameter.parameter, s.by
+                ),
+                "verifierToTriggerOn",
+                &s.trigger_on,
+            ));
+        }
+        for (what, attribute, stage) in waiting {
+            let Some(element) = verifier_element(stage) else {
+                continue;
+            };
+            let stage_of = &element[..element.len() - "Verifier".len()];
+            if verifiers.iter().any(|v| v.stage == stage_of) {
+                continue;
+            }
+            return rejected(
+                "stage-without-verifier",
+                &format!("meta-command {}", qname(key)),
+                &format!(
+                    "{what} waits for the stage {attribute}=\"{stage}\", \
+                     but neither the meta-command nor any base it extends \
+                     gives a {element}, so nothing tells when that stage \
+                     is reached; XTCE says when such a stage is reached \
+                     only for a parameter to set (incomplete 12)"
+                ),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Gives the verifier element that checks a stage, as a
+/// VerifierEnumerationType value names the stage.
+///
+/// # Arguments
+///
+/// * `stage` - The stage, as the schema names it, such as `executing`.
+///
+/// # Returns
+///
+/// The element's name, such as `ExecutionVerifier`; `None` for `release`,
+/// which no verifier checks, and for `failed`, which isn't a step in the
+/// order of stages that the others follow.
+fn verifier_element(stage: &str) -> Option<&'static str> {
+    match stage {
+        "transferredToRange" => Some("TransferredToRangeVerifier"),
+        "sentFromRange" => Some("SentFromRangeVerifier"),
+        "received" => Some("ReceivedVerifier"),
+        "accepted" => Some("AcceptedVerifier"),
+        "queued" => Some("QueuedVerifier"),
+        "executing" => Some("ExecutionVerifier"),
+        "complete" => Some("CompleteVerifier"),
+        _ => None,
     }
 }
 
