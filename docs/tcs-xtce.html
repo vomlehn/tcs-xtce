@@ -8762,7 +8762,9 @@ starts checking at the window's origin, the time its
 <tt class="docutils literal">timeWindowIsRelativeTo</tt> names: <tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt> gives the
 window's start as <tt class="docutils literal">PT0S</tt>, as though it were written, so that an
 application needs no reading of its own, and the C and Python
-bridges give the same.</p>
+bridges give the same. Yamcs reads it so: its verifier starts
+checking at once where a window has no start (Yamcs's
+<tt class="docutils literal">CommandVerificationHandler.scheduleVerifier</tt>).</p>
 </li>
 </ol>
 </div>
@@ -17100,6 +17102,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 --resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
 --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
 --resolve-open=calibrated-rounding:half-up,path-scope:upward
+--resolve-open=check-window-start:window-origin
 </pre>
 <p>and space_packet_parser's with
 <tt class="docutils literal"><span class="pre">partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins</span></tt>.
