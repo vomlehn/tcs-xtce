@@ -5804,9 +5804,14 @@ Initial values
    values (see Criteria), and refused, as they are, when it isn't a
    valid value of its type. A string's may have C's simple escapes
    (``\n``, ``\t``, ``\"``, ``\\`` and the others of one letter, and
-   ``\0``), as XTCE says; other escapes are unsupported, unless
-   ``--resolve-open string-escapes:full-escapes`` reads them (see `undefined
-   23`_), and the string must fit its field. Binary data is fitted to its fixed
+   ``\0``), as XTCE says, and ``\u``, as the Element Description says,
+   read as C reads a universal character name (ISO/IEC 9899:2024, 6.4.3):
+   exactly four hexadecimal digits, of either case, naming any character
+   but a surrogate (D800 to DFFF), so ``\u00e9`` is é. Other escapes are
+   unsupported, unless ``--resolve-open string-escapes:full-escapes`` reads
+   them (see `undefined 23`_ and `contradictory 41`_). Every character
+   must be one the string's character set has, and the string must fit
+   its field. Binary data is fitted to its fixed
    size: as the binary types' annotation says, "extra bits are truncated
    from the MSB (leftmost)". A value shorter than its field is refused,
    as XTCE doesn't say what fills it out, unless ``--resolve-open

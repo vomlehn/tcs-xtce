@@ -1210,6 +1210,99 @@ static void run_non_abstract_base(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** The parts of a document run_string_escapes reads: command Go sends a
+ * 64-bit UTF-8 string argument S, whose type T's initialValue goes
+ * between the two. */
+static const char escapes_head[] =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"Sat\"><CommandMetaData><ArgumentTypeSet>"
+	"<StringArgumentType name=\"T\" initialValue=\"";
+static const char escapes_tail[] =
+	"\"><StringDataEncoding encoding=\"UTF-8\"><SizeInBits><Fixed>"
+	"<FixedValue>64</FixedValue></Fixed><TerminationChar>00"
+	"</TerminationChar></SizeInBits></StringDataEncoding>"
+	"</StringArgumentType></ArgumentTypeSet><MetaCommandSet>"
+	"<MetaCommand name=\"Go\"><ArgumentList>"
+	"<Argument name=\"S\" argumentTypeRef=\"T\"/></ArgumentList>"
+	"<CommandContainer name=\"GoC\"><EntryList>"
+	"<ArgumentRefEntry argumentRef=\"S\"/></EntryList>"
+	"</CommandContainer></MetaCommand></MetaCommandSet>"
+	"</CommandMetaData></SpaceSystem>";
+
+/** Reads the document of run_string_escapes with an initialValue.
+ *
+ * @param value    The initialValue, as written in the document.
+ * @param resolve  The --resolve-open readings, or NULL.
+ * @param m        Where the mission goes, NULL if refused.
+ * @param why      Where the read error goes, NULL if read.
+ * @return         What reading it gave. */
+static xtce_dyn_result read_escapes(const char *value, const char *resolve,
+				    xtce_dyn_mission **m,
+				    xtce_dyn_read_error **why)
+{
+	static char doc[2048];
+	xtce_dyn_document docs[1];
+
+	snprintf(doc, sizeof doc, "%s%s%s", escapes_head, value, escapes_tail);
+	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, strlen(doc));
+	*m = NULL;
+	*why = NULL;
+	return xtce_dyn_mission_read_resolved(docs, 1, resolve, m, why);
+}
+
+/** Reads a string initialValue's \u escape as C reads a universal
+ * character name (ISO/IEC 9899:2024, 6.4.3), with no option, the Element
+ * Description settling that \u is an escape (undefined 23, contradictory
+ * 41): Go packs "a\u00e9\u0041" as aéA in UTF-8. Escapes C refuses, too
+ * few digits and a surrogate, are refused, saying so, and \U is refused
+ * unless string-escapes:full-escapes is given, naming that argument. */
+static void run_string_escapes(void)
+{
+	static const uint8_t want[8] = {'a', 0xc3, 0xa9, 'A', 0, 0, 0, 0};
+	static const char *const resolves[] = {
+		NULL, "string-escapes:full-escapes"};
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *why = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node go;
+	xtce_bytes_ref out;
+	size_t i;
+
+	for (i = 0; i < sizeof resolves / sizeof resolves[0]; i++) {
+		if (!ok(read_escapes("a\\u00e9\\u0041", resolves[i], &m, &why),
+			NULL, "a \\u escape"))
+			continue;
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Go", &go,
+					 NULL, 0, NULL),
+		   m, "Go");
+		check(ok(xtce_dyn_pack(m, go, store, &out), m, "pack Go")
+		      && out.len == sizeof want
+		      && memcmp(out.ptr, want, sizeof want) == 0,
+		      "\\u00e9 is packed as e acute in UTF-8");
+		xtce_dyn_store_free(store);
+		store = NULL;
+		xtce_dyn_mission_free(m);
+	}
+	read_escapes("\\u0e9", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "\\u0e9, with 3 hexadecimal digits at "
+				 "the end of the value, where \\u takes "
+				 "exactly four"),
+	      "too few digits are refused");
+	read_escapes("\\uD800", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "\\uD800, naming D800, a surrogate "
+				 "code point"),
+	      "a surrogate is refused");
+	read_escapes("\\U0001F600", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "the resolve argument "
+				 "\"string-escapes:full-escapes\""),
+	      "\\U is refused, naming the argument that reads it");
+	xtce_dyn_mission_free(m);
+}
+
 /** Packs an abstract container, which is refused, and checks that the
  * message names the setting that packs it as a C program writes it. */
 static void run_abstract_packing(void)
@@ -4854,6 +4947,7 @@ int main(int argc, char **argv)
 	run_issue();
 	run_non_abstract_base();
 	run_abstract_packing();
+	run_string_escapes();
 	run_readings_batch2(argv[1]);
 	run_number_format();
 	run_name_scope();

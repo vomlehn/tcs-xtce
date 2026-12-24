@@ -1842,26 +1842,50 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
     assert!(got.contains("is not a label of type"), "{got}");
 }
 
+/// Reads the initialValue of a string argument type of 64 bits, a
+/// terminating zero among them.
+///
+/// # Arguments
+///
+/// * `value`   - The initialValue, as written in the document.
+/// * `charset` - The type's character set, such as UTF-8.
+/// * `resolve` - The `--resolve-open` readings, comma-separated, or "".
+///
+/// # Returns
+///
+/// The value read, or the message of the error reading it.
+fn string_value(
+    value: &str,
+    charset: &str,
+    resolve: &'static str,
+) -> Result<Option<Lit>, String> {
+    let t = STRING_T
+        .replace(
+            "<StringDataEncoding>",
+            &format!(r#"<StringDataEncoding encoding="{charset}">"#),
+        )
+        .replace("32<", "64<");
+    let text = go(&with(&t, &format!(r#" initialValue="{value}""#)), "");
+    let opts = if resolve.is_empty() {
+        Options::default()
+    } else {
+        Options::resolving(resolve)
+    };
+    try_compile_with(&[&text], &opts)
+        .map(|m| {
+            let n = m.nodes[0].get(&m.recs);
+            n.fields[0].1.get(&m.recs).initial.clone()
+        })
+        .map_err(|e| e.render(Spelling::CommandLine))
+}
+
 #[test]
 fn all_of_cs_escapes_are_read_on_request() {
     // XTCE's "etc." leaves open which escapes a string value may have
     // (undefined 23); string-escapes:full-escapes reads all of C's, an octal or
     // hexadecimal one a code unit of the string's character set.
-    let opts = Options::resolving("string-escapes:full-escapes");
     let got = |value: &str, charset: &str| {
-        let t = STRING_T
-            .replace(
-                "<StringDataEncoding>",
-                &format!(r#"<StringDataEncoding encoding="{charset}">"#),
-            )
-            .replace("32<", "64<");
-        let text = go(&with(&t, &format!(r#" initialValue="{value}""#)), "");
-        try_compile_with(&[&text], &opts)
-            .map(|m| {
-                let n = m.nodes[0].get(&m.recs);
-                n.fields[0].1.get(&m.recs).initial.clone()
-            })
-            .map_err(|e| e.render(Spelling::CommandLine))
+        string_value(value, charset, "string-escapes:full-escapes")
     };
     let s = |v: &str| Ok(Some(Lit::Str(v.into())));
     // Code units: UTF-8 bytes C3 A9 are é; in ISO-8859-1 each is a
@@ -1876,6 +1900,134 @@ fn all_of_cs_escapes_are_read_on_request() {
     assert!(e.contains("aren't UTF-8 text"), "{e}");
     let e = got(r"\x141", "UTF-8").unwrap_err();
     assert!(e.contains("isn't one 8-bit UTF-8 code unit"), "{e}");
+}
+
+#[test]
+fn a_u_escape_is_read_as_cs_universal_character_name() {
+    // The Green Book says \u gives a Unicode character in a string's
+    // initialValue (undefined 23, contradictory 41); its form is C's
+    // universal character name (ISO/IEC 9899:2024, 6.4.3): exactly four
+    // hexadecimal digits, of either case, naming any code point but a
+    // surrogate. Inside a string literal C allows control characters and
+    // the basic character set too. It is read with no option, and under
+    // string-escapes:full-escapes the same.
+    let s = |v: &str| Ok(Some(Lit::Str(v.into())));
+    for resolve in ["", "string-escapes:reject", "string-escapes:full-escapes"]
+    {
+        let got = |value: &str| string_value(value, "UTF-8", resolve);
+        assert_eq!(got(r"\u00e9"), s("é"), "{resolve}");
+        assert_eq!(got(r"\u00E9"), s("é"), "{resolve}");
+        assert_eq!(got(r"a\u0041\u0024"), s("aA$"), "{resolve}");
+        assert_eq!(got(r"\u000a"), s("\n"), "{resolve}");
+        // Exactly four digits: a fifth is a character of its own.
+        assert_eq!(got(r"\u00e9f"), s("éf"), "{resolve}");
+        // Each side of the surrogates, and the last of the 16-bit ones.
+        assert_eq!(got(r"\uD7FF"), s("\u{d7ff}"), "{resolve}");
+        assert_eq!(got(r"\uE000"), s("\u{e000}"), "{resolve}");
+        assert_eq!(got(r"\uFFFF"), s("\u{ffff}"), "{resolve}");
+        // With the other escapes read by default.
+        assert_eq!(got(r"\t\u00e9\n"), s("\té\n"), "{resolve}");
+    }
+    // In a character set that has the character.
+    assert_eq!(string_value(r"\u00e9", "ISO-8859-1", ""), s("é"));
+    assert_eq!(string_value(r"\u00e9", "UTF-16", ""), s("é"));
+}
+
+#[test]
+fn a_u_escape_c_refuses_is_refused() {
+    // Each refusal says what was found and what C allows; one invalid
+    // escape a case.
+    for resolve in ["", "string-escapes:full-escapes"] {
+        let bad = |value: &str, want: &str| {
+            let e = string_value(value, "UTF-8", resolve).unwrap_err();
+            assert!(e.contains(want), "{value} under {resolve:?}: {e}");
+            assert!(e.contains("ISO/IEC 9899:2024, 6.4.3"), "{e}");
+        };
+        // Too few digits: at the end, before something not a digit, and
+        // none at all.
+        bad(
+            r"\u12",
+            concat!(
+                r"\u12, with 2 hexadecimal digits at the end of the value, ",
+                r"where \u takes exactly four"
+            ),
+        );
+        bad(r"\u12g4", r"\u12, with 2 hexadecimal digits before 'g'");
+        bad(r"\u", r"\u, with 0 hexadecimal digits at the end");
+        bad(r"\u0", r"\u0, with 1 hexadecimal digit at the end");
+        bad(r"\u00 e9", r"\u00, with 2 hexadecimal digits before ' '");
+        // A sign isn't a digit, though Rust's number parser takes one.
+        bad(r"\u+0e9", r"\u, with 0 hexadecimal digits before '+'");
+        // Surrogates, each end of their range.
+        bad(r"\uD800", r"\uD800, naming D800, a surrogate code point");
+        bad(r"\udfff", r"\udfff, naming DFFF, a surrogate code point");
+    }
+    // Under reject the message offers \U through full-escapes.
+    let e = string_value(r"\uD83D\uDE00", "UTF-8", "").unwrap_err();
+    assert!(
+        e.contains(
+            "--resolve-open string-escapes:full-escapes, its \\U escape"
+        ),
+        "{e}"
+    );
+    // A character the string's set can't hold is refused, naming it.
+    let e = string_value(r"\u00e9", "US-ASCII", "").unwrap_err();
+    assert!(
+        e.contains(
+            "has a character, 'é' (U+00E9), that type /Sat/T's character \
+             set, US-ASCII, can't hold"
+        ),
+        "{e}"
+    );
+    // \U is still refused by default, naming the option that reads it.
+    let e = string_value(r"\U0001F600", "UTF-8", "").unwrap_err();
+    assert!(
+        e.contains(
+            "has an escape, \\U, that tcs-xtce doesn't read; --resolve-open \
+             string-escapes:full-escapes reads"
+        ),
+        "{e}"
+    );
+    // So are octal and hexadecimal escapes.
+    for value in [r"\101", r"\x41"] {
+        let e = string_value(value, "UTF-8", "").unwrap_err();
+        assert!(e.contains("that tcs-xtce doesn't read"), "{value}: {e}");
+    }
+}
+
+#[test]
+fn a_big_u_escape_is_read_as_cs_universal_character_name() {
+    // Under string-escapes:full-escapes, \U takes exactly eight
+    // hexadecimal digits naming a code point up to 10FFFF but a surrogate
+    // (ISO/IEC 9899:2024, 6.4.3).
+    let full = "string-escapes:full-escapes";
+    let got = |value: &str| string_value(value, "UTF-8", full);
+    let s = |v: &str| Ok(Some(Lit::Str(v.into())));
+    assert_eq!(got(r"\U0010FFFF"), s("\u{10ffff}"));
+    assert_eq!(got(r"\U000000e9"), s("é"));
+    assert_eq!(got(r"\U0001F600a"), s("😀a"));
+    let bad = |value: &str, want: &str| {
+        let e = got(value).unwrap_err();
+        assert!(e.contains(want), "{value}: {e}");
+        assert!(e.contains("ISO/IEC 9899:2024, 6.4.3"), "{e}");
+    };
+    bad(
+        r"\U1F600",
+        concat!(
+            r"\U1F600, with 5 hexadecimal digits at the end of the value, ",
+            r"where \U takes exactly eight"
+        ),
+    );
+    bad(
+        r"\U0001F60g",
+        r"\U0001F60, with 7 hexadecimal digits before 'g'",
+    );
+    bad(
+        r"\U0000D800",
+        r"\U0000D800, naming D800, a surrogate code point",
+    );
+    bad(r"\U00110000", r"\U00110000, naming 110000, above 10FFFF");
+    bad(r"\UFFFFFFFF", r"\UFFFFFFFF, naming FFFFFFFF, above 10FFFF");
 }
 
 /// Argument types for JSON initialValues: an 8-bit unsigned E, a float

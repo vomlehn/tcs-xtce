@@ -2328,3 +2328,74 @@ class ValidityWithholdTest(unittest.TestCase):
         with self.assertRaisesRegex(
                 ValueError, "the algorithm giving Sum.*withheld-input:reject"):
             self.read("validity-effect:withhold")
+
+
+class StringEscapesTest(unittest.TestCase):
+    """A string initialValue's \\u escape is read as C reads a universal
+    character name (ISO/IEC 9899:2024, 6.4.3) with no option, the Element
+    Description settling that \\u is an escape (undefined 23, contradictory
+    41); escapes C refuses are refused through Python too."""
+
+    @staticmethod
+    def doc(value: str) -> bytes:
+        """Gives a document whose command Go sends a 64-bit UTF-8 string
+        argument S, starting with an initialValue.
+
+        Args:
+            value: The initialValue, as written in the document.
+
+        Returns:
+            The document.
+        """
+        return ('<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
+                'name="Sat"><CommandMetaData><ArgumentTypeSet>'
+                f'<StringArgumentType name="T" initialValue="{value}">'
+                '<StringDataEncoding encoding="UTF-8"><SizeInBits><Fixed>'
+                '<FixedValue>64</FixedValue></Fixed><TerminationChar>00'
+                '</TerminationChar></SizeInBits></StringDataEncoding>'
+                '</StringArgumentType></ArgumentTypeSet><MetaCommandSet>'
+                '<MetaCommand name="Go"><ArgumentList><Argument name="S" '
+                'argumentTypeRef="T"/></ArgumentList><CommandContainer '
+                'name="GoC"><EntryList><ArgumentRefEntry argumentRef="S"/>'
+                '</EntryList></CommandContainer></MetaCommand>'
+                '</MetaCommandSet></CommandMetaData></SpaceSystem>').encode()
+
+    def packed(self, value: str, resolve: list[str]) -> bytes:
+        """Packs command Go with S at its initialValue.
+
+        Args:
+            value:   S's initialValue, as written in the document.
+            resolve: The --resolve-open readings.
+
+        Returns:
+            The packed command.
+        """
+        m = Mission([self.doc(value)], resolve_open=resolve)
+        return m.pack(m.meta_command(m.top, "/Sat/Go"), m.store())
+
+    def test_u_is_read_with_no_option(self):
+        for resolve in [[], ["string-escapes:full-escapes"]]:
+            self.assertEqual(self.packed(r"a\u00e9\u0041", resolve),
+                             b"a\xc3\xa9A\x00\x00\x00\x00")
+
+    def test_too_few_digits_are_refused(self):
+        with self.assertRaisesRegex(
+                ValueError,
+                r"\\u0e9, with 3 hexadecimal digits at the end of the value,"
+                r" where \\u takes exactly four.*ISO/IEC 9899:2024, 6\.4\.3"):
+            Mission([self.doc(r"\u0e9")])
+
+    def test_a_surrogate_is_refused(self):
+        with self.assertRaisesRegex(
+                ValueError, r"\\uD800, naming D800, a surrogate code point"):
+            Mission([self.doc(r"\uD800")])
+
+    def test_big_u_is_refused_unless_full_escapes(self):
+        with self.assertRaisesRegex(
+                ValueError,
+                r"\\U, that tcs-xtce doesn't read; "
+                r'resolve_open=\["string-escapes:full-escapes"\]'):
+            Mission([self.doc(r"\U0001F600")])
+        self.assertEqual(
+            self.packed(r"\U0001F600", ["string-escapes:full-escapes"]),
+            b"\xf0\x9f\x98\x80\x00\x00\x00\x00")

@@ -6075,9 +6075,14 @@ precedence over its type's. It is read in the forms of comparison
 values (see Criteria), and refused, as they are, when it isn't a
 valid value of its type. A string's may have C's simple escapes
 (<tt class="docutils literal">\n</tt>, <tt class="docutils literal">\t</tt>, <tt class="docutils literal">\&quot;</tt>, <tt class="docutils literal">\\</tt> and the others of one letter, and
-<tt class="docutils literal">\0</tt>), as XTCE says; other escapes are unsupported, unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined
-23</a>), and the string must fit its field. Binary data is fitted to its fixed
+<tt class="docutils literal">\0</tt>), as XTCE says, and <tt class="docutils literal">\u</tt>, as the Element Description says,
+read as C reads a universal character name (ISO/IEC 9899:2024, 6.4.3):
+exactly four hexadecimal digits, of either case, naming any character
+but a surrogate (D800 to DFFF), so <tt class="docutils literal">\u00e9</tt> is é. Other escapes are
+unsupported, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads
+them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a> and <a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>). Every character
+must be one the string's character set has, and the string must fit
+its field. Binary data is fitted to its fixed
 size: as the binary types' annotation says, &quot;extra bits are truncated
 from the MSB (leftmost)&quot;. A value shorter than its field is refused,
 as XTCE doesn't say what fills it out, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -7183,9 +7188,30 @@ above is <tt class="docutils literal"><span class="pre">calibration-precision:li
 <tt class="docutils literal"><span class="pre">calibration-precision:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-23"><strong>Escapes in a string value</strong> (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>). tcs-xtce reads C's
-simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal, hexadecimal and
-universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt> and <tt class="docutils literal">\U</tt>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads them as C does.</p>
+simple escapes and <tt class="docutils literal">\0</tt>, and <tt class="docutils literal">\u</tt>, and refuses octal,
+hexadecimal and <tt class="docutils literal">\U</tt> escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt> and <tt class="docutils literal">\U</tt>) as
+unsupported; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads
+them as C does.</p>
+<p>Why <tt class="docutils literal">\u</tt> needs no option: the specification and the schemas leave
+open which escapes &quot;etc.&quot; covers, and the Element Description
+settles that <tt class="docutils literal">\u</tt> is one, saying a string's <tt class="docutils literal">initialValue</tt> &quot;uses
+\u for Unicode escapes&quot; (660.1-G-2, 4.3.2.4.2.3, p. 4-69), as
+<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says tcs-xtce then
+does. It doesn't give the escape's form; since the schema calls the
+escapes &quot;C language style&quot;, tcs-xtce reads <tt class="docutils literal">\u</tt> as C reads a
+universal character name (ISO/IEC 9899:2024, 6.4.3): exactly four
+hexadecimal digits, of either case, so <tt class="docutils literal">\u00e9f</tt> is é followed by
+f. In a string literal C refuses only a value in the surrogate range
+D800 to DFFF (its refusal of control characters and of its basic
+character set applies outside character constants and string
+literals), and so does tcs-xtce, as it does fewer than four digits.
+A character above FFFF can't be written with <tt class="docutils literal">\u</tt>, then, but can
+be written itself, or with <tt class="docutils literal">\U</tt> under <tt class="docutils literal"><span class="pre">full-escapes</span></tt>; a pair of
+UTF-16 surrogates written as two <tt class="docutils literal">\u</tt> escapes, as Java and JSON
+write one, is refused. A character the string's character set
+doesn't have is refused too, as it is when written itself; C leaves
+such a character to the implementation (6.4.5). Earlier versions
+refused <tt class="docutils literal">\u</tt> unless <tt class="docutils literal"><span class="pre">full-escapes</span></tt> was given.</p>
 </li>
 </ol>
 <ol class="arabic" start="52">
@@ -10929,11 +10955,15 @@ and its own list of XTCE 1.2's changes says the type was updated (2.3.2,
 p. 2-2).</p>
 </li>
 <li><p id="reading-contradictory-41"><strong>Escapes in a string</strong> <tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).
-tcs-xtce reads C's simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal,
-hexadecimal and universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt>
-and <tt class="docutils literal">\U</tt>), so the Element Description's <tt class="docutils literal">\u</tt> is refused, unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> is given (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>
-and Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+tcs-xtce reads the Element Description's <tt class="docutils literal">\u</tt> with C's simple
+escapes and <tt class="docutils literal">\0</tt>, the <tt class="docutils literal">\u</tt> as C reads a universal character name
+(ISO/IEC 9899:2024, 6.4.3): exactly four hexadecimal digits naming a
+character other than a surrogate. It refuses octal, hexadecimal and
+<tt class="docutils literal">\U</tt> escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt> and <tt class="docutils literal">\U</tt>) as unsupported, unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> is given (see
+<a class="reference internal" href="#reading-undefined-23">reading-undefined-23</a>, which says why <tt class="docutils literal">\u</tt> needs no option, and
+Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Earlier versions refused
+the Element Description's <tt class="docutils literal">\u</tt> unless <tt class="docutils literal"><span class="pre">full-escapes</span></tt> was given.</p>
 </li>
 <li><p id="reading-contradictory-42"><strong>Element Description examples the schema refuses</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-42">contradictory 42</a>). tcs-xtce follows the schema: its reader checks
@@ -15514,9 +15544,10 @@ byte as a number.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-escapes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A string <tt class="docutils literal">initialValue</tt> may have C's simple escapes and <tt class="docutils literal">\0</tt>;
-octal, hexadecimal and universal-character escapes are refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>, <a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).</td>
+<td>A string <tt class="docutils literal">initialValue</tt> may have C's simple escapes, <tt class="docutils literal">\0</tt> and
+<tt class="docutils literal">\u</tt> (read whatever the reading, see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>); octal,
+hexadecimal and <tt class="docutils literal">\U</tt> escapes are refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>, <a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">full-escapes</span></tt></td>
@@ -15524,8 +15555,8 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">
 to three octal digits) and <tt class="docutils literal">\x</tt> (every hexadecimal digit that
 follows) each give one code unit of the string's character set, so
 <tt class="docutils literal">\xC3\xA9</tt> is é in UTF-8 and Ã© in ISO-8859-1, and code units in a
-row must be text in that set; <tt class="docutils literal">\u</tt> with four hexadecimal digits
-and <tt class="docutils literal">\U</tt> with eight give a character.</td>
+row must be text in that set; <tt class="docutils literal">\U</tt> with eight hexadecimal digits,
+like <tt class="docutils literal">\u</tt>, gives a character.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-fixed-padding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
