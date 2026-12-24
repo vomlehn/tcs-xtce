@@ -464,7 +464,8 @@ of that type; ``Type::id`` gives it and ``type_of`` gives the type back.
 A program can also hold values of its own of a ParameterType, as
 expectb's script variables do. ``parameter_type`` looks one up by its
 own path, as ``parameter`` looks a parameter up, whether or not a
-parameter has it. A value of it is its scalars: one for a scalar type,
+parameter has it; ``argument_type`` does the same for an ArgumentType,
+whose names are a namespace of their own. A value of it is its scalars: one for a scalar type,
 an aggregate's members depth-first and an array's elements, the last
 index fastest, as ``value_types`` lists them with their paths within the
 value, such as ``Att.x`` or ``[1].Gain0``. ``encode`` checks them as
@@ -672,6 +673,8 @@ The interface
         // Lone values of a type, outside any container
         pub fn parameter_type(&self, base: SpaceSystemId, path: &str)
                               -> Result<Type, LookupError>;
+        pub fn argument_type(&self, base: SpaceSystemId, path: &str)
+                             -> Result<Type, LookupError>;
         pub fn value_count(&self, ty: &Type) -> Option<usize>;
         pub fn value_types(&self, ty: &Type) -> Option<Vec<(String, Type)>>;
         pub fn max_encoded_bytes(&self, ty: &Type) -> Option<usize>;
@@ -999,7 +1002,8 @@ it:
   caller's ``size_t``.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
-  last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
+  last given by ``xtce_dyn_slot_type``, ``xtce_dyn_parameter_type``
+  and ``xtce_dyn_argument_type``
   and described by the ``xtce_dyn_type_`` functions; they are checked
   against the mission on every call, and every lookup takes a base
   SpaceSystem, as in Rust. A value is an ``xtce_dyn_datum``, made by

@@ -2184,6 +2184,30 @@ impl Mission {
         Ok(Type { mission, index })
     }
 
+    /// Looks an ArgumentType up by its own path, whether or not an
+    /// argument has it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// `LookupError`, if no ArgumentType has the path.
+    fn argument_type(&self, base: &Space, path: &str) -> PyResult<Type> {
+        let t = self
+            .m
+            .argument_type(self.space(base)?, path)
+            .map_err(lookup_error)?;
+        let (mission, index) = xd::Mission::type_raw(t.id());
+        Ok(Type { mission, index })
+    }
+
     /// Gives how many scalar values a value of a type is: 1 for a scalar,
     /// an aggregate's members, nested ones flattened, and an array's
     /// elements.

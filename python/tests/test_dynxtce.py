@@ -1568,6 +1568,20 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaises(LookupError):
             m.parameter_type(m.top, "/Demo/NoSuchType")
 
+    def test_argument_types_are_found_by_their_own_paths(self):
+        m = self.m
+        level = m.argument_type(m.top, "/Demo/LevelType")
+        self.assertEqual(m.kind(level), "int")
+        setting = m.argument_type(m.top, "/Demo/SettingType")
+        self.assertEqual(m.kind(setting), "binary")
+        # ArgumentTypes and ParameterTypes are separate namespaces.
+        with self.assertRaises(LookupError):
+            m.parameter_type(m.top, "/Demo/SettingType")
+        with self.assertRaises(LookupError):
+            m.argument_type(m.top, "/Demo/ProbesType")
+        with self.assertRaises(LookupError):
+            m.argument_type(m.top, "/Demo/NoSuchType")
+
     def test_enumerations_decode_and_get_as_labels(self):
         m = self.m
         mode = m.parameter_type(m.top, "/Demo/ModeType")
