@@ -1074,7 +1074,7 @@ void run_interface(const tcsxtce::Mission& m) {
 		expect(store->set(m, *temp, xtce_dyn_float_datum(0.0)),
 		       "Temperature 0", &m);
 		raw = store->get_raw(m, *temp);
-		check(raw && raw->state == XTCE_DYN_RAW_UNENCODED,
+		check(raw && raw->state == XTCE_DYN_RAW_NOT_YET_ENCODED,
 		      "a calibrated value set has no raw value yet");
 	}
 	auto bad = store->set(m, *mode_slot, xtce_dyn_enum_datum(99));

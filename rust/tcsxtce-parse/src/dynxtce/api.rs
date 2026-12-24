@@ -77,7 +77,7 @@ pub enum RawValue<'s> {
     /// [`Store::set`] or by its initialValue: it has none until a packet
     /// holding it is unpacked into the store, or [`Store::set_raw`] gives
     /// it one. This is not a fault: packing still encodes the value.
-    Unencoded,
+    NotYetEncoded,
 }
 
 impl<'s> RawValue<'s> {
@@ -86,11 +86,11 @@ impl<'s> RawValue<'s> {
     /// # Returns
     ///
     /// The value, or `None` for [`RawValue::Unset`] and
-    /// [`RawValue::Unencoded`].
+    /// [`RawValue::NotYetEncoded`].
     pub fn value(self) -> Option<Datum<'s>> {
         match self {
             RawValue::Value(d) => Some(d),
-            RawValue::Unset | RawValue::Unencoded => None,
+            RawValue::Unset | RawValue::NotYetEncoded => None,
         }
     }
 }
@@ -2870,7 +2870,7 @@ impl Store {
     /// the integer that encoding holds for it. A calibrated value or a
     /// time set with [`Store::set`], or holding its initialValue, has no
     /// raw value yet: encoding works it out, and a calibrator may read
-    /// the packet's other values, so it is [`RawValue::Unencoded`] until
+    /// the packet's other values, so it is [`RawValue::NotYetEncoded`] until
     /// a packet holding it is unpacked into the store or
     /// [`Store::set_raw`] gives it one.
     ///
@@ -2881,17 +2881,17 @@ impl Store {
     /// # Returns
     ///
     /// The raw value; [`RawValue::Unset`] if nothing has set the slot, or
-    /// it is another mission's; or [`RawValue::Unencoded`].
+    /// it is another mission's; or [`RawValue::NotYetEncoded`].
     pub fn get_raw(&self, slot: SlotId) -> RawValue<'_> {
         if slot.mission != self.mission {
             return RawValue::Unset;
         }
         let i = slot.index;
-        let unencoded = self.raws.val(i as i64).is_none()
+        let not_yet = self.raws.val(i as i64).is_none()
             && self.values.val(i as i64).is_some()
             && interp::keeps_raw(&self.types[i]);
-        if unencoded {
-            return RawValue::Unencoded;
+        if not_yet {
+            return RawValue::NotYetEncoded;
         }
         match self.given_raw(i) {
             Some(d) => RawValue::Value(d),

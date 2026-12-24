@@ -1225,20 +1225,20 @@ pub struct Monitor {
 /// time's, set with `Store.set` or holding its initialValue: it has no
 /// raw value until a packet holding it is unpacked into the store, or
 /// `Store.set_raw` gives it one. The Rust store's
-/// `RawValue::Unencoded`. Not a fault, so not an exception: the module's
-/// one instance, `UNENCODED`, which is false, as `None` is.
+/// `RawValue::NotYetEncoded`. Not a fault, so not an exception: the module's
+/// one instance, `NOT_YET_ENCODED`, which is false, as `None` is.
 #[pyclass(frozen, module = "tcsxtce_parse.dynxtce")]
-pub struct Unencoded;
+pub struct NotYetEncoded;
 
 #[pymethods]
-impl Unencoded {
+impl NotYetEncoded {
     /// Gives its name.
     ///
     /// # Returns
     ///
-    /// `UNENCODED`.
+    /// `NOT_YET_ENCODED`.
     fn __repr__(&self) -> &'static str {
-        "UNENCODED"
+        "NOT_YET_ENCODED"
     }
 
     /// Says it is false, as `None`, for no raw value, is.
@@ -1251,11 +1251,11 @@ impl Unencoded {
     }
 }
 
-/// The one instance of [`Unencoded`], the module's `UNENCODED`.
-static UNENCODED: pyo3::sync::PyOnceLock<Py<Unencoded>> =
+/// The one instance of [`NotYetEncoded`], the module's `NOT_YET_ENCODED`.
+static NOT_YET_ENCODED: pyo3::sync::PyOnceLock<Py<NotYetEncoded>> =
     pyo3::sync::PyOnceLock::new();
 
-/// Gives the one instance of [`Unencoded`].
+/// Gives the one instance of [`NotYetEncoded`].
 ///
 /// # Arguments
 ///
@@ -1268,8 +1268,9 @@ static UNENCODED: pyo3::sync::PyOnceLock<Py<Unencoded>> =
 /// # Errors
 ///
 /// Fails if Python can't make it.
-fn unencoded(py: Python<'_>) -> PyResult<Py<Unencoded>> {
-    let u = UNENCODED.get_or_try_init(py, || Py::new(py, Unencoded))?;
+fn not_yet_encoded(py: Python<'_>) -> PyResult<Py<NotYetEncoded>> {
+    let u =
+        NOT_YET_ENCODED.get_or_try_init(py, || Py::new(py, NotYetEncoded))?;
     Ok(u.clone_ref(py))
 }
 
@@ -3631,7 +3632,7 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The value; `None` if nothing has set it; or `UNENCODED` for a
+    /// The value; `None` if nothing has set it; or `NOT_YET_ENCODED` for a
     /// calibrated value or a time set with `set`, or holding its
     /// initialValue, which has none until a packet holding it is
     /// unpacked into the store or `set_raw` gives it one.
@@ -3647,7 +3648,9 @@ impl Store {
     ) -> PyResult<Option<Py<PyAny>>> {
         let h = self.mission.borrow(py).slot(slot)?;
         match self.s.get_raw(h) {
-            xd::RawValue::Unencoded => Ok(Some(unencoded(py)?.into_any())),
+            xd::RawValue::NotYetEncoded => {
+                Ok(Some(not_yet_encoded(py)?.into_any()))
+            }
             r => match r.value() {
                 Some(Datum::Enum(v)) => {
                     to_py(py, Datum::Int(v), None).map(Some)
@@ -3800,8 +3803,8 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Slot>()?;
     m.add_class::<Type>()?;
     m.add_class::<Issue>()?;
-    m.add_class::<Unencoded>()?;
-    m.add("UNENCODED", unencoded(py)?)?;
+    m.add_class::<NotYetEncoded>()?;
+    m.add("NOT_YET_ENCODED", not_yet_encoded(py)?)?;
     m.add("PacketError", py.get_type::<PacketError>())?;
     m.add("UnsupportedError", py.get_type::<UnsupportedError>())?;
     m.add("InvalidError", py.get_type::<InvalidError>())?;

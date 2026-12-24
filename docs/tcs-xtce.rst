@@ -4147,13 +4147,14 @@ Times
    seconds. A value set with ``Store.set``, or holding its
    initialValue, has no raw value until a packet holding it is unpacked
    into the store, as a calibrated value set so has none: ``get_raw``
-   says so (Rust's ``RawValue::Unencoded``, C's
-   ``XTCE_DYN_RAW_UNENCODED``, Python's ``UNENCODED``), rather than give
-   its seconds or its engineering value, as tcs-xtce 0.8.2 and earlier
-   did. Those versions also gave a time with no ``units``, ``scale``,
-   ``offset`` or calibrator its seconds as its raw value. Generated code
-   keeps no time's raw value, as it keeps no other's, beyond those that
-   alarms and validity conditions compare (see Criteria, below).
+   says so (Rust's ``RawValue::NotYetEncoded``, C's
+   ``XTCE_DYN_RAW_NOT_YET_ENCODED``, Python's ``NOT_YET_ENCODED``),
+   rather than give its seconds or its engineering value, as tcs-xtce
+   0.8.2 and earlier did. Those versions also gave a time with no
+   ``units``, ``scale``, ``offset`` or calibrator its seconds as its raw
+   value. Generated code keeps no time's raw value, as it keeps no
+   other's, beyond those that alarms and validity conditions compare
+   (see Criteria, below).
 
    A time with a ``StringDataEncoding`` holds its text, and one with a
    ``BinaryDataEncoding`` its bytes, unconverted, unless that encoding

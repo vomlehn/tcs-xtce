@@ -1051,7 +1051,7 @@ impl<'a> Compiler<'a> {
                 let here =
                     format!("{where_}: comparison with {}", lref.parameter);
                 if let Some(lvt) = &lvt {
-                    check_value(lvt, calibrated, v, &lref, &here, self)?;
+                    check_value(lvt, lref.calibrated, v, &lref, &here, self)?;
                 }
                 Operand::Value(v.clone())
             }
@@ -1181,9 +1181,13 @@ impl<'a> Compiler<'a> {
         let (vt, _) = self.param_value_parts(&pkey)?;
         let (_, at) = walk_members(&vt, &members, where_)?;
         // A raw value is what an encoding holds, and XTCE doesn't say what
-        // one without an encoding has (incomplete 31).
-        if !calibrated && self.unencoded_value(&at) {
-            return crate::resolve::rejected_only(
+        // one without an encoding has (incomplete 31): under
+        // raw-no-encoding:calibrated-as-raw nothing converts it, and so
+        // its raw value is its calibrated value.
+        let unencoded = !calibrated && self.unencoded_value(&at);
+        if unencoded && !self.resolve.is("raw-no-encoding", "calibrated-as-raw")
+        {
+            return crate::resolve::rejected(
                 "raw-no-encoding",
                 where_,
                 &format!(
@@ -1199,6 +1203,7 @@ impl<'a> Compiler<'a> {
                 ),
             );
         }
+        let calibrated = calibrated || unencoded;
         let (base, _) = member_path(r)?;
         let rest = r.trim()[base.trim().len()..].to_string();
         Ok((

@@ -122,7 +122,7 @@ pub const XTCE_DYN_RAW_VALUE: xtce_dyn_raw_state = 1;
 /// works out, a calibrated value's or a time's: it has none until a
 /// packet holding it is unpacked into the store, or a raw value is set.
 /// Not a fault.
-pub const XTCE_DYN_RAW_UNENCODED: xtce_dyn_raw_state = 2;
+pub const XTCE_DYN_RAW_NOT_YET_ENCODED: xtce_dyn_raw_state = 2;
 
 /// What `xtce_dyn_measure` makes of a packet's first bytes: one of the
 /// `XTCE_DYN_MEASURED_` constants.
@@ -5214,7 +5214,7 @@ fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8]) -> Option<xtce_dyn_datum<'a>> {
 ///
 /// Success, `XTCE_DYN_STATUS_ARGUMENT`, or `XTCE_DYN_STATUS_INTERNAL`;
 /// and whether a value was given, an `XTCE_DYN_RAW_` constant, of which
-/// only a raw value is ever `XTCE_DYN_RAW_UNENCODED`.
+/// only a raw value is ever `XTCE_DYN_RAW_NOT_YET_ENCODED`.
 fn get<'a>(
     m: &xtce_dyn_mission,
     s: &'a mut xtce_dyn_store,
@@ -5229,9 +5229,9 @@ fn get<'a>(
     let xtce_dyn_store { s, wide, .. } = s;
     let d = if raw {
         match s.get_raw(h) {
-            RawValue::Unencoded => {
+            RawValue::NotYetEncoded => {
                 out.write(datum(XTCE_DYN_KIND_INT));
-                return (OK, XTCE_DYN_RAW_UNENCODED);
+                return (OK, XTCE_DYN_RAW_NOT_YET_ENCODED);
             }
             r => r.value(),
         }
@@ -5291,7 +5291,7 @@ pub fn xtce_dyn_store_get<'a>(
 /// float. A calibrated value or a time set with `xtce_dyn_store_set`, or
 /// holding its initialValue, has none until a packet holding it is
 /// unpacked into the store or a raw value is set: `state` says
-/// `XTCE_DYN_RAW_UNENCODED`, which is not a fault.
+/// `XTCE_DYN_RAW_NOT_YET_ENCODED`, which is not a fault.
 ///
 /// # Arguments
 ///

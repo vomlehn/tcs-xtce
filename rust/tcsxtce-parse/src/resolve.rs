@@ -1370,8 +1370,9 @@ pub const ISSUES: &[Issue] = &[
     was("progress-stage", &["reject", "as-given"], &["as-given"]),
     was("range-form", &["reject", "outside", "inside"], &["outside"]),
     // A comparison of the raw value of a parameter whose type has no data
-    // encoding (incomplete 31): refused, the only reading.
-    issue("raw-no-encoding", &["reject"]),
+    // encoding (incomplete 31): refused, or its calibrated value compared
+    // as its raw value, since without an encoding nothing converts it.
+    issue("raw-no-encoding", &["reject", "calibrated-as-raw"]),
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),

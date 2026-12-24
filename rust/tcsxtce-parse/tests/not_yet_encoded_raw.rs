@@ -1,7 +1,7 @@
 //! The raw value of a calibrated value or a time that the program set
 //! with `Store::set`, or that holds its initialValue: encoding works it
 //! out, and a calibrator may read other values, so `Store::get_raw` gives
-//! `RawValue::Unencoded`, not the engineering value, until a packet
+//! `RawValue::NotYetEncoded`, not the engineering value, until a packet
 //! holding it is unpacked into the store or `set_raw` gives it one.
 
 mod xtce;
@@ -61,7 +61,7 @@ fn a_set_calibrated_value_has_no_raw_value_until_unpacked() {
     assert_eq!(store.get_raw(x), RawValue::Unset);
     store.set(x, Datum::Float(7.0)).unwrap();
     // Not the engineering value, 7.0, as tcs-xtce 0.8.2 and earlier gave.
-    assert_eq!(store.get_raw(x), RawValue::Unencoded);
+    assert_eq!(store.get_raw(x), RawValue::NotYetEncoded);
     assert_eq!(store.get_raw(x).value(), None);
     // Packing still encodes it: (7 - 1) / 2 = 3.
     let mut out = Buffer::with_capacity(8);
@@ -79,7 +79,7 @@ fn a_set_time_has_no_raw_value_until_unpacked() {
     let mut store = m.store();
     store.set(x, Datum::Time(4.0)).unwrap();
     // Not its seconds, 4.0.
-    assert_eq!(store.get_raw(x), RawValue::Unencoded);
+    assert_eq!(store.get_raw(x), RawValue::NotYetEncoded);
     let mut out = Buffer::with_capacity(8);
     let bytes = m.pack(p, &store, &mut out).unwrap().to_vec();
     let mut scratch = m.scratch();
@@ -97,7 +97,7 @@ fn a_raw_value_set_is_given_and_clearing_unsets_it() {
     assert_eq!(store.get_raw(x), RawValue::Value(Datum::Int(3)));
     // Setting the engineering value again takes the raw value away.
     store.set(x, Datum::Float(9.0)).unwrap();
-    assert_eq!(store.get_raw(x), RawValue::Unencoded);
+    assert_eq!(store.get_raw(x), RawValue::NotYetEncoded);
     store.clear(x);
     assert_eq!(store.get_raw(x), RawValue::Unset);
 }
@@ -116,7 +116,7 @@ fn a_field_without_a_raw_value_says_so() {
     let mut store = m.store();
     store.set(x, Datum::Float(7.0)).unwrap();
     let e = m.get_field(&store, p, "X", Form::Raw).unwrap_err();
-    assert!(matches!(e, ValueError::Unencoded { .. }), "{e:?}");
+    assert!(matches!(e, ValueError::NotYetEncoded { .. }), "{e:?}");
     let text = e.to_string();
     assert!(
         text.starts_with("X of /Sat/P has no raw value yet"),
@@ -126,7 +126,7 @@ fn a_field_without_a_raw_value_says_so() {
     let e = m
         .get_field_text(&store, p, "X", Form::Raw, &mut s)
         .unwrap_err();
-    assert!(matches!(e, ValueError::Unencoded { .. }), "{e:?}");
+    assert!(matches!(e, ValueError::NotYetEncoded { .. }), "{e:?}");
     // The engineering value is still there.
     let got = m.get_field(&store, p, "X", Form::Engineering).unwrap();
     assert_eq!(got, Some(Datum::Float(7.0)));
@@ -138,5 +138,5 @@ fn an_initial_calibrated_value_has_no_raw_value() {
     let (m, _, x) = mission(&t);
     let store = m.store();
     assert_eq!(store.get(x), Some(Datum::Float(7.0)));
-    assert_eq!(store.get_raw(x), RawValue::Unencoded);
+    assert_eq!(store.get_raw(x), RawValue::NotYetEncoded);
 }

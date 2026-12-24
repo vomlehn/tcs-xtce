@@ -87,8 +87,8 @@ pub enum ValueError {
     /// The field's raw value was asked for, and it has none yet: it holds
     /// an engineering value, given by the program or by its initialValue,
     /// whose raw value only encoding works out (see
-    /// [`crate::dynxtce::RawValue::Unencoded`]). Not a fault.
-    Unencoded {
+    /// [`crate::dynxtce::RawValue::NotYetEncoded`]). Not a fault.
+    NotYetEncoded {
         /// The field, as the documents name it.
         field: String,
     },
@@ -116,7 +116,7 @@ impl fmt::Display for ValueError {
                  elements by name instead, such as {field}.member or \
                  {field}[0]"
             ),
-            ValueError::Unencoded { field } => write!(
+            ValueError::NotYetEncoded { field } => write!(
                 f,
                 "{field} has no raw value yet: it holds an engineering value, \
                  calibrated or a time, whose raw value is what encoding \
@@ -1222,7 +1222,7 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Unencoded, for a raw value that encoding hasn't worked out yet.
+    /// NotYetEncoded, for a raw value that encoding hasn't worked out yet.
     fn slot_value<'a>(
         &'a self,
         store: &'a Store,
@@ -1236,8 +1236,8 @@ impl Mission {
                 Ok(store.get(slot).or_else(|| self.required(node, slot)))
             }
             Form::Raw => match store.get_raw(slot) {
-                crate::dynxtce::RawValue::Unencoded => {
-                    Err(ValueError::Unencoded { field: field() })
+                crate::dynxtce::RawValue::NotYetEncoded => {
+                    Err(ValueError::NotYetEncoded { field: field() })
                 }
                 r => Ok(r.value()),
             },
@@ -1263,7 +1263,7 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Lookup, if the node has no such scalar field; Unencoded, for a
+    /// Lookup, if the node has no such scalar field; NotYetEncoded, for a
     /// raw value encoding hasn't worked out yet (see
     /// [`Store::get_raw`]).
     pub fn get_field<'a>(
@@ -1383,7 +1383,7 @@ impl Mission {
     /// # Errors
     ///
     /// Lookup, if the node has no such field; Whole, for the raw value of
-    /// an aggregate or array; Unencoded, for a raw value encoding hasn't
+    /// an aggregate or array; NotYetEncoded, for a raw value encoding hasn't
     /// worked out yet (see [`Store::get_raw`]); Write, as
     /// [`Mission::value_text`] gives it.
     pub fn get_field_text(

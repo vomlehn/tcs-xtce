@@ -2313,10 +2313,10 @@ static void run_float_int_raw(void)
 
 /** Sets a float type with a calibrator, 2x + 1, held in an 8-bit unsigned
  * IntegerDataEncoding: until a packet holding it is unpacked, its raw
- * value is XTCE_DYN_RAW_UNENCODED, as the Rust store's is
- * RawValue::Unencoded, not its engineering value; once one is, it is the
- * integer the packet held. */
-static void run_unencoded_raw(void)
+ * value is XTCE_DYN_RAW_NOT_YET_ENCODED, as the Rust store's is
+ * RawValue::NotYetEncoded, not its engineering value; once one is, it is
+ * the integer the packet held. */
+static void run_not_yet_encoded_raw(void)
 {
 	static const char doc[] =
 		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
@@ -2365,8 +2365,8 @@ static void run_unencoded_raw(void)
 	d = xtce_dyn_float_datum(7.0);
 	ok(xtce_dyn_store_set(m, store, slot, &d), m, "7.0 is set");
 	check(ok(xtce_dyn_store_get_raw(m, store, slot, &d, &state), m,
-		 "an unencoded raw value")
-	      && state == XTCE_DYN_RAW_UNENCODED,
+		 "a raw value not yet encoded")
+	      && state == XTCE_DYN_RAW_NOT_YET_ENCODED,
 	      "a calibrated value set has no raw value until unpacked");
 	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack 7.0")
 	      && out.len == 1 && out.ptr[0] == 3,
@@ -2380,6 +2380,57 @@ static void run_unencoded_raw(void)
 	      "the unpacked raw value is 3");
 	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Reads a raw comparison (useCalibratedValue="false") of a local
+ * parameter whose type has no data encoding under each reading of
+ * --resolve-open raw-no-encoding (incomplete 31): refused by default;
+ * under calibrated-as-raw, the comparison reads the calibrated value, as
+ * the Rust and Python codecs give it. */
+static void run_raw_no_encoding(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"C\" signed=\"false\""
+		" sizeInBits=\"8\"/></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"N\" parameterTypeRef=\"C\">"
+		"<ParameterProperties dataSource=\"local\"/></Parameter>"
+		"</ParameterSet></TelemetryMetaData><CommandMetaData>"
+		"<MetaCommandSet><MetaCommand name=\"Cmd\">"
+		"<CommandContainer name=\"CmdC\"><EntryList/>"
+		"</CommandContainer><VerifierSet>"
+		"<CompleteVerifier name=\"Done\">"
+		"<Comparison parameterRef=\"N\" value=\"6\""
+		" useCalibratedValue=\"false\"/>"
+		"<CheckWindow timeToStopChecking=\"PT10S\"/>"
+		"</CompleteVerifier></VerifierSet></MetaCommand>"
+		"</MetaCommandSet></CommandMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *why = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_condition_info c;
+	xtce_dyn_result r;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	r = xtce_dyn_mission_read_resolved(docs, 1, NULL, &m, &why);
+	check(r.error == XTCE_DYN_ERROR_MODEL_UNSUPPORTED && m == NULL
+	      && read_error_says(why, "raw-no-encoding:reject"),
+	      "a raw comparison of a value without an encoding is refused");
+	if (!ok(xtce_dyn_mission_read_resolved(
+			docs, 1, "raw-no-encoding:calibrated-as-raw", &m, NULL),
+		NULL, "raw-no-encoding:calibrated-as-raw"))
+		return;
+	ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Cmd", &cmd, NULL,
+				 0, NULL),
+	   m, "/Sat/Cmd");
+	check(ok(xtce_dyn_verifier_condition(m, cmd, 0, 0, &c), m,
+		 "the comparison")
+	      && c.kind == XTCE_DYN_CONDITION_COMPARE
+	      && c.op == XTCE_DYN_OP_EQ && c.left.calibrated,
+	      "calibrated-as-raw compares the calibrated value");
 	xtce_dyn_mission_free(m);
 }
 
@@ -5805,7 +5856,8 @@ int main(int argc, char **argv)
 	run_range();
 	run_raw_range();
 	run_float_int_raw();
-	run_unencoded_raw();
+	run_not_yet_encoded_raw();
+	run_raw_no_encoding();
 	run_restriction_encode();
 	run_check_encode();
 	run_time_raw();

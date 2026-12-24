@@ -42,7 +42,8 @@ Locations:
 tcs-xtce's reading: `incomplete 31 in the manual
 <tcs-xtce.html#reading-incomplete-31>`__.
 
-Why no option yet: no XTCE document gives such a parameter a raw value,
-so every reading would be tcs-xtce's own, and none has been chosen. Until
-one is, the comparison is refused, and comparing the calibrated value
-says what a raw comparison of such a value could mean.
+Readings: refused by default (``--resolve-open raw-no-encoding:reject``),
+or the raw value taken to be the calibrated value
+(``raw-no-encoding:calibrated-as-raw``), since with no encoding nothing
+converts between them. No XTCE document gives such a parameter a raw
+value, so the second reading is tcs-xtce's own.

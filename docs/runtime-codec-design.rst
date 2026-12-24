@@ -748,13 +748,13 @@ The interface
   A calibrated value or a time set so, or holding its initialValue, has
   no raw value until a packet holding it is unpacked into the store, or
   ``set_raw`` gives it one, since its calibrator may read other values:
-  ``get_raw`` gives ``RawValue::Unencoded``, which isn't a fault, rather
+  ``get_raw`` gives ``RawValue::NotYetEncoded``, which isn't a fault, rather
   than ``RawValue::Value`` or, for a slot nothing has set,
   ``RawValue::Unset``. C's ``xtce_dyn_store_get_raw`` says the same with
-  ``XTCE_DYN_RAW_UNENCODED``, and Python's ``Store.get_raw`` with
-  ``UNENCODED``. ``Mission::get_field`` with ``Form::Raw`` refuses such a
-  field with ``ValueError::Unencoded``. A comparison with
-  ``useCalibratedValue="false"`` reads the raw value that unpacking
+  ``XTCE_DYN_RAW_NOT_YET_ENCODED``, and Python's ``Store.get_raw`` with
+  ``NOT_YET_ENCODED``. ``Mission::get_field`` with ``Form::Raw``
+  refuses such a field with ``ValueError::NotYetEncoded``. A comparison
+  with ``useCalibratedValue="false"`` reads the raw value that unpacking
   read or packing wrote, kept beside the slot (``Values::kept``, sized
   with the plan).
 - ``digest`` is the digest ``xtce-digest`` computes for the same

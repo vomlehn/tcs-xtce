@@ -6374,10 +6374,11 @@ Variables&quot;, p. 5-30, on parameters with no DataEncoding element.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-31">incomplete 31 in the manual</a>.</p>
-<p>Why no option yet: no XTCE document gives such a parameter a raw value,
-so every reading would be tcs-xtce's own, and none has been chosen. Until
-one is, the comparison is refused, and comparing the calibrated value
-says what a raw comparison of such a value could mean.</p>
+<p>Readings: refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">raw-no-encoding:reject</span></tt>),
+or the raw value taken to be the calibrated value
+(<tt class="docutils literal"><span class="pre">raw-no-encoding:calibrated-as-raw</span></tt>), since with no encoding nothing
+converts between them. No XTCE document gives such a parameter a raw
+value, so the second reading is tcs-xtce's own.</p>
 </div>
 <div class="section" id="incomplete-4-how-long-a-day-a-month-and-a-year-are">
 <span id="incomplete-4"></span><h3>Incomplete 4: How long a day, a month and a year are</h3>

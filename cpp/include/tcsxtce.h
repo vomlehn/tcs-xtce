@@ -13084,7 +13084,7 @@ typedef int32_t xtce_dyn_raw_state;
  * out, a calibrated value's or a time's: it has none until a packet
  * holding it is unpacked into the store, or a raw value is set.  Not a
  * fault. */
-#define XTCE_DYN_RAW_UNENCODED 2
+#define XTCE_DYN_RAW_NOT_YET_ENCODED 2
 
 /* What xtce_dyn_measure makes of a packet's first bytes: an
  * XTCE_DYN_MEASURED_ constant. */
@@ -17258,7 +17258,7 @@ xtce_dyn_result xtce_dyn_store_get(const xtce_dyn_mission* m,
  * integer or float encoding the count it holds, an integer or a float.
  * A calibrated value or a time set with xtce_dyn_store_set(), or holding
  * its initialValue, has none until a packet holding it is unpacked into
- * the store or a raw value is set: *state is XTCE_DYN_RAW_UNENCODED,
+ * the store or a raw value is set: *state is XTCE_DYN_RAW_NOT_YET_ENCODED,
  * which is not a fault.
  *
  * @param m      The mission.

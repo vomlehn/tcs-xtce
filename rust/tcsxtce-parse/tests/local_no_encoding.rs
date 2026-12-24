@@ -9,6 +9,7 @@
 //! (incomplete 31).
 
 use tcsxtce_parse::dynxtce::{numbered, Mission, Options, SetValue};
+use tcsxtce_parse::model::Condition;
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::Spelling;
 
@@ -287,6 +288,57 @@ fn raw_refusal(e: &str) -> bool {
         && e.contains("has no data encoding, and so no raw value")
         && e.contains("(incomplete 31)")
         && e.contains("--resolve-open raw-no-encoding:reject")
+        && e.contains("its other resolution, calibrated-as-raw")
+}
+
+/// Gives whether the one comparison of `Cmd`'s one verifier reads its
+/// parameter's calibrated value, and the parameter's path.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The comparison's `calibrated` and its parameter's member path.
+fn compared_calibrated(m: &Mission) -> (bool, String) {
+    let c = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
+    match &m.verifiers(c)[0].condition {
+        Condition::Compare { left, .. } => (left.calibrated, left.path.clone()),
+        other => panic!("not a comparison: {other:?}"),
+    }
+}
+
+#[test]
+fn calibrated_as_raw_compares_the_calibrated_value() {
+    // With no encoding nothing converts between the raw and the
+    // calibrated value, and so the raw comparison compares the
+    // calibrated one, for a whole value and for an unencoded member.
+    let given = ["raw-no-encoding:calibrated-as-raw"];
+    for (parameter, value, path) in [
+        ("Count", "6", ""),
+        ("Level", "2.5", ""),
+        ("Coded.n", "6", ".n"),
+    ] {
+        let m = read(&doc("", &compared(parameter, value, true)), &given)
+            .unwrap_or_else(|e| panic!("{parameter}: {e}"));
+        assert_eq!(compared_calibrated(&m), (true, path.into()), "{parameter}");
+    }
+    // A member with an encoding keeps its raw value.
+    let m = read(&doc("", &compared("Coded.e", "6", true)), &given).unwrap();
+    assert_eq!(compared_calibrated(&m), (false, ".e".into()));
+}
+
+#[test]
+fn calibrated_as_raw_reads_the_value_as_a_calibrated_one() {
+    // The comparison's value is checked as a calibrated comparison's is:
+    // CountType is 8 bits, unsigned, and ModeType's values are labels.
+    let given = ["raw-no-encoding:calibrated-as-raw"];
+    let e =
+        read(&doc("", &compared("Count", "256", true)), &given).unwrap_err();
+    assert!(!raw_refusal(&e), "{e}");
+    let m = read(&doc("", &compared("Mode", "On", true)), &given).unwrap();
+    assert_eq!(compared_calibrated(&m), (true, String::new()));
 }
 
 #[test]
