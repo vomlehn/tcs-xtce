@@ -298,9 +298,9 @@ impl<'a> Compiler<'a> {
                 significance.push(s);
             }
         }
-        // Whether a significance must be confirmed before the command is
-        // sent (contradictory 91): a context's stands in for the default
-        // when its context holds, so each raises the question.
+        // Whether sending a command with a significance waits for someone
+        // to confirm it (contradictory 91): a context's stands in for the
+        // default when its context holds, so each raises the question.
         if !significance.is_empty()
             && self.resolve.is("significance-confirm", "reject")
         {
@@ -312,10 +312,10 @@ impl<'a> Compiler<'a> {
                 &format!("meta-command {}", qname(key)),
                 &format!(
                     "it has a significance, given by {}: the Element \
-                     Description says a DefaultSignificance must be \
-                     confirmed before the command is sent, and the \
-                     specification that systems may require it \
-                     (contradictory 91)",
+                     Description has every command with a \
+                     DefaultSignificance wait for someone to confirm it \
+                     before it goes out, while the specification leaves \
+                     that to each commanding system (contradictory 91)",
                     by.join(", ")
                 ),
             );
@@ -468,7 +468,7 @@ impl<'a> Compiler<'a> {
             Significance {
                 by: qname(key),
                 context,
-                reason: s.reason_for_warning.clone().unwrap_or_default(),
+                reason: s.reason_for_warning.clone(),
                 level: s
                     .consequence_level
                     .unwrap_or_default()
@@ -1218,7 +1218,13 @@ impl<'a> Compiler<'a> {
         let (pkey, members) = self
             .param_ref(r, path)
             .map_err(|e| prefixed(e, &format!("{where_}: ")))?;
-        let (vt, _) = self.param_parts(&pkey)?;
+        // A calibrated value read needs no encoding where no packet lays
+        // the parameter out; a raw one is what an encoding holds.
+        let (vt, _) = if calibrated {
+            self.param_value_parts(&pkey)?
+        } else {
+            self.param_parts(&pkey)?
+        };
         let (_, at) = walk_members(&vt, &members, where_)?;
         let (base, _) = member_path(r)?;
         let rest = r.trim()[base.trim().len()..].to_string();

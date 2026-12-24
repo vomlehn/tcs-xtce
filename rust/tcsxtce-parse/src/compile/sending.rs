@@ -546,10 +546,11 @@ impl<'a> Compiler<'a> {
         let how = self.resolve.get("parameter-to-set-inheritance");
         if how == "base-first-in-place" || how == "base-first-moved" {
             // "New Parameters to Set are appended to the Base Command
-            // list": the root's first. A derived command's entry for a
-            // parameter a base sets overrides the base's, as Table 4-20
-            // says under every reading: it takes the base's place, or
-            // goes after the base's entries, the base's dropped.
+            // list" (XTCE 1.2 specification, 6.1.3.2.9, p. 15): the root's
+            // first. A derived command's entry for a parameter a base sets
+            // overrides the base's, as Table 4-20 says under every reading:
+            // it takes the base's place, or goes after the base's entries,
+            // the base's dropped.
             let mut out: Vec<ParameterToSet> = Vec::new();
             for level in lists.into_iter().rev() {
                 // The bases' entries, which this level's may override.

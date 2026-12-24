@@ -35,7 +35,7 @@ Locations:
   Element", p. 4-25, counted in the order sent: "offset=0: the first bit
   in the stream of the item".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
-* CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
+* CCSDS 133.0-B-2 (*Space Packet Protocol*, not an XTCE document): section
   1.6.3, "Conventions", p. 1-5: "The first bit in the field to be
   transmitted (i.e., the most left justified when drawing a figure) is
   defined to be 'Bit 0'".

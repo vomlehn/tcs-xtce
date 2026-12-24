@@ -1,8 +1,8 @@
 * - ``significance-confirm``
   - ``reject``
   - A meta-command with a significance, its own or a base's, is refused
-    as unsupported, as XTCE doesn't agree on whether it must be
-    confirmed before the command is sent (`contradictory 91`_).
+    as unsupported, as XTCE doesn't agree on whether sending it waits
+    for someone to confirm it (`contradictory 91`_).
 * -
   - ``confirm-required``
   - Each significance is reported as needing confirmation before the

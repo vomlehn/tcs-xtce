@@ -122,10 +122,10 @@ codec's field names:
   (a list of ``(argument, value)``), ``returns`` and ``percent``, these
   two ``None`` when not given;
 - a significance: ``by``, ``context`` (a condition, or ``None`` for a
-  default), ``reason``, ``level`` (``"normal"`` and so on),
-  ``at_risk`` and ``confirm_required`` (whether it must be confirmed
-  before the command is sent, as ``--resolve-open significance-confirm``
-  reads it);
+  default), ``reason`` (``None`` when not given, ``""`` when given
+  empty), ``level`` (``"normal"`` and so on), ``at_risk`` and
+  ``confirm_required`` (whether sending the command waits for someone
+  to confirm it, as ``--resolve-open significance-confirm`` reads it);
 - a transmission constraint: ``by``, ``condition``, ``arguments`` (a
   list of ``(argument, value)``), ``time_out`` (``None`` when not given),
   ``suspendable``, ``time_out_duration`` (a duration, ``None`` when
@@ -186,6 +186,98 @@ each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
 each step under ``--resolve-open block-packets:per-step``, one joining
 them under ``block-packets:joined``.
 
+``Mission.units(slot)`` gives the Units of the UnitSet of a slot's type
+(for a member or element, its own type's), in document order, as
+inherited from a base type as ``--resolve-open base-type-merge`` reads it
+(contradictory 9); none for a type with no UnitSet or a time.  Each is a
+``dict``: ``text``, the Unit's content as written; ``power``, a
+``float``, 1.0 when not given; ``factor``, a ``str`` as written, ``"1"``
+when not given; ``form``, ``"calibrated"`` (when not given),
+``"uncalibrated"`` or ``"raw"``; and ``description``, ``None`` when not
+given.  Further properties of items will come as further methods, and
+further fields of them as further keys.
+
+    m.units(m.parameter(m.top, "/Demo/Temperature"))
+    # [{"text": "degC", "power": 1.0, "factor": "1",
+    #   "form": "calibrated", "description": None}]
+
+``Mission.space_system_info(space)`` gives what a SpaceSystem says of
+itself, with the XTCE 1.3 schema's defaults for what it leaves out: a
+``dict`` of ``classification``, its Header's (``"NotClassified"`` where
+the Header leaves it out; ``None`` where it has no Header, to which the
+default belongs), ``system_type`` (``"asset"``, ``"assetGroup"``,
+``"assetComponent"`` or ``"unknown"``, when not given) and
+``asset_type`` (``"unknown"`` when not given); ``None`` for
+``Mission.top``, which is no SpaceSystem of the documents.
+
+``Mission.item(base, kind, path)`` looks a named item up, as the other
+lookups do, giving an ``Item``; ``kind`` is one of ``"Algorithm"``,
+``"Argument"`` (its path a meta-command's followed by its name),
+``"ArgumentType"``, ``"BlockMetaCommand"``, ``"CommandContainer"``,
+``"Container"``, ``"Member"`` (its path an aggregate type's followed by
+its name), ``"Message"``, ``"MetaCommand"``, ``"Parameter"``,
+``"ParameterType"``, ``"Service"``, ``"SpaceSystem"`` and ``"Stream"``.
+``Mission.ancillary_data(item)`` gives the AncillaryData of its
+AncillaryDataSet in document order (a type's as inherited from its base
+type, as ``--resolve-open base-type-merge`` reads it; a container's,
+command container's or meta-command's its own and then each base's,
+nearest first, incomplete 33), each a ``dict``:
+``name``, ``value`` (its text, as written), ``mime_type``
+(``"text/plain"`` when not given) and ``href`` (``None`` when not
+given).  ``Mission.parameter_properties(item)`` gives a parameter's
+ParameterProperties, a ``dict`` of ``data_source`` (``None`` when not
+given, which has no default; else as the schema spells it, such as
+``"telemetered"``), ``read_only`` (``False`` when not given) and
+``persistence`` (``True`` when not given), or ``None`` where the
+parameter gives none; ``Mission.algorithm_info(item)`` an algorithm's,
+a ``dict`` of ``thread`` (``False`` when not given, ``None`` for a
+MathAlgorithm) and ``text``, ``None`` without an AlgorithmText, else a
+``dict`` of its ``language`` (``"pseudo"`` when not given) and
+``text``.  Each raises ``ValueError`` for an item of another kind.
+
+``Mission.integer_size(slot)`` gives the own ``sizeInBits`` of a slot's
+integer type (32 when not given), not its encoding's; and
+``Mission.character_width(slot)`` a string type's ``characterWidth`` in
+bits, or ``"unicode"`` where the type gives none, as the Green Book
+says such a type holds every character of Unicode (incomplete 32).
+Each raises ``ValueError`` for a slot of another kind of type.
+
+    m.integer_size(m.parameter(m.top, "/Demo/ScienceCount"))
+    # 64
+
+``Mission.container_checks(node)`` gives the checks a container's
+BinaryEncoding gives in its ErrorDetectCorrect -- the container's own,
+or a meta-command's CommandContainer's, not its bases' -- in document
+order, as written with the schema's defaults filled in, whether or not
+they are computed and verified: under ``--resolve-open
+check-location:ignore`` a check with no parameterRef is kept here, only
+unused (undefined 104).  Each is a ``dict``: ``algorithm`` (the
+element's name: ``"Checksum"``, ``"CRC"``, ``"XOR"`` or ``"Parity"``),
+``checksum`` (a Checksum's name as the schema spells it, such as
+``"sum8"``; ``None`` for another kind), ``reference`` (``"start"``, the
+default, or ``"end"``), ``reflect_data`` and ``reflect_remainder`` (a
+CRC's, ``False`` when not given; ``None`` for another kind) and
+``parameter`` (the slot of the parameter its parameterRef names, or
+``None``).
+
+``Mission.included_assignments(node)`` gives the values that the
+ArgumentAssignments of the containers a meta-command includes assign, one
+for each copy of each argument assigned, in the order of its entries, as
+``--resolve-open included-assignment`` reads them (undefined 39).  Each
+is a ``dict``: ``argument`` (its name through the includes, as messages
+name it, such as ``"LimitsContainer[1].LimitKind"``), ``by`` (the
+meta-command whose assignment it is), ``value`` (the argumentValue, as
+written), ``set_by`` and ``slot``.  ``set_by`` is ``"application"`` for
+a value in a conditional or repeated copy under ``checked``: a field the
+application sets, in ``slot``, which encoding checks against the value;
+and ``"codec"`` under ``fixed``, and for a plain copy's under every
+reading: encoding writes the value and decoding checks it, and ``slot``
+is ``None``.
+
+    m.included_assignments(m.meta_command(m.top, "/Demo/SetLimits"))[1]
+    # {"argument": "LimitsContainer[1].LimitKind", "by": "/Demo/Limits",
+    #  "value": "7", "set_by": "application", "slot": Slot(...)}
+
 ``Mission.format(type_or_slot, value)`` shows an int or a float as text,
 as the type's ``ToString`` ``NumberFormat`` asks, with the
 ``--resolve-open`` readings of NumberFormat the mission was read with
@@ -204,6 +296,7 @@ Monitor = _dynxtce.Monitor
 Deframer = _dynxtce.Deframer
 SyncStatus = _dynxtce.SyncStatus
 Issue = _dynxtce.Issue
+Item = _dynxtce.Item
 Space = _dynxtce.Space
 Node = _dynxtce.Node
 Block = _dynxtce.Block
@@ -215,6 +308,7 @@ UnsupportedError = _dynxtce.UnsupportedError
 InvalidError = _dynxtce.InvalidError
 SetError = _dynxtce.SetError
 
-__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Mission", "Monitor",
-           "Node", "PacketError", "Scratch", "SetError", "Slot", "Space",
-           "Store", "SyncStatus", "Type", "UnsupportedError", "ValueSpace"]
+__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Item", "Mission",
+           "Monitor", "Node", "PacketError", "Scratch", "SetError", "Slot",
+           "Space", "Store", "SyncStatus", "Type", "UnsupportedError",
+           "ValueSpace"]

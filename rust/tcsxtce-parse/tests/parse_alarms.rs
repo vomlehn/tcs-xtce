@@ -461,9 +461,9 @@ const MULTI: &str = r#"<DefaultAlarm><AlarmMultiRanges>
 #[test]
 fn values_in_no_multi_range_are_not_normal() {
     // The schema: "Ranges within the value spectrum non-specified are
-    // non-normal" (undefined 43). 10 to 50 and 60 to 200 are in no
-    // range, so at watch; a range at normal covers its values. A's
-    // type is an integer, so each band's bounds are whole numbers.
+    // non-normal" (XTCE 1.3 schema, line 5837) (undefined 43). 10 to 50 and 60
+    // to 200 are in no range, so at watch; a range at normal covers its values.
+    // A's type is an integer, so each band's bounds are whole numbers.
     let bands = default_bands(MULTI, "");
     let ranges = &bands[..3];
     let gaps = &bands[3..];

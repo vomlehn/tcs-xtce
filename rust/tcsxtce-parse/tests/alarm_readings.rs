@@ -15,7 +15,9 @@ mod xtce;
 
 use tcsxtce_parse::dynxtce::Mission;
 use tcsxtce_parse::setting::Spelling;
-use xtce::{assert_rejected, assert_rejects, resolved, runtime, typed};
+use xtce::{
+    assert_rejected, assert_rejects, mission, resolved, runtime, typed,
+};
 
 /// A mission whose parameter X is an 8-bit unsigned integer with a
 /// DefaultAlarm.
@@ -339,6 +341,186 @@ fn a_run_time_error_names_settings_as_its_caller_writes_them() {
         }
     }
     assert_eq!(m.describe(&e), m.describe_as(&e, Spelling::Library));
+}
+
+/// A mission whose container P holds V and then W, 8-bit unsigned
+/// integers: V's type has the alarm given, and W's [`WARNING`].
+///
+/// # Arguments
+///
+/// * `alarm` - V's type's alarm: its DefaultAlarm, then any
+///             ContextAlarmList.
+///
+/// # Returns
+///
+/// The document.
+fn v_then_w(alarm: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="T" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>{alarm}
+          </IntegerParameterType>
+          <IntegerParameterType name="U" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/>
+          <DefaultAlarm>{WARNING}</DefaultAlarm>
+          </IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="V" parameterTypeRef="T"/>
+          <Parameter name="W" parameterTypeRef="U"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="V"/>
+            <ParameterRefEntry parameterRef="W"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// What the monitor gives for one packet of [`v_then_w`]'s mission: each
+/// value's name and level, and the error, if any, described.
+type Judged = (Vec<String>, Option<String>);
+
+/// Gives the alarm levels of V and W in each of a run of packets of
+/// [`v_then_w`]'s mission, as a monitor that counts the earlier samples
+/// sees them, and the error the monitor gives for each packet.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `packets` - V's and W's values in each packet, one a second.
+///
+/// # Returns
+///
+/// For each packet, each value's name and level, as text, and the
+/// error's description, if any.
+fn judged(m: &Mission, packets: &[[u8; 2]]) -> Vec<Judged> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut monitor = m.monitor();
+    let mut out = Vec::new();
+    for (t, data) in packets.iter().enumerate() {
+        let mut scratch = m.scratch();
+        m.unpack(p, data, &mut scratch).unwrap();
+        let mut got = Vec::new();
+        let r =
+            m.monitor_alarms(&scratch, &mut monitor, t as f64, |n, _, l| {
+                got.push(format!("{n} {l:?}"))
+            });
+        out.push((got, r.err().map(|e| m.describe(&e))));
+    }
+    out
+}
+
+#[test]
+fn a_value_that_cant_be_judged_leaves_the_others_judged() {
+    // Q394: V's rise from 0 has no percentage. The monitor names V in
+    // its error and gives V no level, but still judges W after it: 15 is
+    // in W's warning range.
+    let alarm = format!("<DefaultAlarm>{PERCENT_WARNING}</DefaultAlarm>");
+    let m = runtime(&v_then_w(&alarm), "percent-change-baseline-zero:error");
+    let got = judged(&m, &[[0, 15], [5, 15]]);
+    assert_eq!(
+        got[0],
+        (
+            vec!["V Some(Normal)".into(), "W Some(Warning)".into()],
+            None
+        )
+    );
+    assert_eq!(got[1].0, ["V None", "W Some(Warning)"]);
+    let e = got[1].1.as_deref().expect("V's rise from 0 fails");
+    assert!(e.contains("the alarm of V can't be judged"), "{e}");
+}
+
+#[test]
+fn a_sample_that_cant_be_judged_is_recorded() {
+    // Q404: V's sample of 5 can't be judged, but is recorded: the change
+    // of the next, 7, is taken from it, a rise of 40%, a warning.
+    let alarm = format!("<DefaultAlarm>{PERCENT_WARNING}</DefaultAlarm>");
+    let m = runtime(&v_then_w(&alarm), "percent-change-baseline-zero:error");
+    let got = judged(&m, &[[0, 0], [5, 0], [7, 0]]);
+    let levels: Vec<&[String]> = got.iter().map(|g| &g.0[..]).collect();
+    assert_eq!(
+        levels,
+        [
+            ["V Some(Normal)", "W Some(Normal)"],
+            ["V None", "W Some(Normal)"],
+            ["V Some(Warning)", "W Some(Normal)"],
+        ]
+    );
+    let errors: Vec<bool> = got.iter().map(|g| g.1.is_some()).collect();
+    assert_eq!(errors, [false, true, false]);
+}
+
+#[test]
+fn a_value_is_judged_again_once_the_0_leaves_the_window() {
+    // Over a span of 2 samples, 6's change is taken from the 0 two
+    // before it and can't be judged; 8's is taken from 5, the 0 having
+    // left the window, as 6 was recorded: a rise of 60%, a warning.
+    let span2 = PERCENT_WARNING.replace(
+        r#"spanOfInterestInSamples="1""#,
+        r#"spanOfInterestInSamples="2""#,
+    );
+    assert_ne!(span2, PERCENT_WARNING);
+    let alarm = format!("<DefaultAlarm>{span2}</DefaultAlarm>");
+    let m = runtime(
+        &v_then_w(&alarm),
+        "percent-change-baseline-zero:error,change-sample-span:total,\
+         change-too-few:normal",
+    );
+    let got = judged(&m, &[[0, 0], [5, 0], [6, 0], [8, 0]]);
+    let levels: Vec<&str> = got.iter().map(|g| g.0[0].as_str()).collect();
+    assert_eq!(
+        levels,
+        [
+            "V Some(Normal)",
+            "V Some(Normal)",
+            "V None",
+            "V Some(Warning)"
+        ]
+    );
+    let errors: Vec<bool> = got.iter().map(|g| g.1.is_some()).collect();
+    assert_eq!(errors, [false, false, true, false]);
+}
+
+#[test]
+fn a_sample_that_cant_be_judged_isnt_counted() {
+    // Q404: V's warning range, 10 to 20, needs two samples in a row in
+    // it.
+    // When W is 1, V's change from the sample before is judged too, as a
+    // percentage of it. V's 15 after a 0, when W is 1, is in the warning
+    // range but can't be judged, so isn't counted: the next 15, when W is
+    // 0, is the first sample in alarm counted, and raises nothing. Had
+    // the first 15 been counted, it would raise the warning.
+    let alarm = format!(
+        r#"<DefaultAlarm minViolations="2">{WARNING}</DefaultAlarm>
+        <ContextAlarmList><ContextAlarm minViolations="2">
+        {WARNING}{PERCENT_WARNING}
+        <ContextMatch><Comparison parameterRef="W" value="1"/>
+        </ContextMatch></ContextAlarm></ContextAlarmList>"#
+    );
+    let m = runtime(&v_then_w(&alarm), "percent-change-baseline-zero:error");
+    let got = judged(&m, &[[5, 0], [0, 0], [15, 1], [15, 0]]);
+    let levels: Vec<&str> = got.iter().map(|g| g.0[0].as_str()).collect();
+    assert_eq!(
+        levels,
+        [
+            "V Some(Normal)",
+            "V Some(Normal)",
+            "V None",
+            "V Some(Normal)"
+        ]
+    );
+    let errors: Vec<bool> = got.iter().map(|g| g.1.is_some()).collect();
+    assert_eq!(errors, [false, false, true, false]);
+    // Without the sample that can't be judged, the second 15 in a row is
+    // counted and raises the warning.
+    let got = judged(&m, &[[5, 0], [0, 0], [15, 0], [15, 0]]);
+    assert_eq!(got[3].0[0], "V Some(Warning)");
 }
 
 /// A mission whose parameter X is an 8-bit signed integer whose change,

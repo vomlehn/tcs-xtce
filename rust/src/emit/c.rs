@@ -17,6 +17,7 @@ use std::sync::Arc;
 use num_bigint::BigInt;
 use tcsxtce_parse::compile::layout::tree;
 use tcsxtce_parse::dump::{self, Mut, Shared};
+use tcsxtce_parse::model::{cal_raw_paths, expr_raw_paths, input_raw_paths};
 use tcsxtce_parse::model::{
     stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
     Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal,
@@ -41,20 +42,20 @@ use super::common::{
     alarms_return, binary_cap, bound_call, bound_check, bytes_inputs,
     chars_outside, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, doc_header, empty, eng_bounds, field_comment,
-    field_range, fixed_array, flt, format_c_name, format_fields, has_inputs,
-    header_lines, hex_items, hook_doc, ident, ignores_trailing, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward,
-    past_type, past_type_bounds, patched_at, pattern_name, pick_words,
-    post_place, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    field_range, flt, format_c_name, format_fields, has_inputs, header_lines,
+    hex_items, hook_doc, ident, ignores_trailing, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, inverter_inputs, invertible,
+    items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int, lit_truth,
+    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, past_type,
+    past_type_bounds, patched_at, pattern_name, pick_words, post_place, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
+    refuses_excluded, refuses_overflow, region, region_skip, resolved,
     rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, skipped_by, str_cap, stream_algorithm, stream_doc,
-    stream_fn, stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    validity_inputs, validity_of, withholds, BoundCall, Doc, FormatValue,
-    IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, MONITOR_C_RETURNS,
+    size_args, size_span, skipped_by, starts_full, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks, tf,
+    unscaled_time, used_checked_name, validity_inputs, validity_of, withholds,
+    BoundCall, Doc, FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, MONITOR_C_RETURNS,
 };
 use super::expr::{held_place, Amount, Exprs};
 use super::Error;
@@ -1111,15 +1112,20 @@ impl<'m> Cx<'m> {
     ///
     /// # Arguments
     ///
-    /// * `vt`  - The field's type.
-    /// * `v`   - Its initialValue, as the model holds it, or `None`.
-    /// * `x`   - The C expression of the field.
-    /// * `out` - Receives the statements.
+    /// * `vt`   - The field's type.
+    /// * `v`    - Its initialValue, as the model holds it, or `None`.
+    /// * `x`    - The C expression of the field.
+    /// * `zero` - Whether it is, or is part of, an argument that
+    ///            `--resolve-open argument-no-value:zero` sends as zero
+    ///            where the program sets nothing (see `Local::zero_fill`),
+    ///            whose fixed-size arrays start full.
+    /// * `out`  - Receives the statements.
     fn initial(
         &self,
         vt: &VType,
         v: Option<&Lit>,
         x: &str,
+        zero: bool,
         out: &mut Vec<String>,
     ) {
         if let Encoding::Aggregate(e) = &vt.enc {
@@ -1141,6 +1147,7 @@ impl<'m> Cx<'m> {
                         &m.vtype,
                         mv,
                         &format!("{x}.{}", m.ident),
+                        zero,
                         out,
                     );
                 }
@@ -1149,21 +1156,30 @@ impl<'m> Cx<'m> {
         }
         let Some(v) = v else {
             // A fixed-size array whose elements have starting values starts
-            // full, each element with its type's starting value.
-            if let (Encoding::Array(a), true) = (&vt.enc, fixed_array(vt)) {
+            // full, each element with its type's starting value, and under
+            // zero any of a fixed size does, its elements zero where they
+            // have none, as the struct starts zeroed.
+            let full = starts_full(vt, zero);
+            if let (Encoding::Array(a), true) = (&vt.enc, full) {
                 let Count::Int(n) = a.count else {
                     unreachable!("a fixed count")
                 };
                 out.push(format!("{x}.len = {n};"));
+                // One index for each array the element is in, so that an
+                // array of arrays doesn't reuse its outer one's.
+                let i = format!("i{}", x.matches(".data[").count());
                 let mut each = Vec::new();
                 self.initial(
                     &a.elem,
                     a.elem.initial.as_ref(),
-                    &format!("{x}.data[i]"),
+                    &format!("{x}.data[{i}]"),
+                    zero,
                     &mut each,
                 );
                 if !each.is_empty() {
-                    out.push(format!("for (size_t i = 0; i < {n}; i++) {{"));
+                    out.push(format!(
+                        "for (size_t {i} = 0; {i} < {n}; {i}++) {{"
+                    ));
                     out.extend(each.into_iter().map(|e| format!("\t{e}")));
                     out.push("}".into());
                 }
@@ -1182,6 +1198,7 @@ impl<'m> Cx<'m> {
                         &a.elem,
                         Some(item),
                         &format!("{x}.data[{k}]"),
+                        zero,
                         out,
                     );
                 }
@@ -1892,6 +1909,15 @@ impl Exprs for Cx<'_> {
         path: &[PathStep],
     ) -> String {
         access(&acc.expr, path)
+    }
+
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        _acc: &Acc,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path)
     }
 
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
@@ -5382,6 +5408,7 @@ impl<'m> CEmitter<'m> {
                     l.field_vt(),
                     l.field_initial(),
                     &format!("p->{name}"),
+                    l.zero_fill,
                     &mut sets,
                 );
             }
@@ -6979,7 +7006,8 @@ impl<'m> CEmitter<'m> {
     fn scatter(&mut self, l: &Local, w: &WholeArgument, x: &str, depth: usize) {
         let id = l.id;
         let mut sets = Vec::new();
-        self.cx.initial(&w.vtype, w.initial.as_ref(), x, &mut sets);
+        self.cx
+            .initial(&w.vtype, w.initial.as_ref(), x, false, &mut sets);
         let open = if l.optional {
             format!("if (h{id}) {{")
         } else {
@@ -7060,6 +7088,36 @@ impl<'m> CEmitter<'m> {
             self.line(
                 &format!(
                     "{} {} = p->{name}.{};",
+                    self.cx.ctype(&r.vt),
+                    r.var,
+                    r.field
+                ),
+                depth,
+            );
+        }
+    }
+
+    /// Declares the locals that algorithms read some kept raw values from,
+    /// each zero when the packet's struct keeps none, as it doesn't for a
+    /// packet the program builds.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `paths` - The values and steps whose raw values are read.
+    /// * `depth` - The indentation level.
+    fn declare_kept(
+        &mut self,
+        n: &Node,
+        paths: &[(Shared<Local>, Vec<PathStep>)],
+        depth: usize,
+    ) {
+        let raws = record_raws(n, self.cx.recs);
+        let rn = raws_field(n);
+        for r in raws_read(&raws, paths) {
+            self.line(
+                &format!(
+                    "{} {} = p->has_{rn} ? p->{rn}.{} : 0;",
                     self.cx.ctype(&r.vt),
                     r.var,
                     r.field
@@ -7471,6 +7529,7 @@ impl<'m> CEmitter<'m> {
     ///
     /// # Arguments
     ///
+    /// * `n`     - The packet, whose kept values the function declares.
     /// * `t`     - The packet's C type.
     /// * `i`     - The output's place in `out`.
     /// * `alg`   - The algorithm's output.
@@ -7478,6 +7537,7 @@ impl<'m> CEmitter<'m> {
     /// * `place` - Gives the Acc of a Local the expression uses.
     fn output_math(
         &mut self,
+        n: &Node,
         t: &str,
         i: usize,
         alg: &Algorithm,
@@ -7505,6 +7565,9 @@ impl<'m> CEmitter<'m> {
             0,
         );
         self.line("(void)p;", 1);
+        let mut paths = Vec::new();
+        expr_raw_paths(expr, self.cx.recs, &mut paths);
+        self.declare_kept(n, &paths, 1);
         let f = cs(&alg.name);
         let e = self.math_steps(expr, "0.0", (&f, "NULL"), place, 1, &mut 0);
         self.line(&format!("*y = {e};"), 1);
@@ -7579,6 +7642,7 @@ impl<'m> CEmitter<'m> {
     ///
     /// # Arguments
     ///
+    /// * `n`     - The packet, whose kept values the function declares.
     /// * `t`     - The packet's C type.
     /// * `i`     - The output's place in `out`.
     /// * `alg`   - The algorithm's output.
@@ -7586,6 +7650,7 @@ impl<'m> CEmitter<'m> {
     /// * `place` - Gives the Acc of a Local the calibrator uses.
     fn output_cal(
         &mut self,
+        n: &Node,
         t: &str,
         i: usize,
         alg: &Algorithm,
@@ -7604,6 +7669,9 @@ impl<'m> CEmitter<'m> {
         self.line("xtce_pk_error* err = &e_;", 1);
         self.line("(void)p;", 1);
         self.line("(void)err;", 1);
+        let mut paths = Vec::new();
+        cal_raw_paths(cal, self.cx.recs, &mut paths);
+        self.declare_kept(n, &paths, 1);
         let f = cs(&alg.name);
         self.apply_cal(Some(cal), "x", "*y", &f, 1, place, "err");
         self.line("return 0;", 1);
@@ -7708,12 +7776,12 @@ impl<'m> CEmitter<'m> {
         }
         for (i, alg) in n.algorithms.iter().enumerate() {
             if let Some(cal) = &alg.cal {
-                self.output_cal(t, i, alg, cal, &place);
+                self.output_cal(n, t, i, alg, cal, &place);
             }
             if let (true, None, Some(e)) =
                 (cx.undefined_fails(), &alg.hook, &alg.expr)
             {
-                self.output_math(t, i, alg, e, aplace);
+                self.output_math(n, t, i, alg, e, aplace);
             }
         }
         self.blank();
@@ -7726,12 +7794,33 @@ impl<'m> CEmitter<'m> {
         );
         self.line("(void)p;", 1);
         self.line("(void)out;", 1);
+        // The raw values read here: a custom algorithm's inputs', and a
+        // MathAlgorithm's operands' where <t>_math<i> doesn't compute it.
+        let mut paths = Vec::new();
+        for alg in &n.algorithms {
+            input_raw_paths(&alg.inputs, &mut paths);
+            match &alg.expr {
+                Some(e) if !cx.undefined_fails() => {
+                    expr_raw_paths(e, recs, &mut paths)
+                }
+                _ => {}
+            }
+        }
+        self.declare_kept(n, &paths, 1);
+        let rn = raws_field(n);
         for (i, alg) in n.algorithms.iter().enumerate() {
             self.line(&format!("out[{i}].name = {};", cs(&alg.name)), 1);
-            let skip: Vec<String> = skipped_by(n, alg, recs)
+            let mut skip: Vec<String> = skipped_by(n, alg, recs)
                 .iter()
                 .map(|f| format!("!{}", invalid(f)))
                 .collect();
+            // A packet the program builds keeps no raw values, and an
+            // algorithm reading one is then absent.
+            let mut read = Vec::new();
+            alg.raw_paths(recs, &mut read);
+            if !read.is_empty() {
+                skip.push(format!("p->has_{rn}"));
+            }
             if let Some(h) = &alg.hook {
                 let f = cx.hook(h);
                 let f = if skip.is_empty() {
@@ -7863,13 +7952,24 @@ impl<'m> CEmitter<'m> {
         self.line("(void)t;", 1);
         self.line("(void)err;", 1);
         self.line("*n = 0;", 1);
+        // A value that can't be judged doesn't stop the others: the first
+        // error is kept in `err` and returned once all are judged.
+        let live = n.alarms.iter().any(|a| site_state(cx.m, a).is_some());
+        if live {
+            self.line("int rc = XTCE_PK_OK;", 1);
+        }
         for a in &n.alarms {
             if site_state(cx.m, a).is_some() {
                 self.line(
                     &format!(
-                        "XTCE_PK_TRY({t}_monitor_{}(p, m, t, out, n, err));",
+                        "int rc_{0} = {t}_monitor_{0}(p, m, t, out, n, rc \
+                         == XTCE_PK_OK ? err : NULL);",
                         a.name
                     ),
+                    1,
+                );
+                self.line(
+                    &format!("if (rc == XTCE_PK_OK) rc = rc_{};", a.name),
                     1,
                 );
             } else {
@@ -7879,7 +7979,14 @@ impl<'m> CEmitter<'m> {
                 );
             }
         }
-        self.line("return XTCE_PK_OK;", 1);
+        self.line(
+            if live {
+                "return rc;"
+            } else {
+                "return XTCE_PK_OK;"
+            },
+            1,
+        );
         self.line("}", 0);
     }
 
@@ -7944,6 +8051,9 @@ impl<'m> CEmitter<'m> {
                 0,
             );
             self.line("size_t n = *np;", 1);
+            // The first error of an element that can't be judged, given
+            // once the others are judged.
+            self.line("int rc = XTCE_PK_OK;", 1);
         } else {
             params.push(("n", "How many `out` holds already."));
             self.doc(
@@ -7962,7 +8072,7 @@ impl<'m> CEmitter<'m> {
         }
         // What returning with the alarms stored so far is.
         let done = if live {
-            "*np = n; return XTCE_PK_OK;"
+            "*np = n; return rc;"
         } else {
             "return n;"
         };
@@ -8098,15 +8208,19 @@ impl<'m> CEmitter<'m> {
                 &format!("int lv = valid ? {call} : XTCE_PK_ABSENT;"),
                 depth,
             );
-            // A change range's change that can't be judged.
-            self.line("if (lv == XTCE_PK_UNJUDGED)", depth);
+            // A change range's change that can't be judged: no level,
+            // and the first such error kept.
+            self.line("if (lv == XTCE_PK_UNJUDGED) {", depth);
+            self.line("if (rc == XTCE_PK_OK)", depth + 1);
             self.line(
                 &format!(
-                    "return xtce_pk_fail(err, XTCE_PK_PERCENT_OF_ZERO, \
+                    "rc = xtce_pk_fail(err, XTCE_PK_PERCENT_OF_ZERO, \
                      {pat}, NULL);"
                 ),
-                depth + 1,
+                depth + 2,
             );
+            self.line("lv = XTCE_PK_ABSENT;", depth + 1);
+            self.line("}", depth);
             for s in store(rank, "lv") {
                 self.line(&s, depth);
             }
@@ -8187,6 +8301,9 @@ impl<'m> CEmitter<'m> {
             );
         }
         self.line("int lv = 0;", 1);
+        if live && al.changes() {
+            self.line("bool zero = false;", 1);
+        }
         if live && al.waits() {
             self.line("bool wait = false;", 1);
         }
@@ -8279,6 +8396,12 @@ impl<'m> CEmitter<'m> {
                     ),
                     1,
                 );
+            }
+            if al.changes() {
+                // A change that can't be judged: recorded, but not
+                // counted.
+                self.line("if (zero)", 1);
+                self.line("return XTCE_PK_UNJUDGED;", 2);
             }
             if al.waits() {
                 // Recorded, but not counted.
@@ -8447,11 +8570,13 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth + 1,
                     );
+                    // Recorded, but not counted: the error comes after
+                    // the sample is recorded.
                     self.line(
                         "if (got == XTCE_PK_DELTA_PERCENT_OF_ZERO)",
                         depth + 1,
                     );
-                    self.line("return XTCE_PK_UNJUDGED;", depth + 2);
+                    self.line("zero = true;", depth + 2);
                     if c.no_level {
                         // Too few samples before it: no level, under
                         // change-too-few:no-level.
@@ -10190,7 +10315,8 @@ impl<'m> CEmitter<'m> {
         if check_unused(self.cx.m) {
             self.line(
                 &format!(
-                    "XTCE_PK_TRY(xtce_pk_read_used_checked(r, {}, used));",
+                    "XTCE_PK_TRY(xtce_pk_read_{}(r, {}, used));",
+                    used_checked_name(n, self.cx.recs()),
                     cs(&n.key)
                 ),
                 depth,

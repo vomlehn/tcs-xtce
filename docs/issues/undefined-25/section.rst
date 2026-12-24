@@ -3,8 +3,8 @@
 Undefined 25: What an error check covers
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The bits an error check covers may start at the beginning or the end of the
-container, offset by ``bitsFromReference``, but nothing says where they
+The bits an error check covers are counted from the container's start or
+from its end, offset by ``bitsFromReference``, but nothing says where they
 stop, nor whether the field that holds the check value is left out. The
 Element Description says, only for a parameter's encoding, that a parity
 runs from its start to the last bit of the item, leaving out the parity bit,

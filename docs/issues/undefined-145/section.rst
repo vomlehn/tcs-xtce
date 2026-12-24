@@ -35,6 +35,6 @@ Locations:
 tcs-xtce's reading: `undefined 145 in the manual
 <tcs-xtce.html#reading-undefined-145>`__.
 
-Why no option: tcs-xtce computes nothing from a unit or its ``form``, so
-none of its output depends on the reading; the schema's type decides
-only what a document may hold.
+Why no option: tcs-xtce computes nothing from a unit or its ``form``; it
+only reports the ``form`` as written, so none of its output depends on
+the reading. The schema's type decides only what a document may hold.

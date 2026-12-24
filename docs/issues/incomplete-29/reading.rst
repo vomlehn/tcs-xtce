@@ -12,7 +12,7 @@
     the change lies inside it, and the most severe level among those
     that hold the change is the alarm's. It was tcs-xtce 0's reading,
     which ``change-inside-order:tcsxtce-0`` and ``all:tcsxtce-0`` give
-    too. Under either reading, tcs-xtce
-    doesn't check that a change alarm's ranges, of either form, keep an
-    order or nest; ``--resolve-open alarm-nesting`` reads static ranges
-    only (`reading-undefined-45`_).
+    too. Under either reading, tcs-xtce doesn't check that a change
+    alarm's ranges, of either form, keep an order or nest;
+    ``--resolve-open alarm-nesting`` reads static ranges only
+    (`reading-undefined-45`_).

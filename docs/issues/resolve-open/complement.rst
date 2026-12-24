@@ -11,4 +11,5 @@
 * -
   - ``logical``
   - ``~`` gives 1 for 0 and 0 otherwise, as ``!`` does. Source: the
-    schema, "The result of this can only be 0 or 1".
+    schema, "The result of this can only be 0 or 1" (XTCE 1.3 schema, line
+    5160).

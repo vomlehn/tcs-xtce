@@ -355,9 +355,9 @@ pub fn verifier<'py>(
 /// # Returns
 ///
 /// Its `by`, `context` (its condition, or `None` for a default),
-/// `reason`, `level`, `at_risk` and `confirm_required` (whether it must
-/// be confirmed before the command is sent, as `--resolve-open
-/// significance-confirm` reads it).
+/// `reason` (`None` when not given), `level`, `at_risk` and
+/// `confirm_required` (whether sending the command waits for someone to
+/// confirm it, as `--resolve-open significance-confirm` reads it).
 ///
 /// # Errors
 ///
@@ -370,7 +370,7 @@ pub fn significance<'py>(
     d.set_item("by", &s.by)?;
     let c = s.context.as_ref().map(|c| condition(py, c)).transpose()?;
     d.set_item("context", c)?;
-    d.set_item("reason", &s.reason)?;
+    d.set_item("reason", s.reason.as_deref())?;
     d.set_item("level", &s.level)?;
     d.set_item("at_risk", &s.at_risk)?;
     d.set_item("confirm_required", s.confirm_required)?;
