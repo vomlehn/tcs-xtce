@@ -505,12 +505,9 @@ impl Mission {
     /// Gives the `characterWidth` of the string type of a slot -- for a
     /// parameter or argument its type's, for a member or element its own
     /// type's -- as inherited from its base type. Where the type gives
-    /// none, XTCE gives no default, and the reading of `--resolve-open
-    /// string-character-width-absent` the mission was read with says what
-    /// is reported: under `reject`, the default, an error; under
-    /// `absent`, no width; under `unicode`, [`CharacterWidth::Unicode`].
-    /// The document is read, and its packets decoded, under every
-    /// reading. Nothing is allocated.
+    /// none, it holds every character of Unicode, as the Green Book says
+    /// (660.1-G-2, 4.3.2.4.2.5; incomplete 32), and that is reported.
+    /// Nothing is allocated.
     ///
     /// # Arguments
     ///
@@ -518,13 +515,12 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The width; `None` where the type gives none, under `absent`.
+    /// The width.
     ///
     /// # Errors
     ///
     /// [`CharacterWidthError::NotString`] where the slot's type isn't a
-    /// string type; [`CharacterWidthError::Absent`] where it gives no
-    /// width, under `reject`.
+    /// string type.
     ///
     /// # Panics
     ///
@@ -532,16 +528,12 @@ impl Mission {
     pub fn character_width(
         &self,
         slot: SlotId,
-    ) -> Result<Option<CharacterWidth>, CharacterWidthError> {
+    ) -> Result<CharacterWidth, CharacterWidthError> {
         assert_eq!(slot.mission, self.id, "a SlotId of another mission");
         match self.types[self.slot_type_index[slot.index]].character_width {
             None => Err(CharacterWidthError::NotString),
-            Some(Some(bits)) => Ok(Some(CharacterWidth::Bits(bits))),
-            Some(None) => match self.reading("string-character-width-absent") {
-                "absent" => Ok(None),
-                "unicode" => Ok(Some(CharacterWidth::Unicode)),
-                _ => Err(CharacterWidthError::Absent),
-            },
+            Some(Some(bits)) => Ok(CharacterWidth::Bits(bits)),
+            Some(None) => Ok(CharacterWidth::Unicode),
         }
     }
 

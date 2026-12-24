@@ -6264,9 +6264,9 @@ Ignored, without a warning
      * ``Mission::integer_size_in_bits(slot)``, the ``sizeInBits`` of a
        slot's integer type, 32 when left out; and
        ``Mission::character_width(slot)``, a string type's
-       ``characterWidth``, which has no default, so where it is left
-       out the query is answered as ``--resolve-open
-       string-character-width-absent`` says.
+       ``characterWidth``: where the type and its base types leave it
+       out, ``CharacterWidth::Unicode``, as the Green Book says such a
+       type holds every character of Unicode (`incomplete 32`_).
 
      The C bridge gives the same through ``xtce_dyn_space_system_details``
      and ``xtce_dyn_space_system_text``; ``xtce_dyn_find_item``;

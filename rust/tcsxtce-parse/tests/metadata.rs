@@ -3,8 +3,8 @@
 //! any named item's AncillaryData (`Mission::item`,
 //! `Mission::ancillary_data`); a parameter's ParameterProperties; an
 //! algorithm's thread and AlgorithmText; an integer type's own sizeInBits
-//! and a string type's characterWidth, under each reading of
-//! `--resolve-open string-character-width-absent`. Each attribute left out
+//! and a string type's characterWidth, all of Unicode where it is left
+//! out, as the Green Book says (incomplete 32). Each attribute left out
 //! takes the schemas' default; one with none is told apart from one
 //! given.
 
@@ -113,7 +113,11 @@ const DOC: &str = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
 ///
 /// # Returns
 ///
-/// The mission, or why it was refused.
+/// The mission.
+///
+/// # Errors
+///
+/// Why the mission was refused, as text.
 fn read(doc: &str, opts: &[&str]) -> Result<Mission, String> {
     let all = std::iter::once("all:tcsxtce-0").chain(opts.iter().copied());
     let r = Resolutions::parse(all).unwrap();
@@ -336,43 +340,17 @@ fn an_integer_types_size_is_its_own_not_its_encodings() {
 }
 
 #[test]
-fn a_given_character_width_is_given_under_every_reading() {
-    for opts in [&[][..], &["string-character-width-absent:absent"]] {
-        let m = read(DOC, opts).unwrap();
-        let s = m.parameter(m.top(), "/Demo/NarrowP").unwrap();
-        assert_eq!(m.character_width(s), Ok(Some(CharacterWidth::Bits(16))));
-    }
+fn a_given_character_width_is_given() {
+    let m = mission();
+    let s = m.parameter(m.top(), "/Demo/NarrowP").unwrap();
+    assert_eq!(m.character_width(s), Ok(CharacterWidth::Bits(16)));
 }
 
 #[test]
-fn an_absent_character_width_is_refused_by_default() {
+fn an_absent_character_width_is_all_of_unicode() {
     let m = mission();
     let s = m.parameter(m.top(), "/Demo/OpenP").unwrap();
-    let e = m.character_width(s).unwrap_err();
-    assert_eq!(e, CharacterWidthError::Absent);
-    let text = e.to_string();
-    assert!(
-        text.contains("string-character-width-absent:absent"),
-        "{text}"
-    );
-    assert!(
-        text.contains("string-character-width-absent:unicode"),
-        "{text}"
-    );
-}
-
-#[test]
-fn an_absent_character_width_is_none_under_absent() {
-    let m = read(DOC, &["string-character-width-absent:absent"]).unwrap();
-    let s = m.parameter(m.top(), "/Demo/OpenP").unwrap();
-    assert_eq!(m.character_width(s), Ok(None));
-}
-
-#[test]
-fn an_absent_character_width_is_all_of_unicode_under_unicode() {
-    let m = read(DOC, &["string-character-width-absent:unicode"]).unwrap();
-    let s = m.parameter(m.top(), "/Demo/OpenP").unwrap();
-    assert_eq!(m.character_width(s), Ok(Some(CharacterWidth::Unicode)));
+    assert_eq!(m.character_width(s), Ok(CharacterWidth::Unicode));
 }
 
 #[test]

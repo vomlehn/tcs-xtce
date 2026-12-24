@@ -249,19 +249,18 @@ pub fn algorithm<'py>(
 ///
 /// # Returns
 ///
-/// The width in bits, an `int`; `"unicode"`; or `None`.
+/// The width in bits, an `int`, or `"unicode"`.
 ///
 /// # Errors
 ///
 /// `RuntimeError` for a width this bridge doesn't know.
 pub fn character_width(
     py: Python<'_>,
-    w: Option<CharacterWidth>,
+    w: CharacterWidth,
 ) -> PyResult<Bound<'_, PyAny>> {
     match w {
-        None => Ok(py.None().into_bound(py)),
-        Some(CharacterWidth::Bits(b)) => b.into_bound_py_any(py),
-        Some(CharacterWidth::Unicode) => "unicode".into_bound_py_any(py),
-        Some(_) => Err(PyRuntimeError::new_err(NEWER)),
+        CharacterWidth::Bits(b) => b.into_bound_py_any(py),
+        CharacterWidth::Unicode => "unicode".into_bound_py_any(py),
+        _ => Err(PyRuntimeError::new_err(NEWER)),
     }
 }

@@ -729,14 +729,11 @@ const char* const metadata_doc =
  * systemType and classification kept, the default assetType),
  * ancillary_data (an href kept, the default mimeType), parameter_properties,
  * algorithm_info (the default language), integer_size, and
- * character_width under each resolution of string-character-width-absent,
- * reject refusing the query of a width not given. */
+ * character_width (all of Unicode where the type gives none). */
 void run_metadata() {
-	for (const char* extra : {"", ",string-character-width-absent:absent",
-				  ",string-character-width-absent:unicode"}) {
+	{
 		std::array<std::string_view, 1> docs{metadata_doc};
-		std::string resolve = std::string("all:tcsxtce-0") + extra;
-		auto m = tcsxtce::Mission::make(docs, resolve.c_str());
+		auto m = tcsxtce::Mission::make(docs, "all:tcsxtce-0");
 		if (!expect(m, "the metadata mission")) return;
 		auto top = m->top();
 		auto open = m->parameter(top, "/M/OpenP");
@@ -749,28 +746,13 @@ void run_metadata() {
 		auto w = m->character_width(*wide);
 		check(w && w->kind == XTCE_DYN_CHARACTER_WIDTH_BITS
 			      && w->bits == 32,
-		      "a given width is given under every resolution");
+		      "a given width is given");
 		auto o = m->character_width(*open);
-		if (*extra == 0) {
-			const char* named =
-				"string-character-width-absent:unicode";
-			bool refused = !o
-				&& o.error().error()
-					== XTCE_DYN_ERROR_NO_CHARACTER_WIDTH;
-			std::string msg = o ? "" : o.error().message(&*m);
-			check(refused && msg.find(named) != std::string::npos,
-			      "reject refuses the query, naming the readings");
-		} else {
-			bool absent = std::string(extra).ends_with("absent");
-			int want = absent ? XTCE_DYN_CHARACTER_WIDTH_ABSENT
-					  : XTCE_DYN_CHARACTER_WIDTH_UNICODE;
-			check(o && o->kind == want,
-			      "an absent width as the resolution reports it");
-		}
+		check(o && o->kind == XTCE_DYN_CHARACTER_WIDTH_UNICODE,
+		      "an absent width is all of Unicode");
 		auto size = m->integer_size(*plain);
 		check(size && *size == 32, "an integer type's size defaults");
 		check(!m->integer_size(*wide), "a string has no integer size");
-		if (*extra != 0) continue;
 
 		auto ss = m->space_system(top, "/M");
 		if (!expect(ss, "/M", &*m)) return;

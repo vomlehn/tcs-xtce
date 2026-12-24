@@ -2884,10 +2884,9 @@ impl ItemKind {
 pub enum CharacterWidth {
     /// The width the type gives, in bits: 8, 16 or 32.
     Bits(u32),
-    /// The type gives none, and `--resolve-open
-    /// string-character-width-absent:unicode` reads that as every
-    /// character of Unicode, as 660.1-G-2 4.3.2.4.2.5 says of such a
-    /// type.
+    /// The type, and every type it inherits from, gives none, so it
+    /// holds every character of Unicode, as the Green Book says of such a
+    /// type (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
     Unicode,
 }
 
@@ -2898,10 +2897,6 @@ pub enum CharacterWidthError {
     /// The slot's type isn't a string type, the only kind with a
     /// characterWidth.
     NotString,
-    /// The string type gives no characterWidth, XTCE gives it no
-    /// default, and `--resolve-open string-character-width-absent` is
-    /// `reject`, its default.
-    Absent,
 }
 
 impl CharacterWidthError {
@@ -2919,15 +2914,6 @@ impl CharacterWidthError {
                 "the slot's type isn't a string type, so it has no \
                  characterWidth: ask only of a string parameter or \
                  argument, or of a string member or element of one"
-            }
-            CharacterWidthError::Absent => {
-                "the string type gives no characterWidth, and XTCE gives \
-                 it no default: give the type a characterWidth, or read \
-                 the documents with \x01--resolve-open \
-                 string-character-width-absent:absent to be told no width \
-                 is given, or with \x01--resolve-open \
-                 string-character-width-absent:unicode to be told the type \
-                 may hold every character of Unicode"
             }
         }
     }
@@ -3058,10 +3044,10 @@ pub struct VType {
     /// other kinds. Not in the dump: it changes no bit of a packet.
     pub size_in_bits: Option<i64>,
     /// A string type's `characterWidth`, in bits, as inherited from its
-    /// base type: `Some(None)` where it gives none (XTCE gives no
-    /// default; `--resolve-open string-character-width-absent` says what
-    /// a query of it reports), `None` for the other kinds. Not in the
-    /// dump: it changes no bit of a packet.
+    /// base type: `Some(None)` where it gives none (which a query reports
+    /// as all of Unicode, as the Green Book says; incomplete 32), `None`
+    /// for the other kinds. Not in the dump: it changes no bit of a
+    /// packet.
     pub character_width: Option<Option<u32>>,
 }
 value_record!(

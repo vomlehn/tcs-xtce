@@ -2534,8 +2534,8 @@ class UnitReadingsTest(unittest.TestCase):
 class MetadataTest(unittest.TestCase):
     """What SpaceSystems say of themselves, AncillaryData,
     ParameterProperties, algorithms, an integer type's own sizeInBits and
-    a string type's characterWidth under each reading of
-    string-character-width-absent."""
+    a string type's characterWidth, all of Unicode where it is left
+    out."""
 
     DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
     name="M" systemType="asset" assetType="lander">
@@ -2666,16 +2666,5 @@ class MetadataTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "isn't a string type"):
             self.m.character_width(self.slot("PlainP"))
 
-    def test_an_absent_character_width_is_refused_by_default(self):
-        with self.assertRaisesRegex(ValueError,
-                                    "string-character-width-absent:unicode"):
-            self.m.character_width(self.slot("OpenP"))
-
-    def test_an_absent_character_width_under_absent(self):
-        m = self.mission("string-character-width-absent:absent")
-        self.assertIsNone(m.character_width(m.parameter(m.top, "/M/OpenP")))
-
-    def test_an_absent_character_width_under_unicode(self):
-        m = self.mission("string-character-width-absent:unicode")
-        self.assertEqual(m.character_width(m.parameter(m.top, "/M/OpenP")),
-                         "unicode")
+    def test_an_absent_character_width_is_all_of_unicode(self):
+        self.assertEqual(self.m.character_width(self.slot("OpenP")), "unicode")

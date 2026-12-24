@@ -1039,15 +1039,16 @@ fn metadata_is_given_without_allocating() {
     let n = xtce_dyn_ancillary_count(&m, alg);
     let d = xtce_dyn_algorithm_details(&m, alg, Some(&mut a));
     let s = xtce_dyn_integer_size(&m, count, Some(&mut bits));
-    // The demo's string gives no characterWidth: under reject, the query
-    // is refused, and its message, naming the resolutions, allocates
-    // nothing either.
+    // The demo's string gives no characterWidth, so it holds all of
+    // Unicode; asking a width of an integer is refused, and the message
+    // allocates nothing either.
     let w = xtce_dyn_character_width(&m, origin, Some(&mut width));
+    let no = xtce_dyn_character_width(&m, count, None);
     let wrote =
-        xtce_dyn_describe(&w, Some(&m), c_slice::Mut::from(&mut buf[32..]));
+        xtce_dyn_describe(&no, Some(&m), c_slice::Mut::from(&mut buf[32..]));
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");
-    for r in [&i, &t, &d, &s] {
+    for r in [&i, &t, &d, &s, &w] {
         assert_eq!(r.status, 0, "{}", msg(r, Some(&m)));
     }
     assert_eq!(info.system_type, XTCE_DYN_SYSTEM_TYPE_UNKNOWN);
@@ -1055,12 +1056,10 @@ fn metadata_is_given_without_allocating() {
     assert_eq!(n, 0);
     assert!(!a.has_thread, "a MathAlgorithm has no thread");
     assert_eq!(bits, 64);
-    assert_eq!(w.error, XTCE_DYN_ERROR_NO_CHARACTER_WIDTH);
+    assert_eq!(width.kind, XTCE_DYN_CHARACTER_WIDTH_UNICODE);
+    assert_eq!(no.error, XTCE_DYN_ERROR_NOT_STRING);
     let text = String::from_utf8_lossy(&buf[32..32 + wrote]);
-    assert!(
-        text.contains("string-character-width-absent:unicode"),
-        "{text}"
-    );
+    assert!(text.contains("isn't a string type"), "{text}");
 }
 
 /// Gives no room for a message, for a call given none.

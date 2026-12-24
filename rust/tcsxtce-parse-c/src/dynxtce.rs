@@ -611,11 +611,8 @@ pub const XTCE_DYN_ERROR_NOT_INTEGER: i32 = 67;
 /// The slot asked for a string type's characterWidth isn't of a string
 /// type.
 pub const XTCE_DYN_ERROR_NOT_STRING: i32 = 68;
-/// The string type gives no characterWidth, and `--resolve-open
-/// string-character-width-absent` is `reject`, its default.
-pub const XTCE_DYN_ERROR_NO_CHARACTER_WIDTH: i32 = 69;
 /// A kind of item that isn't one of the `XTCE_DYN_ITEM_` codes.
-pub const XTCE_DYN_ERROR_ITEM_KIND: i32 = 70;
+pub const XTCE_DYN_ERROR_ITEM_KIND: i32 = 69;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -1518,11 +1515,6 @@ fn describe(
         XTCE_DYN_ERROR_BLOCK_STEP_VALUE => describe_step_value(r, m, f),
         XTCE_DYN_ERROR_NOT_STRING => tcsxtce_parse::setting::write(
             CharacterWidthError::NotString.marked(),
-            Spelling::C,
-            f,
-        ),
-        XTCE_DYN_ERROR_NO_CHARACTER_WIDTH => tcsxtce_parse::setting::write(
-            CharacterWidthError::Absent.marked(),
             Spelling::C,
             f,
         ),

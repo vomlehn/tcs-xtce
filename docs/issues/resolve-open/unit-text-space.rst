@@ -4,7 +4,7 @@
     carriage return or line feed) is refused, naming the type and the
     text. The schemas make ``UnitType`` mixed content and its text a
     string, and leave unsaid whether such white space is part of the
-    unit.
+    unit (`undefined 150`_).
 * -
   - ``as-written``
   - The text is the unit as written, white space and all. Source: XML,

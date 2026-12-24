@@ -6529,9 +6529,9 @@ when left out, and text);</li>
 <li><tt class="docutils literal"><span class="pre">Mission::integer_size_in_bits(slot)</span></tt>, the <tt class="docutils literal">sizeInBits</tt> of a
 slot's integer type, 32 when left out; and
 <tt class="docutils literal"><span class="pre">Mission::character_width(slot)</span></tt>, a string type's
-<tt class="docutils literal">characterWidth</tt>, which has no default, so where it is left
-out the query is answered as <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">string-character-width-absent</span></tt> says.</li>
+<tt class="docutils literal">characterWidth</tt>: where the type and its base types leave it
+out, <tt class="docutils literal"><span class="pre">CharacterWidth::Unicode</span></tt>, as the Green Book says such a
+type holds every character of Unicode (<a class="reference external" href="xtce-issues.html#incomplete-32">incomplete 32</a>).</li>
 </ul>
 <p>The C bridge gives the same through <tt class="docutils literal">xtce_dyn_space_system_details</tt>
 and <tt class="docutils literal">xtce_dyn_space_system_text</tt>; <tt class="docutils literal">xtce_dyn_find_item</tt>;
@@ -7587,6 +7587,16 @@ a <tt class="docutils literal">positivePrefix</tt> of <tt class="docutils litera
 the negative ones, so that -0.0, and -0.25 with no fraction digits,
 are <tt class="docutils literal"><span class="pre">-0</span></tt>. The reading is tcs-xtce's own, applied alike in the
 generated Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="150">
+<li><p id="reading-undefined-150"><strong>White space at the ends of a Unit's text</strong> (<a class="reference external" href="xtce-issues.html#undefined-150">undefined 150</a>). By default tcs-xtce refuses a <tt class="docutils literal">Unit</tt>
+whose text starts or ends with a space, tab, carriage return or line
+feed (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unit-text-space:reject</span></tt>), naming the type
+and the text. <tt class="docutils literal"><span class="pre">unit-text-space:as-written</span></tt> keeps the text as
+written, and <tt class="docutils literal"><span class="pre">unit-text-space:trim</span></tt> drops the white space at
+either end. White space inside the text, as in <tt class="docutils literal">m / s</tt>, is kept
+under every reading.</p>
 </li>
 </ol>
 </div>
@@ -9666,6 +9676,22 @@ its schema default isn't assumed. A value beyond that size is
 refused with <tt class="docutils literal">OutOfRange</tt>. The
 reading is tcs-xtce's own, applied alike in the generated Rust, C
 and Python and in the run-time codec.</p>
+</li>
+</ol>
+<ol class="arabic" start="32">
+<li><p id="reading-incomplete-32"><strong>A string type's width without characterWidth</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-32">incomplete 32</a>). tcs-xtce follows the Element Description
+(4.3.2.4.2.5, p. 4-69): a string type that, with every type it
+inherits from, leaves <tt class="docutils literal">characterWidth</tt> out holds every character
+of Unicode. <tt class="docutils literal"><span class="pre">Mission::character_width</span></tt> reports it as
+<tt class="docutils literal"><span class="pre">CharacterWidth::Unicode</span></tt>, the C bridge's
+<tt class="docutils literal">xtce_dyn_character_width</tt> as <tt class="docutils literal">XTCE_DYN_CHARACTER_WIDTH_UNICODE</tt>,
+the C++ wrapper the same, and Python's <tt class="docutils literal">Mission.character_width</tt>
+as <tt class="docutils literal">&quot;unicode&quot;</tt>. The width decodes and encodes nothing: the encoding
+gives each string's size in the packet.</p>
+<p>Why no option: the specification and the schemas leave the point
+open, and the Element Description settles it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element
+Description settles a point</a> says.</p>
 </li>
 </ol>
 </div>
@@ -15660,35 +15686,6 @@ is an integer in that bit order, laid out as <tt class="docutils literal"><span 
 Element Description's <tt class="docutils literal">bitOrder</tt> (4.3.2.2.5.2, p. 4-24) to each
 byte as a number.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">string-character-width-absent</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>Asking a string type's <tt class="docutils literal">characterWidth</tt> where the type, and every
-type it inherits from, leaves it out is refused: the run-time
-codec's <tt class="docutils literal"><span class="pre">Mission::character_width</span></tt> returns
-<tt class="docutils literal"><span class="pre">CharacterWidthError::Absent</span></tt> (<tt class="docutils literal">XTCE_DYN_ERROR_NO_CHARACTER_WIDTH</tt>
-in C, <tt class="docutils literal">ValueError</tt> in Python), naming this option. Only the query
-is refused; the document is read, and its strings decoded and
-encoded, as under every reading. The XTCE 1.2 and 1.3 schemas give
-the attribute no default, and say only that it is an optional hint
-about the size of the data type to use internally.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">absent</tt></td>
-<td>The query reports no width: <tt class="docutils literal">Ok(None)</tt> in Rust,
-<tt class="docutils literal">XTCE_DYN_CHARACTER_WIDTH_ABSENT</tt> in C and C++, <tt class="docutils literal">None</tt> in
-Python, each told apart from a width given. Source: tcs-xtce's own,
-as the attribute is left out.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">unicode</tt></td>
-<td>The query reports a width that holds every Unicode character:
-<tt class="docutils literal"><span class="pre">CharacterWidth::Unicode</span></tt> in Rust,
-<tt class="docutils literal">XTCE_DYN_CHARACTER_WIDTH_UNICODE</tt> in C and C++, <tt class="docutils literal">&quot;unicode&quot;</tt> in
-Python. Source: the Green Book, 4.3.2.4.2.5, which takes a string
-type without the attribute to hold all of Unicode; the schemas'
-annotation agrees, saying a tolerant implementation makes its
-engineering data types big enough for every character.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-escapes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A string <tt class="docutils literal">initialValue</tt> may have C's simple escapes and <tt class="docutils literal">\0</tt>;
@@ -16007,7 +16004,7 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 carriage return or line feed) is refused, naming the type and the
 text. The schemas make <tt class="docutils literal">UnitType</tt> mixed content and its text a
 string, and leave unsaid whether such white space is part of the
-unit.</td>
+unit (<a class="reference external" href="xtce-issues.html#undefined-150">undefined 150</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">as-written</span></tt></td>

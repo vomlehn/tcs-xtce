@@ -1527,15 +1527,6 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 4): refused, or each byte's bits reversed, the size
     // tag's as an integer, as tcs-xtce 0 read it.
     was("string-bit-order", &["reject", "per-byte"], &["per-byte"]),
-    // A string type with no characterWidth, which XTCE gives no default
-    // (660.1-G-2 4.3.2.4.2.5 says such a type supports all of Unicode):
-    // asking its width refused, the document still read and decoded; no
-    // width reported; or a width meaning every character of Unicode
-    // (the user, 2026-12-24, Q390 and Q403).
-    issue(
-        "string-character-width-absent",
-        &["reject", "absent", "unicode"],
-    ),
     issue("string-escapes", &["reject", "full-escapes"]),
     // A fixed-size string with neither a TerminationChar nor a LeadingSize
     // (contradictory 73): refused; its whole field, zero bytes too, the

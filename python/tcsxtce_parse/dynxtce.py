@@ -234,12 +234,9 @@ MathAlgorithm) and ``text``, ``None`` without an AlgorithmText, else a
 ``Mission.integer_size(slot)`` gives the own ``sizeInBits`` of a slot's
 integer type (32 when not given), not its encoding's; and
 ``Mission.character_width(slot)`` a string type's ``characterWidth`` in
-bits.  Where the type gives none, XTCE gives no default, and
-``--resolve-open string-character-width-absent`` says what is given:
-under ``reject``, the default, ``ValueError``, naming the readings;
-under ``absent``, ``None``; under ``unicode``, ``"unicode"``.  The
-mission is read under every reading.  Each raises ``ValueError`` for a
-slot of another kind of type.
+bits, or ``"unicode"`` where the type gives none, as the Green Book
+says such a type holds every character of Unicode (incomplete 32).
+Each raises ``ValueError`` for a slot of another kind of type.
 
     m.integer_size(m.parameter(m.top, "/Demo/ScienceCount"))
     # 64

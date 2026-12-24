@@ -13476,11 +13476,8 @@ typedef struct xtce_dyn_result {
 /* The slot asked for a string type's characterWidth isn't of a string
  * type. */
 #define XTCE_DYN_ERROR_NOT_STRING 68
-/* The string type gives no characterWidth, and the resolution
- * string-character-width-absent is reject, its default. */
-#define XTCE_DYN_ERROR_NO_CHARACTER_WIDTH 69
 /* A kind of item that isn't one of the XTCE_DYN_ITEM_ codes. */
-#define XTCE_DYN_ERROR_ITEM_KIND 70
+#define XTCE_DYN_ERROR_ITEM_KIND 69
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -16319,15 +16316,12 @@ xtce_dyn_result xtce_dyn_integer_size(const xtce_dyn_mission* m,
  * XTCE_DYN_CHARACTER_WIDTH_ constant. */
 typedef int32_t xtce_dyn_character_width_kind;
 
-/* The type gives no width, under the resolution
- * string-character-width-absent:absent. */
-#define XTCE_DYN_CHARACTER_WIDTH_ABSENT 0
 /* The width in bits the type gives, or inherits: 8, 16 or 32. */
-#define XTCE_DYN_CHARACTER_WIDTH_BITS 1
-/* The type gives no width, and the resolution
- * string-character-width-absent:unicode reads it as holding every
- * character of Unicode. */
-#define XTCE_DYN_CHARACTER_WIDTH_UNICODE 2
+#define XTCE_DYN_CHARACTER_WIDTH_BITS 0
+/* The type, and every type it inherits from, gives no width, so it holds
+ * every character of Unicode, as the Green Book says (660.1-G-2,
+ * 4.3.2.4.2.5; incomplete 32). */
+#define XTCE_DYN_CHARACTER_WIDTH_UNICODE 1
 
 /* A string type's characterWidth, as a query reports it. */
 typedef struct xtce_dyn_character_width_info {
@@ -16339,22 +16333,17 @@ typedef struct xtce_dyn_character_width_info {
 } xtce_dyn_character_width_info;
 
 /** Gives the characterWidth of the string type of a slot, as inherited
- * from its base type.  Where the type gives none, XTCE gives no default,
- * and the resolution of string-character-width-absent the mission was
- * read with says what is reported: under reject, the default, an error;
- * under absent, XTCE_DYN_CHARACTER_WIDTH_ABSENT; under unicode,
- * XTCE_DYN_CHARACTER_WIDTH_UNICODE.  The mission is read, and its packets
- * decoded, under every resolution.
+ * from its base type: XTCE_DYN_CHARACTER_WIDTH_UNICODE where the type
+ * gives none, as the Green Book says such a type holds every character
+ * of Unicode (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
  *
  * @param m    The mission.
  * @param h    The slot.
  * @param out  Where the width goes, or NULL.
  * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
  *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
- *             mission's, with XTCE_DYN_ERROR_NOT_STRING for a slot whose
- *             type isn't a string type, or with
- *             XTCE_DYN_ERROR_NO_CHARACTER_WIDTH where the type gives none,
- *             under reject; XTCE_DYN_STATUS_INTERNAL with
+ *             mission's, or with XTCE_DYN_ERROR_NOT_STRING for a slot
+ *             whose type isn't a string type; XTCE_DYN_STATUS_INTERNAL with
  *             XTCE_DYN_ERROR_UNKNOWN for a width this interface doesn't
  *             know. */
 xtce_dyn_result xtce_dyn_character_width(const xtce_dyn_mission* m,
@@ -18549,13 +18538,12 @@ public:
 		return check(xtce_dyn_integer_size(get(), s, &v), std::move(v));
 	}
 
-	/** Gives the characterWidth of a slot's string type, as the
-	 * resolution of string-character-width-absent the mission was read
-	 * with reports one the type doesn't give.
+	/** Gives the characterWidth of a slot's string type, all of
+	 * Unicode where the type gives none.
 	 *
 	 * @param s  The slot.
 	 * @return   The width, or why it can't be given, such as
-	 *           XTCE_DYN_ERROR_NO_CHARACTER_WIDTH under reject. */
+	 *           XTCE_DYN_ERROR_NOT_STRING. */
 	Result<xtce_dyn_character_width_info>
 	character_width(xtce_dyn_slot s) const {
 		xtce_dyn_character_width_info v{};

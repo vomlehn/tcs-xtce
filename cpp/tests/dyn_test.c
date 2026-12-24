@@ -1410,72 +1410,42 @@ static void run_properties_and_algorithms(const xtce_dyn_mission *m)
 }
 
 /** Checks an integer type's own sizeInBits and a string type's
- * characterWidth under each resolution of string-character-width-absent:
- * reject refuses the query of Open, which gives none, naming the
- * resolutions, while the mission is read; absent reports none; unicode
- * reports all of Unicode; Narrow's given width is given under each. */
+ * characterWidth: Narrow's given width is given, and Open, which gives
+ * none, holds all of Unicode, as the Green Book says. */
 static void run_type_metadata(void)
 {
-	static const char *const readings[] = {
-		"", "string-character-width-absent:absent",
-		"string-character-width-absent:unicode"
-	};
-	static const xtce_dyn_character_width_kind want[] = {
-		-1, XTCE_DYN_CHARACTER_WIDTH_ABSENT,
-		XTCE_DYN_CHARACTER_WIDTH_UNICODE
-	};
-	size_t k;
+	xtce_dyn_mission *m = metadata_mission("");
+	xtce_dyn_character_width_info w;
+	xtce_dyn_result r;
+	int64_t bits = 0;
 
-	for (k = 0; k < sizeof readings / sizeof readings[0]; k++) {
-		xtce_dyn_mission *m = metadata_mission(readings[k]);
-		xtce_dyn_character_width_info w;
-		xtce_dyn_result r;
-		int64_t bits = 0;
-		char msg[512];
-
-		if (m == NULL)
-			continue;
-		check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/PlainP"),
-					       &bits),
-			 m, "PlainP's size")
-		      && bits == 32, "an integer type's size is 32 by default");
-		check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/WideP"),
-					       &bits),
-			 m, "WideP's size")
-		      && bits == 64, "an integer type's own size, not its "
-				     "encoding's");
-		r = xtce_dyn_integer_size(m, metadata_slot(m, "/M/NarrowP"),
-					  &bits);
-		check(r.error == XTCE_DYN_ERROR_NOT_INTEGER,
-		      "a string has no integer size");
-		check(ok(xtce_dyn_character_width(
-				 m, metadata_slot(m, "/M/NarrowP"), &w),
-			 m, "Narrow's width")
-		      && w.kind == XTCE_DYN_CHARACTER_WIDTH_BITS && w.bits == 8,
-		      "a given width is given under every resolution");
-		r = xtce_dyn_character_width(m, metadata_slot(m, "/M/PlainP"),
-					     &w);
-		check(r.error == XTCE_DYN_ERROR_NOT_STRING,
-		      "an integer has no character width");
-		r = xtce_dyn_character_width(m, metadata_slot(m, "/M/OpenP"),
-					     &w);
-		if (want[k] < 0) {
-			xtce_dyn_describe(&r, m, msg, sizeof msg);
-			check(r.status == XTCE_DYN_STATUS_ARGUMENT
-			      && r.error == XTCE_DYN_ERROR_NO_CHARACTER_WIDTH
-			      && strstr(msg, "string-character-width-absent:"
-					     "absent") != NULL
-			      && strstr(msg, "string-character-width-absent:"
-					     "unicode") != NULL,
-			      "an absent width is refused under reject, "
-			      "naming the resolutions");
-		} else {
-			check(r.status == XTCE_DYN_STATUS_OK
-			      && w.kind == want[k],
-			      "an absent width as the resolution reports it");
-		}
-		xtce_dyn_mission_free(m);
-	}
+	if (m == NULL)
+		return;
+	check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/PlainP"),
+				       &bits),
+		 m, "PlainP's size")
+	      && bits == 32, "an integer type's size is 32 by default");
+	check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/WideP"),
+				       &bits),
+		 m, "WideP's size")
+	      && bits == 64, "an integer type's own size, not its encoding's");
+	r = xtce_dyn_integer_size(m, metadata_slot(m, "/M/NarrowP"), &bits);
+	check(r.error == XTCE_DYN_ERROR_NOT_INTEGER,
+	      "a string has no integer size");
+	check(ok(xtce_dyn_character_width(m, metadata_slot(m, "/M/NarrowP"),
+					  &w),
+		 m, "Narrow's width")
+	      && w.kind == XTCE_DYN_CHARACTER_WIDTH_BITS && w.bits == 8,
+	      "a given width is given");
+	r = xtce_dyn_character_width(m, metadata_slot(m, "/M/PlainP"), &w);
+	check(r.error == XTCE_DYN_ERROR_NOT_STRING,
+	      "an integer has no character width");
+	check(ok(xtce_dyn_character_width(m, metadata_slot(m, "/M/OpenP"),
+					  &w),
+		 m, "Open's width")
+	      && w.kind == XTCE_DYN_CHARACTER_WIDTH_UNICODE && w.bits == 0,
+	      "an absent width is all of Unicode");
+	xtce_dyn_mission_free(m);
 }
 
 /** Checks the metadata beyond units: what SpaceSystems say of

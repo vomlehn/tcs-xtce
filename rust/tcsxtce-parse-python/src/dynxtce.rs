@@ -1963,8 +1963,8 @@ impl Mission {
     }
 
     /// Gives the characterWidth of a slot's string type, as inherited
-    /// from its base type; where the type gives none, as the reading of
-    /// `string-character-width-absent` the mission was read with says.
+    /// from its base type; where the type gives none, all of Unicode, as
+    /// the Green Book says (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
     ///
     /// # Arguments
     ///
@@ -1973,14 +1973,12 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The width in bits, an `int`; `"unicode"` under the reading
-    /// `unicode`; `None` under `absent`.
+    /// The width in bits, an `int`, or `"unicode"`.
     ///
     /// # Errors
     ///
-    /// `ValueError`, for another mission's slot, one whose type isn't a
-    /// string type, or one that gives no width under `reject`, naming
-    /// the readings.
+    /// `ValueError`, for another mission's slot or one whose type isn't
+    /// a string type.
     fn character_width<'py>(
         &self,
         py: Python<'py>,

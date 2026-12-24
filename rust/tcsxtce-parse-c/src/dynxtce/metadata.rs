@@ -38,9 +38,9 @@ use super::{
     LOOK_BAD_PATH, LOOK_FOREIGN, XTCE_DYN_ERROR_ITEM_KIND,
     XTCE_DYN_ERROR_NOT_ALGORITHM, XTCE_DYN_ERROR_NOT_INTEGER,
     XTCE_DYN_ERROR_NOT_PARAMETER, XTCE_DYN_ERROR_NOT_STRING,
-    XTCE_DYN_ERROR_NO_ANCILLARY, XTCE_DYN_ERROR_NO_CHARACTER_WIDTH,
-    XTCE_DYN_ERROR_NO_TEXT, XTCE_DYN_ERROR_NO_UNIT, XTCE_DYN_ERROR_TOP,
-    XTCE_DYN_ERROR_UNKNOWN, XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_STATUS_INTERNAL,
+    XTCE_DYN_ERROR_NO_ANCILLARY, XTCE_DYN_ERROR_NO_TEXT,
+    XTCE_DYN_ERROR_NO_UNIT, XTCE_DYN_ERROR_TOP, XTCE_DYN_ERROR_UNKNOWN,
+    XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_STATUS_INTERNAL,
     XTCE_DYN_TEXT_ALGORITHM_TEXT, XTCE_DYN_TEXT_ANCILLARY_NAME,
     XTCE_DYN_TEXT_ANCILLARY_VALUE, XTCE_DYN_TEXT_ASSET_TYPE,
     XTCE_DYN_TEXT_CLASSIFICATION, XTCE_DYN_TEXT_DESCRIPTION,
@@ -377,15 +377,12 @@ pub struct xtce_dyn_algorithm_info {
 /// `XTCE_DYN_CHARACTER_WIDTH_` constants.
 pub type xtce_dyn_character_width_kind = i32;
 
-/// The type gives no width, under `--resolve-open
-/// string-character-width-absent:absent`.
-pub const XTCE_DYN_CHARACTER_WIDTH_ABSENT: xtce_dyn_character_width_kind = 0;
 /// The width in bits the type gives, or inherits: 8, 16 or 32.
-pub const XTCE_DYN_CHARACTER_WIDTH_BITS: xtce_dyn_character_width_kind = 1;
-/// The type gives no width, and `--resolve-open
-/// string-character-width-absent:unicode` reads it as holding every
-/// character of Unicode.
-pub const XTCE_DYN_CHARACTER_WIDTH_UNICODE: xtce_dyn_character_width_kind = 2;
+pub const XTCE_DYN_CHARACTER_WIDTH_BITS: xtce_dyn_character_width_kind = 0;
+/// The type, and every type it inherits from, gives no width, so it
+/// holds every character of Unicode, as the Green Book says (660.1-G-2,
+/// 4.3.2.4.2.5; incomplete 32).
+pub const XTCE_DYN_CHARACTER_WIDTH_UNICODE: xtce_dyn_character_width_kind = 1;
 
 /// A string type's characterWidth, as a query reports it.
 #[derive_ReprC]
@@ -900,11 +897,9 @@ pub fn xtce_dyn_integer_size(
 }
 
 /// Gives the characterWidth of the string type of a slot, as inherited
-/// from its base type. Where the type gives none, XTCE gives no default,
-/// and the reading of `--resolve-open string-character-width-absent` the
-/// mission was read with says what is reported: under `reject`, the
-/// default, an error; under `absent`, `XTCE_DYN_CHARACTER_WIDTH_ABSENT`;
-/// under `unicode`, `XTCE_DYN_CHARACTER_WIDTH_UNICODE`.
+/// from its base type: `XTCE_DYN_CHARACTER_WIDTH_UNICODE` where the type
+/// gives none, as the Green Book says such a type holds every character
+/// of Unicode (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
 ///
 /// # Arguments
 ///
@@ -915,11 +910,9 @@ pub fn xtce_dyn_integer_size(
 /// # Returns
 ///
 /// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
-/// handle that isn't the mission's, with `XTCE_DYN_ERROR_NOT_STRING` for a
-/// slot whose type isn't a string type, or with
-/// `XTCE_DYN_ERROR_NO_CHARACTER_WIDTH` where the type gives none, under
-/// `reject`; `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for
-/// a width this interface doesn't know.
+/// handle that isn't the mission's, or with `XTCE_DYN_ERROR_NOT_STRING`
+/// for a slot whose type isn't a string type; `XTCE_DYN_STATUS_INTERNAL`
+/// with `XTCE_DYN_ERROR_UNKNOWN` for a width this interface doesn't know.
 #[ffi_export]
 pub fn xtce_dyn_character_width(
     m: &xtce_dyn_mission,
@@ -931,26 +924,18 @@ pub fn xtce_dyn_character_width(
             CharacterWidthError::NotString => {
                 fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_STRING)
             }
-            CharacterWidthError::Absent => fail(
-                XTCE_DYN_STATUS_ARGUMENT,
-                XTCE_DYN_ERROR_NO_CHARACTER_WIDTH,
-            ),
             _ => UNKNOWN,
         })?;
         Ok(match w {
-            None => xtce_dyn_character_width_info {
-                kind: XTCE_DYN_CHARACTER_WIDTH_ABSENT,
-                bits: 0,
-            },
-            Some(CharacterWidth::Bits(bits)) => xtce_dyn_character_width_info {
+            CharacterWidth::Bits(bits) => xtce_dyn_character_width_info {
                 kind: XTCE_DYN_CHARACTER_WIDTH_BITS,
                 bits,
             },
-            Some(CharacterWidth::Unicode) => xtce_dyn_character_width_info {
+            CharacterWidth::Unicode => xtce_dyn_character_width_info {
                 kind: XTCE_DYN_CHARACTER_WIDTH_UNICODE,
                 bits: 0,
             },
-            Some(_) => return Err(UNKNOWN),
+            _ => return Err(UNKNOWN),
         })
     });
     answer(r.map(|w| give(out, w)))
