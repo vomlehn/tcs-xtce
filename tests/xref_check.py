@@ -26,7 +26,8 @@ It fails, naming the file, the line, the link and how to fix it, where:
    rows aren't in the order of their numbers.
 
 8. a file in an issue's directory, docs/issues/<kind>-<n>/, is for a
-   different issue than the directory's, or names a loop of includes.
+   different issue than the directory's, or names a loop of includes;
+   a section.rst's heading names an issue other than its anchor's.
 
 docs/xtce-issues.rst and docs/tcs-xtce.rst include the files of each
 issue, as docs/issue_includes.py says: the checks read them as one
@@ -872,6 +873,31 @@ class Checker:
                           "start with a line for that issue (matching "
                           f"{want}): move the file to the directory of the "
                           "issue it is for, or correct its first line")
+                continue
+            if name == "section.rst":
+                self.check_section_heading(rel, kind, n, lines)
+
+    def check_section_heading(self, rel, kind, n, lines):
+        """Checks that an issue's section heading names the issue its
+        anchor does: the first line that isn't blank after the anchor
+        must start "<Kind> <n>:".
+
+        Args:
+            rel:   The section's file, relative to the top of the checkout.
+            kind:  The issue's kind, as its directory names it.
+            n:     The issue's number, as text.
+            lines: The file's lines.
+        """
+        want = f"{kind.capitalize()} {n}:"
+        for i, line in enumerate(lines[1:], start=2):
+            if not line.strip():
+                continue
+            if not line.startswith(want):
+                self.fail(rel, i,
+                          f"the heading of {kind} {n}'s section reads "
+                          f"{line!r}, which doesn't start with {want!r} as "
+                          "its anchor says: correct the heading's number")
+            return
 
 
 def issue_refs(text):

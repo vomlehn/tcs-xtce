@@ -487,6 +487,16 @@ class IncludedIssuesTest(unittest.TestCase):
                             and "doesn't start with a line for that issue" in x
                             for x in f), f)
 
+    def test_a_heading_that_names_another_issue(self):
+        """A section whose heading names an issue other than its anchor's
+        is reported at the heading."""
+        f = self.tree(**{"docs/issues/undefined-1/section.rst": ISSUE_ONE[
+                             "undefined-1/section.rst"].replace(
+                                 "Undefined 1: Where", "Undefined 7: Where")})
+        self.assertEqual(len(f), 1, f)
+        self.assertIn("docs/issues/undefined-1/section.rst:3:", f[0])
+        self.assertIn("doesn't start with 'Undefined 1:'", f[0])
+
     def test_a_loop_of_includes(self):
         """A document that includes itself is reported, with the loop."""
         f = self.tree(**{"docs/loop.rst": ".. include:: loop.rst\n"})
