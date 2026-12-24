@@ -1463,6 +1463,8 @@ fn sizes_and_end_locations() {
 
 #[test]
 fn next_container() {
+    // The test defaults are tcs-xtce 0's, whose next-container reading,
+    // direct-only, keeps Follower out of its base's dispatch.
     let m = demo();
     let i = m
         .nodes

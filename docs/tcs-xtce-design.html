@@ -914,9 +914,11 @@ it fails if the entry ran past it.</p>
 first, like a packet's inheritance chain, and its <tt class="docutils literal">RestrictionCriteria</tt>
 become a <tt class="docutils literal">Require</tt> item checked where they stand, because an included
 container is chosen by the document, not by dispatch, so the criteria
-can only confirm it. <tt class="docutils literal">NextContainer</tt> is a stream-level condition, so
-the parser keeps the container out of its base's dispatch rather than
-pretend to evaluate it.</p>
+can only confirm it. <tt class="docutils literal">NextContainer</tt> is a stream-level condition, and
+XTCE leaves unsaid which packet must follow and what happens when
+another does (contradictory 18), so the parser refuses it by default;
+under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-container:direct-only</span></tt> it keeps the
+container out of its base's dispatch rather than pretend to evaluate it.</p>
 <p>A command container's <tt class="docutils literal">IncludeCondition</tt> and <tt class="docutils literal">RestrictionCriteria</tt>
 reuse the telemetry machinery: conditional items, and criteria that fix
 the values they compare with <tt class="docutils literal">==</tt>, like argument assignments.
