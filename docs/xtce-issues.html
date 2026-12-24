@@ -452,7 +452,7 @@ name in the first column:</p>
 <td>20250214</td>
 </tr>
 <tr><td>XTCE 1.2 specification</td>
-<td>OMG, XML Telemetric and Command Exchange, Version 1.2</td>
+<td>OMG, <em>XML Telemetric and Command Exchange, Version 1.2</em></td>
 <td>formal/18-10-04, January 2019</td>
 </tr>
 <tr><td>XTCE 1.2 schema</td>
@@ -460,7 +460,7 @@ name in the first column:</p>
 <td>20180204</td>
 </tr>
 <tr><td>XTCE 1.1 specification</td>
-<td>OMG, XML Telemetric and Command Exchange (XTCE), v1.1</td>
+<td>OMG, <em>XML Telemetric and Command Exchange (XTCE), v1.1</em></td>
 <td>formal/2008-03-01, March 2008</td>
 </tr>
 <tr><td>XTCE 1.1 schema</td>
@@ -468,12 +468,12 @@ name in the first column:</p>
 <td>06-11-06 (20061101)</td>
 </tr>
 <tr><td>660.1-G-2</td>
-<td>CCSDS, XML Telemetric and Command Exchange (XTCE) -- Element
-Description, Informational Report (Green Book), Issue 2</td>
+<td>CCSDS, <em>XML Telemetric and Command Exchange (XTCE) -- Element
+Description</em>, Informational Report (Green Book), Issue 2</td>
 <td>CCSDS 660.1-G-2, August 2021</td>
 </tr>
 <tr><td>660.0-B-2</td>
-<td>CCSDS, XML Telemetric and Command Exchange -- Version 1.2,
+<td>CCSDS, <em>XML Telemetric and Command Exchange -- Version 1.2</em>,
 Recommended Standard (Blue Book), Issue 2</td>
 <td>CCSDS 660.0-B-2, February 2020</td>
 </tr>
@@ -502,13 +502,13 @@ XTCE 1.2 is its page N + 10, and its Annex A, like XTCE 1.2's, gives the
 schema only by its address. What it says is what XTCE 1.2 says.</p>
 <p>Other documents are cited where they bear on an issue, though they
 don't define XTCE and weren't searched as the others were: CCSDS
-133.0-B-2, Space Packet Protocol (June 2020), whose conventions for
-numbering bits and for spare bits XTCE leaves unstated; W3C, XML Schema
-Part 2: Datatypes, Second Edition (October 2004), the version XTCE's
-schemas use, and W3C XML Schema Definition Language (XSD) 1.1 Part 2:
-Datatypes (April 2012), which define the <tt class="docutils literal">xs:</tt> types XTCE's values
-are written in; and IEEE 754-2019, Standard for Floating-Point
-Arithmetic, which defines the double those types hold. They are cited
+133.0-B-2, <em>Space Packet Protocol</em> (June 2020), whose conventions for
+numbering bits and for spare bits XTCE leaves unstated; W3C, <em>XML Schema
+Part 2: Datatypes, Second Edition</em> (October 2004), the version XTCE's
+schemas use, and W3C, <em>XML Schema Definition Language (XSD) 1.1 Part 2:
+Datatypes</em> (April 2012), which define the <tt class="docutils literal">xs:</tt> types XTCE's values
+are written in; and IEEE 754-2019, <em>Standard for Floating-Point
+Arithmetic</em>, which defines the double those types hold. They are cited
 by section only, as they aren't among tcs-xtce's <tt class="docutils literal">references/</tt>. CCSDS
 660.2-G-2, the XTCE Informational Report (February 2021), wasn't
 examined.</p>
@@ -1169,6 +1169,16 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-143">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-150">150</a></td>
+<td>White space at the ends of a Unit's text</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-150">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-151">151</a></td>
+<td>Taking a value back through a <tt class="docutils literal">MathOperationCalibrator</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-151">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1301,6 +1311,16 @@ number leads to the issue itself.</p>
 <td>Whether a base meta-command's significance adds to its own</td>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-27">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-32">32</a></td>
+<td>A string type's width without characterWidth</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-32">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-33">33</a></td>
+<td>A derived container's or meta-command's base's AncillaryData</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-33">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2023,7 +2043,7 @@ nearest is the parity offsets of 4.3.2.2.5.3, &quot;ErrorDetectCorrect
 Element&quot;, p. 4-25, counted in the order sent: &quot;offset=0: the first bit
 in the stream of the item&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
-<li>CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
+<li>CCSDS 133.0-B-2 (<em>Space Packet Protocol</em>, not an XTCE document): section
 1.6.3, &quot;Conventions&quot;, p. 1-5: &quot;The first bit in the field to be
 transmitted (i.e., the most left justified when drawing a figure) is
 defined to be 'Bit 0'&quot;.</li>
@@ -2228,7 +2248,7 @@ element specifies a gap between the entries&quot;; 5.3.2.2.2, &quot;Example
 #1--PrevEntry&quot;, p. 5-4: &quot;This example shows a gap created using it&quot;;
 none says what the gap holds.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
-<li>CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
+<li>CCSDS 133.0-B-2 (<em>Space Packet Protocol</em>, not an XTCE document): section
 1.6.3, &quot;Conventions&quot;, p. 1-5: &quot;By CCSDS convention, all 'spare' bits
 shall be permanently set to '0'.&quot;</li>
 </ul>
@@ -2259,7 +2279,7 @@ Pattern&quot;, p. 4-141: &quot;Using this information, the size of the container
 can be derived&quot;; 4.3.4.7, &quot;BinaryEncoding Element&quot;, p. 4-137: &quot;used to
 explicitly set the size of the container&quot;. None mentions octets.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
-<li>CCSDS 133.0-B-2 (Space Packet Protocol, not an XTCE document): section
+<li>CCSDS 133.0-B-2 (<em>Space Packet Protocol</em>, not an XTCE document): section
 4.1.4.3.3, p. 4-8: &quot;the User Data Field shall consist of an
 integral number of octets.&quot;</li>
 </ul>
@@ -2846,6 +2866,12 @@ Element Description instead speaks of &quot;\u&quot; escapes.</p>
 initialValue attribute uses \u for Unicode escapes characters.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>That <tt class="docutils literal">\u</tt> is one of the escapes, the specification and schemas leaving it
+open, the Element Description settles (4.3.2.4.2.3, p. 4-69), so tcs-xtce reads
+it with no option (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Neither gives
+its form; tcs-xtce reads it as C reads a universal character name (ISO/IEC
+9899:2024, 6.4.3), the schema calling the escapes &quot;C language style&quot;. Which
+other escapes &quot;etc.&quot; covers is still open.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-23">undefined 23 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-585">1112-585</a>.</p>
 </div>
@@ -3337,6 +3363,41 @@ increasing raw order, nothing on the order required; 4.3.2.2.6.2.6.2,
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-118">undefined 118 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-145-taking-a-value-back-through-a-mathoperationcalibrator">
+<span id="undefined-151"></span><h3>Undefined 145: Taking a value back through a <tt class="docutils literal">MathOperationCalibrator</tt></h3>
+<p>A calibrator maps a raw value to an engineering value. A tool that
+encodes a telemetry packet, such as a simulator or a test tool, starts
+from the engineering value and needs the raw value, so it must take the
+value back through the calibrator; so must a tool that decodes a command
+whose calibrator runs from the engineering value to the raw value, as
+the Element Description reads a command's (<a class="reference internal" href="#contradictory-57">contradictory 57</a>). A
+<tt class="docutils literal">MathOperationCalibrator</tt> is a postfix expression of any of its
+operators, some of which, such as <tt class="docutils literal">abs</tt>, <tt class="docutils literal">%</tt> and the rounding
+operators, map many values to one, and its operands may be other
+parameters' values. Nothing says how such an expression is taken back:
+whether a tool solves it for the raw value, numerically or otherwise,
+which raw value it gives where several give the engineering value, or
+whether it may refuse; the specification and the Element Description
+describe the calibrator only in the direction it is written.</p>
+<p>Contradictory 57 covers the direction a command's calibrator runs, not
+how one is taken back, so this issue holds under each of its readings,
+and for every telemetry parameter type.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CalibratorType</tt> (line 2813), which maps a raw
+value to an engineering value only; <tt class="docutils literal">MathOperationCalibratorType</tt>
+(line 2849), which describes the expression only as it is evaluated.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CalibratorType</tt> (line 2670) and
+<tt class="docutils literal">MathOperationCalibratorType</tt> (line 2706).</li>
+<li>XTCE 1.1 specification and schema: not addressed.</li>
+<li>660.1-G-2: 4.3.2.2.6.4, &quot;MathOperationCalibrator&quot;, p. 4-44, which
+describes it only as a calibration.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-151">undefined 151 in the manual</a>.</p>
+</div>
 <div class="section" id="undefined-124-the-characters-of-a-value-shown-by-its-numberformat">
 <span id="undefined-124"></span><h3>Undefined 124: The characters of a value shown by its <tt class="docutils literal">NumberFormat</tt></h3>
 <p>A <tt class="docutils literal">NumberFormat</tt> (see <a class="reference internal" href="#incomplete-11">incomplete 11</a>) says which digits a value
@@ -3435,6 +3496,29 @@ p. 4-86.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-126">undefined 126 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-150-white-space-at-the-ends-of-a-unit-s-text">
+<span id="undefined-150"></span><h3>Undefined 150: White space at the ends of a Unit's text</h3>
+<p>A <tt class="docutils literal">Unit</tt> gives its unit, such as <tt class="docutils literal">m/s</tt>, as its text. The schemas make
+<tt class="docutils literal">UnitType</tt> mixed content, so its text is kept as written, white space
+and all, and nothing says whether white space at either end, such as
+that left by a line break before the closing tag, is part of the unit.
+The specification says only that a <tt class="docutils literal">Unit</tt> holds the units, and the
+Element Description's examples have none.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.2.3, &quot;Unit&quot;, p. 16, a sentence that doesn't
+address it.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">UnitType</tt> (line 5643), <tt class="docutils literal"><span class="pre">mixed=&quot;true&quot;</span></tt>; <tt class="docutils literal">Unit</tt>
+in <tt class="docutils literal">UnitSetType</tt> (line 3778).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.2.3, p. 16.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">UnitType</tt> (line 5283); <tt class="docutils literal">Unit</tt> (line 3617).</li>
+<li>XTCE 1.1 specification: 7.2.3, &quot;Unit&quot;, p. 16, the same sentence.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">UnitType</tt> (line 2957); <tt class="docutils literal">Unit</tt> (line 1929).</li>
+<li>660.1-G-2: 4.3.2.2.4, &quot;UnitSet&quot;, pp. 4-21 and 4-22, whose examples
+have no such white space.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-150">undefined 150 in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams">
 <h2><a class="toc-backref" href="#toc-entry-9">Containers and streams</a></h2>
@@ -3478,8 +3562,8 @@ dynamically included as a union.&quot;</li>
 </div>
 <div class="section" id="undefined-25-what-an-error-check-covers">
 <span id="undefined-25"></span><h3>Undefined 25: What an error check covers</h3>
-<p>The bits an error check covers may start at the beginning or the end of the
-container, offset by <tt class="docutils literal">bitsFromReference</tt>, but nothing says where they
+<p>The bits an error check covers are counted from the container's start or
+from its end, offset by <tt class="docutils literal">bitsFromReference</tt>, but nothing says where they
 stop, nor whether the field that holds the check value is left out. The
 Element Description says, only for a parameter's encoding, that a parity
 runs from its start to the last bit of the item, leaving out the parity bit,
@@ -3587,7 +3671,8 @@ on the wire without saying so.</li>
 <div class="section" id="undefined-28-containerend-in-a-container-whose-size-varies">
 <span id="undefined-28"></span><h3>Undefined 28: <tt class="docutils literal">containerEnd</tt> in a container whose size varies</h3>
 <p><tt class="docutils literal">containerEnd</tt> is an offset from the end of the container, and the
-Element Description says its use depends on a known fixed size or range,
+Element Description makes its use rest on the container's size being
+fixed, or known within a range,
 but nothing says where the end of a packet whose size varies is. The 1.2
 and 1.3 schemas also propose <tt class="docutils literal">nextEntry</tt> for deprecation, without saying
 what a reader is to do with a document that uses it.</p>
@@ -5754,11 +5839,11 @@ SpaceSystem&quot;, p. 5, says only that the '/' &quot;is used as the SpaceSystem
 separator (Unix and HTTP style)&quot;.</li>
 <li>XTCE 1.3 schema: <tt class="docutils literal">NameReferenceWithPathType</tt> (line 5358) and
 <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt> (line 5366), their annotations
-(lines 5360 and 5368): &quot;The path portion is similar to the directory
-path used in file system names and the path characters have similar
-meaning (e.g., SimpleSat/Bus/EPDS/BatteryOne/Voltage). There are three
-overall forms for name references:  absolute path, relative path and
-just the name.&quot; and &quot;All name references must resolve to a named item
+(lines 5360 and 5368) liken the path to &quot;the directory path used in
+file system names&quot;, with the example
+<tt class="docutils literal">SimpleSat/Bus/EPDS/BatteryOne/Voltage</tt>; give &quot;three overall forms
+for name references:  absolute path, relative path and just the
+name.&quot;; and say &quot;All name references must resolve to a named item
 (i.e. no dangling name references).&quot;; nothing on where a relative path
 is looked for from.</li>
 <li>XTCE 1.2 specification: not addressed; 6.1, p. 5, as in 1.3.</li>
@@ -5773,11 +5858,11 @@ the current SpaceSystem first, then if none is found, in progressively
 higher SpaceSystems.&quot;; nothing on a relative path.</li>
 <li>660.1-G-2: 3.3.1, &quot;General&quot;, p. 3-2: &quot;The rules governing
 NameReferences are as follows and differ in some aspects to file
-paths&quot;, and &quot;If a NameReference consists of the name of the item and a
+paths&quot;; &quot;If a NameReference consists of the name of the item and a
 path, it is a qualified NameReference; a qualified NameReference refers
-to an item specifically pointed to by the path. The path is formed
-using SpaceSystem names and some optional reserved special characters.
-The path form may be relative or absolute.&quot;</li>
+to an item specifically pointed to by the path.&quot;; the path is made of
+SpaceSystem names and optional special characters, and &quot;may be
+relative or absolute.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-91">undefined 91 in the manual</a>.</p>
@@ -6453,6 +6538,41 @@ held as text: the type's own <tt class="docutils literal">sizeInBits</tt>, the e
 <tt class="docutils literal">FloatDataType</tt>).</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-16">incomplete 16 in the manual</a>.</p>
 </div>
+<div class="section" id="incomplete-32-a-string-type-s-width-without-characterwidth">
+<span id="incomplete-32"></span><h3>Incomplete 32: A string type's width without characterWidth</h3>
+<p>A string type's <tt class="docutils literal">characterWidth</tt> says how many bits each of its
+characters takes in the engineering value: 8, 16 or 32. The schemas make
+the attribute optional and give it no default, and the specification
+doesn't mention it, so neither says what width a string type without one
+has. The XTCE 1.2 and 1.3 schemas' annotation calls the attribute an
+optional hint, and says that a tolerant implementation makes its data
+types big enough for every character. The Element Description settles
+the point: where the attribute is left out, the type is taken to hold
+the whole of Unicode.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentStringDataType</tt> and <tt class="docutils literal">StringDataType</tt>,
+their <tt class="docutils literal">characterWidth</tt> (lines 3734 and 3765), with no default, and
+their annotation; <tt class="docutils literal">CharacterWidthType</tt> (line 3885): 8, 16 or 32.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same attributes (lines 3581 and 3608), without
+an annotation; <tt class="docutils literal">CharacterWidthType</tt> (line 3724).</li>
+<li>XTCE 1.1 specification: not addressed beyond its class diagram, which
+names the attribute, and A.2, &quot;Schema Text&quot;, which reprints the 1.1
+schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">StringDataType</tt>'s <tt class="docutils literal">characterWidth</tt> (line 2136),
+8 or 16, with no default.</li>
+<li>660.1-G-2: 4.3.2.4.2.5, &quot;CharacterWidth Attribute&quot;, p. 4-69: where it
+is unspecified, the type is assumed to hold the entire Unicode set.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-32">incomplete 32 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave the point open,
+and the Element Description settles it, so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where
+the Element Description settles a point</a>). A
+proposal that the schema state the default is to go to the XTCE
+committee.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams-1">
 <h2><a class="toc-backref" href="#toc-entry-15">Containers and streams</a></h2>
@@ -6696,6 +6816,46 @@ Element&quot;, p. 4-25.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-26">incomplete 26 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-33-a-derived-container-s-or-meta-command-s-base-s-ancillarydata">
+<span id="incomplete-33"></span><h3>Incomplete 33: A derived container's or meta-command's base's AncillaryData</h3>
+<p>A container may derive from another through its <tt class="docutils literal">BaseContainer</tt>, and a
+meta-command from another through its <tt class="docutils literal">BaseMetaCommand</tt>. The
+specification says what a derived container takes from its base (the
+base's entries, which come first, and its restriction criteria) and that
+a derived meta-command inherits its base's arguments and significance,
+but says nothing of the base's <tt class="docutils literal">AncillaryDataSet</tt>: whether the derived
+item has it too, and if so in what order beside its own. The schemas say
+only that the BaseContainer and BaseMetaCommand give &quot;inheritance&quot;, and
+that an <tt class="docutils literal">AncillaryDataSet</tt> holds data about &quot;the parent element
+object&quot;. The Element Description settles it: in its tables of
+inheritance rules, a derived container's and a derived meta-command's
+<tt class="docutils literal">AncillaryDataSet</tt> is the &quot;Child's content prefixed to parent's content
+if present&quot;, so the item has its own AncillaryData and then its base's,
+the base's being its own and then its base's in turn.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.3.1, &quot;BaseContainer&quot;, p. 9, and
+6.1.3.2.1, &quot;BaseMetaCommand&quot;, p. 13, neither naming AncillaryData.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SequenceContainerType</tt>'s <tt class="docutils literal">BaseContainer</tt> (line
+653), <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">BaseMetaCommand</tt> (line 2044), each
+&quot;Optional inheritance&quot;; <tt class="docutils literal">DescriptionType</tt>'s <tt class="docutils literal">AncillaryDataSet</tt>
+(line 4774); <tt class="docutils literal">AncillaryDataSetType</tt> (line 4512).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, the same sections and pages.</li>
+<li>XTCE 1.2 schema: the same, lines 616, 1980, 4500 and 4243.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">BaseContainer</tt> (lines 329 and 1283),
+<tt class="docutils literal">BaseMetaCommand</tt> (line 953), <tt class="docutils literal">DescriptionType</tt>'s
+<tt class="docutils literal">AncillaryDataSet</tt> (line 2469).</li>
+<li>660.1-G-2: 4.3.4.9.5.2, Table 4-19, &quot;Container Inheritance Rules&quot;, p.
+4-152, and 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+p. 4-164, as quoted.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-33">incomplete 33 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave the point open,
+and the Element Description's Tables 4-19 and 4-20 settle it, so tcs-xtce
+follows them (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). A
+proposal that the specification state it is to go to the XTCE committee.</p>
 </div>
 </div>
 <div class="section" id="documents">
@@ -7501,13 +7661,12 @@ without the header it extends.</li>
 </div>
 <div class="section" id="ambiguous-10-the-check-state">
 <span id="ambiguous-10"></span><h3>Ambiguous 10: The Check state</h3>
-<p>The sync strategy's state machine: &quot;Should a sync marker be missed in the
-'Lock' state, the state machine will transition into the 'Check' state,
-if the next sync marker is where it's expected within a specified number
-of frames, then the state machine will transition back to the 'Lock'
-state&quot;. That reads as one good marker within <tt class="docutils literal">checkToLockGoodFrames</tt>
-frames; the attribute's name reads as that many good frames. Nor is it
-said whether the marker found in Search counts towards
+<p>The sync strategy's state machine goes from 'Lock' to 'Check' when a
+sync marker is missed, and back to 'Lock' &quot;if the next sync marker is
+where it's expected within a specified number of frames&quot; (XTCE 1.3
+schema, line 3076). That reads as one good marker within
+<tt class="docutils literal">checkToLockGoodFrames</tt> frames; the attribute's name reads as that many
+good frames. Nor is it said whether the marker found in Search counts towards
 <tt class="docutils literal">verifyToLockGoodFrames</tt>, or what a miss in Verify does.</p>
 <p>Locations:</p>
 <ul class="simple">
@@ -7590,11 +7749,10 @@ up to exactly its size, both give each segment the same bits.</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
 <li>XTCE 1.3 schema: <tt class="docutils literal">ContainerSegmentRefEntryType</tt> (line 506), its
-annotation (line 508): &quot;An entry that is only a portion of a container
-indicating that the entire container must be assembled from other
-container segments. It is assumed that container segments happen
-sequentially in time, that is the first part of a container is
-first&quot;; its <tt class="docutils literal">sizeInBits</tt> (line 513).</li>
+annotation (line 508): the entry is part of a container, which &quot;must
+be assembled from other container segments&quot;, and &quot;It is assumed that
+container segments happen sequentially in time, that is the first part
+of a container is first&quot;; its <tt class="docutils literal">sizeInBits</tt> (line 513).</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerSegmentRefEntryType</tt> (lines 469
 and 471).</li>
@@ -8660,8 +8818,8 @@ octal representation.&quot;, with the example <tt class="docutils literal"><span
 <span id="contradictory-9"></span><h3>Contradictory 9: Inheriting a type through <tt class="docutils literal">baseType</tt></h3>
 <p>The schema says a derived type inherits &quot;all the attributes&quot; of its
 <tt class="docutils literal">baseType</tt>, &quot;any of which may be redefined&quot;, and says nothing of child
-elements. The Element Description says only certain elements and
-attributes may be overridden or inherited; that a <tt class="docutils literal">DataEncoding</tt>, apart
+elements. The Element Description says that a child may inherit or redefine
+some elements and attributes and not others; that a <tt class="docutils literal">DataEncoding</tt>, apart
 from its calibrators, can't be changed; that a <tt class="docutils literal">ContextAlarmList</tt> and an
 <tt class="docutils literal">AncillaryDataSet</tt> are prefixed to the parent's; that enumerations may
 only be added; and that a child given its own <tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal">signed</tt>,
@@ -9966,8 +10124,9 @@ attribute is matched&quot;, with an example putting <tt class="docutils literal"
 </div>
 <div class="section" id="contradictory-19-indirectparameterrefentry">
 <span id="contradictory-19"></span><h3>Contradictory 19: <tt class="docutils literal">IndirectParameterRefEntry</tt></h3>
-<p>In an entry list, the schema calls an <tt class="docutils literal">IndirectParameterRefEntry</tt> a
-previous, not last reported, value of a parameter. Its type's
+<p>In an entry list, the schema describes an <tt class="docutils literal">IndirectParameterRefEntry</tt>
+as an earlier value of a parameter, other than the one reported most
+recently. Its type's
 annotation, and the Element Description, make it an entry whose
 parameter is named by the value of a <tt class="docutils literal">ParameterInstance</tt>, for dwell
 telemetry.</p>
@@ -10335,10 +10494,10 @@ properly enforce XTCE1.2's &#64;name uniqueness policy. These have been
 updated from XTCE 1.1's version, which in many cases were broken.&quot;;
 1.3 k), p. 1-1, calls them &quot;XTCE 1.1 schema keys that have been
 fixed&quot;;</li>
-<li>5.9, Array Parameters, p. 5-29: &quot;An ArrayParameterType defines the
-number of dimensions in an array, and for XTCE1.2, the size of
-dimension directly. This differs from XTCE 1.2, in which the size of
-each dimension is defined at the 'point of use' in a container.&quot;;</li>
+<li>5.9, Array Parameters, p. 5-29: for XTCE1.2, an ArrayParameterType
+gives &quot;the size of dimension directly&quot;, which &quot;differs from XTCE
+1.2, in which the size of each dimension is defined at the 'point of
+use' in a container.&quot;;</li>
 <li>4.3.2.4.2.9.4, defaultAlarmLevel Attribute, p. 4-74:
 <tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^REDALERT&quot;</span></tt> and
 <tt class="docutils literal"><span class="pre">&lt;xtce:FixedValue&gt;40&lt;/xtce:FixedValue&gt;</span></tt>.</li>
@@ -11105,8 +11264,8 @@ calculated&quot;, which can be read either way.</li>
 </div>
 <div class="section" id="contradictory-28-instance-0">
 <span id="contradictory-28"></span><h3>Contradictory 28: Instance 0</h3>
-<p>The schema says an <tt class="docutils literal">instance</tt> of 0 means the current value of the
-parameter or the first value in a container; the Element Description says
+<p>By the schema, an <tt class="docutils literal">instance</tt> of 0 selects a parameter's present value,
+or, inside a container, its first occurrence there; the Element Description says
 it means the last value decoded. They differ for a parameter that is
 twice in one container.</p>
 <p>Locations:</p>
@@ -11137,8 +11296,8 @@ instance)&quot;.</li>
 </div>
 <div class="section" id="contradictory-29-where-an-unqualified-name-is-looked-for">
 <span id="contradictory-29"></span><h3>Contradictory 29: Where an unqualified name is looked for</h3>
-<p>The XTCE 1.2 and 1.3 schemas say an unqualified name refers to an item in
-the <tt class="docutils literal">SpaceSystem</tt> the reference is used in. The Element Description, and
+<p>By the XTCE 1.2 and 1.3 schemas, an unqualified name names an item of the
+<tt class="docutils literal">SpaceSystem</tt> that holds the reference. The Element Description, and
 the XTCE 1.1 schema, say it is looked for there first and then in each
 <tt class="docutils literal">SpaceSystem</tt> above. Whether a relative path is looked for from each
 <tt class="docutils literal">SpaceSystem</tt> above too is <a class="reference internal" href="#undefined-91">undefined 91</a>.</p>
@@ -11611,25 +11770,34 @@ output depends on the meaning.</p>
 </div>
 <div class="section" id="contradictory-70-aliases-in-references">
 <span id="contradictory-70"></span><h3>Contradictory 70: Aliases in references</h3>
-<p>The Element Description says &quot;Aliases are not visible to
-NameReferences.&quot; XTCE 1.3 reserves <tt class="docutils literal">:</tt> &quot;for implementations to use to
-separate names from aliases using alias namespaces&quot;, so a reference may
-name an item through an alias there. XTCE 1.1 and 1.2 reserved <tt class="docutils literal">:</tt>
-&quot;for future use as a selector for data from other SpaceSystems&quot;, which
-doesn't conflict.</p>
+<p>The contradiction is in XTCE 1.3 only. The XTCE 1.3 specification
+reserves <tt class="docutils literal">:</tt> &quot;for implementations to use to separate names from
+aliases using alias namespaces&quot;, so a reference may name an item
+through an alias there. The XTCE 1.3 schema says the opposite: its
+<tt class="docutils literal">AliasType</tt> annotation says an alias is &quot;not reference-able (it
+cannot be used in a name reference substituting for the name of the
+item of interest)&quot;. The Element Description agrees with the schema:
+&quot;Aliases are not visible to NameReferences.&quot;</p>
+<p>XTCE 1.2 has no contradiction. Its specification reserved <tt class="docutils literal">:</tt> &quot;for
+future use as a selector for data from other SpaceSystems&quot;, not for
+aliases, and its schema has the same <tt class="docutils literal">AliasType</tt> annotation as 1.3's,
+so the specification, the schema and the Element Description all keep
+aliases out of references. XTCE 1.1's specification reserved <tt class="docutils literal">:</tt> as
+1.2's did, and its schema doesn't address the point.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1, &quot;The Root Object - The SpaceSystem&quot;,
 &quot;Note on Names&quot;, p. 5, as quoted.</li>
-<li>XTCE 1.3 schema: not addressed; <tt class="docutils literal">AliasType</tt> (line 4473), its
-<tt class="docutils literal">alias</tt> annotation (line 4484): &quot;The alias does not have the
-restrictions that apply to name attributes.&quot;</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">AliasType</tt> (line 4473), its annotation (line
+4475), as quoted.</li>
 <li>XTCE 1.2 specification: no contradiction; 6.1, &quot;Note on Names&quot;, p. 5,
 as quoted.</li>
-<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">AliasType</tt> (lines 4204 and 4215).</li>
+<li>XTCE 1.2 schema: no contradiction; <tt class="docutils literal">AliasType</tt> (line 4204), its
+annotation (line 4206), as 1.3's.</li>
 <li>XTCE 1.1 specification: no contradiction; 7.1, &quot;Note - on Names&quot;,
 p. 5, as XTCE 1.2.</li>
-<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">Alias</tt> (line 2325).</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">Alias</tt> (line 2325), its annotation
+(line 2327), which says nothing about references.</li>
 <li>660.1-G-2: 3.4.2.5, &quot;AliasSet Element&quot;, p. 3-5, its note, as quoted.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 15 (no contradiction).</li>
 </ul>

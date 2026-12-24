@@ -464,7 +464,8 @@ of that type; ``Type::id`` gives it and ``type_of`` gives the type back.
 A program can also hold values of its own of a ParameterType, as
 expectb's script variables do. ``parameter_type`` looks one up by its
 own path, as ``parameter`` looks a parameter up, whether or not a
-parameter has it. A value of it is its scalars: one for a scalar type,
+parameter has it; ``argument_type`` does the same for an ArgumentType,
+whose names are a namespace of their own. A value of it is its scalars: one for a scalar type,
 an aggregate's members depth-first and an array's elements, the last
 index fastest, as ``value_types`` lists them with their paths within the
 value, such as ``Att.x`` or ``[1].Gain0``. ``encode`` checks them as
@@ -672,6 +673,8 @@ The interface
         // Lone values of a type, outside any container
         pub fn parameter_type(&self, base: SpaceSystemId, path: &str)
                               -> Result<Type, LookupError>;
+        pub fn argument_type(&self, base: SpaceSystemId, path: &str)
+                             -> Result<Type, LookupError>;
         pub fn value_count(&self, ty: &Type) -> Option<usize>;
         pub fn value_types(&self, ty: &Type) -> Option<Vec<(String, Type)>>;
         pub fn max_encoded_bytes(&self, ty: &Type) -> Option<usize>;
@@ -738,7 +741,13 @@ The interface
   ``--resolve-open unlisted-enum:accept``), or the text its string
   encoding holds, its ``oneStringValue`` or ``zeroStringValue``; an
   enumeration's is its integer; and a float's, in an integer encoding,
-  the integer. A comparison with
+  the integer. A float set with ``Store::set`` in an integer encoding
+  without a calibrator has the integer that encoding holds for it,
+  rounded as packing rounds it, as its raw value at once; ``set``
+  refuses one the encoding can't hold, as it refuses such an integer.
+  A calibrated value or a time set so gives its engineering value
+  through ``get_raw`` until it is packed and unpacked, since its
+  calibrator may read other values. A comparison with
   ``useCalibratedValue="false"`` reads the raw value that unpacking
   read or packing wrote, kept beside the slot (``Values::kept``, sized
   with the plan).
@@ -949,7 +958,10 @@ it:
   their numbers -- a stage, window kind, level or operator as an
   ``XTCE_DYN_`` code -- and ``xtce_dyn_verifier_text`` and
   ``xtce_dyn_significance_text`` write the text an ``XTCE_DYN_TEXT_``
-  code chooses, through ``len``. A condition, a tree, is given
+  code chooses, through ``len``. A text that may be left out, such as a
+  significance's ``reasonForWarning``, is written empty when it is, and
+  a ``has_`` member of the numbers, here ``has_reason``, tells that from
+  one given empty. A condition, a tree, is given
   flattened in pre-order, each node with its number of children, by
   ``xtce_dyn_verifier_condition`` and
   ``xtce_dyn_significance_condition`` and their ``_text`` partners;
@@ -967,6 +979,12 @@ it:
   their ``_count`` and ``_text`` partners; a constraint's condition and
   argument restrictions come through ``xtce_dyn_constraint_condition``
   and ``xtce_dyn_constraint_argument``, which share the verifiers' code.
+  A container's checks, from ``Mission::container_checks``, and the
+  values its included containers' ArgumentAssignments assign, from
+  ``Mission::included_assignments``, are given by index in the same
+  way, by ``xtce_dyn_container_check`` and
+  ``xtce_dyn_included_assignment``, with their ``_count`` and ``_text``
+  partners; a slot that may be absent comes with a ``has_`` flag.
   ``xtce_dyn_interlock`` fills an ``xtce_dyn_interlock_info`` and says
   through ``has`` whether there is one, as
   ``xtce_dyn_default_significance`` does. A parameter to set's
@@ -993,7 +1011,8 @@ it:
   caller's ``size_t``.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
-  last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
+  last given by ``xtce_dyn_slot_type``, ``xtce_dyn_parameter_type``
+  and ``xtce_dyn_argument_type``
   and described by the ``xtce_dyn_type_`` functions; they are checked
   against the mission on every call, and every lookup takes a base
   SpaceSystem, as in Rust. A value is an ``xtce_dyn_datum``, made by
@@ -1040,9 +1059,9 @@ it:
   again only for a message longer than that. ``Mission::verifiers``,
   ``significance``, ``default_significance``,
   ``default_significances``, ``constraints``,
-  ``interlock``, ``parameters_to_set``, ``alarm_suspensions`` and
-  ``block_steps`` rebuild the C calls' data as structs, each condition a
-  tree again.
+  ``interlock``, ``parameters_to_set``, ``alarm_suspensions``,
+  ``container_checks``, ``included_assignments`` and ``block_steps``
+  rebuild the C calls' data as structs, each condition a tree again.
   ``cpp/tests/dyn_test.cpp``
   supplies the demo's algorithms as lambdas, one keeping a count
   through its context, and packs and unpacks every vector through
@@ -1079,8 +1098,9 @@ it:
   ``Mission.verifiers``, ``Mission.significance``,
   ``Mission.default_significance``, ``Mission.default_significances``,
   ``Mission.constraints``, ``Mission.interlock``,
-  ``Mission.parameters_to_set`` and
-  ``Mission.alarm_suspensions``, and ``Mission.block_steps`` for a
+  ``Mission.parameters_to_set``, ``Mission.alarm_suspensions``,
+  ``Mission.container_checks`` and ``Mission.included_assignments``,
+  and ``Mission.block_steps`` for a
   ``Block`` from ``Mission.block``, give the Rust codec's data as
   ``dict`` objects keyed by its field names, each enum's variant named by
   ``"kind"``. ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in

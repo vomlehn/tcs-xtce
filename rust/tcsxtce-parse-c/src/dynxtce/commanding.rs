@@ -290,19 +290,22 @@ pub const XTCE_DYN_POSTFIX_ARGUMENT: xtce_dyn_postfix_kind = 4;
 
 /// Which text of a verifier, a significance, a condition's node, a
 /// transmission constraint, an Interlock, a parameter to set, an item of
-/// its derivation or an alarm suspension to write: one of the
+/// its derivation, an alarm suspension, a Unit, a SpaceSystem, an
+/// AncillaryData or an algorithm to write: one of the
 /// `XTCE_DYN_TEXT_` constants, a verifier's first, then a significance's,
 /// then a node's, each in the order of its fields, then those the others
-/// add, in the same way. A text the object may lack, such as a verifier's
-/// name, is empty when it lacks it.
+/// add, in the same way; codes are only ever added after the last. A
+/// text the object may lack, such as a verifier's name, is empty when it
+/// lacks it.
 pub type xtce_dyn_text = i32;
 
 /// A verifier's name; a container's or algorithm's node's name; an
-/// algorithm's input's name.
+/// algorithm's input's name; a container's Checksum's name.
 pub const XTCE_DYN_TEXT_NAME: xtce_dyn_text = 0;
 /// The qualified name of the meta-command that gives a verifier, a
 /// significance, a transmission constraint, an Interlock, a parameter to
-/// set or an alarm suspension.
+/// set, an alarm suspension or an included container's argument
+/// assignment.
 pub const XTCE_DYN_TEXT_BY: xtce_dyn_text = 1;
 /// When a verifier's checking starts: a CheckWindow's
 /// `timeToStartChecking`, as written (an xs:duration), or the name of
@@ -321,7 +324,8 @@ pub const XTCE_DYN_TEXT_RETURNS_PATH: xtce_dyn_text = 5;
 pub const XTCE_DYN_TEXT_PERCENT_PARAMETER: xtce_dyn_text = 6;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_PERCENT_PATH: xtce_dyn_text = 7;
-/// A significance's reasonForWarning.
+/// A significance's reasonForWarning; empty when not given, which its
+/// `xtce_dyn_significance_info`'s `has_reason` tells from one given empty.
 pub const XTCE_DYN_TEXT_REASON: xtce_dyn_text = 8;
 /// The qualified name of the SpaceSystem a significance puts at risk.
 pub const XTCE_DYN_TEXT_AT_RISK: xtce_dyn_text = 9;
@@ -331,8 +335,9 @@ pub const XTCE_DYN_TEXT_LEFT_PARAMETER: xtce_dyn_text = 10;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_LEFT_PATH: xtce_dyn_text = 11;
 /// The value a comparison compares it with, as written; a parameter to
-/// set's NewValue, a derivation's ValueOperand, or an algorithm's
-/// Constant input's value.
+/// set's NewValue, a derivation's ValueOperand, an algorithm's Constant
+/// input's value, or an included container's argument assignment's
+/// argumentValue.
 pub const XTCE_DYN_TEXT_VALUE: xtce_dyn_text = 12;
 /// The qualified name of the parameter a comparison compares it with.
 pub const XTCE_DYN_TEXT_RIGHT_PARAMETER: xtce_dyn_text = 13;
@@ -351,10 +356,46 @@ pub const XTCE_DYN_TEXT_PARAMETER: xtce_dyn_text = 17;
 pub const XTCE_DYN_TEXT_PATH: xtce_dyn_text = 18;
 /// An operator of a derivation, as the schema names it, such as `+`.
 pub const XTCE_DYN_TEXT_OPERATOR: xtce_dyn_text = 19;
-/// The name of the argument an item of a derivation reads.
+/// The name of the argument an item of a derivation reads, or that an
+/// included container's argument assignment assigns, through the
+/// includes.
 pub const XTCE_DYN_TEXT_ARGUMENT: xtce_dyn_text = 20;
 /// An alarm suspension's suspenseTime, as written (an xs:duration).
 pub const XTCE_DYN_TEXT_TIME: xtce_dyn_text = 21;
+/// A Unit's text content, as written, such as `m`
+/// (`xtce_dyn_unit_text`).
+pub const XTCE_DYN_TEXT_UNIT: xtce_dyn_text = 22;
+/// A Unit's `factor`, as written, or `1`, the schema's default, when not
+/// given.
+pub const XTCE_DYN_TEXT_FACTOR: xtce_dyn_text = 23;
+/// A Unit's `description`; empty when not given, which its
+/// `xtce_dyn_unit_info`'s `has_description` tells from one given empty.
+pub const XTCE_DYN_TEXT_DESCRIPTION: xtce_dyn_text = 24;
+/// A SpaceSystem's Header's classification, `NotClassified`, the
+/// schema's default, where the Header leaves it out; empty where the
+/// SpaceSystem has no Header, which its `xtce_dyn_space_system_info`'s
+/// `has_classification` tells (`xtce_dyn_space_system_text`).
+pub const XTCE_DYN_TEXT_CLASSIFICATION: xtce_dyn_text = 25;
+/// A SpaceSystem's assetType, as written, or `unknown`, the schema's
+/// default.
+pub const XTCE_DYN_TEXT_ASSET_TYPE: xtce_dyn_text = 26;
+/// An AncillaryData's name (`xtce_dyn_ancillary_text`).
+pub const XTCE_DYN_TEXT_ANCILLARY_NAME: xtce_dyn_text = 27;
+/// An AncillaryData's text content, as written.
+pub const XTCE_DYN_TEXT_ANCILLARY_VALUE: xtce_dyn_text = 28;
+/// An AncillaryData's mimeType, as written, or `text/plain`, the
+/// schemas' default.
+pub const XTCE_DYN_TEXT_MIME_TYPE: xtce_dyn_text = 29;
+/// An AncillaryData's href; empty when not given, which its
+/// `xtce_dyn_ancillary_info`'s `has_href` tells from one given empty.
+pub const XTCE_DYN_TEXT_HREF: xtce_dyn_text = 30;
+/// An algorithm's AlgorithmText's language, as written, or `pseudo`, the
+/// schemas' default; empty where it has no AlgorithmText
+/// (`xtce_dyn_algorithm_text`).
+pub const XTCE_DYN_TEXT_LANGUAGE: xtce_dyn_text = 31;
+/// An algorithm's AlgorithmText's text content, as written; empty where
+/// it has no AlgorithmText.
+pub const XTCE_DYN_TEXT_ALGORITHM_TEXT: xtce_dyn_text = 32;
 
 /// The numbers of a reference to a parameter that a condition, a
 /// ReturnParmRef, a PercentComplete or a derivation reads, or that a
@@ -426,6 +467,10 @@ pub struct xtce_dyn_significance_info {
     pub level: xtce_dyn_level,
     /// Whether it holds in a context, rather than being a default.
     pub has_context: bool,
+    /// Whether its reasonForWarning is given: the text
+    /// `XTCE_DYN_TEXT_REASON` gives is empty both when it is given empty
+    /// and when it isn't given, and this tells the two apart.
+    pub has_reason: bool,
     /// The number of nodes of its context's condition; 0 for a default.
     pub conditions: usize,
 }
@@ -1106,7 +1151,7 @@ fn significance_text(
 ) -> Result<&str, xtce_dyn_result> {
     Ok(match which {
         XTCE_DYN_TEXT_BY => &s.by,
-        XTCE_DYN_TEXT_REASON => &s.reason,
+        XTCE_DYN_TEXT_REASON => s.reason.as_deref().unwrap_or(""),
         XTCE_DYN_TEXT_AT_RISK => &s.at_risk,
         _ => return Err(NO_TEXT),
     })
@@ -1738,6 +1783,7 @@ pub fn xtce_dyn_significance(
                 Ok(xtce_dyn_significance_info {
                     level: code(&LEVELS, &s.level, XTCE_DYN_LEVEL_NORMAL)?,
                     has_context: s.context.is_some(),
+                    has_reason: s.reason.is_some(),
                     conditions: s.context.as_ref().map_or(0, nodes),
                 })
             })

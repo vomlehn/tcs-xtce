@@ -204,7 +204,8 @@ impl Compiler<'_> {
             // application's DecodingAlgorithm decodes; it has no frames.
             let alg = &s.decoding_algorithm;
             // Its outputs "may be used to set decoding quality
-            // parameters", the work of the system processing the data.
+            // parameters" (XTCE 1.3 schema, line 2952), the work of the
+            // system processing the data.
             if alg.output_set.is_some() {
                 return unsupported(format!(
                     "{where_}: its DecodingAlgorithm {} has an OutputSet, \

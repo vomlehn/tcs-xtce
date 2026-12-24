@@ -47,6 +47,7 @@ min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored
 multi-range-outside:watch
+next-container:direct-only
 non-abstract-base:derived
 overlap:overwrite
 percent-change-baseline-negative:absolute

@@ -4,7 +4,8 @@ Undefined 28: ``containerEnd`` in a container whose size varies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``containerEnd`` is an offset from the end of the container, and the
-Element Description says its use depends on a known fixed size or range,
+Element Description makes its use rest on the container's size being
+fixed, or known within a range,
 but nothing says where the end of a packet whose size varies is. The 1.2
 and 1.3 schemas also propose ``nextEntry`` for deprecation, without saying
 what a reader is to do with a document that uses it.

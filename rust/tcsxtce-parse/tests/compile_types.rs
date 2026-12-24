@@ -125,7 +125,8 @@ fn parameter_and_argument_types_with_one_name_stay_apart() {
 
 #[test]
 fn two_minimums_or_maximums_are_refused() {
-    // XTCE: "It would not make sense to set two mins or maxes."
+    // XTCE: "It would not make sense to set two mins or maxes" (XTCE 1.3
+    // schema, line 6108).
     let float_type = |inner: &str| {
         one_param(
             &format!(
@@ -258,7 +259,7 @@ fn malformed_fixed_value() {
 #[test]
 fn fixed_values() {
     // XTCE: "If the value is larger, the most significant unnecessary
-    // bits are dropped."
+    // bits are dropped" (XTCE 1.3 schema, line 346).
     for (value, bits, expect) in [
         ("A5", 8, 0xA5),
         ("3", 2, 3),
@@ -521,7 +522,8 @@ fn binary_data_not_whole_bytes() {
 
 #[test]
 fn duplicate_enumeration_values_are_refused() {
-    // XTCE: "label/value pairs where values cannot be duplicated".
+    // XTCE: "label/value pairs where values cannot be duplicated" (XTCE 1.3
+    // schema, line 3482).
     let enum_type = |labels: &str| {
         one_param(
             &format!(
@@ -579,7 +581,7 @@ fn label_alarm(label: &str) -> String {
 #[test]
 fn an_alarm_on_an_unknown_label_is_refused() {
     // XTCE: "ensure that the enumeration values in the alarms are valid
-    // enumeration values for the Parameter".
+    // enumeration values for the Parameter" (XTCE 1.3 schema, line 6080).
     let alarmed = |alarms: &str| {
         one_param(
             &format!(
@@ -820,7 +822,7 @@ fn values_in_xtces_forms() {
     // A Comparison's or ArgumentAssignment's value is "a string compliant
     // with the XML schema (xs) type specified for each XTCE type ...
     // Supplied value must be within the ValidRange specified for the
-    // type."
+    // type" (XTCE 1.3 schema, line 1364). (XTCE 1.3 schema, line 1364)
     let text = mission(FORMS, "");
     let doc = Document::from_bytes(text.as_bytes()).unwrap();
     let mut c = Compiler::new(vec![&doc.root], false).unwrap();
@@ -1321,7 +1323,8 @@ fn initial_values() {
         initial(&with(STRING_T, r#" initialValue="a\tb""#), ""),
         Some(Lit::Str("a\tb".into()))
     );
-    // "Extra bits are truncated from the MSB (leftmost)."
+    // "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3 schema,
+    // line 3351).
     assert_eq!(
         initial(&with(BINARY_T, r#" initialValue="ABCDEF""#), ""),
         Some(Lit::Bytes(vec![0xcd, 0xef]))
@@ -2229,7 +2232,7 @@ fn json_is_read_strictly() {
 #[test]
 fn a_json_array_has_one_value_for_each_element() {
     // XTCE: values "must not exceed the characteristics for the data
-    // type" (undefined 53).
+    // type" (XTCE 1.3 schema, line 1106; undefined 53).
     for json in ["[1, 2]", "[1, 2, 3, 4]"] {
         let text = go(
             &json_array("E", &[2], ""),
@@ -2420,8 +2423,8 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
 #[test]
 fn a_json_array_of_several_dimensions_is_read_on_request() {
     // XTCE: "the sequence matches the sequence of the Dimension
-    // elements", which doesn't say whether as arrays inside arrays or as
-    // one array (ambiguous 18).
+    // elements" (XTCE 1.3 schema, line 3197), which doesn't say whether as
+    // arrays inside arrays or as one array (ambiguous 18).
     let types = json_array("E", &[1, 2], "");
     let nested = " initialValue='[[1, 2, 3], [4, 5, 6]]'";
     let got = unsupported(&go(&types, nested));

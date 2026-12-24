@@ -612,13 +612,13 @@ fn significances_are_listed_along_the_chain_its_own_first() {
       </ContextSignificance></ContextSignificanceList>"#;
     let (m, c) = read(&doc(base, cmd), &[]).unwrap();
     let s = m.significance(c);
-    let seen: Vec<(&str, &str, &str, &str, bool)> = s
+    let seen: Vec<(&str, &str, Option<&str>, &str, bool)> = s
         .iter()
         .map(|s| {
             (
                 s.by.as_str(),
                 s.level.as_str(),
-                s.reason.as_str(),
+                s.reason.as_deref(),
                 s.at_risk.as_str(),
                 s.context.is_some(),
             )
@@ -627,9 +627,9 @@ fn significances_are_listed_along_the_chain_its_own_first() {
     assert_eq!(
         seen,
         [
-            ("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub", false),
-            ("/Sat/Sub/Cmd", "critical", "", "/Sat/Sub", true),
-            ("/Sat/Base", "vital", "base", "/Sat", false),
+            ("/Sat/Sub/Cmd", "normal", Some("own"), "/Sat/Sub", false),
+            ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub", true),
+            ("/Sat/Base", "vital", Some("base"), "/Sat", false),
         ]
     );
     assert_eq!(
@@ -640,10 +640,32 @@ fn significances_are_listed_along_the_chain_its_own_first() {
             right: Operand::Value("4".into()),
         })
     );
-    assert_eq!(m.default_significance(c).unwrap().reason, "own");
+    assert_eq!(
+        m.default_significance(c).unwrap().reason.as_deref(),
+        Some("own")
+    );
     // Without its own, the nearest base's is the default.
     let (m, c) = read(&doc(base, ""), &[]).unwrap();
-    assert_eq!(m.default_significance(c).unwrap().reason, "base");
+    assert_eq!(
+        m.default_significance(c).unwrap().reason.as_deref(),
+        Some("base")
+    );
+}
+
+/// A reasonForWarning left out, which the schemas give no default, is
+/// reported as not given, and one given empty as given and empty, so a
+/// program can tell the two apart.
+#[test]
+fn a_reason_left_out_is_told_from_one_given_empty() {
+    let absent = r#"<DefaultSignificance consequenceLevel="vital"/>"#;
+    let empty = r#"<DefaultSignificance reasonForWarning=""/>"#;
+    let (m, c) = read(&doc("", absent), &[]).unwrap();
+    assert_eq!(m.default_significance(c).unwrap().reason, None);
+    let (m, c) = read(&doc("", empty), &[]).unwrap();
+    assert_eq!(
+        m.default_significance(c).unwrap().reason.as_deref(),
+        Some("")
+    );
 }
 
 /// Gives the reasons of the significances a meta-command has when no
@@ -655,12 +677,25 @@ fn significances_are_listed_along_the_chain_its_own_first() {
 ///
 /// # Returns
 ///
-/// Each one's reasonForWarning.
-fn defaults(text: &str) -> Vec<String> {
+/// Each one's reasonForWarning, `None` where it isn't given.
+fn defaults(text: &str) -> Vec<Option<String>> {
     let (m, c) = read(text, &[]).unwrap();
     m.default_significances(c)
         .map(|s| s.reason.clone())
         .collect()
+}
+
+/// Gives a reasonForWarning that is given, as `defaults` reports it.
+///
+/// # Arguments
+///
+/// * `reason` - The reason.
+///
+/// # Returns
+///
+/// The reason, given.
+fn given(reason: &str) -> Option<String> {
+    Some(reason.to_string())
 }
 
 #[test]
@@ -674,15 +709,18 @@ fn the_nearest_default_significance_overrides_the_others() {
         reasonForWarning="base" spaceSystemAtRisk="/Sat"/>"#;
     let own = r#"<DefaultSignificance reasonForWarning="own"/>"#;
     let both = doc(base, own);
-    assert_eq!(defaults(&both), ["own"]);
-    assert_eq!(defaults(&doc(base, "")), ["base"]);
-    assert_eq!(defaults(&doc("", own)), ["own"]);
+    assert_eq!(defaults(&both), [given("own")]);
+    assert_eq!(defaults(&doc(base, "")), [given("base")]);
+    assert_eq!(defaults(&doc("", own)), [given("own")]);
     assert!(defaults(&doc("", "")).is_empty());
     // Every significance is still reported, and the default alone is the
     // nearest's.
     let (m, c) = read(&both, &[]).unwrap();
     assert_eq!(m.significance(c).len(), 2);
-    assert_eq!(m.default_significance(c).unwrap().reason, "own");
+    assert_eq!(
+        m.default_significance(c).unwrap().reason.as_deref(),
+        Some("own")
+    );
     // significance-inheritance is no issue of --resolve-open's now.
     for gone in [
         "significance-inheritance:reject",
@@ -895,7 +933,18 @@ fn the_bridges_fixture_reads_as_they_expect() {
     assert_eq!(v[4].returns, Some(p("F")));
     assert_eq!(v[2].percent, Some(Percent::Fixed(50.0)));
     assert_eq!(m.significance(cmd).len(), 3);
-    assert_eq!(m.default_significance(cmd).unwrap().reason, "own");
+    assert_eq!(
+        m.default_significance(cmd).unwrap().reason.as_deref(),
+        Some("own")
+    );
+    // Its ContextSignificance gives no reasonForWarning; Ping's
+    // DefaultSignificance gives one empty.
+    assert_eq!(m.significance(cmd)[1].reason, None);
+    let ping = m.meta_command(m.top(), "/Sat/Ping").unwrap();
+    assert_eq!(
+        m.default_significance(ping).unwrap().reason.as_deref(),
+        Some("")
+    );
     // Its own constraint, then its base's.
     let c = m.constraints(cmd);
     assert_eq!(c.len(), 2);
