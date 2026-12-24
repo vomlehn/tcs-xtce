@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Raw values read with useCalibratedValue="false": a
+     MathOperationCalibrator's operand and a MathAlgorithm's input each
+     name the raw value of X, a parameter a calibrator calibrates. It is
+     read with calibrated-rounding:half-up. The Makefile generates its
+     Rust; rust/tests/math_raw_operand.rs tests it, and generates its C
+     and Python and reads it into the run-time codec itself.
+
+     P holds X, a float held in an unsigned byte that a polynomial
+     calibrates to twice its raw value, then Y, a float held so that a
+     MathOperationCalibrator calibrates it to its own raw value less X's
+     raw value. The packet 05 09 gives X 10 and Y 9 - 5 = 4, where X's
+     engineering value would give -1. Each packet runs the algorithm Sum,
+     whose output, Total, is X's raw value plus Y: 5 + 4 = 9, where X's
+     engineering value would give 14. The custom algorithm Kept gives
+     Copy from the function the application sets, given X's raw value. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <FloatParameterType name="Twice">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="Less">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <MathOperationCalibrator>
+              <ParameterInstanceRefOperand parameterRef="Y"
+                  useCalibratedValue="false"/>
+              <ParameterInstanceRefOperand parameterRef="X"
+                  useCalibratedValue="false"/>
+              <Operator>-</Operator>
+            </MathOperationCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="Plain" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+      </FloatParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="X" parameterTypeRef="Twice"/>
+      <Parameter name="Y" parameterTypeRef="Less"/>
+      <Parameter name="Total" parameterTypeRef="Plain"/>
+      <Parameter name="Copy" parameterTypeRef="Plain"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+    <AlgorithmSet>
+      <MathAlgorithm name="Sum">
+        <MathOperation outputParameterRef="Total">
+          <ParameterInstanceRefOperand parameterRef="X"
+              useCalibratedValue="false"/>
+          <ParameterInstanceRefOperand parameterRef="Y"/>
+          <Operator>+</Operator>
+          <TriggerSet>
+            <OnContainerUpdateTrigger containerRef="P"/>
+          </TriggerSet>
+        </MathOperation>
+      </MathAlgorithm>
+      <CustomAlgorithm name="Kept">
+        <InputSet>
+          <InputParameterInstanceRef parameterRef="X" inputName="x"
+              useCalibratedValue="false"/>
+        </InputSet>
+        <OutputSet>
+          <OutputParameterRef parameterRef="Copy" outputName="copy"/>
+        </OutputSet>
+        <TriggerSet>
+          <OnContainerUpdateTrigger containerRef="P"/>
+        </TriggerSet>
+      </CustomAlgorithm>
+    </AlgorithmSet>
+  </TelemetryMetaData>
+</SpaceSystem>

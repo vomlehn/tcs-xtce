@@ -2096,11 +2096,15 @@ formats the message.
        fails the same way, written ``error(Undefined)``
    * - ``PercentOfZero``
      - With ``--resolve-open percent-change-baseline-zero:error``, the
-       default, the run-time codec can't judge a field's alarm: its
+       default, the alarm monitor can't judge a field's alarm: its
        ``ChangeAlarmRanges`` takes the change as a percentage of the
        earlier sample (``changeBasis`` ``percentageChange``), and that
        sample is 0, which has no percentage (`incomplete 22`_;
-       ``XTCE_PK_PERCENT_OF_ZERO``, 26, in C). To fix it, give the alarm
+       ``XTCE_PK_PERCENT_OF_ZERO``, 26, in C). The error names the field,
+       the first when there are more; that sample has no level, and is
+       recorded but not counted toward ``minViolations``; the packet's
+       other values are still judged (see `reading-incomplete-22`_).
+       To fix it, give the alarm
        ``changeBasis`` ``absoluteChange`` if the field may be 0, or give
        ``--resolve-open percent-change-baseline-zero:no-alarm`` to let
        such a change raise nothing, or ``:infinite`` to take it as
@@ -3739,7 +3743,11 @@ Bit and byte order
    ``partial-byte-order:lsb-first-fill`` lays one out as C bit fields are on a
    little-endian machine, if its ``bitOrder`` is absent or
    ``leastSignificantBitFirst``: a 12-bit value holding ``0xABC`` is ``BC 0A``
-   (see `reading-undefined-3`_). Yamcs's layout for every little-endian value
+   (see `reading-undefined-3`_). ``partial-byte-order:octet-groups`` splits
+   a ``mostSignificantBitFirst`` one into groups of 8 bits from its start,
+   as ``partial-bit-order:octet-groups`` does, each sent most significant
+   bit first, the least significant group first: the 12-bit ``0xABC`` is
+   ``BC A0``. Yamcs's layout for every little-endian value
    is that one too, whatever ``bitOrder`` says, which moves such a value off
    the bits its location gives; ``--match-implementation
    partial-byte-order:yamcs`` copies it. A value of a
@@ -3831,7 +3839,17 @@ Calibrators
    its raw value, the value calibrated, as the schema says the raw value
    is named (``MathOperationCalibratorType``); naming its calibrated
    value, as ``useCalibratedValue`` does when it isn't given, is
-   `ambiguous 23`_. An operand naming a value the packet decodes after
+   `ambiguous 23`_. One naming another parameter with
+   ``useCalibratedValue="false"`` is that parameter's raw value, which
+   decoding and encoding keep beside its engineering value where a
+   calibrator makes the two differ, as for a comparison of it (XTCE 1.3
+   schema, ``MathOperationCalibratorType``: "If the raw value is needed,
+   specify it explicitly using ParameterInstanceRefOperand"; CCSDS
+   660.1-G-2, 3.4.4). No ``MathOperationCalibrator`` is inverted for
+   encoding, as XTCE doesn't say how to invert one: packing a value it
+   calibrates from its engineering value fails with ``NotInvertible``,
+   and its raw value must be set instead (see `reading-undefined-151`_).
+   An operand naming a value the packet decodes after
    the one calibrated has no value yet, and is refused (`undefined
    85`_). Every
    operator is supported, with the operands from the bottom of the stack
@@ -4165,7 +4183,10 @@ Containers
    each copy. ``BaseContainer`` inheritance uses
    ``RestrictionCriteria``. One with a ``NextContainer`` also depends on
    the container that follows it in a stream, which a packet codec can't
-   see: decoding its base never picks it, so decode it directly.
+   see, and XTCE leaves unsaid which packet must follow and what happens
+   when another does: it is refused by default, and under
+   ``--resolve-open next-container:direct-only`` decoding its base never
+   picks it, so decode it directly (see `reading-contradictory-18`_).
    Including an abstract container that others derive from (dynamic
    container matching) is refused by default, as XTCE's documents
    disagree on what it includes; ``--resolve-open dynamic-match:first``
@@ -4746,8 +4767,9 @@ Verifiers and significance
    ``PercentComplete``, its bases' combined with its own (see
    `reading-contradictory-66`_). ``Mission::significance`` gives each
    significance along the chain of base meta-commands, its own first,
-   with its context's condition, ``reasonForWarning``,
-   ``consequenceLevel`` (see `reading-contradictory-63`_) and the
+   with its context's condition, ``reasonForWarning`` (``None`` when
+   not given, which the schemas give no default, told from one given
+   empty), ``consequenceLevel`` (see `reading-contradictory-63`_) and the
    SpaceSystem at risk (see `reading-undefined-54`_),
    ``Mission::default_significance`` the one that holds by default, the
    meta-command's own or its nearest base's, which
@@ -4845,7 +4867,10 @@ Block commands and imported meta-commands
    ``Mission::pack_block`` packs them, as one packet for each step or one
    joining them, as ``--resolve-open block-packets`` says (see
    `reading-ambiguous-110`_), and a block of more than one step is refused
-   by default. A ``MetaCommandRef`` gives the meta-command it names a
+   by default. A step's value for an argument an ``ArgumentAssignment``
+   fixes, which ``--resolve-open block-step-override:step`` allows, is the
+   value ``Mission::pack_block`` sends for that step (see
+   `reading-undefined-60`_). A ``MetaCommandRef`` gives the meta-command it names a
    second name in its SpaceSystem, which references and
    ``Mission::meta_command`` follow to it, as ``--resolve-open
    meta-command-ref:alias`` reads it (see `reading-undefined-61`_). The C
@@ -5849,8 +5874,13 @@ Initial values
    its elements have starting values (their type's ``initialValue``, or
    a member's of an aggregate); where they have none, it starts empty,
    so that encoding it before the program fills it fails with
-   ``BadSize`` rather than sending zeros. An array whose size varies
-   starts empty unless it has an ``initialValue``.
+   ``BadSize`` rather than sending zeros. An argument's array of a fixed
+   size whose elements have no starting value is a point XTCE leaves
+   open: it is refused by default, and under ``--resolve-open
+   argument-no-value:zero`` starts full of zeros, in a generated struct
+   or class and in a ``Store`` alike (see `reading-undefined-37`_). An
+   array whose size varies starts empty unless it has an
+   ``initialValue``.
 
    An ``initialValue`` of binary data whose size another value gives,
    or of an array whose count another value gives, is refused by
@@ -6133,8 +6163,8 @@ Not a codec's work
      only find frames.
    * A ``CustomStream``'s ``DecodingAlgorithm`` with an ``OutputSet``
      is refused as unsupported: XTCE says its outputs "may be used to set
-     decoding quality parameters", which is the work of the system
-     processing the data. Leave the ``OutputSet`` out.
+     decoding quality parameters" (XTCE 1.3 schema, line 2952), which is
+     the work of the system processing the data. Leave the ``OutputSet`` out.
    * A sequence entry's ``TimeAssociation`` (on a ``ParameterRefEntry``,
      ``ParameterSegmentRefEntry``, ``ContainerRefEntry``,
      ``ContainerSegmentRefEntry``, ``StreamSegmentEntry``,
@@ -6162,23 +6192,27 @@ Dropped extensions
 
 Ignored, without a warning
    What describes data rather than lays it out, which a codec has no
-   use for: ``ParameterProperties`` (``dataSource``, ``readOnly``,
-   ``persistence``, ``SystemName``, ``PhysicalAddressSet``,
-   ``TimeAssociation``; its ``ValidityCondition`` is supported, see
-   Validity conditions),
+   use for: ``ParameterProperties`` (``SystemName``,
+   ``PhysicalAddressSet``, ``TimeAssociation``; its ``dataSource``,
+   ``readOnly`` and ``persistence`` are reported, see the metadata
+   below, and its ``ValidityCondition`` is supported, see Validity
+   conditions),
    ``DefaultRateInStream``,
-   ``LongDescription`` and ``shortDescription``, a ``Header``, an
-   integer or float encoding's ``changeThreshold`` (see
-   `reading-contradictory-53`_), and
-   ``AncillaryData`` other than tcs-xtce's own (see Ancillary data). A
+   ``LongDescription`` and ``shortDescription``, a ``Header`` but for
+   its ``classification``, which is reported, an integer or float
+   encoding's ``changeThreshold`` (see `reading-contradictory-53`_), and
+   ``AncillaryData`` other than tcs-xtce's own (see Ancillary data),
+   which is reported. A
    container's ``idlePattern`` is ignored too under ``--resolve-open
    idle-pattern:whole-container``, as unallocated bits are zero (see
    `contradictory 21`_); so are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
-   find frames. A string type's ``characterWidth`` is ignored too: the
-   schema calls it a hint about the size of the value to use internally,
-   and the encoding gives the sizes in the packet. A float type's
+   find frames. A string type's ``characterWidth`` is ignored too, but
+   for being reported: the schema calls it a hint about the size of the
+   value to use internally, and the encoding gives the sizes in the
+   packet. So is an integer type's own ``sizeInBits``, apart from its
+   encoding's. A float type's
    ``sizeInBits``, which the schema calls a hint too, is read as
    `reading-ambiguous-25`_ says: by default a written one narrower than
    what the type may have to hold is refused, and otherwise it changes
@@ -6193,12 +6227,125 @@ Ignored, without a warning
      is;
    * a type's ``UnitSet`` and its ``Unit`` elements, which describe the
      units of the value. They are not a time encoding's ``units``, which
-     are used;
+     are used. The Rust run-time codec reports them:
+     ``Mission::units(slot)`` gives the ``Unit`` elements of the type of
+     a parameter's or argument's slot (for a member or element, its own
+     type's) in document order, each a ``dynxtce::Unit`` with its text,
+     ``power`` (1 when left out), ``factor`` (``"1"`` when left out, as
+     text), ``form`` (a ``dynxtce::UnitForm``: ``Calibrated`` when left
+     out, ``Uncalibrated`` or ``Raw``) and ``description``, the defaults
+     being the XTCE 1.2 and 1.3 schemas'. A type with no ``UnitSet``, or
+     with an empty one, has its base type's, read as ``--resolve-open
+     base-type-merge`` says (see `contradictory 9`_); one with none at
+     all, and a time, array or aggregate type, has none. They are
+     resolved when the mission is read, so asking allocates nothing.
+     The C bridge gives the same through ``xtce_dyn_unit_count(m,
+     slot)``, ``xtce_dyn_unit(m, slot, i, &info)`` (``power``, ``form``,
+     an ``XTCE_DYN_UNIT_FORM_`` code, and ``has_description``) and
+     ``xtce_dyn_unit_text(m, slot, i, which, buf, cap, &len)``
+     (``XTCE_DYN_TEXT_UNIT``, ``_FACTOR`` or ``_DESCRIPTION``), none of
+     which allocates; C++ through ``Mission::units(slot)``, a vector of
+     ``Mission::Unit``; and Python through ``Mission.units(slot)``, a
+     list of ``dict``\ s. A ``Unit`` whose text starts or ends with
+     white space is read as ``--resolve-open unit-text-space`` says; and
+     ``--match-implementation unit-inheritance:yamcs`` gives a type only
+     its own units, as Yamcs does;
+   * the rest of the metadata the run-time codec reports, each value
+     with the XTCE 1.3 schema's default where the document leaves it
+     out, all resolved when the mission is read, so that asking
+     allocates nothing but a lookup by path:
+
+     * ``Mission::space_system_info(space)``, a ``SpaceSystemInfo``: a
+       ``SpaceSystem``'s ``systemType`` (a ``SystemType``, ``Unknown``
+       when left out), ``assetType`` (``"unknown"`` when left out) and
+       its ``Header``'s ``classification`` (``"NotClassified"`` when the
+       ``Header`` leaves it out, ``None`` with no ``Header``, to which
+       the default belongs); ``None`` for the top, which is no
+       ``SpaceSystem`` of the documents;
+     * ``Mission::item(base, kind, path)`` looks up a named item of an
+       ``ItemKind`` (an algorithm, argument, argument type,
+       BlockMetaCommand, command container, container, aggregate's
+       member, message, meta-command, parameter, parameter type,
+       service, SpaceSystem or stream), giving an ``ItemId``;
+       ``Mission::ancillary_data(item)`` gives its ``AncillaryData`` in
+       document order, each an ``AncillaryData`` (``name``, ``value``,
+       ``mime_type``, ``"text/plain"`` when left out, and ``href``): a
+       type's as inherited, as ``--resolve-open base-type-merge`` says
+       (`contradictory 9`_); a container's, command container's or
+       meta-command's its own and then each base's, nearest first, as
+       the Element Description has them (`incomplete 33`_); and any
+       other item's its own;
+     * ``Mission::parameter_properties(item)``, a parameter's
+       ``ParameterProperties``: ``data_source`` (a ``DataSource``,
+       ``None`` when left out, as it has no default), ``read_only``
+       (``false`` when left out) and ``persistence`` (``true`` when
+       left out); ``None`` where the parameter has none, to which the
+       defaults belong;
+     * ``Mission::algorithm_info(item)``, an algorithm's ``thread``
+       (``false`` when left out; ``None`` for a ``MathAlgorithm``, which
+       has none) and ``AlgorithmText`` (its ``language``, ``"pseudo"``
+       when left out, and text);
+     * ``Mission::integer_size_in_bits(slot)``, the ``sizeInBits`` of a
+       slot's integer type, 32 when left out; and
+       ``Mission::character_width(slot)``, a string type's
+       ``characterWidth``: where the type and its base types leave it
+       out, ``CharacterWidth::Unicode``, as the Green Book says such a
+       type holds every character of Unicode (`incomplete 32`_);
+     * ``Mission::container_checks(node)``, the checks a container's
+       ``BinaryEncoding`` gives in its ``ErrorDetectCorrect`` -- the
+       container's own, or a meta-command's ``CommandContainer``'s, not
+       its bases' -- in document order, each a ``CheckInfo``: its
+       ``algorithm`` (a ``CheckAlgorithm``: ``Checksum`` with its
+       ``name``, such as ``sum8``, ``Crc``, ``Xor`` or ``Parity``), its
+       ``reference`` (a ``ReferencePoint``, ``Start`` when left out),
+       a CRC's ``reflect_data`` and ``reflect_remainder`` (``false``
+       when left out; ``None`` for another kind) and the slot of the
+       parameter its ``parameterRef`` names (``None`` where it names
+       none). A check is given as written whether or not it is computed
+       and verified: under ``--resolve-open check-location:ignore`` one
+       with no ``parameterRef`` is kept here, only unused
+       (`reading-undefined-104`_); and
+     * ``Mission::included_assignments(node)``, the values that the
+       ``ArgumentAssignment``\ s of the containers a meta-command
+       includes assign, one for each copy of each argument assigned, in
+       the order of its entries, each an ``IncludedAssignment``: the
+       ``argument``'s name through the includes, as messages name it
+       (such as ``LimitsContainer[1].LimitKind``), the meta-command
+       whose assignment it is (``by``), the ``argumentValue`` as written
+       (``value``), who sets it (``set_by``, a ``SetBy``) and its
+       ``slot``. As ``--resolve-open included-assignment`` reads them
+       (`reading-undefined-39`_), under ``checked`` a value in a
+       conditional or repeated copy is ``SetBy::Application``'s: a
+       field the application sets, in ``slot``, which encoding checks
+       against the value; under ``fixed``, and in a plain copy under
+       ``checked``, it is ``SetBy::Codec``'s: encoding writes it and
+       decoding checks it, and it has no slot.
+
+     The C bridge gives the same through ``xtce_dyn_space_system_details``
+     and ``xtce_dyn_space_system_text``; ``xtce_dyn_find_item``;
+     ``xtce_dyn_ancillary_count``, ``xtce_dyn_ancillary`` and
+     ``xtce_dyn_ancillary_text``; ``xtce_dyn_parameter_properties``;
+     ``xtce_dyn_algorithm_details`` and ``xtce_dyn_algorithm_text``;
+     ``xtce_dyn_integer_size``; ``xtce_dyn_character_width``;
+     ``xtce_dyn_container_check_count``, ``xtce_dyn_container_check``
+     and ``xtce_dyn_container_check_text`` (an ``XTCE_DYN_EDC_`` code
+     for the kind, an ``XTCE_DYN_REFERENCE_`` code, and a Checksum's
+     name as ``XTCE_DYN_TEXT_NAME``); and
+     ``xtce_dyn_included_assignment_count``,
+     ``xtce_dyn_included_assignment`` and
+     ``xtce_dyn_included_assignment_text`` (an ``XTCE_DYN_SET_BY_``
+     code, and ``XTCE_DYN_TEXT_ARGUMENT``, ``_BY`` and ``_VALUE``),
+     each returning a status, with a ``has_`` flag for a value that may
+     be absent. C++ gives them as ``tcsxtce::Mission``'s
+     ``space_system_info``, ``item``, ``ancillary_data``,
+     ``parameter_properties``, ``algorithm_info``, ``integer_size``,
+     ``character_width``, ``container_checks`` and
+     ``included_assignments``, and Python as ``Mission``'s methods of
+     the same names, ``dict``\ s for the structures;
    * a ``MetaCommand``'s ``SystemName``;
-   * a ``SpaceSystem``'s ``systemType``, ``assetType``,
-     ``operationalStatus`` and ``xml:base`` (which matters only to a
-     relative address, such as an ``AncillaryData``'s ``href``, which is
-     ignored too);
+   * a ``SpaceSystem``'s ``operationalStatus`` and ``xml:base`` (which
+     matters only to a relative address, such as an ``AncillaryData``'s
+     ``href``, which is reported as written);
    * a ``SpaceSystem``'s ``AliasSet``, but for a reference path that
      uses one of its aliases as a step, which is refused (see
      `undefined 70`_);
@@ -6609,9 +6756,15 @@ that depart differently.
        Each run of such values must start and end on a byte boundary
        where it meets anything else. Bits no entry occupies, a gap or
        the end of a packet part way through a byte, are left alone
-       under ``--resolve-open unused-bits:unchecked``; under
-       ``unused-bits:must-be-zero`` a packet with both is refused, as
-       the bits checked may be such a value's.
+       under ``--resolve-open unused-bits:unchecked``. Under
+       ``unused-bits:must-be-zero``, the bits after a packet's last
+       entry are checked where the layout leaves them: after such a
+       value, its last byte's most significant bits (``BC 0A`` for a
+       12-bit ``0xABC``, whose unused bits are the ``0`` of ``0A``). A
+       packet with such a value and any other bits no entry occupies,
+       such as a gap a location leaves, is refused, as those bits are
+       checked where the stream places them, which may be where such a
+       value's are.
    * - ``utf-byte-order``
      - ``yamcs``
      - Reads and writes ``UTF-16`` and ``UTF-32`` as Java does: ``UTF-16``
@@ -6713,6 +6866,17 @@ that depart differently.
        range-form`` still says what a range without one is
        (`contradictory 33`_). Without it, an inclusive bound is in alarm,
        as the Element Description's example has it (`reading-ambiguous-13`_).
+   * - ``unit-inheritance``
+     - ``yamcs``
+     - Gives a type only the units of its own ``UnitSet``, never its base
+       type's, as Yamcs does: its ``BaseDataType`` builder starts each
+       type with an empty list of units, so the copy from the base type,
+       made only where the list is missing, never happens. Checked in
+       Yamcs's ``BaseDataType.java`` (lines 24, 35-36 and 86), at Yamcs
+       5.14.3-SNAPSHOT (commit 36b935a, December 2026). Without it, a
+       type with no units of its own has its base type's, as every
+       ``--resolve-open base-type-merge`` reading has it
+       (`contradictory 9`_).
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -7747,7 +7911,7 @@ See Also
     ``make references`` downloads its schema, ``SpaceSystem.xsd``, and its
     specification, ``XTCE.pdf``, from this page.
 
-`CCSDS 660.0-B-2, XML Telemetric and Command Exchange (XTCE)`__
+`CCSDS 660.0-B-2`__, *XML Telemetric and Command Exchange (XTCE)*
     The CCSDS Blue Book that adopts XTCE 1.2 as a space data systems
     standard.
 

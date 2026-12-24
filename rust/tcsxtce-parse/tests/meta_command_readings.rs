@@ -424,6 +424,54 @@ fn arguments_with_no_value_follow_argument_no_value() {
     assert!(got.contains("has no value"), "{got}");
 }
 
+/// An array argument type T of three elements of type U8.
+///
+/// # Arguments
+///
+/// * `elem` - U8's attributes after its name.
+///
+/// # Returns
+///
+/// The types' XML.
+fn triple(elem: &str) -> String {
+    format!(
+        r#"<IntegerArgumentType name="U8" {elem}><IntegerDataEncoding
+          sizeInBits="8"/></IntegerArgumentType>
+        <ArrayArgumentType name="T" arrayTypeRef="U8"><DimensionList>
+          <Dimension><StartingIndex><FixedValue>0</FixedValue>
+          </StartingIndex><EndingIndex><FixedValue>2</FixedValue>
+          </EndingIndex></Dimension></DimensionList>
+        </ArrayArgumentType>"#
+    )
+}
+
+#[test]
+fn a_fixed_size_array_with_no_values_follows_argument_no_value() {
+    // Undefined 37 reaches each element of an array of a fixed size, as
+    // it reaches an aggregate's members: K's elements have no value.
+    let text = unset(&triple(""), "");
+    let fine = unset(&triple(r#"initialValue="2""#), "");
+    assert_rejects(&text, &fine, "argument-no-value:reject");
+    let got = resolved(&text, "argument-no-value:reject").unwrap_err();
+    for says in [
+        "sends argument /Sat/C#K with no value",
+        "an array's elements",
+        "(undefined 37)",
+        "argument-no-value its other resolution, zero",
+    ] {
+        assert!(got.contains(says), "{says}: {got}");
+    }
+    // The array's own initialValue gives every element one.
+    let own = unset(&triple(""), r#"initialValue="[4, 5, 6]""#);
+    assert_eq!(resolved(&own, "argument-no-value:reject"), Ok(()));
+    // zero: each element the application leaves unset is sent as zero.
+    let m = runtime(&text, "argument-no-value:zero");
+    assert_eq!(packed(&m, "/Sat/C", &[]), Ok(vec![0, 0, 0]));
+    assert_eq!(packed(&m, "/Sat/C", &[("K[1]", 9)]), Ok(vec![0, 9, 0]));
+    let m = runtime(&fine, "argument-no-value:zero");
+    assert_eq!(packed(&m, "/Sat/C", &[("K[2]", 9)]), Ok(vec![2, 2, 9]));
+}
+
 /// An abstract meta-command Base, placing argument K, which may start
 /// with an initialValue, and D, extending it and assigning K = 7.
 ///

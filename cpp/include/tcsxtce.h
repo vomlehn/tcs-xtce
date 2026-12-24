@@ -1106,6 +1106,20 @@ size_t xtce_pk_read_used(const xtce_pk_reader* r);
 int xtce_pk_read_used_checked(xtce_pk_reader* r, const char* f,
 			      size_t* used);
 
+/** Gives the bytes of the packet read so far, as
+ * xtce_pk_read_used_checked does, for a packet whose last byte, where it
+ * isn't whole, holds a value read by xtce_pk_read_le_yamcs, which fills
+ * each byte from its least significant bit: the bits after the last entry
+ * in that byte are then its most significant ones, and they are the ones
+ * checked, when asked to, are zero.
+ *
+ * @param r     The reader.
+ * @param f     The packet, for the error.
+ * @param used  Filled in with the bytes.
+ * @return      0, or XTCE_PK_UNUSED if one of those bits is not zero. */
+int xtce_pk_read_used_checked_fill(xtce_pk_reader* r, const char* f,
+				   size_t* used);
+
 /** Reads the bytes of strings and binary data, and their size tags, least
  * significant bit first when `lsb`: each byte is a group of 8 bits read as
  * xtce_pk_read_ordered reads one.
@@ -13369,8 +13383,10 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_NO_CONDITION 42
 /* An XTCE_DYN_TEXT_ code that isn't one of the texts of what was asked
  * about: a verifier, a significance, a condition's node, a transmission
- * constraint, an Interlock, a parameter to set, an item of its derivation
- * or an alarm suspension. */
+ * constraint, an Interlock, a parameter to set, an item of its derivation,
+ * an alarm suspension, a Unit, a SpaceSystem, an AncillaryData, an
+ * algorithm, a container's check or an included container's argument
+ * assignment. */
 #define XTCE_DYN_ERROR_NO_TEXT 43
 /* No transmission constraint of the meta-command is at the place asked
  * for. */
@@ -13443,6 +13459,32 @@ typedef struct xtce_dyn_result {
  * kind of behaviour, or has an empty item or white space other than one
  * space after a comma. */
 #define XTCE_DYN_ERROR_ALLOW 61
+/* No Unit of the slot's type is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_UNIT 62
+/* The top of a mission, which is no SpaceSystem of the documents, was
+ * asked what a SpaceSystem says of itself. */
+#define XTCE_DYN_ERROR_TOP 63
+/* No AncillaryData of the item is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_ANCILLARY 64
+/* The item asked for a parameter's ParameterProperties isn't a
+ * parameter. */
+#define XTCE_DYN_ERROR_NOT_PARAMETER 65
+/* The item asked for an algorithm's information isn't an algorithm. */
+#define XTCE_DYN_ERROR_NOT_ALGORITHM 66
+/* The slot asked for an integer type's sizeInBits isn't of an integer
+ * type. */
+#define XTCE_DYN_ERROR_NOT_INTEGER 67
+/* The slot asked for a string type's characterWidth isn't of a string
+ * type. */
+#define XTCE_DYN_ERROR_NOT_STRING 68
+/* A kind of item that isn't one of the XTCE_DYN_ITEM_ codes. */
+#define XTCE_DYN_ERROR_ITEM_KIND 69
+/* No check of the container's ErrorDetectCorrect is at the place asked
+ * for. */
+#define XTCE_DYN_ERROR_NO_CHECK 70
+/* No value that an ArgumentAssignment of the meta-command's included
+ * containers assigns is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT 71
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -14814,18 +14856,21 @@ typedef int32_t xtce_dyn_postfix_kind;
 
 /* Which text of a verifier, a significance, a condition's node, a
  * transmission constraint, an Interlock, a parameter to set, an item of its
- * derivation or an alarm suspension to write: an XTCE_DYN_TEXT_ constant, a
- * verifier's first, then a significance's, then a node's, each in the order
- * of its fields, then those the others add, in the same way.  A text the
- * object may lack, such as a verifier's name, is empty when it lacks it. */
+ * derivation, an alarm suspension, a Unit, a SpaceSystem, an AncillaryData
+ * or an algorithm to write: an XTCE_DYN_TEXT_
+ * constant, a verifier's first, then a significance's, then a node's, each
+ * in the order of its fields, then those the others add, in the same way;
+ * codes are only ever added after the last.  A text the object may lack,
+ * such as a verifier's name, is empty when it lacks it. */
 typedef int32_t xtce_dyn_text;
 
 /* A verifier's name; a container's or algorithm's node's name; an
- * algorithm's input's name. */
+ * algorithm's input's name; a container's Checksum's name. */
 #define XTCE_DYN_TEXT_NAME 0
 /* The qualified name of the meta-command that gives a verifier, a
- * significance, a transmission constraint, an Interlock, a parameter to set
- * or an alarm suspension. */
+ * significance, a transmission constraint, an Interlock, a parameter to
+ * set, an alarm suspension or an included container's argument
+ * assignment. */
 #define XTCE_DYN_TEXT_BY 1
 /* When a verifier's checking starts: a CheckWindow's timeToStartChecking,
  * as written (an xs:duration), or the name of its start's algorithm. */
@@ -14843,7 +14888,8 @@ typedef int32_t xtce_dyn_text;
 #define XTCE_DYN_TEXT_PERCENT_PARAMETER 6
 /* The members and indexes after that parameter's name. */
 #define XTCE_DYN_TEXT_PERCENT_PATH 7
-/* A significance's reasonForWarning. */
+/* A significance's reasonForWarning; empty when not given, which its
+ * xtce_dyn_significance_info's has_reason tells from one given empty. */
 #define XTCE_DYN_TEXT_REASON 8
 /* The qualified name of the SpaceSystem a significance puts at risk. */
 #define XTCE_DYN_TEXT_AT_RISK 9
@@ -14853,8 +14899,8 @@ typedef int32_t xtce_dyn_text;
 /* The members and indexes after that parameter's name. */
 #define XTCE_DYN_TEXT_LEFT_PATH 11
 /* The value a comparison compares it with, as written; a parameter to set's
- * NewValue, a derivation's ValueOperand, or an algorithm's Constant
- * input's value. */
+ * NewValue, a derivation's ValueOperand, an algorithm's Constant input's
+ * value, or an included container's argument assignment's argumentValue. */
 #define XTCE_DYN_TEXT_VALUE 12
 /* The qualified name of the parameter a comparison compares it with. */
 #define XTCE_DYN_TEXT_RIGHT_PARAMETER 13
@@ -14873,10 +14919,45 @@ typedef int32_t xtce_dyn_text;
 #define XTCE_DYN_TEXT_PATH 18
 /* An operator of a derivation, as the schema names it, such as +. */
 #define XTCE_DYN_TEXT_OPERATOR 19
-/* The name of the argument an item of a derivation reads. */
+/* The name of the argument an item of a derivation reads, or that an
+ * included container's argument assignment assigns, through the
+ * includes. */
 #define XTCE_DYN_TEXT_ARGUMENT 20
 /* An alarm suspension's suspenseTime, as written (an xs:duration). */
 #define XTCE_DYN_TEXT_TIME 21
+/* A Unit's text content, as written, such as m (xtce_dyn_unit_text). */
+#define XTCE_DYN_TEXT_UNIT 22
+/* A Unit's factor, as written, or 1, the schema's default, when not
+ * given. */
+#define XTCE_DYN_TEXT_FACTOR 23
+/* A Unit's description; empty when not given, which its
+ * xtce_dyn_unit_info's has_description tells from one given empty. */
+#define XTCE_DYN_TEXT_DESCRIPTION 24
+/* A SpaceSystem's Header's classification, NotClassified, the schema's
+ * default, where the Header leaves it out; empty where the SpaceSystem has
+ * no Header, which its xtce_dyn_space_system_info's has_classification
+ * tells (xtce_dyn_space_system_text). */
+#define XTCE_DYN_TEXT_CLASSIFICATION 25
+/* A SpaceSystem's assetType, as written, or unknown, the schema's
+ * default. */
+#define XTCE_DYN_TEXT_ASSET_TYPE 26
+/* An AncillaryData's name (xtce_dyn_ancillary_text). */
+#define XTCE_DYN_TEXT_ANCILLARY_NAME 27
+/* An AncillaryData's text content, as written. */
+#define XTCE_DYN_TEXT_ANCILLARY_VALUE 28
+/* An AncillaryData's mimeType, as written, or text/plain, the schemas'
+ * default. */
+#define XTCE_DYN_TEXT_MIME_TYPE 29
+/* An AncillaryData's href; empty when not given, which its
+ * xtce_dyn_ancillary_info's has_href tells from one given empty. */
+#define XTCE_DYN_TEXT_HREF 30
+/* An algorithm's AlgorithmText's language, as written, or pseudo, the
+ * schemas' default; empty where it has no AlgorithmText
+ * (xtce_dyn_algorithm_text). */
+#define XTCE_DYN_TEXT_LANGUAGE 31
+/* An algorithm's AlgorithmText's text content, as written; empty where it
+ * has no AlgorithmText. */
+#define XTCE_DYN_TEXT_ALGORITHM_TEXT 32
 
 /* The numbers of a reference to a parameter that a condition, a
  * ReturnParmRef, a PercentComplete or a derivation reads, or that a
@@ -14942,6 +15023,10 @@ typedef struct xtce_dyn_significance_info {
 	xtce_dyn_level level;
 	/* Whether it holds in a context, rather than being a default. */
 	bool has_context;
+	/* Whether its reasonForWarning is given: the text
+	 * XTCE_DYN_TEXT_REASON gives is empty both when it is given empty
+	 * and when it isn't given, and this tells the two apart. */
+	bool has_reason;
 	/* The number of nodes of its context's condition; 0 for a
 	 * default. */
 	size_t conditions;
@@ -15854,6 +15939,624 @@ xtce_dyn_result xtce_dyn_constraint_time_out(const xtce_dyn_mission* m,
 xtce_dyn_result xtce_dyn_alarm_suspension_time(const xtce_dyn_mission* m,
 					       xtce_dyn_node h, size_t i,
 					       xtce_dyn_duration* out);
+
+/* What a mission's documents say about an item beyond how it is laid
+ * out, as data: the Units of a slot's type; what a SpaceSystem says of
+ * itself; the AncillaryData of a named item, which xtce_dyn_find_item looks
+ * up; a parameter's ParameterProperties; an algorithm's thread and
+ * AlgorithmText; an integer type's own sizeInBits; and a string type's
+ * characterWidth.  Each kind of property
+ * has functions of its own: a _count function giving how many there are,
+ * a function filling a struct the caller gives with an item's numbers,
+ * and a _text function writing one of its texts, which an XTCE_DYN_TEXT_
+ * code names, into the caller's buffer.  A further kind of property gets
+ * functions of its own, and its texts' and errors' codes after the last;
+ * no struct, function or code already given changes, so a program built
+ * with this header goes on working with a newer library.  Nothing
+ * allocates but xtce_dyn_find_item, a lookup made while setting up: each call
+ * reads what the mission resolved when it was read, and may be made from
+ * several threads at once, as any call that only reads a mission may. */
+
+/* Which value of a parameter or argument a Unit applies to: an
+ * XTCE_DYN_UNIT_FORM_ constant, in the schema's order of UnitFormType's
+ * values. */
+typedef int32_t xtce_dyn_unit_form;
+
+/* calibrated: the engineering value; the schema's default. */
+#define XTCE_DYN_UNIT_FORM_CALIBRATED 0
+/* uncalibrated: the raw value as a number, before calibration. */
+#define XTCE_DYN_UNIT_FORM_UNCALIBRATED 1
+/* raw: the raw value as it is encoded. */
+#define XTCE_DYN_UNIT_FORM_RAW 2
+
+/* One Unit of a slot's type's UnitSet: its numbers, with the schema's
+ * defaults for the attributes not given.  Its texts are written by
+ * xtce_dyn_unit_text. */
+typedef struct xtce_dyn_unit_info {
+	/* Its power, the unit's exponent: 1 when not given. */
+	double power;
+	/* Its form: an XTCE_DYN_UNIT_FORM_ code,
+	 * XTCE_DYN_UNIT_FORM_CALIBRATED when not given. */
+	xtce_dyn_unit_form form;
+	/* Whether it gives a description, which XTCE_DYN_TEXT_DESCRIPTION
+	 * writes. */
+	bool has_description;
+} xtce_dyn_unit_info;
+
+/** Gives how many Units the UnitSet of a slot's type has: for a parameter
+ * or argument its type's, for a member or element its own type's, as
+ * inherited from a base type, as --resolve-open base-type-merge reads it
+ * (contradictory 9).
+ *
+ * @param m  The mission.
+ * @param h  The slot.
+ * @return   The count; 0 for a type with no UnitSet, a time, or a handle
+ *           that isn't the mission's. */
+size_t xtce_dyn_unit_count(const xtce_dyn_mission* m, xtce_dyn_slot h);
+
+/** Gives the numbers of one of the Units of a slot's type, in document
+ * order.
+ *
+ * @param m    The mission.
+ * @param h    The slot.
+ * @param i    The Unit's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NO_UNIT past the last
+ *             Unit; XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN
+ *             for a form this interface doesn't know. */
+xtce_dyn_result xtce_dyn_unit(const xtce_dyn_mission* m, xtce_dyn_slot h,
+			      size_t i, xtce_dyn_unit_info* out);
+
+/** Writes one of the texts of one of the Units of a slot's type; called
+ * as (m, h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The slot.
+ * @param i      The Unit's place.
+ * @param which  Which text: XTCE_DYN_TEXT_UNIT, _FACTOR or _DESCRIPTION.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_UNIT, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't a
+ *               Unit's. */
+xtce_dyn_result xtce_dyn_unit_text(const xtce_dyn_mission* m, xtce_dyn_slot h,
+				   size_t i, xtce_dyn_text which,
+				   xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_unit_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_unit_text((m), (h), (i), (which), XTCE_MUTN_(buf, cap), (len))
+
+/* What kind of SpaceSystem one is: an XTCE_DYN_SYSTEM_TYPE_ constant, in
+ * the XTCE 1.3 schema's order of SystemTypeType's values. */
+typedef int32_t xtce_dyn_system_type;
+
+/* asset: a whole asset, such as a spacecraft. */
+#define XTCE_DYN_SYSTEM_TYPE_ASSET 0
+/* assetGroup: a group of assets. */
+#define XTCE_DYN_SYSTEM_TYPE_ASSET_GROUP 1
+/* assetComponent: a part of an asset. */
+#define XTCE_DYN_SYSTEM_TYPE_ASSET_COMPONENT 2
+/* unknown: not said; the schema's default. */
+#define XTCE_DYN_SYSTEM_TYPE_UNKNOWN 3
+
+/* What a SpaceSystem says of itself: its numbers, with the XTCE 1.3
+ * schema's defaults for the attributes not given.  Its texts are written
+ * by xtce_dyn_space_system_text. */
+typedef struct xtce_dyn_space_system_info {
+	/* Its systemType: an XTCE_DYN_SYSTEM_TYPE_ code,
+	 * XTCE_DYN_SYSTEM_TYPE_UNKNOWN when not given. */
+	xtce_dyn_system_type system_type;
+	/* Whether it has a Header, to which a classification, given or the
+	 * default, belongs: XTCE_DYN_TEXT_CLASSIFICATION writes it. */
+	bool has_classification;
+} xtce_dyn_space_system_info;
+
+/** Gives the numbers of what a SpaceSystem says of itself.
+ *
+ * @param m    The mission.
+ * @param h    The SpaceSystem.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_TOP for the top, which is
+ *             no SpaceSystem of the documents; XTCE_DYN_STATUS_INTERNAL
+ *             with XTCE_DYN_ERROR_UNKNOWN for a systemType this
+ *             interface doesn't know. */
+xtce_dyn_result
+xtce_dyn_space_system_details(const xtce_dyn_mission* m, xtce_dyn_space h,
+			      xtce_dyn_space_system_info* out);
+
+/** Writes one of the texts of what a SpaceSystem says of itself; called
+ * as (m, h, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The SpaceSystem.
+ * @param which  Which text: XTCE_DYN_TEXT_CLASSIFICATION or
+ *               XTCE_DYN_TEXT_ASSET_TYPE.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_TOP, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't a
+ *               SpaceSystem's. */
+xtce_dyn_result xtce_dyn_space_system_text(const xtce_dyn_mission* m,
+					   xtce_dyn_space h,
+					   xtce_dyn_text which,
+					   xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_space_system_text(m, h, which, buf, cap, len) \
+	xtce_dyn_space_system_text((m), (h), (which),          \
+				   XTCE_MUTN_(buf, cap), (len))
+
+/* A kind of named item: an XTCE_DYN_ITEM_ constant, in alphabetical order
+ * of their names; a new kind is added after the last. */
+typedef int32_t xtce_dyn_item_kind;
+
+/* An algorithm of an AlgorithmSet. */
+#define XTCE_DYN_ITEM_ALGORITHM 0
+/* An argument of a meta-command's own ArgumentList, its path the
+ * meta-command's followed by the argument's name. */
+#define XTCE_DYN_ITEM_ARGUMENT 1
+/* An argument type. */
+#define XTCE_DYN_ITEM_ARGUMENT_TYPE 2
+/* A BlockMetaCommand. */
+#define XTCE_DYN_ITEM_BLOCK_META_COMMAND 3
+/* A container of a CommandContainerSet. */
+#define XTCE_DYN_ITEM_COMMAND_CONTAINER 4
+/* A SequenceContainer of a ContainerSet. */
+#define XTCE_DYN_ITEM_CONTAINER 5
+/* A member of an aggregate type, its path the type's followed by the
+ * member's name. */
+#define XTCE_DYN_ITEM_MEMBER 6
+/* A Message of a MessageSet. */
+#define XTCE_DYN_ITEM_MESSAGE 7
+/* A meta-command. */
+#define XTCE_DYN_ITEM_META_COMMAND 8
+/* A parameter. */
+#define XTCE_DYN_ITEM_PARAMETER 9
+/* A parameter type. */
+#define XTCE_DYN_ITEM_PARAMETER_TYPE 10
+/* A service of a ServiceSet. */
+#define XTCE_DYN_ITEM_SERVICE 11
+/* A SpaceSystem. */
+#define XTCE_DYN_ITEM_SPACE_SYSTEM 12
+/* A stream of a StreamSet. */
+#define XTCE_DYN_ITEM_STREAM 13
+
+/* A named item of a mission, as xtce_dyn_find_item looks one up. */
+typedef struct xtce_dyn_item {
+	/* The mission's number. */
+	uint64_t mission;
+	/* Its place in the mission's list of items. */
+	size_t index;
+} xtce_dyn_item;
+
+/** Looks a named item up from a base, as the other lookups do: by its
+ * absolute path, or one relative to the base; called as (m, base, kind,
+ * path, out, why, why_cap, why_len).  It may allocate, as every lookup
+ * may: look items up while setting up.
+ *
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param kind     What kind of item it is: an XTCE_DYN_ITEM_ code.
+ * @param path     The path, NUL-terminated.
+ * @param out      Where the handle goes.
+ * @param why      Where the whole message goes on failure, naming the
+ *                 path and the places tried.
+ * @param why_len  Where the bytes the message takes go, or NULL.
+ * @return         Success; XTCE_DYN_STATUS_LOOKUP; or
+ *                 XTCE_DYN_STATUS_ARGUMENT with XTCE_DYN_ERROR_ITEM_KIND
+ *                 for a kind that isn't one. */
+xtce_dyn_result xtce_dyn_find_item(const xtce_dyn_mission* m,
+				   xtce_dyn_space base,
+				   xtce_dyn_item_kind kind, const char* path,
+				   xtce_dyn_item* out, xtce_bytes_mut why,
+				   size_t* why_len);
+#define xtce_dyn_find_item(m, base, kind, path, out, why, why_cap,   \
+			   why_len)                                    \
+	xtce_dyn_find_item((m), (base), (kind), (path), (out),         \
+			   XTCE_MUTN_(why, why_cap), (why_len))
+
+/* One AncillaryData of an item: its numbers.  Its texts are written by
+ * xtce_dyn_ancillary_text. */
+typedef struct xtce_dyn_ancillary_info {
+	/* Whether it gives an href, which XTCE_DYN_TEXT_HREF writes. */
+	bool has_href;
+} xtce_dyn_ancillary_info;
+
+/** Gives how many AncillaryData an item's AncillaryDataSet has; a type's
+ * as inherited from its base type, as --resolve-open base-type-merge reads
+ * it (contradictory 9); a container's, command container's or
+ * meta-command's its own and then each base's, nearest first (incomplete
+ * 33).
+ *
+ * @param m  The mission.
+ * @param h  The item.
+ * @return   The count; 0 for an item with no AncillaryDataSet, or a
+ *           handle that isn't the mission's. */
+size_t xtce_dyn_ancillary_count(const xtce_dyn_mission* m, xtce_dyn_item h);
+
+/** Gives the numbers of one of an item's AncillaryData, in document
+ * order.
+ *
+ * @param m    The mission.
+ * @param h    The item.
+ * @param i    The AncillaryData's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NO_ANCILLARY past the
+ *             last. */
+xtce_dyn_result xtce_dyn_ancillary(const xtce_dyn_mission* m,
+				   xtce_dyn_item h, size_t i,
+				   xtce_dyn_ancillary_info* out);
+
+/** Writes one of the texts of one of an item's AncillaryData; called as
+ * (m, h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The item.
+ * @param i      The AncillaryData's place.
+ * @param which  Which text: XTCE_DYN_TEXT_ANCILLARY_NAME,
+ *               _ANCILLARY_VALUE, _MIME_TYPE or _HREF.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_ANCILLARY, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't an
+ *               AncillaryData's. */
+xtce_dyn_result xtce_dyn_ancillary_text(const xtce_dyn_mission* m,
+					xtce_dyn_item h, size_t i,
+					xtce_dyn_text which,
+					xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_ancillary_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_ancillary_text((m), (h), (i), (which),        \
+				XTCE_MUTN_(buf, cap), (len))
+
+/* Where a parameter's value comes from: an XTCE_DYN_DATA_SOURCE_
+ * constant, in the schemas' order of TelemetryDataSourceType's values. */
+typedef int32_t xtce_dyn_data_source;
+
+/* telemetered. */
+#define XTCE_DYN_DATA_SOURCE_TELEMETERED 0
+/* derived. */
+#define XTCE_DYN_DATA_SOURCE_DERIVED 1
+/* constant. */
+#define XTCE_DYN_DATA_SOURCE_CONSTANT 2
+/* local. */
+#define XTCE_DYN_DATA_SOURCE_LOCAL 3
+/* ground. */
+#define XTCE_DYN_DATA_SOURCE_GROUND 4
+
+/* A parameter's ParameterProperties, with the schemas' defaults for the
+ * attributes not given. */
+typedef struct xtce_dyn_parameter_properties_info {
+	/* Whether the parameter gives ParameterProperties; the other
+	 * members are false and 0 where it doesn't, the defaults belonging
+	 * to the element. */
+	bool present;
+	/* Whether they give a dataSource, which has no default. */
+	bool has_data_source;
+	/* Its dataSource, an XTCE_DYN_DATA_SOURCE_ code, where given. */
+	xtce_dyn_data_source data_source;
+	/* Its readOnly: false when not given. */
+	bool read_only;
+	/* Its persistence: true when not given. */
+	bool persistence;
+} xtce_dyn_parameter_properties_info;
+
+/** Gives a parameter's ParameterProperties, with the schemas' defaults
+ * for the attributes not given: readOnly false, persistence true.
+ *
+ * @param m    The mission.
+ * @param h    The parameter, as xtce_dyn_find_item gives it.
+ * @param out  Where they go, or NULL; present false where the parameter
+ *             gives none.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NOT_PARAMETER for an item
+ *             that isn't a parameter; XTCE_DYN_STATUS_INTERNAL with
+ *             XTCE_DYN_ERROR_UNKNOWN for a dataSource this interface
+ *             doesn't know. */
+xtce_dyn_result
+xtce_dyn_parameter_properties(const xtce_dyn_mission* m, xtce_dyn_item h,
+			      xtce_dyn_parameter_properties_info* out);
+
+/* What an algorithm of an AlgorithmSet says of itself: its numbers.  Its
+ * AlgorithmText is written by xtce_dyn_algorithm_text. */
+typedef struct xtce_dyn_algorithm_info {
+	/* Whether its kind has a thread attribute: false for a
+	 * MathAlgorithm. */
+	bool has_thread;
+	/* Its thread: false when not given. */
+	bool thread;
+	/* Whether it gives an AlgorithmText. */
+	bool has_text;
+} xtce_dyn_algorithm_info;
+
+/** Gives the numbers of what an algorithm of an AlgorithmSet says of
+ * itself, with the schemas' defaults: thread false.
+ *
+ * @param m    The mission.
+ * @param h    The algorithm, as xtce_dyn_find_item gives it.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NOT_ALGORITHM for an item
+ *             that isn't an algorithm. */
+xtce_dyn_result xtce_dyn_algorithm_details(const xtce_dyn_mission* m,
+					   xtce_dyn_item h,
+					   xtce_dyn_algorithm_info* out);
+
+/** Writes one of the texts of an algorithm's AlgorithmText; called as (m,
+ * h, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The algorithm.
+ * @param which  Which text: XTCE_DYN_TEXT_LANGUAGE or
+ *               XTCE_DYN_TEXT_ALGORITHM_TEXT.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success, an empty text where the algorithm has no
+ *               AlgorithmText; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NOT_ALGORITHM, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't an
+ *               algorithm's. */
+xtce_dyn_result xtce_dyn_algorithm_text(const xtce_dyn_mission* m,
+					xtce_dyn_item h, xtce_dyn_text which,
+					xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_algorithm_text(m, h, which, buf, cap, len) \
+	xtce_dyn_algorithm_text((m), (h), (which), XTCE_MUTN_(buf, cap), (len))
+
+/** Gives the own sizeInBits of the integer type of a slot -- for a
+ * parameter or argument its type's, for a member or element its own
+ * type's -- as inherited from its base type, 32, the schemas' default,
+ * where it is not given.  It is the type's size, kept apart from its
+ * encoding's.
+ *
+ * @param m    The mission.
+ * @param h    The slot.
+ * @param out  Where the size goes, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NOT_INTEGER for a slot
+ *             whose type isn't an integer type. */
+xtce_dyn_result xtce_dyn_integer_size(const xtce_dyn_mission* m,
+				      xtce_dyn_slot h, int64_t* out);
+
+/* What a query of a string type's characterWidth reports: an
+ * XTCE_DYN_CHARACTER_WIDTH_ constant. */
+typedef int32_t xtce_dyn_character_width_kind;
+
+/* The width in bits the type gives, or inherits: 8, 16 or 32. */
+#define XTCE_DYN_CHARACTER_WIDTH_BITS 0
+/* The type, and every type it inherits from, gives no width, so it holds
+ * every character of Unicode, as the Green Book says (660.1-G-2,
+ * 4.3.2.4.2.5; incomplete 32). */
+#define XTCE_DYN_CHARACTER_WIDTH_UNICODE 1
+
+/* A string type's characterWidth, as a query reports it. */
+typedef struct xtce_dyn_character_width_info {
+	/* What is reported: an XTCE_DYN_CHARACTER_WIDTH_ code. */
+	xtce_dyn_character_width_kind kind;
+	/* The width in bits, for XTCE_DYN_CHARACTER_WIDTH_BITS; 0
+	 * otherwise. */
+	uint32_t bits;
+} xtce_dyn_character_width_info;
+
+/** Gives the characterWidth of the string type of a slot, as inherited
+ * from its base type: XTCE_DYN_CHARACTER_WIDTH_UNICODE where the type
+ * gives none, as the Green Book says such a type holds every character
+ * of Unicode (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
+ *
+ * @param m    The mission.
+ * @param h    The slot.
+ * @param out  Where the width goes, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NOT_STRING for a slot
+ *             whose type isn't a string type; XTCE_DYN_STATUS_INTERNAL with
+ *             XTCE_DYN_ERROR_UNKNOWN for a width this interface doesn't
+ *             know. */
+xtce_dyn_result xtce_dyn_character_width(const xtce_dyn_mission* m,
+					 xtce_dyn_slot h,
+					 xtce_dyn_character_width_info* out);
+
+/* What a mission's documents say of its containers and meta-commands
+ * beyond how their packets are laid out: a container's checks, and the
+ * values its included containers' ArgumentAssignments assign, each with a
+ * _count function, a function giving one's numbers and a _text function
+ * writing its texts.  Nothing allocates. */
+
+/* The kind of a container's check: an XTCE_DYN_EDC_ constant, in the
+ * schema's order of ErrorDetectCorrectType's elements. */
+typedef int32_t xtce_dyn_edc_algorithm;
+
+/* A Checksum, whose name XTCE_DYN_TEXT_NAME writes. */
+#define XTCE_DYN_EDC_CHECKSUM 0
+/* A CRC. */
+#define XTCE_DYN_EDC_CRC 1
+/* An XOR. */
+#define XTCE_DYN_EDC_XOR 2
+/* A Parity. */
+#define XTCE_DYN_EDC_PARITY 3
+
+/* Where the bits a check covers are counted from: an XTCE_DYN_REFERENCE_
+ * constant, in the schema's order of ReferencePointType's values. */
+typedef int32_t xtce_dyn_reference;
+
+/* start, the schema's default. */
+#define XTCE_DYN_REFERENCE_START 0
+/* end. */
+#define XTCE_DYN_REFERENCE_END 1
+
+/* Who sets the value an ArgumentAssignment of an included container
+ * assigns: an XTCE_DYN_SET_BY_ constant. */
+typedef int32_t xtce_dyn_set_by;
+
+/* The application: a field it sets, which encoding checks against the
+ * value assigned. */
+#define XTCE_DYN_SET_BY_APPLICATION 0
+/* The codec: encoding writes the value assigned and decoding checks it,
+ * and it has no slot. */
+#define XTCE_DYN_SET_BY_CODEC 1
+
+/* One check of a container's BinaryEncoding, as the document writes it
+ * with the schema's defaults filled in: its numbers.  A Checksum's name is
+ * written by xtce_dyn_container_check_text. */
+typedef struct xtce_dyn_container_check_info {
+	/* Its kind: an XTCE_DYN_EDC_ code. */
+	xtce_dyn_edc_algorithm algorithm;
+	/* Its reference: an XTCE_DYN_REFERENCE_ code,
+	 * XTCE_DYN_REFERENCE_START when not given. */
+	xtce_dyn_reference reference;
+	/* Whether it has reflectData and reflectRemainder: true for a CRC
+	 * alone. */
+	bool has_reflect;
+	/* A CRC's reflectData: false when not given, or for another kind. */
+	bool reflect_data;
+	/* A CRC's reflectRemainder: false when not given, or for another
+	 * kind. */
+	bool reflect_remainder;
+	/* Whether parameter is a slot: false where the check has no
+	 * parameterRef, or its parameter has no single slot. */
+	bool has_parameter;
+	/* The slot of the parameter its parameterRef names, where
+	 * has_parameter is true. */
+	xtce_dyn_slot parameter;
+} xtce_dyn_container_check_info;
+
+/** Gives how many checks a container's BinaryEncoding gives in its
+ * ErrorDetectCorrect: those of the container itself, or of a
+ * meta-command's CommandContainer, as written, whether or not they are
+ * computed and verified (under --resolve-open check-location:ignore one
+ * with no parameterRef is neither; undefined 104).
+ *
+ * @param m  The mission.
+ * @param h  The container or meta-command.
+ * @return   The count; 0 for a container that gives none, a Message, or
+ *           a handle that isn't the mission's. */
+size_t xtce_dyn_container_check_count(const xtce_dyn_mission* m,
+				      xtce_dyn_node h);
+
+/** Gives the numbers of one of a container's checks, in document order,
+ * with the schema's defaults filled in.
+ *
+ * @param m    The mission.
+ * @param h    The container or meta-command.
+ * @param i    The check's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NO_CHECK past the last;
+ *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
+ *             kind of check this interface doesn't know. */
+xtce_dyn_result
+xtce_dyn_container_check(const xtce_dyn_mission* m, xtce_dyn_node h,
+			 size_t i, xtce_dyn_container_check_info* out);
+
+/** Writes one of the texts of one of a container's checks; called as (m,
+ * h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The container or meta-command.
+ * @param i      The check's place.
+ * @param which  Which text: XTCE_DYN_TEXT_NAME, a Checksum's name as the
+ *               schema spells it, such as sum8; empty for another kind
+ *               of check.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_CHECK, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't a
+ *               check's. */
+xtce_dyn_result xtce_dyn_container_check_text(const xtce_dyn_mission* m,
+					      xtce_dyn_node h, size_t i,
+					      xtce_dyn_text which,
+					      xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_container_check_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_container_check_text((m), (h), (i), (which),        \
+				      XTCE_MUTN_(buf, cap), (len))
+
+/* The value an ArgumentAssignment of a container a meta-command includes
+ * assigns in one copy of the container: its numbers.  Its texts are
+ * written by xtce_dyn_included_assignment_text. */
+typedef struct xtce_dyn_included_assignment_info {
+	/* Who sets it: an XTCE_DYN_SET_BY_ code. */
+	xtce_dyn_set_by set_by;
+	/* Whether slot is a slot: true for XTCE_DYN_SET_BY_APPLICATION,
+	 * unless the argument has no single slot. */
+	bool has_slot;
+	/* The slot the application sets, where has_slot is true. */
+	xtce_dyn_slot slot;
+} xtce_dyn_included_assignment_info;
+
+/** Gives how many values the ArgumentAssignments of the containers a
+ * meta-command includes assign: one for each copy of each argument
+ * assigned, as --resolve-open included-assignment reads them (undefined
+ * 39).
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @return   The count; 0 for a container, a meta-command that includes no
+ *           container whose meta-command assigns any, or a handle that
+ *           isn't the mission's. */
+size_t xtce_dyn_included_assignment_count(const xtce_dyn_mission* m,
+					  xtce_dyn_node h);
+
+/** Gives the numbers of one of the values a meta-command's included
+ * containers' ArgumentAssignments assign, in the order of its entries:
+ * under included-assignment:checked, one in a conditional or repeated
+ * copy is set by the application, which encoding checks; under fixed,
+ * and in a plain copy under checked, the codec writes it.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The value's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT
+ *             past the last; XTCE_DYN_STATUS_INTERNAL with
+ *             XTCE_DYN_ERROR_UNKNOWN for a setter this interface doesn't
+ *             know. */
+xtce_dyn_result
+xtce_dyn_included_assignment(const xtce_dyn_mission* m, xtce_dyn_node h,
+			     size_t i, xtce_dyn_included_assignment_info* out);
+
+/** Writes one of the texts of one of the values a meta-command's included
+ * containers' ArgumentAssignments assign; called as (m, h, i, which, buf,
+ * cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The value's place.
+ * @param which  Which text: XTCE_DYN_TEXT_ARGUMENT, the argument's name
+ *               through the includes, such as LimitsContainer[1].Kind;
+ *               _BY, the qualified name of the meta-command whose
+ *               assignment it is; or _VALUE, the argumentValue as
+ *               written.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN,
+ *               XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't one of
+ *               its texts. */
+xtce_dyn_result
+xtce_dyn_included_assignment_text(const xtce_dyn_mission* m, xtce_dyn_node h,
+				  size_t i, xtce_dyn_text which,
+				  xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_included_assignment_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_included_assignment_text((m), (h), (i), (which),        \
+					  XTCE_MUTN_(buf, cap), (len))
 
 /* A mission's BlockMetaCommands, as data: each is looked up by path, as a
  * meta-command is, and gives its steps by index, in the order they are
@@ -16792,8 +17495,12 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  * @return         Success, or a failure's result: a packet error of kind
  *                 PercentOfZero, naming the value, when a change range's
  *                 change is a percentage of a sample of 0, which can't be
- *                 judged; that sample isn't recorded, and the values after
- *                 it aren't evaluated. */
+ *                 judged under the resolve argument
+ *                 "percent-change-baseline-zero:error". `f` is still
+ *                 called for every value: that one with no level (-1),
+ *                 its sample recorded but not counted, and the others
+ *                 with their levels. When more than one value can't be
+ *                 judged, the result names the first. */
 xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
 					const xtce_dyn_scratch* scratch,
 					xtce_dyn_monitor* mon, double t,
@@ -16936,6 +17643,26 @@ xtce_dyn_result xtce_dyn_parameter_type(const xtce_dyn_mission* m,
 #define xtce_dyn_parameter_type(m, base, path, out, why, why_cap, why_len) \
 	xtce_dyn_parameter_type((m), (base), (path), (out),                \
 				XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Looks an argument type up from a base, as xtce_dyn_parameter_type looks a
+ * parameter type up; called as (m, base, path, out, why, why_cap, why_len).
+ *
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The type's path.
+ * @param out      Where the type goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_argument_type(const xtce_dyn_mission* m,
+				       xtce_dyn_space base, const char* path,
+				       xtce_dyn_type* out, xtce_bytes_mut why,
+				       size_t* why_len);
+#define xtce_dyn_argument_type(m, base, path, out, why, why_cap, why_len) \
+	xtce_dyn_argument_type((m), (base), (path), (out),                \
+			       XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Gives how many scalars a value of a type has.
  *
@@ -17785,6 +18512,21 @@ public:
 			});
 	}
 
+	/** Looks an argument type up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The type's path.
+	 * @return      The type, or why there is none. */
+	Result<xtce_dyn_type> argument_type(xtce_dyn_space base,
+					    const char* path) const {
+		return look<xtce_dyn_type>(
+			[&](xtce_dyn_type* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_argument_type(
+					get(), base, path, o, w, room, l);
+			});
+	}
+
 	/** Gives a slot's type.
 	 *
 	 * @param s  The slot.
@@ -17792,6 +18534,266 @@ public:
 	Result<xtce_dyn_type> slot_type(xtce_dyn_slot s) const {
 		xtce_dyn_type h{};
 		return check(xtce_dyn_slot_type(get(), s, &h), std::move(h));
+	}
+
+	/* One Unit of a slot's type's UnitSet, with the schema's defaults
+	 * for the attributes not given. */
+	struct Unit {
+		/* Its text content, as written, such as "m". */
+		std::string text;
+		/* Its power, the unit's exponent: 1 when not given. */
+		double power;
+		/* Its factor, as written: "1" when not given. */
+		std::string factor;
+		/* Its form: an XTCE_DYN_UNIT_FORM_ code,
+		 * XTCE_DYN_UNIT_FORM_CALIBRATED when not given. */
+		xtce_dyn_unit_form form;
+		/* Its description, if it gives one. */
+		std::optional<std::string> description;
+	};
+
+	/** Gives the Units of a slot's type's UnitSet, in document order:
+	 * for a parameter or argument its type's, for a member or element
+	 * its own type's, as inherited from a base type, as --resolve-open
+	 * base-type-merge reads it (contradictory 9).  Unlike the C calls
+	 * beneath it, it allocates the strings and the vector it gives.
+	 *
+	 * @param s  The slot.
+	 * @return   The Units, none for a type with no UnitSet or a time,
+	 *           or why they can't be given. */
+	Result<std::vector<Unit>> units(xtce_dyn_slot s) const {
+		return all<Unit>(xtce_dyn_unit_count(get(), s),
+				 [&](std::size_t i) { return unit_at(s, i); });
+	}
+
+	/** Gives one of the Units of a slot's type.
+	 *
+	 * @param s  The slot.
+	 * @param i  The Unit's place.
+	 * @return   The Unit, or why it can't be given. */
+	Result<Unit> unit_at(xtce_dyn_slot s, std::size_t i) const {
+		xtce_dyn_unit_info v{};
+		xtce_dyn_result r = xtce_dyn_unit(get(), s, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<3>(
+			{ XTCE_DYN_TEXT_UNIT, XTCE_DYN_TEXT_FACTOR,
+			  XTCE_DYN_TEXT_DESCRIPTION },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_unit_text(get(), s, i, w, b, n,
+							  l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [text, factor, description] = *t;
+		std::optional<std::string> d;
+		if (v.has_description) d = std::move(description);
+		return Unit{std::move(text), v.power, std::move(factor),
+			    v.form, std::move(d)};
+	}
+
+	/* What a SpaceSystem says of itself, with the XTCE 1.3 schema's
+	 * defaults for the attributes not given. */
+	struct SpaceSystemInfo {
+		/* Its Header's classification, "NotClassified" where the
+		 * Header leaves it out; none where it has no Header. */
+		std::optional<std::string> classification;
+		/* Its systemType: an XTCE_DYN_SYSTEM_TYPE_ code,
+		 * XTCE_DYN_SYSTEM_TYPE_UNKNOWN when not given. */
+		xtce_dyn_system_type system_type;
+		/* Its assetType, as written: "unknown" when not given. */
+		std::string asset_type;
+	};
+
+	/** Gives what a SpaceSystem says of itself.  Unlike the C calls
+	 * beneath it, it allocates the strings it gives.
+	 *
+	 * @param h  The SpaceSystem.
+	 * @return   The information, or why it can't be given, such as
+	 *           XTCE_DYN_ERROR_TOP for the top. */
+	Result<SpaceSystemInfo> space_system_info(xtce_dyn_space h) const {
+		xtce_dyn_space_system_info v{};
+		xtce_dyn_result r = xtce_dyn_space_system_details(get(), h, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<2>(
+			{ XTCE_DYN_TEXT_CLASSIFICATION,
+			  XTCE_DYN_TEXT_ASSET_TYPE },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_space_system_text(get(), h, w,
+								  b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [classification, asset_type] = *t;
+		std::optional<std::string> c;
+		if (v.has_classification) c = std::move(classification);
+		return SpaceSystemInfo{std::move(c), v.system_type,
+				       std::move(asset_type)};
+	}
+
+	/** Looks a named item up from a base: by its absolute path, or one
+	 * relative to the base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param kind  What kind of item it is: an XTCE_DYN_ITEM_ code.
+	 * @param path  The path.
+	 * @return      Its handle, or why there is none. */
+	Result<xtce_dyn_item> item(xtce_dyn_space base,
+				   xtce_dyn_item_kind kind,
+				   const char* path) const {
+		return look<xtce_dyn_item>(
+			[&](xtce_dyn_item* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_find_item(get(), base, kind,
+							  path, o, w, room,
+							  l);
+			});
+	}
+
+	/* One AncillaryData of an item, with the schemas' default
+	 * mimeType where it leaves it out. */
+	struct AncillaryData {
+		/* Its name. */
+		std::string name;
+		/* Its text content, as written. */
+		std::string value;
+		/* Its mimeType, as written: "text/plain" when not given. */
+		std::string mime_type;
+		/* Its href, if it gives one. */
+		std::optional<std::string> href;
+	};
+
+	/** Gives the AncillaryData of an item's AncillaryDataSet, in
+	 * document order; a type's as inherited from its base type, as
+	 * --resolve-open base-type-merge reads it (contradictory 9); a
+	 * container's, command container's or meta-command's its own and
+	 * then each base's, nearest first (incomplete 33).  Unlike the C
+	 * calls beneath it, it allocates the strings and the vector it
+	 * gives.
+	 *
+	 * @param h  The item.
+	 * @return   The AncillaryData, none for an item with no
+	 *           AncillaryDataSet, or why they can't be given. */
+	Result<std::vector<AncillaryData>>
+	ancillary_data(xtce_dyn_item h) const {
+		return all<AncillaryData>(
+			xtce_dyn_ancillary_count(get(), h),
+			[&](std::size_t i) { return ancillary_at(h, i); });
+	}
+
+	/** Gives one of an item's AncillaryData.
+	 *
+	 * @param h  The item.
+	 * @param i  The AncillaryData's place.
+	 * @return   The AncillaryData, or why it can't be given. */
+	Result<AncillaryData> ancillary_at(xtce_dyn_item h,
+					   std::size_t i) const {
+		xtce_dyn_ancillary_info v{};
+		xtce_dyn_result r = xtce_dyn_ancillary(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<4>(
+			{ XTCE_DYN_TEXT_ANCILLARY_NAME,
+			  XTCE_DYN_TEXT_ANCILLARY_VALUE,
+			  XTCE_DYN_TEXT_MIME_TYPE, XTCE_DYN_TEXT_HREF },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_ancillary_text(get(), h, i, w,
+							       b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [name, value, mime_type, href] = *t;
+		std::optional<std::string> ref;
+		if (v.has_href) ref = std::move(href);
+		return AncillaryData{std::move(name), std::move(value),
+				     std::move(mime_type), std::move(ref)};
+	}
+
+	/** Gives a parameter's ParameterProperties, with the schemas'
+	 * defaults for the attributes not given.
+	 *
+	 * @param h  The parameter, as item() gives it.
+	 * @return   Them, with `present` false where the parameter gives
+	 *           none, or why they can't be given, such as
+	 *           XTCE_DYN_ERROR_NOT_PARAMETER. */
+	Result<xtce_dyn_parameter_properties_info>
+	parameter_properties(xtce_dyn_item h) const {
+		xtce_dyn_parameter_properties_info v{};
+		return check(xtce_dyn_parameter_properties(get(), h, &v),
+			     std::move(v));
+	}
+
+	/* An algorithm's AlgorithmText, with the schemas' default
+	 * language where it leaves it out. */
+	struct AlgorithmText {
+		/* Its language, as written: "pseudo" when not given. */
+		std::string language;
+		/* Its text content, as written. */
+		std::string text;
+	};
+
+	/* What an algorithm of an AlgorithmSet says of itself. */
+	struct AlgorithmInfo {
+		/* Its thread, false when not given; none for a
+		 * MathAlgorithm, which has no such attribute. */
+		std::optional<bool> thread;
+		/* Its AlgorithmText, if it gives one. */
+		std::optional<AlgorithmText> text;
+	};
+
+	/** Gives what an algorithm of an AlgorithmSet says of itself.
+	 * Unlike the C calls beneath it, it allocates the strings it
+	 * gives.
+	 *
+	 * @param h  The algorithm, as item() gives it.
+	 * @return   The information, or why it can't be given, such as
+	 *           XTCE_DYN_ERROR_NOT_ALGORITHM. */
+	Result<AlgorithmInfo> algorithm_info(xtce_dyn_item h) const {
+		xtce_dyn_algorithm_info v{};
+		xtce_dyn_result r = xtce_dyn_algorithm_details(get(), h, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<2>(
+			{ XTCE_DYN_TEXT_LANGUAGE,
+			  XTCE_DYN_TEXT_ALGORITHM_TEXT },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_algorithm_text(get(), h, w, b,
+							       n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [language, text] = *t;
+		AlgorithmInfo a;
+		if (v.has_thread) a.thread = v.thread;
+		if (v.has_text)
+			a.text = AlgorithmText{std::move(language),
+					       std::move(text)};
+		return a;
+	}
+
+	/** Gives the own sizeInBits of a slot's integer type, as inherited
+	 * from its base type, 32 where not given; not its encoding's.
+	 *
+	 * @param s  The slot.
+	 * @return   The size, or why it can't be given, such as
+	 *           XTCE_DYN_ERROR_NOT_INTEGER. */
+	Result<std::int64_t> integer_size(xtce_dyn_slot s) const {
+		std::int64_t v = 0;
+		return check(xtce_dyn_integer_size(get(), s, &v), std::move(v));
+	}
+
+	/** Gives the characterWidth of a slot's string type, all of
+	 * Unicode where the type gives none.
+	 *
+	 * @param s  The slot.
+	 * @return   The width, or why it can't be given, such as
+	 *           XTCE_DYN_ERROR_NOT_STRING. */
+	Result<xtce_dyn_character_width_info>
+	character_width(xtce_dyn_slot s) const {
+		xtce_dyn_character_width_info v{};
+		return check(xtce_dyn_character_width(get(), s, &v),
+			     std::move(v));
 	}
 
 	/** Gives a SpaceSystem's path.
@@ -18146,8 +19148,10 @@ public:
 		/* The context in which it holds, or nothing for a
 		 * default. */
 		std::optional<Condition> context;
-		/* Its reasonForWarning, or empty. */
-		std::string reason;
+		/* Its reasonForWarning, as written: nothing when not given
+		 * (the schemas give it no default), an empty string when
+		 * given empty. */
+		std::optional<std::string> reason;
 		/* Its consequenceLevel: an XTCE_DYN_LEVEL_ code. */
 		xtce_dyn_level level;
 		/* The qualified name of the SpaceSystem at risk. */
@@ -18393,6 +19397,148 @@ public:
 			[&](std::size_t i) {
 				return alarm_suspension_at(h, i);
 			});
+	}
+
+	/* One check of a container's BinaryEncoding, as the document writes
+	 * it with the schema's defaults filled in. */
+	struct ContainerCheck {
+		/* Its kind: an XTCE_DYN_EDC_ code. */
+		xtce_dyn_edc_algorithm algorithm;
+		/* A Checksum's name as the schema spells it, such as "sum8";
+		 * empty for another kind. */
+		std::string checksum;
+		/* Its reference: an XTCE_DYN_REFERENCE_ code. */
+		xtce_dyn_reference reference;
+		/* A CRC's reflectData, false when not given; none for
+		 * another kind. */
+		std::optional<bool> reflect_data;
+		/* A CRC's reflectRemainder, false when not given; none for
+		 * another kind. */
+		std::optional<bool> reflect_remainder;
+		/* The slot of the parameter its parameterRef names; none
+		 * where it names none, or the parameter has no single
+		 * slot. */
+		std::optional<xtce_dyn_slot> parameter;
+	};
+
+	/** Gives the checks a container's BinaryEncoding gives in its
+	 * ErrorDetectCorrect, in document order: those of the container
+	 * itself, or of a meta-command's CommandContainer, as written,
+	 * whether or not they are computed and verified (under
+	 * --resolve-open check-location:ignore one with no parameterRef is
+	 * neither; undefined 104).  Unlike the C calls beneath it, it
+	 * allocates the strings and the vector it gives.
+	 *
+	 * @param h  The container or meta-command.
+	 * @return   The checks, none for a container that gives none, or
+	 *           why they can't be given. */
+	Result<std::vector<ContainerCheck>>
+	container_checks(xtce_dyn_node h) const {
+		return all<ContainerCheck>(
+			xtce_dyn_container_check_count(get(), h),
+			[&](std::size_t i) {
+				return container_check_at(h, i);
+			});
+	}
+
+	/** Gives one of a container's checks.
+	 *
+	 * @param h  The container or meta-command.
+	 * @param i  The check's place.
+	 * @return   The check, or why it can't be given. */
+	Result<ContainerCheck> container_check_at(xtce_dyn_node h,
+						  std::size_t i) const {
+		xtce_dyn_container_check_info v{};
+		xtce_dyn_result r = xtce_dyn_container_check(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<1>(
+			{ XTCE_DYN_TEXT_NAME },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_container_check_text(
+					get(), h, i, w, b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		ContainerCheck out{v.algorithm, std::move((*t)[0]),
+				   v.reference, std::nullopt, std::nullopt,
+				   std::nullopt};
+		if (v.has_reflect) {
+			out.reflect_data = v.reflect_data;
+			out.reflect_remainder = v.reflect_remainder;
+		}
+		if (v.has_parameter) out.parameter = v.parameter;
+		return out;
+	}
+
+	/* The value an ArgumentAssignment of a container a meta-command
+	 * includes assigns in one copy of the container. */
+	struct IncludedAssignment {
+		/* The argument's name through the includes, as error messages
+		 * name it, such as "LimitsContainer[1].Kind". */
+		std::string argument;
+		/* The qualified name of the meta-command whose assignment it
+		 * is. */
+		std::string by;
+		/* The argumentValue, as written. */
+		std::string value;
+		/* Who sets it: an XTCE_DYN_SET_BY_ code. */
+		xtce_dyn_set_by set_by;
+		/* The slot the application sets; none for
+		 * XTCE_DYN_SET_BY_CODEC, or where the argument has no single
+		 * slot. */
+		std::optional<xtce_dyn_slot> slot;
+	};
+
+	/** Gives the values the ArgumentAssignments of the containers a
+	 * meta-command includes assign, one for each copy of each argument
+	 * assigned, in the order of its entries, as --resolve-open
+	 * included-assignment reads them (undefined 39): under checked, one
+	 * in a conditional or repeated copy is set by the application,
+	 * which encoding checks; under fixed, and in a plain copy under
+	 * checked, the codec writes it.  Unlike the C calls beneath it, it
+	 * allocates the strings and the vector it gives.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The values, none for a container, or why they can't be
+	 *           given. */
+	Result<std::vector<IncludedAssignment>>
+	included_assignments(xtce_dyn_node h) const {
+		return all<IncludedAssignment>(
+			xtce_dyn_included_assignment_count(get(), h),
+			[&](std::size_t i) {
+				return included_assignment_at(h, i);
+			});
+	}
+
+	/** Gives one of the values a meta-command's included containers'
+	 * ArgumentAssignments assign.
+	 *
+	 * @param h  The meta-command.
+	 * @param i  The value's place.
+	 * @return   The value, or why it can't be given. */
+	Result<IncludedAssignment>
+	included_assignment_at(xtce_dyn_node h, std::size_t i) const {
+		xtce_dyn_included_assignment_info v{};
+		xtce_dyn_result r =
+			xtce_dyn_included_assignment(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<3>(
+			{ XTCE_DYN_TEXT_ARGUMENT, XTCE_DYN_TEXT_BY,
+			  XTCE_DYN_TEXT_VALUE },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_included_assignment_text(
+					get(), h, i, w, b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [argument, by, value] = *t;
+		IncludedAssignment out{std::move(argument), std::move(by),
+				       std::move(value), v.set_by,
+				       std::nullopt};
+		if (v.has_slot) out.slot = v.slot;
+		return out;
 	}
 
 	/** Looks a BlockMetaCommand up from a base.
@@ -19035,9 +20181,10 @@ private:
 			});
 		if (!t) return std::unexpected(t.error());
 		auto& [by, reason, at_risk] = *t;
-		Significance out{std::move(by), std::nullopt,
-				 std::move(reason), v.level,
-				 std::move(at_risk)};
+		std::optional<std::string> why;
+		if (v.has_reason) why = std::move(reason);
+		Significance out{std::move(by), std::nullopt, std::move(why),
+				 v.level, std::move(at_risk)};
 		if (!v.has_context) return out;
 		auto info = [&](std::size_t at, xtce_dyn_condition_info* o) {
 			return xtce_dyn_significance_condition(get(), h, i, at,

@@ -3,13 +3,12 @@
 Ambiguous 10: The Check state
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The sync strategy's state machine: "Should a sync marker be missed in the
-'Lock' state, the state machine will transition into the 'Check' state,
-if the next sync marker is where it's expected within a specified number
-of frames, then the state machine will transition back to the 'Lock'
-state". That reads as one good marker within ``checkToLockGoodFrames``
-frames; the attribute's name reads as that many good frames. Nor is it
-said whether the marker found in Search counts towards
+The sync strategy's state machine goes from 'Lock' to 'Check' when a
+sync marker is missed, and back to 'Lock' "if the next sync marker is
+where it's expected within a specified number of frames" (XTCE 1.3
+schema, line 3076). That reads as one good marker within
+``checkToLockGoodFrames`` frames; the attribute's name reads as that many
+good frames. Nor is it said whether the marker found in Search counts towards
 ``verifyToLockGoodFrames``, or what a miss in Verify does.
 
 Locations:

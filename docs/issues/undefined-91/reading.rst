@@ -15,7 +15,7 @@
     to two rules tcs-xtce otherwise keeps. The Element Description, the
     only document that says anything on the point, reads as ``exact``:
     "a qualified NameReference refers to an item specifically pointed to
-    by the path"; where XTCE is silent and the Element Description
+    by the path" (660.1-G-2, 3.3.1, p. 3-2); where XTCE is silent and the Element Description
     settles a point, tcs-xtce otherwise follows it. And another
     implementation's behaviour is otherwise never a default. Yamcs's
     reading is taken because documents written for Yamcs rely on it and

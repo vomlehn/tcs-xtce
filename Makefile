@@ -39,9 +39,14 @@
 #   make release-set     fail where a TCS deliverable this is built from
 #                        is at another version than the release set's, or
 #                        comes from a checkout of another project
+#   make copy-check      fail where a document or comment shares 8 or more
+#                        words in a row with a third-party source in
+#                        references/, by tcs-helpers' copy check (part of
+#                        make test; its README, "The copy check")
 #   make hooks           have git run tcs-helpers' pre-commit hook, which
 #                        remakes the page of each document a commit changes
-#                        and adds it to the commit
+#                        and adds it to the commit, and runs copy-check on
+#                        the files staged
 #   make samples-check   check tcs-xtce against public XTCE documents
 #                        (downloads them)
 #   make examples        build and run every example in examples/
@@ -97,6 +102,8 @@ CARGO   ?= cargo
 CURL    ?= curl -fsSL --retry 3 --retry-delay 2
 
 XSD     := references/SpaceSystem.xsd
+# Each XTCE version's schema, as the editor and tcs-xtce-schema read it.
+EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
 RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 # The C binding of the XTCE tree, which libtcsxtce-parse gives C and C++:
 # the Rust of rust/tcsxtce-parse-c that defines it, and its declarations,
@@ -282,7 +289,7 @@ test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       stream-check digest-check float-check ccsds-check rebuild-check \
       examples \
       test-editor line-width doc-headers html-check doc-check clippy \
-      xref-check operational-names release-set rust-current
+      xref-check operational-names release-set rust-current copy-check
 
 # Every non-trivial function, hand-written or generated, has a header that
 # describes it, its parameters and what it returns.  Last, with line-width,
@@ -345,9 +352,11 @@ test-rust: rust $(SAMPLES) $(RT_NATIVE) c-runtime
 # Every crate of the workspace tested in a debug build, as test-rust's
 # release builds can't: their debug_assert! checks, such as that a wide
 # integer's storage is made at setup, and arithmetic overflow, which a
-# release build lets wrap, panic here.
+# release build lets wrap, panic here.  The workspace holds
+# tcs-xtce-schema, whose tests read each version's schema from
+# references/, so those are fetched first.
 .PHONY: test-debug
-test-debug: rust $(SAMPLES) $(RT_NATIVE) c-runtime
+test-debug: rust $(SAMPLES) $(RT_NATIVE) c-runtime $(EDITOR_XSD)
 	cd rust && $(CARGO) test --workspace
 
 # libtcsxtce, the packet runtime that generated C links, as cpp/Makefile
@@ -381,7 +390,6 @@ tcsxtce-h-check: $(C_GEN)
 # They ask the parser, which the editor runs in its own process, and its
 # tester runs the Python codecs the parser writes on the tcsxtce package,
 # so they need that package's extension module.
-EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
 
 $(EDITOR_XSD):
 	$(MAKE) -C references editor
@@ -861,6 +869,20 @@ operational-names: tcs-helpers
 .PHONY: release-set
 release-set: tcs-helpers
 	"$(TCS_HELPERS)/bin/release-set"
+
+# Fail where a document or a comment in the code shares 8 or more words in
+# a row with a third-party source: the XTCE schemas and specifications
+# and the CCSDS books in references/. The rules, and the check, are
+# tcs-helpers' copy check, which every TCS project runs; its README, "The
+# copy check", says what is read and how. COPY_CHECK says which files:
+# --tracked, every file git tracks, or --staged, the files staged for the
+# next commit, which the pre-commit hook gives.
+COPY_CHECK ?= --tracked
+
+.PHONY: copy-check
+copy-check: tcs-helpers
+	"$(TCS_HELPERS)/bin/tcs-copy-check" --references references \
+		$(COPY_CHECK)
 
 # Have git run tcs-helpers' pre-commit hook in this checkout, which remakes
 # the page of each document a commit changes and adds it to the commit.

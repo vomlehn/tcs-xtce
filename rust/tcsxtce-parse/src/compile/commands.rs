@@ -562,6 +562,7 @@ fn assignment_require(
     vx: ValueRules<'_>,
 ) -> Result<Vec<Item>> {
     let mut crit = Vec::new();
+    let mut written = Vec::new();
     let mut left = Vec::new();
     for (akey, name, value) in assigned.drain(..) {
         match values
@@ -571,7 +572,8 @@ fn assignment_require(
             .cloned()
         {
             Some(lc) => {
-                crit.push(assignment(lc, &name, &value, where_, recs, vx)?)
+                crit.push(assignment(lc, &name, &value, where_, recs, vx)?);
+                written.push(value);
             }
             None => left.push((akey, name, value)),
         }
@@ -588,6 +590,7 @@ fn assignment_require(
         fixes: true,
         late: false,
         in_command_metadata: false,
+        assigned: written,
     })])
 }
 
@@ -2971,7 +2974,7 @@ impl<'a> Compiler<'a> {
             );
         }
         // XTCE: "If the value is larger, the most significant unnecessary
-        // bits are dropped."
+        // bits are dropped" (XTCE 1.3 schema, line 346).
         let value: BigInt =
             BigInt::from_bytes_be(num_bigint::Sign::Plus, &bytes)
                 & ((BigInt::from(1) << (bits as usize)) - 1);
@@ -3124,6 +3127,7 @@ pub fn asserted(
                 fixes,
                 late: false,
                 in_command_metadata: in_commands && fixes,
+                assigned: Vec::new(),
             })
         })
         .collect()

@@ -134,11 +134,20 @@ fn unpacking_a_command_gives_the_part_of_the_argument() {
         for r in 0..3 {
             for c in 0..4 {
                 let slot = m.argument(cmd, &format!("G[{r}][{c}]")).unwrap();
-                let want = at
-                    .contains(&(r, c))
-                    .then(|| Datum::Int(i128::from(element(r, c))));
-                // The elements the packet doesn't hold stay unset.
-                assert_eq!(store.get(slot), want, "{path} G[{r}][{c}]");
+                // The elements the packet doesn't hold keep their
+                // starting value: G has no initialValue, so under
+                // argument-no-value:zero it starts full of zeros (Q49,
+                // undefined 37).
+                let want = if at.contains(&(r, c)) {
+                    i128::from(element(r, c))
+                } else {
+                    0
+                };
+                assert_eq!(
+                    store.get(slot),
+                    Some(Datum::Int(want)),
+                    "{path} G[{r}][{c}]"
+                );
             }
         }
         // And the store packs the same packet again.

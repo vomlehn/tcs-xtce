@@ -82,6 +82,7 @@ __pycache__/
 /rust/tests/mission/message_match_layout.rs
 /rust/tests/mission/segment_bits_*.rs
 /rust/tests/mission/validity_withhold_*.rs
+/rust/tests/mission/math_raw_operand.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/checksum_readings_*.h

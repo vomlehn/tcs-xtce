@@ -917,7 +917,8 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// XTCE gives each kind's form: an integer is an xs:integer (base 10), an
 /// enumeration one of its labels, a boolean an xs:boolean, a relative time
 /// an xs:duration and an absolute time an xs:dateTime; and the value "must
-/// be within the ValidRange specified for the type". An enumeration may
+/// be within the ValidRange specified for the type" (XTCE 1.3 schema, line
+/// 1364). An enumeration may
 /// also be one of its values, as the Green Book's examples have it, and a
 /// boolean one of its strings, which XTCE's initial values use. A time may
 /// also be a number of seconds.
@@ -1431,12 +1432,12 @@ const C_ESCAPES: [(char, char); 12] = [
     ('0', '\0'),
 ];
 
-/// Reads C's escapes in a string's initialValue, which XTCE says "may
-/// include C language style (\\n, \\t, \\", \\\\, etc.) escape sequences":
-/// its simple escapes and `\0`, or with `--resolve-open
-/// string-escapes:full-escapes` all of C's, octal and hexadecimal escapes
-/// giving code units of the string's character set, as in C, and `\u` and `\U`
-/// characters (undefined 23).
+/// Reads C's escapes in a string's initialValue, which the XTCE 1.1
+/// schema (line 2128) says may hold escape sequences in C's style, with
+/// `\n`, `\t`, `\"` and `\\` as examples. It reads its simple escapes
+/// and `\0`, or with `--resolve-open string-escapes:full-escapes` all of
+/// C's, octal and hexadecimal escapes giving code units of the string's
+/// character set, as in C, and `\u` and `\U` characters (undefined 23).
 ///
 /// # Arguments
 ///
@@ -2605,7 +2606,8 @@ fn num_cmp(a: &Num, b: &Num) -> Option<std::cmp::Ordering> {
 
 /// Refuses a value outside its type's ValidRange (or every range of an
 /// argument type's ValidRangeSet), as XTCE says a value given in the
-/// document "must be within the ValidRange specified for the type".
+/// document "must be within the ValidRange specified for the type" (XTCE 1.3
+/// schema, line 1364).
 ///
 /// # Arguments
 ///
@@ -3969,21 +3971,7 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            let l = local.get_mut(&mut self.recs);
-            if member.is_empty() {
-                if l.raw.is_none() {
-                    l.raw = Some(t.clone());
-                }
-            } else if l.raw_member(&member).is_none() {
-                if l.raw_members.len() == RAW_MEMBERS {
-                    return unsupported(format!(
-                        "{where_}: raw comparison on {name}, past the \
-                         {RAW_MEMBERS} members and elements of one value \
-                         whose raw values tcs-xtce keeps"
-                    ));
-                }
-                l.raw_members.push((member.clone(), t.clone()));
-            }
+            self.keep_raw(&local, &member, t, &name, where_)?;
         }
         Ok(Side {
             local,
@@ -3992,6 +3980,50 @@ impl Compiler<'_> {
             name,
             raw,
         })
+    }
+
+    /// Has decoding and encoding keep a value's raw value, or a member's or
+    /// element's, beside the value itself, for something that reads it:
+    /// a comparison, or a MathOperationCalibrator's operand, with
+    /// `useCalibratedValue` false.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The value.
+    /// * `member` - The member and element steps into it; empty for the
+    ///              whole value.
+    /// * `t`      - The raw value's type.
+    /// * `name`   - The value's name, for the message.
+    /// * `where_` - What reads it, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a member or element past the [`RAW_MEMBERS`] of
+    /// one value whose raw values tcs-xtce keeps.
+    pub(super) fn keep_raw(
+        &mut self,
+        local: &Shared<Local>,
+        member: &[PathStep],
+        t: &Arc<VType>,
+        name: &str,
+        where_: &str,
+    ) -> Result<()> {
+        let l = local.get_mut(&mut self.recs);
+        if member.is_empty() {
+            if l.raw.is_none() {
+                l.raw = Some(t.clone());
+            }
+        } else if l.raw_member(member).is_none() {
+            if l.raw_members.len() == RAW_MEMBERS {
+                return unsupported(format!(
+                    "{where_}: the raw value of {name}, past the \
+                     {RAW_MEMBERS} members and elements of one value whose \
+                     raw values tcs-xtce keeps"
+                ));
+            }
+            l.raw_members.push((member.to_vec(), t.clone()));
+        }
+        Ok(())
     }
 
     /// Refuses `<`, `<=`, `>` or `>=` on a boolean, a string, binary data
