@@ -958,7 +958,10 @@ it:
   their numbers -- a stage, window kind, level or operator as an
   ``XTCE_DYN_`` code -- and ``xtce_dyn_verifier_text`` and
   ``xtce_dyn_significance_text`` write the text an ``XTCE_DYN_TEXT_``
-  code chooses, through ``len``. A condition, a tree, is given
+  code chooses, through ``len``. A text that may be left out, such as a
+  significance's ``reasonForWarning``, is written empty when it is, and
+  a ``has_`` member of the numbers, here ``has_reason``, tells that from
+  one given empty. A condition, a tree, is given
   flattened in pre-order, each node with its number of children, by
   ``xtce_dyn_verifier_condition`` and
   ``xtce_dyn_significance_condition`` and their ``_text`` partners;
@@ -976,6 +979,12 @@ it:
   their ``_count`` and ``_text`` partners; a constraint's condition and
   argument restrictions come through ``xtce_dyn_constraint_condition``
   and ``xtce_dyn_constraint_argument``, which share the verifiers' code.
+  A container's checks, from ``Mission::container_checks``, and the
+  values its included containers' ArgumentAssignments assign, from
+  ``Mission::included_assignments``, are given by index in the same
+  way, by ``xtce_dyn_container_check`` and
+  ``xtce_dyn_included_assignment``, with their ``_count`` and ``_text``
+  partners; a slot that may be absent comes with a ``has_`` flag.
   ``xtce_dyn_interlock`` fills an ``xtce_dyn_interlock_info`` and says
   through ``has`` whether there is one, as
   ``xtce_dyn_default_significance`` does. A parameter to set's
@@ -1050,9 +1059,9 @@ it:
   again only for a message longer than that. ``Mission::verifiers``,
   ``significance``, ``default_significance``,
   ``default_significances``, ``constraints``,
-  ``interlock``, ``parameters_to_set``, ``alarm_suspensions`` and
-  ``block_steps`` rebuild the C calls' data as structs, each condition a
-  tree again.
+  ``interlock``, ``parameters_to_set``, ``alarm_suspensions``,
+  ``container_checks``, ``included_assignments`` and ``block_steps``
+  rebuild the C calls' data as structs, each condition a tree again.
   ``cpp/tests/dyn_test.cpp``
   supplies the demo's algorithms as lambdas, one keeping a count
   through its context, and packs and unpacks every vector through
@@ -1089,8 +1098,9 @@ it:
   ``Mission.verifiers``, ``Mission.significance``,
   ``Mission.default_significance``, ``Mission.default_significances``,
   ``Mission.constraints``, ``Mission.interlock``,
-  ``Mission.parameters_to_set`` and
-  ``Mission.alarm_suspensions``, and ``Mission.block_steps`` for a
+  ``Mission.parameters_to_set``, ``Mission.alarm_suspensions``,
+  ``Mission.container_checks`` and ``Mission.included_assignments``,
+  and ``Mission.block_steps`` for a
   ``Block`` from ``Mission.block``, give the Rust codec's data as
   ``dict`` objects keyed by its field names, each enum's variant named by
   ``"kind"``. ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in

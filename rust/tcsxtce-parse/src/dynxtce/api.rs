@@ -4101,6 +4101,37 @@ impl Mission {
         values: &Store,
         out: &'b mut Buffer,
     ) -> Result<&'b [u8], RunError> {
+        self.pack_waiving(node, values, out, &[])
+    }
+
+    /// Packs a packet as [`Mission::pack`] does, but for the criteria it
+    /// waives: the ArgumentAssignments whose arguments a block's step
+    /// gives values of its own, under `--resolve-open
+    /// block-step-override:step` (undefined 60), whose values are sent as
+    /// the program set them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values.
+    /// * `out`    - The buffer the bytes go to.
+    /// * `waived` - The waived criteria, as [`Mission::step_waivers`]
+    ///              gives them.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::pack`]'s.
+    pub(crate) fn pack_waiving<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        out: &'b mut Buffer,
+        waived: &[interp::Waiver],
+    ) -> Result<&'b [u8], RunError> {
         if node.mission != self.id || values.mission != self.id {
             return Err(RunError::Foreign);
         }
@@ -4110,10 +4141,18 @@ impl Mission {
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         ws.vals.clear();
+        ws.vals.set_waived(waived);
         ws.given.fill(false);
         ws.slot.fill(usize::MAX);
         ws.skip_raw_range = values.rules.skip_raw_range;
-        for (_, l) in &n.get(self.plan.recs()).fields {
+        let nb = n.get(self.plan.recs());
+        // The fields, and the values a waived assignment would have fixed,
+        // which are no fields of the packet: the program sets them.
+        let lifted = nb.fixed.0.iter().map(|(l, _)| l).filter(|l| {
+            let id = l.get(self.plan.recs()).id;
+            waived.iter().any(|w| w.local == id)
+        });
+        for l in nb.fields.iter().map(|(_, l)| l).chain(lifted) {
             let l = l.get(self.plan.recs());
             let vt = l.vt();
             if let Some(w) = self.whole_of(l) {
@@ -4154,7 +4193,7 @@ impl Mission {
                 }
             }
         }
-        self.check_fixed(node.index, values, &ws.vals)?;
+        self.check_fixed(node.index, values, &ws.vals, waived)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
             Ok(b) => b,
@@ -4368,10 +4407,13 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `node`  - The node's place.
-    /// * `store` - The current values.
-    /// * `vals`  - The values of the packet, which a calibrator turning
-    ///             the fixed value into a raw one reads.
+    /// * `node`   - The node's place.
+    /// * `store`  - The current values.
+    /// * `vals`   - The values of the packet, which a calibrator turning
+    ///              the fixed value into a raw one reads.
+    /// * `waived` - The criteria packing waives (see
+    ///              [`Mission::pack_waiving`]): the values they fix aren't
+    ///              checked.
     ///
     /// # Errors
     ///
@@ -4384,9 +4426,14 @@ impl Mission {
         node: usize,
         store: &Store,
         vals: &dyn Look,
+        waived: &[interp::Waiver],
     ) -> Result<(), RunError> {
         let checks = self.fixed_checks[node].iter();
         for (k, (slot, want, criterion)) in checks.enumerate() {
+            // A value a block's step gives in place of an assignment's.
+            if waived.iter().any(|w| w.slot == *slot) {
+                continue;
+            }
             // An initialValue the store still holds is checked too,
             // though the program didn't give it.
             if !store.program_set[*slot] && !store.from_initial[*slot] {

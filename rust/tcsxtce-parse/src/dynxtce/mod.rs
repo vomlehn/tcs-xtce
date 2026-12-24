@@ -18,6 +18,7 @@ mod funcs;
 mod inputs;
 pub mod interp;
 mod metadata;
+mod node_meta;
 mod streams;
 mod text;
 mod values;
@@ -34,6 +35,9 @@ pub use crate::model::{
     SpaceSystemInfo, SystemType,
 };
 pub use metadata::ItemId;
+pub use node_meta::{
+    CheckAlgorithm, CheckInfo, IncludedAssignment, ReferencePoint, SetBy,
+};
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
 };
@@ -1210,13 +1214,18 @@ struct SlotEntry {
     /// The other steps it answers to: for the first copy of a value that
     /// a repeated container includes, its steps without the includes'.
     alias: Option<Vec<Step>>,
+    /// Whether it is an element of an array whose count another value
+    /// gives, at any depth.
+    varying: bool,
 }
 
 /// Finds the slots a store starts with zero, or empty, under
 /// `--resolve-open argument-no-value:zero`, as the generated code starts
 /// the fields they hold: each scalar slot of an argument that has no
-/// initialValue. An array's elements are left out: an array no element
-/// of which is set packs empty, as the generated code starts it.
+/// initialValue, an element of an array of a fixed size included. The
+/// elements of an array whose count another value gives are left out: an
+/// array no element of which is set packs empty, as the generated code
+/// starts it.
 ///
 /// # Arguments
 ///
@@ -1234,8 +1243,7 @@ fn zero_slots(args: &[Owner], slots: &[SlotEntry]) -> Vec<usize> {
         .copied()
         .filter(|&i| {
             let s = &slots[i];
-            s.initial.is_none()
-                && !s.steps.iter().any(|st| matches!(st, Step::Index(_)))
+            s.initial.is_none() && !s.varying
         })
         .collect();
     out.sort_unstable();
@@ -1479,6 +1487,13 @@ pub struct Mission {
     /// The leap seconds a date and time is converted with, for a time
     /// counted from the TAI, GPS or J2000 epochs.
     leap: crate::leap::LeapTable,
+    /// Each node's checks, as [`Mission::container_checks`] gives them, by
+    /// its place.
+    checks: Vec<Vec<CheckInfo>>,
+    /// The values each node's included containers' ArgumentAssignments
+    /// assign, as [`Mission::included_assignments`] gives them, by its
+    /// place.
+    included: Vec<Vec<IncludedAssignment>>,
 }
 
 /// Gives the resolutions a value given as text at run time is read with:
@@ -1893,7 +1908,13 @@ fn expand(
                     Some(Lit::Array(v)) => v.get(place),
                     _ => a.elem.initial.as_ref(),
                 };
+                let from = out.len();
                 expand(&p, &st, &a.elem, ei, all, out)?;
+                if matches!(a.count, Count::Dyn(_)) {
+                    for e in &mut out[from..] {
+                        e.varying = true;
+                    }
+                }
             }
             Ok(())
         }
@@ -1904,6 +1925,7 @@ fn expand(
                 vt: vt.clone(),
                 initial: initial.cloned(),
                 alias: None,
+                varying: false,
             });
             Ok(())
         }
@@ -2719,6 +2741,8 @@ impl Mission {
             alone,
             resolve: text_resolutions(&c.resolve),
             leap: c.leap.clone(),
+            checks: Vec::new(),
+            included: Vec::new(),
         };
         // Binding gives every array in a packet a largest count, at most
         // what the maximum field size holds (dyn_units, in
@@ -2726,6 +2750,8 @@ impl Mission {
         debug_assert!(m.growing().is_none(), "{:?}", m.growing());
         m.find_wholes();
         m.find_required();
+        m.find_checks(&c);
+        m.find_included();
         Ok(m)
     }
 
@@ -4420,8 +4446,9 @@ impl Mission {
     /// reads them, and the others with what [`Mission::store`] and the
     /// meta-command give them. A step that gives an argument an
     /// ArgumentAssignment fixes another value, as `--resolve-open
-    /// block-step-override:step` allows, is refused, as packing the
-    /// meta-command refuses that value.
+    /// block-step-override:step` allows (undefined 60), sends the step's
+    /// value: the assignment is waived for that step, which [`Mission::pack`]
+    /// of the meta-command never does.
     ///
     /// Packing a block allocates; it is for tools, not for programs that
     /// mustn't allocate.
@@ -4464,8 +4491,9 @@ impl Mission {
                 )
                 .map_err(|error| fail(BlockFault::Value { argument, error }))?;
             }
+            let waived = self.step_waivers(node, &step.arguments);
             let bytes = self
-                .pack(node, &store, &mut out)
+                .pack_waiving(node, &store, &mut out, &waived)
                 .map_err(|e| fail(BlockFault::Run(e)))?;
             packets.push(bytes.to_vec());
         }
@@ -4477,6 +4505,67 @@ impl Mission {
             }
         }
         Ok(())
+    }
+
+    /// Lists the ArgumentAssignments a block's step overrides, which
+    /// packing the step waives: those of the meta-command and its bases
+    /// that fix an argument the step gives a value, as `--resolve-open
+    /// block-step-override:step` allows (undefined 60); a mission read
+    /// under its `reject` has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`      - The step's meta-command.
+    /// * `arguments` - The step's arguments, by name, with their values.
+    ///
+    /// # Returns
+    ///
+    /// The waivers, for [`Mission::pack_waiving`].
+    pub(crate) fn step_waivers(
+        &self,
+        node: NodeId,
+        arguments: &[(String, String)],
+    ) -> Vec<interp::Waiver> {
+        let recs = self.plan.recs();
+        // The slots the step's values go to; reading the mission checked
+        // each name.
+        let given: Vec<usize> = arguments
+            .iter()
+            .filter_map(|(name, _)| self.entry_slots(node, name).ok())
+            .flat_map(|s| s.iter().map(|x| x.index).collect::<Vec<_>>())
+            .collect();
+        let n = &self.nodes[node.index].node;
+        let terms = n
+            .chain(recs)
+            .iter()
+            .flat_map(|m| m.get(recs).criteria.clone())
+            .chain(n.get(recs).own_criteria.clone())
+            .collect::<Vec<_>>();
+        let mut out: Vec<interp::Waiver> = Vec::new();
+        for t in &terms {
+            let crate::model::Term::Criterion(c) = t else {
+                continue;
+            };
+            if !self.all_assignment_criteria.contains(&c.index()) {
+                continue;
+            }
+            let l = c.get(recs).local.get(recs);
+            let Some((first, count)) = self.slot_run(l) else {
+                continue;
+            };
+            if !(first..first + count).any(|s| given.contains(&s)) {
+                continue;
+            }
+            let w = interp::Waiver {
+                criterion: c.index(),
+                local: l.id,
+                slot: first,
+            };
+            if !out.contains(&w) {
+                out.push(w);
+            }
+        }
+        out
     }
 
     /// Gives a block's model, after checking its handle.

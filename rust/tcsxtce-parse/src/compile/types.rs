@@ -6131,8 +6131,10 @@ fn lsb_first_fill(
 /// leaves undefined, unless `--resolve-open
 /// partial-byte-order:padded-bytes-reversed` (for most significant bit
 /// first), `partial-byte-order:lsb-first-fill` (for little endian with no
-/// bitOrder or least significant bit first) or `partial-bit-order` (for
-/// least significant bit first) reads it; also where
+/// bitOrder or least significant bit first),
+/// `partial-byte-order:octet-groups` (for little endian, most significant
+/// bit first) or `partial-bit-order` (for least significant bit first)
+/// reads it; also where
 /// `partial-byte-order:lsb-first-fill` meets a value it can't read: one
 /// whose bitOrder is mostSignificantBitFirst, which the layout
 /// contradicts; one whose bitOrder is leastSignificantBitFirst where
@@ -6212,6 +6214,13 @@ pub fn byte_order(
         }
     }
     // (A byte order list must be whole bytes, which is checked below.)
+    if open && le && resolve.is("partial-byte-order", "octet-groups") {
+        // Groups of 8 bits from the value's start, the last shorter, each
+        // most significant bit first, the least significant group first,
+        // as partial-bit-order:octet-groups lays out a value least
+        // significant bit first.
+        return Ok((false, Order::Le));
+    }
     if open && le {
         // XTCE says how byte order lays out whole bytes, but not where
         // the shorter group of such a value goes (undefined 3).

@@ -399,9 +399,8 @@ fn set_values(n: &Shared<Node>, recs: &Records) -> Vec<Shared<Local>> {
 /// Says whether encoding a value that nothing has set sends something
 /// the document never gave it, as tcs-xtce 0 read undefined 37: a scalar
 /// with no starting value is sent as zero, or empty, and so is an array
-/// whose count another value gives; an array of a fixed size whose
-/// elements have no starting value starts empty, which encoding refuses
-/// whatever the reading.
+/// whose count another value gives, and each element of an array of a
+/// fixed size that has no starting value.
 ///
 /// # Arguments
 ///
@@ -431,8 +430,10 @@ fn unvalued(vt: &VType, initial: Option<&Lit>) -> bool {
                 v.iter().any(|e| unvalued(&a.elem, Some(e)))
             }
             (Some(_), _) => false,
-            (None, Count::Int(_)) => super::fit::starting(&a.elem)
-                .is_some_and(|e| unvalued(&a.elem, Some(&e))),
+            (None, Count::Int(n)) => {
+                *n > 0
+                    && unvalued(&a.elem, super::fit::starting(&a.elem).as_ref())
+            }
             (None, Count::Dyn(_)) => true,
         },
         _ => initial.is_none(),
@@ -1265,6 +1266,16 @@ impl<'a> Compiler<'a> {
                 self.reject_unvalued(&n);
             }
         }
+        // The pin tcsxtce-0 reads the issue as zero, but tcs-xtce 0's
+        // generated code started an array of a fixed size whose elements
+        // have no starting value empty, which the pin still does.
+        if self.resolve.is("argument-no-value", "zero")
+            && self.resolve.pinned("argument-no-value").is_none()
+        {
+            for n in self.order.clone() {
+                self.zero_fill_arguments(&n);
+            }
+        }
         if self.resolve.is("assignment-initial", "reject") {
             for n in self.order.clone() {
                 self.reject_assignment_initial(&n);
@@ -1726,16 +1737,38 @@ impl<'a> Compiler<'a> {
             &format!("meta-command {key}"),
             &format!(
                 "it sends argument {} with no value when the application \
-                 sets none: neither it nor its type has an initialValue, \
-                 and no ArgumentAssignment fixes it, and XTCE doesn't say \
-                 whether it is then sent as zero or the command can't be \
-                 sent (undefined 37)",
+                 sets none: neither it nor its type has an initialValue \
+                 for all of it (an array's elements and an aggregate's \
+                 members included), and no ArgumentAssignment fixes it, \
+                 and XTCE doesn't say whether it is then sent as zero or \
+                 the command can't be sent (undefined 37)",
                 lc.get(&self.recs).key
             ),
         ) else {
             return;
         };
         self.refuse_node(n, &e, &format!("base meta-command {key}"));
+    }
+
+    /// Marks each argument a packet holds as starting, in the generated
+    /// code, with zero, or empty, in every part the document gives no
+    /// starting value, as `--resolve-open argument-no-value:zero` reads
+    /// undefined 37 (see [`Local::zero_fill`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node; one that isn't a meta-command is left alone.
+    fn zero_fill_arguments(&mut self, n: &Shared<Node>) {
+        if n.get(&self.recs).kind != "tc" {
+            return;
+        }
+        let items = walk(&n.packet_items(&self.recs), true, &self.recs);
+        for it in items {
+            let Item::Value(v) = it else { continue };
+            if self.is_argument(&v.local.get(&self.recs).key) {
+                v.local.get_mut(&mut self.recs).zero_fill = true;
+            }
+        }
     }
 
     /// Rejects, as `--resolve-open assignment-initial:reject` asks, a
@@ -4247,7 +4280,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if it uses the output's own earlier value, or an input
-    /// the packet computes, isn't a number, or is raw but calibrated.
+    /// the packet computes or that isn't a number.
     fn bind_inputs(
         &mut self,
         e: &Expr,
@@ -4292,13 +4325,16 @@ impl<'a> Compiler<'a> {
                     &name,
                     where_,
                 )?;
-                if r.ref_.value.use_calibrated_value == Some(false)
-                    && vt.calibrator.is_some()
-                {
-                    return unsupported(format!(
-                        "{where_}: the raw value of calibrated {name}"
-                    ));
-                }
+                // Its raw value, where useCalibratedValue is false, as
+                // a MathOperationCalibrator's operand reads it.
+                let (vt, raw) = self.raw_operand(
+                    r.ref_.value.use_calibrated_value,
+                    vt,
+                    &local,
+                    &member,
+                    &name,
+                    where_,
+                )?;
                 Ok(Expr::Value(Shared::new(
                     &mut self.recs,
                     ValueRef {
@@ -4307,7 +4343,7 @@ impl<'a> Compiler<'a> {
                         local: Some(local),
                         member,
                         vtype: Some(vt),
-                        raw: false,
+                        raw,
                     },
                 )))
             }

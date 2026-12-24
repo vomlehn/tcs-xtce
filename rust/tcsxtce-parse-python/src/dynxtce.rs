@@ -21,6 +21,7 @@ use xd::{Algorithm, Datum};
 
 mod commanding;
 mod metadata;
+mod node_meta;
 
 create_exception!(
     dynxtce,
@@ -2756,6 +2757,73 @@ impl Mission {
             .alarm_suspensions(n)
             .iter()
             .map(|a| commanding::alarm_suspension(py, a))
+            .collect()
+    }
+
+    /// Gives the checks a container's BinaryEncoding gives in its
+    /// ErrorDetectCorrect, as the document writes them with the schema's
+    /// defaults filled in: those of the container itself, or of a
+    /// meta-command's CommandContainer, whether or not they are computed
+    /// and verified (under `--resolve-open check-location:ignore` one with
+    /// no parameterRef is neither; undefined 104).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The container or meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each check, in document order, as a `dict` that
+    /// `tcsxtce_parse.dynxtce` describes; none for a container that gives
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn container_checks<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .container_checks(n)
+            .iter()
+            .map(|c| node_meta::check(py, c))
+            .collect()
+    }
+
+    /// Gives the values the ArgumentAssignments of the containers a
+    /// meta-command includes assign, one for each copy of each argument
+    /// assigned, in the order of its entries, as `--resolve-open
+    /// included-assignment` reads them (undefined 39).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each value, as a `dict` that `tcsxtce_parse.dynxtce` describes;
+    /// none for a container.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn included_assignments<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .included_assignments(n)
+            .iter()
+            .map(|a| node_meta::included_assignment(py, a))
             .collect()
     }
 
