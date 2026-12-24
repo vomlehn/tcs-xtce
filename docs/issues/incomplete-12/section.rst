@@ -31,7 +31,8 @@ which it releases at once.
 
 A ``failed`` stage where no ``FailedVerifier`` is given isn't covered
 here: ``failed`` isn't a step in the order the other stages follow, and
-a command reaches it in place of the stages after it.
+a command reaches it in place of the stages after it. For a parameter to
+set at ``failed``, `undefined 154`_ and `undefined 155`_ cover it.
 
 Locations:
 

@@ -5295,6 +5295,52 @@ pub struct ParameterToSet {
     /// Its setOnVerification, as the schema names it (`complete` when not
     /// given).
     pub set_on: String,
+    /// When it is made, for a setOnVerification of `failed`, as
+    /// `--resolve-open set-on-failed` (undefined 154) and
+    /// `set-on-failed-unverified` (undefined 155) read it; `None` for any
+    /// other setOnVerification, where it doesn't apply. Under every
+    /// reading a parameter to set is made at most once for one command.
+    pub failed_when: Option<FailedWhen>,
+}
+
+/// When a ParameterToSet whose setOnVerification is `failed` is made, as
+/// the `--resolve-open` readings of `set-on-failed` (undefined 154) and
+/// `set-on-failed-unverified` (undefined 155) say: which an application
+/// that sends commands is to apply. More may be added.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailedWhen {
+    /// When the command's FailedVerifier passes, under
+    /// `set-on-failed:failed-verifier`, for a command that has one.
+    FailedVerifier,
+    /// Whenever the command's verification ends failed, under
+    /// `set-on-failed:any-failure`. Reserved: tcs-xtce doesn't build that
+    /// reading yet, and gives this value nowhere.
+    AnyFailure,
+    /// Never, under `set-on-failed-unverified:never`, for a command that
+    /// has no FailedVerifier, its bases' included.
+    Never,
+    /// At the command's release, and not again if it then fails, under
+    /// `set-on-failed-unverified:assumed`, for a command that has no
+    /// FailedVerifier, its bases' included.
+    AtRelease,
+}
+
+impl FailedWhen {
+    /// Gives the value's name, as the C, C++ and Python bridges and the
+    /// manual name it.
+    ///
+    /// # Returns
+    ///
+    /// `failed-verifier`, `any-failure`, `never` or `at-release`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FailedWhen::FailedVerifier => "failed-verifier",
+            FailedWhen::AnyFailure => "any-failure",
+            FailedWhen::Never => "never",
+            FailedWhen::AtRelease => "at-release",
+        }
+    }
 }
 
 /// One of a meta-command's parameters whose alarms it suspends, as data.

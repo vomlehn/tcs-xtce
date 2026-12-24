@@ -1174,6 +1174,16 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-150">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-154">154</a></td>
+<td>When a parameter to set at the failed stage is set</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-154">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-155">155</a></td>
+<td>A parameter to set at failed with no <tt class="docutils literal">FailedVerifier</tt></td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-155">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4645,6 +4655,98 @@ and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt> are inherit
 Description's Table 4-20 settles both (pp. 4-164 and 4-165), so tcs-xtce
 follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>).</p>
 </div>
+<div class="section" id="undefined-154-when-a-parameter-to-set-at-the-failed-stage-is-set">
+<span id="undefined-154"></span><h3>Undefined 154: When a parameter to set at the failed stage is set</h3>
+<p>A <tt class="docutils literal">ParameterToSet</tt> is set once the command reaches the stage of
+verification its <tt class="docutils literal">setOnVerification</tt> names, and <tt class="docutils literal">failed</tt> is one of the
+stages that attribute may name. Nothing in XTCE says when the failed
+stage is reached. A <tt class="docutils literal">FailedVerifier</tt> tells when its condition shows
+that the command has failed, but a command's verification may also end
+in failure in other ways, such as a verifier whose <tt class="docutils literal">CheckWindow</tt>
+closes before its condition holds, and XTCE doesn't say whether that
+fails the command either. The failed stage can be read as reached only
+when the <tt class="docutils literal">FailedVerifier</tt> passes, or whenever the command's
+verification ends in failure, for whatever cause. The schema's
+annotation of <tt class="docutils literal">ParameterToSetType</tt> adds to the doubt: it says the
+parameter is set after the command has been verified, all its
+verifications having passed, which can never be so of a command that
+failed.</p>
+<p>Every <tt class="docutils literal">ParameterToSet</tt> at <tt class="docutils literal">failed</tt> reaches this point. One on a
+command with no <tt class="docutils literal">FailedVerifier</tt> reaches <a class="reference internal" href="#undefined-155">undefined 155</a> as well.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.9,
+&quot;ParameterToSetList&quot;, p. 15, says a parameter is set once the command
+reaches a state its verifiers determine.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterToSetType</tt> (line 2253), its annotation
+and its <tt class="docutils literal">setOnVerification</tt> (line 2272); <tt class="docutils literal">VerifierEnumerationType</tt>
+(line 2404), with <tt class="docutils literal">failed</tt>; <tt class="docutils literal">FailedVerifier</tt> (line 2460).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3.2.9, p. 15.</li>
+<li>XTCE 1.2 schema: the same; <tt class="docutils literal">setOnVerification</tt> (line 2208), the
+<tt class="docutils literal">VerifierSet</tt> from line 2342.</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.3.2.6 to 7.1.3.2.8,
+pp. 16-17.</li>
+<li>XTCE 1.1 schema: the same; <tt class="docutils literal">setOnVerification</tt> (line 1206), the
+<tt class="docutils literal">VerifierSet</tt> from line 1087.</li>
+<li>660.1-G-2: 4.4.5.3.7, &quot;ParameterToSetList Element&quot;, p. 4-178, which
+says a parameter is set once the <tt class="docutils literal">setOnVerification</tt> level is
+reached, and nothing of what reaches <tt class="docutils literal">failed</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-154">undefined 154 in the manual</a>.</p>
+<p>A reading to come: <tt class="docutils literal"><span class="pre">any-failure</span></tt>, the parameter set whenever the
+command's verification ends in failure, a stage that timed out and
+failed it included. It rests on a reading of when a stage that times out
+fails the command, a point tcs-xtce doesn't list yet, and comes with it.</p>
+</div>
+<div class="section" id="undefined-155-a-parameter-to-set-at-failed-with-no-failedverifier">
+<span id="undefined-155"></span><h3>Undefined 155: A parameter to set at failed with no <tt class="docutils literal">FailedVerifier</tt></h3>
+<p>A <tt class="docutils literal">ParameterToSet</tt> whose <tt class="docutils literal">setOnVerification</tt> is <tt class="docutils literal">failed</tt> may be
+given on a meta-command that has no <tt class="docutils literal">FailedVerifier</tt>, its own or a
+base's, as every verifier is optional. Where a command lacks the
+verifier of the stage a parameter is set at, the Element Description
+(4.4.5.3.7, p. 4-178) takes that stage to have been reached, the command
+to have completed successfully, and says the same holds for any other
+<tt class="docutils literal">setOnVerification</tt> value. Read for <tt class="docutils literal">failed</tt>, that sets the
+parameter on every such command, as though it had failed, while the same
+command is taken to complete: the Element Description contradicts itself
+here, and the specification and the schemas say nothing of the case. So
+the parameter may be read as never set for want of the verifier, or as
+set, as the Element Description's text reads, at the command's release,
+the earliest stage, and then only once: not again if the command then
+fails.</p>
+<p><a class="reference internal" href="#incomplete-12">Incomplete 12</a>, where the Element Description settles when a stage
+that no verifier checks is reached, doesn't cover the failed stage,
+which isn't a step in the order the other stages follow. A parameter to
+set at <tt class="docutils literal">failed</tt> reaches <a class="reference internal" href="#undefined-154">undefined 154</a> first, whatever its
+command's verifiers.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.8 and 6.1.3.2.9,
+p. 15, describe the verifiers and the parameters to set.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">VerifierSetType</tt>, whose <tt class="docutils literal">FailedVerifier</tt> is
+optional (line 2460); <tt class="docutils literal">ParameterToSetType</tt>'s <tt class="docutils literal">setOnVerification</tt>
+(line 2272).</li>
+<li>XTCE 1.2 specification: not addressed; as XTCE 1.3, p. 15.</li>
+<li>XTCE 1.2 schema: the same, the <tt class="docutils literal">VerifierSet</tt> from line 2342 and
+line 2208.</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.3.2.6 to 7.1.3.2.8,
+pp. 16-17.</li>
+<li>XTCE 1.1 schema: the same, the <tt class="docutils literal">VerifierSet</tt> from line 1087 and
+line 1206.</li>
+<li>660.1-G-2: 4.4.5.3.7, &quot;ParameterToSetList Element&quot;, p. 4-178, which
+takes the stage of a missing verifier to be reached, for every
+<tt class="docutils literal">setOnVerification</tt> value.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-155">undefined 155 in the manual</a>.</p>
+<p>Why an option, though the Element Description addresses the point: read
+for <tt class="docutils literal">failed</tt>, its text contradicts its own assumption that the same
+command completes, so it doesn't settle the point (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element
+Description settles a point</a>). A
+proposal that the Element Description's assumption leave out the failed
+stage is to go to the XTCE committee.</p>
+</div>
 <div class="section" id="undefined-58-which-spacesystem-an-inherited-interlock-holds-back">
 <span id="undefined-58"></span><h3>Undefined 58: Which SpaceSystem an inherited Interlock holds back</h3>
 <p>An <tt class="docutils literal">Interlock</tt> without <tt class="docutils literal">scopeToSpaceSystem</tt> applies to &quot;the
@@ -6929,7 +7031,8 @@ second over to an <tt class="docutils literal">Interlock</tt> of a command with 
 which it releases at once.</p>
 <p>A <tt class="docutils literal">failed</tt> stage where no <tt class="docutils literal">FailedVerifier</tt> is given isn't covered
 here: <tt class="docutils literal">failed</tt> isn't a step in the order the other stages follow, and
-a command reaches it in place of the stages after it.</p>
+a command reaches it in place of the stages after it. For a parameter to
+set at <tt class="docutils literal">failed</tt>, <a class="reference internal" href="#undefined-154">undefined 154</a> and <a class="reference internal" href="#undefined-155">undefined 155</a> cover it.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.3.2.7, 6.1.3.2.8 and

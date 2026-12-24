@@ -14831,6 +14831,27 @@ typedef int32_t xtce_dyn_set_kind;
  * xtce_dyn_parameter_to_set_postfix gives. */
 #define XTCE_DYN_SET_DERIVATION 1
 
+/* When a parameter to set whose setOnVerification is failed is made, as
+ * --resolve-open set-on-failed (undefined 154) and
+ * set-on-failed-unverified (undefined 155) read it: an
+ * XTCE_DYN_FAILED_WHEN_ constant, in the order the Rust codec's FailedWhen
+ * gives them; codes are only ever added after the last. */
+typedef int32_t xtce_dyn_failed_when;
+
+/* When the command's FailedVerifier passes
+ * (set-on-failed:failed-verifier). */
+#define XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER 0
+/* Whenever the command's verification ends failed
+ * (set-on-failed:any-failure).  Reserved: that reading isn't built yet,
+ * and no parameter to set has this code. */
+#define XTCE_DYN_FAILED_WHEN_ANY_FAILURE 1
+/* Never, the command having no FailedVerifier
+ * (set-on-failed-unverified:never). */
+#define XTCE_DYN_FAILED_WHEN_NEVER 2
+/* At the command's release, and not again if it then fails, the command
+ * having no FailedVerifier (set-on-failed-unverified:assumed). */
+#define XTCE_DYN_FAILED_WHEN_AT_RELEASE 3
+
 /* What an item of a derivation is: an XTCE_DYN_POSTFIX_ constant, in the
  * schema's order of ArgumentMathOperationType's elements. */
 typedef int32_t xtce_dyn_postfix_kind;
@@ -15106,6 +15127,12 @@ typedef struct xtce_dyn_parameter_to_set_info {
 	/* Its setOnVerification: an XTCE_DYN_VERIFICATION_ code,
 	 * XTCE_DYN_VERIFICATION_COMPLETE when not given. */
 	xtce_dyn_verification set_on;
+	/* Whether failed_when applies: true only for a setOnVerification
+	 * of XTCE_DYN_VERIFICATION_FAILED. */
+	bool has_failed_when;
+	/* When it is made, for a setOnVerification of failed: an
+	 * XTCE_DYN_FAILED_WHEN_ code; 0 when has_failed_when is false. */
+	xtce_dyn_failed_when failed_when;
 } xtce_dyn_parameter_to_set_info;
 
 /* One item of a parameter to set's derivation: its numbers.  Its texts are
@@ -15763,7 +15790,8 @@ size_t xtce_dyn_parameter_to_set_count(const xtce_dyn_mission* m,
  * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
  *             XTCE_DYN_ERROR_NO_PARAMETER_TO_SET past the last one;
  *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
- *             stage this interface doesn't know. */
+ *             stage, or a time a parameter to set at failed is made,
+ *             this interface doesn't know. */
 xtce_dyn_result xtce_dyn_parameter_to_set(
 	const xtce_dyn_mission* m, xtce_dyn_node h, size_t i,
 	xtce_dyn_parameter_to_set_info* out);
@@ -19021,6 +19049,11 @@ public:
 		std::vector<Postfix> derivation;
 		/* Its setOnVerification: an XTCE_DYN_VERIFICATION_ code. */
 		xtce_dyn_verification set_on;
+		/* When it is made, for a setOnVerification of failed: an
+		 * XTCE_DYN_FAILED_WHEN_ code, as --resolve-open
+		 * set-on-failed and set-on-failed-unverified read it; none
+		 * for any other setOnVerification. */
+		std::optional<xtce_dyn_failed_when> failed_when;
 	};
 
 	/* One of a meta-command's parameters whose alarms it suspends, as
@@ -20030,6 +20063,8 @@ private:
 			return postfix_at(h, i, k);
 		});
 		if (!d) return std::unexpected(d.error());
+		std::optional<xtce_dyn_failed_when> when;
+		if (v.has_failed_when) when = v.failed_when;
 		return ParameterToSet{std::move(by),
 				      {std::move(parameter), std::move(path),
 				       v.parameter.instance,
@@ -20037,7 +20072,8 @@ private:
 				      v.value,
 				      std::move(value),
 				      std::move(*d),
-				      v.set_on};
+				      v.set_on,
+				      when};
 	}
 
 	/** Gives one of a BlockMetaCommand's steps.

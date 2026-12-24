@@ -5085,7 +5085,10 @@ nearest base, with the SpaceSystem it holds back (see
 with its <tt class="docutils literal">NewValue</tt>, checked against the parameter's type, or its
 <tt class="docutils literal">Derivation</tt>'s postfix items, which must be numbers as a
 <tt class="docutils literal">MathOperation</tt>'s are (see <a class="reference internal" href="#reading-undefined-56">reading-undefined-56</a>), and its stage
-(see <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a>); and
+(see <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a>), and, for one at <tt class="docutils literal">failed</tt>, when it
+is set, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed</span></tt> and
+<tt class="docutils literal"><span class="pre">set-on-failed-unverified</span></tt> read it (see <a class="reference internal" href="#reading-undefined-154">reading-undefined-154</a>
+and <a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a>); and
 <tt class="docutils literal"><span class="pre">Mission::alarm_suspensions</span></tt> each parameter whose alarms it
 suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage that starts it (see
 <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A stage that none of the meta-command's
@@ -6351,6 +6354,17 @@ checksums do (RFC 791, RFC 768, RFC 793). No XTCE document mentions
 it. Until then, <tt class="docutils literal"><span class="pre">check-span:reject</span></tt> refuses a check the readings
 differ on, and <tt class="docutils literal"><span class="pre">to-field</span></tt> and <tt class="docutils literal"><span class="pre">exclude-field</span></tt> read it as they
 say. Evidence: none; core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed:any-failure</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a> in which a parameter to set at <tt class="docutils literal">failed</tt> is
+reported as set whenever the command's verification ends in
+failure, a stage that timed out and failed it included
+(<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">any-failure</span></tt>, which the interfaces name and
+never give yet). It rests on a reading of whether a stage that
+times out fails the command, which tcs-xtce doesn't have yet, and
+comes with it. Until then, <tt class="docutils literal"><span class="pre">set-on-failed:reject</span></tt> refuses a
+parameter to set at <tt class="docutils literal">failed</tt>, and <tt class="docutils literal"><span class="pre">failed-verifier</span></tt> reads it as
+set only when the <tt class="docutils literal">FailedVerifier</tt> passes. Evidence: none; not
+core; cost: small.</li>
 <li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> xinclude:xml</tt>, the parts of XInclude other
 than <tt class="docutils literal"><span class="pre">parse=&quot;xml&quot;</span></tt> of a whole local file (<a class="reference external" href="xtce-issues.html#incomplete-5">incomplete 5</a>):
 <tt class="docutils literal"><span class="pre">parse=&quot;text&quot;</span></tt>, <tt class="docutils literal">xpointer</tt>, <tt class="docutils literal">xi:fallback</tt>, <tt class="docutils literal">accept</tt> and
@@ -8435,6 +8449,61 @@ says, its verifiers combine as <tt class="docutils literal"><span class="pre">--
 <span class="pre">verifier-inheritance:yamcs</span></tt>) says, and its parameters to set as
 <tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt> says.</p>
 </li>
+</ol>
+<ol class="arabic" start="154">
+<li><p id="reading-undefined-154"><strong>When a parameter to set at the failed stage is set</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a>). tcs-xtce gives a parameter to set to the
+application as data and never sets it (see Sending a command under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>), so the reading is one it reports: each parameter
+to set whose <tt class="docutils literal">setOnVerification</tt> is <tt class="docutils literal">failed</tt> carries
+<tt class="docutils literal">failed_when</tt>, which says when the application is to set it. It is
+absent (<tt class="docutils literal">None</tt> in Rust and Python, <tt class="docutils literal"><span class="pre">std::nullopt</span></tt> in C++,
+<tt class="docutils literal">has_failed_when</tt> false in C) for every other
+<tt class="docutils literal">setOnVerification</tt>.</p>
+<p>By default tcs-xtce refuses as unsupported a meta-command with a
+parameter to set at <tt class="docutils literal">failed</tt>, its own or one it inherits
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">set-on-failed:failed-verifier</span></tt> reports, for a command that has a
+<tt class="docutils literal">FailedVerifier</tt>, its own or a base's, that the parameter is set
+only when that verifier passes (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">failed-verifier</span></tt>);
+for a command without one, <a class="reference external" href="xtce-issues.html#undefined-155">undefined 155</a> decides. A
+<tt class="docutils literal">FailedVerifier</tt> counts whatever its <tt class="docutils literal">ArgumentRestrictionList</tt>,
+as a verifier does under <a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>. Under every reading a
+parameter to set is set at most once for one command.</p>
+<p>To come: <tt class="docutils literal"><span class="pre">set-on-failed:any-failure</span></tt>, which would report that the
+parameter is set whenever the command's verification ends in
+failure, a stage that timed out and failed it included
+(<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">any-failure</span></tt>, a value the interfaces already
+name and never give). It rests on a reading of whether a stage that
+times out fails the command, which tcs-xtce doesn't have yet, and is
+to be built with it (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+<p>The Rust, C, C++ and Python run-time interfaces report
+<tt class="docutils literal">failed_when</tt> alike: Rust's <tt class="docutils literal"><span class="pre">ParameterToSet::failed_when</span></tt>, an
+<tt class="docutils literal">Option&lt;FailedWhen&gt;</tt>; C's <tt class="docutils literal">has_failed_when</tt> and <tt class="docutils literal">failed_when</tt>,
+an <tt class="docutils literal">XTCE_DYN_FAILED_WHEN_</tt> code, in
+<tt class="docutils literal">xtce_dyn_parameter_to_set_info</tt>; C++'s <tt class="docutils literal">failed_when</tt>, a
+<tt class="docutils literal"><span class="pre">std::optional</span></tt> of that code; and Python's <tt class="docutils literal">&quot;failed_when&quot;</tt> key,
+<tt class="docutils literal"><span class="pre">&quot;failed-verifier&quot;</span></tt>, <tt class="docutils literal"><span class="pre">&quot;any-failure&quot;</span></tt>, <tt class="docutils literal">&quot;never&quot;</tt>,
+<tt class="docutils literal"><span class="pre">&quot;at-release&quot;</span></tt> or <tt class="docutils literal">None</tt>. The generated code holds no parameters
+to set.</p>
+</li>
+<li><p id="reading-undefined-155"><strong>A parameter to set at failed with no FailedVerifier</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-155">undefined 155</a>). Where
+<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a> accepts a parameter to set at <tt class="docutils literal">failed</tt>, one on a
+meta-command with no <tt class="docutils literal">FailedVerifier</tt>, its own or a base's, is
+refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed-unverified:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">set-on-failed-unverified:never</span></tt> reports that the missing verifier
+never sets it (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal">never</tt>).
+<tt class="docutils literal"><span class="pre">set-on-failed-unverified:assumed</span></tt> reports that it is set at the
+command's release, as the Element Description's assumption that a
+missing verifier's stage is reached reads, and not again if the
+command then fails (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">at-release</span></tt>).
+<tt class="docutils literal"><span class="pre">set-on-failed:reject</span></tt>, the default of <a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a>, refuses
+such a parameter to set first, whatever this setting.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="58">
 <li><p id="reading-undefined-58"><strong>Which SpaceSystem an inherited Interlock holds back</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-58">undefined 58</a>). A meta-command's own <tt class="docutils literal">Interlock</tt> without
 <tt class="docutils literal">scopeToSpaceSystem</tt> holds back its own SpaceSystem. One inherited
@@ -15497,6 +15566,42 @@ the Element Description's Table 4-20 (4.4.5.2.3.4, p. 4-164).</td>
 base's first, then its own. Source: the schema's
 <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394; 1.2, line
 2320; 1.1, line 1013).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">set-on-failed</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command with a <tt class="docutils literal">ParameterToSet</tt> whose
+<tt class="docutils literal">setOnVerification</tt> is <tt class="docutils literal">failed</tt>, its own or one it inherits, is
+refused as unsupported, as XTCE doesn't say when the failed stage is
+reached (<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">failed-verifier</span></tt></td>
+<td>The parameter is reported as set only when the command's
+<tt class="docutils literal">FailedVerifier</tt>, its own or a base's, passes (<tt class="docutils literal">failed_when</tt>
+<tt class="docutils literal"><span class="pre">failed-verifier</span></tt>); for a command without one,
+<tt class="docutils literal"><span class="pre">set-on-failed-unverified</span></tt> decides. A third reading,
+<tt class="docutils literal"><span class="pre">any-failure</span></tt>, set whenever the command's verification ends in
+failure, is to come.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">set-on-failed-unverified</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command with a <tt class="docutils literal">ParameterToSet</tt> whose
+<tt class="docutils literal">setOnVerification</tt> is <tt class="docutils literal">failed</tt>, and no <tt class="docutils literal">FailedVerifier</tt>, its
+own or a base's, is refused as unsupported, as the Element
+Description's assumption that a missing verifier's stage is reached
+would set it on a command also taken to complete
+(<a class="reference external" href="xtce-issues.html#undefined-155">undefined 155</a>). Reached only where <tt class="docutils literal"><span class="pre">set-on-failed</span></tt> accepts the
+parameter to set.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">never</tt></td>
+<td>The parameter is reported as never set (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal">never</tt>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">assumed</tt></td>
+<td>The parameter is reported as set at the command's release, and not
+again if the command then fails (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">at-release</span></tt>).
+Source: the Element Description, 4.4.5.3.7, p. 4-178.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

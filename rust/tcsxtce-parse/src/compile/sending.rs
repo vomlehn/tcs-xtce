@@ -13,8 +13,8 @@
 
 use crate::generated as x;
 use crate::model::{
-    AlarmSuspension, Constraint, Interlock, ParamRef, ParameterToSet, Postfix,
-    SetValue, Verifier,
+    AlarmSuspension, Constraint, FailedWhen, Interlock, ParamRef,
+    ParameterToSet, Postfix, SetValue, Verifier,
 };
 use crate::resolve::rejected;
 
@@ -375,6 +375,9 @@ impl<'a> Compiler<'a> {
                     .unwrap_or(x::VerifierEnumerationType::Complete)
                     .as_str()
                     .to_string(),
+                // Filled in by failed_sets, once the meta-command's
+                // verifiers are known.
+                failed_when: None,
             });
         }
         Ok(out)
@@ -652,6 +655,82 @@ impl<'a> Compiler<'a> {
                      only for a parameter to set (incomplete 12)"
                 ),
             );
+        }
+        Ok(())
+    }
+
+    /// Says when each of a meta-command's parameters to set whose
+    /// setOnVerification is `failed` is made, as `--resolve-open
+    /// set-on-failed` (undefined 154) and `set-on-failed-unverified`
+    /// (undefined 155) read it, refusing it where either is left to
+    /// refuse it. set-on-failed is reached by every such parameter to
+    /// set; set-on-failed-unverified by one on a meta-command that has no
+    /// FailedVerifier, its bases' included. A FailedVerifier counts
+    /// whatever its ArgumentRestrictionList, as a verifier of a stage
+    /// does for `stage-without-verifier`.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`       - The meta-command's key.
+    /// * `verifiers` - Its verifiers, its bases' combined with its own.
+    /// * `sending`   - What it gives about sending it, with its bases',
+    ///                 whose parameters to set get their `failed_when`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `set-on-failed:reject`, the default, for any
+    /// parameter to set at `failed`, and under
+    /// `set-on-failed-unverified:reject`, the default, for one on a
+    /// meta-command without a FailedVerifier.
+    pub(super) fn failed_sets(
+        &self,
+        key: &Key,
+        verifiers: &[Verifier],
+        sending: &mut Sending,
+    ) -> Result<()> {
+        let has_failed = verifiers.iter().any(|v| v.stage == "Failed");
+        for s in sending.to_set.iter_mut().filter(|s| s.set_on == "failed") {
+            let what = format!(
+                "its ParameterToSet {} (given by {}) has \
+                 setOnVerification=\"failed\"",
+                s.parameter.parameter, s.by
+            );
+            if self.resolve.is("set-on-failed", "reject") {
+                return rejected(
+                    "set-on-failed",
+                    &format!("meta-command {}", qname(key)),
+                    &format!(
+                        "{what}, and XTCE doesn't say whether the failed \
+                         stage is reached only when the command's \
+                         FailedVerifier passes or whenever its \
+                         verification ends failed (undefined 154)"
+                    ),
+                );
+            }
+            // Only set-on-failed:failed-verifier is built besides reject.
+            // Its any-failure reading, to come with end-on-timeout's fails
+            // reading, would give FailedWhen::AnyFailure here, where the
+            // command has a FailedVerifier, and under
+            // set-on-failed-unverified:never where it hasn't.
+            s.failed_when = Some(if has_failed {
+                FailedWhen::FailedVerifier
+            } else if self.resolve.is("set-on-failed-unverified", "never") {
+                FailedWhen::Never
+            } else if self.resolve.is("set-on-failed-unverified", "assumed") {
+                FailedWhen::AtRelease
+            } else {
+                return rejected(
+                    "set-on-failed-unverified",
+                    &format!("meta-command {}", qname(key)),
+                    &format!(
+                        "{what}, but neither the meta-command nor any base \
+                         it extends gives a FailedVerifier, and the Element \
+                         Description takes the stage of a missing verifier \
+                         to be reached, which would set it on a command \
+                         that is also taken to complete (undefined 155)"
+                    ),
+                );
+            });
         }
         Ok(())
     }

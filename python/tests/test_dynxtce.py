@@ -2259,7 +2259,8 @@ class CommandingTest(unittest.TestCase):
         s = self.m.parameters_to_set(self.cmd)
         self.assertEqual(s[0],
                          {"by": "/Sat/Sub/Cmd", "parameter": param("Mode"),
-                          "value": value("On"), "set_on": "accepted"})
+                          "value": value("On"), "set_on": "accepted",
+                          "failed_when": None})
         raw_before = param("F", instance=-1, calibrated=False)
         self.assertEqual(
             s[1]["value"],
@@ -2273,6 +2274,31 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual((s[1]["parameter"], s[1]["set_on"]),
                          (param("T"), "complete"))
         self.assertEqual(len(s), 2)
+
+    def test_set_on_failed_readings(self):
+        """--resolve-open set-on-failed (undefined 154) and
+        set-on-failed-unverified (undefined 155) on set-on-failed.xtce:
+        each one's reject, the default, refuses a parameter to set at
+        failed, and each reading that accepts it gives its failed_when;
+        one at another stage has none."""
+        doc = (MISSION / "set-on-failed.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc])
+        self.assertIn("set-on-failed:reject", str(e.exception))
+        on = "set-on-failed:failed-verifier"
+        with self.assertRaises(ValueError) as e:
+            Mission([doc], resolve_open=[on])
+        self.assertIn("set-on-failed-unverified:reject", str(e.exception))
+        cases = [("never", "/Sat/Checked", "failed-verifier"),
+                 ("never", "/Sat/Unchecked", "never"),
+                 ("assumed", "/Sat/Unchecked", "at-release")]
+        for unverified, name, when in cases:
+            given = [on, "set-on-failed-unverified:" + unverified]
+            m = Mission([doc], resolve_open=given)
+            s = m.parameters_to_set(m.meta_command(m.top, name))
+            self.assertEqual([(x["set_on"], x["failed_when"]) for x in s],
+                             [("failed", when), ("complete", None)],
+                             (name, unverified))
 
     def test_alarm_suspensions(self):
         self.assertEqual(

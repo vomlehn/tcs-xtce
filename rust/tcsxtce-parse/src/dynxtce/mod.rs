@@ -24,9 +24,9 @@ mod values;
 mod wide;
 pub use crate::model::{
     numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
-    Constraint, DocumentName, Duration, Interlock, Issue, Location, Operand,
-    ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
-    Significance, Unit, UnitForm, Verifier, Window,
+    Constraint, DocumentName, Duration, FailedWhen, Interlock, Issue, Location,
+    Operand, ParamRef, ParameterToSet, Percent, Position, Postfix, Reason,
+    SetValue, Significance, Unit, UnitForm, Verifier, Window,
 };
 pub use crate::model::{
     AlgorithmInfo, AlgorithmText, AncillaryData, CharacterWidth,

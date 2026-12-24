@@ -4805,7 +4805,10 @@ Sending a command
    with its ``NewValue``, checked against the parameter's type, or its
    ``Derivation``'s postfix items, which must be numbers as a
    ``MathOperation``'s are (see `reading-undefined-56`_), and its stage
-   (see `reading-contradictory-75`_); and
+   (see `reading-contradictory-75`_), and, for one at ``failed``, when it
+   is set, as ``--resolve-open set-on-failed`` and
+   ``set-on-failed-unverified`` read it (see `reading-undefined-154`_
+   and `reading-undefined-155`_); and
    ``Mission::alarm_suspensions`` each parameter whose alarms it
    suspends, with the ``suspenseTime`` and the stage that starts it (see
    `reading-undefined-57`_). A stage that none of the meta-command's
@@ -6088,6 +6091,17 @@ Low priority
      it. Until then, ``check-span:reject`` refuses a check the readings
      differ on, and ``to-field`` and ``exclude-field`` read it as they
      say. Evidence: none; core; cost: small.
+   * ``--resolve-open set-on-failed:any-failure``, a reading of
+     `undefined 154`_ in which a parameter to set at ``failed`` is
+     reported as set whenever the command's verification ends in
+     failure, a stage that timed out and failed it included
+     (``failed_when`` ``any-failure``, which the interfaces name and
+     never give yet). It rests on a reading of whether a stage that
+     times out fails the command, which tcs-xtce doesn't have yet, and
+     comes with it. Until then, ``set-on-failed:reject`` refuses a
+     parameter to set at ``failed``, and ``failed-verifier`` reads it as
+     set only when the ``FailedVerifier`` passes. Evidence: none; not
+     core; cost: small.
    * Under ``--resolve-open xinclude:xml``, the parts of XInclude other
      than ``parse="xml"`` of a whole local file (`incomplete 5`_):
      ``parse="text"``, ``xpointer``, ``xi:fallback``, ``accept`` and

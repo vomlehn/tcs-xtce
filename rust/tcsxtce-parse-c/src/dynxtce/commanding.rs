@@ -34,8 +34,8 @@
 use safer_ffi::prelude::*;
 use tcsxtce_parse::dynxtce::{
     AlarmSuspension, AlgorithmInput, Condition, Constraint, Duration,
-    Interlock, Mission, NodeId, Operand, ParamRef, ParameterToSet, Percent,
-    Postfix, SetValue, Significance, Verifier, Window,
+    FailedWhen, Interlock, Mission, NodeId, Operand, ParamRef, ParameterToSet,
+    Percent, Postfix, SetValue, Significance, Verifier, Window,
 };
 
 use super::{
@@ -269,6 +269,32 @@ pub const XTCE_DYN_SET_VALUE: xtce_dyn_set_kind = 0;
 /// A Derivation: a postfix expression, whose items
 /// `xtce_dyn_parameter_to_set_postfix` gives.
 pub const XTCE_DYN_SET_DERIVATION: xtce_dyn_set_kind = 1;
+
+/// When a parameter to set whose setOnVerification is `failed` is made,
+/// as `--resolve-open set-on-failed` (undefined 154) and
+/// `set-on-failed-unverified` (undefined 155) read it: one of the
+/// `XTCE_DYN_FAILED_WHEN_` constants, in the order the Rust codec's
+/// `FailedWhen` gives them; codes are only ever added after the last.
+pub type xtce_dyn_failed_when = i32;
+
+/// When the command's FailedVerifier passes
+/// (`set-on-failed:failed-verifier`).
+pub const XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER: xtce_dyn_failed_when = 0;
+/// Whenever the command's verification ends failed
+/// (`set-on-failed:any-failure`). Reserved: that reading isn't built yet,
+/// and no parameter to set has this code.
+pub const XTCE_DYN_FAILED_WHEN_ANY_FAILURE: xtce_dyn_failed_when = 1;
+/// Never, the command having no FailedVerifier
+/// (`set-on-failed-unverified:never`).
+pub const XTCE_DYN_FAILED_WHEN_NEVER: xtce_dyn_failed_when = 2;
+/// At the command's release, and not again if it then fails, the command
+/// having no FailedVerifier (`set-on-failed-unverified:assumed`).
+pub const XTCE_DYN_FAILED_WHEN_AT_RELEASE: xtce_dyn_failed_when = 3;
+
+/// The names of the Rust codec's `FailedWhen` values, each at its
+/// constant's place.
+const FAILED_WHENS: [&str; 4] =
+    ["failed-verifier", "any-failure", "never", "at-release"];
 
 /// What an item of a derivation is: one of the `XTCE_DYN_POSTFIX_`
 /// constants, in the schema's order of ArgumentMathOperationType's
@@ -571,6 +597,12 @@ pub struct xtce_dyn_parameter_to_set_info {
     /// Its setOnVerification: an `XTCE_DYN_VERIFICATION_` code,
     /// `XTCE_DYN_VERIFICATION_COMPLETE` when not given.
     pub set_on: xtce_dyn_verification,
+    /// Whether `failed_when` applies: true only for a setOnVerification
+    /// of `XTCE_DYN_VERIFICATION_FAILED`.
+    pub has_failed_when: bool,
+    /// When it is made, for a setOnVerification of `failed`: an
+    /// `XTCE_DYN_FAILED_WHEN_` code; 0 when `has_failed_when` is false.
+    pub failed_when: xtce_dyn_failed_when,
 }
 
 /// One item of a parameter to set's derivation: its numbers. Its texts
@@ -2082,6 +2114,27 @@ fn verification(name: &str) -> Result<xtce_dyn_verification, xtce_dyn_result> {
     code(&VERIFICATIONS, name, XTCE_DYN_VERIFICATION_RELEASE)
 }
 
+/// Gives the code of when a parameter to set at `failed` is made.
+///
+/// # Arguments
+///
+/// * `w` - When, as the Rust codec gives it.
+///
+/// # Returns
+///
+/// Its `XTCE_DYN_FAILED_WHEN_` code.
+///
+/// # Errors
+///
+/// `UNKNOWN` for a value this interface doesn't know.
+fn failed_when(w: FailedWhen) -> Result<xtce_dyn_failed_when, xtce_dyn_result> {
+    code(
+        &FAILED_WHENS,
+        w.as_str(),
+        XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER,
+    )
+}
+
 /// Finds one of a meta-command's transmission constraints.
 ///
 /// # Arguments
@@ -2774,8 +2827,9 @@ pub fn xtce_dyn_parameter_to_set_count(
 /// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
 /// handle that isn't the mission's, or with
 /// `XTCE_DYN_ERROR_NO_PARAMETER_TO_SET` past the last one;
-/// `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for a stage
-/// this interface doesn't know.
+/// `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for a stage,
+/// or a time a parameter to set at `failed` is made, this interface
+/// doesn't know.
 #[ffi_export]
 pub fn xtce_dyn_parameter_to_set(
     m: &xtce_dyn_mission,
@@ -2797,6 +2851,11 @@ pub fn xtce_dyn_parameter_to_set(
                     value,
                     postfix,
                     set_on: verification(&s.set_on)?,
+                    has_failed_when: s.failed_when.is_some(),
+                    failed_when: match s.failed_when {
+                        Some(w) => failed_when(w)?,
+                        None => 0,
+                    },
                 })
             })
             .map(|s| give(out, s)),

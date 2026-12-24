@@ -1305,7 +1305,8 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 		check(mode.parameter.parameter == "/Sat/Mode" &&
 			      mode.kind == XTCE_DYN_SET_VALUE &&
 			      mode.value == "On" && mode.derivation.empty() &&
-			      mode.set_on == XTCE_DYN_VERIFICATION_ACCEPTED,
+			      mode.set_on == XTCE_DYN_VERIFICATION_ACCEPTED &&
+			      !mode.failed_when,
 		      "Mode set to On");
 		const auto& d = (*s)[1].derivation;
 		check((*s)[1].kind == XTCE_DYN_SET_DERIVATION &&
@@ -1334,6 +1335,44 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 		      na->empty(),
 	      "a container has no constraints, Interlock, parameters to set "
 	      "or alarm suspensions");
+}
+
+/** Checks that the C++ interface gives when a parameter to set at failed
+ * is made, as --resolve-open set-on-failed (undefined 154) and
+ * set-on-failed-unverified (undefined 155) read it, on set-on-failed.xtce:
+ * Checked, which has a FailedVerifier, and Unchecked, which hasn't, each
+ * set T at failed and F at complete, which has none.
+ *
+ * @param dir  The directory of the demo mission's files. */
+void run_set_on_failed(const std::string& dir) {
+	std::string doc = slurp(dir + "/set-on-failed.xtce");
+	std::array<std::string_view, 1> docs{doc};
+	check(!tcsxtce::Mission::make(docs),
+	      "set-on-failed:reject refuses a parameter to set at failed");
+	const struct {
+		const char* resolve;
+		const char* name;
+		xtce_dyn_failed_when when;
+	} cases[] = {
+		{"set-on-failed:failed-verifier,set-on-failed-unverified:never",
+		 "/Sat/Checked", XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER},
+		{"set-on-failed:failed-verifier,set-on-failed-unverified:never",
+		 "/Sat/Unchecked", XTCE_DYN_FAILED_WHEN_NEVER},
+		{"set-on-failed:failed-verifier,"
+		 "set-on-failed-unverified:assumed",
+		 "/Sat/Unchecked", XTCE_DYN_FAILED_WHEN_AT_RELEASE},
+	};
+	for (const auto& c : cases) {
+		auto m = tcsxtce::Mission::make(docs, c.resolve);
+		if (!expect(m, c.resolve)) continue;
+		auto cmd = m->meta_command(m->top(), c.name);
+		if (!expect(cmd, c.name, &*m)) continue;
+		auto s = m->parameters_to_set(*cmd);
+		if (!expect(s, "the parameters to set", &*m)) continue;
+		check(s->size() == 2 && (*s)[0].failed_when == c.when &&
+			      !(*s)[1].failed_when,
+		      std::string(c.name) + " under " + c.resolve);
+	}
 }
 
 /** Checks what the C++ interface gives of commanding.xtce's meta-command
@@ -1599,6 +1638,7 @@ int main(int argc, char** argv) {
 		      "past the last algorithm");
 		run_interface(mission);
 		run_commanding(dir);
+		run_set_on_failed(dir);
 		run_constants(mission);
 		run_raw_range();
 		run_format();

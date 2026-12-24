@@ -1441,6 +1441,22 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "inherit", "base-first"],
         &["inherit"],
     ),
+    // When a ParameterToSet with setOnVerification "failed" is made
+    // (undefined 154; the user, 2026-12-22, Q208, and 2026-12-24, Q417):
+    // refused, or made only when the command's FailedVerifier passes.
+    // A third reading, any-failure, made whenever the command's
+    // verification ends failed, is to come with end-on-timeout's fails
+    // reading, on which it rests. The point is reached by every such
+    // ParameterToSet; one on a command without a FailedVerifier reaches
+    // set-on-failed-unverified as well.
+    issue("set-on-failed", &["reject", "failed-verifier"]),
+    // A ParameterToSet with setOnVerification "failed" on a command with
+    // no FailedVerifier, its bases' included (undefined 155; the user,
+    // 2026-12-22, Q211): refused, never made, or made at the command's
+    // release, as the Element Description's assumption that a missing
+    // verifier's stage is reached reads, and not again if the command
+    // then fails (Q250).
+    issue("set-on-failed-unverified", &["reject", "never", "assumed"]),
     // A VariableFrameStream's flag of fewer than 2 bits (undefined 29):
     // refused, the only reading.
     issue("short-flag", &["reject"]),
@@ -3107,13 +3123,14 @@ mod tests {
 
     /// Readings the manual names as not implemented yet: each
     /// `tag:reading`, which its "Not implemented" list describes.
-    const PLANNED: [&str; 6] = [
+    const PLANNED: [&str; 7] = [
         "alarm-context-count:count-per-context",
         "check-span:zero-field",
         "forward-condition:history",
         "idle-pattern:fill-gaps",
         "inherited-size:own-packet",
         "instance-past:history",
+        "set-on-failed:any-failure",
     ];
 
     /// Says whether `tag:reading`, as a document names it, is one that

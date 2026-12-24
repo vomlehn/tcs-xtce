@@ -4,8 +4,8 @@
 
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{
-    AlgorithmInput, Condition, Duration, Mission, NodeId, Operand, Options,
-    ParamRef, Percent, Postfix, SetValue, Window,
+    AlgorithmInput, Condition, Duration, FailedWhen, Mission, NodeId, Operand,
+    Options, ParamRef, Percent, Postfix, SetValue, Window,
 };
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::Spelling;
@@ -1219,6 +1219,127 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
     assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
     let failed = r#"<Interlock verificationToWaitFor="failed"/>"#;
     assert!(read(&doc(&other, failed), &[reject]).is_ok());
+}
+
+/// Gives when each of `Cmd`'s parameters to set is made, for one at
+/// `failed`.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `cmd` - `Cmd`'s handle.
+///
+/// # Returns
+///
+/// Each one's `failed_when`, in order.
+fn failed_whens(m: &Mission, cmd: NodeId) -> Vec<Option<FailedWhen>> {
+    m.parameters_to_set(cmd)
+        .iter()
+        .map(|s| s.failed_when)
+        .collect()
+}
+
+#[test]
+fn set_on_failed_says_when_a_failed_parameter_to_set_is_made() {
+    // Undefined 153: reject, the default, refuses any parameter to set at
+    // failed, own or inherited, with or without a FailedVerifier; under
+    // failed-verifier one on a command with a FailedVerifier, its own or
+    // a base's, is made when that verifier passes. A parameter to set at
+    // another stage has no failed_when.
+    let at_failed = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="failed">
+          <NewValue>4</NewValue></ParameterToSet>
+        <ParameterToSet parameterRef="/Sat/F"><NewValue>1.5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let failed = set(&simple("Failed", "", 9));
+    let both = format!("{failed}{at_failed}");
+    // (Base's, Cmd's): the FailedVerifier Cmd's own, then the base's, then
+    // the base's with the parameter to set inherited too, then none.
+    let cases = [
+        ("", both.as_str()),
+        (failed.as_str(), at_failed),
+        (both.as_str(), ""),
+        ("", at_failed),
+    ];
+    for (base, cmd) in cases {
+        let e = read(&doc(base, cmd), &[]).err().unwrap();
+        for says in [
+            "set-on-failed:reject rejects it",
+            "other resolution, failed-verifier",
+            "ParameterToSet /Sat/T",
+            "setOnVerification=\"failed\"",
+            "undefined 154",
+        ] {
+            assert!(e.contains(says), "{base}{cmd}: {says}: {e}");
+        }
+    }
+    let reading = "set-on-failed:failed-verifier";
+    for (base, cmd) in &cases[..3] {
+        let (m, c) = read(&doc(base, cmd), &[reading]).unwrap();
+        assert_eq!(
+            failed_whens(&m, c),
+            [Some(FailedWhen::FailedVerifier), None],
+            "{base}{cmd}"
+        );
+    }
+    // Without a parameter to set at failed, no reading is needed, and
+    // none has a failed_when.
+    let complete = at_failed.replace(r#" setOnVerification="failed""#, "");
+    let (m, c) = read(&doc("", &complete), &[]).unwrap();
+    assert_eq!(failed_whens(&m, c), [None, None]);
+}
+
+#[test]
+fn set_on_failed_unverified_reads_a_command_without_a_failed_verifier() {
+    // Undefined 154: a parameter to set at failed on a command with no
+    // FailedVerifier, its bases' included, under
+    // set-on-failed:failed-verifier: refused under reject, the default;
+    // never made under never; made at release under assumed. A command
+    // with a FailedVerifier, or a parameter to set at another stage,
+    // doesn't reach it.
+    let at_failed = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="failed">
+          <NewValue>4</NewValue></ParameterToSet>
+        <ParameterToSet parameterRef="/Sat/F"><NewValue>1.5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let on = "set-on-failed:failed-verifier";
+    let other = set(&simple("Complete", "", 1));
+    for base in ["", other.as_str()] {
+        let e = read(&doc(base, at_failed), &[on]).err().unwrap();
+        for says in [
+            "set-on-failed-unverified:reject rejects it",
+            "other resolutions, never, assumed",
+            "ParameterToSet /Sat/T",
+            "FailedVerifier",
+            "undefined 155",
+        ] {
+            assert!(e.contains(says), "{base}: {says}: {e}");
+        }
+        for (reading, when) in [
+            ("set-on-failed-unverified:never", FailedWhen::Never),
+            ("set-on-failed-unverified:assumed", FailedWhen::AtRelease),
+        ] {
+            let (m, c) = read(&doc(base, at_failed), &[on, reading]).unwrap();
+            assert_eq!(
+                failed_whens(&m, c),
+                [Some(when), None],
+                "{base}: {reading}"
+            );
+        }
+    }
+    // set-on-failed:reject refuses first, naming set-on-failed.
+    let e = read(&doc("", at_failed), &["set-on-failed-unverified:assumed"])
+        .err()
+        .unwrap();
+    assert!(e.contains("set-on-failed:reject rejects it"), "{e}");
+    // A FailedVerifier, here the base's, keeps the point from being
+    // reached.
+    let failed = set(&simple("Failed", "", 9));
+    let (m, c) = read(&doc(&failed, at_failed), &[on]).unwrap();
+    assert_eq!(
+        failed_whens(&m, c),
+        [Some(FailedWhen::FailedVerifier), None]
+    );
 }
 
 #[test]

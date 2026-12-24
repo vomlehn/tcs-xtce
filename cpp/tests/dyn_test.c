@@ -4688,6 +4688,7 @@ static void check_parameters_to_set(const xtce_dyn_mission *m,
 		 "the first parameter to set")
 	      && s.value == XTCE_DYN_SET_VALUE && s.postfix == 0
 	      && s.set_on == XTCE_DYN_VERIFICATION_ACCEPTED
+	      && !s.has_failed_when && s.failed_when == 0
 	      && s.parameter.instance == 0 && s.parameter.calibrated
 	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_BY, "/Sat/Sub/Cmd")
 	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_PARAMETER,
@@ -4701,6 +4702,7 @@ static void check_parameters_to_set(const xtce_dyn_mission *m,
 		 "the second parameter to set")
 	      && s.value == XTCE_DYN_SET_DERIVATION && s.postfix == 7
 	      && s.set_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && !s.has_failed_when
 	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_PARAMETER, "/Sat/T")
 	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_VALUE, ""),
 	      "T set by a derivation once complete");
@@ -5051,6 +5053,101 @@ static void run_commanding(const char *dir)
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
 	check(strstr(msg, "no verifier of the meta-command") != NULL, msg);
 	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
+/** Reads set-on-failed.xtce with the --resolve-open readings given, and
+ * gives the first parameter to set of one of its meta-commands, the one
+ * at failed, and that the second, at complete, has no failed_when.
+ *
+ * @param docs     The document.
+ * @param resolve  The readings, a --resolve-open value.
+ * @param name     The meta-command's qualified name.
+ * @param out      Where the first parameter to set's numbers go.
+ * @return         Whether the document was read and both were given. */
+static bool failed_to_set(xtce_dyn_document *docs, const char *resolve,
+			  const char *name, xtce_dyn_parameter_to_set_info *out)
+{
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_parameter_to_set_info other;
+	bool got;
+
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL),
+		NULL, resolve))
+		return false;
+	got = ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), name, &cmd, NULL,
+				       0, NULL),
+		 m, name)
+	      && ok(xtce_dyn_parameter_to_set(m, cmd, 0, out), m,
+		    "the parameter to set at failed")
+	      && out->set_on == XTCE_DYN_VERIFICATION_FAILED
+	      && ok(xtce_dyn_parameter_to_set(m, cmd, 1, &other), m,
+		    "the parameter to set at complete")
+	      && other.set_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && !other.has_failed_when;
+	xtce_dyn_mission_free(m);
+	return got;
+}
+
+/** Checks the readings of --resolve-open set-on-failed (undefined 154)
+ * and set-on-failed-unverified (undefined 155) on set-on-failed.xtce:
+ * each one's reject, the default, refuses it, and each reading that
+ * accepts it gives its failed_when, XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER
+ * for Checked, which has a FailedVerifier, and XTCE_DYN_FAILED_WHEN_NEVER
+ * or XTCE_DYN_FAILED_WHEN_AT_RELEASE for Unchecked, which hasn't.
+ *
+ * @param dir  The directory of the demo mission's files. */
+static void run_set_on_failed(const char *dir)
+{
+	static const char on[] = "set-on-failed:failed-verifier";
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_parameter_to_set_info s;
+	xtce_dyn_result r;
+
+	snprintf(path, sizeof path, "%s/set-on-failed.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	r = xtce_dyn_mission_read(docs, 1, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "set-on-failed:reject refuses a parameter to set at failed");
+	xtce_dyn_read_error_free(err);
+	err = NULL;
+	r = xtce_dyn_mission_read_resolved(docs, 1, on, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "set-on-failed-unverified:reject refuses one on a command "
+	      "without a FailedVerifier");
+	xtce_dyn_read_error_free(err);
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:never",
+			    "/Sat/Checked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER,
+	      "set-on-failed:failed-verifier: made when the FailedVerifier "
+	      "passes");
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:never",
+			    "/Sat/Unchecked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_NEVER,
+	      "set-on-failed-unverified:never: never made");
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:assumed",
+			    "/Sat/Unchecked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_AT_RELEASE,
+	      "set-on-failed-unverified:assumed: made at release");
 	free(doc);
 }
 
@@ -5502,6 +5599,7 @@ int main(int argc, char **argv)
 	run_required(m);
 	run_interface(m);
 	run_commanding(argv[1]);
+	run_set_on_failed(argv[1]);
 	if (failures != 0) {
 		fprintf(stderr, "dyn_test: %d checks failed\n", failures);
 		return 1;
