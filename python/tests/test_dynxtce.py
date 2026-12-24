@@ -2423,8 +2423,8 @@ class UnitsTest(unittest.TestCase):
 </SpaceSystem>"""
 
     # A Unit of m with the schema's defaults.
-    METRE = {"text": "m", "power": 1.0, "factor": "1",
-             "form": "calibrated", "description": None}
+    METRE = {"text": "m", "power": 1.0, "factor": "1", "form": "calibrated",
+             "description": None}
 
     def setUp(self):
         self.m = Mission([self.DOC])
