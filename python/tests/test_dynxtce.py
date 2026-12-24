@@ -310,7 +310,7 @@ class DynamicTest(unittest.TestCase):
                b"</IntegerParameterType></ParameterTypeSet>"
                b'</TelemetryMetaData><SpaceSystem name="Sub">'
                b"<TelemetryMetaData><ParameterSet>"
-               b'<Parameter name="X" parameterTypeRef="/Sat/U8"/>'
+               b'<Parameter name="X" parameterTypeRef="../U8"/>'
                b"</ParameterSet></TelemetryMetaData>"
                b'<SpaceSystem name="Deep"/></SpaceSystem></SpaceSystem>')
         for readings in ([], ["path-scope:upward"]):

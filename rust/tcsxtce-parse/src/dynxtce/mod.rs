@@ -2880,22 +2880,19 @@ impl Mission {
     }
 
     /// Gives the `--resolve-open` reading of an issue the mission was
-    /// read with.
+    /// read with, its default if none was given for it.
     ///
     /// # Arguments
     ///
-    /// * `tag` - The issue's tag, such as `name-scope`; one whose default
-    ///           is `reject`.
+    /// * `tag` - The issue's tag, such as `name-scope`, one of
+    ///           [`crate::resolve::ISSUES`] that text read at run time
+    ///           reads as the mission does.
     ///
     /// # Returns
     ///
-    /// The reading, `reject` if the mission was read with the default.
-    fn reading(&self, tag: &str) -> &str {
-        self.model
-            .resolve_open
-            .iter()
-            .find_map(|r| r.strip_prefix(tag)?.strip_prefix(':'))
-            .unwrap_or("reject")
+    /// The reading.
+    fn reading(&self, tag: &str) -> &'static str {
+        self.resolve.get(tag)
     }
 
     /// Finds the first of the keys a path may name that a table holds.
