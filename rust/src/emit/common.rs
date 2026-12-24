@@ -2783,15 +2783,37 @@ pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
 pub const MONITOR_FAILS: &str =
     "When a change range's change is a percentage of a sample of 0, which \
      can't be judged under --resolve-open percent-change-baseline-zero:error \
-     (PercentOfZero, naming the value): that sample isn't recorded, and the \
-     values after it aren't evaluated.";
+     (PercentOfZero, naming the value; the first, when more than one can't \
+     be judged): that value has no level, and its sample is recorded but \
+     not counted, while the other values are still judged and their levels \
+     given.";
+
+/// When a generated Python packet's `monitor` method raises: as
+/// [`MONITOR_FAILS`], with the levels on the exception.
+pub const MONITOR_FAILS_PY: &str =
+    "When a change range's change is a percentage of a sample of 0, which \
+     can't be judged under --resolve-open percent-change-baseline-zero:error \
+     (PercentOfZero, naming the value; the first, when more than one can't \
+     be judged): that value has no level, and its sample is recorded but \
+     not counted, while the other values are still judged. The exception's \
+     attribute `levels` holds the list that would have been returned.";
+
+/// What a generated Python `_monitor_<site>` method returns.
+pub const MONITOR_SITE_RETURNS: &str =
+    "None, or the PacketError PercentOfZero of the first of its values \
+     whose change range's change is a percentage of a sample of 0, which \
+     can't be judged under --resolve-open \
+     percent-change-baseline-zero:error: that value has no level, and its \
+     sample is recorded but not counted, while the others are still judged.";
 
 /// What a generated C `_monitor` function returns.
 pub const MONITOR_C_RETURNS: &str =
     "XTCE_PK_OK, or XTCE_PK_PERCENT_OF_ZERO when a change range's change \
      is a percentage of a sample of 0, which can't be judged under \
-     --resolve-open percent-change-baseline-zero:error: that sample isn't \
-     recorded, and the values after it aren't evaluated.";
+     --resolve-open percent-change-baseline-zero:error; `err` names the \
+     value, the first when more than one can't be judged. That value's \
+     level is XTCE_PK_ABSENT, and its sample is recorded but not counted, \
+     while the other values are still judged and their levels stored.";
 
 /// The parameters of the generated monitor methods, in Rust and Python.
 pub const MONITOR_PARAMS: [(&str, &str); 2] = [

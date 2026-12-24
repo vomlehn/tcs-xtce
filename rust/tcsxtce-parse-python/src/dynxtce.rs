@@ -2886,6 +2886,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
+    /// * `py`      - The Python interpreter.
     /// * `scratch` - What unpacking gave.
     /// * `monitor` - The alarm monitor.
     /// * `t`       - The packet's time, in seconds.
@@ -2898,20 +2899,34 @@ impl Mission {
     ///
     /// What a supplied function raised; `PacketError` when a change
     /// range's change is a percentage of a sample of 0, which can't be
-    /// judged, naming the value.
+    /// judged under `resolve_open=["percent-change-baseline-zero:error"]`,
+    /// naming the value (the first, when more than one can't be judged).
+    /// Its attribute `levels` holds what would have been returned: every
+    /// value's name and level, `None` for each that can't be judged, the
+    /// others judged as ever.
     fn monitor_alarms(
         &self,
+        py: Python<'_>,
         scratch: &Scratch,
         monitor: &mut Monitor,
         t: f64,
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
-        self.m
-            .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
-                v.push((alarm_name(n, ix), l.map(|l| l.name())))
-            })
-            .map_err(|e| run_error(&self.m, e))?;
+        let got =
+            self.m
+                .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
+                    v.push((alarm_name(n, ix), l.map(|l| l.name())))
+                });
+        // What a supplied function raised comes first.
         raise_kept()?;
+        if let Err(e) = got {
+            let packet = matches!(e, xd::RunError::Packet(_));
+            let err = run_error(&self.m, e);
+            if packet {
+                err.value(py).setattr("levels", v)?;
+            }
+            return Err(err);
+        }
         Ok(v)
     }
 

@@ -4689,13 +4689,17 @@ static void keep_pair_level(void *ctx, const char *pattern, size_t len,
  *
  * @param doc       The mission.
  * @param readings  The --resolve-open value it is read with.
- * @param values    The value of both X and Y in each packet.
+ * @param values    The value of X in each packet, and of Y too where `y`
+ *                  is NULL.
+ * @param y         The value of Y in each packet, or NULL.
  * @param n         How many packets there are.
- * @param want      The levels of X and Y in each packet; -100 for both
- *                  where the monitor fails with XTCE_PK_PERCENT_OF_ZERO,
- *                  after which the run stops. */
+ * @param want      The levels of X and Y in each packet; -1 for no level.
+ *                  Where X has none, the monitor fails with
+ *                  XTCE_PK_PERCENT_OF_ZERO naming X, having still given
+ *                  every level, and the run goes on. */
 static void percent_run(const char *doc, const char *readings,
-			const int8_t *values, size_t n, const level_pair *want)
+			const int8_t *values, const int8_t *y, size_t n,
+			const level_pair *want)
 {
 	xtce_dyn_document docs[1];
 	xtce_dyn_mission *m = NULL;
@@ -4715,7 +4719,8 @@ static void percent_run(const char *doc, const char *readings,
 	   m, "P");
 	for (i = 0; i < n; i++) {
 		const uint8_t data[2] = {(uint8_t)values[i],
-					 (uint8_t)values[i]};
+					 (uint8_t)(y != NULL ? y[i]
+						   : values[i])};
 		struct levels l = {0, {0, 0}};
 		xtce_dyn_result r;
 
@@ -4725,7 +4730,10 @@ static void percent_run(const char *doc, const char *readings,
 			break;
 		r = xtce_dyn_monitor_alarms(m, scratch, mon, (double)i,
 					    keep_pair_level, &l);
-		if (want[i][0] == -100) {
+		check(l.n == 2 && l.level[0] == want[i][0]
+		      && l.level[1] == want[i][1],
+		      readings);
+		if (want[i][0] == -1) {
 			char msg[1024];
 
 			check(r.status == XTCE_DYN_STATUS_PACKET
@@ -4744,13 +4752,11 @@ static void percent_run(const char *doc, const char *readings,
 			      && strstr(msg, "--resolve-open") == NULL
 			      && strstr(msg, "Resolutions::parse") == NULL,
 			      msg);
-			break;
+			check(strstr(msg, "the alarm of X") != NULL, msg);
+			continue;
 		}
 		if (!ok(r, m, readings))
 			break;
-		check(l.n == 2 && l.level[0] == want[i][0]
-		      && l.level[1] == want[i][1],
-		      readings);
 	}
 	xtce_dyn_monitor_free(mon);
 	xtce_dyn_scratch_free(scratch);
@@ -4768,8 +4774,17 @@ static void run_percent_change_baseline(const char *dir)
 {
 	static const int8_t values[] = {0, 5, 0, 0, -10, -5};
 	static const int8_t negative[] = {-10, -5};
-	enum { N = XTCE_PK_NORMAL, W = XTCE_PK_WARNING, F = -100 };
-	static const level_pair fails[] = {{N, N}, {F, F}};
+	/* Q394: X's rise from 0 can't be judged, but Y's fall from 10 to 5
+	 * is. */
+	static const int8_t x_from_0[] = {0, 5};
+	static const int8_t y_from_10[] = {10, 5};
+	enum { N = XTCE_PK_NORMAL, W = XTCE_PK_WARNING, F = -1 };
+	/* A change from 0 fails, but its sample is recorded (Q404): 0 after
+	 * 5 is judged, and -5 after -10. */
+	static const level_pair fails[] = {
+		{N, N}, {F, F}, {N, W}, {F, F}, {F, F}, {W, N},
+	};
+	static const level_pair others_judged[] = {{N, N}, {F, W}};
 	static const level_pair absolute[] = {{N, N}, {W, N}};
 	static const level_pair no_alarm[] = {
 		{N, N}, {N, N}, {N, W}, {N, N}, {N, N}, {N, W},
@@ -4859,22 +4874,27 @@ static void run_percent_change_baseline(const char *dir)
 		    "change-too-few:normal,change-sign:signed,"
 		    "percent-change-baseline-zero:tcsxtce-0,"
 		    "percent-change-baseline-negative:tcsxtce-0",
-		    values, 2, fails);
+		    values, NULL, 6, fails);
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:tcsxtce-0,"
+		    "percent-change-baseline-negative:tcsxtce-0",
+		    x_from_0, y_from_10, 2, others_judged);
 	percent_run(doc, "change-too-few:normal,change-sign:signed,"
 			 "all:tcsxtce-0",
-		    negative, 2, absolute);
+		    negative, NULL, 2, absolute);
 	percent_run(doc,
 		    "change-too-few:normal,change-sign:signed,"
 		    "percent-change-baseline-zero:no-alarm,"
 		    "percent-change-baseline-negative:signed",
-		    values, 6, no_alarm);
+		    values, NULL, 6, no_alarm);
 	/* The last reading of an issue wins: reject, then infinite. */
 	percent_run(doc,
 		    "change-too-few:normal,change-sign:signed,"
 		    "percent-change-baseline-zero:reject,"
 		    "percent-change-baseline-negative:absolute,"
 		    "percent-change-baseline-zero:infinite",
-		    values, 6, infinite);
+		    values, NULL, 6, infinite);
 	for (i = 0; i < sizeof empty_match / sizeof empty_match[0]; i++) {
 		xtce_dyn_mission *m = NULL;
 		xtce_dyn_read_error *why = NULL;

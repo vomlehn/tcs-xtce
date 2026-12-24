@@ -3981,7 +3981,10 @@ impl Mission {
     /// `--resolve-open validity-effect:mark-only`, nor is an element not
     /// decoded. Under `--resolve-open change-too-few:no-level`, a sample a
     /// change range has too few samples before to judge has no level
-    /// (`None`): it is recorded, but not counted.
+    /// (`None`): it is recorded, but not counted. Under `--resolve-open
+    /// percent-change-baseline-zero:error`, a sample whose change range's
+    /// change is a percentage of a sample of 0 has no level either: it is
+    /// recorded, but not counted (see Errors).
     ///
     /// # Arguments
     ///
@@ -3995,8 +3998,12 @@ impl Mission {
     /// Foreign, if the scratch or monitor is another mission's; Packet,
     /// with the error `PercentOfZero` naming the value, when a change
     /// range's change is a percentage of an earlier sample of 0, which
-    /// can't be judged: that sample isn't recorded, and the values after
-    /// it aren't evaluated.
+    /// can't be judged under `--resolve-open
+    /// percent-change-baseline-zero:error`. That value is given to `f`
+    /// with no level; its sample is recorded but not counted toward
+    /// minViolations; and the packet's other values are still judged and
+    /// given to `f` with their levels. When more than one
+    /// value can't be judged, the error names the first.
     pub fn monitor_alarms(
         &self,
         scratch: &Scratch,

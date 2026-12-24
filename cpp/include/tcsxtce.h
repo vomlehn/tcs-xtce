@@ -16902,8 +16902,12 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  * @return         Success, or a failure's result: a packet error of kind
  *                 PercentOfZero, naming the value, when a change range's
  *                 change is a percentage of a sample of 0, which can't be
- *                 judged; that sample isn't recorded, and the values after
- *                 it aren't evaluated. */
+ *                 judged under the resolve argument
+ *                 "percent-change-baseline-zero:error". `f` is still
+ *                 called for every value: that one with no level (-1),
+ *                 its sample recorded but not counted, and the others
+ *                 with their levels. When more than one value can't be
+ *                 judged, the result names the first. */
 xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
 					const xtce_dyn_scratch* scratch,
 					xtce_dyn_monitor* mon, double t,

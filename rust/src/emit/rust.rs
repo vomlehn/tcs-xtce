@@ -5652,14 +5652,26 @@ impl<'m> RustEmitter<'m> {
         );
         self.line(&format!("let () = pk::Room::<N, {count}>::CHECK;"), 2);
         self.line("out.clear();", 2);
+        // A value that can't be judged doesn't stop the others: the first
+        // such error is returned once all are judged.
+        let live = n.alarms.iter().any(|a| site_state(cx.m, a).is_some());
+        if live {
+            self.line("let mut failed = Ok(());", 2);
+        }
         for a in &n.alarms {
             if site_state(cx.m, a).is_some() {
-                self.line(&format!("self.monitor_{}(m, t, out)?;", a.name), 2);
+                self.line(
+                    &format!(
+                        "failed = failed.and(self.monitor_{}(m, t, out));",
+                        a.name
+                    ),
+                    2,
+                );
             } else {
                 self.line(&format!("self.alarm_{}(out);", a.name), 2);
             }
         }
-        self.line("Ok(())", 2);
+        self.line(if live { "failed" } else { "Ok(())" }, 2);
         self.line("}", 1);
         // Under validity-effect:withhold (undefined 119) the algorithms,
         // the alarms and the other fields' ValidityConditions read a field
@@ -5768,6 +5780,11 @@ impl<'m> RustEmitter<'m> {
         if live && a.in_array() {
             self.line("let k0 = 0usize;", 2);
         }
+        if live {
+            // The first error of an element that can't be judged, given
+            // once the others are judged.
+            self.line("let mut failed = Ok(());", 2);
+        }
         let plan = site_plan(l.vt(), a);
         let mut depth = 2usize;
         // The place of the value's monitor state so far.
@@ -5846,7 +5863,12 @@ impl<'m> RustEmitter<'m> {
             } else {
                 format!("&mut m.{}", w.ident)
             };
-            format!("self.watch_{}({x}, {s}, t)?", a.name)
+            // One that can't be judged has no level.
+            format!(
+                "match self.watch_{}({x}, {s}, t) {{ Ok(lv) => lv, Err(e) => \
+                 {{ failed = failed.and(Err(e)); None }} }}",
+                a.name
+            )
         } else {
             format!("self.level_{}({x})", a.name)
         };
@@ -5872,7 +5894,7 @@ impl<'m> RustEmitter<'m> {
             depth -= 1;
         }
         if live {
-            self.line("Ok(())", 2);
+            self.line("failed", 2);
         }
         self.line("}", 1);
     }
@@ -5952,6 +5974,9 @@ impl<'m> RustEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 2);
         self.line("let mut lv = 0u8;", 2);
         let al = &a.alarm;
+        if live && al.changes() {
+            self.line("let mut zero = false;", 2);
+        }
         if live && al.waits() {
             self.line("let mut wait = false;", 2);
         }
@@ -6013,9 +6038,7 @@ impl<'m> RustEmitter<'m> {
                 }
                 Step::Hit => self.line("hit = true;", depth),
                 Step::ResetPersist => self.line("(mv, mc) = (1, 1);", depth),
-                Step::Def(ad) => {
-                    self.alarm_def(ad, vt, place, depth, live, &a.pattern)
-                }
+                Step::Def(ad) => self.alarm_def(ad, vt, place, depth, live),
                 Step::Off => {
                     self.line("// Disabled: no alarm is active.", depth);
                     if live {
@@ -6030,6 +6053,20 @@ impl<'m> RustEmitter<'m> {
                     &format!("s.push({}, t);", math_value(vt, "x", Lang::Rust)),
                     2,
                 );
+            }
+            if al.changes() {
+                // A change that can't be judged: recorded, but not
+                // counted.
+                self.line("if zero {", 2);
+                self.line(
+                    &format!(
+                        "return Err(pk::PacketError::PercentOfZero {{ field: \
+                         {} }});",
+                        rstr(&a.pattern)
+                    ),
+                    3,
+                );
+                self.line("}", 2);
             }
             if al.waits() {
                 // Recorded, but not counted.
@@ -6307,8 +6344,6 @@ impl<'m> RustEmitter<'m> {
     /// * `live`    - Whether to check its change ranges, on AlarmState `s`
     ///               at time `t`, and set `mv` and `mc` to its
     ///               minViolations and minConformance.
-    /// * `pattern` - The value's name, `[]` where each index goes, which a
-    ///               change range that can't be judged names.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -6316,7 +6351,6 @@ impl<'m> RustEmitter<'m> {
         place: Place<'_>,
         depth: usize,
         live: bool,
-        pattern: &str,
     ) {
         for r in raises(ad, &vt.kind, live) {
             match r {
@@ -6361,13 +6395,10 @@ impl<'m> RustEmitter<'m> {
                         }
                         self.line("}", depth + 1);
                     }
+                    // Recorded, but not counted: the error comes after
+                    // the sample is recorded.
                     self.line(
-                        &format!(
-                            "pk::Delta::PercentOfZero => return \
-                             Err(pk::PacketError::PercentOfZero {{ field: \
-                             {} }}),",
-                            rstr(pattern)
-                        ),
+                        "pk::Delta::PercentOfZero => zero = true,",
                         depth + 1,
                     );
                     if c.no_level {

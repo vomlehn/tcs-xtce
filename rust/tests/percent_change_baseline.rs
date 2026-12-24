@@ -28,37 +28,54 @@ use tcsxtce::packet::AlarmLevel::{self, Normal, Warning};
 const VALUES: [i8; 6] = [0, 5, 0, 0, -10, -5];
 
 /// The levels of X (a warning on a rise of 40% or more) and of Y (on a
-/// fall of 40% or more) in each packet, or the error's kind.
-type Levels = Vec<Result<(Option<AlarmLevel>, Option<AlarmLevel>), String>>;
+/// fall of 40% or more) in each packet, and the error's kind and the
+/// value it names, if the monitor fails.
+type Levels = Vec<(
+    Option<AlarmLevel>,
+    Option<AlarmLevel>,
+    Option<(&'static str, &'static str)>,
+)>;
 
-/// Monitors a packet of each of the values with one of the generated
-/// missions, stopping at the first error.
+/// Monitors each packet with one of the generated missions, going on
+/// after an error.
 macro_rules! levels {
-    ($m:ident, $values:expr) => {{
+    ($m:ident, $packets:expr) => {{
         use tcsxtce::packet::{Alarms, Packet};
         let mut monitor = $m::AlarmMonitor::default();
         let mut got: Levels = Vec::new();
-        for (t, x) in $values.iter().enumerate() {
-            let b = *x as u8;
-            let p = $m::P::decode(&[b, b]).unwrap();
+        for (t, [x, y]) in $packets.into_iter().enumerate() {
+            let p = $m::P::decode(&[x as u8, y as u8]).unwrap();
             let mut out = Alarms::<{ $m::P::ALARMS }>::new();
-            if let Err(e) = p.monitor(&mut monitor, t as f64, &mut out) {
-                got.push(Err(e.kind().to_string()));
-                break;
-            }
+            let failed = p
+                .monitor(&mut monitor, t as f64, &mut out)
+                .err()
+                .map(|e| (e.kind(), e.names().0));
             let level = |name: &str| {
                 out.as_slice()
                     .iter()
                     .find(|a| a.pattern == name)
                     .and_then(|a| a.level)
             };
-            got.push(Ok((level("x"), level("y"))));
+            got.push((level("x"), level("y"), failed));
         }
         got
     }};
 }
 
-/// Gives each pair of levels as the monitor reports them.
+/// Gives packets holding each value in both X and Y.
+///
+/// # Arguments
+///
+/// * `values` - The values.
+///
+/// # Returns
+///
+/// The packets' values.
+fn both(values: &[i8]) -> Vec<[i8; 2]> {
+    values.iter().map(|&v| [v, v]).collect()
+}
+
+/// Gives each pair of levels as the monitor reports them, with no error.
 ///
 /// # Arguments
 ///
@@ -68,18 +85,43 @@ macro_rules! levels {
 ///
 /// The levels.
 fn ok(pairs: &[(AlarmLevel, AlarmLevel)]) -> Levels {
-    pairs.iter().map(|&(x, y)| Ok((Some(x), Some(y)))).collect()
+    pairs
+        .iter()
+        .map(|&(x, y)| (Some(x), Some(y), None))
+        .collect()
 }
 
 #[test]
 fn tcsxtce_0_fails_on_a_change_from_0_and_divides_by_the_absolute_value() {
-    // error: the rise from 0 fails the monitor, naming the value.
+    // error: the rise from 0 fails the monitor, naming the value, and
+    // neither X nor Y, both from 0, has a level.
     let (n, w) = (Normal, Warning);
     let mut want = ok(&[(n, n)]);
-    want.push(Err("PercentOfZero".into()));
-    assert_eq!(levels!(old, VALUES), want);
+    want.push((None, None, Some(("PercentOfZero", "x"))));
+    assert_eq!(levels!(old, both(&[0, 5])), want);
     // absolute: -10 to -5 is a rise of 50%.
-    assert_eq!(levels!(old, [-10i8, -5]), ok(&[(n, n), (w, n)]));
+    assert_eq!(levels!(old, both(&[-10, -5])), ok(&[(n, n), (w, n)]));
+}
+
+#[test]
+fn a_value_that_cant_be_judged_leaves_the_others_judged() {
+    // Q394: X's rise from 0 can't be judged, but Y's fall from 10 to 5,
+    // 50%, after it in the packet is still judged: a warning.
+    let n = Normal;
+    let mut want = ok(&[(n, n)]);
+    want.push((None, Some(Warning), Some(("PercentOfZero", "x"))));
+    assert_eq!(levels!(old, [[0, 10], [5, 5]]), want);
+}
+
+#[test]
+fn a_sample_that_cant_be_judged_is_recorded() {
+    // Q404: 5's change from 0 can't be judged, but 5 is recorded: 7's
+    // change is taken from it, a rise of 40%, a warning for X.
+    let (n, w) = (Normal, Warning);
+    let mut want = ok(&[(n, n)]);
+    want.push((None, None, Some(("PercentOfZero", "x"))));
+    want.extend(ok(&[(w, n)]));
+    assert_eq!(levels!(old, both(&[0, 5, 7])), want);
 }
 
 #[test]
@@ -88,7 +130,7 @@ fn no_alarm_raises_nothing_from_0_and_signed_divides_by_the_sample() {
     // nothing; -10 to -5 is -50%, a fall, under signed.
     let (n, w) = (Normal, Warning);
     let want = ok(&[(n, n), (n, n), (n, w), (n, n), (n, n), (n, w)]);
-    assert_eq!(levels!(no_alarm, VALUES), want);
+    assert_eq!(levels!(no_alarm, both(&VALUES)), want);
 }
 
 #[test]
@@ -97,5 +139,5 @@ fn infinite_rises_and_falls_without_bound_from_0_and_not_from_0_to_0() {
     // fall; -10 to -5 is a rise of 50% under absolute.
     let (n, w) = (Normal, Warning);
     let want = ok(&[(n, n), (w, n), (n, w), (n, n), (n, w), (w, n)]);
-    assert_eq!(levels!(infinite, VALUES), want);
+    assert_eq!(levels!(infinite, both(&VALUES)), want);
 }
