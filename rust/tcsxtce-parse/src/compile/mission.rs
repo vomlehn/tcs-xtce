@@ -2290,6 +2290,12 @@ impl<'a> Compiler<'a> {
             find_sites(&vt, top, &mut found);
             for f in found {
                 let Some(a) = f.alarm.clone() else { continue };
+                if a.command {
+                    if let Some(e) = self.command_alarm_refusal(n, &f.xtce) {
+                        self.drop_failed(n, e)?;
+                        continue;
+                    }
+                }
                 let what = format!("{nkey}: alarm of {}", f.xtce);
                 if !a.note.is_empty() {
                     self.drop_criteria(n, format!("{what}: {}", a.note));
@@ -2364,6 +2370,52 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// Refuses, as `--resolve-open command-alarm-check:reject` asks, the
+    /// alarm of a value of a container or meta-command of CommandMetaData
+    /// whose type, one a CommandMetaData defines, has the alarm: the
+    /// application sets that value to pack it, and XTCE doesn't say
+    /// whether the alarm of a value set, rather than decoded, is checked
+    /// (undefined 144). The caller drops the alarm, so that parsing
+    /// refuses the document unless `skip_unsupported` is set.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `value` - The value's name from XTCE names, such as `Cmd.Level`.
+    ///
+    /// # Returns
+    ///
+    /// The refusal; `None` for a packet outside CommandMetaData, whose
+    /// values only decoding gives, or under another reading.
+    fn command_alarm_refusal(
+        &self,
+        n: &Shared<Node>,
+        value: &str,
+    ) -> Option<Error> {
+        let nb = n.get(&self.recs);
+        if !nb.in_command_metadata
+            || !self.resolve.is("command-alarm-check", "reject")
+        {
+            return None;
+        }
+        let what = if nb.kind == "tm" {
+            "container"
+        } else {
+            "meta-command"
+        };
+        crate::resolve::rejected::<()>(
+            "command-alarm-check",
+            &format!("{what} {}", nb.key),
+            &format!(
+                "the application sets {value}, whose type is a parameter \
+                 type of CommandMetaData with an alarm, to pack it, and \
+                 XTCE doesn't say whether the alarm of a value set rather \
+                 than decoded is checked (undefined 144)"
+            ),
+        )
+        .err()
+    }
+
     /// Binds an alarm to a packet's values.
     ///
     /// # Arguments
@@ -2434,6 +2486,7 @@ impl<'a> Compiler<'a> {
             contexts,
             note: String::new(),
             key: String::new(),
+            command: a.command,
         })
     }
 

@@ -497,6 +497,9 @@ impl Compiler<'_> {
         if da.is_none() && cl.is_none() {
             return None;
         }
+        // A CommandMetaData's type, whose alarm on a value set rather than
+        // decoded is undefined 144.
+        let command = self.command_ptypes.contains(key);
         let mut build = || -> Result<Alarm> {
             let mut default = match &da {
                 Some(a) => Some(self.alarm_def(key, a, vt, where_)?),
@@ -588,6 +591,7 @@ impl Compiler<'_> {
                 contexts,
                 note: String::new(),
                 key: String::new(),
+                command,
             })
         };
         let note = match build() {
@@ -615,6 +619,7 @@ impl Compiler<'_> {
             contexts: Vec::new(),
             note,
             key: String::new(),
+            command,
         })
     }
 

@@ -3832,6 +3832,7 @@ impl Mission {
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
+                false,
                 &mut f,
             );
         }
@@ -3879,6 +3880,7 @@ impl Mission {
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 m,
+                false,
                 &mut f,
             );
             if let Err(name) = got {
@@ -3889,6 +3891,60 @@ impl Mission {
                 }));
             }
         }
+        Ok(())
+    }
+
+    /// Evaluates the alarms of the values the program has set in a store
+    /// for a container or meta-command, as `--resolve-open
+    /// command-alarm-check:on-set` reads XTCE: the alarm of a value of a
+    /// parameter type a CommandMetaData defines is checked each time the
+    /// value is set, as a decoded value's is when it arrives (undefined
+    /// 144). Only such values are given, on these values alone: change
+    /// ranges, minViolations and minConformance count only them, as
+    /// [`Mission::alarms`] counts a packet. Each is given as
+    /// [`Mission::alarms`] gives a decoded one: one for a value in no
+    /// array, `None` when it isn't set, and one for each element set of
+    /// an array.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The values set.
+    /// * `f`      - Called as [`Mission::alarms`] calls it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under any other reading of `command-alarm-check`,
+    /// with a reason naming the reading in force and `on-set`, or if the
+    /// node can't be packed; Packet, with the error `BadSize`, if a value
+    /// set is of another shape than its field; Foreign, for another
+    /// mission's node or store.
+    pub fn set_alarms(
+        &self,
+        node: NodeId,
+        values: &Store,
+        mut f: impl FnMut(&str, &[u32], Option<AlarmLevel>),
+    ) -> Result<(), RunError> {
+        if node.mission != self.id || values.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        if let Some(w) = self.set_alarms_refused {
+            return Err(RunError::Unsupported(w));
+        }
+        if let Some(w) = self.unsupported_reason(node, true) {
+            return Err(RunError::Unsupported(w));
+        }
+        let n = &self.nodes[node.index].node;
+        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
+        self.gather_fields(n, values, &mut ws)?;
+        // Without a monitor, no change range is judged, so none fails.
+        let _ = alarms::levels(
+            n.get(self.plan.recs()),
+            &ws.vals,
+            None,
+            true,
+            &mut f,
+        );
         Ok(())
     }
 
@@ -3932,41 +3988,25 @@ impl Mission {
         Ok(())
     }
 
-    /// Packs a packet of a concrete container or meta-command from the
-    /// current values of its slots. What XTCE fixes -- restriction
-    /// criteria, argument assignments, fixed values, length fields and
-    /// checksums -- the codec writes.
+    /// Gathers the current values of a container's or meta-command's
+    /// fields from a store into a workspace, as packing starts by doing.
     ///
     /// # Arguments
     ///
-    /// * `node`   - The container or meta-command.
+    /// * `n`      - The container or meta-command.
     /// * `values` - The current values.
-    /// * `out`    - The buffer the bytes go to.
-    ///
-    /// # Returns
-    ///
-    /// The bytes.
+    /// * `ws`     - The workspace, the store's own, locked.
     ///
     /// # Errors
     ///
-    /// Packet, if a value is missing or doesn't fit, or the criteria
-    /// don't hold; Unsupported, if the node is abstract or of a kind the
-    /// codec doesn't run yet; Foreign, for another mission's node or
-    /// store.
-    pub fn pack<'b>(
+    /// Packet, with the error `BadSize`, if a value set is of another
+    /// shape than its field.
+    fn gather_fields(
         &self,
-        node: NodeId,
+        n: &Shared<Node>,
         values: &Store,
-        out: &'b mut Buffer,
-    ) -> Result<&'b [u8], RunError> {
-        if node.mission != self.id || values.mission != self.id {
-            return Err(RunError::Foreign);
-        }
-        if let Some(w) = self.unsupported_reason(node, true) {
-            return Err(RunError::Unsupported(w));
-        }
-        let n = &self.nodes[node.index].node;
-        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
+        ws: &mut Workspace,
+    ) -> Result<(), RunError> {
         ws.vals.clear();
         ws.given.fill(false);
         ws.slot.fill(usize::MAX);
@@ -4012,6 +4052,45 @@ impl Mission {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Packs a packet of a concrete container or meta-command from the
+    /// current values of its slots. What XTCE fixes -- restriction
+    /// criteria, argument assignments, fixed values, length fields and
+    /// checksums -- the codec writes.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values.
+    /// * `out`    - The buffer the bytes go to.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// Packet, if a value is missing or doesn't fit, or the criteria
+    /// don't hold; Unsupported, if the node is abstract or of a kind the
+    /// codec doesn't run yet; Foreign, for another mission's node or
+    /// store.
+    pub fn pack<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        out: &'b mut Buffer,
+    ) -> Result<&'b [u8], RunError> {
+        if node.mission != self.id || values.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        if let Some(w) = self.unsupported_reason(node, true) {
+            return Err(RunError::Unsupported(w));
+        }
+        let n = &self.nodes[node.index].node;
+        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
+        self.gather_fields(n, values, &mut ws)?;
         self.check_fixed(node.index, values, &ws.vals)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {

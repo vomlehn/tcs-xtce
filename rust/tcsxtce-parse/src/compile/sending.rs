@@ -13,8 +13,8 @@
 
 use crate::generated as x;
 use crate::model::{
-    AlarmSuspension, Constraint, Interlock, ParamRef, ParameterToSet, Postfix,
-    SetValue,
+    AlarmSuspension, Constraint, Encoding, Interlock, ParamRef, ParameterToSet,
+    Postfix, SetValue, VType,
 };
 use crate::resolve::rejected;
 
@@ -331,7 +331,10 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if a name doesn't resolve, a NewValue doesn't fit its
     /// parameter's type, or a Derivation is malformed or uses a value
-    /// that isn't a number.
+    /// that isn't a number; Unsupported, under `--resolve-open
+    /// command-alarm-check:reject`, the default, for one that sets a
+    /// value whose type, one a CommandMetaData defines, has an alarm
+    /// (undefined 144).
     fn own_to_set(&mut self, key: &Key) -> Result<Vec<ParameterToSet>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.parameter_to_set_list else {
@@ -347,6 +350,19 @@ impl<'a> Compiler<'a> {
             );
             let (parameter, vt) =
                 self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
+            let alarmed = vt.as_deref().is_some_and(command_alarm);
+            if alarmed && self.resolve.is("command-alarm-check", "reject") {
+                return rejected(
+                    "command-alarm-check",
+                    &where_,
+                    "it sets a value whose type is a parameter type of \
+                     CommandMetaData with an alarm, and XTCE doesn't say \
+                     whether the alarm of a value set rather than decoded \
+                     is checked (undefined 144)",
+                );
+            }
+            let check_alarm =
+                alarmed && self.resolve.is("command-alarm-check", "on-set");
             let value = match &p.choice {
                 x::ParameterToSetChoice::NewValue(v) => {
                     if let Some(vt) = &vt {
@@ -375,6 +391,7 @@ impl<'a> Compiler<'a> {
                     .unwrap_or(x::VerifierEnumerationType::Complete)
                     .as_str()
                     .to_string(),
+                check_alarm,
             });
         }
         Ok(out)
@@ -574,6 +591,28 @@ impl<'a> Compiler<'a> {
             });
         }
         Ok(out)
+    }
+}
+
+/// Says whether a value has an alarm of a parameter type a CommandMetaData
+/// defines, its own or a member's or element's: one whose alarm on a value
+/// set rather than decoded `--resolve-open command-alarm-check` reads
+/// (undefined 144).
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+///
+/// # Returns
+///
+/// Whether it has.
+fn command_alarm(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Array(e) => command_alarm(&e.elem),
+        Encoding::Aggregate(e) => {
+            e.members.iter().any(|m| command_alarm(&m.vtype))
+        }
+        _ => vt.alarm.as_ref().is_some_and(|a| a.command),
     }
 }
 

@@ -1387,6 +1387,11 @@ pub struct Mission {
     most_outputs: usize,
     /// The parameters whose alarms an alarm monitor keeps.
     monitored: alarms::Monitored,
+    /// The number of the reason [`Mission::set_alarms`] is refused, under
+    /// every reading of `--resolve-open command-alarm-check` but
+    /// `on-set`, as [`Mission::reason`] gives its text; `None` under
+    /// `on-set`.
+    set_alarms_refused: Option<u32>,
     /// The sync patterns and masks its streams' deframers borrow.
     patterns: streams::Patterns,
     /// The string and binary slots with no maximum size of their own.
@@ -2633,6 +2638,19 @@ impl Mission {
                 plan.register(&format!("{}: {w}", t.key))
             }));
         }
+        // Why set_alarms is refused, under any reading of undefined 144
+        // but on-set; the settings are marked, for the caller's front end
+        // to spell.
+        let check = c.resolve.get("command-alarm-check");
+        let set_alarms_refused = (check != "on-set").then(|| {
+            plan.register(&format!(
+                "the alarm of a value the program sets is checked only \
+                 under \x01--resolve-open command-alarm-check:on-set, and \
+                 \x02--resolve-open command-alarm-check:{check} is in \
+                 force, as XTCE doesn't say whether such an alarm is \
+                 checked (undefined 144 in tcs-xtce's XTCE issues)"
+            ))
+        });
         // Made: the model is only read from now on, and shared by the
         // mission and every store and scratch made from it.
         model.recs = std::mem::take(&mut c.recs);
@@ -2682,6 +2700,7 @@ impl Mission {
             hooks,
             most_outputs,
             monitored,
+            set_alarms_refused,
             patterns,
             unbounded,
             alone,
