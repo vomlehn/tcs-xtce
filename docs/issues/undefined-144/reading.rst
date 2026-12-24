@@ -9,4 +9,6 @@
      ``timeWindowIsRelativeTo`` names: ``Mission::verifiers`` gives the
      window's start as ``PT0S``, as though it were written, so that an
      application needs no reading of its own, and the C and Python
-     bridges give the same.
+     bridges give the same. Yamcs reads it so: its verifier starts
+     checking at once where a window has no start (Yamcs's
+     ``CommandVerificationHandler.scheduleVerifier``).
