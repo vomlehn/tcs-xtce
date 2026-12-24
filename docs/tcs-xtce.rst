@@ -6198,7 +6198,18 @@ Ignored, without a warning
      is;
    * a type's ``UnitSet`` and its ``Unit`` elements, which describe the
      units of the value. They are not a time encoding's ``units``, which
-     are used;
+     are used. The Rust run-time codec reports them:
+     ``Mission::units(slot)`` gives the ``Unit`` elements of the type of
+     a parameter's or argument's slot (for a member or element, its own
+     type's) in document order, each a ``dynxtce::Unit`` with its text,
+     ``power`` (1 when left out), ``factor`` (``"1"`` when left out, as
+     text), ``form`` (a ``dynxtce::UnitForm``: ``Calibrated`` when left
+     out, ``Uncalibrated`` or ``Raw``) and ``description``, the defaults
+     being the XTCE 1.2 and 1.3 schemas'. A type with no ``UnitSet``, or
+     with an empty one, has its base type's, read as ``--resolve-open
+     base-type-merge`` says (see `contradictory 9`_); one with none at
+     all, and a time, array or aggregate type, has none. They are
+     resolved when the mission is read, so asking allocates nothing;
    * a ``MetaCommand``'s ``SystemName``;
    * a ``SpaceSystem``'s ``systemType``, ``assetType``,
      ``operationalStatus`` and ``xml:base`` (which matters only to a

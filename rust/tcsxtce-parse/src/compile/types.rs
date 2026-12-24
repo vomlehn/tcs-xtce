@@ -1397,6 +1397,10 @@ impl Compiler<'_> {
             );
         }
         let t = self.inherited(key, table, &[])?;
+        vt.units = t
+            .unit_set()
+            .map(|s| s.unit.iter().map(crate::model::Unit::from_xtce).collect())
+            .unwrap_or_default();
         if let Some(v) = t.initial_value() {
             // A type's own JSON gives the members it leaves out nothing:
             // they start with their own.
