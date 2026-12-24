@@ -1136,6 +1136,90 @@ fn a_percentage_for_another_stage_is_warned_of() {
 }
 
 #[test]
+fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
+    let reject = "stage-without-verifier:reject";
+    let assumed = "stage-without-verifier:assumed";
+    // A parameter to set at a stage no verifier checks: the Element
+    // Description settles it, so no setting refuses it.
+    let to_set = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="queued">
+          <NewValue>5</NewValue></ParameterToSet>
+        <ParameterToSet parameterRef="/Sat/F"><NewValue>1.5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let (m, c) = read(&doc("", to_set), &[reject]).unwrap();
+    let stages: Vec<_> = m
+        .parameters_to_set(c)
+        .iter()
+        .map(|s| s.set_on.as_str())
+        .collect();
+    assert_eq!(stages, ["queued", "complete"]);
+    // An Interlock waiting for a stage no verifier checks, by default
+    // complete, is refused, naming the stage, the missing verifier and
+    // the setting that relaxes it.
+    for (il, stage, element) in [
+        ("<Interlock/>", "complete", "CompleteVerifier"),
+        (
+            r#"<Interlock verificationToWaitFor="executing"/>"#,
+            "executing",
+            "ExecutionVerifier",
+        ),
+    ] {
+        let e = read(&doc("", il), &[reject]).err().unwrap();
+        for says in [
+            "stage-without-verifier:reject rejects it",
+            "other resolution, assumed",
+            &format!("verificationToWaitFor=\"{stage}\""),
+            element,
+            "incomplete 12",
+        ] {
+            assert!(e.contains(says), "{il}: {says}: {e}");
+        }
+        let (m, c) = read(&doc("", il), &[assumed]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, stage);
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+    }
+    // A verifier of the stage, here the base's, lets it be read.
+    let base = set(&simple("Queued", "", 1));
+    let il = r#"<Interlock verificationToWaitFor="queued"/>"#;
+    let (m, c) = read(&doc(&base, il), &[reject]).unwrap();
+    assert_eq!(m.interlock(c).unwrap().wait_for, "queued");
+    // A verifier of another stage doesn't.
+    let other = set(&simple("Accepted", "", 1));
+    let e = read(&doc(&other, il), &[reject]).err().unwrap();
+    assert!(e.contains("QueuedVerifier"), "{e}");
+    // An alarm suspension starting at a stage no verifier checks is
+    // refused; one at release, the default, which no verifier checks, is
+    // not, and nor is one at failed or an Interlock waiting for it.
+    let suspend = |at: &str| {
+        format!(
+            r#"<ParametersToSuspendAlarmsOnSet>
+            <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+              suspenseTime="PT1S" {at}/>
+            </ParametersToSuspendAlarmsOnSet>"#
+        )
+    };
+    let e = read(
+        &doc("", &suspend(r#"verifierToTriggerOn="received""#)),
+        &[reject],
+    )
+    .err()
+    .unwrap();
+    assert!(e.contains("ReceivedVerifier"), "{e}");
+    assert!(e.contains("ParameterToSuspendAlarmsOn /Sat/T"), "{e}");
+    let (m, c) = read(
+        &doc("", &suspend(r#"verifierToTriggerOn="received""#)),
+        &[assumed],
+    )
+    .unwrap();
+    assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
+    for at in ["", r#"verifierToTriggerOn="failed""#] {
+        assert!(read(&doc("", &suspend(at)), &[reject]).is_ok(), "{at}");
+    }
+    let failed = r#"<Interlock verificationToWaitFor="failed"/>"#;
+    assert!(read(&doc("", failed), &[reject]).is_ok());
+}
+
+#[test]
 fn parameters_to_set_follow_the_reading() {
     let base = r#"<ParameterToSetList>
         <ParameterToSet parameterRef="/Sat/T"><NewValue>5</NewValue>
