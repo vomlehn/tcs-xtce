@@ -7872,13 +7872,24 @@ impl<'m> CEmitter<'m> {
         self.line("(void)t;", 1);
         self.line("(void)err;", 1);
         self.line("*n = 0;", 1);
+        // A value that can't be judged doesn't stop the others: the first
+        // error is kept in `err` and returned once all are judged.
+        let live = n.alarms.iter().any(|a| site_state(cx.m, a).is_some());
+        if live {
+            self.line("int rc = XTCE_PK_OK;", 1);
+        }
         for a in &n.alarms {
             if site_state(cx.m, a).is_some() {
                 self.line(
                     &format!(
-                        "XTCE_PK_TRY({t}_monitor_{}(p, m, t, out, n, err));",
+                        "int rc_{0} = {t}_monitor_{0}(p, m, t, out, n, rc \
+                         == XTCE_PK_OK ? err : NULL);",
                         a.name
                     ),
+                    1,
+                );
+                self.line(
+                    &format!("if (rc == XTCE_PK_OK) rc = rc_{};", a.name),
                     1,
                 );
             } else {
@@ -7888,7 +7899,14 @@ impl<'m> CEmitter<'m> {
                 );
             }
         }
-        self.line("return XTCE_PK_OK;", 1);
+        self.line(
+            if live {
+                "return rc;"
+            } else {
+                "return XTCE_PK_OK;"
+            },
+            1,
+        );
         self.line("}", 0);
     }
 
@@ -7953,6 +7971,9 @@ impl<'m> CEmitter<'m> {
                 0,
             );
             self.line("size_t n = *np;", 1);
+            // The first error of an element that can't be judged, given
+            // once the others are judged.
+            self.line("int rc = XTCE_PK_OK;", 1);
         } else {
             params.push(("n", "How many `out` holds already."));
             self.doc(
@@ -7971,7 +7992,7 @@ impl<'m> CEmitter<'m> {
         }
         // What returning with the alarms stored so far is.
         let done = if live {
-            "*np = n; return XTCE_PK_OK;"
+            "*np = n; return rc;"
         } else {
             "return n;"
         };
@@ -8107,15 +8128,19 @@ impl<'m> CEmitter<'m> {
                 &format!("int lv = valid ? {call} : XTCE_PK_ABSENT;"),
                 depth,
             );
-            // A change range's change that can't be judged.
-            self.line("if (lv == XTCE_PK_UNJUDGED)", depth);
+            // A change range's change that can't be judged: no level,
+            // and the first such error kept.
+            self.line("if (lv == XTCE_PK_UNJUDGED) {", depth);
+            self.line("if (rc == XTCE_PK_OK)", depth + 1);
             self.line(
                 &format!(
-                    "return xtce_pk_fail(err, XTCE_PK_PERCENT_OF_ZERO, \
+                    "rc = xtce_pk_fail(err, XTCE_PK_PERCENT_OF_ZERO, \
                      {pat}, NULL);"
                 ),
-                depth + 1,
+                depth + 2,
             );
+            self.line("lv = XTCE_PK_ABSENT;", depth + 1);
+            self.line("}", depth);
             for s in store(rank, "lv") {
                 self.line(&s, depth);
             }
@@ -8196,6 +8221,9 @@ impl<'m> CEmitter<'m> {
             );
         }
         self.line("int lv = 0;", 1);
+        if live && al.changes() {
+            self.line("bool zero = false;", 1);
+        }
         if live && al.waits() {
             self.line("bool wait = false;", 1);
         }
@@ -8288,6 +8316,12 @@ impl<'m> CEmitter<'m> {
                     ),
                     1,
                 );
+            }
+            if al.changes() {
+                // A change that can't be judged: recorded, but not
+                // counted.
+                self.line("if (zero)", 1);
+                self.line("return XTCE_PK_UNJUDGED;", 2);
             }
             if al.waits() {
                 // Recorded, but not counted.
@@ -8456,11 +8490,13 @@ impl<'m> CEmitter<'m> {
                         ),
                         depth + 1,
                     );
+                    // Recorded, but not counted: the error comes after
+                    // the sample is recorded.
                     self.line(
                         "if (got == XTCE_PK_DELTA_PERCENT_OF_ZERO)",
                         depth + 1,
                     );
-                    self.line("return XTCE_PK_UNJUDGED;", depth + 2);
+                    self.line("zero = true;", depth + 2);
                     if c.no_level {
                         // Too few samples before it: no level, under
                         // change-too-few:no-level.

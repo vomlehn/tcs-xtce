@@ -3335,7 +3335,7 @@ pub struct Change {
     /// is infinite (0 for no change), as `--resolve-open
     /// percent-change-baseline-zero:infinite` reads it. Neither this nor
     /// `zero_no_alarm` is `percent-change-baseline-zero:error`: the
-    /// monitor fails with `PercentOfZero`.
+    /// monitor reports `PercentOfZero`.
     pub zero_infinite: bool,
     /// For a percentage, whether the change from a negative earlier
     /// sample is divided by the signed sample, as `--resolve-open
@@ -3615,6 +3615,17 @@ impl Alarm {
         self.defs()
             .iter()
             .any(|d| d.change.as_ref().is_some_and(|c| c.unjudged_carry))
+    }
+
+    /// Says whether any of its definitions has change ranges, whose
+    /// change may be a percentage of a sample of 0, which can't be judged
+    /// under `--resolve-open percent-change-baseline-zero:error`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any has.
+    pub fn changes(&self) -> bool {
+        self.defs().iter().any(|d| d.change.is_some())
     }
 
     /// Gives the samples of the value that its change ranges look back at.

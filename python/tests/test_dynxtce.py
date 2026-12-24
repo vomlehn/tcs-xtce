@@ -1074,22 +1074,24 @@ class DynamicTest(unittest.TestCase):
 
     def percent_levels(self, m, values):
         """Monitors a packet of each value of tests/mission/
-        percent-change-baseline.xtce, X and Y both holding it.
+        percent-change-baseline.xtce, X and Y both holding it, or X and Y
+        each holding its own where a value is a pair.
 
         Args:
             m:      The mission.
             values: The values, one a second.
 
         Returns:
-            The levels of X and Y in each packet, or "PercentOfZero" in
-            place of the pair where the monitor fails, after which no more
-            are monitored.
+            The levels of X and Y in each packet, or, where the monitor
+            fails, "PercentOfZero", the value it names and the levels the
+            exception carries; the packets after it are still monitored.
         """
         p = m.container(m.top, "/PercentBaseline/P")
         mon, got = m.monitor(), []
         for t, x in enumerate(values):
+            x, y = x if isinstance(x, tuple) else (x, x)
             scratch = m.scratch()
-            m.unpack(p, bytes([x & 0xff, x & 0xff]), scratch)
+            m.unpack(p, bytes([x & 0xff, y & 0xff]), scratch)
             try:
                 levels = m.monitor_alarms(scratch, mon, float(t))
             except PacketError as e:
@@ -1106,8 +1108,10 @@ class DynamicTest(unittest.TestCase):
                     str(e))
                 self.assertNotIn("Resolutions::parse", str(e))
                 self.assertNotIn("--resolve-open", str(e))
-                got.append("PercentOfZero")
-                break
+                named = "X" if "alarm of X" in str(e) else "Y"
+                got.append(("PercentOfZero", named,
+                            tuple(level for _, level in e.levels)))
+                continue
             got.append(tuple(level for _, level in levels))
         return got
 
@@ -1128,8 +1132,12 @@ class DynamicTest(unittest.TestCase):
         values = (0, 5, 0, 0, -10, -5)
         n, w = "normal", "warning"
         for readings, want in (
+                # A change from 0 fails, naming X, but its sample is
+                # recorded (Q404): 0 after 5 is judged.
                 ([f"{zero}:tcsxtce-0", f"{negative}:tcsxtce-0"],
-                 [(n, n), "PercentOfZero"]),
+                 [(n, n), ("PercentOfZero", "X", (None, None)), (n, w),
+                  ("PercentOfZero", "X", (None, None)),
+                  ("PercentOfZero", "X", (None, None)), (w, n)]),
                 ([f"{zero}:no-alarm", f"{negative}:signed"],
                  [(n, n), (n, n), (n, w), (n, n), (n, n), (n, w)]),
                 ([f"{zero}:infinite", f"{negative}:absolute"],
@@ -1138,6 +1146,10 @@ class DynamicTest(unittest.TestCase):
             self.assertEqual(self.percent_levels(m, values), want, readings)
         m = Mission([doc], resolve_open=[base, "all:tcsxtce-0"])
         self.assertEqual(self.percent_levels(m, (-10, -5)), [(n, n), (w, n)])
+        # Q394: X's change from 0 can't be judged, but Y's fall from 10
+        # to 5 after it is: the exception carries Y's warning.
+        self.assertEqual(self.percent_levels(m, ((0, 10), (5, 5))),
+                         [(n, n), ("PercentOfZero", "X", (None, w))])
 
     def test_a_read_error_says_where_it_is_as_attributes(self):
         with self.assertRaises(ValueError) as caught:

@@ -12,12 +12,18 @@
     the alarm):
 
     * ``error`` (tcs-xtce 0's reading; ``tcsxtce-0`` and
-      ``all:tcsxtce-0`` give it too): the sample can't be judged, and the
-      alarm monitor fails, naming the value, with the error
-      ``PercentOfZero`` (``XTCE_PK_PERCENT_OF_ZERO`` in C), from the
-      generated code's ``monitor``, ``Mission::monitor_alarms`` and their
-      C and Python forms; that sample isn't recorded, and the values
-      after it in the packet aren't evaluated.
+      ``all:tcsxtce-0`` give it too): the sample can't be judged. The
+      alarm monitor reports the error ``PercentOfZero``
+      (``XTCE_PK_PERCENT_OF_ZERO`` in C), naming the value, or the first
+      such value when there are more in the packet; the generated code's
+      ``monitor``, ``Mission::monitor_alarms`` and their C and Python
+      forms report it. That sample has no alarm level. It is recorded, so
+      that later changes are taken from it and the 0 leaves the samples
+      looked back at in time, but it is not counted toward
+      ``minViolations`` or ``minConformance``. The packet's other values
+      are still judged and their levels given: through the callback or
+      the alarms buffer before the error returns in Rust and C, and in
+      the attribute ``levels`` of the ``PacketError`` raised in Python.
     * ``no-alarm``: the change ranges raise nothing for the sample, as
       for a change per second with no time between the samples; the
       sample is recorded and counted, so that the value's level is
