@@ -6209,7 +6209,15 @@ Ignored, without a warning
      with an empty one, has its base type's, read as ``--resolve-open
      base-type-merge`` says (see `contradictory 9`_); one with none at
      all, and a time, array or aggregate type, has none. They are
-     resolved when the mission is read, so asking allocates nothing;
+     resolved when the mission is read, so asking allocates nothing.
+     The C bridge gives the same through ``xtce_dyn_unit_count(m,
+     slot)``, ``xtce_dyn_unit(m, slot, i, &info)`` (``power``, ``form``,
+     an ``XTCE_DYN_UNIT_FORM_`` code, and ``has_description``) and
+     ``xtce_dyn_unit_text(m, slot, i, which, buf, cap, &len)``
+     (``XTCE_DYN_TEXT_UNIT``, ``_FACTOR`` or ``_DESCRIPTION``), none of
+     which allocates; C++ through ``Mission::units(slot)``, a vector of
+     ``Mission::Unit``; and Python through ``Mission.units(slot)``, a
+     list of ``dict``\ s;
    * a ``MetaCommand``'s ``SystemName``;
    * a ``SpaceSystem``'s ``systemType``, ``assetType``,
      ``operationalStatus`` and ``xml:base`` (which matters only to a

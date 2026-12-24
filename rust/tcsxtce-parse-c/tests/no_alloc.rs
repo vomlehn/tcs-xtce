@@ -958,6 +958,39 @@ fn constraints_interlocks_settings_and_suspensions_allocate_nothing() {
     assert!(has && seen > 0);
 }
 
+#[test]
+fn units_are_given_without_allocating() {
+    let m = demo();
+    let t = parameter(&m, c"/Demo/Temperature");
+    let mut buf = [0u8; 64];
+    let mut u = xtce_dyn_unit_info::default();
+    let mut len = 0;
+    let before = allocs();
+    let n = xtce_dyn_unit_count(&m, t);
+    let r = xtce_dyn_unit(&m, t, 0, Some(&mut u));
+    let w = xtce_dyn_unit_text(
+        &m,
+        t,
+        0,
+        XTCE_DYN_TEXT_UNIT,
+        c_slice::Mut::from(&mut buf[..]),
+        Some(&mut len),
+    );
+    // A failure, and its message, allocates nothing either.
+    let past = xtce_dyn_unit(&m, t, 1, None);
+    xtce_dyn_describe(&past, Some(&m), c_slice::Mut::from(&mut buf[32..]));
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    assert_eq!(w.status, 0, "{}", msg(&w, Some(&m)));
+    assert_eq!(n, 1);
+    assert_eq!(u.power, 1.0);
+    assert_eq!(u.form, XTCE_DYN_UNIT_FORM_CALIBRATED);
+    assert!(!u.has_description);
+    assert_eq!(&buf[..len], b"degC");
+    assert_eq!(past.error, XTCE_DYN_ERROR_NO_UNIT);
+}
+
 /// Gives no room for a message, for a call given none.
 ///
 /// # Returns

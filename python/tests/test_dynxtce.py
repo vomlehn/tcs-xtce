@@ -2378,3 +2378,90 @@ class ValidityWithholdTest(unittest.TestCase):
         with self.assertRaisesRegex(
                 ValueError, "the algorithm giving Sum.*withheld-input:reject"):
             self.read("validity-effect:withhold")
+
+
+class UnitsTest(unittest.TestCase):
+    """Mission.units gives the Units of a slot's type, with the schema's
+    defaults for the attributes not given, in document order, inherited
+    from a base type."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="U">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Plain">
+        <UnitSet><Unit>m</Unit></UnitSet>
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <FloatParameterType name="Given">
+        <UnitSet>
+          <Unit power="-2" factor="1E3" description="per area"
+              form="raw">m</Unit>
+        </UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+      <FloatParameterType name="Accel">
+        <UnitSet>
+          <Unit>m</Unit>
+          <Unit power="-2" form="uncalibrated">s</Unit>
+        </UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+      <IntegerParameterType name="Derived" baseType="Plain"/>
+      <IntegerParameterType name="None">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="PlainP" parameterTypeRef="Plain"/>
+      <Parameter name="GivenP" parameterTypeRef="Given"/>
+      <Parameter name="AccelP" parameterTypeRef="Accel"/>
+      <Parameter name="DerivedP" parameterTypeRef="Derived"/>
+      <Parameter name="NoneP" parameterTypeRef="None"/>
+    </ParameterSet>
+  </TelemetryMetaData>
+</SpaceSystem>"""
+
+    # A Unit of m with the schema's defaults.
+    METRE = {"text": "m", "power": 1.0, "factor": "1",
+             "form": "calibrated", "description": None}
+
+    def setUp(self):
+        self.m = Mission([self.DOC])
+
+    def units(self, name: str) -> list[dict]:
+        """Gives a parameter's Units.
+
+        Args:
+            name: The parameter's name, in the SpaceSystem U.
+
+        Returns:
+            Its Units.
+        """
+        return self.m.units(self.m.parameter(self.m.top, f"/U/{name}"))
+
+    def test_absent_attributes_take_the_schema_defaults(self):
+        self.assertEqual(self.units("PlainP"), [self.METRE])
+
+    def test_given_attributes_are_kept(self):
+        self.assertEqual(self.units("GivenP"),
+                         [{"text": "m", "power": -2.0, "factor": "1E3",
+                           "form": "raw", "description": "per area"}])
+
+    def test_several_units_keep_document_order(self):
+        self.assertEqual(self.units("AccelP"),
+                         [self.METRE,
+                          {"text": "s", "power": -2.0, "factor": "1",
+                           "form": "uncalibrated", "description": None}])
+
+    def test_a_derived_type_inherits_its_base_types(self):
+        self.assertEqual(self.units("DerivedP"), [self.METRE])
+
+    def test_no_unit_set_gives_no_units(self):
+        self.assertEqual(self.units("NoneP"), [])
+
+    def test_another_missions_slot_is_refused(self):
+        other = Mission([self.DOC])
+        slot = other.parameter(other.top, "/U/PlainP")
+        with self.assertRaises(ValueError):
+            self.m.units(slot)

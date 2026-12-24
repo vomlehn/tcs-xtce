@@ -6472,7 +6472,15 @@ being the XTCE 1.2 and 1.3 schemas'. A type with no <tt class="docutils literal"
 with an empty one, has its base type's, read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">base-type-merge</span></tt> says (see <a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>); one with none at
 all, and a time, array or aggregate type, has none. They are
-resolved when the mission is read, so asking allocates nothing;</li>
+resolved when the mission is read, so asking allocates nothing.
+The C bridge gives the same through <tt class="docutils literal">xtce_dyn_unit_count(m,
+slot)</tt>, <tt class="docutils literal">xtce_dyn_unit(m, slot, i, &amp;info)</tt> (<tt class="docutils literal">power</tt>, <tt class="docutils literal">form</tt>,
+an <tt class="docutils literal">XTCE_DYN_UNIT_FORM_</tt> code, and <tt class="docutils literal">has_description</tt>) and
+<tt class="docutils literal">xtce_dyn_unit_text(m, slot, i, which, buf, cap, &amp;len)</tt>
+(<tt class="docutils literal">XTCE_DYN_TEXT_UNIT</tt>, <tt class="docutils literal">_FACTOR</tt> or <tt class="docutils literal">_DESCRIPTION</tt>), none of
+which allocates; C++ through <tt class="docutils literal"><span class="pre">Mission::units(slot)</span></tt>, a vector of
+<tt class="docutils literal"><span class="pre">Mission::Unit</span></tt>; and Python through <tt class="docutils literal">Mission.units(slot)</tt>, a
+list of <tt class="docutils literal">dict</tt>s;</li>
 <li>a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">SystemName</tt>;</li>
 <li>a <tt class="docutils literal">SpaceSystem</tt>'s <tt class="docutils literal">systemType</tt>, <tt class="docutils literal">assetType</tt>,
 <tt class="docutils literal">operationalStatus</tt> and <tt class="docutils literal">xml:base</tt> (which matters only to a

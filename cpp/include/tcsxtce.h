@@ -13383,8 +13383,8 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_NO_CONDITION 42
 /* An XTCE_DYN_TEXT_ code that isn't one of the texts of what was asked
  * about: a verifier, a significance, a condition's node, a transmission
- * constraint, an Interlock, a parameter to set, an item of its derivation
- * or an alarm suspension. */
+ * constraint, an Interlock, a parameter to set, an item of its derivation,
+ * an alarm suspension or a Unit. */
 #define XTCE_DYN_ERROR_NO_TEXT 43
 /* No transmission constraint of the meta-command is at the place asked
  * for. */
@@ -13457,6 +13457,8 @@ typedef struct xtce_dyn_result {
  * kind of behaviour, or has an empty item or white space other than one
  * space after a comma. */
 #define XTCE_DYN_ERROR_ALLOW 61
+/* No Unit of the slot's type is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_UNIT 62
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -14828,10 +14830,11 @@ typedef int32_t xtce_dyn_postfix_kind;
 
 /* Which text of a verifier, a significance, a condition's node, a
  * transmission constraint, an Interlock, a parameter to set, an item of its
- * derivation or an alarm suspension to write: an XTCE_DYN_TEXT_ constant, a
- * verifier's first, then a significance's, then a node's, each in the order
- * of its fields, then those the others add, in the same way.  A text the
- * object may lack, such as a verifier's name, is empty when it lacks it. */
+ * derivation, an alarm suspension or a Unit to write: an XTCE_DYN_TEXT_
+ * constant, a verifier's first, then a significance's, then a node's, each
+ * in the order of its fields, then those the others add, in the same way;
+ * codes are only ever added after the last.  A text the object may lack,
+ * such as a verifier's name, is empty when it lacks it. */
 typedef int32_t xtce_dyn_text;
 
 /* A verifier's name; a container's or algorithm's node's name; an
@@ -14891,6 +14894,14 @@ typedef int32_t xtce_dyn_text;
 #define XTCE_DYN_TEXT_ARGUMENT 20
 /* An alarm suspension's suspenseTime, as written (an xs:duration). */
 #define XTCE_DYN_TEXT_TIME 21
+/* A Unit's text content, as written, such as m (xtce_dyn_unit_text). */
+#define XTCE_DYN_TEXT_UNIT 22
+/* A Unit's factor, as written, or 1, the schema's default, when not
+ * given. */
+#define XTCE_DYN_TEXT_FACTOR 23
+/* A Unit's description; empty when not given, which its
+ * xtce_dyn_unit_info's has_description tells from one given empty. */
+#define XTCE_DYN_TEXT_DESCRIPTION 24
 
 /* The numbers of a reference to a parameter that a condition, a
  * ReturnParmRef, a PercentComplete or a derivation reads, or that a
@@ -15868,6 +15879,91 @@ xtce_dyn_result xtce_dyn_constraint_time_out(const xtce_dyn_mission* m,
 xtce_dyn_result xtce_dyn_alarm_suspension_time(const xtce_dyn_mission* m,
 					       xtce_dyn_node h, size_t i,
 					       xtce_dyn_duration* out);
+
+/* What a mission's documents say about an item beyond how it is laid
+ * out, as data: so far the Units of a slot's type.  Each kind of property
+ * has functions of its own: a _count function giving how many there are,
+ * a function filling a struct the caller gives with an item's numbers,
+ * and a _text function writing one of its texts, which an XTCE_DYN_TEXT_
+ * code names, into the caller's buffer.  A further kind of property gets
+ * functions of its own, and its texts' and errors' codes after the last;
+ * no struct, function or code already given changes, so a program built
+ * with this header goes on working with a newer library.  Nothing
+ * allocates: each call reads what the mission resolved when it was read,
+ * and may be made from several threads at once, as any call that only
+ * reads a mission may. */
+
+/* Which value of a parameter or argument a Unit applies to: an
+ * XTCE_DYN_UNIT_FORM_ constant, in the schema's order of UnitFormType's
+ * values. */
+typedef int32_t xtce_dyn_unit_form;
+
+/* calibrated: the engineering value; the schema's default. */
+#define XTCE_DYN_UNIT_FORM_CALIBRATED 0
+/* uncalibrated: the raw value as a number, before calibration. */
+#define XTCE_DYN_UNIT_FORM_UNCALIBRATED 1
+/* raw: the raw value as it is encoded. */
+#define XTCE_DYN_UNIT_FORM_RAW 2
+
+/* One Unit of a slot's type's UnitSet: its numbers, with the schema's
+ * defaults for the attributes not given.  Its texts are written by
+ * xtce_dyn_unit_text. */
+typedef struct xtce_dyn_unit_info {
+	/* Its power, the unit's exponent: 1 when not given. */
+	double power;
+	/* Its form: an XTCE_DYN_UNIT_FORM_ code,
+	 * XTCE_DYN_UNIT_FORM_CALIBRATED when not given. */
+	xtce_dyn_unit_form form;
+	/* Whether it gives a description, which XTCE_DYN_TEXT_DESCRIPTION
+	 * writes. */
+	bool has_description;
+} xtce_dyn_unit_info;
+
+/** Gives how many Units the UnitSet of a slot's type has: for a parameter
+ * or argument its type's, for a member or element its own type's, as
+ * inherited from a base type, as --resolve-open base-type-merge reads it
+ * (contradictory 9).
+ *
+ * @param m  The mission.
+ * @param h  The slot.
+ * @return   The count; 0 for a type with no UnitSet, a time, or a handle
+ *           that isn't the mission's. */
+size_t xtce_dyn_unit_count(const xtce_dyn_mission* m, xtce_dyn_slot h);
+
+/** Gives the numbers of one of the Units of a slot's type, in document
+ * order.
+ *
+ * @param m    The mission.
+ * @param h    The slot.
+ * @param i    The Unit's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NO_UNIT past the last
+ *             Unit; XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN
+ *             for a form this interface doesn't know. */
+xtce_dyn_result xtce_dyn_unit(const xtce_dyn_mission* m, xtce_dyn_slot h,
+			      size_t i, xtce_dyn_unit_info* out);
+
+/** Writes one of the texts of one of the Units of a slot's type; called
+ * as (m, h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The slot.
+ * @param i      The Unit's place.
+ * @param which  Which text: XTCE_DYN_TEXT_UNIT, _FACTOR or _DESCRIPTION.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_UNIT, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't a
+ *               Unit's. */
+xtce_dyn_result xtce_dyn_unit_text(const xtce_dyn_mission* m, xtce_dyn_slot h,
+				   size_t i, xtce_dyn_text which,
+				   xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_unit_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_unit_text((m), (h), (i), (which), XTCE_MUTN_(buf, cap), (len))
 
 /* A mission's BlockMetaCommands, as data: each is looked up by path, as a
  * meta-command is, and gives its steps by index, in the order they are
@@ -17806,6 +17902,62 @@ public:
 	Result<xtce_dyn_type> slot_type(xtce_dyn_slot s) const {
 		xtce_dyn_type h{};
 		return check(xtce_dyn_slot_type(get(), s, &h), std::move(h));
+	}
+
+	/* One Unit of a slot's type's UnitSet, with the schema's defaults
+	 * for the attributes not given. */
+	struct Unit {
+		/* Its text content, as written, such as "m". */
+		std::string text;
+		/* Its power, the unit's exponent: 1 when not given. */
+		double power;
+		/* Its factor, as written: "1" when not given. */
+		std::string factor;
+		/* Its form: an XTCE_DYN_UNIT_FORM_ code,
+		 * XTCE_DYN_UNIT_FORM_CALIBRATED when not given. */
+		xtce_dyn_unit_form form;
+		/* Its description, if it gives one. */
+		std::optional<std::string> description;
+	};
+
+	/** Gives the Units of a slot's type's UnitSet, in document order:
+	 * for a parameter or argument its type's, for a member or element
+	 * its own type's, as inherited from a base type, as --resolve-open
+	 * base-type-merge reads it (contradictory 9).  Unlike the C calls
+	 * beneath it, it allocates the strings and the vector it gives.
+	 *
+	 * @param s  The slot.
+	 * @return   The Units, none for a type with no UnitSet or a time,
+	 *           or why they can't be given. */
+	Result<std::vector<Unit>> units(xtce_dyn_slot s) const {
+		return all<Unit>(xtce_dyn_unit_count(get(), s),
+				 [&](std::size_t i) { return unit_at(s, i); });
+	}
+
+	/** Gives one of the Units of a slot's type.
+	 *
+	 * @param s  The slot.
+	 * @param i  The Unit's place.
+	 * @return   The Unit, or why it can't be given. */
+	Result<Unit> unit_at(xtce_dyn_slot s, std::size_t i) const {
+		xtce_dyn_unit_info v{};
+		xtce_dyn_result r = xtce_dyn_unit(get(), s, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<3>(
+			{ XTCE_DYN_TEXT_UNIT, XTCE_DYN_TEXT_FACTOR,
+			  XTCE_DYN_TEXT_DESCRIPTION },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_unit_text(get(), s, i, w, b, n,
+							  l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [text, factor, description] = *t;
+		std::optional<std::string> d;
+		if (v.has_description) d = std::move(description);
+		return Unit{std::move(text), v.power, std::move(factor),
+			    v.form, std::move(d)};
 	}
 
 	/** Gives a SpaceSystem's path.

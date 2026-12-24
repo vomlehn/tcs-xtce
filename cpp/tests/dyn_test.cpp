@@ -620,6 +620,78 @@ void run_format() {
 	      "Plain has no format");
 }
 
+/** Checks Mission::units, which gives the Units of a slot's type: Plain's
+ * one with the schema's defaults (power 1, factor "1", form calibrated,
+ * no description); Given's with all its attributes kept; Accel's two in
+ * order, an empty description told from none; Derived's inherited from
+ * its base type; and None's, none. */
+void run_units() {
+	std::array<std::string_view, 1> docs{
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"U\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Plain\">"
+		"<UnitSet><Unit>m</Unit></UnitSet>"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"<FloatParameterType name=\"Given\"><UnitSet>"
+		"<Unit power=\"-2\" factor=\"1E3\" description=\"per area\""
+		" form=\"raw\">m</Unit></UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<FloatParameterType name=\"Accel\"><UnitSet>"
+		"<Unit>m</Unit><Unit form=\"uncalibrated\" description=\"\">"
+		"s</Unit></UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<IntegerParameterType name=\"Derived\" baseType=\"Plain\"/>\n"
+		"<IntegerParameterType name=\"None\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\"/>"
+		"<Parameter name=\"GivenP\" parameterTypeRef=\"Given\"/>"
+		"<Parameter name=\"AccelP\" parameterTypeRef=\"Accel\"/>"
+		"<Parameter name=\"DerivedP\" parameterTypeRef=\"Derived\"/>"
+		"<Parameter name=\"NoneP\" parameterTypeRef=\"None\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n"};
+	auto m = tcsxtce::Mission::make(docs);
+	if (!expect(m, "the units mission")) return;
+	auto top = m->top();
+	auto plain = m->parameter(top, "/U/PlainP");
+	auto given = m->parameter(top, "/U/GivenP");
+	auto accel = m->parameter(top, "/U/AccelP");
+	auto derived = m->parameter(top, "/U/DerivedP");
+	auto none = m->parameter(top, "/U/NoneP");
+	if (!expect(plain, "PlainP", &*m) || !expect(given, "GivenP", &*m) ||
+	    !expect(accel, "AccelP", &*m) ||
+	    !expect(derived, "DerivedP", &*m) || !expect(none, "NoneP", &*m))
+		return;
+	auto p = m->units(*plain);
+	check(p && p->size() == 1 && (*p)[0].text == "m"
+		      && (*p)[0].power == 1.0 && (*p)[0].factor == "1"
+		      && (*p)[0].form == XTCE_DYN_UNIT_FORM_CALIBRATED
+		      && !(*p)[0].description,
+	      "Plain's Unit has the schema's defaults");
+	auto g = m->units(*given);
+	check(g && g->size() == 1 && (*g)[0].power == -2.0
+		      && (*g)[0].factor == "1E3"
+		      && (*g)[0].form == XTCE_DYN_UNIT_FORM_RAW
+		      && (*g)[0].description == "per area",
+	      "Given's Unit keeps its attributes");
+	auto a = m->units(*accel);
+	check(a && a->size() == 2 && (*a)[0].text == "m"
+		      && (*a)[1].text == "s"
+		      && (*a)[1].form == XTCE_DYN_UNIT_FORM_UNCALIBRATED
+		      && (*a)[1].description == "",
+	      "Accel's Units keep their order");
+	auto d = m->units(*derived);
+	check(d && d->size() == 1 && (*d)[0].text == "m",
+	      "Derived inherits its base type's Unit");
+	auto n = m->units(*none);
+	check(n && n->empty(), "None has no Units");
+	auto past = m->unit_at(*plain, 1);
+	check(!past && past.error().error() == XTCE_DYN_ERROR_NO_UNIT,
+	      "a place past the last Unit is refused");
+}
+
 /** Checks that transforms and a checksum are given their inputs, in the
  * assigned demo mission read with tests/mission/demo-assigned.options:
  * Keyed's KeyK 0x10 is the key, KeyB 01 02 is 11 12 on the wire, KeyT 6 s
@@ -1394,6 +1466,7 @@ int main(int argc, char** argv) {
 		run_constants(mission);
 		run_raw_range();
 		run_format();
+		run_units();
 		run_given(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
 		if (expect(d, "Downlink", &mission)) dl = std::move(*d);

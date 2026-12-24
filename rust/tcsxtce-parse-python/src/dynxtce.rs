@@ -20,6 +20,7 @@ use tcsxtce_parse::setting::{render, Mention, Role, Setting, Spelling};
 use xd::{Algorithm, Datum};
 
 mod commanding;
+mod metadata;
 
 create_exception!(
     dynxtce,
@@ -1704,6 +1705,39 @@ impl Mission {
             return Ok(self.m.path_of_slot(self.slot(s.get())?).to_string());
         }
         Err(PyTypeError::new_err("a Space, Node or Slot"))
+    }
+
+    /// Gives the Units of a slot's type's UnitSet, in document order:
+    /// for a parameter or argument its type's, for a member or element
+    /// its own type's, as inherited from a base type, as `--resolve-open
+    /// base-type-merge` reads it (contradictory 9), with the schema's
+    /// defaults for the attributes not given.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// Each Unit, as a `dict` that `tcsxtce_parse.dynxtce` describes;
+    /// none for a type with no UnitSet or a time.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's slot; fails if Python can't
+    /// make a `dict`.
+    fn units<'py>(
+        &self,
+        py: Python<'py>,
+        slot: &Slot,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let s = self.slot(slot)?;
+        self.m
+            .units(s)
+            .iter()
+            .map(|u| metadata::unit(py, u))
+            .collect()
     }
 
     /// Gives the type of a slot.
