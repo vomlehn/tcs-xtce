@@ -1068,8 +1068,9 @@ fn issues_and_refusals_say_where_they_are() {
                 "</SequenceContainer></ContainerSet></TelemetryMetaData>",
                 "</SpaceSystem>",
             ],
-            "11:3: /Sat/P: alarm of A: type /Sat/AT: ChangeAlarmRanges \
-             with a spanOfInterestInSeconds",
+            "11:3: /Sat/P: alarm of A: type /Sat/AT: its \
+             ChangeAlarmRanges of a change per second has a \
+             spanOfInterestInSeconds other than 0",
         ),
     ];
     let d = tempfile::tempdir().unwrap();

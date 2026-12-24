@@ -3688,12 +3688,12 @@ static void check_verifiers(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		      "/Sat/Ack"),
 	      "a container's arrival");
 	check(ok(xtce_dyn_verifier(m, cmd, 1, &v), m, "the second verifier")
-	      && v.stage == XTCE_DYN_STAGE_EXECUTION && !v.has_start
+	      && v.stage == XTCE_DYN_STAGE_EXECUTION && v.has_start
 	      && v.relative_to == XTCE_DYN_RELATIVE_COMMAND_RELEASE
 	      && v.percent == XTCE_DYN_PERCENT_PARAMETER && v.slope == 0.5
 	      && v.intercept == 0.0 && v.percent_parameter.calibrated
 	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_NAME, "Going")
-	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_START, "")
+	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_START, "PT0S")
 	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_PERCENT_PARAMETER,
 		      "/Sat/T"),
 	      "an execution verifier with a percentage from a parameter");
@@ -3914,7 +3914,8 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		check(ok(xtce_dyn_significance(m, cmd, i, &s), m,
 			 "a significance")
 		      && s.level == levels[i] && s.has_context == (i == 1)
-		      && s.conditions == (i == 1 ? 1u : 0u) && texts,
+		      && s.conditions == (i == 1 ? 1u : 0u) && texts
+		      && !s.confirm_required,
 		      "a significance's numbers and texts");
 	}
 	r = xtce_dyn_significance_condition_text(m, cmd, 1, 0,

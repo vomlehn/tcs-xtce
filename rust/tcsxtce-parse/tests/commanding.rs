@@ -1159,17 +1159,26 @@ fn parameters_to_set_follow_the_reading() {
             .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
             .collect::<Vec<_>>()
     };
+    // Cmd's T overrides Base's under every reading (Table 4-20).
     assert_eq!(
-        order("base-first-all"),
-        [
-            "/Sat/Base:/Sat/T",
-            "/Sat/Sub/Cmd:/Sat/T",
-            "/Sat/Sub/Cmd:/Sat/F"
-        ]
+        order("base-first-in-place"),
+        ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
+    );
+    assert_eq!(
+        order("base-first-moved"),
+        ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
     );
     assert_eq!(
         order("own-first-replace"),
         ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
+    );
+    // base-first-all, which kept the overridden entry, is gone.
+    let e = Resolutions::parse(["parameter-to-set-inheritance:base-first-all"])
+        .err()
+        .unwrap();
+    assert!(
+        e.to_string().contains("no resolution 'base-first-all'"),
+        "{e}"
     );
     // One alone needs no reading.
     let (m, c) = read(&doc("", cmd), &[]).unwrap();
@@ -1486,4 +1495,180 @@ fn durations_beyond_limits_are_refused() {
     let e =
         durations("PT1S", "PT1S", "PT2562047788015216H", "PT1S").unwrap_err();
     assert!(e.contains("below 2^63 seconds"), "{e}");
+}
+
+/// Makes a ParameterToSetList that sets each parameter of `Sat` named to
+/// a NewValue: `On` for `Mode`, 1 for the others.
+///
+/// # Arguments
+///
+/// * `names` - The parameters, in order.
+///
+/// # Returns
+///
+/// The XML.
+fn to_set(names: &[&str]) -> String {
+    let each: String = names
+        .iter()
+        .map(|n| {
+            let v = if *n == "Mode" { "On" } else { "1" };
+            format!(
+                r#"<ParameterToSet parameterRef="/Sat/{n}">
+                <NewValue>{v}</NewValue></ParameterToSet>"#
+            )
+        })
+        .collect();
+    format!("<ParameterToSetList>{each}</ParameterToSetList>")
+}
+
+#[test]
+fn an_overriding_parameter_to_set_takes_its_place_as_the_reading_says() {
+    // Contradictory 75: Base sets T, then F; Cmd sets F, then Mode. Cmd's
+    // F overrides Base's under every reading; where it goes differs.
+    let text = doc(&to_set(&["T", "F"]), &to_set(&["F", "Mode"]));
+    let order = |how: &str| {
+        let opt = format!("parameter-to-set-inheritance:{how}");
+        let (m, c) = read(&text, &[&opt]).unwrap();
+        m.parameters_to_set(c)
+            .iter()
+            .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        order("base-first-in-place"),
+        [
+            "/Sat/Base:/Sat/T",
+            "/Sat/Sub/Cmd:/Sat/F",
+            "/Sat/Sub/Cmd:/Sat/Mode"
+        ]
+    );
+    assert_eq!(
+        order("base-first-moved"),
+        [
+            "/Sat/Base:/Sat/T",
+            "/Sat/Sub/Cmd:/Sat/F",
+            "/Sat/Sub/Cmd:/Sat/Mode"
+        ]
+    );
+    assert_eq!(
+        order("own-first-replace"),
+        [
+            "/Sat/Sub/Cmd:/Sat/F",
+            "/Sat/Sub/Cmd:/Sat/Mode",
+            "/Sat/Base:/Sat/T"
+        ]
+    );
+    // Where the base's overridden entry isn't its last, in place and
+    // moved differ: Base sets F, then T; Cmd sets F.
+    let text = doc(&to_set(&["F", "T"]), &to_set(&["F"]));
+    let order = |how: &str| {
+        let opt = format!("parameter-to-set-inheritance:{how}");
+        let (m, c) = read(&text, &[&opt]).unwrap();
+        m.parameters_to_set(c)
+            .iter()
+            .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        order("base-first-in-place"),
+        ["/Sat/Sub/Cmd:/Sat/F", "/Sat/Base:/Sat/T"]
+    );
+    assert_eq!(
+        order("base-first-moved"),
+        ["/Sat/Base:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
+    );
+    let e = read(&text, &[]).err().unwrap();
+    assert!(e.contains("parameter-to-set-inheritance:reject"), "{e}");
+}
+
+#[test]
+fn a_read_only_parameter_to_set_is_refused() {
+    // Incomplete 28: T made readOnly.
+    let text = doc("", &to_set(&["T"])).replace(
+        r#"<Parameter name="T" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="T" parameterTypeRef="U8">
+          <ParameterProperties readOnly="true"/></Parameter>"#,
+    );
+    let e = read(&text, &[]).err().unwrap();
+    assert!(e.contains("readOnly is true"), "{e}");
+    assert!(e.contains("read-only-set:reject"), "{e}");
+    // A base's is refused too.
+    let base = doc(&to_set(&["T"]), "").replace(
+        r#"<Parameter name="T" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="T" parameterTypeRef="U8">
+          <ParameterProperties readOnly="true"/></Parameter>"#,
+    );
+    assert!(read(&base, &[]).is_err());
+    // readOnly="false", or another parameter, is taken.
+    let text_false = text.replace(r#"readOnly="true""#, r#"readOnly="false""#);
+    let (m, c) = read(&text_false, &[]).unwrap();
+    assert_eq!(m.parameters_to_set(c).len(), 1);
+    read(&doc("", &to_set(&["F"])), &[]).unwrap();
+    // The readings that accept it need a processor.
+    for r in ["refuse-set", "before-reception-only"] {
+        let e = Resolutions::parse([format!("read-only-set:{r}").as_str()])
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(e.contains("is not implemented"), "{e}");
+    }
+}
+
+#[test]
+fn a_check_window_without_a_start_follows_the_reading() {
+    // Undefined 144.
+    let cmd = set(r#"<CompleteVerifier name="Done">
+          <ContainerRef containerRef="/Sat/Ack"/>
+          <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>"#);
+    let text = doc("", &cmd);
+    let e = read(&text, &["check-window-start:reject"]).err().unwrap();
+    assert!(e.contains("no timeToStartChecking"), "{e}");
+    assert!(e.contains("check-window-start:reject"), "{e}");
+    let (m, c) = read(&text, &["check-window-start:window-origin"]).unwrap();
+    let Window::Times { start, .. } = &m.verifiers(c)[0].window else {
+        panic!("not a CheckWindow");
+    };
+    let start = start.as_ref().unwrap();
+    assert_eq!(start.text, "PT0S");
+    assert_eq!(start.fixed_nanoseconds(), Some(0));
+    // A written start is kept, under either reading.
+    let given = text.replace(
+        r#"<CheckWindow timeToStopChecking"#,
+        r#"<CheckWindow timeToStartChecking="PT1S" timeToStopChecking"#,
+    );
+    let (m, c) = read(&given, &["check-window-start:reject"]).unwrap();
+    let Window::Times { start, .. } = &m.verifiers(c)[0].window else {
+        panic!("not a CheckWindow");
+    };
+    assert_eq!(start.as_ref().unwrap().text, "PT1S");
+}
+
+#[test]
+fn a_significance_must_be_confirmed_as_the_reading_says() {
+    // Contradictory 91: a default significance, of the base's, and a
+    // context's of Cmd's own.
+    let base = r#"<DefaultSignificance consequenceLevel="normal"
+        spaceSystemAtRisk="/Sat"/>"#;
+    let cmd = r#"<ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="1"/>
+        </ContextMatch><Significance consequenceLevel="critical"/>
+        </ContextSignificance></ContextSignificanceList>"#;
+    for (b, c) in [(base, ""), ("", cmd)] {
+        let e = read(&doc(b, c), &["significance-confirm:reject"])
+            .err()
+            .unwrap();
+        assert!(e.contains("significance-confirm:reject"), "{e}");
+    }
+    let confirm = |how: &str| {
+        let opt = format!("significance-confirm:{how}");
+        let (m, c) = read(&doc(base, cmd), &[&opt]).unwrap();
+        m.significance(c)
+            .iter()
+            .map(|s| s.confirm_required)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(confirm("confirm-required"), [true, true]);
+    assert_eq!(confirm("confirm-optional"), [false, false]);
+    // A meta-command with none is taken under reject.
+    read(&doc("", ""), &["significance-confirm:reject"]).unwrap();
 }

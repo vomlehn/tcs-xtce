@@ -53,7 +53,8 @@ pub const REJECT_NOT_DEFAULT: [&str; 1] = ["signed-encoding"];
 /// doesn't implement yet, each with the tag, the resolution and why:
 /// what they read is the work of a processor, which keeps values from
 /// one packet to the next and runs on a clock, not of a codec, which
-/// takes each packet alone. `--resolve-open` refuses them.
+/// takes each packet alone, or, for `change-seconds-span:per-second`,
+/// needs storage that nothing bounds. `--resolve-open` refuses them.
 pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
     (
         "alarm-reevaluation",
@@ -61,6 +62,13 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
         "an alarm evaluated again on an update of another parameter it \
          names, in a packet without the alarm's own, needs that \
          parameter's latest value from an earlier packet",
+    ),
+    (
+        "change-seconds-span",
+        "per-second",
+        "a change over spanOfInterestInSeconds needs every sample of the \
+         last spanOfInterestInSeconds kept, a number nothing in the \
+         document bounds, so the alarm monitor would allocate as it runs",
     ),
     (
         "no-value-yet-alarm",
@@ -96,6 +104,12 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
         "no-value-yet-time",
         "*",
         "tcs-xtce doesn't time-tag values: it ignores a TimeAssociation",
+    ),
+    (
+        "read-only-set",
+        "*",
+        "tcs-xtce doesn't carry out a ParameterToSet: it gives it to the \
+         application as data",
     ),
     (
         "trigger-update",
@@ -549,6 +563,16 @@ pub const ISSUES: &[Issue] = &[
     // refused, or the raw value, the calibrator's input, as tcs-xtce 0
     // read it; the calibrated value would be circular.
     was("calibrator-this", &["reject", "raw"], &["raw"]),
+    // The order of a change alarm's ranges in the inside form
+    // (incomplete 29), which ChangeAlarmRangesType gives for the outside
+    // form only: refused where an inside one has more than one range, or
+    // that order taken for the outside form only, inside ranges nesting
+    // as AlarmRangesType says, as tcs-xtce 0 read them.
+    was(
+        "change-inside-order",
+        &["reject", "outside-only"],
+        &["outside-only"],
+    ),
     // A change per second's spanOfInterestInSamples (contradictory 71):
     // refused, or waited for, as the schema says and tcs-xtce 0 read it.
     // The Element Description's reading, which ignores it, needs
@@ -568,6 +592,10 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "total", "per-sample", "decimate"],
         &["total"],
     ),
+    // A change per second with a spanOfInterestInSeconds (incomplete 30):
+    // refused, or the change since the latest sample at least that long
+    // before, per second, which needs a processor (see NOT_IMPLEMENTED).
+    issue("change-seconds-span", &["reject", "per-second"]),
     // Whether a ChangeAlarmRanges compares the signed change or its
     // absolute value (contradictory 27): refused unless every range is
     // symmetric about zero, the signed change, as tcs-xtce 0 read it, or
@@ -661,6 +689,9 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "exclude-field", "to-field"],
         &["to-field"],
     ),
+    // A CheckWindow without a timeToStartChecking (undefined 144):
+    // refused, or checking from the window's origin.
+    issue("check-window-start", &["reject", "window-origin"]),
     // What fletcher4 to fletcher32 compute (incomplete 25): refused, or,
     // for fletcher16 and fletcher32 only, RFC 1146's algorithm, A first;
     // the sums modulo 2^k-1, B first, as tcs-xtce 0 computed them and
@@ -1269,11 +1300,20 @@ pub const ISSUES: &[Issue] = &[
         &["ignore"],
     ),
     // How a meta-command's parameters to set combine with its base's
-    // (contradictory 75): refused where both give some, or as the
-    // specification or the Element Description says.
+    // (contradictory 75): refused where both give some; in the
+    // specification's appended order, a derived command's entry for a
+    // parameter a base sets taking the base's place or going after all
+    // the base's; or in the Element Description's prefixed order. Under
+    // every reading the derived command's entry overrides the base's for
+    // the same parameter, as the Element Description's Table 4-20 says.
     issue(
         "parameter-to-set-inheritance",
-        &["reject", "base-first-all", "own-first-replace"],
+        &[
+            "reject",
+            "base-first-in-place",
+            "base-first-moved",
+            "own-first-replace",
+        ],
     ),
     // A leastSignificantBitFirst value of more than a byte that isn't
     // whole bytes (undefined 3): refused, its bits sent least significant
@@ -1343,6 +1383,14 @@ pub const ISSUES: &[Issue] = &[
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),
+    // A readOnly parameter set by other than its data source, by a
+    // ParameterToSet (incomplete 28): refused, or the set refused at run
+    // time, or allowed until its first value is received; the last two
+    // need a processor (see NOT_IMPLEMENTED).
+    issue(
+        "read-only-set",
+        &["reject", "refuse-set", "before-reception-only"],
+    ),
     // What a CRC's reflectRemainder="true" does to its remainder
     // (ambiguous 109): refused on a CRC of 2 bits or more, where the
     // readings differ; its bits reversed, as tcs-xtce 0 read it; or its
@@ -1442,6 +1490,14 @@ pub const ISSUES: &[Issue] = &[
     // A 1-bit signed integer (undefined 21): refused, a two's complement
     // one as 0 or -1, or each encoding's own arithmetic.
     issue("signed-one-bit", &["reject", "twos", "arithmetic"]),
+    // Whether a significance must be confirmed before the command is
+    // sent (contradictory 91): refused on a meta-command with one, or
+    // reported as required, as the Element Description says, or as left
+    // to the commanding system, as the specification says.
+    issue(
+        "significance-confirm",
+        &["reject", "confirm-required", "confirm-optional"],
+    ),
     // A size or count from a value with an IncludeCondition (undefined
     // 72): refused, or decoding and encoding failing with Missing when the
     // value is absent.
@@ -3264,6 +3320,7 @@ mod tests {
         ("calibrated-rounding", "half-up"),
         ("calibration-precision", "libm"),
         ("calibrator-this", "raw"),
+        ("change-inside-order", "outside-only"),
         ("change-rate-span", "samples"),
         ("change-sample-span", "total"),
         ("change-sign", "signed"),

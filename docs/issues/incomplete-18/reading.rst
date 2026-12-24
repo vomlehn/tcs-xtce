@@ -18,4 +18,8 @@
     ``spanOfInterestInSamples`` are kept, has too few. Under
     ``--resolve-open change-sample-span:decimate``, these are the
     samples before the first one judged; a sample between those judged
-    after it is `reading-incomplete-19`_'s.
+    after it is `reading-incomplete-19`_'s. Under ``--resolve-open
+    change-seconds-span:per-second``, once it is built, a sample with no
+    sample at least ``spanOfInterestInSeconds`` before it has too few
+    too, as the schema's alarm waits for the span in seconds as well
+    (`reading-incomplete-30`_).

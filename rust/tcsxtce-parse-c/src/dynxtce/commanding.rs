@@ -384,7 +384,9 @@ pub struct xtce_dyn_verifier_info {
     pub conditions: usize,
     /// How its window of checking is given: an `XTCE_DYN_WINDOW_` code.
     pub window: xtce_dyn_window,
-    /// Whether a CheckWindow gives when checking starts.
+    /// Whether a CheckWindow gives when checking starts: its
+    /// timeToStartChecking, or `PT0S` where it has none under
+    /// `--resolve-open check-window-start:window-origin`.
     pub has_start: bool,
     /// What a CheckWindow's times count from: an `XTCE_DYN_RELATIVE_`
     /// code, `XTCE_DYN_RELATIVE_NONE` for algorithms.
@@ -428,6 +430,11 @@ pub struct xtce_dyn_significance_info {
     pub has_context: bool,
     /// The number of nodes of its context's condition; 0 for a default.
     pub conditions: usize,
+    /// Whether the commanding system must have it confirmed before it
+    /// sends the command, as `--resolve-open significance-confirm`
+    /// reads it: true under `confirm-required`, false under
+    /// `confirm-optional`.
+    pub confirm_required: bool,
 }
 
 /// One node of a condition, as `xtce_dyn_verifier_condition` and
@@ -1739,6 +1746,7 @@ pub fn xtce_dyn_significance(
                     level: code(&LEVELS, &s.level, XTCE_DYN_LEVEL_NORMAL)?,
                     has_context: s.context.is_some(),
                     conditions: s.context.as_ref().map_or(0, nodes),
+                    confirm_required: s.confirm_required,
                 })
             })
             .map(|s| give(out, s)),

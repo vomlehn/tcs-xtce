@@ -2074,8 +2074,10 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(v[1]["condition"],
                          {"kind": "change", "parameter": param("F"),
                           "delta": 2.5})
-        self.assertEqual(v[1]["window"]["start"], None)
-        self.assertEqual(v[1]["window"]["start_duration"], None)
+        # No timeToStartChecking: the window's origin, under
+        # check-window-start:window-origin (undefined 144).
+        self.assertEqual(v[1]["window"]["start"], "PT0S")
+        self.assertEqual(v[1]["window"]["start_duration"], seconds(0))
         self.assertEqual(v[1]["window"]["stop_duration"],
                          dict(seconds(0), minutes=1,
                               fixed_nanoseconds=60 * 10**9))
@@ -2138,6 +2140,36 @@ class CommandingTest(unittest.TestCase):
             Mission([(MISSION / "commanding.xtce").read_bytes()],
                     resolve_open=[*COMMANDING_READINGS,
                                   "significance-inheritance:additive"])
+
+    def test_significance_confirm_readings(self):
+        """--resolve-open significance-confirm (contradictory 91): reject
+        refuses a meta-command with a significance; confirm-required and
+        confirm-optional say whether each must be confirmed."""
+        doc = (MISSION / "commanding.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "significance-confirm:reject"])
+        self.assertIn("significance-confirm:reject", str(e.exception))
+        for reading, want in [("confirm-required", True),
+                              ("confirm-optional", False)]:
+            m = Mission([doc],
+                        resolve_open=[*COMMANDING_READINGS,
+                                      f"significance-confirm:{reading}"])
+            s = m.significance(m.meta_command(m.top, "/Sat/Sub/Cmd"))
+            self.assertEqual([x["confirm_required"] for x in s],
+                             [want, want, want])
+
+    def test_check_window_start_reject(self):
+        """--resolve-open check-window-start:reject (undefined 144)
+        refuses a CheckWindow without timeToStartChecking;
+        window-origin, the readings', is checked above."""
+        doc = (MISSION / "commanding.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "check-window-start:reject"])
+        self.assertIn("check-window-start:reject", str(e.exception))
 
     def test_constraints_its_own_first(self):
         c = self.m.constraints(self.cmd)

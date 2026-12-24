@@ -4739,11 +4739,17 @@ Verifiers and significance
    names and inputs), ``ArgumentRestrictionList``, a complete or failed
    verifier's ``ReturnParmRef`` and an execution verifier's
    ``PercentComplete``, its bases' combined with its own (see
-   `reading-contradictory-66`_). ``Mission::significance`` gives each
+   `reading-contradictory-66`_); a ``CheckWindow`` without
+   ``timeToStartChecking`` is read as ``--resolve-open
+   check-window-start`` says (see `reading-undefined-144`_).
+   ``Mission::significance`` gives each
    significance along the chain of base meta-commands, its own first,
    with its context's condition, ``reasonForWarning``,
-   ``consequenceLevel`` (see `reading-contradictory-63`_) and the
-   SpaceSystem at risk (see `reading-undefined-54`_),
+   ``consequenceLevel`` (see `reading-contradictory-63`_), the
+   SpaceSystem at risk (see `reading-undefined-54`_) and whether it must
+   be confirmed before the command is sent, as ``--resolve-open
+   significance-confirm`` says (see `reading-contradictory-91`_: by
+   default a meta-command with a significance is refused),
    ``Mission::default_significance`` the one that holds by default, the
    meta-command's own or its nearest base's, which
    ``Mission::default_significances`` gives too (see
@@ -4785,7 +4791,9 @@ Sending a command
    ``Mission::interlock`` the ``Interlock`` of the command or its
    nearest base, with the SpaceSystem it holds back (see
    `reading-undefined-58`_), the stage to wait for, the percentage and
-   ``suspendable``; ``Mission::parameters_to_set`` each parameter to set,
+   ``suspendable``; ``Mission::parameters_to_set`` each parameter to set
+   (one whose ``readOnly`` is true is refused, see
+   `reading-incomplete-28`_),
    with its ``NewValue``, checked against the parameter's type, or its
    ``Derivation``'s postfix items, which must be numbers as a
    ``MathOperation``'s are (see `reading-undefined-56`_), and its stage
@@ -4800,7 +4808,8 @@ Sending a command
    and Python bridges give the same.
 
 Durations
-   A ``CheckWindow``'s ``timeToStartChecking`` and
+   A ``CheckWindow``'s ``timeToStartChecking`` (``PT0S`` where it has
+   none, under ``--resolve-open check-window-start:window-origin``) and
    ``timeToStopChecking``, a transmission constraint's ``timeOut`` and an
    alarm suspension's ``suspenseTime`` are ``xs:duration`` values, read
    exactly into a ``Duration``: its text as written, its sign, and its
@@ -5203,9 +5212,11 @@ Alarms
      array the value is in, is evaluated as for a field: another
      parameter, a member of one (``P.x``), or a sibling in the value's
      own parameter (``Attitude.Rate`` for ``Attitude.Roll``).
-   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, which
-     needs times the packets don't give: only that field's alarm is
-     dropped, its ``DefaultAlarm`` and contexts alike.
+   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds`` other
+     than 0: of a change per sample, which waits for that time to pass, a
+     wait tcs-xtce doesn't implement, and of a change per second, refused as ``--resolve-open
+     change-seconds-span`` says (`reading-incomplete-30`_). Only that
+     field's alarm is dropped, its ``DefaultAlarm`` and contexts alike.
    * A ``CustomAlarm`` with an input it can't take: another parameter
      that may be absent, a value or ``Constant`` that isn't a number, or
      more inputs than a hook takes: only that field's alarm is dropped.
@@ -6044,6 +6055,15 @@ Low priority
      Until then, ``alarm-context-count:reject`` refuses
      an alarm the readings differ on and ``one-count`` keeps one count per
      parameter. Evidence: none; not core; cost: small.
+   * ``--resolve-open change-seconds-span:per-second``, the reading of
+     `incomplete 30`_ in which a change per second is taken since the
+     latest sample at least ``spanOfInterestInSeconds`` before, divided
+     by the time between the two. It needs every sample of the span
+     kept, a number nothing in the document bounds, so it waits for a
+     designation of the room to keep them in, made when the mission is
+     read. Until then, ``change-seconds-span:reject`` refuses a change
+     per second with a ``spanOfInterestInSeconds`` other than 0.
+     Evidence: none; not core; cost: medium.
    * ``--resolve-open instance-past:history``, a reading of
      `undefined 90`_ in which a negative ``instance`` is a value of the
      parameter received before, in an earlier packet. It needs each such
@@ -6100,9 +6120,10 @@ Not a codec's work
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
      ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
-     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_), and
+     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_),
      every reading but ``reject`` of the ``no-value-yet`` contexts
-     (`reading-undefined-129`_).
+     (`reading-undefined-129`_), and ``read-only-set:refuse-set`` and
+     ``before-reception-only`` (`reading-incomplete-28`_).
    * An algorithm a packet triggers whose inputs it doesn't hold or
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that
@@ -6121,7 +6142,9 @@ Not a codec's work
      count or calibrator from a ``ParameterInstanceRef`` to a value yet
      to come (a positive ``instance``), or to an instance the packet
      doesn't hold before it.
-   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``.
+   * ``ChangeAlarmRanges`` of a change per sample with a
+     ``spanOfInterestInSeconds`` other than 0; one of a change per second
+     is `reading-incomplete-30`_'s.
    * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
      only find frames.
    * A ``CustomStream``'s ``DecodingAlgorithm`` with an ``OutputSet``
@@ -6185,8 +6208,9 @@ Ignored, without a warning
    * a container's ``RateInStreamSet``, as its ``DefaultRateInStream``
      is;
    * a type's ``UnitSet`` and its ``Unit`` elements, which describe the
-     units of the value. They are not a time encoding's ``units``, which
-     are used;
+     units of the value, with each ``Unit``'s ``form`` (see
+     `reading-undefined-145`_). They are not a time encoding's
+     ``units``, which are used;
    * a ``MetaCommand``'s ``SystemName``;
    * a ``SpaceSystem``'s ``systemType``, ``assetType``,
      ``operationalStatus`` and ``xml:base`` (which matters only to a

@@ -15,7 +15,7 @@ mod xtce;
 
 use tcsxtce_parse::dynxtce::Mission;
 use tcsxtce_parse::setting::Spelling;
-use xtce::{assert_rejects, resolved, runtime, typed};
+use xtce::{assert_rejected, assert_rejects, resolved, runtime, typed};
 
 /// A mission whose parameter X is an 8-bit unsigned integer with a
 /// DefaultAlarm.
@@ -625,4 +625,84 @@ fn string_patterns_follow_alarm_match() {
     let m = runtime(&patterned("ERR"), "alarm-match:search");
     let want = ["Some(Critical)", "Some(Critical)", "Some(Normal)"];
     assert_eq!(string_levels(&m, &packets), want);
+}
+
+/// ChangeAlarmRanges of a change per sample of the inside form: a warning
+/// for a change from -5 to 5 and a critical one for a change from -1 to 1,
+/// so that each more severe range lies within the less severe one.
+const CHANGE_INSIDE: &str = r#"<ChangeAlarmRanges
+    changeType="changePerSample" rangeForm="inside">
+    <WarningRange minInclusive="-5" maxInclusive="5"/>
+    <CriticalRange minInclusive="-1" maxInclusive="1"/>
+    </ChangeAlarmRanges>"#;
+
+#[test]
+fn inside_change_ranges_follow_change_inside_order() {
+    // Incomplete 29: the schema orders a change alarm's ranges for the
+    // outside form only.
+    let two = alarmed("", CHANGE_INSIDE);
+    let one = alarmed("", CHANGE_CRITICAL);
+    assert_rejects(&two, &one, "change-inside-order:reject");
+    let got = resolved(&two, "change-inside-order:reject").unwrap_err();
+    assert!(got.contains("2 ranges of the inside form"), "{got}");
+    assert!(got.contains("(incomplete 29)"), "{got}");
+    // An outside change alarm with two ranges is taken.
+    let outside = alarmed("", &CHANGE_INSIDE.replace("inside", "outside"));
+    assert_eq!(resolved(&outside, "change-inside-order:reject"), Ok(()));
+    // outside-only: a change of 0 is critical, 3 a warning, 10 normal.
+    let m = runtime(&two, "change-inside-order:outside-only");
+    let want = ["Some(Normal)", "Some(Critical)", "Some(Warning)", n()];
+    assert_eq!(levels(&m, &[10, 10, 13, 23]), want);
+}
+
+/// The level text of a normal sample.
+///
+/// # Returns
+///
+/// `Some(Normal)`.
+fn n() -> &'static str {
+    "Some(Normal)"
+}
+
+#[test]
+fn a_change_per_second_over_seconds_follows_change_seconds_span() {
+    // Incomplete 30: which earlier sample, and whether the change is
+    // divided by the span, are open.
+    let span = |s: &str| {
+        format!(
+            r#"<ChangeAlarmRanges changeType="changePerSecond"
+                 spanOfInterestInSeconds="{s}" rangeForm="inside">
+                 <WarningRange minInclusive="-1" maxInclusive="1"/>
+                 </ChangeAlarmRanges>"#
+        )
+    };
+    let given = alarmed("", &span("2"));
+    let zero = alarmed("", &span("0"));
+    // Its 1 is refused too: which earlier sample is open for every span.
+    assert_rejected(&alarmed("", &span("1")), "change-seconds-span:reject");
+    let got = resolved(&given, "change-seconds-span:reject").unwrap_err();
+    assert!(
+        got.contains("spanOfInterestInSeconds other than 0"),
+        "{got}"
+    );
+    assert!(got.contains("(incomplete 30)"), "{got}");
+    assert!(
+        got.contains("change-seconds-span:reject rejects it"),
+        "{got}"
+    );
+    // A span of 0, the default, is read as before.
+    assert_eq!(resolved(&zero, "change-seconds-span:reject"), Ok(()));
+    // per-second isn't built.
+    let e = tcsxtce_parse::resolve::Resolutions::parse([
+        "change-seconds-span:per-second",
+    ])
+    .err()
+    .unwrap()
+    .to_string();
+    assert!(e.contains("is not implemented"), "{e}");
+    // A change per sample with a span in seconds stays unsupported.
+    let per_sample =
+        alarmed("", &span("2").replace("changePerSecond", "changePerSample"));
+    let got = resolved(&per_sample, "change-seconds-span:reject").unwrap_err();
+    assert!(got.contains("change per sample with a spanOf"), "{got}");
 }

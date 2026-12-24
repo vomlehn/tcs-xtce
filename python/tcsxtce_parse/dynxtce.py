@@ -122,8 +122,10 @@ codec's field names:
   (a list of ``(argument, value)``), ``returns`` and ``percent``, these
   two ``None`` when not given;
 - a significance: ``by``, ``context`` (a condition, or ``None`` for a
-  default), ``reason``, ``level`` (``"normal"`` and so on) and
-  ``at_risk``;
+  default), ``reason``, ``level`` (``"normal"`` and so on),
+  ``at_risk`` and ``confirm_required`` (whether it must be confirmed
+  before the command is sent, as ``--resolve-open significance-confirm``
+  reads it);
 - a transmission constraint: ``by``, ``condition``, ``arguments`` (a
   list of ``(argument, value)``), ``time_out`` (``None`` when not given),
   ``suspendable``, ``time_out_duration`` (a duration, ``None`` when

@@ -808,15 +808,55 @@ impl Compiler<'_> {
                     vt.kind
                 ));
             }
-            if cr.span_of_interest_in_seconds.is_some_and(|s| s != 0.0) {
-                return unsupported(format!(
-                    "{where_}: ChangeAlarmRanges with a \
-                     spanOfInterestInSeconds"
-                ));
+            let given = RangesRef::Change(cr)
+                .levels()
+                .iter()
+                .filter(|r| r.is_some())
+                .count();
+            if given > 1
+                && inside_form(
+                    RangesRef::Change(cr).range_form(),
+                    &self.resolve,
+                )
+                && self.resolve.is("change-inside-order", "reject")
+            {
+                return crate::resolve::rejected(
+                    "change-inside-order",
+                    where_,
+                    &format!(
+                        "its ChangeAlarmRanges has {given} ranges of the \
+                         inside form, and the schema orders a change \
+                         alarm's ranges, each more severe one's \
+                         maxInclusive at least the last's, only as the \
+                         outside form nests them (incomplete 29)"
+                    ),
+                );
             }
             let per_second = cr
                 .change_type
                 .is_none_or(|c| c == x::ChangeSpanType::ChangePerSecond);
+            if cr.span_of_interest_in_seconds.is_some_and(|s| s != 0.0) {
+                if !per_second {
+                    return unsupported(format!(
+                        "{where_}: ChangeAlarmRanges of a change per sample \
+                         with a spanOfInterestInSeconds"
+                    ));
+                }
+                return crate::resolve::rejected_only(
+                    "change-seconds-span",
+                    where_,
+                    "its ChangeAlarmRanges of a change per second has a \
+                     spanOfInterestInSeconds other than 0, which the \
+                     schema says is used to calculate the change without \
+                     saying which earlier sample it is taken from, or \
+                     whether the change over the span is divided by it \
+                     (incomplete 30). The reading that accepts it, \
+                     change-seconds-span:per-second, isn't built, as it \
+                     needs every sample of the span kept, a number nothing \
+                     in the document bounds; leave spanOfInterestInSeconds \
+                     out, or 0",
+                );
+            }
             // A change per second waits for spanOfInterestInSamples under
             // the schema, and ignores it under the Element Description
             // (contradictory 71), whatever it is.

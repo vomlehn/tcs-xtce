@@ -347,6 +347,7 @@ impl<'a> Compiler<'a> {
             );
             let (parameter, vt) =
                 self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
+            self.check_read_only(&parameter, &where_)?;
             let value = match &p.choice {
                 x::ParameterToSetChoice::NewValue(v) => {
                     if let Some(vt) = &vt {
@@ -378,6 +379,54 @@ impl<'a> Compiler<'a> {
             });
         }
         Ok(out)
+    }
+
+    /// Refuses a ParameterToSet of a parameter whose `readOnly` is true,
+    /// under `--resolve-open read-only-set:reject`, the only reading built
+    /// (incomplete 28): the schema says such a parameter is set only by
+    /// its data source, and the Element Description that nothing
+    /// overrides its value once it has started to be received, and
+    /// neither says whether a meta-command's ParameterToSet may set it.
+    ///
+    /// # Arguments
+    ///
+    /// * `parameter` - The parameter set.
+    /// * `where_`    - The ParameterToSet, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the parameter's `readOnly` is true.
+    fn check_read_only(
+        &self,
+        parameter: &ParamRef,
+        where_: &str,
+    ) -> Result<()> {
+        let key = super::unqname(&parameter.parameter);
+        let read_only = self.params.get(&key).is_some_and(|(_, p)| {
+            p.parameter_properties
+                .as_ref()
+                .and_then(|pp| pp.read_only)
+                .unwrap_or(false)
+        });
+        if !read_only {
+            return Ok(());
+        }
+        crate::resolve::rejected_only(
+            "read-only-set",
+            where_,
+            &format!(
+                "it sets parameter {}, whose readOnly is true; the schema \
+                 lets only a parameter's data source set it, the Element \
+                 Description lets nothing override it once its values have \
+                 started to come, and neither says whether a \
+                 meta-command's ParameterToSet may (incomplete 28). The \
+                 readings that accept it, read-only-set:refuse-set and \
+                 before-reception-only, need a processor that carries out \
+                 the set, which tcs-xtce isn't; remove the ParameterToSet \
+                 or the parameter's readOnly",
+                parameter.parameter
+            ),
+        )
     }
 
     /// Reads a ParameterToSet's Derivation, checking its shape as a
@@ -494,18 +543,35 @@ impl<'a> Compiler<'a> {
         if givers.len() < 2 {
             return Ok(lists.into_iter().flatten().collect());
         }
-        if self
-            .resolve
-            .is("parameter-to-set-inheritance", "base-first-all")
-        {
+        let how = self.resolve.get("parameter-to-set-inheritance");
+        if how == "base-first-in-place" || how == "base-first-moved" {
             // "New Parameters to Set are appended to the Base Command
-            // list": the root's first.
-            return Ok(lists.into_iter().rev().flatten().collect());
+            // list": the root's first. A derived command's entry for a
+            // parameter a base sets overrides the base's, as Table 4-20
+            // says under every reading: it takes the base's place, or
+            // goes after the base's entries, the base's dropped.
+            let mut out: Vec<ParameterToSet> = Vec::new();
+            for level in lists.into_iter().rev() {
+                // The bases' entries, which this level's may override.
+                let mut before = out.len();
+                for p in level {
+                    let at = out[..before]
+                        .iter()
+                        .position(|o| same(&o.parameter, &p.parameter));
+                    match at {
+                        Some(i) if how == "base-first-in-place" => out[i] = p,
+                        Some(i) => {
+                            out.remove(i);
+                            before -= 1;
+                            out.push(p);
+                        }
+                        None => out.push(p),
+                    }
+                }
+            }
+            return Ok(out);
         }
-        if self
-            .resolve
-            .is("parameter-to-set-inheritance", "own-first-replace")
-        {
+        if how == "own-first-replace" {
             // The derived command's first, each replacing a base's for
             // the same parameter.
             let mut out: Vec<ParameterToSet> = Vec::new();

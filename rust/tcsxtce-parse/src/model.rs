@@ -4641,7 +4641,12 @@ impl Duration {
 pub enum Window {
     /// A CheckWindow: its times, read from their `xs:duration`s.
     Times {
-        /// When checking starts, if given.
+        /// When checking starts: its timeToStartChecking, or `PT0S`,
+        /// the window's origin, where it has none, under `--resolve-open
+        /// check-window-start:window-origin` (undefined 144). Never
+        /// `None` since that reading came, as a window without one is
+        /// otherwise refused; an `Option` still for the programs written
+        /// before.
         start: Option<Duration>,
         /// When checking stops.
         stop: Duration,
@@ -4720,6 +4725,12 @@ pub struct Significance {
     pub level: String,
     /// The qualified name of the SpaceSystem at risk.
     pub at_risk: String,
+    /// Whether the commanding system must have it confirmed before it
+    /// sends the command: true under `--resolve-open
+    /// significance-confirm:confirm-required`, as the Element
+    /// Description says; false under `confirm-optional`, as the
+    /// specification leaves it to the system (contradictory 91).
+    pub confirm_required: bool,
 }
 
 /// One of a meta-command's transmission constraints, as data: a

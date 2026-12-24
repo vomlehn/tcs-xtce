@@ -1167,8 +1167,10 @@ void run_commanding(const std::string& dir) {
 		      accepted.condition.name == "/Sat/Ack",
 	      "the accepted verifier");
 	const auto& going = (*v)[1];
-	check(going.name == "Going" && !going.start &&
-		      !going.start_duration && going.stop_duration &&
+	check(going.name == "Going" && going.start == "PT0S" &&
+		      going.start_duration &&
+		      going.start_duration->fixed_seconds == 0 &&
+		      going.stop_duration &&
 		      going.stop_duration->minutes == 1 &&
 		      going.condition.kind == XTCE_DYN_CONDITION_CHANGE &&
 		      going.condition.left.parameter == "/Sat/F" &&
@@ -1243,7 +1245,8 @@ void run_commanding(const std::string& dir) {
 		      (*s)[1].context && (*s)[1].context->value == "4" &&
 		      (*s)[2].by == "/Sat/Base" &&
 		      (*s)[2].level == XTCE_DYN_LEVEL_VITAL &&
-		      (*s)[2].at_risk == "/Sat",
+		      (*s)[2].at_risk == "/Sat" &&
+		      !(*s)[0].confirm_required && !(*s)[2].confirm_required,
 	      "the significances, its own first");
 	auto d = m->default_significance(*cmd);
 	check(d && *d && (*d)->reason == "own", "its own default");

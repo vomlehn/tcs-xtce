@@ -14902,7 +14902,9 @@ typedef struct xtce_dyn_verifier_info {
 	/* How its window of checking is given: an XTCE_DYN_WINDOW_
 	 * code. */
 	xtce_dyn_window window;
-	/* Whether a CheckWindow gives when checking starts. */
+	/* Whether a CheckWindow gives when checking starts: its
+	 * timeToStartChecking, or PT0S where it has none under
+	 * --resolve-open check-window-start:window-origin. */
 	bool has_start;
 	/* What a CheckWindow's times count from: an XTCE_DYN_RELATIVE_
 	 * code, XTCE_DYN_RELATIVE_NONE for algorithms. */
@@ -14945,6 +14947,10 @@ typedef struct xtce_dyn_significance_info {
 	/* The number of nodes of its context's condition; 0 for a
 	 * default. */
 	size_t conditions;
+	/* Whether the commanding system must have it confirmed before it
+	 * sends the command, as --resolve-open significance-confirm reads
+	 * it: true under confirm-required, false under confirm-optional. */
+	bool confirm_required;
 } xtce_dyn_significance_info;
 
 /* One node of a condition, as xtce_dyn_verifier_condition and
@@ -18100,8 +18106,10 @@ public:
 		/* How its window of checking is given: an XTCE_DYN_WINDOW_
 		 * code. */
 		xtce_dyn_window window;
-		/* When checking starts: a duration as written, or the
-		 * start's algorithm's name; nothing if not given. */
+		/* When checking starts: a duration as written (PT0S where
+		 * none is, under --resolve-open
+		 * check-window-start:window-origin), or the start's
+		 * algorithm's name. */
 		std::optional<std::string> start;
 		/* When checking stops: a duration, or the stop's
 		 * algorithm's name. */
@@ -18152,6 +18160,9 @@ public:
 		xtce_dyn_level level;
 		/* The qualified name of the SpaceSystem at risk. */
 		std::string at_risk;
+		/* Whether it must be confirmed before the command is
+		 * sent, as --resolve-open significance-confirm reads it. */
+		bool confirm_required;
 	};
 
 	/* One of a meta-command's transmission constraints, as data: a
@@ -19037,7 +19048,7 @@ private:
 		auto& [by, reason, at_risk] = *t;
 		Significance out{std::move(by), std::nullopt,
 				 std::move(reason), v.level,
-				 std::move(at_risk)};
+				 std::move(at_risk), v.confirm_required};
 		if (!v.has_context) return out;
 		auto info = [&](std::size_t at, xtce_dyn_condition_info* o) {
 			return xtce_dyn_significance_condition(get(), h, i, at,
