@@ -1124,6 +1124,16 @@ pub const ISSUES: &[Issue] = &[
     ),
     was("name-scope", &["reject", "upward", "local"], &["upward"]),
     issue("negative-size", &["reject", "rest-of-packet"]),
+    // A NextContainer in a SequenceContainer's RestrictionCriteria
+    // (contradictory 18), which leaves unsaid which packet must follow and
+    // what happens when another does: refused, or the container decoded
+    // only when asked for by name, never through its base, as tcs-xtce 0
+    // read it.
+    was(
+        "next-container",
+        &["reject", "direct-only"],
+        &["direct-only"],
+    ),
     // A nextEntry location for an entry whose size only decoding it tells
     // (undefined 55): refused, or read after the entry before it.
     issue("next-self-sized", &["reject", "after-previous"]),
@@ -3314,6 +3324,7 @@ mod tests {
         ("multi-range-outside", "watch"),
         ("name-characters", "permissive"),
         ("name-scope", "upward"),
+        ("next-container", "direct-only"),
         ("non-abstract-base", "derived"),
         ("nul-width", "whole-character"),
         ("overlap", "overwrite"),

@@ -4169,7 +4169,10 @@ Containers
    each copy. ``BaseContainer`` inheritance uses
    ``RestrictionCriteria``. One with a ``NextContainer`` also depends on
    the container that follows it in a stream, which a packet codec can't
-   see: decoding its base never picks it, so decode it directly.
+   see, and XTCE leaves unsaid which packet must follow and what happens
+   when another does: it is refused by default, and under
+   ``--resolve-open next-container:direct-only`` decoding its base never
+   picks it, so decode it directly (see `reading-contradictory-18`_).
    Including an abstract container that others derive from (dynamic
    container matching) is refused by default, as XTCE's documents
    disagree on what it includes; ``--resolve-open dynamic-match:first``

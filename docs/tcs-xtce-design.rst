@@ -544,9 +544,11 @@ An included container with a ``BaseContainer`` is flattened, bases
 first, like a packet's inheritance chain, and its ``RestrictionCriteria``
 become a ``Require`` item checked where they stand, because an included
 container is chosen by the document, not by dispatch, so the criteria
-can only confirm it. ``NextContainer`` is a stream-level condition, so
-the parser keeps the container out of its base's dispatch rather than
-pretend to evaluate it.
+can only confirm it. ``NextContainer`` is a stream-level condition, and
+XTCE leaves unsaid which packet must follow and what happens when
+another does (contradictory 18), so the parser refuses it by default;
+under ``--resolve-open next-container:direct-only`` it keeps the
+container out of its base's dispatch rather than pretend to evaluate it.
 
 A command container's ``IncludeCondition`` and ``RestrictionCriteria``
 reuse the telemetry machinery: conditional items, and criteria that fix

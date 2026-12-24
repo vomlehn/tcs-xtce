@@ -4473,7 +4473,10 @@ encoding fail with <tt class="docutils literal">Mismatch</tt> otherwise; repeate
 each copy. <tt class="docutils literal">BaseContainer</tt> inheritance uses
 <tt class="docutils literal">RestrictionCriteria</tt>. One with a <tt class="docutils literal">NextContainer</tt> also depends on
 the container that follows it in a stream, which a packet codec can't
-see: decoding its base never picks it, so decode it directly.
+see, and XTCE leaves unsaid which packet must follow and what happens
+when another does: it is refused by default, and under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-container:direct-only</span></tt> decoding its base never
+picks it, so decode it directly (see <a class="reference internal" href="#reading-contradictory-18">reading-contradictory-18</a>).
 Including an abstract container that others derive from (dynamic
 container matching) is refused by default, as XTCE's documents
 disagree on what it includes; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>
@@ -11243,11 +11246,18 @@ entries; the containers a <tt class="docutils literal">ContainerRefEntry</tt> in
 <tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> and <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt> pick, are
 still refused where their criteria compare their own entries.</p>
 </li>
-<li><p id="reading-contradictory-18"><tt class="docutils literal">NextContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>). tcs-xtce can't see the next
-packet: decoding the base never picks such a container, so it must be
-decoded directly. A <tt class="docutils literal">NextContainer</tt> in a <tt class="docutils literal">CommandContainer</tt>'s
-<tt class="docutils literal">RestrictionCriteria</tt> orders the packets a commanding system sends,
-which isn't a codec's work: it is refused as unsupported
+<li><p id="reading-contradictory-18"><tt class="docutils literal">NextContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>). A <tt class="docutils literal">NextContainer</tt> in a
+<tt class="docutils literal">SequenceContainer</tt>'s <tt class="docutils literal">RestrictionCriteria</tt> is refused as
+unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-container:reject</span></tt>):
+XTCE leaves unsaid which packet must follow the container and what
+happens when another does. <tt class="docutils literal"><span class="pre">next-container:direct-only</span></tt> decodes
+such a container only when it is asked for by name: tcs-xtce can't
+see the next packet, so decoding the base never picks it, and a
+packet its criteria match, decoded through the base, is the base.
+That was the reading before 1.0, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives. A
+<tt class="docutils literal">NextContainer</tt> in a <tt class="docutils literal">CommandContainer</tt>'s <tt class="docutils literal">RestrictionCriteria</tt>
+orders the packets a commanding system sends, which isn't a codec's
+work: it is refused as unsupported
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-next-container:reject</span></tt>, its only
 resolution; see Not planned under <a class="reference internal" href="#not-implemented">Not implemented</a>). A reading would
 cost too much: it would take the codec knowing which packets were
@@ -14526,6 +14536,22 @@ that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></t
 <td>It is read as Yamcs reads it: binary data takes the rest of the
 packet and must be its last entry; transformed data is offered
 the rest, and its decoding algorithm says how much it takes.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">next-container</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">NextContainer</tt> in a <tt class="docutils literal">SequenceContainer</tt>'s
+<tt class="docutils literal">RestrictionCriteria</tt> is refused as unsupported: it names the
+container that must follow in a stream, but XTCE leaves unsaid
+which packet that is and what happens when another follows
+(<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">direct-only</span></tt></td>
+<td>Such a container is decoded only when it is asked for by name:
+decoding its base never picks it, so a packet its criteria match,
+decoded through the base, is the base. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as a packet
+codec can't see the stream the packet is in.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">next-self-sized</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
