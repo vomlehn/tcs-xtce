@@ -1047,17 +1047,18 @@ not, the dialog stays open and says why under the items, marked <strong>E</stron
 and in orange, with the parser's own message: an item not written
 <tt class="docutils literal">ISSUE:READING</tt>, an issue or reading the parser does not know, or a
 departure given to both flags.  Cancel leaves the readings as they
-were.  With none, the default, every issue is read as <tt class="docutils literal">reject</tt>, as the
-parser reads it given no flags.</p>
+were.  With none, the default, every issue is read as its default
+reading, as the parser reads it given no flags.</p>
 <p>The readings decide what a reference names, too, as the parser resolves
 it.  Whether an unqualified name is looked for in each SpaceSystem that
 encloses the reference's, as well as in its own, is <tt class="docutils literal"><span class="pre">name-scope</span></tt>
 (<tt class="docutils literal">upward</tt> looks there, <tt class="docutils literal">local</tt> doesn't); whether a relative path is
-looked for from each of them is <tt class="docutils literal"><span class="pre">path-scope</span></tt> (<tt class="docutils literal">upward</tt> does,
-<tt class="docutils literal">exact</tt> doesn't).  Under <tt class="docutils literal">reject</tt>, the default for both, a
-reference that names something only from an enclosing SpaceSystem is
-an error, marked <strong>E</strong>, with the parser's message naming the flag that
-relaxes it, and Find usages does not count it.</p>
+looked for from each of them is <tt class="docutils literal"><span class="pre">path-scope</span></tt> (<tt class="docutils literal">upward</tt>, its
+default, does, <tt class="docutils literal">exact</tt> doesn't).  Under <tt class="docutils literal">reject</tt>, the default of
+<tt class="docutils literal"><span class="pre">name-scope</span></tt> and a reading of <tt class="docutils literal"><span class="pre">path-scope</span></tt>, a reference that names
+something only from an enclosing SpaceSystem is an error, marked
+<strong>E</strong>, with the parser's message naming the flag that relaxes it, and
+Find usages does not count it.</p>
 <p>The command line can give readings for one run, in place of the kept
 ones, in the parser's own syntax:</p>
 <pre class="code sh literal-block">

@@ -411,17 +411,22 @@ fn names_and_paths() {
     assert_eq!(refusal(&nested("X"), ""), "");
     assert!(refusal(&nested("X"), "name-scope:local")
         .contains("unresolved parameter reference 'X' in /Sat/Sub"));
-    // A path names exactly what it points to (3.3.1 b): from /Sat/Sub,
-    // ../X is /Sat/X, and Sat/X would be /Sat/Sub/Sat/X.
+    // Under path-scope:exact, which tcs-xtce 0 took, a path names exactly
+    // what it points to (3.3.1 b): from /Sat/Sub, ../X is /Sat/X, and
+    // Sat/X would be /Sat/Sub/Sat/X.
     assert_eq!(refusal(&nested("../X"), ""), "");
-    assert!(refusal(&nested("Sat/X"), "")
+    assert!(refusal(&nested("Sat/X"), "path-scope:exact")
         .contains("unresolved parameter reference 'Sat/X'"));
-    // Yamcs looks for Sat/X from /Sat and from the top too, which finds
-    // /Sat/X; --resolve-open path-scope:upward reads it so (undefined 91).
+    // By default, path-scope:upward, Sat/X is looked for from /Sat and
+    // from the top too, as Yamcs does, which finds /Sat/X (undefined 91).
+    for flags in ["name-scope:upward", "name-scope:upward,path-scope:upward"] {
+        let r = Resolutions::parse([flags]).unwrap();
+        let m =
+            Mission::read_from_with(numbered([nested("Sat/X").as_bytes()]), &r);
+        assert_eq!(m.map(|m| m.unsupported().join("\n")).unwrap(), "");
+    }
     let r =
         Resolutions::parse(["name-scope:upward,path-scope:upward"]).unwrap();
-    let m = Mission::read_from_with(numbered([nested("Sat/X").as_bytes()]), &r);
-    assert_eq!(m.map(|m| m.unsupported().join("\n")).unwrap(), "");
     // At run time too, a relative path is looked for upward with it.
     let m = Mission::read_from_with(numbered([nested("X").as_bytes()]), &r)
         .unwrap();
@@ -435,11 +440,19 @@ fn names_and_paths() {
     let sub = exact.space_system(exact.top(), "Sat/Sub").unwrap();
     let e = exact.parameter(sub, "Sat/X").unwrap_err();
     assert_eq!(e.reason, None, "{e}");
-    // By default, path-scope:reject, the run time refuses it, as the
-    // readings differ on it, and takes one found from the base.
-    let reject = Mission::read_from_with(
+    // By default, path-scope:upward, the run time looks upward too.
+    let default = Mission::read_from_with(
         numbered([nested("X").as_bytes()]),
         &Resolutions::parse(["name-scope:upward"]).unwrap(),
+    )
+    .unwrap();
+    let sub = default.space_system(default.top(), "Sat/Sub").unwrap();
+    assert!(default.parameter(sub, "Sat/X").is_ok());
+    // Under path-scope:reject the run time refuses it, as the readings
+    // differ on it, and takes one found from the base.
+    let reject = Mission::read_from_with(
+        numbered([nested("X").as_bytes()]),
+        &Resolutions::parse(["name-scope:upward,path-scope:reject"]).unwrap(),
     )
     .unwrap();
     let sub = reject.space_system(reject.top(), "Sat/Sub").unwrap();
@@ -582,23 +595,31 @@ fn path_names(ref_: &str, flags: &str) -> String {
 #[test]
 fn relative_paths_are_searched_as_path_scope_says() {
     // From /Sat/A/B, A/X names /Sat/A/B/A/X, which isn't there; looked
-    // for upward, it is /Sat/A/A/X from /Sat/A, the nearest, before
-    // /Sat/A/X from /Sat (undefined 91).
-    let reject = path_names("A/X", "");
+    // for upward, the default, it is /Sat/A/A/X from /Sat/A, the
+    // nearest, before /Sat/A/X from /Sat (undefined 91).
+    for flags in ["", "path-scope:upward"] {
+        // Found one SpaceSystem up, the nearest of two that name it.
+        assert_eq!(path_names("A/X", flags), "/Sat/A/A/X", "{flags}");
+        // Found two up, from /Sat: /Sat/A/X/Y isn't there.
+        assert_eq!(path_names("X/Y", flags), "/Sat/X/Y", "{flags}");
+        // Found only from the top of the tree, above every root.
+        assert_eq!(path_names("Sat/X/Y", flags), "/Sat/X/Y", "{flags}");
+    }
+    // Under reject, each found only so is refused, naming what relaxes it.
+    let reject = path_names("A/X", "path-scope:reject");
     assert!(
         reject.contains("--resolve-open path-scope:reject rejects it")
             && reject.contains("from /Sat/A/B it names nothing")
             && reject.contains("SpaceSystem /Sat/A, which encloses it")
             && reject.contains("it names /Sat/A/A/X")
-            && reject.contains("exact, upward")
+            && reject.contains("upward, exact")
             && reject.contains("path-scope:tcsxtce-0 or all:tcsxtce-0"),
         "{reject}"
     );
-    assert_eq!(path_names("A/X", "path-scope:upward"), "/Sat/A/A/X");
-    // Found only from the top of the tree, above every root.
-    assert!(path_names("Sat/X/Y", "")
+    assert!(path_names("X/Y", "path-scope:reject")
+        .contains("from SpaceSystem /Sat, which encloses it"));
+    assert!(path_names("Sat/X/Y", "path-scope:reject")
         .contains("from the top of the tree, which encloses it"));
-    assert_eq!(path_names("Sat/X/Y", "path-scope:upward"), "/Sat/X/Y");
     // Under exact, as tcs-xtce 0 read it, it names only what it points
     // to from /Sat/A/B, nothing, the ordinary error.
     for flags in ["path-scope:exact", "path-scope:tcsxtce-0"] {
@@ -610,8 +631,9 @@ fn relative_paths_are_searched_as_path_scope_says() {
         );
     }
     // A path found from its own SpaceSystem is the same under every
-    // reading, so reject takes it; one found nowhere names nothing.
-    for flags in ["", "path-scope:exact", "path-scope:upward"] {
+    // reading, so reject takes it; one found nowhere names nothing, and
+    // is refused as an unresolved reference.
+    for flags in ["", "path-scope:exact", "path-scope:reject"] {
         assert_eq!(path_names("../A/X", flags), "/Sat/A/A/X", "{flags}");
         assert_eq!(path_names("../../X/Y", flags), "/Sat/X/Y", "{flags}");
         let got = path_names("Z/X", flags);

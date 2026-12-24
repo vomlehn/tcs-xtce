@@ -399,7 +399,8 @@ defaults are filled in and sizes are in bits", as the Python compiler's
    a document root, unqualified names from the current SpaceSystem, or
    outwards too, as ``--resolve-open name-scope`` says, ``.`` and ``..``,
    and other relative paths from the current SpaceSystem, or from each
-   ancestor too, as Yamcs does, as ``--resolve-open path-scope`` says. Parameter and argument types stay
+   ancestor too, as Yamcs does and as the default does, as
+   ``--resolve-open path-scope`` says. Parameter and argument types stay
    separate namespaces.
 3. **Build types**: encodings, byte orders, calibrators, enumerations,
    arrays and aggregates, and types that inherit from a base type.
@@ -437,7 +438,7 @@ mission gives out, and passes one as the base of every lookup:
   any other relative path is looked for as the ``--resolve-open
   path-scope`` the mission was read with says: from the base only under
   ``exact``, then from each SpaceSystem that encloses it under
-  ``upward``, and under ``reject``, the default, from the base, refusing
+  ``upward``, the default, and under ``reject`` from the base, refusing
   one found only from an enclosing SpaceSystem with a ``LookupError``
   saying why.
 - A lookup that finds nothing returns a ``LookupError`` naming the path

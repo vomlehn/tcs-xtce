@@ -43,11 +43,17 @@ pub const NO_REJECT: [&str; 5] = [
 ];
 
 /// The issues that have the resolution `reject` but whose default is
-/// another, as the user approved for each (2026-12-20): `signed-encoding`
-/// (contradictory 54) keeps the schema's reading, which tcs-xtce has
-/// always taken, as its refusal would refuse every integer type whose
-/// encoding is unsigned and whose `signed` is left at its default.
-pub const REJECT_NOT_DEFAULT: [&str; 1] = ["signed-encoding"];
+/// another, as the user approved for each: `path-scope` (undefined 91,
+/// 2026-12-22) looks for a relative path from each enclosing SpaceSystem
+/// in turn, as Yamcs does, although the Element Description reads as
+/// `exact`, an exception the user made to following it and to never
+/// making another implementation's behaviour the default, with a note
+/// asking the XTCE committee to settle the point; `signed-encoding`
+/// (contradictory 54, 2026-12-20) keeps the schema's reading, which
+/// tcs-xtce has always taken, as its refusal would refuse every integer
+/// type whose encoding is unsigned and whose `signed` is left at its
+/// default.
+pub const REJECT_NOT_DEFAULT: [&str; 2] = ["path-scope", "signed-encoding"];
 
 /// The resolutions the user chose for an issue that tcs-xtce lists but
 /// doesn't implement yet, each with the tag, the resolution and why:
@@ -1297,11 +1303,12 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "padded-bytes-reversed", "lsb-first-fill"],
     ),
     // A relative path not found from the SpaceSystem its reference is in
-    // (undefined 91): refused where it is found from an enclosing one,
-    // naming only what it points to, as tcs-xtce 0 read it and the Element
-    // Description says, or looked for from each enclosing SpaceSystem in
-    // turn, as Yamcs does.
-    was("path-scope", &["reject", "exact", "upward"], &["exact"]),
+    // (undefined 91): looked for from each enclosing SpaceSystem in turn,
+    // as Yamcs does, the default by the user's decision; naming only what
+    // it points to, as tcs-xtce 0 read it and the Element Description
+    // says; or refused where it is found from an enclosing one. One of
+    // REJECT_NOT_DEFAULT.
+    was("path-scope", &["upward", "exact", "reject"], &["exact"]),
     // A reference of ExpandedNameReferenceWithPathType with an index or
     // a member after a name of one character, such as a[1] (contradictory
     // 89): refused, as the type's pattern does, or taken, as its
@@ -2991,10 +2998,15 @@ mod tests {
                 continue;
             }
             assert!(is.resolutions.contains(&"reject"), "{}", is.tag);
-            let first = if REJECT_NOT_DEFAULT.contains(&is.tag) {
-                is.versions[0]
-            } else {
-                "reject"
+            // The default of each of REJECT_NOT_DEFAULT, as the user
+            // approved it.
+            let first = match is.tag {
+                "path-scope" => "upward",
+                "signed-encoding" => "keep-raw",
+                t => {
+                    assert!(!REJECT_NOT_DEFAULT.contains(&t), "{t}");
+                    "reject"
+                }
             };
             assert_eq!(is.resolutions[0], first, "{}", is.tag);
             assert!(!is.versions.is_empty(), "{}", is.tag);
@@ -3382,9 +3394,10 @@ mod tests {
 
     #[test]
     fn version_1_pins_give_the_defaults() {
-        // 1.0 made reject the default of every issue that has one, so
-        // tcsxtce-1 gives it, not major version 0's other default; an issue
-        // without reject keeps its first resolution.
+        // 1.0 made reject the default of every issue that has one but
+        // those of REJECT_NOT_DEFAULT, so tcsxtce-1 gives it, not major
+        // version 0's other default; an issue without reject, or one of
+        // REJECT_NOT_DEFAULT, keeps its first resolution.
         for (i, is) in ISSUES.iter().enumerate() {
             let mut r = Resolutions::default();
             r.pin(i, 1, "all:tcsxtce-1").unwrap();

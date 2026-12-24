@@ -298,6 +298,40 @@ class DynamicTest(unittest.TestCase):
                                     "^no parameter X: looked for /Sat/Sub/X$"):
             m.parameter(sub, "X")
 
+    def test_a_path_is_looked_up_as_path_scope_says(self):
+        # X is in /Sat/Sub; the relative path Sub/X, looked up from
+        # /Sat/Sub/Deep, names nothing from there, and is looked for from
+        # each enclosing SpaceSystem in turn by default, as --resolve-open
+        # path-scope:upward says (undefined 91).
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet>"
+               b'</TelemetryMetaData><SpaceSystem name="Sub">'
+               b"<TelemetryMetaData><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="/Sat/U8"/>'
+               b"</ParameterSet></TelemetryMetaData>"
+               b'<SpaceSystem name="Deep"/></SpaceSystem></SpaceSystem>')
+        for readings in ([], ["path-scope:upward"]):
+            with self.subTest(readings=readings):
+                m = Mission([doc], resolve_open=readings)
+                deep = m.space_system(m.top, "Sat/Sub/Deep")
+                self.assertEqual(m.path_of(m.parameter(deep, "Sub/X")),
+                                 "/Sat/Sub/X")
+        m = Mission([doc], resolve_open=["path-scope:reject"])
+        deep = m.space_system(m.top, "Sat/Sub/Deep")
+        with self.assertRaisesRegex(LookupError,
+                                    "it names /Sat/Sub/X.*resolve_open="
+                                    r'\["path-scope:reject"\] rejects it'):
+            m.parameter(deep, "Sub/X")
+        m = Mission([doc], resolve_open=["path-scope:exact"])
+        deep = m.space_system(m.top, "Sat/Sub/Deep")
+        with self.assertRaisesRegex(LookupError,
+                                    "^no parameter Sub/X: looked for "
+                                    "/Sat/Sub/Deep/Sub/X$"):
+            m.parameter(deep, "Sub/X")
+
     def test_a_raw_value_outside_its_range_is_refused_unless_skipped(self):
         # X is valid from 0 to 100 in an 8-bit encoding: raw 127 is refused
         # by default, and packed as it is once the check is skipped; raw
