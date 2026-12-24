@@ -217,7 +217,9 @@ its name), ``"Message"``, ``"MetaCommand"``, ``"Parameter"``,
 ``"ParameterType"``, ``"Service"``, ``"SpaceSystem"`` and ``"Stream"``.
 ``Mission.ancillary_data(item)`` gives the AncillaryData of its
 AncillaryDataSet in document order (a type's as inherited from its base
-type, as ``--resolve-open base-type-merge`` reads it), each a ``dict``:
+type, as ``--resolve-open base-type-merge`` reads it; a container's,
+command container's or meta-command's its own and then each base's,
+nearest first, incomplete 33), each a ``dict``:
 ``name``, ``value`` (its text, as written), ``mime_type``
 (``"text/plain"`` when not given) and ``href`` (``None`` when not
 given).  ``Mission.parameter_properties(item)`` gives a parameter's

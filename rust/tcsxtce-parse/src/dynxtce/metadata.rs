@@ -40,7 +40,8 @@ struct Item {
     /// Its absolute path, such as `/Sat/Temperature`.
     path: String,
     /// The AncillaryData of its AncillaryDataSet, in document order; for a
-    /// type, as inherited from its base type.
+    /// type, a container or a meta-command, as inherited: its own, then
+    /// each base's, nearest first.
     ancillary: Vec<AncillaryData>,
     /// A parameter's ParameterProperties, where it gives them.
     parameter: Option<ParameterProperties>,
@@ -61,6 +62,132 @@ pub struct Metadata {
     /// MetaCommandRef or a ParameterRef gives an item in another
     /// SpaceSystem is a key of the item it names too.
     by_key: HashMap<(ItemKind, Key), usize>,
+}
+
+/// What one container of a chain of BaseContainers gives: the key of the
+/// SpaceSystem it is in, its AncillaryDataSet and its BaseContainer.
+type ContainerLink<'a> = (
+    Key,
+    Option<&'a x::AncillaryDataSetType>,
+    Option<&'a x::BaseContainerType>,
+);
+
+/// Finds a container a BaseContainer may name: one of telemetry, one of
+/// a CommandContainerSet, or a meta-command's CommandContainer.
+///
+/// # Arguments
+///
+/// * `c`   - The parser, with its tables.
+/// * `key` - The container's key.
+///
+/// # Returns
+///
+/// What it gives, or `None` if no container has the key.
+fn container_link<'a>(
+    c: &Compiler<'a>,
+    key: &Key,
+) -> Option<ContainerLink<'a>> {
+    let sc = c.containers.get(key).or_else(|| c.tc_containers.get(key));
+    if let Some((path, sc)) = sc {
+        let sc: &'a x::SequenceContainerType = sc;
+        return Some((
+            path.clone(),
+            sc.ancillary_data_set.as_ref(),
+            sc.base_container.as_ref(),
+        ));
+    }
+    let (path, mc) = c.mcs.get(c.mc_containers.get(key)?)?;
+    let mc: &'a x::MetaCommandType = mc;
+    let cc = mc.command_container.as_ref()?;
+    Some((
+        path.clone(),
+        cc.ancillary_data_set.as_ref(),
+        cc.base_container.as_ref(),
+    ))
+}
+
+/// Gives the AncillaryData a container inherits through its chain of
+/// BaseContainers: each base's own, nearest first, as the Green Book's
+/// Table 4-19 prefixes a child's content to its parent's (incomplete
+/// 33).
+///
+/// # Arguments
+///
+/// * `c`    - The parser, with its tables.
+/// * `key`  - The container's own key.
+/// * `base` - Its BaseContainer, if it has one.
+/// * `path` - The key of the SpaceSystem it is in, which a relative
+///            reference starts from.
+///
+/// # Returns
+///
+/// The AncillaryData, in that order. Reading the documents has refused
+/// a reference that names nothing and a loop of BaseContainers before
+/// this is asked, so neither stops it here.
+fn base_containers_ancillary<'a>(
+    c: &Compiler<'a>,
+    key: &Key,
+    mut base: Option<&'a x::BaseContainerType>,
+    mut path: Key,
+) -> Vec<AncillaryData> {
+    let mut out = Vec::new();
+    let mut seen = vec![key.clone()];
+    while let Some(b) = base {
+        let Ok(k) = c.any_container_key(&b.container_ref, &path) else {
+            break;
+        };
+        if seen.contains(&k) {
+            break;
+        }
+        let Some((p, set, next)) = container_link(c, &k) else {
+            break;
+        };
+        out.extend(AncillaryData::all_of(set));
+        seen.push(k);
+        (base, path) = (next, p);
+    }
+    out
+}
+
+/// Gives the AncillaryData a meta-command inherits through its chain of
+/// BaseMetaCommands: each base's own, nearest first, as the Green Book's
+/// Table 4-20 prefixes a child's content to its parent's (incomplete
+/// 33).
+///
+/// # Arguments
+///
+/// * `c`   - The parser, with its tables.
+/// * `key` - The meta-command's own key.
+///
+/// # Returns
+///
+/// The AncillaryData, in that order. Reading the documents has refused
+/// a reference that names nothing and a loop of BaseMetaCommands before
+/// this is asked, so neither stops it here.
+fn base_meta_commands_ancillary(
+    c: &Compiler<'_>,
+    key: &Key,
+) -> Vec<AncillaryData> {
+    let mut out = Vec::new();
+    let mut seen = vec![key.clone()];
+    let mut at = c.mcs.get(key).cloned();
+    while let Some((path, mc)) = at {
+        let Some(b) = &mc.base_meta_command else {
+            break;
+        };
+        let Ok(k) = c.mc_key(&b.meta_command_ref, &path) else {
+            break;
+        };
+        if seen.contains(&k) {
+            break;
+        }
+        at = c.mcs.get(&k).cloned();
+        if let Some((_, base)) = &at {
+            out.extend(AncillaryData::all_of(base.ancillary_data_set.as_ref()));
+        }
+        seen.push(k);
+    }
+    out
 }
 
 /// Gives a type's AncillaryDataSet, for every kind of type.
@@ -217,24 +344,45 @@ impl Metadata {
                 m.by_key.insert((ItemKind::Parameter, name.clone()), i);
             }
         }
-        for (k, (_, sc)) in c.containers.iter() {
-            m.add(ItemKind::Container, k, sc.ancillary_data_set.as_ref());
+        for (k, (path, sc)) in c.containers.iter() {
+            let sc: &x::SequenceContainerType = sc;
+            let i =
+                m.add(ItemKind::Container, k, sc.ancillary_data_set.as_ref());
+            let inherited = base_containers_ancillary(
+                c,
+                k,
+                sc.base_container.as_ref(),
+                path.clone(),
+            );
+            m.items[i].ancillary.extend(inherited);
         }
-        for (k, (_, sc)) in c.tc_containers.iter() {
+        for (k, (path, sc)) in c.tc_containers.iter() {
             let telemetry = c
                 .containers
                 .get(k)
                 .is_some_and(|(_, t)| std::ptr::eq(*t, *sc));
             if !telemetry {
-                m.add(
+                let sc: &x::SequenceContainerType = sc;
+                let i = m.add(
                     ItemKind::CommandContainer,
                     k,
                     sc.ancillary_data_set.as_ref(),
                 );
+                let inherited = base_containers_ancillary(
+                    c,
+                    k,
+                    sc.base_container.as_ref(),
+                    path.clone(),
+                );
+                m.items[i].ancillary.extend(inherited);
             }
         }
         for (k, (_, mc)) in c.mcs.iter() {
-            m.add(ItemKind::MetaCommand, k, mc.ancillary_data_set.as_ref());
+            let i =
+                m.add(ItemKind::MetaCommand, k, mc.ancillary_data_set.as_ref());
+            m.items[i]
+                .ancillary
+                .extend(base_meta_commands_ancillary(c, k));
             for a in mc.argument_list.iter().flat_map(|l| &l.argument) {
                 m.add(
                     ItemKind::Argument,
@@ -396,8 +544,11 @@ impl Mission {
     /// document order, each with the schemas' default `mimeType`,
     /// `text/plain`, where it leaves it out. A type's are as inherited
     /// from its base type: its own, then its base type's, as
-    /// `--resolve-open base-type-merge` reads a type (contradictory 9);
-    /// any other item's are its own.
+    /// `--resolve-open base-type-merge` reads a type (contradictory 9). A
+    /// container's, command container's or meta-command's are its own,
+    /// then each base's, nearest first, as the Green Book's Tables 4-19
+    /// and 4-20 have them (incomplete 33); entries of the same name are
+    /// all kept. Any other item's are its own.
     ///
     /// # Arguments
     ///

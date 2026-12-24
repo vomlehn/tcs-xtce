@@ -409,3 +409,176 @@ fn a_derived_types_ancillary_data_follow_base_type_merge() {
         [("own", "d", "text/plain", None)]
     );
 }
+
+/// A mission whose containers, command containers and meta-commands
+/// derive from others over more than one level, each with AncillaryData,
+/// two of the same name.
+const CHAIN_DOC: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Demo">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Base" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="same">base</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Mid" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="mid">m</AncillaryData>
+          <AncillaryData name="same">mid</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+        <BaseContainer containerRef="Base"/>
+      </SequenceContainer>
+      <SequenceContainer name="Leaf">
+        <AncillaryDataSet>
+          <AncillaryData name="leaf">l</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+        <BaseContainer containerRef="Mid"/>
+      </SequenceContainer>
+      <SequenceContainer name="Bare">
+        <EntryList/>
+        <BaseContainer containerRef="Mid"/>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="BaseC" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="same">base</AncillaryData>
+        </AncillaryDataSet>
+        <ArgumentList>
+          <Argument name="X" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="BaseCC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="X"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="MidC" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="same">mid</AncillaryData>
+        </AncillaryDataSet>
+        <BaseMetaCommand metaCommandRef="BaseC"/>
+      </MetaCommand>
+      <MetaCommand name="LeafC">
+        <AncillaryDataSet>
+          <AncillaryData name="leaf">l</AncillaryData>
+        </AncillaryDataSet>
+        <BaseMetaCommand metaCommandRef="MidC"/>
+      </MetaCommand>
+    </MetaCommandSet>
+    <CommandContainerSet>
+      <CommandContainer name="CmdBase" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="cmd">base</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+        <BaseContainer containerRef="Base"/>
+      </CommandContainer>
+      <CommandContainer name="CmdLeaf">
+        <AncillaryDataSet>
+          <AncillaryData name="cmd">leaf</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+        <BaseContainer containerRef="CmdBase"/>
+      </CommandContainer>
+    </CommandContainerSet>
+  </CommandMetaData>
+</SpaceSystem>"#;
+
+/// Gives the names and values of an item's AncillaryData, in order.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `kind` - The item's kind.
+/// * `path` - Its path.
+///
+/// # Returns
+///
+/// Each AncillaryData's name and value.
+fn named(m: &Mission, kind: ItemKind, path: &str) -> Vec<(String, String)> {
+    let i = m.item(m.top(), kind, path).unwrap();
+    m.ancillary_data(i)
+        .iter()
+        .map(|a| (a.name.clone(), a.value.clone()))
+        .collect()
+}
+
+/// Gives pairs of names and values as owned strings.
+///
+/// # Arguments
+///
+/// * `pairs` - The pairs.
+///
+/// # Returns
+///
+/// Them, owned.
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(n, v)| (n.to_string(), v.to_string()))
+        .collect()
+}
+
+#[test]
+fn a_derived_containers_ancillary_data_are_its_own_then_each_bases() {
+    let m = read(CHAIN_DOC, &[]).unwrap();
+    assert_eq!(
+        named(&m, ItemKind::Container, "/Demo/Leaf"),
+        pairs(&[
+            ("leaf", "l"),
+            ("mid", "m"),
+            ("same", "mid"),
+            ("same", "base")
+        ])
+    );
+    assert_eq!(
+        named(&m, ItemKind::Container, "/Demo/Bare"),
+        pairs(&[("mid", "m"), ("same", "mid"), ("same", "base")]),
+        "a container with none of its own has its bases'"
+    );
+    assert_eq!(
+        named(&m, ItemKind::Container, "/Demo/Base"),
+        pairs(&[("same", "base")])
+    );
+}
+
+#[test]
+fn a_derived_command_containers_ancillary_data_are_its_own_then_each_bases() {
+    let m = read(CHAIN_DOC, &[]).unwrap();
+    assert_eq!(
+        named(&m, ItemKind::CommandContainer, "/Demo/CmdLeaf"),
+        pairs(&[("cmd", "leaf"), ("cmd", "base"), ("same", "base")]),
+        "through a CommandContainerSet's container to telemetry's"
+    );
+}
+
+#[test]
+fn a_derived_meta_commands_ancillary_data_are_its_own_then_each_bases() {
+    let m = read(CHAIN_DOC, &[]).unwrap();
+    assert_eq!(
+        named(&m, ItemKind::MetaCommand, "/Demo/LeafC"),
+        pairs(&[("leaf", "l"), ("same", "mid"), ("same", "base")])
+    );
+}

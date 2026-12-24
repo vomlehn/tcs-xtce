@@ -1156,17 +1156,32 @@ static const char metadata_doc[] =
 	"<Parameter name=\"NarrowP\" parameterTypeRef=\"Narrow\"/>"
 	"<Parameter name=\"OpenP\" parameterTypeRef=\"Open\"/>"
 	"</ParameterSet>\n<ContainerSet><SequenceContainer name=\"P\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet>"
 	"<EntryList><ParameterRefEntry parameterRef=\"PlainP\"/>"
 	"<ParameterRefEntry parameterRef=\"WideP\"/>"
 	"<ParameterRefEntry parameterRef=\"NarrowP\"/>"
 	"<ParameterRefEntry parameterRef=\"OpenP\"/>"
-	"</EntryList></SequenceContainer></ContainerSet>\n"
+	"</EntryList></SequenceContainer>\n"
+	"<SequenceContainer name=\"D\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">own"
+	"</AncillaryData></AncillaryDataSet><EntryList/>"
+	"<BaseContainer containerRef=\"P\"/></SequenceContainer>"
+	"</ContainerSet>\n"
 	"<AlgorithmSet><CustomAlgorithm name=\"Plain\">"
 	"<AlgorithmText>x</AlgorithmText></CustomAlgorithm>"
 	"<CustomAlgorithm name=\"Given\" thread=\"true\">"
 	"<AlgorithmText language=\"lua\">y</AlgorithmText>"
 	"</CustomAlgorithm><CustomAlgorithm name=\"Bare\"/>"
-	"</AlgorithmSet></TelemetryMetaData>"
+	"</AlgorithmSet></TelemetryMetaData>\n"
+	"<CommandMetaData><MetaCommandSet>"
+	"<MetaCommand name=\"BaseC\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet></MetaCommand>"
+	"<MetaCommand name=\"C\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<BaseMetaCommand metaCommandRef=\"BaseC\"/></MetaCommand>"
+	"</MetaCommandSet></CommandMetaData>\n"
 	"<SpaceSystem name=\"Sub\"/></SpaceSystem>\n";
 
 /** Reads metadata_doc with tcs-xtce 0's resolutions and then one more.
@@ -1339,6 +1354,40 @@ static void run_ancillary(const xtce_dyn_mission *m)
 	      "a parameter type isn't found as a parameter");
 }
 
+/** Checks that a derived container and a derived meta-command have their
+ * own AncillaryData and then their base's, as the Green Book's Tables 4-19
+ * and 4-20 have them (incomplete 33), the same name kept twice.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_inherited_ancillary(const xtce_dyn_mission *m)
+{
+	static const char *const paths[] = { "/M/D", "/M/C" };
+	static const xtce_dyn_item_kind kinds[] = {
+		XTCE_DYN_ITEM_CONTAINER, XTCE_DYN_ITEM_META_COMMAND
+	};
+	static const char *const want[] = { "own", "base" };
+	size_t k, i;
+
+	for (k = 0; k < 2; k++) {
+		xtce_dyn_item h = metadata_item(m, kinds[k], paths[k]);
+
+		check(xtce_dyn_ancillary_count(m, h) == 2,
+		      "its own AncillaryData and its base's");
+		for (i = 0; i < 2; i++) {
+			char text[16];
+			size_t len = 0;
+
+			check(ok(xtce_dyn_ancillary_text(
+					 m, h, i, XTCE_DYN_TEXT_ANCILLARY_VALUE,
+					 text, sizeof text, &len),
+				 m, paths[k])
+			      && strcmp(text, want[i]) == 0,
+			      "its own first, then its base's");
+		}
+	}
+}
+
 /** Checks ParameterProperties and algorithms' information: PlainP's
  * properties give nothing, so take the defaults; WideP's give all;
  * NarrowP has none; algorithm Plain takes the defaults, Given keeps its
@@ -1458,6 +1507,7 @@ static void run_metadata(void)
 	if (m != NULL) {
 		run_space_system_info(m);
 		run_ancillary(m);
+		run_inherited_ancillary(m);
 		run_properties_and_algorithms(m);
 		xtce_dyn_mission_free(m);
 	}

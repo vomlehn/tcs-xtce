@@ -720,16 +720,32 @@ const char* const metadata_doc =
 	"<EntryList><ParameterRefEntry parameterRef=\"PlainP\"/>"
 	"<ParameterRefEntry parameterRef=\"WideP\"/>"
 	"<ParameterRefEntry parameterRef=\"OpenP\"/>"
-	"</EntryList></SequenceContainer></ContainerSet>\n"
+	"</EntryList></SequenceContainer>\n"
+	"<SequenceContainer name=\"D\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<EntryList/><BaseContainer containerRef=\"B\"/></SequenceContainer>"
+	"<SequenceContainer name=\"B\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base</AncillaryData>"
+	"</AncillaryDataSet><EntryList/></SequenceContainer>"
+	"</ContainerSet>\n"
 	"<AlgorithmSet><CustomAlgorithm name=\"A\" thread=\"true\">"
 	"<AlgorithmText>z</AlgorithmText></CustomAlgorithm>"
-	"</AlgorithmSet></TelemetryMetaData></SpaceSystem>\n";
+	"</AlgorithmSet></TelemetryMetaData>\n"
+	"<CommandMetaData><MetaCommandSet>"
+	"<MetaCommand name=\"BaseC\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet></MetaCommand>"
+	"<MetaCommand name=\"C\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<BaseMetaCommand metaCommandRef=\"BaseC\"/></MetaCommand>"
+	"</MetaCommandSet></CommandMetaData></SpaceSystem>\n";
 
 /** Checks the C++ metadata calls: Mission::space_system_info (M's
  * systemType and classification kept, the default assetType),
  * ancillary_data (an href kept, the default mimeType), parameter_properties,
- * algorithm_info (the default language), integer_size, and
- * character_width (all of Unicode where the type gives none). */
+ * algorithm_info (the default language), integer_size,
+ * character_width (all of Unicode where the type gives none), and the
+ * AncillaryData a derived container and meta-command inherit. */
 void run_metadata() {
 	{
 		std::array<std::string_view, 1> docs{metadata_doc};
@@ -792,6 +808,17 @@ void run_metadata() {
 			      && ai->text->text == "z",
 		      "A's thread kept, its language the default");
 		check(!m->algorithm_info(*p), "a parameter is no algorithm");
+
+		for (auto [kind, path] :
+		     {std::pair{XTCE_DYN_ITEM_CONTAINER, "/M/D"},
+		      std::pair{XTCE_DYN_ITEM_META_COMMAND, "/M/C"}}) {
+			auto d = m->item(top, kind, path);
+			if (!expect(d, path, &*m)) return;
+			auto da = m->ancillary_data(*d);
+			check(da && da->size() == 2 && (*da)[0].value == "own"
+				      && (*da)[1].value == "base",
+			      "its own AncillaryData, then its base's");
+		}
 	}
 }
 

@@ -16154,7 +16154,9 @@ typedef struct xtce_dyn_ancillary_info {
 
 /** Gives how many AncillaryData an item's AncillaryDataSet has; a type's
  * as inherited from its base type, as --resolve-open base-type-merge reads
- * it (contradictory 9).
+ * it (contradictory 9); a container's, command container's or
+ * meta-command's its own and then each base's, nearest first (incomplete
+ * 33).
  *
  * @param m  The mission.
  * @param h  The item.
@@ -18423,9 +18425,11 @@ public:
 
 	/** Gives the AncillaryData of an item's AncillaryDataSet, in
 	 * document order; a type's as inherited from its base type, as
-	 * --resolve-open base-type-merge reads it (contradictory 9).
-	 * Unlike the C calls beneath it, it allocates the strings and the
-	 * vector it gives.
+	 * --resolve-open base-type-merge reads it (contradictory 9); a
+	 * container's, command container's or meta-command's its own and
+	 * then each base's, nearest first (incomplete 33).  Unlike the C
+	 * calls beneath it, it allocates the strings and the vector it
+	 * gives.
 	 *
 	 * @param h  The item.
 	 * @return   The AncillaryData, none for an item with no

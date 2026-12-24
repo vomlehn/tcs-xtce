@@ -6515,7 +6515,10 @@ service, SpaceSystem or stream), giving an <tt class="docutils literal">ItemId</
 document order, each an <tt class="docutils literal">AncillaryData</tt> (<tt class="docutils literal">name</tt>, <tt class="docutils literal">value</tt>,
 <tt class="docutils literal">mime_type</tt>, <tt class="docutils literal">&quot;text/plain&quot;</tt> when left out, and <tt class="docutils literal">href</tt>): a
 type's as inherited, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> says
-(<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>), and any other item's its own;</li>
+(<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>); a container's, command container's or
+meta-command's its own and then each base's, nearest first, as
+the Element Description has them (<a class="reference external" href="xtce-issues.html#incomplete-33">incomplete 33</a>); and any
+other item's its own;</li>
 <li><tt class="docutils literal"><span class="pre">Mission::parameter_properties(item)</span></tt>, a parameter's
 <tt class="docutils literal">ParameterProperties</tt>: <tt class="docutils literal">data_source</tt> (a <tt class="docutils literal">DataSource</tt>,
 <tt class="docutils literal">None</tt> when left out, as it has no default), <tt class="docutils literal">read_only</tt>
@@ -9887,6 +9890,23 @@ value an <tt class="docutils literal">ArgumentAssignment</tt> fixes isn't a
 Refusing the document isn't offered: every derived container has such
 a value, so only an encoding that leaves one unset relies on the
 point, which <tt class="docutils literal">reject</tt> refuses when it comes.</p>
+</li>
+</ol>
+<ol class="arabic" start="33">
+<li><p id="reading-incomplete-33"><strong>A derived container's or meta-command's base's AncillaryData</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-33">incomplete 33</a>). tcs-xtce follows the Element
+Description's Tables 4-19 and 4-20 (pp. 4-152 and 4-164): the
+AncillaryData of a container, a CommandContainerSet's container or a
+meta-command are its own, in document order, then its
+<tt class="docutils literal">BaseContainer</tt>'s or <tt class="docutils literal">BaseMetaCommand</tt>'s, then that one's base's,
+and so on, nearest first. Entries with the same name are all kept,
+in that order. <tt class="docutils literal"><span class="pre">Mission::ancillary_data</span></tt> gives them so, as do the
+C bridge's <tt class="docutils literal">xtce_dyn_ancillary_count</tt>, <tt class="docutils literal">xtce_dyn_ancillary</tt> and
+<tt class="docutils literal">xtce_dyn_ancillary_text</tt>, the C++ wrapper and Python's
+<tt class="docutils literal">Mission.ancillary_data</tt>.</p>
+<p>Why no option: the specification and the schemas leave the point
+open, and the Element Description settles it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element
+Description settles a point</a> says.</p>
 </li>
 </ol>
 </div>

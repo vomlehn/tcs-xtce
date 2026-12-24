@@ -6250,7 +6250,10 @@ Ignored, without a warning
        document order, each an ``AncillaryData`` (``name``, ``value``,
        ``mime_type``, ``"text/plain"`` when left out, and ``href``): a
        type's as inherited, as ``--resolve-open base-type-merge`` says
-       (`contradictory 9`_), and any other item's its own;
+       (`contradictory 9`_); a container's, command container's or
+       meta-command's its own and then each base's, nearest first, as
+       the Element Description has them (`incomplete 33`_); and any
+       other item's its own;
      * ``Mission::parameter_properties(item)``, a parameter's
        ``ParameterProperties``: ``data_source`` (a ``DataSource``,
        ``None`` when left out, as it has no default), ``read_only``

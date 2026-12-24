@@ -1839,7 +1839,9 @@ impl Mission {
 
     /// Gives the AncillaryData of an item's AncillaryDataSet, in
     /// document order; a type's as inherited from its base type, as
-    /// `--resolve-open base-type-merge` reads it (contradictory 9).
+    /// `--resolve-open base-type-merge` reads it (contradictory 9); a
+    /// container's, command container's or meta-command's its own and
+    /// then each base's, nearest first (incomplete 33).
     ///
     /// # Arguments
     ///

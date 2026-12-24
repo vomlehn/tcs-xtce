@@ -2573,12 +2573,42 @@ class MetadataTest(unittest.TestCase):
       <Parameter name="NarrowP" parameterTypeRef="Narrow"/>
       <Parameter name="OpenP" parameterTypeRef="Open"/>
     </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="B" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="k">base</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+      </SequenceContainer>
+      <SequenceContainer name="D">
+        <AncillaryDataSet>
+          <AncillaryData name="k">own</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+        <BaseContainer containerRef="B"/>
+      </SequenceContainer>
+    </ContainerSet>
     <AlgorithmSet>
       <CustomAlgorithm name="A">
         <AlgorithmText language="c">x++;</AlgorithmText>
       </CustomAlgorithm>
     </AlgorithmSet>
   </TelemetryMetaData>
+  <CommandMetaData>
+    <MetaCommandSet>
+      <MetaCommand name="BaseC" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="k">base</AncillaryData>
+        </AncillaryDataSet>
+      </MetaCommand>
+      <MetaCommand name="C">
+        <AncillaryDataSet>
+          <AncillaryData name="k">own</AncillaryData>
+        </AncillaryDataSet>
+        <BaseMetaCommand metaCommandRef="BaseC"/>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
   <SpaceSystem name="Sub"/>
 </SpaceSystem>"""
 
@@ -2629,6 +2659,13 @@ class MetadataTest(unittest.TestCase):
                            "href": "http://example.com"}])
         p = m.item(m.top, "Parameter", "/M/NarrowP")
         self.assertEqual(m.ancillary_data(p), [])
+
+    def test_derived_items_have_their_own_then_their_bases(self):
+        m = self.m
+        for kind, path in (("Container", "/M/D"), ("MetaCommand", "/M/C")):
+            values = [a["value"]
+                      for a in m.ancillary_data(m.item(m.top, kind, path))]
+            self.assertEqual(values, ["own", "base"], path)
 
     def test_an_unknown_kind_or_path_is_refused(self):
         with self.assertRaisesRegex(ValueError, "ParameterType"):
