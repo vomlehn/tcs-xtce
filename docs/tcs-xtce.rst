@@ -4839,7 +4839,12 @@ Sending a command
    ``--resolve-open stage-without-verifier:assumed`` reads it so too,
    but for those of a meta-command with no verifiers at all, whose
    suspensions start at its release and whose ``Interlock`` is
-   released at once (see `reading-incomplete-12`_). A
+   released at once (see `reading-incomplete-12`_). Where every
+   verifier of such a stage, or every ``FailedVerifier`` of a command
+   with a parameter to set at ``failed``, has an
+   ``ArgumentRestrictionList``, the command is refused unless
+   ``--resolve-open verifier-restricted:present-always`` counts the
+   verifier as present (see `reading-undefined-156`_). A
    ``verificationProgressPercentage`` given with a stage other than
    ``queued`` or ``executing``, which the schema says it doesn't apply
    to, is reported as given, with a warning, under ``--resolve-open
@@ -6161,6 +6166,20 @@ Low priority
      parameter to set at ``failed``, and ``failed-verifier`` reads it as
      set only when the ``FailedVerifier`` passes. Evidence: none; not
      core; cost: small.
+   * ``--resolve-open verifier-restricted:per-values``, a reading of
+     `undefined 156`_ in which a verifier with an
+     ``ArgumentRestrictionList`` counts as absent for the argument values
+     its list leaves out, the rules for a missing verifier then applying
+     to those values (`reading-incomplete-12`_,
+     `reading-undefined-155`_). It needs a way to report a result that
+     depends on the values a command is sent with: a ``failed_when``
+     for the values the list leaves out as well as for those it takes,
+     and a flag on each verifier saying whether it counts as absent for
+     the values left out, carried through the C, C++ and Python bridges.
+     Until then, ``verifier-restricted:reject`` refuses a document where
+     such a verifier decides whether a command has a verifier, and
+     ``present-always`` counts it as present. Evidence: none; not core;
+     cost: medium.
    * Under ``--resolve-open xinclude:xml``, the parts of XInclude other
      than ``parse="xml"`` of a whole local file (`incomplete 5`_):
      ``parse="text"``, ``xpointer``, ``xi:fallback``, ``accept`` and

@@ -1870,6 +1870,17 @@ pub const ISSUES: &[Issue] = &[
             "own-first-complete",
         ],
     ),
+    // Whether a command has a verifier whose ArgumentRestrictionList
+    // leaves out the argument values it is sent with (undefined 156; the
+    // user, 2026-12-24, Q418 and Q422), where that decides whether it has
+    // a FailedVerifier, for set-on-failed and set-on-failed-unverified, or
+    // a verifier of a stage an Interlock or alarm suspension waits for,
+    // for stage-without-verifier: refused, or the verifier counted as
+    // present whatever its list, as tcs-xtce did before. A third reading,
+    // per-values, counting it as absent for the values its list leaves
+    // out, waits for a way to report a result that depends on the
+    // argument values.
+    issue("verifier-restricted", &["reject", "present-always"]),
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
     issue("wide-calibration", &["reject", "double"]),
@@ -3217,7 +3228,7 @@ mod tests {
 
     /// Readings the manual names as not implemented yet: each
     /// `tag:reading`, which its "Not implemented" list describes.
-    const PLANNED: [&str; 7] = [
+    const PLANNED: [&str; 8] = [
         "alarm-context-count:count-per-context",
         "check-span:zero-field",
         "forward-condition:history",
@@ -3225,6 +3236,7 @@ mod tests {
         "inherited-size:own-packet",
         "instance-past:history",
         "set-on-failed:any-failure",
+        "verifier-restricted:per-values",
     ];
 
     /// Says whether `tag:reading`, as a document names it, is one that

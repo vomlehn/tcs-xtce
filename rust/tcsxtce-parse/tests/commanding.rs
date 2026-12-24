@@ -1391,6 +1391,149 @@ fn set_on_failed_unverified_reads_a_command_without_a_failed_verifier() {
     );
 }
 
+/// Makes a verifier of a stage, as [`simple`] does, that applies only
+/// when `Op` is 3: it has an ArgumentRestrictionList.
+///
+/// # Arguments
+///
+/// * `stage` - The element's name without `Verifier`.
+/// * `value` - The value of `T` that passes it.
+///
+/// # Returns
+///
+/// The XML.
+fn restricted(stage: &str, value: u8) -> String {
+    simple(stage, "", value).replace(
+        &format!("</{stage}Verifier>"),
+        &format!(
+            r#"<ArgumentRestrictionList>
+              <ArgumentAssignment argumentName="Op" argumentValue="3"/>
+              </ArgumentRestrictionList></{stage}Verifier>"#
+        ),
+    )
+}
+
+#[test]
+fn a_restricted_verifier_of_a_waited_stage_is_read_as_undefined_156_says() {
+    // Undefined 156 for stage-without-verifier: an Interlock or alarm
+    // suspension waiting for a stage whose only verifier has an
+    // ArgumentRestrictionList is refused under verifier-restricted:reject,
+    // the default, naming the verifier, the setting and the issue, and
+    // read as waiting for that verifier under present-always.
+    let reject = "verifier-restricted:reject";
+    let present = "verifier-restricted:present-always";
+    let complete = set(&restricted("Complete", 1));
+    for missing in [
+        "stage-without-verifier:reject",
+        "stage-without-verifier:assumed",
+    ] {
+        let e = read(&doc(&complete, "<Interlock/>"), &[missing, reject])
+            .err()
+            .unwrap();
+        for says in [
+            "verifier-restricted:reject rejects it",
+            "other resolution, present-always",
+            "verificationToWaitFor=\"complete\"",
+            "its CompleteVerifier (given by /Sat/Base)",
+            "ArgumentRestrictionList",
+            "undefined 156",
+        ] {
+            assert!(e.contains(says), "{missing}: {says}: {e}");
+        }
+        let (m, c) =
+            read(&doc(&complete, "<Interlock/>"), &[missing, present]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, "complete");
+        assert_eq!(m.verifiers(c)[0].arguments.len(), 1);
+    }
+    // So for an alarm suspension.
+    let suspend = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+          suspenseTime="PT1S" verifierToTriggerOn="complete"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    let e = read(&doc(&complete, suspend), &[reject]).err().unwrap();
+    assert!(e.contains("ParameterToSuspendAlarmsOn /Sat/T"), "{e}");
+    assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
+    let (m, c) = read(&doc(&complete, suspend), &[present]).unwrap();
+    assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "complete");
+    // An unrestricted verifier of the stage beside the restricted one, or
+    // a restricted verifier only of another stage, decides nothing.
+    let mixed = set(&format!(
+        "{}{}",
+        restricted("Accepted", 2),
+        simple("Complete", "", 1)
+    ));
+    assert!(read(&doc(&mixed, "<Interlock/>"), &[reject]).is_ok());
+    // Under stage-without-verifier:assumed a stage with no verifier is
+    // reached when the one before it is, so a restricted verifier of an
+    // earlier stage decides it too; under stage-without-verifier:reject
+    // the missing verifier is refused first, naming that setting.
+    let queued = set(&restricted("Queued", 1));
+    let il = r#"<Interlock verificationToWaitFor="executing"/>"#;
+    let assumed = "stage-without-verifier:assumed";
+    let e = read(&doc(&queued, il), &[assumed, reject]).err().unwrap();
+    assert!(e.contains("its QueuedVerifier"), "{e}");
+    assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
+    assert!(read(&doc(&queued, il), &[assumed, present]).is_ok());
+    let e = read(&doc(&queued, il), &["stage-without-verifier:reject"])
+        .err()
+        .unwrap();
+    assert!(
+        e.contains("stage-without-verifier:reject rejects it"),
+        "{e}"
+    );
+    // A stage with no verifier, and none before it, is reached at
+    // release, which no restriction decides.
+    let later = set(&restricted("Complete", 1));
+    let il = r#"<Interlock verificationToWaitFor="received"/>"#;
+    assert!(read(&doc(&later, il), &[assumed, reject]).is_ok());
+}
+
+#[test]
+fn a_restricted_failed_verifier_is_read_as_undefined_156_says() {
+    // Undefined 156 for set-on-failed: a parameter to set at failed on a
+    // command whose only FailedVerifier has an ArgumentRestrictionList,
+    // under set-on-failed:failed-verifier, is refused under
+    // verifier-restricted:reject, the default, and made when that
+    // verifier passes under present-always.
+    let at_failed = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="failed">
+          <NewValue>4</NewValue></ParameterToSet></ParameterToSetList>"#;
+    let on = "set-on-failed:failed-verifier";
+    let reject = "verifier-restricted:reject";
+    let failed = set(&restricted("Failed", 9));
+    for unverified in ["never", "assumed"] {
+        let unverified = format!("set-on-failed-unverified:{unverified}");
+        let given = [on, unverified.as_str(), reject];
+        let e = read(&doc(&failed, at_failed), &given).err().unwrap();
+        for says in [
+            "verifier-restricted:reject rejects it",
+            "other resolution, present-always",
+            "ParameterToSet /Sat/T",
+            "its FailedVerifier (given by /Sat/Base)",
+            "undefined 156",
+        ] {
+            assert!(e.contains(says), "{unverified}: {says}: {e}");
+        }
+        let given = [
+            on,
+            unverified.as_str(),
+            "verifier-restricted:present-always",
+        ];
+        let (m, c) = read(&doc(&failed, at_failed), &given).unwrap();
+        assert_eq!(failed_whens(&m, c), [Some(FailedWhen::FailedVerifier)]);
+    }
+    // set-on-failed:reject refuses first, naming set-on-failed.
+    let e = read(&doc(&failed, at_failed), &[reject]).err().unwrap();
+    assert!(e.contains("set-on-failed:reject rejects it"), "{e}");
+    // An unrestricted FailedVerifier decides nothing, and nor does a
+    // restricted one where no parameter to set is at failed.
+    let plain = set(&simple("Failed", "", 9));
+    let (m, c) = read(&doc(&plain, at_failed), &[on, reject]).unwrap();
+    assert_eq!(failed_whens(&m, c), [Some(FailedWhen::FailedVerifier)]);
+    let complete = at_failed.replace(r#" setOnVerification="failed""#, "");
+    assert!(read(&doc(&failed, &complete), &[reject]).is_ok());
+}
+
 #[test]
 fn parameters_to_set_follow_the_reading() {
     let base = r#"<ParameterToSetList>

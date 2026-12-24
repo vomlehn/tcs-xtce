@@ -5119,7 +5119,12 @@ or an alarm suspension that waits for one is refused unless
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier:assumed</span></tt> reads it so too,
 but for those of a meta-command with no verifiers at all, whose
 suspensions start at its release and whose <tt class="docutils literal">Interlock</tt> is
-released at once (see <a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>). A
+released at once (see <a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>). Where every
+verifier of such a stage, or every <tt class="docutils literal">FailedVerifier</tt> of a command
+with a parameter to set at <tt class="docutils literal">failed</tt>, has an
+<tt class="docutils literal">ArgumentRestrictionList</tt>, the command is refused unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-restricted:present-always</span></tt> counts the
+verifier as present (see <a class="reference internal" href="#reading-undefined-156">reading-undefined-156</a>). A
 <tt class="docutils literal">verificationProgressPercentage</tt> given with a stage other than
 <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema says it doesn't apply
 to, is reported as given, with a warning, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -6423,6 +6428,20 @@ comes with it. Until then, <tt class="docutils literal"><span class="pre">set-on
 parameter to set at <tt class="docutils literal">failed</tt>, and <tt class="docutils literal"><span class="pre">failed-verifier</span></tt> reads it as
 set only when the <tt class="docutils literal">FailedVerifier</tt> passes. Evidence: none; not
 core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-restricted:per-values</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#undefined-156">undefined 156</a> in which a verifier with an
+<tt class="docutils literal">ArgumentRestrictionList</tt> counts as absent for the argument values
+its list leaves out, the rules for a missing verifier then applying
+to those values (<a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>,
+<a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a>). It needs a way to report a result that
+depends on the values a command is sent with: a <tt class="docutils literal">failed_when</tt>
+for the values the list leaves out as well as for those it takes,
+and a flag on each verifier saying whether it counts as absent for
+the values left out, carried through the C, C++ and Python bridges.
+Until then, <tt class="docutils literal"><span class="pre">verifier-restricted:reject</span></tt> refuses a document where
+such a verifier decides whether a command has a verifier, and
+<tt class="docutils literal"><span class="pre">present-always</span></tt> counts it as present. Evidence: none; not core;
+cost: medium.</li>
 <li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> xinclude:xml</tt>, the parts of XInclude other
 than <tt class="docutils literal"><span class="pre">parse=&quot;xml&quot;</span></tt> of a whole local file (<a class="reference external" href="xtce-issues.html#incomplete-5">incomplete 5</a>):
 <tt class="docutils literal"><span class="pre">parse=&quot;text&quot;</span></tt>, <tt class="docutils literal">xpointer</tt>, <tt class="docutils literal">xi:fallback</tt>, <tt class="docutils literal">accept</tt> and
@@ -8668,6 +8687,25 @@ missing verifier's stage is reached reads, and not again if the
 command then fails (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">at-release</span></tt>).
 <tt class="docutils literal"><span class="pre">set-on-failed:reject</span></tt>, the default of <a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a>, refuses
 such a parameter to set first, whatever this setting.</p>
+</li>
+<li><p id="reading-undefined-156"><strong>Whether a command has a verifier its argument values leave out</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-156">undefined 156</a>). Where a verifier with an
+<tt class="docutils literal">ArgumentRestrictionList</tt> decides whether a command has a
+verifier -- the only verifiers of a stage that an <tt class="docutils literal">Interlock</tt> or
+an alarm suspension waits for (<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>), or of a stage
+before it under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier:assumed</span></tt>,
+or the only <tt class="docutils literal">FailedVerifier</tt> of a command with a parameter to set
+at <tt class="docutils literal">failed</tt> that <tt class="docutils literal"><span class="pre">set-on-failed:failed-verifier</span></tt> accepts
+(<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a>, <a class="reference external" href="xtce-issues.html#undefined-155">undefined 155</a>) -- the document is refused as
+unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">verifier-restricted:reject</span></tt>). <tt class="docutils literal"><span class="pre">verifier-restricted:present-always</span></tt>
+counts the verifier as present whatever its list, as tcs-xtce did
+before the option: the stage is reported as reached when the
+verifier says, and the parameter to set as made when the
+<tt class="docutils literal">FailedVerifier</tt> passes (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">failed-verifier</span></tt>).
+Added after tcs-xtce 0, the point keeps <tt class="docutils literal">reject</tt> under
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>. A third reading, <tt class="docutils literal"><span class="pre">per-values</span></tt>, is not built
+yet (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="58">
@@ -16853,6 +16891,23 @@ says.</td>
 <td>Its own Complete verifiers come first, and a base's of the same
 name is dropped; its own Execution verifiers replace its base's,
 as the Element Description's Table 4-20 says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">verifier-restricted</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command is refused as unsupported where a verifier with an
+<tt class="docutils literal">ArgumentRestrictionList</tt> (XTCE 1.3) decides whether it has a
+verifier: every verifier of a stage that its <tt class="docutils literal">Interlock</tt> or an
+alarm suspension waits for, or, under
+<tt class="docutils literal"><span class="pre">stage-without-verifier:assumed</span></tt>, of the first stage before it
+that has one, or every <tt class="docutils literal">FailedVerifier</tt>, where a parameter to set
+at <tt class="docutils literal">failed</tt> is accepted by <tt class="docutils literal"><span class="pre">set-on-failed:failed-verifier</span></tt>. XTCE
+doesn't say whether a command sent with argument values the list
+leaves out has the verifier (<a class="reference external" href="xtce-issues.html#undefined-156">undefined 156</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">present-always</span></tt></td>
+<td>The verifier counts as present whatever its list, as tcs-xtce did
+before the option.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">wide-calibration</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

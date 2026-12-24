@@ -666,17 +666,25 @@ impl<'a> Compiler<'a> {
     /// Rejects, as `--resolve-open stage-without-verifier:reject` asks,
     /// an Interlock or an alarm suspension that waits for a stage which
     /// none of the meta-command's verifiers, with its bases', checks
-    /// (incomplete 12). The Element Description settles the case only
-    /// for a parameter to set (660.1-G-2 4.4.5.3.7): the stage is
-    /// reached when the stage before it is, which tcs-xtce follows with
-    /// no option, and so a parameter to set is never refused here.
-    /// `release`, which no verifier checks, and `failed`, which isn't a
-    /// step in the order of stages, are never refused here either; nor
-    /// is anything of a meta-command with no verifiers at all, its
-    /// bases' included: the Element Description starts its alarm
-    /// suspensions at its release (660.1-G-2 4.4.5.3.8), and its
-    /// Interlock is released at once, every stage it could wait for
-    /// being reached at release.
+    /// (incomplete 12), and, as `verifier-restricted:reject` asks, one
+    /// whose stage is reached as a verifier with an
+    /// ArgumentRestrictionList says (undefined 156). The Element
+    /// Description settles the first case only for a parameter to set
+    /// (660.1-G-2 4.4.5.3.7): the stage is reached when the stage before
+    /// it is, which tcs-xtce follows with no option, and so a parameter
+    /// to set is never refused here. `release`, which no verifier checks,
+    /// and `failed`, which isn't a step in the order of stages, are never
+    /// refused here either; nor is anything of a meta-command with no
+    /// verifiers at all, its bases' included: the Element Description
+    /// starts its alarm suspensions at its release (660.1-G-2 4.4.5.3.8),
+    /// and its Interlock is released at once, every stage it could wait
+    /// for being reached at release.
+    ///
+    /// A stage is reached as a restricted verifier says where every
+    /// verifier of it has an ArgumentRestrictionList; under
+    /// `stage-without-verifier:assumed` a stage with no verifier is
+    /// reached when the stage before it is, and so the stages before it
+    /// are looked at in turn, back to the first that has a verifier.
     ///
     /// # Arguments
     ///
@@ -696,11 +704,11 @@ impl<'a> Compiler<'a> {
         // A meta-command with no verifiers at all starts its suspensions
         // at release, as the Element Description settles, and releases
         // its Interlock at once.
-        if verifiers.is_empty()
-            || !self.resolve.is("stage-without-verifier", "reject")
-        {
+        if verifiers.is_empty() {
             return Ok(());
         }
+        let missing_refused =
+            self.resolve.is("stage-without-verifier", "reject");
         let mut waiting: Vec<(String, &str, &str)> = Vec::new();
         if let Some(il) = &sending.interlock {
             waiting.push((
@@ -720,24 +728,61 @@ impl<'a> Compiler<'a> {
             ));
         }
         for (what, attribute, stage) in waiting {
-            let Some(element) = verifier_element(stage) else {
+            let Some(mut at) = STAGES.iter().position(|(s, _)| *s == stage)
+            else {
                 continue;
             };
-            let stage_of = &element[..element.len() - "Verifier".len()];
-            if verifiers.iter().any(|v| v.stage == stage_of) {
-                continue;
+            loop {
+                let element = STAGES[at].1;
+                let stage_of = &element[..element.len() - "Verifier".len()];
+                let of: Vec<&Verifier> =
+                    verifiers.iter().filter(|v| v.stage == stage_of).collect();
+                if of.iter().any(|v| v.arguments.is_empty()) {
+                    break;
+                }
+                if !of.is_empty() {
+                    if self.resolve.is("verifier-restricted", "reject") {
+                        return rejected(
+                            "verifier-restricted",
+                            &format!("meta-command {}", qname(key)),
+                            &format!(
+                                "{what} waits for the stage \
+                                 {attribute}=\"{stage}\", which is reached \
+                                 as its {element} (given by {}) says, but \
+                                 that verifier has an \
+                                 ArgumentRestrictionList, and XTCE doesn't \
+                                 say whether the command has the verifier \
+                                 when it is sent with argument values the \
+                                 list leaves out (undefined 156)",
+                                of[0].by
+                            ),
+                        );
+                    }
+                    break;
+                }
+                if missing_refused {
+                    return rejected(
+                        "stage-without-verifier",
+                        &format!("meta-command {}", qname(key)),
+                        &format!(
+                            "{what} waits for the stage \
+                             {attribute}=\"{stage}\", but neither the \
+                             meta-command nor any base it extends gives a \
+                             {element}, so nothing tells when that stage \
+                             is reached; XTCE says when such a stage is \
+                             reached only for a parameter to set \
+                             (incomplete 12)"
+                        ),
+                    );
+                }
+                // Under stage-without-verifier:assumed, the stage is
+                // reached when the one before it is; the first is reached
+                // when release is.
+                if at == 0 {
+                    break;
+                }
+                at -= 1;
             }
-            return rejected(
-                "stage-without-verifier",
-                &format!("meta-command {}", qname(key)),
-                &format!(
-                    "{what} waits for the stage {attribute}=\"{stage}\", \
-                     but neither the meta-command nor any base it extends \
-                     gives a {element}, so nothing tells when that stage \
-                     is reached; XTCE says when such a stage is reached \
-                     only for a parameter to set (incomplete 12)"
-                ),
-            );
         }
         Ok(())
     }
@@ -748,9 +793,11 @@ impl<'a> Compiler<'a> {
     /// (undefined 155) read it, refusing it where either is left to
     /// refuse it. set-on-failed is reached by every such parameter to
     /// set; set-on-failed-unverified by one on a meta-command that has no
-    /// FailedVerifier, its bases' included. A FailedVerifier counts
-    /// whatever its ArgumentRestrictionList, as a verifier of a stage
-    /// does for `stage-without-verifier`.
+    /// FailedVerifier, its bases' included. Where every FailedVerifier
+    /// has an ArgumentRestrictionList, `verifier-restricted` (undefined
+    /// 156) is reached too: refused under its reject, and under
+    /// present-always the FailedVerifier counts whatever its list, as a
+    /// verifier of a stage does for `stage-without-verifier`.
     ///
     /// # Arguments
     ///
@@ -764,14 +811,21 @@ impl<'a> Compiler<'a> {
     /// Unsupported, under `set-on-failed:reject`, the default, for any
     /// parameter to set at `failed`, and under
     /// `set-on-failed-unverified:reject`, the default, for one on a
-    /// meta-command without a FailedVerifier.
+    /// meta-command without a FailedVerifier, and under
+    /// `verifier-restricted:reject`, the default, for one on a
+    /// meta-command whose every FailedVerifier has an
+    /// ArgumentRestrictionList.
     pub(super) fn failed_sets(
         &self,
         key: &Key,
         verifiers: &[Verifier],
         sending: &mut Sending,
     ) -> Result<()> {
-        let has_failed = verifiers.iter().any(|v| v.stage == "Failed");
+        let failed: Vec<&Verifier> =
+            verifiers.iter().filter(|v| v.stage == "Failed").collect();
+        let has_failed = !failed.is_empty();
+        let restricted =
+            has_failed && failed.iter().all(|v| !v.arguments.is_empty());
         for s in sending.to_set.iter_mut().filter(|s| s.set_on == "failed") {
             let what = format!(
                 "its ParameterToSet {} (given by {}) has \
@@ -787,6 +841,20 @@ impl<'a> Compiler<'a> {
                          stage is reached only when the command's \
                          FailedVerifier passes or whenever its \
                          verification ends failed (undefined 154)"
+                    ),
+                );
+            }
+            if restricted && self.resolve.is("verifier-restricted", "reject") {
+                return rejected(
+                    "verifier-restricted",
+                    &format!("meta-command {}", qname(key)),
+                    &format!(
+                        "{what}, and its FailedVerifier (given by {}) has an \
+                         ArgumentRestrictionList, and XTCE doesn't say \
+                         whether the command has that verifier when it is \
+                         sent with argument values the list leaves out \
+                         (undefined 156)",
+                        failed[0].by
                     ),
                 );
             }
@@ -819,30 +887,21 @@ impl<'a> Compiler<'a> {
     }
 }
 
-/// Gives the verifier element that checks a stage, as a
-/// VerifierEnumerationType value names the stage.
-///
-/// # Arguments
-///
-/// * `stage` - The stage, as the schema names it, such as `executing`.
-///
-/// # Returns
-///
-/// The element's name, such as `ExecutionVerifier`; `None` for `release`,
-/// which no verifier checks, and for `failed`, which isn't a step in the
-/// order of stages that the others follow.
-fn verifier_element(stage: &str) -> Option<&'static str> {
-    match stage {
-        "transferredToRange" => Some("TransferredToRangeVerifier"),
-        "sentFromRange" => Some("SentFromRangeVerifier"),
-        "received" => Some("ReceivedVerifier"),
-        "accepted" => Some("AcceptedVerifier"),
-        "queued" => Some("QueuedVerifier"),
-        "executing" => Some("ExecutionVerifier"),
-        "complete" => Some("CompleteVerifier"),
-        _ => None,
-    }
-}
+/// The stages a verifier checks, in the order the schema's
+/// VerifierSetType gives them and a command reaches them: each as a
+/// VerifierEnumerationType value names it, with the element of the
+/// verifier that checks it. `release`, which comes before them and no
+/// verifier checks, and `failed`, which isn't a step in this order, are
+/// left out.
+const STAGES: [(&str, &str); 7] = [
+    ("transferredToRange", "TransferredToRangeVerifier"),
+    ("sentFromRange", "SentFromRangeVerifier"),
+    ("received", "ReceivedVerifier"),
+    ("accepted", "AcceptedVerifier"),
+    ("queued", "QueuedVerifier"),
+    ("executing", "ExecutionVerifier"),
+    ("complete", "CompleteVerifier"),
+];
 
 /// Says whether a value has an alarm of a parameter type a CommandMetaData
 /// defines, its own or a member's or element's: one whose alarm on a value

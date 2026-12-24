@@ -1204,6 +1204,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-155">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-156">156</a></td>
+<td>Whether a command has a verifier its argument values leave out</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-156">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4862,6 +4867,68 @@ command completes, so it doesn't settle the point (<a class="reference external"
 Description settles a point</a>). A
 proposal that the Element Description's assumption leave out the failed
 stage is to go to the XTCE committee.</p>
+</div>
+<div class="section" id="undefined-156-whether-a-command-has-a-verifier-its-argument-values-leave-out">
+<span id="undefined-156"></span><h3>Undefined 156: Whether a command has a verifier its argument values leave out</h3>
+<p>In XTCE 1.3 a command verifier may have an <tt class="docutils literal">ArgumentRestrictionList</tt>,
+the argument values for which its check is made; the schema's annotation
+says that without one the check &quot;applies to all instances of the
+command&quot;. Nothing says whether a command sent with argument values the
+list leaves out has that verifier at all. Two other points turn on
+whether a command has a verifier, and so turn on this one too:</p>
+<ul class="simple">
+<li><a class="reference internal" href="#incomplete-12">Incomplete 12</a>: whether an <tt class="docutils literal">Interlock</tt> or an alarm suspension
+waits for a stage that has a verifier, or for one that no verifier
+checks, which is taken as reached when the stage before it is.</li>
+<li><a class="reference internal" href="#undefined-154">Undefined 154</a> and <a class="reference internal" href="#undefined-155">undefined 155</a>: whether a parameter to set at
+<tt class="docutils literal">failed</tt> is on a command that has a <tt class="docutils literal">FailedVerifier</tt>, or on one
+that has none.</li>
+</ul>
+<p>So a verifier whose list leaves out the values a command is sent with
+may be read as present, the stage it checks then never reached as it
+says, as it makes no check; or as absent for those values, the rules for
+a missing verifier then applying to them.</p>
+<p>What happens under the first reading to an <tt class="docutils literal">Interlock</tt> or an alarm
+suspension waiting for a stage whose only verifier makes no check for
+the values sent is a further point, about how a commanding system
+processes the command rather than how the document is read: undefined
+157, reserved for it, a point of the design of such a processor that
+tcs-xtce, which reads the document, doesn't reach.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.8, &quot;Verifiers&quot;, p. 15,
+describes the verifiers without their <tt class="docutils literal">ArgumentRestrictionList</tt>.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CommandVerifierType</tt> (line 1890), its
+<tt class="docutils literal">ArgumentRestrictionList</tt> (line 1941) and that element's annotation;
+<tt class="docutils literal">VerifierSetType</tt> (line 2420); <tt class="docutils literal">InterlockType</tt> (line 2228);
+<tt class="docutils literal">ParameterToSuspendAlarmsOnType</tt> (line 2288).</li>
+<li>XTCE 1.2 specification and schema: no <tt class="docutils literal">ArgumentRestrictionList</tt> on a
+verifier, so the point doesn't arise.</li>
+<li>XTCE 1.1 specification and schema: the same.</li>
+<li>660.1-G-2: not addressed; 4.4.5.3.6, &quot;VerifierSet Element&quot;,
+pp. 4-174 to 4-177, describes the verifiers of the XTCE 1.2 schema,
+which have no <tt class="docutils literal">ArgumentRestrictionList</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema, where the point
+doesn't arise.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-156">undefined 156 in the manual</a>.</p>
+<p>A reading to come: <tt class="docutils literal"><span class="pre">per-values</span></tt>, the verifier counted as absent for
+the argument values its list leaves out, the rules of incomplete 12 and
+undefined 155 then applying to those values. It waits for a way to
+report a result that depends on the values a command is sent with,
+which tcs-xtce's reports, made when the document is read, can't give
+yet: a <tt class="docutils literal">failed_when</tt> that says when a parameter to set at <tt class="docutils literal">failed</tt>
+is made both for the values the list takes and for those it leaves out
+(a further value of <tt class="docutils literal">failed_when</tt>, or a second field), and a flag on
+each verifier saying whether it counts as absent for the values its
+list leaves out, both carried through the C, C++ and Python bridges.</p>
+<p>Text to add, for a committee proposal: the schema's annotation of a
+command verifier's <tt class="docutils literal">ArgumentRestrictionList</tt> should say whether a
+command sent with argument values the list leaves out has the verifier,
+its stage then reached as the verifier says, or doesn't, the stage then
+reached as for a command with no verifier of it. tcs-xtce refuses a
+document where the answer matters by default, and counts the verifier
+as present on request, until the committee settles it.</p>
 </div>
 <div class="section" id="undefined-58-which-spacesystem-an-inherited-interlock-holds-back">
 <span id="undefined-58"></span><h3>Undefined 58: Which SpaceSystem an inherited Interlock holds back</h3>
