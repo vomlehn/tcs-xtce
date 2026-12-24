@@ -176,7 +176,8 @@ fn a_new_value_outside_the_types_own_values_is_refused() {
 fn a_verifier_may_compare_a_local_parameter_without_an_encoding() {
     let cmd = r#"<VerifierSet><CompleteVerifier name="Done">
         <Comparison parameterRef="Count" value="6"/>
-        <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>
+        <CheckWindow timeToStartChecking="PT0S"
+        timeToStopChecking="PT10S"/></CompleteVerifier>
         </VerifierSet>"#;
     let m = read(&doc("", cmd), &[]).unwrap();
     let c = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
@@ -199,7 +200,8 @@ fn a_raw_comparison_of_one_without_an_encoding_is_still_refused() {
     let cmd = r#"<VerifierSet><CompleteVerifier name="Done">
         <Comparison parameterRef="Count" value="6"
             useCalibratedValue="false"/>
-        <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>
+        <CheckWindow timeToStartChecking="PT0S"
+        timeToStopChecking="PT10S"/></CompleteVerifier>
         </VerifierSet>"#;
     let e = read(&doc("", cmd), &[]).unwrap_err();
     assert!(e.contains("no-encoding"), "{e}");

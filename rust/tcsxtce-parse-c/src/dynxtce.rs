@@ -64,10 +64,12 @@ use tcsxtce_parse::setting::{render, Spelling};
 mod blocks;
 mod commanding;
 mod metadata;
+mod node_meta;
 use blocks::describe_step_value;
 pub use blocks::*;
 pub use commanding::*;
 pub use metadata::*;
+pub use node_meta::*;
 
 /// It succeeded.
 pub const XTCE_DYN_STATUS_OK: c_int = 0;
@@ -525,7 +527,8 @@ pub const XTCE_DYN_ERROR_NO_CONDITION: i32 = 42;
 /// about: a verifier, a significance, a condition's node, a transmission
 /// constraint, an Interlock, a parameter to set, an item of its
 /// derivation, an alarm suspension, a Unit, a SpaceSystem, an
-/// AncillaryData or an algorithm.
+/// AncillaryData, an algorithm, a container's check or an included
+/// container's argument assignment.
 pub const XTCE_DYN_ERROR_NO_TEXT: i32 = 43;
 /// No transmission constraint of the meta-command is at the place asked
 /// for.
@@ -613,6 +616,12 @@ pub const XTCE_DYN_ERROR_NOT_INTEGER: i32 = 67;
 pub const XTCE_DYN_ERROR_NOT_STRING: i32 = 68;
 /// A kind of item that isn't one of the `XTCE_DYN_ITEM_` codes.
 pub const XTCE_DYN_ERROR_ITEM_KIND: i32 = 69;
+/// No check of the container's ErrorDetectCorrect is at the place asked
+/// for.
+pub const XTCE_DYN_ERROR_NO_CHECK: i32 = 70;
+/// No value that an ArgumentAssignment of the meta-command's included
+/// containers assigns is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT: i32 = 71;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -662,7 +671,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 46] = [
+const MESSAGES: [(i32, &str); 48] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -818,6 +827,16 @@ const MESSAGES: [(i32, &str); 46] = [
     (
         XTCE_DYN_ERROR_ITEM_KIND,
         "a kind of item that isn't one of the XTCE_DYN_ITEM_ codes",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_CHECK,
+        "no check of the container's ErrorDetectCorrect at the place asked \
+         for",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT,
+        "no value an included container's ArgumentAssignment assigns at \
+         the place asked for",
     ),
     (
         XTCE_DYN_ERROR_UNKNOWN,
@@ -5806,6 +5825,54 @@ pub fn xtce_dyn_alarms(
         match r {
             Ok(()) => OK,
             Err(e) => run_error(&m.m, &e, None),
+        }
+    })
+}
+
+/// Gives the alarm level of each value the program has set in a store for
+/// a container or meta-command whose type is a parameter type a
+/// CommandMetaData defines, as `--resolve-open command-alarm-check:on-set`
+/// checks it when it is set (undefined 153), and as `xtce_dyn_alarms`
+/// gives a decoded packet's.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `n`   - The container or meta-command.
+/// * `s`   - The values set.
+/// * `f`   - Called with each.
+/// * `ctx` - What `f` is given first.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_UNSUPPORTED` under any other reading of
+/// `command-alarm-check`, with a reason naming the reading in force and
+/// `on-set`; or another failure's result.
+#[ffi_export]
+pub fn xtce_dyn_set_alarms(
+    m: &xtce_dyn_mission,
+    n: xtce_dyn_node,
+    s: &xtce_dyn_store,
+    f: xtce_dyn_level_fn,
+    ctx: *mut c_void,
+) -> xtce_dyn_result {
+    let Some(n) = node(&m.m, n) else {
+        return FOREIGN;
+    };
+    guard(|| {
+        let r = m.m.set_alarms(n, &s.s, |name, ix, l| {
+            f(
+                ctx,
+                name.as_ptr().cast(),
+                name.len(),
+                ix.as_ptr(),
+                ix.len(),
+                level(l),
+            )
+        });
+        match r {
+            Ok(()) => OK,
+            Err(e) => run_error(&m.m, &e, Some(n)),
         }
     })
 }

@@ -326,11 +326,12 @@ pub const XTCE_DYN_POSTFIX_ARGUMENT: xtce_dyn_postfix_kind = 4;
 pub type xtce_dyn_text = i32;
 
 /// A verifier's name; a container's or algorithm's node's name; an
-/// algorithm's input's name.
+/// algorithm's input's name; a container's Checksum's name.
 pub const XTCE_DYN_TEXT_NAME: xtce_dyn_text = 0;
 /// The qualified name of the meta-command that gives a verifier, a
 /// significance, a transmission constraint, an Interlock, a parameter to
-/// set or an alarm suspension.
+/// set, an alarm suspension or an included container's argument
+/// assignment.
 pub const XTCE_DYN_TEXT_BY: xtce_dyn_text = 1;
 /// When a verifier's checking starts: a CheckWindow's
 /// `timeToStartChecking`, as written (an xs:duration), or the name of
@@ -349,7 +350,8 @@ pub const XTCE_DYN_TEXT_RETURNS_PATH: xtce_dyn_text = 5;
 pub const XTCE_DYN_TEXT_PERCENT_PARAMETER: xtce_dyn_text = 6;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_PERCENT_PATH: xtce_dyn_text = 7;
-/// A significance's reasonForWarning.
+/// A significance's reasonForWarning; empty when not given, which its
+/// `xtce_dyn_significance_info`'s `has_reason` tells from one given empty.
 pub const XTCE_DYN_TEXT_REASON: xtce_dyn_text = 8;
 /// The qualified name of the SpaceSystem a significance puts at risk.
 pub const XTCE_DYN_TEXT_AT_RISK: xtce_dyn_text = 9;
@@ -359,8 +361,9 @@ pub const XTCE_DYN_TEXT_LEFT_PARAMETER: xtce_dyn_text = 10;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_LEFT_PATH: xtce_dyn_text = 11;
 /// The value a comparison compares it with, as written; a parameter to
-/// set's NewValue, a derivation's ValueOperand, or an algorithm's
-/// Constant input's value.
+/// set's NewValue, a derivation's ValueOperand, an algorithm's Constant
+/// input's value, or an included container's argument assignment's
+/// argumentValue.
 pub const XTCE_DYN_TEXT_VALUE: xtce_dyn_text = 12;
 /// The qualified name of the parameter a comparison compares it with.
 pub const XTCE_DYN_TEXT_RIGHT_PARAMETER: xtce_dyn_text = 13;
@@ -379,7 +382,9 @@ pub const XTCE_DYN_TEXT_PARAMETER: xtce_dyn_text = 17;
 pub const XTCE_DYN_TEXT_PATH: xtce_dyn_text = 18;
 /// An operator of a derivation, as the schema names it, such as `+`.
 pub const XTCE_DYN_TEXT_OPERATOR: xtce_dyn_text = 19;
-/// The name of the argument an item of a derivation reads.
+/// The name of the argument an item of a derivation reads, or that an
+/// included container's argument assignment assigns, through the
+/// includes.
 pub const XTCE_DYN_TEXT_ARGUMENT: xtce_dyn_text = 20;
 /// An alarm suspension's suspenseTime, as written (an xs:duration).
 pub const XTCE_DYN_TEXT_TIME: xtce_dyn_text = 21;
@@ -446,7 +451,9 @@ pub struct xtce_dyn_verifier_info {
     pub conditions: usize,
     /// How its window of checking is given: an `XTCE_DYN_WINDOW_` code.
     pub window: xtce_dyn_window,
-    /// Whether a CheckWindow gives when checking starts.
+    /// Whether a CheckWindow gives when checking starts: its
+    /// timeToStartChecking, or `PT0S` where it has none under
+    /// `--resolve-open check-window-start:window-origin`.
     pub has_start: bool,
     /// What a CheckWindow's times count from: an `XTCE_DYN_RELATIVE_`
     /// code, `XTCE_DYN_RELATIVE_NONE` for algorithms.
@@ -488,8 +495,17 @@ pub struct xtce_dyn_significance_info {
     pub level: xtce_dyn_level,
     /// Whether it holds in a context, rather than being a default.
     pub has_context: bool,
+    /// Whether its reasonForWarning is given: the text
+    /// `XTCE_DYN_TEXT_REASON` gives is empty both when it is given empty
+    /// and when it isn't given, and this tells the two apart.
+    pub has_reason: bool,
     /// The number of nodes of its context's condition; 0 for a default.
     pub conditions: usize,
+    /// Whether the commanding system must have it confirmed before it
+    /// sends the command, as `--resolve-open significance-confirm`
+    /// reads it: true under `confirm-required`, false under
+    /// `confirm-optional`.
+    pub confirm_required: bool,
 }
 
 /// One node of a condition, as `xtce_dyn_verifier_condition` and
@@ -603,6 +619,10 @@ pub struct xtce_dyn_parameter_to_set_info {
     /// When it is made, for a setOnVerification of `failed`: an
     /// `XTCE_DYN_FAILED_WHEN_` code; 0 when `has_failed_when` is false.
     pub failed_when: xtce_dyn_failed_when,
+    /// Whether the program is to check the parameter's alarm when it
+    /// sets the value, as `--resolve-open command-alarm-check:on-set`
+    /// reads XTCE (undefined 153).
+    pub check_alarm: bool,
 }
 
 /// One item of a parameter to set's derivation: its numbers. Its texts
@@ -1174,7 +1194,7 @@ fn significance_text(
 ) -> Result<&str, xtce_dyn_result> {
     Ok(match which {
         XTCE_DYN_TEXT_BY => &s.by,
-        XTCE_DYN_TEXT_REASON => &s.reason,
+        XTCE_DYN_TEXT_REASON => s.reason.as_deref().unwrap_or(""),
         XTCE_DYN_TEXT_AT_RISK => &s.at_risk,
         _ => return Err(NO_TEXT),
     })
@@ -1806,7 +1826,9 @@ pub fn xtce_dyn_significance(
                 Ok(xtce_dyn_significance_info {
                     level: code(&LEVELS, &s.level, XTCE_DYN_LEVEL_NORMAL)?,
                     has_context: s.context.is_some(),
+                    has_reason: s.reason.is_some(),
                     conditions: s.context.as_ref().map_or(0, nodes),
+                    confirm_required: s.confirm_required,
                 })
             })
             .map(|s| give(out, s)),
@@ -2856,6 +2878,7 @@ pub fn xtce_dyn_parameter_to_set(
                         Some(w) => failed_when(w)?,
                         None => 0,
                     },
+                    check_alarm: s.check_alarm,
                 })
             })
             .map(|s| give(out, s)),
@@ -3069,8 +3092,9 @@ pub fn xtce_dyn_alarm_suspension_text(
 ///
 /// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
 /// `XTCE_DYN_ERROR_NO_VERIFIER`, or `XTCE_DYN_ERROR_NO_DURATION` for a
-/// window given by algorithms, a start not given, or a `check` that
-/// isn't known.
+/// window given by algorithms or a `check` that isn't known. A
+/// CheckWindow with no timeToStartChecking starts at `PT0S`, under
+/// `--resolve-open check-window-start:window-origin`.
 #[ffi_export]
 pub fn xtce_dyn_verifier_duration(
     m: &xtce_dyn_mission,

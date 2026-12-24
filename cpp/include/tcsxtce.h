@@ -13384,8 +13384,9 @@ typedef struct xtce_dyn_result {
 /* An XTCE_DYN_TEXT_ code that isn't one of the texts of what was asked
  * about: a verifier, a significance, a condition's node, a transmission
  * constraint, an Interlock, a parameter to set, an item of its derivation,
- * an alarm suspension, a Unit, a SpaceSystem, an AncillaryData or an
- * algorithm. */
+ * an alarm suspension, a Unit, a SpaceSystem, an AncillaryData, an
+ * algorithm, a container's check or an included container's argument
+ * assignment. */
 #define XTCE_DYN_ERROR_NO_TEXT 43
 /* No transmission constraint of the meta-command is at the place asked
  * for. */
@@ -13478,6 +13479,12 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_ERROR_NOT_STRING 68
 /* A kind of item that isn't one of the XTCE_DYN_ITEM_ codes. */
 #define XTCE_DYN_ERROR_ITEM_KIND 69
+/* No check of the container's ErrorDetectCorrect is at the place asked
+ * for. */
+#define XTCE_DYN_ERROR_NO_CHECK 70
+/* No value that an ArgumentAssignment of the meta-command's included
+ * containers assigns is at the place asked for. */
+#define XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT 71
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -14879,11 +14886,12 @@ typedef int32_t xtce_dyn_postfix_kind;
 typedef int32_t xtce_dyn_text;
 
 /* A verifier's name; a container's or algorithm's node's name; an
- * algorithm's input's name. */
+ * algorithm's input's name; a container's Checksum's name. */
 #define XTCE_DYN_TEXT_NAME 0
 /* The qualified name of the meta-command that gives a verifier, a
- * significance, a transmission constraint, an Interlock, a parameter to set
- * or an alarm suspension. */
+ * significance, a transmission constraint, an Interlock, a parameter to
+ * set, an alarm suspension or an included container's argument
+ * assignment. */
 #define XTCE_DYN_TEXT_BY 1
 /* When a verifier's checking starts: a CheckWindow's timeToStartChecking,
  * as written (an xs:duration), or the name of its start's algorithm. */
@@ -14901,7 +14909,8 @@ typedef int32_t xtce_dyn_text;
 #define XTCE_DYN_TEXT_PERCENT_PARAMETER 6
 /* The members and indexes after that parameter's name. */
 #define XTCE_DYN_TEXT_PERCENT_PATH 7
-/* A significance's reasonForWarning. */
+/* A significance's reasonForWarning; empty when not given, which its
+ * xtce_dyn_significance_info's has_reason tells from one given empty. */
 #define XTCE_DYN_TEXT_REASON 8
 /* The qualified name of the SpaceSystem a significance puts at risk. */
 #define XTCE_DYN_TEXT_AT_RISK 9
@@ -14911,8 +14920,8 @@ typedef int32_t xtce_dyn_text;
 /* The members and indexes after that parameter's name. */
 #define XTCE_DYN_TEXT_LEFT_PATH 11
 /* The value a comparison compares it with, as written; a parameter to set's
- * NewValue, a derivation's ValueOperand, or an algorithm's Constant
- * input's value. */
+ * NewValue, a derivation's ValueOperand, an algorithm's Constant input's
+ * value, or an included container's argument assignment's argumentValue. */
 #define XTCE_DYN_TEXT_VALUE 12
 /* The qualified name of the parameter a comparison compares it with. */
 #define XTCE_DYN_TEXT_RIGHT_PARAMETER 13
@@ -14931,7 +14940,9 @@ typedef int32_t xtce_dyn_text;
 #define XTCE_DYN_TEXT_PATH 18
 /* An operator of a derivation, as the schema names it, such as +. */
 #define XTCE_DYN_TEXT_OPERATOR 19
-/* The name of the argument an item of a derivation reads. */
+/* The name of the argument an item of a derivation reads, or that an
+ * included container's argument assignment assigns, through the
+ * includes. */
 #define XTCE_DYN_TEXT_ARGUMENT 20
 /* An alarm suspension's suspenseTime, as written (an xs:duration). */
 #define XTCE_DYN_TEXT_TIME 21
@@ -14993,7 +15004,9 @@ typedef struct xtce_dyn_verifier_info {
 	/* How its window of checking is given: an XTCE_DYN_WINDOW_
 	 * code. */
 	xtce_dyn_window window;
-	/* Whether a CheckWindow gives when checking starts. */
+	/* Whether a CheckWindow gives when checking starts: its
+	 * timeToStartChecking, or PT0S where it has none under
+	 * --resolve-open check-window-start:window-origin. */
 	bool has_start;
 	/* What a CheckWindow's times count from: an XTCE_DYN_RELATIVE_
 	 * code, XTCE_DYN_RELATIVE_NONE for algorithms. */
@@ -15033,9 +15046,17 @@ typedef struct xtce_dyn_significance_info {
 	xtce_dyn_level level;
 	/* Whether it holds in a context, rather than being a default. */
 	bool has_context;
+	/* Whether its reasonForWarning is given: the text
+	 * XTCE_DYN_TEXT_REASON gives is empty both when it is given empty
+	 * and when it isn't given, and this tells the two apart. */
+	bool has_reason;
 	/* The number of nodes of its context's condition; 0 for a
 	 * default. */
 	size_t conditions;
+	/* Whether the commanding system must have it confirmed before it
+	 * sends the command, as --resolve-open significance-confirm reads
+	 * it: true under confirm-required, false under confirm-optional. */
+	bool confirm_required;
 } xtce_dyn_significance_info;
 
 /* One node of a condition, as xtce_dyn_verifier_condition and
@@ -15133,6 +15154,10 @@ typedef struct xtce_dyn_parameter_to_set_info {
 	/* When it is made, for a setOnVerification of failed: an
 	 * XTCE_DYN_FAILED_WHEN_ code; 0 when has_failed_when is false. */
 	xtce_dyn_failed_when failed_when;
+	/* Whether the program is to check the parameter's alarm when it sets
+	 * the value, as --resolve-open command-alarm-check:on-set reads XTCE
+	 * (undefined 153). */
+	bool check_alarm;
 } xtce_dyn_parameter_to_set_info;
 
 /* One item of a parameter to set's derivation: its numbers.  Its texts are
@@ -15918,8 +15943,9 @@ xtce_dyn_result xtce_dyn_alarm_suspension_text(const xtce_dyn_mission* m,
  * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
  *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_VERIFIER, or
  *               XTCE_DYN_ERROR_NO_DURATION for a window given by
- *               algorithms, a start not given, or a `check` that isn't
- *               known. */
+ *               algorithms or a `check` that isn't known. A CheckWindow
+ *               with no timeToStartChecking starts at PT0S, under
+ *               --resolve-open check-window-start:window-origin. */
 xtce_dyn_result xtce_dyn_verifier_duration(const xtce_dyn_mission* m,
 					   xtce_dyn_node h, size_t i,
 					   xtce_dyn_check check,
@@ -16379,6 +16405,197 @@ typedef struct xtce_dyn_character_width_info {
 xtce_dyn_result xtce_dyn_character_width(const xtce_dyn_mission* m,
 					 xtce_dyn_slot h,
 					 xtce_dyn_character_width_info* out);
+
+/* What a mission's documents say of its containers and meta-commands
+ * beyond how their packets are laid out: a container's checks, and the
+ * values its included containers' ArgumentAssignments assign, each with a
+ * _count function, a function giving one's numbers and a _text function
+ * writing its texts.  Nothing allocates. */
+
+/* The kind of a container's check: an XTCE_DYN_EDC_ constant, in the
+ * schema's order of ErrorDetectCorrectType's elements. */
+typedef int32_t xtce_dyn_edc_algorithm;
+
+/* A Checksum, whose name XTCE_DYN_TEXT_NAME writes. */
+#define XTCE_DYN_EDC_CHECKSUM 0
+/* A CRC. */
+#define XTCE_DYN_EDC_CRC 1
+/* An XOR. */
+#define XTCE_DYN_EDC_XOR 2
+/* A Parity. */
+#define XTCE_DYN_EDC_PARITY 3
+
+/* Where the bits a check covers are counted from: an XTCE_DYN_REFERENCE_
+ * constant, in the schema's order of ReferencePointType's values. */
+typedef int32_t xtce_dyn_reference;
+
+/* start, the schema's default. */
+#define XTCE_DYN_REFERENCE_START 0
+/* end. */
+#define XTCE_DYN_REFERENCE_END 1
+
+/* Who sets the value an ArgumentAssignment of an included container
+ * assigns: an XTCE_DYN_SET_BY_ constant. */
+typedef int32_t xtce_dyn_set_by;
+
+/* The application: a field it sets, which encoding checks against the
+ * value assigned. */
+#define XTCE_DYN_SET_BY_APPLICATION 0
+/* The codec: encoding writes the value assigned and decoding checks it,
+ * and it has no slot. */
+#define XTCE_DYN_SET_BY_CODEC 1
+
+/* One check of a container's BinaryEncoding, as the document writes it
+ * with the schema's defaults filled in: its numbers.  A Checksum's name is
+ * written by xtce_dyn_container_check_text. */
+typedef struct xtce_dyn_container_check_info {
+	/* Its kind: an XTCE_DYN_EDC_ code. */
+	xtce_dyn_edc_algorithm algorithm;
+	/* Its reference: an XTCE_DYN_REFERENCE_ code,
+	 * XTCE_DYN_REFERENCE_START when not given. */
+	xtce_dyn_reference reference;
+	/* Whether it has reflectData and reflectRemainder: true for a CRC
+	 * alone. */
+	bool has_reflect;
+	/* A CRC's reflectData: false when not given, or for another kind. */
+	bool reflect_data;
+	/* A CRC's reflectRemainder: false when not given, or for another
+	 * kind. */
+	bool reflect_remainder;
+	/* Whether parameter is a slot: false where the check has no
+	 * parameterRef, or its parameter has no single slot. */
+	bool has_parameter;
+	/* The slot of the parameter its parameterRef names, where
+	 * has_parameter is true. */
+	xtce_dyn_slot parameter;
+} xtce_dyn_container_check_info;
+
+/** Gives how many checks a container's BinaryEncoding gives in its
+ * ErrorDetectCorrect: those of the container itself, or of a
+ * meta-command's CommandContainer, as written, whether or not they are
+ * computed and verified (under --resolve-open check-location:ignore one
+ * with no parameterRef is neither; undefined 104).
+ *
+ * @param m  The mission.
+ * @param h  The container or meta-command.
+ * @return   The count; 0 for a container that gives none, a Message, or
+ *           a handle that isn't the mission's. */
+size_t xtce_dyn_container_check_count(const xtce_dyn_mission* m,
+				      xtce_dyn_node h);
+
+/** Gives the numbers of one of a container's checks, in document order,
+ * with the schema's defaults filled in.
+ *
+ * @param m    The mission.
+ * @param h    The container or meta-command.
+ * @param i    The check's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NO_CHECK past the last;
+ *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
+ *             kind of check this interface doesn't know. */
+xtce_dyn_result
+xtce_dyn_container_check(const xtce_dyn_mission* m, xtce_dyn_node h,
+			 size_t i, xtce_dyn_container_check_info* out);
+
+/** Writes one of the texts of one of a container's checks; called as (m,
+ * h, i, which, buf, cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The container or meta-command.
+ * @param i      The check's place.
+ * @param which  Which text: XTCE_DYN_TEXT_NAME, a Checksum's name as the
+ *               schema spells it, such as sum8; empty for another kind
+ *               of check.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_CHECK, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't a
+ *               check's. */
+xtce_dyn_result xtce_dyn_container_check_text(const xtce_dyn_mission* m,
+					      xtce_dyn_node h, size_t i,
+					      xtce_dyn_text which,
+					      xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_container_check_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_container_check_text((m), (h), (i), (which),        \
+				      XTCE_MUTN_(buf, cap), (len))
+
+/* The value an ArgumentAssignment of a container a meta-command includes
+ * assigns in one copy of the container: its numbers.  Its texts are
+ * written by xtce_dyn_included_assignment_text. */
+typedef struct xtce_dyn_included_assignment_info {
+	/* Who sets it: an XTCE_DYN_SET_BY_ code. */
+	xtce_dyn_set_by set_by;
+	/* Whether slot is a slot: true for XTCE_DYN_SET_BY_APPLICATION,
+	 * unless the argument has no single slot. */
+	bool has_slot;
+	/* The slot the application sets, where has_slot is true. */
+	xtce_dyn_slot slot;
+} xtce_dyn_included_assignment_info;
+
+/** Gives how many values the ArgumentAssignments of the containers a
+ * meta-command includes assign: one for each copy of each argument
+ * assigned, as --resolve-open included-assignment reads them (undefined
+ * 39).
+ *
+ * @param m  The mission.
+ * @param h  The meta-command.
+ * @return   The count; 0 for a container, a meta-command that includes no
+ *           container whose meta-command assigns any, or a handle that
+ *           isn't the mission's. */
+size_t xtce_dyn_included_assignment_count(const xtce_dyn_mission* m,
+					  xtce_dyn_node h);
+
+/** Gives the numbers of one of the values a meta-command's included
+ * containers' ArgumentAssignments assign, in the order of its entries:
+ * under included-assignment:checked, one in a conditional or repeated
+ * copy is set by the application, which encoding checks; under fixed,
+ * and in a plain copy under checked, the codec writes it.
+ *
+ * @param m    The mission.
+ * @param h    The meta-command.
+ * @param i    The value's place.
+ * @param out  Where its numbers go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
+ *             XTCE_DYN_ERROR_FOREIGN for a handle that isn't the
+ *             mission's, or with XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT
+ *             past the last; XTCE_DYN_STATUS_INTERNAL with
+ *             XTCE_DYN_ERROR_UNKNOWN for a setter this interface doesn't
+ *             know. */
+xtce_dyn_result
+xtce_dyn_included_assignment(const xtce_dyn_mission* m, xtce_dyn_node h,
+			     size_t i, xtce_dyn_included_assignment_info* out);
+
+/** Writes one of the texts of one of the values a meta-command's included
+ * containers' ArgumentAssignments assign; called as (m, h, i, which, buf,
+ * cap, len).
+ *
+ * @param m      The mission.
+ * @param h      The meta-command.
+ * @param i      The value's place.
+ * @param which  Which text: XTCE_DYN_TEXT_ARGUMENT, the argument's name
+ *               through the includes, such as LimitsContainer[1].Kind;
+ *               _BY, the qualified name of the meta-command whose
+ *               assignment it is; or _VALUE, the argumentValue as
+ *               written.
+ * @param buf    Where the text goes.
+ * @param len    Where the bytes the text takes go, without its NUL, or
+ *               NULL.
+ * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
+ *               XTCE_DYN_ERROR_FOREIGN,
+ *               XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT, or
+ *               XTCE_DYN_ERROR_NO_TEXT for a `which` that isn't one of
+ *               its texts. */
+xtce_dyn_result
+xtce_dyn_included_assignment_text(const xtce_dyn_mission* m, xtce_dyn_node h,
+				  size_t i, xtce_dyn_text which,
+				  xtce_bytes_mut buf, size_t* len);
+#define xtce_dyn_included_assignment_text(m, h, i, which, buf, cap, len) \
+	xtce_dyn_included_assignment_text((m), (h), (i), (which),        \
+					  XTCE_MUTN_(buf, cap), (len))
 
 /* A mission's BlockMetaCommands, as data: each is looked up by path, as a
  * meta-command is, and gives its steps by index, in the order they are
@@ -17274,6 +17491,25 @@ typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
 xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
 				const xtce_dyn_scratch* scratch,
 				xtce_dyn_level_fn f, void* ctx);
+
+/** Gives the alarm level of each value the program has set in a store for
+ * a container or meta-command whose type is a parameter type a
+ * CommandMetaData defines, as --resolve-open command-alarm-check:on-set
+ * checks it when it is set (undefined 153), and as xtce_dyn_alarms gives
+ * a decoded packet's: -1 for a value not set.
+ *
+ * @param m    The mission.
+ * @param n    The container or meta-command.
+ * @param s    The values set.
+ * @param f    Called with each.
+ * @param ctx  What `f` is given first.
+ * @return     Success; XTCE_DYN_STATUS_UNSUPPORTED under any other
+ *             reading of command-alarm-check, with a reason naming the
+ *             reading in force and on-set; or another failure's
+ *             result. */
+xtce_dyn_result xtce_dyn_set_alarms(const xtce_dyn_mission* m,
+				    xtce_dyn_node n, const xtce_dyn_store* s,
+				    xtce_dyn_level_fn f, void* ctx);
 
 /** Gives whether the ValidityCondition of each field of the packet last
  * unpacked into a scratch holds, for each field whose parameter has one.
@@ -18924,8 +19160,10 @@ public:
 		/* How its window of checking is given: an XTCE_DYN_WINDOW_
 		 * code. */
 		xtce_dyn_window window;
-		/* When checking starts: a duration as written, or the
-		 * start's algorithm's name; nothing if not given. */
+		/* When checking starts: a duration as written (PT0S where
+		 * none is, under --resolve-open
+		 * check-window-start:window-origin), or the start's
+		 * algorithm's name. */
 		std::optional<std::string> start;
 		/* When checking stops: a duration, or the stop's
 		 * algorithm's name. */
@@ -18970,12 +19208,18 @@ public:
 		/* The context in which it holds, or nothing for a
 		 * default. */
 		std::optional<Condition> context;
-		/* Its reasonForWarning, or empty. */
-		std::string reason;
+		/* Its reasonForWarning, as written: nothing when not given
+		 * (the schemas give it no default), an empty string when
+		 * given empty. */
+		std::optional<std::string> reason;
 		/* Its consequenceLevel: an XTCE_DYN_LEVEL_ code. */
 		xtce_dyn_level level;
 		/* The qualified name of the SpaceSystem at risk. */
 		std::string at_risk;
+		/* Whether sending the command waits for someone to
+		 * confirm it, as --resolve-open significance-confirm reads
+		 * it. */
+		bool confirm_required;
 	};
 
 	/* One of a meta-command's transmission constraints, as data: a
@@ -19054,6 +19298,10 @@ public:
 		 * set-on-failed and set-on-failed-unverified read it; none
 		 * for any other setOnVerification. */
 		std::optional<xtce_dyn_failed_when> failed_when;
+		/* Whether the program is to check the parameter's alarm when
+		 * it sets the value, as --resolve-open
+		 * command-alarm-check:on-set reads XTCE (undefined 153). */
+		bool check_alarm;
 	};
 
 	/* One of a meta-command's parameters whose alarms it suspends, as
@@ -19222,6 +19470,148 @@ public:
 			[&](std::size_t i) {
 				return alarm_suspension_at(h, i);
 			});
+	}
+
+	/* One check of a container's BinaryEncoding, as the document writes
+	 * it with the schema's defaults filled in. */
+	struct ContainerCheck {
+		/* Its kind: an XTCE_DYN_EDC_ code. */
+		xtce_dyn_edc_algorithm algorithm;
+		/* A Checksum's name as the schema spells it, such as "sum8";
+		 * empty for another kind. */
+		std::string checksum;
+		/* Its reference: an XTCE_DYN_REFERENCE_ code. */
+		xtce_dyn_reference reference;
+		/* A CRC's reflectData, false when not given; none for
+		 * another kind. */
+		std::optional<bool> reflect_data;
+		/* A CRC's reflectRemainder, false when not given; none for
+		 * another kind. */
+		std::optional<bool> reflect_remainder;
+		/* The slot of the parameter its parameterRef names; none
+		 * where it names none, or the parameter has no single
+		 * slot. */
+		std::optional<xtce_dyn_slot> parameter;
+	};
+
+	/** Gives the checks a container's BinaryEncoding gives in its
+	 * ErrorDetectCorrect, in document order: those of the container
+	 * itself, or of a meta-command's CommandContainer, as written,
+	 * whether or not they are computed and verified (under
+	 * --resolve-open check-location:ignore one with no parameterRef is
+	 * neither; undefined 104).  Unlike the C calls beneath it, it
+	 * allocates the strings and the vector it gives.
+	 *
+	 * @param h  The container or meta-command.
+	 * @return   The checks, none for a container that gives none, or
+	 *           why they can't be given. */
+	Result<std::vector<ContainerCheck>>
+	container_checks(xtce_dyn_node h) const {
+		return all<ContainerCheck>(
+			xtce_dyn_container_check_count(get(), h),
+			[&](std::size_t i) {
+				return container_check_at(h, i);
+			});
+	}
+
+	/** Gives one of a container's checks.
+	 *
+	 * @param h  The container or meta-command.
+	 * @param i  The check's place.
+	 * @return   The check, or why it can't be given. */
+	Result<ContainerCheck> container_check_at(xtce_dyn_node h,
+						  std::size_t i) const {
+		xtce_dyn_container_check_info v{};
+		xtce_dyn_result r = xtce_dyn_container_check(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<1>(
+			{ XTCE_DYN_TEXT_NAME },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_container_check_text(
+					get(), h, i, w, b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		ContainerCheck out{v.algorithm, std::move((*t)[0]),
+				   v.reference, std::nullopt, std::nullopt,
+				   std::nullopt};
+		if (v.has_reflect) {
+			out.reflect_data = v.reflect_data;
+			out.reflect_remainder = v.reflect_remainder;
+		}
+		if (v.has_parameter) out.parameter = v.parameter;
+		return out;
+	}
+
+	/* The value an ArgumentAssignment of a container a meta-command
+	 * includes assigns in one copy of the container. */
+	struct IncludedAssignment {
+		/* The argument's name through the includes, as error messages
+		 * name it, such as "LimitsContainer[1].Kind". */
+		std::string argument;
+		/* The qualified name of the meta-command whose assignment it
+		 * is. */
+		std::string by;
+		/* The argumentValue, as written. */
+		std::string value;
+		/* Who sets it: an XTCE_DYN_SET_BY_ code. */
+		xtce_dyn_set_by set_by;
+		/* The slot the application sets; none for
+		 * XTCE_DYN_SET_BY_CODEC, or where the argument has no single
+		 * slot. */
+		std::optional<xtce_dyn_slot> slot;
+	};
+
+	/** Gives the values the ArgumentAssignments of the containers a
+	 * meta-command includes assign, one for each copy of each argument
+	 * assigned, in the order of its entries, as --resolve-open
+	 * included-assignment reads them (undefined 39): under checked, one
+	 * in a conditional or repeated copy is set by the application,
+	 * which encoding checks; under fixed, and in a plain copy under
+	 * checked, the codec writes it.  Unlike the C calls beneath it, it
+	 * allocates the strings and the vector it gives.
+	 *
+	 * @param h  The meta-command.
+	 * @return   The values, none for a container, or why they can't be
+	 *           given. */
+	Result<std::vector<IncludedAssignment>>
+	included_assignments(xtce_dyn_node h) const {
+		return all<IncludedAssignment>(
+			xtce_dyn_included_assignment_count(get(), h),
+			[&](std::size_t i) {
+				return included_assignment_at(h, i);
+			});
+	}
+
+	/** Gives one of the values a meta-command's included containers'
+	 * ArgumentAssignments assign.
+	 *
+	 * @param h  The meta-command.
+	 * @param i  The value's place.
+	 * @return   The value, or why it can't be given. */
+	Result<IncludedAssignment>
+	included_assignment_at(xtce_dyn_node h, std::size_t i) const {
+		xtce_dyn_included_assignment_info v{};
+		xtce_dyn_result r =
+			xtce_dyn_included_assignment(get(), h, i, &v);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		auto t = texts<3>(
+			{ XTCE_DYN_TEXT_ARGUMENT, XTCE_DYN_TEXT_BY,
+			  XTCE_DYN_TEXT_VALUE },
+			[&](xtce_dyn_text w, char* b, std::size_t n,
+			    std::size_t* l) {
+				return xtce_dyn_included_assignment_text(
+					get(), h, i, w, b, n, l);
+			});
+		if (!t) return std::unexpected(t.error());
+		auto& [argument, by, value] = *t;
+		IncludedAssignment out{std::move(argument), std::move(by),
+				       std::move(value), v.set_by,
+				       std::nullopt};
+		if (v.has_slot) out.slot = v.slot;
+		return out;
 	}
 
 	/** Looks a BlockMetaCommand up from a base.
@@ -19864,9 +20254,11 @@ private:
 			});
 		if (!t) return std::unexpected(t.error());
 		auto& [by, reason, at_risk] = *t;
-		Significance out{std::move(by), std::nullopt,
-				 std::move(reason), v.level,
-				 std::move(at_risk)};
+		std::optional<std::string> why;
+		if (v.has_reason) why = std::move(reason);
+		Significance out{std::move(by), std::nullopt, std::move(why),
+				 v.level, std::move(at_risk),
+				 v.confirm_required};
 		if (!v.has_context) return out;
 		auto info = [&](std::size_t at, xtce_dyn_condition_info* o) {
 			return xtce_dyn_significance_condition(get(), h, i, at,
@@ -20073,7 +20465,8 @@ private:
 				      std::move(value),
 				      std::move(*d),
 				      v.set_on,
-				      when};
+				      when,
+				      v.check_alarm};
 	}
 
 	/** Gives one of a BlockMetaCommand's steps.
@@ -20511,6 +20904,30 @@ Result<void> alarms(const Mission& m, const Scratch& scratch, F&& f) {
 	using Fn = std::remove_reference_t<F>;
 	return check(xtce_dyn_alarms(
 		m.get(), scratch.get(),
+		[](void* ctx, const char* pattern, std::size_t len,
+		   const unsigned* index, std::size_t rank, int level) {
+			(*static_cast<Fn*>(ctx))(
+				std::string_view(pattern, len),
+				std::span<const unsigned>(index, rank),
+				level);
+		},
+		const_cast<void*>(static_cast<const void*>(&f))));
+}
+
+/** Gives the alarm level of each value the program has set in a store for
+ * a container or meta-command, as xtce_dyn_set_alarms does.
+ *
+ * @param m      The mission.
+ * @param node   The container or meta-command.
+ * @param store  The values set.
+ * @param f      Called as alarms calls it.
+ * @return       Nothing, or why they couldn't be given. */
+template <class F>
+Result<void> set_alarms(const Mission& m, xtce_dyn_node node,
+			const Store& store, F&& f) {
+	using Fn = std::remove_reference_t<F>;
+	return check(xtce_dyn_set_alarms(
+		m.get(), node, store.get(),
 		[](void* ctx, const char* pattern, std::size_t len,
 		   const unsigned* index, std::size_t rank, int level) {
 			(*static_cast<Fn*>(ctx))(

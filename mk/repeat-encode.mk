@@ -8,10 +8,11 @@
 # repeat-encode:each-copy and repeat-encode:same-value, for
 # rust/tests/repeat_encode.rs and cpp/tests/repeat_encode_test.c; the Rust
 # test generates its Python itself. The Count is the number of entries
-# (contradictory 15).
+# (contradictory 15), and Set's V, which has no initialValue, is sent as
+# zero until set (undefined 37).
 REP       := tests/mission/repeat-encode.xtce
 REP_TOOL  := $(TCS_XTCE) $(REP) --source-name $(REP) \
-	     --resolve-open repeat-count:count-all
+	     --resolve-open repeat-count:count-all,argument-no-value:zero
 REP_GEN   := rust/tests/mission/repeat_encode_each.rs \
              rust/tests/mission/repeat_encode_same.rs \
              cpp/tests/mission/repeat_encode_each.h \

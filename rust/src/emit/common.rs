@@ -3520,13 +3520,32 @@ pub fn copy_struct(
 ///
 /// Whether it is.
 pub fn fixed_array(vt: &tcsxtce_parse::model::VType) -> bool {
+    starts_full(vt, false)
+}
+
+/// Says whether a generated struct or class starts a value of a type
+/// full: an array of a fixed, nonzero size whose elements the document
+/// gives starting values (see [`fixed_array`]), or, in an argument that
+/// `--resolve-open argument-no-value:zero` sends as zero where the program
+/// sets nothing (see `Local::zero_fill`), any array of a fixed, nonzero
+/// size, its elements zero or empty where they have no starting value.
+///
+/// # Arguments
+///
+/// * `vt`   - The type.
+/// * `zero` - Whether the value is such an argument, or part of one.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn starts_full(vt: &tcsxtce_parse::model::VType, zero: bool) -> bool {
     use tcsxtce_parse::model::{Count, Encoding};
     // The one value of copies that encoding writes one value into
-    // (repeat-encode:same-value) is the program's to give.
+    // (repeat-encode:same-value) is the program's to give, unless the
+    // reading sends it as zero.
     matches!(&vt.enc, Encoding::Array(a)
         if matches!(a.count, Count::Int(n) if n > 0)
-            && !a.same
-            && given(&a.elem))
+            && (zero || (!a.same && given(&a.elem))))
 }
 
 /// Says whether the document gives a type a starting value: its own

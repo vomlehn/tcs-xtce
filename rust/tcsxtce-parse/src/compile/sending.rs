@@ -13,8 +13,8 @@
 
 use crate::generated as x;
 use crate::model::{
-    AlarmSuspension, Constraint, FailedWhen, Interlock, ParamRef,
-    ParameterToSet, Postfix, SetValue, Verifier,
+    AlarmSuspension, Constraint, Encoding, FailedWhen, Interlock, ParamRef,
+    ParameterToSet, Postfix, SetValue, VType, Verifier,
 };
 use crate::resolve::rejected;
 
@@ -331,7 +331,10 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if a name doesn't resolve, a NewValue doesn't fit its
     /// parameter's type, or a Derivation is malformed or uses a value
-    /// that isn't a number.
+    /// that isn't a number; Unsupported, under `--resolve-open
+    /// command-alarm-check:reject`, the default, for one that sets a
+    /// value whose type, one a CommandMetaData defines, has an alarm
+    /// (undefined 153).
     fn own_to_set(&mut self, key: &Key) -> Result<Vec<ParameterToSet>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.parameter_to_set_list else {
@@ -347,6 +350,20 @@ impl<'a> Compiler<'a> {
             );
             let (parameter, vt) =
                 self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
+            self.check_read_only(&parameter, &where_)?;
+            let alarmed = vt.as_deref().is_some_and(command_alarm);
+            if alarmed && self.resolve.is("command-alarm-check", "reject") {
+                return rejected(
+                    "command-alarm-check",
+                    &where_,
+                    "it sets a value whose type is a parameter type of \
+                     CommandMetaData with an alarm, and XTCE doesn't say \
+                     whether the alarm of a value set rather than decoded \
+                     is checked (undefined 153)",
+                );
+            }
+            let check_alarm =
+                alarmed && self.resolve.is("command-alarm-check", "on-set");
             let value = match &p.choice {
                 x::ParameterToSetChoice::NewValue(v) => {
                     if let Some(vt) = &vt {
@@ -378,9 +395,58 @@ impl<'a> Compiler<'a> {
                 // Filled in by failed_sets, once the meta-command's
                 // verifiers are known.
                 failed_when: None,
+                check_alarm,
             });
         }
         Ok(out)
+    }
+
+    /// Refuses a ParameterToSet of a parameter whose `readOnly` is true,
+    /// under `--resolve-open read-only-set:reject`, the only reading built
+    /// (incomplete 28): the schema says such a parameter is set only by
+    /// its data source, and the Element Description that nothing
+    /// overrides its value once it has started to be received, and
+    /// neither says whether a meta-command's ParameterToSet may set it.
+    ///
+    /// # Arguments
+    ///
+    /// * `parameter` - The parameter set.
+    /// * `where_`    - The ParameterToSet, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the parameter's `readOnly` is true.
+    fn check_read_only(
+        &self,
+        parameter: &ParamRef,
+        where_: &str,
+    ) -> Result<()> {
+        let key = super::unqname(&parameter.parameter);
+        let read_only = self.params.get(&key).is_some_and(|(_, p)| {
+            p.parameter_properties
+                .as_ref()
+                .and_then(|pp| pp.read_only)
+                .unwrap_or(false)
+        });
+        if !read_only {
+            return Ok(());
+        }
+        crate::resolve::rejected_only(
+            "read-only-set",
+            where_,
+            &format!(
+                "it sets parameter {}, whose readOnly is true; the schema \
+                 lets only a parameter's data source set it, the Element \
+                 Description lets nothing override it once its values have \
+                 started to come, and neither says whether a \
+                 meta-command's ParameterToSet may (incomplete 28). The \
+                 readings that accept it, read-only-set:refuse-set and \
+                 before-reception-only, need a processor that carries out \
+                 the set, which tcs-xtce isn't; remove the ParameterToSet \
+                 or the parameter's readOnly",
+                parameter.parameter
+            ),
+        )
     }
 
     /// Reads a ParameterToSet's Derivation, checking its shape as a
@@ -497,19 +563,36 @@ impl<'a> Compiler<'a> {
         if givers.len() < 2 {
             return Ok(lists.into_iter().flatten().collect());
         }
-        if self
-            .resolve
-            .is("parameter-to-set-inheritance", "base-first-all")
-        {
+        let how = self.resolve.get("parameter-to-set-inheritance");
+        if how == "base-first-in-place" || how == "base-first-moved" {
             // "New Parameters to Set are appended to the Base Command
             // list" (XTCE 1.2 specification, 6.1.3.2.9, p. 15): the root's
-            // first.
-            return Ok(lists.into_iter().rev().flatten().collect());
+            // first. A derived command's entry for a parameter a base sets
+            // overrides the base's, as Table 4-20 says under every reading:
+            // it takes the base's place, or goes after the base's entries,
+            // the base's dropped.
+            let mut out: Vec<ParameterToSet> = Vec::new();
+            for level in lists.into_iter().rev() {
+                // The bases' entries, which this level's may override.
+                let mut before = out.len();
+                for p in level {
+                    let at = out[..before]
+                        .iter()
+                        .position(|o| same(&o.parameter, &p.parameter));
+                    match at {
+                        Some(i) if how == "base-first-in-place" => out[i] = p,
+                        Some(i) => {
+                            out.remove(i);
+                            before -= 1;
+                            out.push(p);
+                        }
+                        None => out.push(p),
+                    }
+                }
+            }
+            return Ok(out);
         }
-        if self
-            .resolve
-            .is("parameter-to-set-inheritance", "own-first-replace")
-        {
+        if how == "own-first-replace" {
             // The derived command's first, each replacing a base's for
             // the same parameter.
             let mut out: Vec<ParameterToSet> = Vec::new();
@@ -758,6 +841,28 @@ fn verifier_element(stage: &str) -> Option<&'static str> {
         "executing" => Some("ExecutionVerifier"),
         "complete" => Some("CompleteVerifier"),
         _ => None,
+    }
+}
+
+/// Says whether a value has an alarm of a parameter type a CommandMetaData
+/// defines, its own or a member's or element's: one whose alarm on a value
+/// set rather than decoded `--resolve-open command-alarm-check` reads
+/// (undefined 153).
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+///
+/// # Returns
+///
+/// Whether it has.
+fn command_alarm(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Array(e) => command_alarm(&e.elem),
+        Encoding::Aggregate(e) => {
+            e.members.iter().any(|m| command_alarm(&m.vtype))
+        }
+        _ => vt.alarm.as_ref().is_some_and(|a| a.command),
     }
 }
 

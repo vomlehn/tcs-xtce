@@ -2233,25 +2233,8 @@ impl MathOp {
     ///
     /// Its ValueRefs, in the order the expression tree holds them.
     pub fn refs(&self) -> Vec<Shared<ValueRef>> {
-        /// Adds the ValueRefs in a subtree to `out`.
-        ///
-        /// # Arguments
-        ///
-        /// * `e`   - The subtree.
-        /// * `out` - Receives them.
-        fn visit(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
-            match e {
-                Expr::Value(r) => out.push(*r),
-                Expr::Op(_, args) => {
-                    for a in args {
-                        visit(a, out);
-                    }
-                }
-                Expr::Const(_) | Expr::Raw => {}
-            }
-        }
         let mut out = Vec::new();
-        visit(&self.expr, &mut out);
+        crate::compile::bind::expr_refs(&self.expr, &mut out);
         out
     }
 }
@@ -3548,6 +3531,11 @@ pub struct Alarm {
     pub note: String,
     /// Bound: the key of its value, as [`Watched::key`] gives it.
     pub key: String,
+    /// Whether the type is a parameter type a CommandMetaData defines,
+    /// whose alarm on a value set rather than decoded `--resolve-open
+    /// command-alarm-check` reads (undefined 153). Not part of the
+    /// canonical text.
+    pub command: bool,
 }
 value_record!(Alarm, "Alarm", [path, default, contexts, note, key]);
 
@@ -3869,6 +3857,13 @@ pub struct Local {
     /// validity-effect:withhold` and `withhold-calibration` read it. Not
     /// part of the canonical text.
     pub withheld: bool,
+    /// Whether it is an argument whose generated field starts with zero,
+    /// or empty, in every part the document gives no starting value, an
+    /// array of a fixed size full of such elements, so that encoding sends
+    /// zero where the program sets nothing, as `--resolve-open
+    /// argument-no-value:zero` reads undefined 37. Not part of the
+    /// canonical text: the readings in force give it.
+    pub zero_fill: bool,
 }
 shared_record!(
     Local,
@@ -4808,6 +4803,11 @@ pub struct Require {
     /// every reading of `--resolve-open restriction-encode` (incomplete
     /// 7). Not part of the canonical text.
     pub in_command_metadata: bool,
+    /// For a Require made from an included meta-command's
+    /// ArgumentAssignments, each criterion's argumentValue as the document
+    /// writes it, in the order of `criteria`; empty for any other. Not
+    /// part of the canonical text.
+    pub assigned: Vec<String>,
 }
 value_record!(Require, "Require", [criteria, container, text, fixes, late]);
 
@@ -4989,6 +4989,91 @@ impl Algorithm {
     pub fn output_name(&self) -> &str {
         self.key.rsplit('/').next().unwrap_or(&self.key)
     }
+
+    /// Lists the kept raw values an algorithm reads, which its packet's
+    /// record keeps when it is decoded: those a custom algorithm's inputs
+    /// with `useCalibratedValue` false read, those a MathAlgorithm's
+    /// operands with `useCalibratedValue` false name (see
+    /// [`ValueRef::raw`]), and those the MathOperationCalibrators of its
+    /// output's calibrator name.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Gets each Local and path whose kept raw value it reads,
+    ///            once each.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        input_raw_paths(&self.inputs, out);
+        if let Some(e) = &self.expr {
+            expr_raw_paths(e, recs, out);
+        }
+        if let Some(c) = &self.cal {
+            cal_raw_paths(c, recs, out);
+        }
+    }
+}
+
+/// Lists the kept raw values an expression reads (see [`ValueRef::raw`]):
+/// those its operands with `useCalibratedValue` false name.
+///
+/// # Arguments
+///
+/// * `e`    - The expression, bound.
+/// * `recs` - The records of the model.
+/// * `out`  - Gets each Local and path whose kept raw value it reads, once
+///            each.
+pub fn expr_raw_paths(
+    e: &Expr,
+    recs: &Records,
+    out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+) {
+    let mut refs = Vec::new();
+    crate::compile::bind::expr_refs(e, &mut refs);
+    for r in refs {
+        let r = r.get(recs);
+        let (true, Some(l)) = (r.raw, r.local) else {
+            continue;
+        };
+        let x = (l, r.member.clone());
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    }
+}
+
+/// Lists the kept raw values the MathOperationCalibrators of a
+/// calibrator read, at any depth, as [`expr_raw_paths`] does for one
+/// expression.
+///
+/// # Arguments
+///
+/// * `c`    - The calibrator, bound.
+/// * `recs` - The records of the model.
+/// * `out`  - Gets each Local and path whose kept raw value it reads, once
+///            each.
+pub fn cal_raw_paths(
+    c: &Calibrator,
+    recs: &Records,
+    out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+) {
+    match c {
+        Calibrator::Math(m) => expr_raw_paths(&m.expr, recs, out),
+        Calibrator::Context(x) => {
+            for case in &x.cases {
+                let (CalCase::Bound(_, k) | CalCase::Unbound(_, _, k)) = case;
+                cal_raw_paths(k, recs, out);
+            }
+            if let Some(d) = &x.default {
+                cal_raw_paths(d, recs, out);
+            }
+        }
+        Calibrator::Direct(d) => cal_raw_paths(&d.curve, recs, out),
+        Calibrator::Poly(_) | Calibrator::Spline(_) => {}
+    }
 }
 
 // --- commanding data ------------------------------------------------------
@@ -5136,7 +5221,12 @@ impl Duration {
 pub enum Window {
     /// A CheckWindow: its times, read from their `xs:duration`s.
     Times {
-        /// When checking starts, if given.
+        /// When checking starts: its timeToStartChecking, or `PT0S`,
+        /// the window's origin, where it has none, under `--resolve-open
+        /// check-window-start:window-origin` (undefined 144). Never
+        /// `None` since that reading came, as a window without one is
+        /// otherwise refused; an `Option` still for the programs written
+        /// before.
         start: Option<Duration>,
         /// When checking stops.
         stop: Duration,
@@ -5207,14 +5297,21 @@ pub struct Significance {
     pub by: String,
     /// The context in which it holds, or None for a default.
     pub context: Option<Condition>,
-    /// Its reasonForWarning, or empty.
-    pub reason: String,
+    /// Its reasonForWarning, as written: None when not given (the schemas
+    /// give it no default), `Some("")` when given empty.
+    pub reason: Option<String>,
     /// Its consequenceLevel, as the schema names it: `normal` (when not
     /// given), `vital`, `critical`, `forbidden`, `user1` or `user2`. No
     /// meaning is attached to it (contradictory 63).
     pub level: String,
     /// The qualified name of the SpaceSystem at risk.
     pub at_risk: String,
+    /// Whether the commanding system must have it confirmed before it
+    /// sends the command: true under `--resolve-open
+    /// significance-confirm:confirm-required`, as the Element
+    /// Description says; false under `confirm-optional`, as the
+    /// specification leaves it to the system (contradictory 91).
+    pub confirm_required: bool,
 }
 
 /// One of a meta-command's transmission constraints, as data: a
@@ -5301,6 +5398,13 @@ pub struct ParameterToSet {
     /// other setOnVerification, where it doesn't apply. Under every
     /// reading a parameter to set is made at most once for one command.
     pub failed_when: Option<FailedWhen>,
+    /// Whether the application is to check the parameter's alarm each
+    /// time it sets the value, as it would a decoded value's: true under
+    /// `--resolve-open command-alarm-check:on-set` for a parameter whose
+    /// type is one a CommandMetaData defines with an alarm, and false
+    /// under `command-alarm-check:decode-only` (undefined 153). False for
+    /// any other parameter, which the issue doesn't reach.
+    pub check_alarm: bool,
 }
 
 /// When a ParameterToSet whose setOnVerification is `failed` is made, as
@@ -5984,7 +6088,7 @@ impl Term {
 /// * `inputs` - The inputs.
 /// * `out`    - Gets each Local and path whose kept raw value an input
 ///              reads, once each.
-fn input_raw_paths(
+pub fn input_raw_paths(
     inputs: &[Input],
     out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
 ) {
@@ -6104,7 +6208,8 @@ impl Node {
     }
 
     /// Lists the raw values that the packet's alarm and validity
-    /// conditions compare, which its record keeps when it is decoded.
+    /// conditions compare and its algorithms read, which its record keeps
+    /// when it is decoded.
     ///
     /// # Arguments
     ///
@@ -6113,8 +6218,9 @@ impl Node {
     /// # Returns
     ///
     /// Each value with the member and element steps into it whose raw
-    /// value is compared, once each: those of the alarms in order, then
-    /// those of the validity conditions.
+    /// value is compared or read, once each: those of the alarms in order,
+    /// then those of the validity conditions, then those of the
+    /// algorithms.
     pub fn record_raws(
         &self,
         recs: &Records,
@@ -6130,7 +6236,7 @@ impl Node {
             }
         }
         for alg in &n.algorithms {
-            input_raw_paths(&alg.inputs, &mut out);
+            alg.raw_paths(recs, &mut out);
         }
         out
     }

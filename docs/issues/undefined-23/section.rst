@@ -30,6 +30,14 @@ Locations:
   initialValue attribute uses \\u for Unicode escapes characters."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+That ``\u`` is one of the escapes, the specification and schemas leaving it
+open, the Element Description settles (4.3.2.4.2.3, p. 4-69), so tcs-xtce reads
+it with no option (`where the Element Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__). Neither gives
+its form; tcs-xtce reads it as C reads a universal character name (ISO/IEC
+9899:2024, 6.4.3), the schema calling the escapes "C language style". Which
+other escapes "etc." covers is still open.
+
 tcs-xtce's reading: `undefined 23 in the manual
 <tcs-xtce.html#reading-undefined-23>`__.
 

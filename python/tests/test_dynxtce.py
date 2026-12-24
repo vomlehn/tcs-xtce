@@ -298,6 +298,40 @@ class DynamicTest(unittest.TestCase):
                                     "^no parameter X: looked for /Sat/Sub/X$"):
             m.parameter(sub, "X")
 
+    def test_a_path_is_looked_up_as_path_scope_says(self):
+        # X is in /Sat/Sub; the relative path Sub/X, looked up from
+        # /Sat/Sub/Deep, names nothing from there, and is looked for from
+        # each enclosing SpaceSystem in turn by default, as --resolve-open
+        # path-scope:upward says (undefined 91).
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet>"
+               b'</TelemetryMetaData><SpaceSystem name="Sub">'
+               b"<TelemetryMetaData><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="../U8"/>'
+               b"</ParameterSet></TelemetryMetaData>"
+               b'<SpaceSystem name="Deep"/></SpaceSystem></SpaceSystem>')
+        for readings in ([], ["path-scope:upward"]):
+            with self.subTest(readings=readings):
+                m = Mission([doc], resolve_open=readings)
+                deep = m.space_system(m.top, "Sat/Sub/Deep")
+                self.assertEqual(m.path_of(m.parameter(deep, "Sub/X")),
+                                 "/Sat/Sub/X")
+        m = Mission([doc], resolve_open=["path-scope:reject"])
+        deep = m.space_system(m.top, "Sat/Sub/Deep")
+        with self.assertRaisesRegex(LookupError,
+                                    "it names /Sat/Sub/X.*resolve_open="
+                                    r'\["path-scope:reject"\] rejects it'):
+            m.parameter(deep, "Sub/X")
+        m = Mission([doc], resolve_open=["path-scope:exact"])
+        deep = m.space_system(m.top, "Sat/Sub/Deep")
+        with self.assertRaisesRegex(LookupError,
+                                    "^no parameter Sub/X: looked for "
+                                    "/Sat/Sub/Deep/Sub/X$"):
+            m.parameter(deep, "Sub/X")
+
     def test_a_raw_value_outside_its_range_is_refused_unless_skipped(self):
         # X is valid from 0 to 100 in an 8-bit encoding: raw 127 is refused
         # by default, and packed as it is once the check is skipped; raw
@@ -2064,10 +2098,6 @@ class RefusedExtensionsTest(unittest.TestCase):
         self.assertIsNotNone(m.top)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def param(name: str, instance: int = 0, calibrated: bool = True) -> dict:
     """Builds a reference to a parameter of Sat, as the codec gives one.
 
@@ -2150,8 +2180,10 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(v[1]["condition"],
                          {"kind": "change", "parameter": param("F"),
                           "delta": 2.5})
-        self.assertEqual(v[1]["window"]["start"], None)
-        self.assertEqual(v[1]["window"]["start_duration"], None)
+        # No timeToStartChecking: the window's origin, under
+        # check-window-start:window-origin (undefined 144).
+        self.assertEqual(v[1]["window"]["start"], "PT0S")
+        self.assertEqual(v[1]["window"]["start_duration"], seconds(0))
         self.assertEqual(v[1]["window"]["stop_duration"],
                          dict(seconds(0), minutes=1,
                               fixed_nanoseconds=60 * 10**9))
@@ -2197,7 +2229,7 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(
             [(x["by"], x["level"], x["reason"], x["at_risk"]) for x in s],
             [("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub"),
-             ("/Sat/Sub/Cmd", "critical", "", "/Sat/Sub"),
+             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub"),
              ("/Sat/Base", "vital", "base", "/Sat")])
         self.assertIsNone(s[0]["context"])
         self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
@@ -2205,6 +2237,12 @@ class CommandingTest(unittest.TestCase):
         # The nearest DefaultSignificance alone, as the Element
         # Description's Table 4-20 says (incomplete 27).
         self.assertEqual(self.m.default_significances(self.cmd), [s[0]])
+
+    def test_a_reason_left_out_is_told_from_one_given_empty(self):
+        """A reasonForWarning left out is None; one given empty is ""."""
+        self.assertIsNone(self.m.significance(self.cmd)[1]["reason"])
+        ping = self.m.meta_command(self.m.top, "/Sat/Ping")
+        self.assertEqual(self.m.default_significance(ping)["reason"], "")
 
     def test_significance_inheritance_is_no_open_issue(self):
         """significance-inheritance, which read whether a base's
@@ -2214,6 +2252,36 @@ class CommandingTest(unittest.TestCase):
             Mission([(MISSION / "commanding.xtce").read_bytes()],
                     resolve_open=[*COMMANDING_READINGS,
                                   "significance-inheritance:additive"])
+
+    def test_significance_confirm_readings(self):
+        """--resolve-open significance-confirm (contradictory 91): reject
+        refuses a meta-command with a significance; confirm-required and
+        confirm-optional say whether each must be confirmed."""
+        doc = (MISSION / "commanding.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "significance-confirm:reject"])
+        self.assertIn("significance-confirm:reject", str(e.exception))
+        for reading, want in [("confirm-required", True),
+                              ("confirm-optional", False)]:
+            m = Mission([doc],
+                        resolve_open=[*COMMANDING_READINGS,
+                                      f"significance-confirm:{reading}"])
+            s = m.significance(m.meta_command(m.top, "/Sat/Sub/Cmd"))
+            self.assertEqual([x["confirm_required"] for x in s],
+                             [want, want, want])
+
+    def test_check_window_start_reject(self):
+        """--resolve-open check-window-start:reject (undefined 144)
+        refuses a CheckWindow without timeToStartChecking;
+        window-origin, the readings', is checked above."""
+        doc = (MISSION / "commanding.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "check-window-start:reject"])
+        self.assertIn("check-window-start:reject", str(e.exception))
 
     def test_constraints_its_own_first(self):
         c = self.m.constraints(self.cmd)
@@ -2260,7 +2328,7 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(s[0],
                          {"by": "/Sat/Sub/Cmd", "parameter": param("Mode"),
                           "value": value("On"), "set_on": "accepted",
-                          "failed_when": None})
+                          "failed_when": None, "check_alarm": False})
         raw_before = param("F", instance=-1, calibrated=False)
         self.assertEqual(
             s[1]["value"],
@@ -2432,6 +2500,93 @@ class ValidityWithholdTest(unittest.TestCase):
             self.read("validity-effect:withhold")
 
 
+class StringEscapesTest(unittest.TestCase):
+    """A string initialValue's \\u escape is read as C reads a universal
+    character name (ISO/IEC 9899:2024, 6.4.3) with no option, the Element
+    Description settling that \\u is an escape (undefined 23, contradictory
+    41); escapes C refuses are refused through Python too."""
+
+    @staticmethod
+    def doc(value: str) -> bytes:
+        """Gives a document whose command Go sends a 64-bit UTF-8 string
+        argument S, starting with an initialValue.
+
+        Args:
+            value: The initialValue, as written in the document.
+
+        Returns:
+            The document.
+        """
+        return ('<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
+                'name="Sat"><CommandMetaData><ArgumentTypeSet>'
+                f'<StringArgumentType name="T" initialValue="{value}">'
+                '<StringDataEncoding encoding="UTF-8"><SizeInBits><Fixed>'
+                '<FixedValue>64</FixedValue></Fixed><TerminationChar>00'
+                '</TerminationChar></SizeInBits></StringDataEncoding>'
+                '</StringArgumentType></ArgumentTypeSet><MetaCommandSet>'
+                '<MetaCommand name="Go"><ArgumentList><Argument name="S" '
+                'argumentTypeRef="T"/></ArgumentList><CommandContainer '
+                'name="GoC"><EntryList><ArgumentRefEntry argumentRef="S"/>'
+                '</EntryList></CommandContainer></MetaCommand>'
+                '</MetaCommandSet></CommandMetaData></SpaceSystem>').encode()
+
+    def read(self, value: str, resolve: list[str] | None = None) -> Mission:
+        """Reads the document of doc, T's size counting its terminator
+        (string-size-includes:counted-in, since undefined 12 is refused by
+        default).
+
+        Args:
+            value:   T's initialValue, as written in the document.
+            resolve: Further --resolve-open readings.
+
+        Returns:
+            The mission.
+        """
+        return Mission([self.doc(value)],
+                       resolve_open=["string-size-includes:counted-in",
+                                     *(resolve or [])])
+
+    def packed(self, value: str, resolve: list[str]) -> bytes:
+        """Packs command Go with S at its initialValue.
+
+        Args:
+            value:   S's initialValue, as written in the document.
+            resolve: Further --resolve-open readings.
+
+        Returns:
+            The packed command.
+        """
+        m = self.read(value, resolve)
+        return m.pack(m.meta_command(m.top, "/Sat/Go"), m.store())
+
+    def test_u_is_read_with_no_option(self):
+        for resolve in [[], ["string-escapes:full-escapes"]]:
+            self.assertEqual(self.packed(r"a\u00e9\u0041", resolve),
+                             b"a\xc3\xa9A\x00\x00\x00\x00")
+
+    def test_too_few_digits_are_refused(self):
+        with self.assertRaisesRegex(
+                ValueError,
+                r"\\u0e9, with 3 hexadecimal digits at the end of the value,"
+                r" where \\u takes exactly four.*ISO/IEC 9899:2024, 6\.4\.3"):
+            self.read(r"\u0e9")
+
+    def test_a_surrogate_is_refused(self):
+        with self.assertRaisesRegex(
+                ValueError, r"\\uD800, naming D800, a surrogate code point"):
+            self.read(r"\uD800")
+
+    def test_big_u_is_refused_unless_full_escapes(self):
+        with self.assertRaisesRegex(
+                ValueError,
+                r"\\U, that tcs-xtce doesn't read; "
+                r'resolve_open=\["string-escapes:full-escapes"\]'):
+            self.read(r"\U0001F600")
+        self.assertEqual(
+            self.packed(r"\U0001F600", ["string-escapes:full-escapes"]),
+            b"\xf0\x9f\x98\x80\x00\x00\x00\x00")
+
+
 class UnitsTest(unittest.TestCase):
     """Mission.units gives the Units of a slot's type, with the schema's
     defaults for the attributes not given, in document order, inherited
@@ -2569,6 +2724,95 @@ class UnitReadingsTest(unittest.TestCase):
         m = Mission([self.DOC], resolve_open=["unit-text-space:trim"],
                     match_implementation=["unit-inheritance:yamcs"])
         self.assertEqual(self.texts(m, "DerivedP"), [])
+
+
+class CommandAlarmCheckTest(unittest.TestCase):
+    """The alarm of a value of a CommandMetaData's parameter type that is
+    set rather than decoded, as --resolve-open command-alarm-check reads
+    it (undefined 153): Lvl, whose type has a warning outside 0 to 10, is
+    set by Cmd's ParameterToSet and packed by Cmd."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="Sat">
+  <CommandMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Level" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm><StaticAlarmRanges rangeForm="outside">
+          <WarningRange minInclusive="0" maxInclusive="10"/>
+        </StaticAlarmRanges></DefaultAlarm>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Lvl" parameterTypeRef="Level"/>
+    </ParameterSet>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="A8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Cmd">
+        <ArgumentList>
+          <Argument name="Op" argumentTypeRef="A8" initialValue="0"/>
+        </ArgumentList>
+        <CommandContainer name="CmdC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+          <ParameterRefEntry parameterRef="Lvl"/>
+        </EntryList></CommandContainer>
+        <ParameterToSetList>
+          <ParameterToSet parameterRef="Lvl"><NewValue>5</NewValue>
+          </ParameterToSet>
+        </ParameterToSetList>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>"""
+
+    def set_alarms(self, m: Mission) -> list:
+        """Sets Op to 1 and Lvl to 11 and gives the alarms of the values
+        set.
+
+        Args:
+            m: The mission.
+
+        Returns:
+            What Mission.set_alarms gives.
+        """
+        cmd = m.meta_command(m.top, "/Sat/Cmd")
+        store = m.store()
+        store.set(m.argument(cmd, "Op"), 1)
+        store.set(m.parameter(m.top, "/Sat/Lvl"), 11)
+        return m.set_alarms(cmd, store)
+
+    def check_alarm(self, m: Mission) -> bool:
+        """Gives whether Lvl's ParameterToSet asks for its alarm.
+
+        Args:
+            m: The mission.
+
+        Returns:
+            Its check_alarm.
+        """
+        (s,) = m.parameters_to_set(m.meta_command(m.top, "/Sat/Cmd"))
+        return s["check_alarm"]
+
+    def test_reject_refuses_the_document_by_default(self):
+        with self.assertRaisesRegex(ValueError, "command-alarm-check"):
+            Mission([self.DOC])
+
+    def test_on_set_checks_the_alarm_of_a_value_set(self):
+        m = Mission([self.DOC], resolve_open=["command-alarm-check:on-set"])
+        self.assertTrue(self.check_alarm(m))
+        self.assertEqual(self.set_alarms(m), [("Lvl", "warning")])
+
+    def test_decode_only_refuses_to_check_a_value_set(self):
+        m = Mission([self.DOC],
+                    resolve_open=["command-alarm-check:decode-only"])
+        self.assertFalse(self.check_alarm(m))
+        with self.assertRaisesRegex(UnsupportedError,
+                                    "command-alarm-check:on-set"):
+            self.set_alarms(m)
 
 
 class MetadataTest(unittest.TestCase):
@@ -2745,3 +2989,122 @@ class MetadataTest(unittest.TestCase):
 
     def test_an_absent_character_width_is_all_of_unicode(self):
         self.assertEqual(self.m.character_width(self.slot("OpenP")), "unicode")
+
+
+# Containers whose checks name no field: Crc's CRC, its attributes left
+# out, and Par's Parity, counted from the end; and Placed, whose sum8
+# Checksum names its field.
+CHECKS = b"""<SpaceSystem name="Demo"
+    xmlns="http://www.omg.org/spec/XTCE/20250214"><TelemetryMetaData>
+  <ParameterTypeSet>
+    <IntegerParameterType name="U32" signed="false" sizeInBits="32">
+      <IntegerDataEncoding sizeInBits="32"/></IntegerParameterType>
+    <IntegerParameterType name="U8" signed="false" sizeInBits="8">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+    <Parameter name="d" parameterTypeRef="U32"/>
+    <Parameter name="s" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+    <SequenceContainer name="Crc">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <CRC width="8"><Polynomial>07</Polynomial></CRC>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="Par">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Parity type="Even" reference="end"/>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="Placed">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="sum8" parameterRef="s"/>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/>
+        <ParameterRefEntry parameterRef="s"/></EntryList>
+    </SequenceContainer>
+  </ContainerSet></TelemetryMetaData></SpaceSystem>"""
+
+# The readings CHECKS is read with, but check-location's.
+CHECKS_READINGS = ["checksum-sum:octets", "check-span:to-field"]
+
+
+class ContainerChecksTest(unittest.TestCase):
+    """Mission.container_checks: a container's checks, as written with the
+    schema's defaults filled in, kept under --resolve-open
+    check-location:ignore though they are then unused (undefined 104)."""
+
+    def setUp(self):
+        self.m = Mission(
+            [CHECKS], resolve_open=["check-location:ignore"] + CHECKS_READINGS)
+
+    def checks(self, path: str) -> list[dict]:
+        """Gives a container's checks.
+
+        Args:
+            path: The container's path.
+
+        Returns:
+            Its checks.
+        """
+        return self.m.container_checks(self.m.container(self.m.top, path))
+
+    def test_an_unplaced_check_is_given_as_written_under_ignore(self):
+        self.assertEqual(self.checks("/Demo/Crc"),
+                         [{"algorithm": "CRC", "checksum": None,
+                           "reference": "start", "reflect_data": False,
+                           "reflect_remainder": False, "parameter": None}])
+        self.assertEqual(self.checks("/Demo/Par"),
+                         [{"algorithm": "Parity", "checksum": None,
+                           "reference": "end", "reflect_data": None,
+                           "reflect_remainder": None, "parameter": None}])
+
+    def test_a_placed_check_gives_its_field(self):
+        placed = self.m.container(self.m.top, "/Demo/Placed")
+        [c] = self.m.container_checks(placed)
+        self.assertEqual((c["algorithm"], c["checksum"]), ("Checksum", "sum8"))
+        self.assertEqual(c["parameter"], self.m.entry(placed, "s"))
+
+    def test_an_unplaced_check_is_refused_under_reject(self):
+        with self.assertRaisesRegex(Exception, "check-location"):
+            Mission([CHECKS],
+                    resolve_open=["check-location:reject"] + CHECKS_READINGS)
+
+
+class IncludedAssignmentsTest(unittest.TestCase):
+    """Mission.included_assignments on the demo mission: SetLimits holds
+    Limits' container plainly, whose LimitKind the codec writes under
+    every reading of --resolve-open included-assignment, then where Both
+    holds, whose LimitKind the application sets under checked and the
+    codec writes under fixed (undefined 39)."""
+
+    def test_each_reading(self):
+        doc = (MISSION / "demo.xtce").read_bytes()
+        for reading, set_by in [("checked", "application"), ("fixed", "codec")]:
+            with self.subTest(reading=reading):
+                m = Mission([doc],
+                            resolve_open=DEMO_READINGS
+                            + ["included-assignment:" + reading])
+                sl = m.meta_command(m.top, "/Demo/SetLimits")
+                plain, cond = m.included_assignments(sl)
+                self.assertEqual(plain,
+                                 {"argument": "LimitsContainer[0].LimitKind",
+                                  "by": "/Demo/Limits", "value": "7",
+                                  "set_by": "codec", "slot": None})
+                self.assertEqual((cond["argument"], cond["set_by"]),
+                                 ("LimitsContainer[1].LimitKind", set_by))
+                if set_by == "application":
+                    self.assertEqual(cond["slot"],
+                                     m.entry(sl,
+                                             "LimitsContainer[1].LimitKind"))
+                else:
+                    self.assertIsNone(cond["slot"])
+                limits = m.meta_command(m.top, "/Demo/Limits")
+                self.assertEqual(m.included_assignments(limits), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

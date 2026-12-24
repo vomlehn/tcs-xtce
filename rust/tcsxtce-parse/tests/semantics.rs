@@ -574,7 +574,15 @@ fn commanding_behaviour_is_reported_without_a_warning() {
            </MetaCommandStepList></BlockMetaCommand></MetaCommandSet>"#,
         )
         .as_bytes()]),
-        &old(),
+        // A significance is refused unless significance-confirm is given
+        // a reading (contradictory 91), which tcsxtce-0 doesn't give: the
+        // issue came after it. confirm-optional is the closest to what
+        // tcs-xtce 0 did, which left confirming to the commanding system.
+        &tcsxtce_parse::dynxtce::Resolutions::parse([
+            TCSXTCE_0,
+            "significance-confirm:confirm-optional",
+        ])
+        .unwrap(),
     )
     .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());

@@ -57,10 +57,12 @@
     Under ``block-step-override:step``, a reading of tcs-xtce's own, the
     step's value takes the assignment's place: it is reported among the
     step's values, checked against the argument's type, and the step
-    sends it. The run-time codec's ``pack`` still writes what the
-    assignment fixes, and fails with ``Requires`` if the step's value is
-    set for the argument instead, so an application that sends such a
-    step must encode that value itself. Under ``block-step-values:step-only``, a
-    step gives every argument its value, those an assignment fixes too,
-    so a step of a meta-command with assignments is read only under
-    ``block-step-override:step``.
+    sends it: the run-time codec's ``pack_block`` packs the step with the
+    step's value in the argument, the assignment waived for that step
+    alone. Packing the meta-command by itself, with ``pack``, still writes
+    what the assignment fixes, and fails with ``Requires`` if another
+    value is set for the argument, since the meta-command, unlike the
+    step, has only the assignment's value. Under
+    ``block-step-values:step-only``, a step gives every argument its
+    value, those an assignment fixes too, so a step of a meta-command
+    with assignments is read only under ``block-step-override:step``.

@@ -122,8 +122,10 @@ codec's field names:
   (a list of ``(argument, value)``), ``returns`` and ``percent``, these
   two ``None`` when not given;
 - a significance: ``by``, ``context`` (a condition, or ``None`` for a
-  default), ``reason``, ``level`` (``"normal"`` and so on) and
-  ``at_risk``;
+  default), ``reason`` (``None`` when not given, ``""`` when given
+  empty), ``level`` (``"normal"`` and so on), ``at_risk`` and
+  ``confirm_required`` (whether sending the command waits for someone
+  to confirm it, as ``--resolve-open significance-confirm`` reads it);
 - a transmission constraint: ``by``, ``condition``, ``arguments`` (a
   list of ``(argument, value)``), ``time_out`` (``None`` when not given),
   ``suspendable``, ``time_out_duration`` (a duration, ``None`` when
@@ -134,13 +136,15 @@ codec's field names:
   on, as the schema's VerifierEnumerationType names them), ``percent``
   (``None`` when not given) and ``suspendable``;
 - a parameter to set: ``by``, ``parameter``, ``value``, ``set_on`` (a
-  stage, as ``wait_for`` is) and ``failed_when``: for a ``set_on`` of
+  stage, as ``wait_for`` is), ``failed_when``: for a ``set_on`` of
   ``"failed"``, when it is made, as ``--resolve-open set-on-failed`` and
   ``set-on-failed-unverified`` read it, ``"failed-verifier"`` (when the
   command's FailedVerifier passes), ``"any-failure"`` (reserved for a
   reading not yet built), ``"never"`` or ``"at-release"`` (at the
   command's release, and not again if it then fails); ``None`` for any
-  other ``set_on``;
+  other ``set_on``; and ``check_alarm`` (whether the program is to check
+  the parameter's alarm when it sets the value, as ``--resolve-open
+  command-alarm-check`` reads XTCE, undefined 153);
 - an alarm suspension: ``by``, ``parameter``, ``time``, ``trigger_on``
   (a stage, as ``wait_for`` is) and ``time_duration`` (a duration);
 - a parameter read: ``parameter``, ``path``, ``instance`` and
@@ -248,6 +252,39 @@ Each raises ``ValueError`` for a slot of another kind of type.
 
     m.integer_size(m.parameter(m.top, "/Demo/ScienceCount"))
     # 64
+
+``Mission.container_checks(node)`` gives the checks a container's
+BinaryEncoding gives in its ErrorDetectCorrect -- the container's own,
+or a meta-command's CommandContainer's, not its bases' -- in document
+order, as written with the schema's defaults filled in, whether or not
+they are computed and verified: under ``--resolve-open
+check-location:ignore`` a check with no parameterRef is kept here, only
+unused (undefined 104).  Each is a ``dict``: ``algorithm`` (the
+element's name: ``"Checksum"``, ``"CRC"``, ``"XOR"`` or ``"Parity"``),
+``checksum`` (a Checksum's name as the schema spells it, such as
+``"sum8"``; ``None`` for another kind), ``reference`` (``"start"``, the
+default, or ``"end"``), ``reflect_data`` and ``reflect_remainder`` (a
+CRC's, ``False`` when not given; ``None`` for another kind) and
+``parameter`` (the slot of the parameter its parameterRef names, or
+``None``).
+
+``Mission.included_assignments(node)`` gives the values that the
+ArgumentAssignments of the containers a meta-command includes assign, one
+for each copy of each argument assigned, in the order of its entries, as
+``--resolve-open included-assignment`` reads them (undefined 39).  Each
+is a ``dict``: ``argument`` (its name through the includes, as messages
+name it, such as ``"LimitsContainer[1].LimitKind"``), ``by`` (the
+meta-command whose assignment it is), ``value`` (the argumentValue, as
+written), ``set_by`` and ``slot``.  ``set_by`` is ``"application"`` for
+a value in a conditional or repeated copy under ``checked``: a field the
+application sets, in ``slot``, which encoding checks against the value;
+and ``"codec"`` under ``fixed``, and for a plain copy's under every
+reading: encoding writes the value and decoding checks it, and ``slot``
+is ``None``.
+
+    m.included_assignments(m.meta_command(m.top, "/Demo/SetLimits"))[1]
+    # {"argument": "LimitsContainer[1].LimitKind", "by": "/Demo/Limits",
+    #  "value": "7", "set_by": "application", "slot": Slot(...)}
 
 ``Mission.format(type_or_slot, value)`` shows an int or a float as text,
 as the type's ``ToString`` ``NumberFormat`` asks, with the

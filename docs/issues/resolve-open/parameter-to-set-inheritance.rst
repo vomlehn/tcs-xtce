@@ -5,9 +5,16 @@
     and the Element Description combine them differently
     (`contradictory 75`_).
 * -
-  - ``base-first-all``
+  - ``base-first-in-place``
   - The base's come first and the derived command's are appended to
-    them, all kept, as the specification and the schemas say.
+    them, as the specification and the schemas say; a derived command's
+    entry for a parameter a base sets takes the base entry's place.
+* -
+  - ``base-first-moved``
+  - The base's come first and the derived command's are appended to
+    them, as the specification and the schemas say; a derived command's
+    entry for a parameter a base sets goes after all the base's, and
+    the base's is dropped.
 * -
   - ``own-first-replace``
   - The derived command's come first, each replacing a base's for the

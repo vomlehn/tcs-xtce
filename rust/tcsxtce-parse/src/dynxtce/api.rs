@@ -3967,6 +3967,7 @@ impl Mission {
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
+                false,
                 &mut f,
             );
         }
@@ -4021,6 +4022,7 @@ impl Mission {
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 m,
+                false,
                 &mut f,
             );
             if let Err(name) = got {
@@ -4031,6 +4033,60 @@ impl Mission {
                 }));
             }
         }
+        Ok(())
+    }
+
+    /// Evaluates the alarms of the values the program has set in a store
+    /// for a container or meta-command, as `--resolve-open
+    /// command-alarm-check:on-set` reads XTCE: the alarm of a value of a
+    /// parameter type a CommandMetaData defines is checked each time the
+    /// value is set, as a decoded value's is when it arrives (undefined
+    /// 153). Only such values are given, on these values alone: change
+    /// ranges, minViolations and minConformance count only them, as
+    /// [`Mission::alarms`] counts a packet. Each is given as
+    /// [`Mission::alarms`] gives a decoded one: one for a value in no
+    /// array, `None` when it isn't set, and one for each element set of
+    /// an array.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The values set.
+    /// * `f`      - Called as [`Mission::alarms`] calls it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under any other reading of `command-alarm-check`,
+    /// with a reason naming the reading in force and `on-set`, or if the
+    /// node can't be packed; Packet, with the error `BadSize`, if a value
+    /// set is of another shape than its field; Foreign, for another
+    /// mission's node or store.
+    pub fn set_alarms(
+        &self,
+        node: NodeId,
+        values: &Store,
+        mut f: impl FnMut(&str, &[u32], Option<AlarmLevel>),
+    ) -> Result<(), RunError> {
+        if node.mission != self.id || values.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        if let Some(w) = self.set_alarms_refused {
+            return Err(RunError::Unsupported(w));
+        }
+        if let Some(w) = self.unsupported_reason(node, true) {
+            return Err(RunError::Unsupported(w));
+        }
+        let n = &self.nodes[node.index].node;
+        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
+        self.gather_fields(n, values, &mut ws, &[])?;
+        // Without a monitor, no change range is judged, so none fails.
+        let _ = alarms::levels(
+            n.get(self.plan.recs()),
+            &ws.vals,
+            None,
+            true,
+            &mut f,
+        );
         Ok(())
     }
 
@@ -4074,46 +4130,42 @@ impl Mission {
         Ok(())
     }
 
-    /// Packs a packet of a concrete container or meta-command from the
-    /// current values of its slots. What XTCE fixes -- restriction
-    /// criteria, argument assignments, fixed values, length fields and
-    /// checksums -- the codec writes.
+    /// Gathers the current values of a container's or meta-command's
+    /// fields from a store into a workspace, as packing starts by doing.
     ///
     /// # Arguments
     ///
-    /// * `node`   - The container or meta-command.
+    /// * `n`      - The container or meta-command.
     /// * `values` - The current values.
-    /// * `out`    - The buffer the bytes go to.
-    ///
-    /// # Returns
-    ///
-    /// The bytes.
+    /// * `ws`     - The workspace, the store's own, locked.
+    /// * `waived` - The criteria packing waives, as
+    ///              [`Mission::step_waivers`] gives them; none for
+    ///              anything but packing.
     ///
     /// # Errors
     ///
-    /// Packet, if a value is missing or doesn't fit, or the criteria
-    /// don't hold; Unsupported, if the node is abstract or of a kind the
-    /// codec doesn't run yet; Foreign, for another mission's node or
-    /// store.
-    pub fn pack<'b>(
+    /// Packet, with the error `BadSize`, if a value set is of another
+    /// shape than its field.
+    fn gather_fields(
         &self,
-        node: NodeId,
+        n: &Shared<Node>,
         values: &Store,
-        out: &'b mut Buffer,
-    ) -> Result<&'b [u8], RunError> {
-        if node.mission != self.id || values.mission != self.id {
-            return Err(RunError::Foreign);
-        }
-        if let Some(w) = self.unsupported_reason(node, true) {
-            return Err(RunError::Unsupported(w));
-        }
-        let n = &self.nodes[node.index].node;
-        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
+        ws: &mut Workspace,
+        waived: &[interp::Waiver],
+    ) -> Result<(), RunError> {
         ws.vals.clear();
+        ws.vals.set_waived(waived);
         ws.given.fill(false);
         ws.slot.fill(usize::MAX);
         ws.skip_raw_range = values.rules.skip_raw_range;
-        for (_, l) in &n.get(self.plan.recs()).fields {
+        let nb = n.get(self.plan.recs());
+        // The fields, and the values a waived assignment would have fixed,
+        // which are no fields of the packet: the program sets them.
+        let lifted = nb.fixed.0.iter().map(|(l, _)| l).filter(|l| {
+            let id = l.get(self.plan.recs()).id;
+            waived.iter().any(|w| w.local == id)
+        });
+        for l in nb.fields.iter().map(|(_, l)| l).chain(lifted) {
             let l = l.get(self.plan.recs());
             let vt = l.vt();
             if let Some(w) = self.whole_of(l) {
@@ -4154,7 +4206,77 @@ impl Mission {
                 }
             }
         }
-        self.check_fixed(node.index, values, &ws.vals)?;
+        Ok(())
+    }
+
+    /// Packs a packet of a concrete container or meta-command from the
+    /// current values of its slots. What XTCE fixes -- restriction
+    /// criteria, argument assignments, fixed values, length fields and
+    /// checksums -- the codec writes.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values.
+    /// * `out`    - The buffer the bytes go to.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// Packet, if a value is missing or doesn't fit, or the criteria
+    /// don't hold; Unsupported, if the node is abstract or of a kind the
+    /// codec doesn't run yet; Foreign, for another mission's node or
+    /// store.
+    pub fn pack<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        out: &'b mut Buffer,
+    ) -> Result<&'b [u8], RunError> {
+        self.pack_waiving(node, values, out, &[])
+    }
+
+    /// Packs a packet as [`Mission::pack`] does, but for the criteria it
+    /// waives: the ArgumentAssignments whose arguments a block's step
+    /// gives values of its own, under `--resolve-open
+    /// block-step-override:step` (undefined 60), whose values are sent as
+    /// the program set them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values.
+    /// * `out`    - The buffer the bytes go to.
+    /// * `waived` - The waived criteria, as [`Mission::step_waivers`]
+    ///              gives them.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::pack`]'s.
+    pub(crate) fn pack_waiving<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        out: &'b mut Buffer,
+        waived: &[interp::Waiver],
+    ) -> Result<&'b [u8], RunError> {
+        if node.mission != self.id || values.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        if let Some(w) = self.unsupported_reason(node, true) {
+            return Err(RunError::Unsupported(w));
+        }
+        let n = &self.nodes[node.index].node;
+        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
+        self.gather_fields(n, values, &mut ws, waived)?;
+        self.check_fixed(node.index, values, &ws.vals, waived)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
             Ok(b) => b,
@@ -4368,10 +4490,13 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `node`  - The node's place.
-    /// * `store` - The current values.
-    /// * `vals`  - The values of the packet, which a calibrator turning
-    ///             the fixed value into a raw one reads.
+    /// * `node`   - The node's place.
+    /// * `store`  - The current values.
+    /// * `vals`   - The values of the packet, which a calibrator turning
+    ///              the fixed value into a raw one reads.
+    /// * `waived` - The criteria packing waives (see
+    ///              [`Mission::pack_waiving`]): the values they fix aren't
+    ///              checked.
     ///
     /// # Errors
     ///
@@ -4384,9 +4509,14 @@ impl Mission {
         node: usize,
         store: &Store,
         vals: &dyn Look,
+        waived: &[interp::Waiver],
     ) -> Result<(), RunError> {
         let checks = self.fixed_checks[node].iter();
         for (k, (slot, want, criterion)) in checks.enumerate() {
+            // A value a block's step gives in place of an assignment's.
+            if waived.iter().any(|w| w.slot == *slot) {
+                continue;
+            }
             // An initialValue the store still holds is checked too,
             // though the program didn't give it.
             if !store.program_set[*slot] && !store.from_initial[*slot] {
