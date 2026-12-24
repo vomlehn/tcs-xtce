@@ -2854,20 +2854,20 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `key`    - The type's key.
-    /// * `table`  - The table it is in: an argument type's calibrator, or
-    ///              a CommandMetaData parameter type's, is read as
-    ///              `--resolve-open command-calibrator` says.
-    /// * `base`   - `AbsoluteTime` or `RelativeTime`.
-    /// * `t`      - The XTCE type, with what it inherits.
-    /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `xdefs`  - The names of its transform algorithms' functions and
-    ///              their InputSets, as
-    ///              [`Compiler::transform_definitions`] gives them.
+    /// * `key`        - The type's key.
+    /// * `table`      - The table it is in: an argument type's calibrator, or
+    ///                  a CommandMetaData parameter type's, is read as
+    ///                  `--resolve-open command-calibrator` says.
+    /// * `base`       - `AbsoluteTime` or `RelativeTime`.
+    /// * `t`          - The XTCE type, with what it inherits.
+    /// * `path`       - The key of the SpaceSystem it is defined in.
+    /// * `xdefs`      - The names of its transform algorithms' functions and
+    ///                  their InputSets, as
+    ///                  [`Compiler::transform_definitions`] gives them.
     /// * `value_only` - Whether it is compiled for a value only read or
-    ///              set, never laid out (see [`Compiler::value_vtype`]),
-    ///              which needs no Encoding.
-    /// * `where_` - What it is, for error messages.
+    ///                  set, never laid out (see [`Compiler::value_vtype`]),
+    ///                  which needs no Encoding.
+    /// * `where_`     - What it is, for error messages.
     ///
     /// # Returns
     ///
@@ -3050,14 +3050,14 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `key`    - The type's key.
-    /// * `table`  - The table it is in.
-    /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `t`      - The XTCE type.
+    /// * `key`        - The type's key.
+    /// * `table`      - The table it is in.
+    /// * `path`       - The key of the SpaceSystem it is defined in.
+    /// * `t`          - The XTCE type.
     /// * `value_only` - Whether it is compiled for a value only read or
-    ///              set, never laid out (see [`Compiler::value_vtype`]),
-    ///              whose element type needs no encoding.
-    /// * `where_` - What it is, for error messages.
+    ///                  set, never laid out (see [`Compiler::value_vtype`]),
+    ///                  whose element type needs no encoding.
+    /// * `where_`     - What it is, for error messages.
     ///
     /// # Returns
     ///
@@ -3281,14 +3281,14 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `key`    - The type's key.
-    /// * `table`  - The table it is in.
-    /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `t`      - The XTCE type.
+    /// * `key`        - The type's key.
+    /// * `table`      - The table it is in.
+    /// * `path`       - The key of the SpaceSystem it is defined in.
+    /// * `t`          - The XTCE type.
     /// * `value_only` - Whether it is compiled for a value only read or
-    ///              set, never laid out (see [`Compiler::value_vtype`]),
-    ///              whose members' types need no encoding.
-    /// * `where_` - What it is, for error messages.
+    ///                  set, never laid out (see [`Compiler::value_vtype`]),
+    ///                  whose members' types need no encoding.
+    /// * `where_`     - What it is, for error messages.
     ///
     /// # Returns
     ///
@@ -3551,13 +3551,13 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `ml`     - Its MemberList.
-    /// * `table`  - The table it is in.
-    /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `key`    - The aggregate type's key.
+    /// * `ml`         - Its MemberList.
+    /// * `table`      - The table it is in.
+    /// * `path`       - The key of the SpaceSystem it is defined in.
+    /// * `key`        - The aggregate type's key.
     /// * `value_only` - Whether it is compiled for a value only read or
-    ///              set, never laid out (see [`Compiler::value_vtype`]).
-    /// * `where_` - What it is, for error messages.
+    ///                  set, never laid out (see [`Compiler::value_vtype`]).
+    /// * `where_`     - What it is, for error messages.
     ///
     /// # Returns
     ///
