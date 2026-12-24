@@ -101,10 +101,10 @@ Locations:
     updated from XTCE 1.1's version, which in many cases were broken.";
     1.3 k), p. 1-1, calls them "XTCE 1.1 schema keys that have been
     fixed";
-  * 5.9, Array Parameters, p. 5-29: "An ArrayParameterType defines the
-    number of dimensions in an array, and for XTCE1.2, the size of
-    dimension directly. This differs from XTCE 1.2, in which the size of
-    each dimension is defined at the 'point of use' in a container.";
+  * 5.9, Array Parameters, p. 5-29: for XTCE1.2, an ArrayParameterType
+    gives "the size of dimension directly", which "differs from XTCE
+    1.2, in which the size of each dimension is defined at the 'point of
+    use' in a container.";
   * 4.3.2.4.2.9.4, defaultAlarmLevel Attribute, p. 4-74:
     ``restrictionPattern="^REDALERT"`` and
     ``<xtce:FixedValue>40</xtce:FixedValue>``.

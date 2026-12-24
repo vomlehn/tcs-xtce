@@ -516,7 +516,8 @@ impl<'a> Compiler<'a> {
             .is("parameter-to-set-inheritance", "base-first-all")
         {
             // "New Parameters to Set are appended to the Base Command
-            // list": the root's first.
+            // list" (XTCE 1.2 specification, 6.1.3.2.9, p. 15): the root's
+            // first.
             return Ok(lists.into_iter().rev().flatten().collect());
         }
         if self

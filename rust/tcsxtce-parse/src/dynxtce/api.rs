@@ -31,7 +31,7 @@ use crate::dynxtce::interp::{
 };
 use crate::dynxtce::{
     alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
-    View,
+    Unit, View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -1191,6 +1191,26 @@ pub(crate) fn kind_name(kind: &str) -> &'static str {
     kinds.iter().find(|k| **k == kind).copied().unwrap_or(other)
 }
 
+/// Gives the name of the kind of value a slot of a type takes: its kind's,
+/// but `string` for a boolean under `--resolve-open boolean-value:string`
+/// (ambiguous 22), which takes the text of its oneStringValue or
+/// zeroStringValue.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The name, as [`kind_name`] gives it.
+pub(crate) fn value_kind_name(vt: &VType) -> &'static str {
+    if vt.bool_text {
+        "string"
+    } else {
+        kind_name(&vt.kind)
+    }
+}
+
 /// Why a value can't be given to a slot.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -1338,6 +1358,19 @@ impl RangeOf {
             "enum" => {}
             _ => return None,
         }
+        RangeOf::of_encoding(vt)
+    }
+
+    /// Gives the limit's kind of a type's IntegerDataEncoding.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The kind and the bits; `None` for a type with another encoding.
+    fn of_encoding(vt: &VType) -> Option<(RangeOf, u32)> {
         let (of, bits) = match &vt.enc {
             Encoding::Int(e) => (
                 match e.encoding.as_str() {
@@ -2473,11 +2506,12 @@ pub(crate) fn timed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 /// Range, if it is an integer outside the values a calibrated integer
 /// type, or one held as text, holds by its own `sizeInBits` and `signed`,
 /// or an uncalibrated one's or an enumeration's IntegerDataEncoding
-/// holds; OutOfRange, if it is outside the type's valid ranges, isn't one of
-/// an enumeration's values (unless `unlisted-enum:accept` was given), or
-/// is a string with fewer or more characters than its
-/// SizeRangeInCharacters allows, or that doesn't match its
-/// restrictionPattern.
+/// holds, or, rounded, a float type's held in an uncalibrated one;
+/// Encode, if such a float isn't a number or is infinite; OutOfRange, if
+/// it is outside the type's valid ranges, isn't one of an enumeration's
+/// values (unless `unlisted-enum:accept` was given), or is a string with
+/// fewer or more characters than its SizeRangeInCharacters allows, or
+/// that doesn't match its restrictionPattern.
 pub(crate) fn check_datum(
     vt: &VType,
     value: Datum<'_>,
@@ -2487,6 +2521,14 @@ pub(crate) fn check_datum(
     // unlisted-enum:accept keeps others, and then one its encoding holds.
     if !matches!(value, Datum::Enum(_)) {
         check_size(vt, value)?;
+    }
+    // A float in an uncalibrated integer encoding must round to an
+    // integer the encoding holds, which is its raw value.
+    if let Some(f) = float_value(value) {
+        if let Some(Err(e)) = interp::float_count(vt, f, rules) {
+            let range = float_range(vt, f, rules);
+            return Err(range.unwrap_or(SetError::Encode(e)));
+        }
     }
     match value {
         Datum::Enum(x) => {
@@ -2517,6 +2559,56 @@ pub(crate) fn check_datum(
     Ok(())
 }
 
+/// Says why a float type's IntegerDataEncoding without a calibrator
+/// can't hold a value: the integer it rounds to, as encoding rounds it,
+/// is outside the encoding's values.
+///
+/// # Arguments
+///
+/// * `vt`    - The slot's type.
+/// * `x`     - The value given.
+/// * `rules` - How values are rounded, as the mission's `--resolve-open`
+///             says.
+///
+/// # Returns
+///
+/// The Range error, or `None` where the value rounded isn't an integer
+/// of at most 128 bits, such as NaN or an infinity.
+fn float_range(vt: &VType, x: f64, rules: interp::Rules) -> Option<SetError> {
+    use crate::dynxtce::wide;
+    let mode = crate::resolve::rounding(rules.round_all, false);
+    let r = crate::packet::rounded(x, mode);
+    // 2^127, which no i128 reaches.
+    let two_127 = f64::from_bits(u64::from(1023 + 127u32) << 52);
+    if !r.is_finite() || r.abs() >= two_127 {
+        return None;
+    }
+    let (of, bits) = RangeOf::of_encoding(vt)?;
+    Some(SetError::Range {
+        given: wide::from_i128(r as i128),
+        bits,
+        of,
+    })
+}
+
+/// Gives the float a datum is, as a float type's slot takes it: a float,
+/// or an integer, which such a slot holds as a float.
+///
+/// # Arguments
+///
+/// * `d` - The datum.
+///
+/// # Returns
+///
+/// The float, or `None` for a datum of any other kind.
+fn float_value(d: Datum<'_>) -> Option<f64> {
+    match d {
+        Datum::Float(f) => Some(f),
+        Datum::Int(i) => Some(i as f64),
+        _ => None,
+    }
+}
+
 /// Puts a datum into a slot's storage, checked against its kind and the
 /// room it has.
 ///
@@ -2538,11 +2630,7 @@ pub(crate) fn put_datum(
     d: Datum<'_>,
 ) -> Result<(), SetError> {
     let kind = || SetError::Kind {
-        want: if vt.bool_text {
-            "string"
-        } else {
-            kind_name(&vt.kind)
-        },
+        want: value_kind_name(vt),
     };
     match (vt.kind.as_str(), d) {
         ("int", Datum::Int(i)) if vt.wide() => {
@@ -2679,11 +2767,13 @@ impl Store {
     /// Range, if it is an integer outside the values a calibrated integer
     /// type, or one held as text, holds by its own `sizeInBits` and
     /// `signed` attributes, such as a negative value of an unsigned one,
-    /// or that an uncalibrated one's IntegerDataEncoding holds;
-    /// OutOfRange, if it is outside the type's valid ranges, isn't one of
-    /// an enumeration's values (unless `--resolve-open
-    /// unlisted-enum:accept` was given), or is longer than the slot holds;
-    /// Foreign, for another mission's slot.
+    /// or that an uncalibrated one's IntegerDataEncoding holds, or a
+    /// float, rounded as packing rounds it, outside what a float type's
+    /// IntegerDataEncoding without a calibrator holds; Encode, if such a
+    /// float isn't a number or is infinite; OutOfRange, if it is outside
+    /// the type's valid ranges, isn't one of an enumeration's values
+    /// (unless `--resolve-open unlisted-enum:accept` was given), or is
+    /// longer than the slot holds; Foreign, for another mission's slot.
     pub fn set(
         &mut self,
         slot: SlotId,
@@ -2696,6 +2786,11 @@ impl Store {
         let vt = self.types[i].clone();
         // Checked before the slot changes.
         check_datum(&vt, value, self.rules)?;
+        // Its raw value, where it has one apart from it that only it
+        // gives; check_datum has refused one the encoding can't hold.
+        let count = float_value(value)
+            .and_then(|f| interp::float_count(&vt, f, self.rules))
+            .and_then(Result::ok);
         let mut x = self.values.take(i as i64);
         match put_datum(&vt, self.caps[i], &mut x, value) {
             Ok(()) => {
@@ -2705,6 +2800,17 @@ impl Store {
                 }
                 self.values.put(i as i64, x);
                 self.raws.absent(i as i64);
+                // A float in an uncalibrated integer encoding has the
+                // integer that encoding holds as its raw value, kept
+                // where get_raw finds it; packing still packs the value.
+                if let Some(d) = count {
+                    let mut r = self.raws.take(i as i64);
+                    let rt = &self.raw_types[i];
+                    match put_datum(rt, self.caps[i], &mut r, d) {
+                        Ok(()) => self.raws.put(i as i64, r),
+                        Err(_) => self.raws.restore(i as i64, r),
+                    }
+                }
                 self.raw_set[i] = false;
                 self.program_set[i] = true;
                 self.from_initial[i] = false;
@@ -2728,10 +2834,12 @@ impl Store {
     /// (an integer or a float, not a time); the integer an integer
     /// encoding held, such as a boolean's 0 or 1 or an enumeration's
     /// value; the text of a boolean held as text, its `oneStringValue` or
-    /// `zeroStringValue`; or what `set_raw` gave. A value set with
+    /// `zeroStringValue`; or what `set_raw` gave. A float set with
+    /// [`Store::set`] in an integer encoding without a calibrator gives
+    /// the integer that encoding holds for it. A value set with
     /// [`Store::set`] and not yet unpacked gives its engineering value for
-    /// a calibrated slot, a time, or a float held in an integer encoding,
-    /// whose raw value only encoding works out.
+    /// a calibrated slot or a time, whose raw value only encoding works
+    /// out.
     ///
     /// # Arguments
     ///
@@ -3792,6 +3900,33 @@ impl Mission {
         Ok(())
     }
 
+    /// Gives the units of a slot's value: the Units of the UnitSet of the
+    /// slot's type -- for a parameter or argument, its type's; for a
+    /// member or element of one, the member's or element's type's -- in
+    /// document order, inherited from the type's base type where the type
+    /// gives none of its own, and with the defaults the XTCE schemas give
+    /// a Unit's attributes left out: power 1, factor `"1"` and form
+    /// calibrated. The Units are resolved when the mission is read, so
+    /// asking allocates nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - The slot's handle, such as [`Mission::parameter`]
+    ///            gives, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The Units; empty where the type has no UnitSet, or its kind has
+    /// none (a time, whose Encoding's `units` this doesn't give).
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn units(&self, slot: SlotId) -> &[Unit] {
+        assert_eq!(slot.mission, self.id, "a SlotId of another mission");
+        &self.types[self.slot_type_index[slot.index]].units
+    }
+
     /// Evaluates the alarms of the values of the packet last unpacked into
     /// a scratch, on that packet alone: change ranges, minViolations and
     /// minConformance count only it (see [`Mission::monitor_alarms`]).
@@ -3847,7 +3982,10 @@ impl Mission {
     /// `--resolve-open validity-effect:mark-only`, nor is an element not
     /// decoded. Under `--resolve-open change-too-few:no-level`, a sample a
     /// change range has too few samples before to judge has no level
-    /// (`None`): it is recorded, but not counted.
+    /// (`None`): it is recorded, but not counted. Under `--resolve-open
+    /// percent-change-baseline-zero:error`, a sample whose change range's
+    /// change is a percentage of a sample of 0 has no level either: it is
+    /// recorded, but not counted (see Errors).
     ///
     /// # Arguments
     ///
@@ -3861,8 +3999,12 @@ impl Mission {
     /// Foreign, if the scratch or monitor is another mission's; Packet,
     /// with the error `PercentOfZero` naming the value, when a change
     /// range's change is a percentage of an earlier sample of 0, which
-    /// can't be judged: that sample isn't recorded, and the values after
-    /// it aren't evaluated.
+    /// can't be judged under `--resolve-open
+    /// percent-change-baseline-zero:error`. That value is given to `f`
+    /// with no level; its sample is recorded but not counted toward
+    /// minViolations; and the packet's other values are still judged and
+    /// given to `f` with their levels. When more than one
+    /// value can't be judged, the error names the first.
     pub fn monitor_alarms(
         &self,
         scratch: &Scratch,

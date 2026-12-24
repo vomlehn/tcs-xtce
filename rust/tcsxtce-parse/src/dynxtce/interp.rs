@@ -980,12 +980,22 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
         Expr::Raw => x,
         Expr::Value(r) => {
             let r = r.get(vals.recs());
-            let l = r.local.as_ref().expect("a bound ValueRef");
-            let v = vals
-                .val(l.get(vals.recs()).id)
-                .ok_or(PacketError::Missing { field: F })?;
-            let (v, vt) = reach(v, l.get(vals.recs()).vt(), &r.member)?;
-            math_value(&*eng_view(v, vt, vals)?)?
+            let l =
+                r.local.as_ref().expect("a bound ValueRef").get(vals.recs());
+            if r.raw {
+                // The raw value kept beside the value, as a comparison of
+                // it reads it.
+                let t = r.vtype.as_deref().expect("a raw value's type");
+                let v =
+                    vals.raw(l.id).ok_or(PacketError::Missing { field: F })?;
+                let (v, _) = compared(v, l.vt(), t, true, &r.member)?;
+                math_value(v)?
+            } else {
+                let v =
+                    vals.val(l.id).ok_or(PacketError::Missing { field: F })?;
+                let (v, vt) = reach(v, l.vt(), &r.member)?;
+                math_value(&*eng_view(v, vt, vals)?)?
+            }
         }
         Expr::Op(op, args) => {
             let a = math(&args[0], x, vals)?;
@@ -4024,6 +4034,11 @@ struct NodeInfo {
     /// For an abstract node, the number of the text saying no packet is
     /// one, which packing it gives.
     abstract_: Option<u32>,
+    /// Whether its packet's last byte, where it isn't whole, holds a value
+    /// that fills octets from their least significant bit, so that the
+    /// bits after its last entry are the byte's most significant ones,
+    /// which `unused-bits:must-be-zero` checks (see `layout::tail_fill`).
+    tail_fill: bool,
 }
 
 /// Calls a function on each Value item among some items, those inside
@@ -4213,6 +4228,10 @@ impl Plan {
                 abstract_: m
                     .abstract_
                     .then(|| p.register(&abstract_refusal(&m.key))),
+                tail_fill: crate::compile::layout::tail_fill(
+                    &n.packet_items(recs),
+                    recs,
+                ) == Some(true),
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
@@ -5830,6 +5849,38 @@ fn need_hooks(n: &Node, plan: &Plan) -> CodecResult<()> {
     Ok(())
 }
 
+/// Gives the bytes of a packet that has been read, after checking, as
+/// `--resolve-open unused-bits:must-be-zero` asks, that the bits no entry
+/// occupies are zero, where its layout leaves them: the bits after its
+/// last entry in its byte are that byte's most significant ones where the
+/// byte holds a value that fills octets from their least significant bit
+/// (see `layout::tail_fill`), and its least significant ones otherwise.
+///
+/// # Arguments
+///
+/// * `r`    - The reader, which has read the packet.
+/// * `plan` - The plan.
+/// * `n`    - The packet, one of the plan's.
+///
+/// # Returns
+///
+/// The bytes.
+///
+/// # Errors
+///
+/// Unused, if one of those bits isn't zero.
+fn used_checked(
+    r: &BitReader<'_>,
+    plan: &Plan,
+    n: &Shared<Node>,
+) -> pk::Result<usize> {
+    if plan.info(n).tail_fill {
+        r.used_checked_fill(F)
+    } else {
+        r.used_checked(F)
+    }
+}
+
 /// Decodes a concrete packet into a workspace.
 ///
 /// # Arguments
@@ -5860,8 +5911,7 @@ pub fn decode(
         d.own(n)?;
         d.finish(n)?;
         check_criteria(plan, n, &d.ws.vals)?;
-        d.r.used_checked(F)
-            .map_err(at(plan, &n.get(plan.recs()).key))
+        used_checked(&d.r, plan, n).map_err(at(plan, &n.get(plan.recs()).key))
     })();
     d.ws.wanted = d.r.wanted();
     Ok(Decoded {
@@ -6304,7 +6354,7 @@ fn first(
     if let Err(e) = check_criteria(d.plan, n, &d.ws.vals) {
         return Ok(Err(e));
     }
-    let used = match d.r.used_checked(F) {
+    let used = match used_checked(&d.r, d.plan, n) {
         Ok(u) => u,
         Err(e) => return Ok(Err(at(d.plan, &n.get(d.plan.recs()).key)(e))),
     };
@@ -7121,6 +7171,55 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
         }
         _ => Err(PacketError::OutOfRange { field: F }),
     }
+}
+
+/// Gives the raw value of a float held in an integer encoding without a
+/// calibrator, and not a time: the integer the encoding holds for it,
+/// rounded as encoding rounds it. XTCE makes the raw value of such an
+/// encoding the integer it holds, a "raw count" (660.1-G-2
+/// 4.3.2.4.6.5), and so a value [`crate::dynxtce::Store::set`] gives a
+/// float has that integer as its raw value. It needs nothing but the
+/// value: a calibrator, which may read other values, would need them.
+///
+/// # Arguments
+///
+/// * `vt`    - The value's type.
+/// * `x`     - The value.
+/// * `rules` - How values are rounded, as the mission's `--resolve-open`
+///             says.
+///
+/// # Returns
+///
+/// The raw value, an integer, or `None` for a value of any other type.
+///
+/// # Errors
+///
+/// OutOfRange, if the encoding can't hold the value rounded.
+pub(crate) fn float_count(
+    vt: &VType,
+    x: f64,
+    rules: Rules,
+) -> Option<pk::Result<crate::dynxtce::api::Datum<'static>>> {
+    use crate::dynxtce::api::Datum;
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    let time = vt.absolute_time || vt.relative_time;
+    if vt.kind != "float" || vt.calibrator.is_some() || time {
+        return None;
+    }
+    let (bits, enc) = (e.bits as u32, int_enc(vt));
+    let mode = crate::resolve::rounding(rules.round_all, false);
+    Some(pk::f64_to_wide(x, bits, enc, F, mode).map(|raw| {
+        if enc == IntEncoding::Unsigned {
+            match i128::try_from(raw) {
+                Ok(i) => Datum::Int(i),
+                Err(_) => Datum::UInt(raw),
+            }
+        } else {
+            Datum::Int(pk::wide_to_signed(raw, bits, enc))
+        }
+    }))
 }
 
 /// Says whether a raw value a program gave is the one encoding a value

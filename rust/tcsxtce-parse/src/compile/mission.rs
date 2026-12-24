@@ -1164,6 +1164,49 @@ impl<'a> Compiler<'a> {
             .collect()
     }
 
+    /// Refuses a Unit whose text starts or ends with XML white space
+    /// (space, tab, carriage return or line feed), in any parameter or
+    /// argument type of the documents, under `--resolve-open
+    /// unit-text-space:reject`, the default: XTCE leaves unsaid whether
+    /// the white space belongs to the unit (the user, 2026-12-24, Q396).
+    /// `as-written` keeps it, and `trim` drops it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the type, the Unit and the readings.
+    fn refuse_unit_text_space(&self) -> Result<()> {
+        if !self.resolve.is("unit-text-space", "reject") {
+            return Ok(());
+        }
+        for table in [TypeTable::Param, TypeTable::Arg] {
+            for (key, (_, t)) in self.types(table).iter() {
+                let units = t.unit_set().map_or(&[][..], |s| &s.unit[..]);
+                for u in units {
+                    let v = &u.value;
+                    if !v.starts_with(crate::model::XML_SPACE)
+                        && !v.ends_with(crate::model::XML_SPACE)
+                    {
+                        continue;
+                    }
+                    let e = crate::resolve::rejected::<()>(
+                        "unit-text-space",
+                        &format!("type {}", qname(key)),
+                        &format!(
+                            "a Unit whose text, {v:?}, starts or ends with \
+                             white space, which XTCE leaves unsaid whether \
+                             the unit includes: remove the white space, or, \
+                             to keep the text as written, choose \
+                             as-written, or, to drop the white space at \
+                             either end, trim"
+                        ),
+                    );
+                    return e.map_err(|e| self.locate(e, key, u.at));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Compiles every container, meta-command, message and stream, and
     /// names what the generated code defines.
     ///
@@ -1190,6 +1233,7 @@ impl<'a> Compiler<'a> {
         self.check_namespaces()?;
         self.refuse_name_characters()?;
         self.refuse_space_systems()?;
+        self.refuse_unit_text_space()?;
         self.check_all()?;
         // Those reached only as candidates of an included abstract
         // container aren't packets of their own.
@@ -3564,7 +3608,7 @@ impl<'a> Compiler<'a> {
 
     /// Checks that an algorithm's triggers name what exists: XTCE says
     /// "All name references must resolve to a named item (i.e. no dangling
-    /// name references)."
+    /// name references)" (XTCE 1.3 schema, line 5360).
     ///
     /// # Arguments
     ///
@@ -3753,7 +3797,8 @@ impl<'a> Compiler<'a> {
     /// Refuses, as `--resolve-open trigger-container:reject` does
     /// (ambiguous 106), a CustomAlgorithm with a triggerContainer, which
     /// XTCE calls the "First telemetry container from which the output
-    /// parameter should be calculated" without saying what that does.
+    /// parameter should be calculated" (XTCE 1.3 schema, line 2626) without
+    /// saying what that does.
     ///
     /// # Arguments
     ///
@@ -4315,6 +4360,7 @@ impl<'a> Compiler<'a> {
                         local: Some(local),
                         member,
                         vtype: Some(vt),
+                        raw: false,
                     },
                 )))
             }

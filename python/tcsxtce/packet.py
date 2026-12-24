@@ -125,14 +125,18 @@ class PacketError(ValueError):
     ``{0}`` to ``{3}`` for the names and numbers in ``what``.
 
     Attributes:
-        kind: The error's name.
-        what: The names and numbers its message holds: a field, a
-              container and a criterion, a field and why it is left out, a
-              container and the include condition that can't be tested, a
-              field and why its value can't be shown as text, a field and
-              the undefined operation that gives it, or a CRC's field, an
-              empty name, the bits of data it covers and the bits in each
-              word it takes them in.
+        kind:   The error's name.
+        what:   The names and numbers its message holds: a field, a
+                container and a criterion, a field and why it is left
+                out, a container and the include condition that can't be
+                tested, a field and why its value can't be shown as text,
+                a field and the undefined operation that gives it, or a
+                CRC's field, an empty name, the bits of data it covers
+                and the bits in each word it takes them in.
+        levels: Only on a ``PercentOfZero`` that a generated packet's
+                ``monitor`` raises: the list it would have returned,
+                every value's name and level, ``None`` for each value
+                that can't be judged, the others judged as ever.
     """
 
     MESSAGES = _packet_messages()
