@@ -5844,8 +5844,8 @@ pub fn xtce_dyn_monitor_free(mon: Option<repr_c::Box<xtce_dyn_monitor>>) {
 /// `PercentOfZero`, naming the value, when a change range's change is a
 /// percentage of a sample of 0, which can't be judged under the resolve
 /// argument "percent-change-baseline-zero:error". `f` is still called
-/// for every value: that one with no level, its sample neither recorded
-/// nor counted, and the others with their levels. When more than one
+/// for every value: that one with no level, its sample recorded but not
+/// counted, and the others with their levels. When more than one
 /// value can't be judged, the result names the first.
 #[ffi_export]
 pub fn xtce_dyn_monitor_alarms(

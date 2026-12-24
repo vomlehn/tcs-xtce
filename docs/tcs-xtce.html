@@ -2532,11 +2532,15 @@ fails the same way, written <tt class="docutils literal">error(Undefined)</tt></
 </tr>
 <tr><td><tt class="docutils literal">PercentOfZero</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero:error</span></tt>, the
-default, the run-time codec can't judge a field's alarm: its
+default, the alarm monitor can't judge a field's alarm: its
 <tt class="docutils literal">ChangeAlarmRanges</tt> takes the change as a percentage of the
 earlier sample (<tt class="docutils literal">changeBasis</tt> <tt class="docutils literal">percentageChange</tt>), and that
 sample is 0, which has no percentage (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>;
-<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt>, 26, in C). To fix it, give the alarm
+<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt>, 26, in C). The error names the field,
+the first when there are more; that sample has no level, and is
+recorded but not counted toward <tt class="docutils literal">minViolations</tt>; the packet's
+other values are still judged (see <a class="reference internal" href="#reading-incomplete-22">reading-incomplete-22</a>).
+To fix it, give the alarm
 <tt class="docutils literal">changeBasis</tt> <tt class="docutils literal">absoluteChange</tt> if the field may be 0, or give
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero:no-alarm</span></tt> to let
 such a change raise nothing, or <tt class="docutils literal">:infinite</tt> to take it as
@@ -9928,12 +9932,18 @@ from an earlier sample Q of 0 is (<tt class="docutils literal">reject</tt>, the 
 the alarm):</p>
 <ul class="simple">
 <li><tt class="docutils literal">error</tt> (tcs-xtce 0's reading; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): the sample can't be judged, and the
-alarm monitor fails, naming the value, with the error
-<tt class="docutils literal">PercentOfZero</tt> (<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the
-generated code's <tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their
-C and Python forms; that sample isn't recorded, and the values
-after it in the packet aren't evaluated.</li>
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): the sample can't be judged. The
+alarm monitor reports the error <tt class="docutils literal">PercentOfZero</tt>
+(<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), naming the value, or the first
+such value when there are more in the packet; the generated code's
+<tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their C and Python
+forms report it. That sample has no alarm level. It is recorded, so
+that later changes are taken from it and the 0 leaves the samples
+looked back at in time, but it is not counted toward
+<tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt>. The packet's other values
+are still judged and their levels given: through the callback or
+the alarms buffer before the error returns in Rust and C, and in
+the attribute <tt class="docutils literal">levels</tt> of the <tt class="docutils literal">PacketError</tt> raised in Python.</li>
 <li><tt class="docutils literal"><span class="pre">no-alarm</span></tt>: the change ranges raise nothing for the sample, as
 for a change per second with no time between the samples; the
 sample is recorded and counted, so that the value's level is

@@ -3983,8 +3983,8 @@ impl Mission {
     /// change range has too few samples before to judge has no level
     /// (`None`): it is recorded, but not counted. Under `--resolve-open
     /// percent-change-baseline-zero:error`, a sample whose change range's
-    /// change is a percentage of a sample of 0 has no level either, and
-    /// is neither recorded nor counted (see Errors).
+    /// change is a percentage of a sample of 0 has no level either: it is
+    /// recorded, but not counted (see Errors).
     ///
     /// # Arguments
     ///
@@ -4000,10 +4000,9 @@ impl Mission {
     /// range's change is a percentage of an earlier sample of 0, which
     /// can't be judged under `--resolve-open
     /// percent-change-baseline-zero:error`. That value is given to `f`
-    /// with no level; its sample isn't recorded or counted, so the next
-    /// change is taken from the sample before it and it doesn't count
-    /// toward minViolations; and the packet's other values are still
-    /// judged and given to `f` with their levels. When more than one
+    /// with no level; its sample is recorded but not counted toward
+    /// minViolations; and the packet's other values are still judged and
+    /// given to `f` with their levels. When more than one
     /// value can't be judged, the error names the first.
     pub fn monitor_alarms(
         &self,

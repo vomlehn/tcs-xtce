@@ -419,13 +419,8 @@ fn a_value_that_cant_be_judged_leaves_the_others_judged() {
     // Q394: V's rise from 0 has no percentage. The monitor names V in
     // its error and gives V no level, but still judges W after it: 15 is
     // in W's warning range.
-    let m = runtime(
-        &v_then_w(&format!(
-            "<DefaultAlarm>{PERCENT_WARNING}\
-        </DefaultAlarm>"
-        )),
-        "percent-change-baseline-zero:error",
-    );
+    let alarm = format!("<DefaultAlarm>{PERCENT_WARNING}</DefaultAlarm>");
+    let m = runtime(&v_then_w(&alarm), "percent-change-baseline-zero:error");
     let got = judged(&m, &[[0, 15], [5, 15]]);
     assert_eq!(
         got[0],
@@ -440,32 +435,60 @@ fn a_value_that_cant_be_judged_leaves_the_others_judged() {
 }
 
 #[test]
-fn a_sample_that_cant_be_judged_isnt_recorded() {
-    // V's sample of 5 can't be judged, so isn't recorded: the change of
-    // the next, 7, is taken from the 0 before it, and can't be judged
-    // either. Had 5 been recorded, 7 would be a rise of 40%, a warning.
-    let m = runtime(
-        &v_then_w(&format!(
-            "<DefaultAlarm>{PERCENT_WARNING}\
-        </DefaultAlarm>"
-        )),
-        "percent-change-baseline-zero:error",
-    );
+fn a_sample_that_cant_be_judged_is_recorded() {
+    // Q404: V's sample of 5 can't be judged, but is recorded: the change
+    // of the next, 7, is taken from it, a rise of 40%, a warning.
+    let alarm = format!("<DefaultAlarm>{PERCENT_WARNING}</DefaultAlarm>");
+    let m = runtime(&v_then_w(&alarm), "percent-change-baseline-zero:error");
     let got = judged(&m, &[[0, 0], [5, 0], [7, 0]]);
+    let levels: Vec<&[String]> = got.iter().map(|g| &g.0[..]).collect();
     assert_eq!(
-        got[0],
-        (vec!["V Some(Normal)".into(), "W Some(Normal)".into()], None)
+        levels,
+        [
+            ["V Some(Normal)", "W Some(Normal)"],
+            ["V None", "W Some(Normal)"],
+            ["V Some(Warning)", "W Some(Normal)"],
+        ]
     );
-    for (values, error) in &got[1..] {
-        assert_eq!(values, &["V None", "W Some(Normal)"]);
-        let e = error.as_deref().expect("a change from 0 fails");
-        assert!(e.contains("the alarm of V can't be judged"), "{e}");
-    }
+    let errors: Vec<bool> = got.iter().map(|g| g.1.is_some()).collect();
+    assert_eq!(errors, [false, true, false]);
+}
+
+#[test]
+fn a_value_is_judged_again_once_the_0_leaves_the_window() {
+    // Over a span of 2 samples, 6's change is taken from the 0 two
+    // before it and can't be judged; 8's is taken from 5, the 0 having
+    // left the window, as 6 was recorded: a rise of 60%, a warning.
+    let span2 = PERCENT_WARNING.replace(
+        r#"spanOfInterestInSamples="1""#,
+        r#"spanOfInterestInSamples="2""#,
+    );
+    assert_ne!(span2, PERCENT_WARNING);
+    let alarm = format!("<DefaultAlarm>{span2}</DefaultAlarm>");
+    let m = runtime(
+        &v_then_w(&alarm),
+        "percent-change-baseline-zero:error,change-sample-span:total,\
+         change-too-few:normal",
+    );
+    let got = judged(&m, &[[0, 0], [5, 0], [6, 0], [8, 0]]);
+    let levels: Vec<&str> = got.iter().map(|g| g.0[0].as_str()).collect();
+    assert_eq!(
+        levels,
+        [
+            "V Some(Normal)",
+            "V Some(Normal)",
+            "V None",
+            "V Some(Warning)"
+        ]
+    );
+    let errors: Vec<bool> = got.iter().map(|g| g.1.is_some()).collect();
+    assert_eq!(errors, [false, false, true, false]);
 }
 
 #[test]
 fn a_sample_that_cant_be_judged_isnt_counted() {
-    // V's warning range, 10 to 20, needs two samples in a row in it.
+    // Q404: V's warning range, 10 to 20, needs two samples in a row in
+    // it.
     // When W is 1, V's change from the sample before is judged too, as a
     // percentage of it. V's 15 after a 0, when W is 1, is in the warning
     // range but can't be judged, so isn't counted: the next 15, when W is

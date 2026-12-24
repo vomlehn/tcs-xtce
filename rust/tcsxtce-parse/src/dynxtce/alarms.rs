@@ -634,8 +634,8 @@ fn level_of(
 ///
 /// When a change range's change is a percentage of a sample of 0, which
 /// can't be judged under `--resolve-open
-/// percent-change-baseline-zero:error`: the sample has no level and is
-/// neither recorded nor counted.
+/// percent-change-baseline-zero:error`: the sample has no level, and is
+/// recorded but not counted.
 fn value_level(
     a: &Alarm,
     x: &Val,
@@ -656,15 +656,16 @@ fn value_level(
     let Some(l) = live else {
         return Ok(Some(AlarmLevel::from_index(lv)));
     };
-    if l.fault {
-        return Err(());
-    }
     let history =
         any_def(a, |d| d.change.as_ref().is_some_and(|c| c.samples > 0));
     if history {
         if let Ok(v) = interp::math_value(x) {
             l.s.push(v, l.t);
         }
+    }
+    if l.fault {
+        // Recorded, but not counted.
+        return Err(());
     }
     if l.wait {
         return Ok(None);
@@ -783,8 +784,7 @@ fn visit(
 /// The name of the first value, as `f` is given it, whose change range's
 /// change is a percentage of a sample of 0, which can't be judged under
 /// `--resolve-open percent-change-baseline-zero:error`: that value has
-/// no level, and its sample is neither recorded nor counted, so the next
-/// change is taken from the sample before it and it doesn't count toward
+/// no level, and its sample is recorded but not counted toward
 /// minViolations; the packet's other values are still judged and given
 /// to `f`.
 pub(crate) fn levels<'n>(
