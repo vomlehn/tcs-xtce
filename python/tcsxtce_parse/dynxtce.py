@@ -128,7 +128,9 @@ codec's field names:
   two ``None`` when not given;
 - a significance: ``by``, ``context`` (a condition, or ``None`` for a
   default), ``reason`` (``None`` when not given, ``""`` when given
-  empty), ``level`` (``"normal"`` and so on) and ``at_risk``;
+  empty), ``level`` (``"normal"`` and so on), ``at_risk`` and
+  ``confirm_required`` (whether sending the command waits for someone
+  to confirm it, as ``--resolve-open significance-confirm`` reads it);
 - a transmission constraint: ``by``, ``condition``, ``arguments`` (a
   list of ``(argument, value)``), ``time_out`` (``None`` when not given),
   ``suspendable``, ``time_out_duration`` (a duration, ``None`` when
@@ -138,8 +140,16 @@ codec's field names:
 - an Interlock: ``by``, ``scope``, ``wait_for`` (``"complete"`` and so
   on, as the schema's VerifierEnumerationType names them), ``percent``
   (``None`` when not given) and ``suspendable``;
-- a parameter to set: ``by``, ``parameter``, ``value`` and ``set_on`` (a
-  stage, as ``wait_for`` is);
+- a parameter to set: ``by``, ``parameter``, ``value``, ``set_on`` (a
+  stage, as ``wait_for`` is), ``failed_when``: for a ``set_on`` of
+  ``"failed"``, when it is made, as ``--resolve-open set-on-failed`` and
+  ``set-on-failed-unverified`` read it, ``"failed-verifier"`` (when the
+  command's FailedVerifier passes), ``"any-failure"`` (reserved for a
+  reading not yet built), ``"never"`` or ``"at-release"`` (at the
+  command's release, and not again if it then fails); ``None`` for any
+  other ``set_on``; and ``check_alarm`` (whether the program is to check
+  the parameter's alarm when it sets the value, as ``--resolve-open
+  command-alarm-check`` reads XTCE, undefined 153);
 - an alarm suspension: ``by``, ``parameter``, ``time``, ``trigger_on``
   (a stage, as ``wait_for`` is) and ``time_duration`` (a duration);
 - a parameter read: ``parameter``, ``path``, ``instance`` and

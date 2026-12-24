@@ -34,8 +34,8 @@
 use safer_ffi::prelude::*;
 use tcsxtce_parse::dynxtce::{
     AlarmSuspension, AlgorithmInput, Condition, Constraint, Duration,
-    Interlock, Mission, NodeId, Operand, ParamRef, ParameterToSet, Percent,
-    Postfix, SetValue, Significance, Verifier, Window,
+    FailedWhen, Interlock, Mission, NodeId, Operand, ParamRef, ParameterToSet,
+    Percent, Postfix, SetValue, Significance, Verifier, Window,
 };
 
 use super::{
@@ -270,6 +270,32 @@ pub const XTCE_DYN_SET_VALUE: xtce_dyn_set_kind = 0;
 /// `xtce_dyn_parameter_to_set_postfix` gives.
 pub const XTCE_DYN_SET_DERIVATION: xtce_dyn_set_kind = 1;
 
+/// When a parameter to set whose setOnVerification is `failed` is made,
+/// as `--resolve-open set-on-failed` (undefined 154) and
+/// `set-on-failed-unverified` (undefined 155) read it: one of the
+/// `XTCE_DYN_FAILED_WHEN_` constants, in the order the Rust codec's
+/// `FailedWhen` gives them; codes are only ever added after the last.
+pub type xtce_dyn_failed_when = i32;
+
+/// When the command's FailedVerifier passes
+/// (`set-on-failed:failed-verifier`).
+pub const XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER: xtce_dyn_failed_when = 0;
+/// Whenever the command's verification ends failed
+/// (`set-on-failed:any-failure`). Reserved: that reading isn't built yet,
+/// and no parameter to set has this code.
+pub const XTCE_DYN_FAILED_WHEN_ANY_FAILURE: xtce_dyn_failed_when = 1;
+/// Never, the command having no FailedVerifier
+/// (`set-on-failed-unverified:never`).
+pub const XTCE_DYN_FAILED_WHEN_NEVER: xtce_dyn_failed_when = 2;
+/// At the command's release, and not again if it then fails, the command
+/// having no FailedVerifier (`set-on-failed-unverified:assumed`).
+pub const XTCE_DYN_FAILED_WHEN_AT_RELEASE: xtce_dyn_failed_when = 3;
+
+/// The names of the Rust codec's `FailedWhen` values, each at its
+/// constant's place.
+const FAILED_WHENS: [&str; 4] =
+    ["failed-verifier", "any-failure", "never", "at-release"];
+
 /// What an item of a derivation is: one of the `XTCE_DYN_POSTFIX_`
 /// constants, in the schema's order of ArgumentMathOperationType's
 /// elements.
@@ -425,7 +451,9 @@ pub struct xtce_dyn_verifier_info {
     pub conditions: usize,
     /// How its window of checking is given: an `XTCE_DYN_WINDOW_` code.
     pub window: xtce_dyn_window,
-    /// Whether a CheckWindow gives when checking starts.
+    /// Whether a CheckWindow gives when checking starts: its
+    /// timeToStartChecking, or `PT0S` where it has none under
+    /// `--resolve-open check-window-start:window-origin`.
     pub has_start: bool,
     /// What a CheckWindow's times count from: an `XTCE_DYN_RELATIVE_`
     /// code, `XTCE_DYN_RELATIVE_NONE` for algorithms.
@@ -473,6 +501,11 @@ pub struct xtce_dyn_significance_info {
     pub has_reason: bool,
     /// The number of nodes of its context's condition; 0 for a default.
     pub conditions: usize,
+    /// Whether the commanding system must have it confirmed before it
+    /// sends the command, as `--resolve-open significance-confirm`
+    /// reads it: true under `confirm-required`, false under
+    /// `confirm-optional`.
+    pub confirm_required: bool,
 }
 
 /// One node of a condition, as `xtce_dyn_verifier_condition` and
@@ -580,6 +613,16 @@ pub struct xtce_dyn_parameter_to_set_info {
     /// Its setOnVerification: an `XTCE_DYN_VERIFICATION_` code,
     /// `XTCE_DYN_VERIFICATION_COMPLETE` when not given.
     pub set_on: xtce_dyn_verification,
+    /// Whether `failed_when` applies: true only for a setOnVerification
+    /// of `XTCE_DYN_VERIFICATION_FAILED`.
+    pub has_failed_when: bool,
+    /// When it is made, for a setOnVerification of `failed`: an
+    /// `XTCE_DYN_FAILED_WHEN_` code; 0 when `has_failed_when` is false.
+    pub failed_when: xtce_dyn_failed_when,
+    /// Whether the program is to check the parameter's alarm when it
+    /// sets the value, as `--resolve-open command-alarm-check:on-set`
+    /// reads XTCE (undefined 153).
+    pub check_alarm: bool,
 }
 
 /// One item of a parameter to set's derivation: its numbers. Its texts
@@ -1785,6 +1828,7 @@ pub fn xtce_dyn_significance(
                     has_context: s.context.is_some(),
                     has_reason: s.reason.is_some(),
                     conditions: s.context.as_ref().map_or(0, nodes),
+                    confirm_required: s.confirm_required,
                 })
             })
             .map(|s| give(out, s)),
@@ -2090,6 +2134,27 @@ pub fn xtce_dyn_default_significance_at(
 /// `UNKNOWN` for a stage this interface doesn't know.
 fn verification(name: &str) -> Result<xtce_dyn_verification, xtce_dyn_result> {
     code(&VERIFICATIONS, name, XTCE_DYN_VERIFICATION_RELEASE)
+}
+
+/// Gives the code of when a parameter to set at `failed` is made.
+///
+/// # Arguments
+///
+/// * `w` - When, as the Rust codec gives it.
+///
+/// # Returns
+///
+/// Its `XTCE_DYN_FAILED_WHEN_` code.
+///
+/// # Errors
+///
+/// `UNKNOWN` for a value this interface doesn't know.
+fn failed_when(w: FailedWhen) -> Result<xtce_dyn_failed_when, xtce_dyn_result> {
+    code(
+        &FAILED_WHENS,
+        w.as_str(),
+        XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER,
+    )
 }
 
 /// Finds one of a meta-command's transmission constraints.
@@ -2784,8 +2849,9 @@ pub fn xtce_dyn_parameter_to_set_count(
 /// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
 /// handle that isn't the mission's, or with
 /// `XTCE_DYN_ERROR_NO_PARAMETER_TO_SET` past the last one;
-/// `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for a stage
-/// this interface doesn't know.
+/// `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for a stage,
+/// or a time a parameter to set at `failed` is made, this interface
+/// doesn't know.
 #[ffi_export]
 pub fn xtce_dyn_parameter_to_set(
     m: &xtce_dyn_mission,
@@ -2807,6 +2873,12 @@ pub fn xtce_dyn_parameter_to_set(
                     value,
                     postfix,
                     set_on: verification(&s.set_on)?,
+                    has_failed_when: s.failed_when.is_some(),
+                    failed_when: match s.failed_when {
+                        Some(w) => failed_when(w)?,
+                        None => 0,
+                    },
+                    check_alarm: s.check_alarm,
                 })
             })
             .map(|s| give(out, s)),
@@ -3020,8 +3092,9 @@ pub fn xtce_dyn_alarm_suspension_text(
 ///
 /// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
 /// `XTCE_DYN_ERROR_NO_VERIFIER`, or `XTCE_DYN_ERROR_NO_DURATION` for a
-/// window given by algorithms, a start not given, or a `check` that
-/// isn't known.
+/// window given by algorithms or a `check` that isn't known. A
+/// CheckWindow with no timeToStartChecking starts at `PT0S`, under
+/// `--resolve-open check-window-start:window-origin`.
 #[ffi_export]
 pub fn xtce_dyn_verifier_duration(
     m: &xtce_dyn_mission,

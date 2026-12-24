@@ -25,9 +25,9 @@ mod values;
 mod wide;
 pub use crate::model::{
     numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
-    Constraint, DocumentName, Duration, Interlock, Issue, Location, Operand,
-    ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
-    Significance, Unit, UnitForm, Verifier, Window,
+    Constraint, DocumentName, Duration, FailedWhen, Interlock, Issue, Location,
+    Operand, ParamRef, ParameterToSet, Percent, Position, Postfix, Reason,
+    SetValue, Significance, Unit, UnitForm, Verifier, Window,
 };
 pub use crate::model::{
     AlgorithmInfo, AlgorithmText, AncillaryData, CharacterWidth,
@@ -1414,6 +1414,11 @@ pub struct Mission {
     most_outputs: usize,
     /// The parameters whose alarms an alarm monitor keeps.
     monitored: alarms::Monitored,
+    /// The number of the reason [`Mission::set_alarms`] is refused, under
+    /// every reading of `--resolve-open command-alarm-check` but
+    /// `on-set`, as [`Mission::reason`] gives its text; `None` under
+    /// `on-set`.
+    set_alarms_refused: Option<u32>,
     /// The sync patterns and masks its streams' deframers borrow.
     patterns: streams::Patterns,
     /// The string and binary slots with no maximum size of their own.
@@ -2685,6 +2690,19 @@ impl Mission {
                 plan.register(&format!("{}: {w}", t.key))
             }));
         }
+        // Why set_alarms is refused, under any reading of undefined 153
+        // but on-set; the settings are marked, for the caller's front end
+        // to spell.
+        let check = c.resolve.get("command-alarm-check");
+        let set_alarms_refused = (check != "on-set").then(|| {
+            plan.register(&format!(
+                "the alarm of a value the program sets is checked only \
+                 under \x01--resolve-open command-alarm-check:on-set, and \
+                 \x02--resolve-open command-alarm-check:{check} is in \
+                 force, as XTCE doesn't say whether such an alarm is \
+                 checked (undefined 153 in tcs-xtce's XTCE issues)"
+            ))
+        });
         // Made: the model is only read from now on, and shared by the
         // mission and every store and scratch made from it.
         model.recs = std::mem::take(&mut c.recs);
@@ -2736,6 +2754,7 @@ impl Mission {
             hooks,
             most_outputs,
             monitored,
+            set_alarms_refused,
             patterns,
             unbounded,
             alone,
@@ -2880,22 +2899,19 @@ impl Mission {
     }
 
     /// Gives the `--resolve-open` reading of an issue the mission was
-    /// read with.
+    /// read with, its default if none was given for it.
     ///
     /// # Arguments
     ///
-    /// * `tag` - The issue's tag, such as `name-scope`; one whose default
-    ///           is `reject`.
+    /// * `tag` - The issue's tag, such as `name-scope`, one of
+    ///           [`crate::resolve::ISSUES`] that text read at run time
+    ///           reads as the mission does.
     ///
     /// # Returns
     ///
-    /// The reading, `reject` if the mission was read with the default.
-    fn reading(&self, tag: &str) -> &str {
-        self.model
-            .resolve_open
-            .iter()
-            .find_map(|r| r.strip_prefix(tag)?.strip_prefix(':'))
-            .unwrap_or("reject")
+    /// The reading.
+    fn reading(&self, tag: &str) -> &'static str {
+        self.resolve.get(tag)
     }
 
     /// Finds the first of the keys a path may name that a table holds.

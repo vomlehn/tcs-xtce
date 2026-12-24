@@ -16,9 +16,10 @@
 //! (Tools > Readings).  XTCE leaves open whether an unqualified name is
 //! looked for in each SpaceSystem enclosing the reference's too
 //! (`--resolve-open name-scope`, contradictory 29), and whether a relative
-//! path is (`path-scope`, undefined 91); under `reject`, the default, one
-//! found only so is an error, as the parser refuses it, with the
-//! parser's message naming the flag.
+//! path is (`path-scope`, undefined 91); under `reject`, the default of
+//! `name-scope` and a reading of `path-scope`, whose default looks
+//! upward, one found only so is an error, as the parser refuses it, with
+//! the parser's message naming the flag.
 //!
 //! The schema cannot say whether a reference names anything, so one that
 //! names nothing is a warning, not an error: a mission's documents may be
@@ -709,12 +710,13 @@ mod tests {
             .collect()
     }
 
-    /// Under reject, the default, a name or path found only from an
-    /// enclosing SpaceSystem names nothing and is an error, with the
-    /// parser's message naming the flag.
+    /// Under reject, the default of name-scope and a reading of
+    /// path-scope, a name or path found only from an enclosing SpaceSystem
+    /// names nothing and is an error, with the parser's message naming
+    /// the flag.
     #[test]
     fn reject_refuses_what_is_found_only_from_an_enclosing_space_system() {
-        let ix = scoped(&[]);
+        let ix = scoped(&["path-scope:reject"]);
         assert_eq!(targets(&ix), [None, None]);
         let p = ix.problems(0);
         assert_eq!(p.len(), 2, "{p:?}");
@@ -735,6 +737,23 @@ mod tests {
         assert!(
             p.iter().all(|p| !p.message.contains(['\u{1}', '\u{2}'])),
             "{p:?}"
+        );
+    }
+
+    /// By default a relative path is looked for upward, as path-scope's
+    /// default says, and an unqualified name is refused, as name-scope's
+    /// does: the two defaults differ (undefined 91, contradictory 29).
+    #[test]
+    fn by_default_a_path_looks_upward_and_a_name_is_refused() {
+        let ix = scoped(&[]);
+        assert_eq!(targets(&ix), [None, Some("S/X/t".to_string())]);
+        let p = ix.problems(0);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!(p[0].severity, Severity::Error, "{p:?}");
+        assert!(
+            p[0].message.contains("--resolve-open name-scope:reject"),
+            "{}",
+            p[0].message
         );
     }
 
@@ -798,7 +817,7 @@ mod tests {
     /// references it is about.
     #[test]
     fn each_reading_changes_only_its_own_references() {
-        let ix = scoped(&["name-scope:upward"]);
+        let ix = scoped(&["name-scope:upward", "path-scope:reject"]);
         assert_eq!(targets(&ix), [Some("S/d".to_string()), None]);
         let p = ix.problems(0);
         assert_eq!(p.len(), 1, "{p:?}");

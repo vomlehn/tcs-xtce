@@ -4028,6 +4028,7 @@ impl Mission {
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
+                false,
                 &mut f,
             );
         }
@@ -4082,6 +4083,7 @@ impl Mission {
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 m,
+                false,
                 &mut f,
             );
             if let Err(name) = got {
@@ -4092,6 +4094,60 @@ impl Mission {
                 }));
             }
         }
+        Ok(())
+    }
+
+    /// Evaluates the alarms of the values the program has set in a store
+    /// for a container or meta-command, as `--resolve-open
+    /// command-alarm-check:on-set` reads XTCE: the alarm of a value of a
+    /// parameter type a CommandMetaData defines is checked each time the
+    /// value is set, as a decoded value's is when it arrives (undefined
+    /// 153). Only such values are given, on these values alone: change
+    /// ranges, minViolations and minConformance count only them, as
+    /// [`Mission::alarms`] counts a packet. Each is given as
+    /// [`Mission::alarms`] gives a decoded one: one for a value in no
+    /// array, `None` when it isn't set, and one for each element set of
+    /// an array.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The values set.
+    /// * `f`      - Called as [`Mission::alarms`] calls it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under any other reading of `command-alarm-check`,
+    /// with a reason naming the reading in force and `on-set`, or if the
+    /// node can't be packed; Packet, with the error `BadSize`, if a value
+    /// set is of another shape than its field; Foreign, for another
+    /// mission's node or store.
+    pub fn set_alarms(
+        &self,
+        node: NodeId,
+        values: &Store,
+        mut f: impl FnMut(&str, &[u32], Option<AlarmLevel>),
+    ) -> Result<(), RunError> {
+        if node.mission != self.id || values.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        if let Some(w) = self.set_alarms_refused {
+            return Err(RunError::Unsupported(w));
+        }
+        if let Some(w) = self.unsupported_reason(node, true) {
+            return Err(RunError::Unsupported(w));
+        }
+        let n = &self.nodes[node.index].node;
+        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
+        self.gather_fields(n, values, &mut ws, &[])?;
+        // Without a monitor, no change range is judged, so none fails.
+        let _ = alarms::levels(
+            n.get(self.plan.recs()),
+            &ws.vals,
+            None,
+            true,
+            &mut f,
+        );
         Ok(())
     }
 
@@ -4131,6 +4187,85 @@ impl Mission {
                 &scratch.outputs,
                 &mut f,
             );
+        }
+        Ok(())
+    }
+
+    /// Gathers the current values of a container's or meta-command's
+    /// fields from a store into a workspace, as packing starts by doing.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`      - The container or meta-command.
+    /// * `values` - The current values.
+    /// * `ws`     - The workspace, the store's own, locked.
+    /// * `waived` - The criteria packing waives, as
+    ///              [`Mission::step_waivers`] gives them; none for
+    ///              anything but packing.
+    ///
+    /// # Errors
+    ///
+    /// Packet, with the error `BadSize`, if a value set is of another
+    /// shape than its field.
+    fn gather_fields(
+        &self,
+        n: &Shared<Node>,
+        values: &Store,
+        ws: &mut Workspace,
+        waived: &[interp::Waiver],
+    ) -> Result<(), RunError> {
+        ws.vals.clear();
+        ws.vals.set_waived(waived);
+        ws.given.fill(false);
+        ws.slot.fill(usize::MAX);
+        ws.skip_raw_range = values.rules.skip_raw_range;
+        let nb = n.get(self.plan.recs());
+        // The fields, and the values a waived assignment would have fixed,
+        // which are no fields of the packet: the program sets them.
+        let lifted = nb.fixed.0.iter().map(|(l, _)| l).filter(|l| {
+            let id = l.get(self.plan.recs()).id;
+            waived.iter().any(|w| w.local == id)
+        });
+        for l in nb.fields.iter().map(|(_, l)| l).chain(lifted) {
+            let l = l.get(self.plan.recs());
+            let vt = l.vt();
+            if let Some(w) = self.whole_of(l) {
+                // A field with no slots, from its whole value.
+                if let Some(v) = values.wholes.val(w as i64) {
+                    let mut x = ws.vals.take(l.id);
+                    assign(&mut x, v);
+                    ws.vals.put(l.id, x);
+                }
+                continue;
+            }
+            let Some(run) = self.field_run(l) else {
+                continue;
+            };
+            ws.slot[l.id as usize] = run.first();
+            let mut x = ws.vals.take(l.id);
+            let got = match run {
+                Run::Slots(first, _) => {
+                    let mut at = first;
+                    gather(vt, &mut x, values, &mut at)
+                }
+                Run::View(v) => gather_view(vt, v, &mut x, values),
+            };
+            match got {
+                Gathered::Whole => {
+                    ws.vals.put(l.id, x);
+                    // One the program set, not one unpacking filled.
+                    ws.given[l.id as usize] = run.any(&values.program_set);
+                }
+                Gathered::Missing => ws.vals.restore(l.id, x),
+                Gathered::BadShape => {
+                    ws.vals.restore(l.id, x);
+                    return Err(RunError::Packet(CodecError {
+                        error: PacketError::BadSize { field: "field" },
+                        field: self.plan.name_id(&l.name),
+                        detail: interp::NO_DETAIL,
+                    }));
+                }
+            }
         }
         Ok(())
     }
@@ -4201,59 +4336,7 @@ impl Mission {
         }
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
-        ws.vals.clear();
-        ws.vals.set_waived(waived);
-        ws.given.fill(false);
-        ws.slot.fill(usize::MAX);
-        ws.skip_raw_range = values.rules.skip_raw_range;
-        let nb = n.get(self.plan.recs());
-        // The fields, and the values a waived assignment would have fixed,
-        // which are no fields of the packet: the program sets them.
-        let lifted = nb.fixed.0.iter().map(|(l, _)| l).filter(|l| {
-            let id = l.get(self.plan.recs()).id;
-            waived.iter().any(|w| w.local == id)
-        });
-        for l in nb.fields.iter().map(|(_, l)| l).chain(lifted) {
-            let l = l.get(self.plan.recs());
-            let vt = l.vt();
-            if let Some(w) = self.whole_of(l) {
-                // A field with no slots, from its whole value.
-                if let Some(v) = values.wholes.val(w as i64) {
-                    let mut x = ws.vals.take(l.id);
-                    assign(&mut x, v);
-                    ws.vals.put(l.id, x);
-                }
-                continue;
-            }
-            let Some(run) = self.field_run(l) else {
-                continue;
-            };
-            ws.slot[l.id as usize] = run.first();
-            let mut x = ws.vals.take(l.id);
-            let got = match run {
-                Run::Slots(first, _) => {
-                    let mut at = first;
-                    gather(vt, &mut x, values, &mut at)
-                }
-                Run::View(v) => gather_view(vt, v, &mut x, values),
-            };
-            match got {
-                Gathered::Whole => {
-                    ws.vals.put(l.id, x);
-                    // One the program set, not one unpacking filled.
-                    ws.given[l.id as usize] = run.any(&values.program_set);
-                }
-                Gathered::Missing => ws.vals.restore(l.id, x),
-                Gathered::BadShape => {
-                    ws.vals.restore(l.id, x);
-                    return Err(RunError::Packet(CodecError {
-                        error: PacketError::BadSize { field: "field" },
-                        field: self.plan.name_id(&l.name),
-                        detail: interp::NO_DETAIL,
-                    }));
-                }
-            }
-        }
+        self.gather_fields(n, values, &mut ws, waived)?;
         self.check_fixed(node.index, values, &ws.vals, waived)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {

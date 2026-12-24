@@ -107,14 +107,15 @@ fn one_document_is_the_same_as_before() {
 }
 
 #[test]
-fn paths_name_exactly_what_they_point_to() {
+fn relative_paths_follow_path_scope() {
     // "a qualified NameReference refers to an item specifically pointed to
     // by the path" (Element Description, 3.3.1 b): from /app, hdr/Packet
     // is /app/hdr/Packet, not /hdr/Packet, under --resolve-open
     // path-scope:exact, which tcs-xtce 0's defaults give. Yamcs looks for
     // it from each enclosing SpaceSystem too, as yamcs-cfs's
     // cfs-ccsds/cfs-cmd is, and so finds /hdr/Packet, which
-    // path-scope:upward does too (undefined 91).
+    // path-scope:upward, the default by the user's decision, does too
+    // (undefined 91).
     let app = app_doc().replace(
         r#"containerRef="../hdr/Packet""#,
         r#"containerRef="hdr/Packet""#,
@@ -123,16 +124,20 @@ fn paths_name_exactly_what_they_point_to() {
         &[&types_doc(), &header_doc(), &app],
         "unresolved container reference 'hdr/Packet'",
     );
-    let m = compile_with(
-        &[&types_doc(), &header_doc(), &app],
-        &Options::resolving("path-scope:upward"),
-    );
-    let status = keyed(&m, "/app/Status");
-    assert_eq!(status.base.unwrap().get(&m.recs).key, "/hdr/Packet");
-    // The readings differ on it, so by default it is refused.
+    // The documents name types by absolute paths from a root, which
+    // absolute-path's default refuses (undefined 101).
+    for opts in [
+        Options::resolving("path-scope:upward"),
+        Options::current("absolute-path:root-named"),
+    ] {
+        let m = compile_with(&[&types_doc(), &header_doc(), &app], &opts);
+        let status = keyed(&m, "/app/Status");
+        assert_eq!(status.base.unwrap().get(&m.recs).key, "/hdr/Packet");
+    }
+    // The readings differ on it, so path-scope:reject refuses it.
     match try_compile_with(
         &[&types_doc(), &header_doc(), &app],
-        &Options::current(""),
+        &Options::current("path-scope:reject"),
     ) {
         Err(Error::Unsupported(m)) => {
             let m = m.render(Spelling::CommandLine);
@@ -142,7 +147,7 @@ fn paths_name_exactly_what_they_point_to() {
                 "{m}"
             )
         }
-        other => panic!("by default: {other:?}"),
+        other => panic!("under path-scope:reject: {other:?}"),
     }
 }
 

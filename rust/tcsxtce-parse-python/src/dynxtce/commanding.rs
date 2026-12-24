@@ -355,7 +355,9 @@ pub fn verifier<'py>(
 /// # Returns
 ///
 /// Its `by`, `context` (its condition, or `None` for a default),
-/// `reason` (`None` when not given), `level` and `at_risk`.
+/// `reason` (`None` when not given), `level`, `at_risk` and
+/// `confirm_required` (whether sending the command waits for someone to
+/// confirm it, as `--resolve-open significance-confirm` reads it).
 ///
 /// # Errors
 ///
@@ -371,6 +373,7 @@ pub fn significance<'py>(
     d.set_item("reason", s.reason.as_deref())?;
     d.set_item("level", &s.level)?;
     d.set_item("at_risk", &s.at_risk)?;
+    d.set_item("confirm_required", s.confirm_required)?;
     Ok(d)
 }
 
@@ -488,9 +491,13 @@ fn postfix<'py>(py: Python<'py>, p: &Postfix) -> PyResult<Bound<'py, PyDict>> {
 ///
 /// # Returns
 ///
-/// Its `by`, `parameter`, `value` and `set_on`; `value` is `{"kind":
-/// "value", "value": ...}` for a NewValue, or `{"kind": "derivation",
-/// "postfix": [...]}`, its items in postfix order.
+/// Its `by`, `parameter`, `value`, `set_on`, `failed_when` and
+/// `check_alarm`; `value` is `{"kind": "value", "value": ...}` for a
+/// NewValue, or `{"kind": "derivation", "postfix": [...]}`, its items in
+/// postfix order; `failed_when`, for a `set_on` of `failed`, is when it is
+/// made, as `--resolve-open set-on-failed` and `set-on-failed-unverified`
+/// read it: `"failed-verifier"`, `"any-failure"`, `"never"` or
+/// `"at-release"`, and `None` for any other `set_on`.
 ///
 /// # Errors
 ///
@@ -519,6 +526,8 @@ pub fn parameter_to_set<'py>(
     }
     d.set_item("value", v)?;
     d.set_item("set_on", &s.set_on)?;
+    d.set_item("failed_when", s.failed_when.map(|w| w.as_str()))?;
+    d.set_item("check_alarm", s.check_alarm)?;
     Ok(d)
 }
 

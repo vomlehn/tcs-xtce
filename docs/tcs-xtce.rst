@@ -580,17 +580,22 @@ is one such mission):
   tcs-xtce refuses an absolute path by default; give
   ``absolute-path:root-named`` for this example.
 * A relative path, such as ``../cfs-ccsds/cfs-cmd``, names what it
-  points to from the SpaceSystem it appears in. Yamcs also looks one
-  that doesn't start with ``.`` or ``..``, such as ``cfs-ccsds/cfs-cmd``,
-  up from each enclosing SpaceSystem, to the top of the tree, which
-  documents written for it rely on; XTCE doesn't say whether it is
-  (`undefined 91`_). By default tcs-xtce refuses such a path where only
-  that search finds what it names; ``--resolve-open path-scope:upward``
-  searches as Yamcs does, and ``path-scope:exact`` names only what the
-  path points to, as the Element Description (3.3.1 b: "a qualified
-  NameReference refers to an item specifically pointed to by the path")
-  says. A path that starts with ``.`` or ``..``, or an absolute path,
-  names the same under every reading.
+  points to from the SpaceSystem it appears in. XTCE doesn't say whether
+  one that doesn't start with ``.`` or ``..``, such as
+  ``cfs-ccsds/cfs-cmd``, and names nothing from there is looked for from
+  each enclosing SpaceSystem too (`undefined 91`_). By default
+  (``--resolve-open path-scope:upward``) tcs-xtce looks for it from each
+  enclosing SpaceSystem in turn, nearest first, to the top of the tree,
+  as Yamcs does and documents written for it rely on. This is the
+  user's decision, an exception to two rules tcs-xtce otherwise keeps:
+  the Element Description (3.3.1 b: "a qualified NameReference refers
+  to an item specifically pointed to by the path") reads as naming only
+  what the path points to, and another implementation's behaviour is
+  otherwise never a default; a note asks the XTCE committee to settle
+  the point. ``path-scope:exact`` reads the path as the Element
+  Description does, and ``path-scope:reject`` refuses one that only the
+  upward search finds. A path that starts with ``.`` or ``..``, or an
+  absolute path, names the same under every reading.
 * An unqualified name is looked up in the SpaceSystem it appears in and
   then in each enclosing one, as the Element Description (3.3.1 a)
   says; ``--resolve-open name-scope:local`` looks in that SpaceSystem
@@ -4764,12 +4769,18 @@ Verifiers and significance
    names and inputs), ``ArgumentRestrictionList``, a complete or failed
    verifier's ``ReturnParmRef`` and an execution verifier's
    ``PercentComplete``, its bases' combined with its own (see
-   `reading-contradictory-66`_). ``Mission::significance`` gives each
+   `reading-contradictory-66`_); a ``CheckWindow`` without
+   ``timeToStartChecking`` is read as ``--resolve-open
+   check-window-start`` says (see `reading-undefined-144`_).
+   ``Mission::significance`` gives each
    significance along the chain of base meta-commands, its own first,
    with its context's condition, ``reasonForWarning`` (``None`` when
    not given, which the schemas give no default, told from one given
-   empty), ``consequenceLevel`` (see `reading-contradictory-63`_) and the
-   SpaceSystem at risk (see `reading-undefined-54`_),
+   empty), ``consequenceLevel`` (see `reading-contradictory-63`_), the
+   SpaceSystem at risk (see `reading-undefined-54`_) and whether sending
+   the command waits for someone to confirm it, as ``--resolve-open
+   significance-confirm`` says (see `reading-contradictory-91`_: by
+   default a meta-command with a significance is refused),
    ``Mission::default_significance`` the one that holds by default, the
    meta-command's own or its nearest base's, which
    ``Mission::default_significances`` gives too (see
@@ -4811,22 +4822,38 @@ Sending a command
    ``Mission::interlock`` the ``Interlock`` of the command or its
    nearest base, with the SpaceSystem it holds back (see
    `reading-undefined-58`_), the stage to wait for, the percentage and
-   ``suspendable``; ``Mission::parameters_to_set`` each parameter to set,
+   ``suspendable``; ``Mission::parameters_to_set`` each parameter to set
+   (one whose ``readOnly`` is true is refused, see
+   `reading-incomplete-28`_),
    with its ``NewValue``, checked against the parameter's type, or its
    ``Derivation``'s postfix items, which must be numbers as a
-   ``MathOperation``'s are (see `reading-undefined-56`_), and its stage
-   (see `reading-contradictory-75`_); and
+   ``MathOperation``'s are (see `reading-undefined-56`_), its stage
+   (see `reading-contradictory-75`_), for one at ``failed``, when it is
+   set, as ``--resolve-open set-on-failed`` and
+   ``set-on-failed-unverified`` read it (see `reading-undefined-154`_
+   and `reading-undefined-155`_), and whether the program is to check
+   the parameter's alarm when it sets the value, as ``--resolve-open
+   command-alarm-check`` reads XTCE (see `reading-undefined-153`_); and
    ``Mission::alarm_suspensions`` each parameter whose alarms it
    suspends, with the ``suspenseTime`` and the stage that starts it (see
-   `reading-undefined-57`_). A ``verificationProgressPercentage`` given
-   with a stage other than ``queued`` or ``executing``, which the schema
-   says it doesn't apply to, is reported as given, with a warning, under
-   ``--resolve-open progress-stage:as-given`` (see `contradictory 67`_).
+   `reading-undefined-57`_). A stage that none of the meta-command's
+   verifiers checks is reached when the stage before it is, as the
+   Element Description has it for a parameter to set; an ``Interlock``
+   or an alarm suspension that waits for one is refused unless
+   ``--resolve-open stage-without-verifier:assumed`` reads it so too,
+   but for those of a meta-command with no verifiers at all, whose
+   suspensions start at its release and whose ``Interlock`` is
+   released at once (see `reading-incomplete-12`_). A
+   ``verificationProgressPercentage`` given with a stage other than
+   ``queued`` or ``executing``, which the schema says it doesn't apply
+   to, is reported as given, with a warning, under ``--resolve-open
+   progress-stage:as-given`` (see `contradictory 67`_).
    The C
    and Python bridges give the same.
 
 Durations
-   A ``CheckWindow``'s ``timeToStartChecking`` and
+   A ``CheckWindow``'s ``timeToStartChecking`` (``PT0S`` where it has
+   none, under ``--resolve-open check-window-start:window-origin``) and
    ``timeToStopChecking``, a transmission constraint's ``timeOut`` and an
    alarm suspension's ``suspenseTime`` are ``xs:duration`` values, read
    exactly into a ``Duration``: its text as written, its sign, and its
@@ -5103,6 +5130,16 @@ Alarms
    changing fastest, or the first's under ``--resolve-open
    array-order:column-major``.
 
+   A value whose type is a parameter type a ``CommandMetaData`` defines
+   is usually set by the program, to pack a command, rather than
+   decoded, and XTCE doesn't say whether the alarm of a value set is
+   checked (see `reading-undefined-153`_). Under ``--resolve-open
+   command-alarm-check:on-set``, the run-time codec's
+   ``Mission::set_alarms`` gives the levels of such values set in a
+   store for a container or meta-command, named and indexed as
+   ``Mission::alarms`` names a decoded packet's; under the other
+   readings it is refused.
+
    .. table:: An alarm entry in each language
 
       ====================  ==============================================
@@ -5232,9 +5269,12 @@ Alarms
      array the value is in, is evaluated as for a field: another
      parameter, a member of one (``P.x``), or a sibling in the value's
      own parameter (``Attitude.Rate`` for ``Attitude.Roll``).
-   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``, which
-     needs times the packets don't give: only that field's alarm is
-     dropped, its ``DefaultAlarm`` and contexts alike.
+   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds`` other
+     than 0: of a change per sample, which waits for that time to pass,
+     a wait tcs-xtce doesn't implement; and of a change per second,
+     refused as ``--resolve-open change-seconds-span`` says
+     (`reading-incomplete-30`_). Only that field's alarm is dropped, its
+     ``DefaultAlarm`` and contexts alike.
    * A ``CustomAlarm`` with an input it can't take: another parameter
      that may be absent, a value or ``Constant`` that isn't a number, or
      more inputs than a hook takes: only that field's alarm is dropped.
@@ -5833,9 +5873,14 @@ Initial values
    values (see Criteria), and refused, as they are, when it isn't a
    valid value of its type. A string's may have C's simple escapes
    (``\n``, ``\t``, ``\"``, ``\\`` and the others of one letter, and
-   ``\0``), as XTCE says; other escapes are unsupported, unless
-   ``--resolve-open string-escapes:full-escapes`` reads them (see `undefined
-   23`_), and the string must fit its field. Binary data is fitted to its fixed
+   ``\0``), as XTCE says, and ``\u``, as the Element Description says,
+   read as C reads a universal character name (ISO/IEC 9899:2024, 6.4.3):
+   exactly four hexadecimal digits, of either case, naming any character
+   but a surrogate (D800 to DFFF), so ``\u00e9`` is é. Other escapes are
+   unsupported, unless ``--resolve-open string-escapes:full-escapes`` reads
+   them (see `undefined 23`_ and `contradictory 41`_). Every character
+   must be one the string's character set has, and the string must fit
+   its field. Binary data is fitted to its fixed
    size: as the binary types' annotation says, "extra bits are truncated
    from the MSB (leftmost)". A value shorter than its field is refused,
    as XTCE doesn't say what fills it out, unless ``--resolve-open
@@ -5914,8 +5959,10 @@ Name references
    current SpaceSystem, then from each enclosing one (``--resolve-open
    name-scope:local`` looks in the current one alone; see `contradictory
    29`_); a relative path names what it points to from the current
-   SpaceSystem (``--resolve-open path-scope:upward`` looks for it from
-   each enclosing one too; see `undefined 91`_). References may cross
+   SpaceSystem, and by default, as Yamcs does, from each enclosing one
+   in turn when it names nothing from there (``--resolve-open
+   path-scope:exact`` looks from the current one alone; see `undefined
+   91`_). References may cross
    documents (see `Missions in several documents`_).
 
    Names must be unique where XTCE 1.3's ``xs:key`` constraints say: two
@@ -6078,6 +6125,15 @@ Low priority
      Until then, ``alarm-context-count:reject`` refuses
      an alarm the readings differ on and ``one-count`` keeps one count per
      parameter. Evidence: none; not core; cost: small.
+   * ``--resolve-open change-seconds-span:per-second``, the reading of
+     `incomplete 30`_ in which a change per second is taken since the
+     latest sample at least ``spanOfInterestInSeconds`` before, divided
+     by the time between the two. It needs every sample of the span
+     kept, a number nothing in the document bounds, so it waits for a
+     designation of the room to keep them in, made when the mission is
+     read. Until then, ``change-seconds-span:reject`` refuses a change
+     per second with a ``spanOfInterestInSeconds`` other than 0.
+     Evidence: none; not core; cost: medium.
    * ``--resolve-open instance-past:history``, a reading of
      `undefined 90`_ in which a negative ``instance`` is a value of the
      parameter received before, in an earlier packet. It needs each such
@@ -6098,6 +6154,17 @@ Low priority
      it. Until then, ``check-span:reject`` refuses a check the readings
      differ on, and ``to-field`` and ``exclude-field`` read it as they
      say. Evidence: none; core; cost: small.
+   * ``--resolve-open set-on-failed:any-failure``, a reading of
+     `undefined 154`_ in which a parameter to set at ``failed`` is
+     reported as set whenever the command's verification ends in
+     failure, a stage that timed out and failed it included
+     (``failed_when`` ``any-failure``, which the interfaces name and
+     never give yet). It rests on a reading of whether a stage that
+     times out fails the command, which tcs-xtce doesn't have yet, and
+     comes with it. Until then, ``set-on-failed:reject`` refuses a
+     parameter to set at ``failed``, and ``failed-verifier`` reads it as
+     set only when the ``FailedVerifier`` passes. Evidence: none; not
+     core; cost: small.
    * Under ``--resolve-open xinclude:xml``, the parts of XInclude other
      than ``parse="xml"`` of a whole local file (`incomplete 5`_):
      ``parse="text"``, ``xpointer``, ``xi:fallback``, ``accept`` and
@@ -6134,9 +6201,10 @@ Not a codec's work
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
      ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
-     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_), and
+     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_),
      every reading but ``reject`` of the ``no-value-yet`` contexts
-     (`reading-undefined-129`_).
+     (`reading-undefined-129`_), and ``read-only-set:refuse-set`` and
+     ``before-reception-only`` (`reading-incomplete-28`_).
    * An algorithm a packet triggers whose inputs it doesn't hold or
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that
@@ -6155,7 +6223,9 @@ Not a codec's work
      count or calibrator from a ``ParameterInstanceRef`` to a value yet
      to come (a positive ``instance``), or to an instance the packet
      doesn't hold before it.
-   * ``ChangeAlarmRanges`` with a ``spanOfInterestInSeconds``.
+   * ``ChangeAlarmRanges`` of a change per sample with a
+     ``spanOfInterestInSeconds`` other than 0; one of a change per second
+     is `reading-incomplete-30`_'s.
    * A ``CustomStream``'s ``EncodingAlgorithm`` is not used: streams
      only find frames.
    * A ``CustomStream``'s ``DecodingAlgorithm`` with an ``OutputSet``
@@ -6230,7 +6300,8 @@ Ignored, without a warning
      type's) in document order, each a ``dynxtce::Unit`` with its text,
      ``power`` (1 when left out), ``factor`` (``"1"`` when left out, as
      text), ``form`` (a ``dynxtce::UnitForm``: ``Calibrated`` when left
-     out, ``Uncalibrated`` or ``Raw``) and ``description``, the defaults
+     out, ``Uncalibrated`` or ``Raw``, as written: see
+     `reading-undefined-145`_) and ``description``, the defaults
      being the XTCE 1.2 and 1.3 schemas'. A type with no ``UnitSet``, or
      with an empty one, has its base type's, read as ``--resolve-open
      base-type-merge`` says (see `contradictory 9`_); one with none at
@@ -6615,8 +6686,8 @@ reads ``overlap`` as ``reject``. An unknown issue or resolution is an
 error that lists the known ones.
 
 Every issue but ``excluded-value``, ``missing-terminator``,
-``spline-outside`` and ``undefined-arithmetic`` has the resolution
-``reject``, which
+``spline-outside``, ``trailing-data`` and ``undefined-arithmetic`` has
+the resolution ``reject``, which
 rejects a document only where the issue's readings would give it
 different results: a document
 that never reaches the gap is read as every reading reads it. Where that
@@ -6624,12 +6695,26 @@ depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
 ``reject`` refuses. A refusal when the document is read is ``reject``,
 and a failure while decoding or encoding is ``runtime-error``.
-``excluded-value``, ``missing-terminator``, ``spline-outside`` and
-``undefined-arithmetic`` have no ``reject``, and their default is
-``runtime-error``, an exception the user approved for each: only a value
-a packet holds or a program gives relies on them, never the document
-(see `reading-undefined-97`_, `reading-undefined-101`_,
-`reading-undefined-96`_ and `reading-undefined-47`_).
+``excluded-value``, ``missing-terminator``, ``spline-outside``,
+``trailing-data`` and ``undefined-arithmetic`` have no ``reject``, and
+their default is ``runtime-error``, an exception the user approved for
+each: only a value a packet holds or a program gives relies on them,
+never the document (see `reading-undefined-97`_,
+`reading-undefined-102`_, `reading-undefined-96`_,
+`reading-undefined-92`_ and `reading-undefined-47`_).
+
+``reject`` is the default of every issue that has it but two, each an
+exception the user approved. ``path-scope`` defaults to ``upward``,
+looking for a relative path from each enclosing SpaceSystem as Yamcs
+does, although the Element Description reads as ``exact``: the user
+chose to follow Yamcs here, an exception both to following the Element
+Description where XTCE is silent and to never making another
+implementation's behaviour the default, and a note asks the XTCE
+committee to settle the point (`reading-undefined-91`_).
+``signed-encoding`` defaults to ``keep-raw``, the schema's reading,
+which tcs-xtce has always taken, as its refusal would refuse every
+integer type whose encoding is unsigned and whose ``signed`` is left at
+its default (`reading-contradictory-54`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
@@ -6640,8 +6725,8 @@ version had; issues added later keep their defaults, and a later item
 for an issue overrides it, as in ``all:tcsxtce-0,overlap:reject``.
 ``tcsxtce-0`` gives the defaults of every version before 1.0, which
 read some issues another way by default; 1.0 made ``reject`` the
-default of every issue that has one, and the table below notes each issue whose default
-differed before it. ``tcsxtce-1`` gives 1.0's defaults. Only a major
+default of every issue that has one but the two above, and the table
+below notes each issue whose default differed before it. ``tcsxtce-1`` gives 1.0's defaults. Only a major
 version may be named: a minor number, a version newer than the one
 running, and, for one issue, a version older than the issue are errors
 that say so.
@@ -7045,8 +7130,8 @@ page names it.
      - Neither of the ``instance-zero`` resolutions copies both of
        Yamcs's readings (`contradictory 28`_).
    * - Relative paths searched upward
-     - Takes Yamcs's reading of `undefined 91`_ with ``--resolve-open
-       path-scope:upward``.
+     - Takes Yamcs's reading of `undefined 91`_ by default
+       (``--resolve-open path-scope:upward``), by the user's decision.
    * - A meta-command always extends its base's container
      - Takes Yamcs's reading of the first of the points of
        `contradictory 25`_, a ``CommandContainer`` without a

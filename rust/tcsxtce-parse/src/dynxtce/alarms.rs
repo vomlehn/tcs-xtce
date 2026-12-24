@@ -776,6 +776,10 @@ fn visit(
 /// * `monitor` - The alarm monitor, its plan and the sample's time, to
 ///               count earlier samples for alarms that depend on them and
 ///               record this one; `None` to count only this one.
+/// * `command` - Whether to give only the values whose alarm is of a
+///               parameter type a CommandMetaData defines, as
+///               `--resolve-open command-alarm-check:on-set` checks on a
+///               value set (undefined 153).
 /// * `f`       - Called with each value's name (XTCE names, `[]` where
 ///               each index goes), its indices and its level, `None` when
 ///               the value is absent or not valid, or when a change range
@@ -795,11 +799,12 @@ pub(crate) fn levels<'n>(
     n: &'n Node,
     vals: &dyn Look,
     mut monitor: Option<(&mut Monitor, &Monitored, f64)>,
+    command: bool,
     f: &mut LevelOf<'_>,
 ) -> Result<(), &'n str> {
     // The first value that can't be judged.
     let mut failed = None;
-    for site in &n.alarms {
+    for site in n.alarms.iter().filter(|s| !command || s.alarm.command) {
         let l = site.local.get(vals.recs());
         let a = &site.alarm;
         let Some(v) = vals.val(l.id) else {

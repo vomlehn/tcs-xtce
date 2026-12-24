@@ -710,7 +710,9 @@ in the following order:</p>
 <li>absolute paths;</li>
 <li>relative paths, from the current SpaceSystem, and, as
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope</span></tt> says, from each enclosing one too, as
-Yamcs looks them up, or refused where only that search finds them;</li>
+Yamcs looks them up (the default, by the user's decision), from the
+current one only, as the Element Description reads, or refused
+where only the search upward finds them;</li>
 <li>unqualified names, from the current SpaceSystem, then, as
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope</span></tt> says, from each enclosing one, as the
 Element Description says, or from the current one only, as the

@@ -1013,17 +1013,22 @@ instead that of a SpaceSystem within the root (<a class="reference external" hre
 tcs-xtce refuses an absolute path by default; give
 <tt class="docutils literal"><span class="pre">absolute-path:root-named</span></tt> for this example.</li>
 <li>A relative path, such as <tt class="docutils literal"><span class="pre">../cfs-ccsds/cfs-cmd</span></tt>, names what it
-points to from the SpaceSystem it appears in. Yamcs also looks one
-that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as <tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt>,
-up from each enclosing SpaceSystem, to the top of the tree, which
-documents written for it rely on; XTCE doesn't say whether it is
-(<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default tcs-xtce refuses such a path where only
-that search finds what it names; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt>
-searches as Yamcs does, and <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> names only what the
-path points to, as the Element Description (3.3.1 b: &quot;a qualified
-NameReference refers to an item specifically pointed to by the path&quot;)
-says. A path that starts with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, or an absolute path,
-names the same under every reading.</li>
+points to from the SpaceSystem it appears in. XTCE doesn't say whether
+one that doesn't start with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as
+<tt class="docutils literal"><span class="pre">cfs-ccsds/cfs-cmd</span></tt>, and names nothing from there is looked for from
+each enclosing SpaceSystem too (<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt>) tcs-xtce looks for it from each
+enclosing SpaceSystem in turn, nearest first, to the top of the tree,
+as Yamcs does and documents written for it rely on. This is the
+user's decision, an exception to two rules tcs-xtce otherwise keeps:
+the Element Description (3.3.1 b: &quot;a qualified NameReference refers
+to an item specifically pointed to by the path&quot;) reads as naming only
+what the path points to, and another implementation's behaviour is
+otherwise never a default; a note asks the XTCE committee to settle
+the point. <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> reads the path as the Element
+Description does, and <tt class="docutils literal"><span class="pre">path-scope:reject</span></tt> refuses one that only the
+upward search finds. A path that starts with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, or an
+absolute path, names the same under every reading.</li>
 <li>An unqualified name is looked up in the SpaceSystem it appears in and
 then in each enclosing one, as the Element Description (3.3.1 a)
 says; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt> looks in that SpaceSystem
@@ -5045,12 +5050,18 @@ none of them, which is the commanding system's work.
 names and inputs), <tt class="docutils literal">ArgumentRestrictionList</tt>, a complete or failed
 verifier's <tt class="docutils literal">ReturnParmRef</tt> and an execution verifier's
 <tt class="docutils literal">PercentComplete</tt>, its bases' combined with its own (see
-<a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>). <tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each
+<a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>); a <tt class="docutils literal">CheckWindow</tt> without
+<tt class="docutils literal">timeToStartChecking</tt> is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-window-start</span></tt> says (see <a class="reference internal" href="#reading-undefined-144">reading-undefined-144</a>).
+<tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each
 significance along the chain of base meta-commands, its own first,
 with its context's condition, <tt class="docutils literal">reasonForWarning</tt> (<tt class="docutils literal">None</tt> when
 not given, which the schemas give no default, told from one given
-empty), <tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>) and the
-SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>),
+empty), <tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>), the
+SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>) and whether sending
+the command waits for someone to confirm it, as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">significance-confirm</span></tt> says (see <a class="reference internal" href="#reading-contradictory-91">reading-contradictory-91</a>: by
+default a meta-command with a significance is refused),
 <tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> the one that holds by default, the
 meta-command's own or its nearest base's, which
 <tt class="docutils literal"><span class="pre">Mission::default_significances</span></tt> gives too (see
@@ -5091,21 +5102,37 @@ gives them (see <a class="reference internal" href="#reading-contradictory-90">r
 <tt class="docutils literal"><span class="pre">Mission::interlock</span></tt> the <tt class="docutils literal">Interlock</tt> of the command or its
 nearest base, with the SpaceSystem it holds back (see
 <a class="reference internal" href="#reading-undefined-58">reading-undefined-58</a>), the stage to wait for, the percentage and
-<tt class="docutils literal">suspendable</tt>; <tt class="docutils literal"><span class="pre">Mission::parameters_to_set</span></tt> each parameter to set,
+<tt class="docutils literal">suspendable</tt>; <tt class="docutils literal"><span class="pre">Mission::parameters_to_set</span></tt> each parameter to set
+(one whose <tt class="docutils literal">readOnly</tt> is true is refused, see
+<a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>),
 with its <tt class="docutils literal">NewValue</tt>, checked against the parameter's type, or its
 <tt class="docutils literal">Derivation</tt>'s postfix items, which must be numbers as a
-<tt class="docutils literal">MathOperation</tt>'s are (see <a class="reference internal" href="#reading-undefined-56">reading-undefined-56</a>), and its stage
-(see <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a>); and
+<tt class="docutils literal">MathOperation</tt>'s are (see <a class="reference internal" href="#reading-undefined-56">reading-undefined-56</a>), its stage
+(see <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a>), for one at <tt class="docutils literal">failed</tt>, when it is
+set, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed</span></tt> and
+<tt class="docutils literal"><span class="pre">set-on-failed-unverified</span></tt> read it (see <a class="reference internal" href="#reading-undefined-154">reading-undefined-154</a>
+and <a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a>), and whether the program is to check
+the parameter's alarm when it sets the value, as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-alarm-check</span></tt> reads XTCE (see <a class="reference internal" href="#reading-undefined-153">reading-undefined-153</a>); and
 <tt class="docutils literal"><span class="pre">Mission::alarm_suspensions</span></tt> each parameter whose alarms it
 suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage that starts it (see
-<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A <tt class="docutils literal">verificationProgressPercentage</tt> given
-with a stage other than <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema
-says it doesn't apply to, is reported as given, with a warning, under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">progress-stage:as-given</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).
+<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A stage that none of the meta-command's
+verifiers checks is reached when the stage before it is, as the
+Element Description has it for a parameter to set; an <tt class="docutils literal">Interlock</tt>
+or an alarm suspension that waits for one is refused unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier:assumed</span></tt> reads it so too,
+but for those of a meta-command with no verifiers at all, whose
+suspensions start at its release and whose <tt class="docutils literal">Interlock</tt> is
+released at once (see <a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>). A
+<tt class="docutils literal">verificationProgressPercentage</tt> given with a stage other than
+<tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema says it doesn't apply
+to, is reported as given, with a warning, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">progress-stage:as-given</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).
 The C
 and Python bridges give the same.</dd>
 <dt>Durations</dt>
-<dd>A <tt class="docutils literal">CheckWindow</tt>'s <tt class="docutils literal">timeToStartChecking</tt> and
+<dd>A <tt class="docutils literal">CheckWindow</tt>'s <tt class="docutils literal">timeToStartChecking</tt> (<tt class="docutils literal">PT0S</tt> where it has
+none, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-window-start:window-origin</span></tt>) and
 <tt class="docutils literal">timeToStopChecking</tt>, a transmission constraint's <tt class="docutils literal">timeOut</tt> and an
 alarm suspension's <tt class="docutils literal">suspenseTime</tt> are <tt class="docutils literal">xs:duration</tt> values, read
 exactly into a <tt class="docutils literal">Duration</tt>: its text as written, its sign, and its
@@ -5372,6 +5399,15 @@ as in the codec, though a generated array's elements are a flat list
 from 0, in the order the packet holds them: the last dimension's
 changing fastest, or the first's under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">array-order:column-major</span></tt>.</p>
+<p>A value whose type is a parameter type a <tt class="docutils literal">CommandMetaData</tt> defines
+is usually set by the program, to pack a command, rather than
+decoded, and XTCE doesn't say whether the alarm of a value set is
+checked (see <a class="reference internal" href="#reading-undefined-153">reading-undefined-153</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-alarm-check:on-set</span></tt>, the run-time codec's
+<tt class="docutils literal"><span class="pre">Mission::set_alarms</span></tt> gives the levels of such values set in a
+store for a container or meta-command, named and indexed as
+<tt class="docutils literal"><span class="pre">Mission::alarms</span></tt> names a decoded packet's; under the other
+readings it is refused.</p>
 <table border="1" class="docutils">
 <caption>An alarm entry in each language</caption>
 <colgroup>
@@ -5511,9 +5547,12 @@ dropped, the others drop the alarm. A path that names one value, through no
 array the value is in, is evaluated as for a field: another
 parameter, a member of one (<tt class="docutils literal">P.x</tt>), or a sibling in the value's
 own parameter (<tt class="docutils literal">Attitude.Rate</tt> for <tt class="docutils literal">Attitude.Roll</tt>).</li>
-<li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>, which
-needs times the packets don't give: only that field's alarm is
-dropped, its <tt class="docutils literal">DefaultAlarm</tt> and contexts alike.</li>
+<li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt> other
+than 0: of a change per sample, which waits for that time to pass,
+a wait tcs-xtce doesn't implement; and of a change per second,
+refused as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-seconds-span</span></tt> says
+(<a class="reference internal" href="#reading-incomplete-30">reading-incomplete-30</a>). Only that field's alarm is dropped, its
+<tt class="docutils literal">DefaultAlarm</tt> and contexts alike.</li>
 <li>A <tt class="docutils literal">CustomAlarm</tt> with an input it can't take: another parameter
 that may be absent, a value or <tt class="docutils literal">Constant</tt> that isn't a number, or
 more inputs than a hook takes: only that field's alarm is dropped.
@@ -6104,9 +6143,14 @@ precedence over its type's. It is read in the forms of comparison
 values (see Criteria), and refused, as they are, when it isn't a
 valid value of its type. A string's may have C's simple escapes
 (<tt class="docutils literal">\n</tt>, <tt class="docutils literal">\t</tt>, <tt class="docutils literal">\&quot;</tt>, <tt class="docutils literal">\\</tt> and the others of one letter, and
-<tt class="docutils literal">\0</tt>), as XTCE says; other escapes are unsupported, unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined
-23</a>), and the string must fit its field. Binary data is fitted to its fixed
+<tt class="docutils literal">\0</tt>), as XTCE says, and <tt class="docutils literal">\u</tt>, as the Element Description says,
+read as C reads a universal character name (ISO/IEC 9899:2024, 6.4.3):
+exactly four hexadecimal digits, of either case, naming any character
+but a surrogate (D800 to DFFF), so <tt class="docutils literal">\u00e9</tt> is é. Other escapes are
+unsupported, unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads
+them (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a> and <a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>). Every character
+must be one the string's character set has, and the string must fit
+its field. Binary data is fitted to its fixed
 size: as the binary types' annotation says, &quot;extra bits are truncated
 from the MSB (leftmost)&quot;. A value shorter than its field is refused,
 as XTCE doesn't say what fills it out, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -6180,8 +6224,10 @@ and unqualified names. An unqualified name is looked up from the
 current SpaceSystem, then from each enclosing one (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">name-scope:local</span></tt> looks in the current one alone; see <a class="reference external" href="xtce-issues.html#contradictory-29">contradictory
 29</a>); a relative path names what it points to from the current
-SpaceSystem (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt> looks for it from
-each enclosing one too; see <a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). References may cross
+SpaceSystem, and by default, as Yamcs does, from each enclosing one
+in turn when it names nothing from there (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">path-scope:exact</span></tt> looks from the current one alone; see <a class="reference external" href="xtce-issues.html#undefined-91">undefined
+91</a>). References may cross
 documents (see <a class="reference internal" href="#missions-in-several-documents">Missions in several documents</a>).</p>
 <p class="last">Names must be unique where XTCE 1.3's <tt class="docutils literal">xs:key</tt> constraints say: two
 parameter types, parameters, algorithms or streams of one name in a
@@ -6341,6 +6387,15 @@ context applies (<a class="reference external" href="xtce-issues.html#undefined-
 Until then, <tt class="docutils literal"><span class="pre">alarm-context-count:reject</span></tt> refuses
 an alarm the readings differ on and <tt class="docutils literal"><span class="pre">one-count</span></tt> keeps one count per
 parameter. Evidence: none; not core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-seconds-span:per-second</span></tt>, the reading of
+<a class="reference external" href="xtce-issues.html#incomplete-30">incomplete 30</a> in which a change per second is taken since the
+latest sample at least <tt class="docutils literal">spanOfInterestInSeconds</tt> before, divided
+by the time between the two. It needs every sample of the span
+kept, a number nothing in the document bounds, so it waits for a
+designation of the room to keep them in, made when the mission is
+read. Until then, <tt class="docutils literal"><span class="pre">change-seconds-span:reject</span></tt> refuses a change
+per second with a <tt class="docutils literal">spanOfInterestInSeconds</tt> other than 0.
+Evidence: none; not core; cost: medium.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-past:history</span></tt>, a reading of
 <a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a> in which a negative <tt class="docutils literal">instance</tt> is a value of the
 parameter received before, in an earlier packet. It needs each such
@@ -6361,6 +6416,17 @@ checksums do (RFC 791, RFC 768, RFC 793). No XTCE document mentions
 it. Until then, <tt class="docutils literal"><span class="pre">check-span:reject</span></tt> refuses a check the readings
 differ on, and <tt class="docutils literal"><span class="pre">to-field</span></tt> and <tt class="docutils literal"><span class="pre">exclude-field</span></tt> read it as they
 say. Evidence: none; core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed:any-failure</span></tt>, a reading of
+<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a> in which a parameter to set at <tt class="docutils literal">failed</tt> is
+reported as set whenever the command's verification ends in
+failure, a stage that timed out and failed it included
+(<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">any-failure</span></tt>, which the interfaces name and
+never give yet). It rests on a reading of whether a stage that
+times out fails the command, which tcs-xtce doesn't have yet, and
+comes with it. Until then, <tt class="docutils literal"><span class="pre">set-on-failed:reject</span></tt> refuses a
+parameter to set at <tt class="docutils literal">failed</tt>, and <tt class="docutils literal"><span class="pre">failed-verifier</span></tt> reads it as
+set only when the <tt class="docutils literal">FailedVerifier</tt> passes. Evidence: none; not
+core; cost: small.</li>
 <li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> xinclude:xml</tt>, the parts of XInclude other
 than <tt class="docutils literal"><span class="pre">parse=&quot;xml&quot;</span></tt> of a whole local file (<a class="reference external" href="xtce-issues.html#incomplete-5">incomplete 5</a>):
 <tt class="docutils literal"><span class="pre">parse=&quot;text&quot;</span></tt>, <tt class="docutils literal">xpointer</tt>, <tt class="docutils literal">xi:fallback</tt>, <tt class="docutils literal">accept</tt> and
@@ -6399,9 +6465,10 @@ the inputs as they are then.</p>
 <li>Readings of open points that need a processor, which
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> refuses as not implemented:
 <tt class="docutils literal"><span class="pre">trigger-update:changed-value</span></tt> (<a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>),
-<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>), and
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>),
 every reading but <tt class="docutils literal">reject</tt> of the <tt class="docutils literal"><span class="pre">no-value-yet</span></tt> contexts
-(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>).</li>
+(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>), and <tt class="docutils literal"><span class="pre">read-only-set:refuse-set</span></tt> and
+<tt class="docutils literal"><span class="pre">before-reception-only</span></tt> (<a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>).</li>
 <li>An algorithm a packet triggers whose inputs it doesn't hold or
 computes itself, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the
 output's own earlier value; with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> only that
@@ -6420,7 +6487,9 @@ negative <tt class="docutils literal">instance</tt> listed under <a class="refer
 count or calibrator from a <tt class="docutils literal">ParameterInstanceRef</tt> to a value yet
 to come (a positive <tt class="docutils literal">instance</tt>), or to an instance the packet
 doesn't hold before it.</li>
-<li><tt class="docutils literal">ChangeAlarmRanges</tt> with a <tt class="docutils literal">spanOfInterestInSeconds</tt>.</li>
+<li><tt class="docutils literal">ChangeAlarmRanges</tt> of a change per sample with a
+<tt class="docutils literal">spanOfInterestInSeconds</tt> other than 0; one of a change per second
+is <a class="reference internal" href="#reading-incomplete-30">reading-incomplete-30</a>'s.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">EncodingAlgorithm</tt> is not used: streams
 only find frames.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> with an <tt class="docutils literal">OutputSet</tt>
@@ -6494,7 +6563,8 @@ a parameter's or argument's slot (for a member or element, its own
 type's) in document order, each a <tt class="docutils literal"><span class="pre">dynxtce::Unit</span></tt> with its text,
 <tt class="docutils literal">power</tt> (1 when left out), <tt class="docutils literal">factor</tt> (<tt class="docutils literal">&quot;1&quot;</tt> when left out, as
 text), <tt class="docutils literal">form</tt> (a <tt class="docutils literal"><span class="pre">dynxtce::UnitForm</span></tt>: <tt class="docutils literal">Calibrated</tt> when left
-out, <tt class="docutils literal">Uncalibrated</tt> or <tt class="docutils literal">Raw</tt>) and <tt class="docutils literal">description</tt>, the defaults
+out, <tt class="docutils literal">Uncalibrated</tt> or <tt class="docutils literal">Raw</tt>, as written: see
+<a class="reference internal" href="#reading-undefined-145">reading-undefined-145</a>) and <tt class="docutils literal">description</tt>, the defaults
 being the XTCE 1.2 and 1.3 schemas'. A type with no <tt class="docutils literal">UnitSet</tt>, or
 with an empty one, has its base type's, read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">base-type-merge</span></tt> says (see <a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>); one with none at
@@ -7358,9 +7428,30 @@ above is <tt class="docutils literal"><span class="pre">calibration-precision:li
 <tt class="docutils literal"><span class="pre">calibration-precision:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
 <li><p id="reading-undefined-23"><strong>Escapes in a string value</strong> (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>). tcs-xtce reads C's
-simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal, hexadecimal and
-universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt> and <tt class="docutils literal">\U</tt>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads them as C does.</p>
+simple escapes and <tt class="docutils literal">\0</tt>, and <tt class="docutils literal">\u</tt>, and refuses octal,
+hexadecimal and <tt class="docutils literal">\U</tt> escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt> and <tt class="docutils literal">\U</tt>) as
+unsupported; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> reads
+them as C does.</p>
+<p>Why <tt class="docutils literal">\u</tt> needs no option: the specification and the schemas leave
+open which escapes &quot;etc.&quot; covers, and the Element Description
+settles that <tt class="docutils literal">\u</tt> is one, saying a string's <tt class="docutils literal">initialValue</tt> &quot;uses
+\u for Unicode escapes&quot; (660.1-G-2, 4.3.2.4.2.3, p. 4-69), as
+<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says tcs-xtce then
+does. It doesn't give the escape's form; since the schema calls the
+escapes &quot;C language style&quot;, tcs-xtce reads <tt class="docutils literal">\u</tt> as C reads a
+universal character name (ISO/IEC 9899:2024, 6.4.3): exactly four
+hexadecimal digits, of either case, so <tt class="docutils literal">\u00e9f</tt> is é followed by
+f. In a string literal C refuses only a value in the surrogate range
+D800 to DFFF (its refusal of control characters and of its basic
+character set applies outside character constants and string
+literals), and so does tcs-xtce, as it does fewer than four digits.
+A character above FFFF can't be written with <tt class="docutils literal">\u</tt>, then, but can
+be written itself, or with <tt class="docutils literal">\U</tt> under <tt class="docutils literal"><span class="pre">full-escapes</span></tt>; a pair of
+UTF-16 surrogates written as two <tt class="docutils literal">\u</tt> escapes, as Java and JSON
+write one, is refused. A character the string's character set
+doesn't have is refused too, as it is when written itself; C leaves
+such a character to the implementation (6.4.5). Earlier versions
+refused <tt class="docutils literal">\u</tt> unless <tt class="docutils literal"><span class="pre">full-escapes</span></tt> was given.</p>
 </li>
 </ol>
 <ol class="arabic" start="52">
@@ -7676,6 +7767,18 @@ a <tt class="docutils literal">positivePrefix</tt> of <tt class="docutils litera
 the negative ones, so that -0.0, and -0.25 with no fraction digits,
 are <tt class="docutils literal"><span class="pre">-0</span></tt>. The reading is tcs-xtce's own, applied alike in the
 generated Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
+<ol class="arabic" start="145">
+<li><p id="reading-undefined-145"><strong>A unit's</strong> <tt class="docutils literal">uncalibrated</tt> <strong>and</strong> <tt class="docutils literal">raw</tt> <strong>forms</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-145">undefined 145</a>). tcs-xtce takes any <tt class="docutils literal">form</tt> the schema allows
+and reports it as written, <tt class="docutils literal">Uncalibrated</tt> or <tt class="docutils literal">Raw</tt>, with the
+rest of the <tt class="docutils literal">Unit</tt> through <tt class="docutils literal"><span class="pre">Mission::units</span></tt> (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>); it computes nothing from a unit or its <tt class="docutils literal">form</tt>.</p>
+<p>Why no option: since tcs-xtce computes nothing from a <tt class="docutils literal">form</tt>,
+only reports which one a document wrote, none of its output depends
+on the reading; the schema's type decides only what a document may
+hold.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="150">
@@ -8517,6 +8620,61 @@ says, its verifiers combine as <tt class="docutils literal"><span class="pre">--
 <span class="pre">verifier-inheritance:yamcs</span></tt>) says, and its parameters to set as
 <tt class="docutils literal"><span class="pre">parameter-to-set-inheritance</span></tt> says.</p>
 </li>
+</ol>
+<ol class="arabic" start="154">
+<li><p id="reading-undefined-154"><strong>When a parameter to set at the failed stage is set</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a>). tcs-xtce gives a parameter to set to the
+application as data and never sets it (see Sending a command under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>), so the reading is one it reports: each parameter
+to set whose <tt class="docutils literal">setOnVerification</tt> is <tt class="docutils literal">failed</tt> carries
+<tt class="docutils literal">failed_when</tt>, which says when the application is to set it. It is
+absent (<tt class="docutils literal">None</tt> in Rust and Python, <tt class="docutils literal"><span class="pre">std::nullopt</span></tt> in C++,
+<tt class="docutils literal">has_failed_when</tt> false in C) for every other
+<tt class="docutils literal">setOnVerification</tt>.</p>
+<p>By default tcs-xtce refuses as unsupported a meta-command with a
+parameter to set at <tt class="docutils literal">failed</tt>, its own or one it inherits
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">set-on-failed:failed-verifier</span></tt> reports, for a command that has a
+<tt class="docutils literal">FailedVerifier</tt>, its own or a base's, that the parameter is set
+only when that verifier passes (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">failed-verifier</span></tt>);
+for a command without one, <a class="reference external" href="xtce-issues.html#undefined-155">undefined 155</a> decides. A
+<tt class="docutils literal">FailedVerifier</tt> counts whatever its <tt class="docutils literal">ArgumentRestrictionList</tt>,
+as a verifier does under <a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>. Under every reading a
+parameter to set is set at most once for one command.</p>
+<p>To come: <tt class="docutils literal"><span class="pre">set-on-failed:any-failure</span></tt>, which would report that the
+parameter is set whenever the command's verification ends in
+failure, a stage that timed out and failed it included
+(<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">any-failure</span></tt>, a value the interfaces already
+name and never give). It rests on a reading of whether a stage that
+times out fails the command, which tcs-xtce doesn't have yet, and is
+to be built with it (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+<p>The Rust, C, C++ and Python run-time interfaces report
+<tt class="docutils literal">failed_when</tt> alike: Rust's <tt class="docutils literal"><span class="pre">ParameterToSet::failed_when</span></tt>, an
+<tt class="docutils literal">Option&lt;FailedWhen&gt;</tt>; C's <tt class="docutils literal">has_failed_when</tt> and <tt class="docutils literal">failed_when</tt>,
+an <tt class="docutils literal">XTCE_DYN_FAILED_WHEN_</tt> code, in
+<tt class="docutils literal">xtce_dyn_parameter_to_set_info</tt>; C++'s <tt class="docutils literal">failed_when</tt>, a
+<tt class="docutils literal"><span class="pre">std::optional</span></tt> of that code; and Python's <tt class="docutils literal">&quot;failed_when&quot;</tt> key,
+<tt class="docutils literal"><span class="pre">&quot;failed-verifier&quot;</span></tt>, <tt class="docutils literal"><span class="pre">&quot;any-failure&quot;</span></tt>, <tt class="docutils literal">&quot;never&quot;</tt>,
+<tt class="docutils literal"><span class="pre">&quot;at-release&quot;</span></tt> or <tt class="docutils literal">None</tt>. The generated code holds no parameters
+to set.</p>
+</li>
+<li><p id="reading-undefined-155"><strong>A parameter to set at failed with no FailedVerifier</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-155">undefined 155</a>). Where
+<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a> accepts a parameter to set at <tt class="docutils literal">failed</tt>, one on a
+meta-command with no <tt class="docutils literal">FailedVerifier</tt>, its own or a base's, is
+refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed-unverified:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">set-on-failed-unverified:never</span></tt> reports that the missing verifier
+never sets it (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal">never</tt>).
+<tt class="docutils literal"><span class="pre">set-on-failed-unverified:assumed</span></tt> reports that it is set at the
+command's release, as the Element Description's assumption that a
+missing verifier's stage is reached reads, and not again if the
+command then fails (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">at-release</span></tt>).
+<tt class="docutils literal"><span class="pre">set-on-failed:reject</span></tt>, the default of <a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a>, refuses
+such a parameter to set first, whatever this setting.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="58">
 <li><p id="reading-undefined-58"><strong>Which SpaceSystem an inherited Interlock holds back</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-58">undefined 58</a>). A meta-command's own <tt class="docutils literal">Interlock</tt> without
 <tt class="docutils literal">scopeToSpaceSystem</tt> holds back its own SpaceSystem. One inherited
@@ -8666,6 +8824,19 @@ meta-command's <tt class="docutils literal">CommandContainer</tt> extends, and i
 entries, as a base's do in telemetry.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="144">
+<li><p id="reading-undefined-144"><strong>A</strong> <tt class="docutils literal">CheckWindow</tt> <strong>without</strong> <tt class="docutils literal">timeToStartChecking</tt>
+(<a class="reference external" href="xtce-issues.html#undefined-144">undefined 144</a>). By default tcs-xtce refuses, as unsupported, a
+meta-command with a verifier, its own or a base's, whose
+<tt class="docutils literal">CheckWindow</tt> has no <tt class="docutils literal">timeToStartChecking</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">check-window-start:reject</span></tt>). <tt class="docutils literal"><span class="pre">check-window-start:window-origin</span></tt>
+starts checking at the window's origin, the time its
+<tt class="docutils literal">timeWindowIsRelativeTo</tt> names: <tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt> gives the
+window's start as <tt class="docutils literal">PT0S</tt>, as though it were written, so that an
+application needs no reading of its own, and the C and Python
+bridges give the same.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="alarms-algorithms-and-names">
 <h3>Alarms, algorithms and names</h3>
@@ -8778,6 +8949,31 @@ lists as unsupported (<tt class="docutils literal"><span class="pre">--resolve-o
 the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:default-level</span></tt>,
 which <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
 too.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="153">
+<li><p id="reading-undefined-153"><strong>When the alarm of a command parameter's value is checked</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-153">undefined 153</a>). By default tcs-xtce refuses, as it reads the
+document, a value whose type is a parameter type a
+<tt class="docutils literal">CommandMetaData</tt> defines with an alarm (its own, or a member's
+or an element's) where something other than decoding gives it its
+value: a <tt class="docutils literal">ParameterToSet</tt> that sets it, and a container or
+meta-command of the <tt class="docutils literal">CommandMetaData</tt> that packs it, whose value
+the program sets (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-alarm-check:reject</span></tt>).
+Each refusal names the meta-command, container or
+<tt class="docutils literal">ParameterToSet</tt>, the value and the issue.
+<tt class="docutils literal"><span class="pre">command-alarm-check:on-set</span></tt> checks the alarm each time the
+value is set, as a decoded value's is checked when it arrives: each
+<tt class="docutils literal">ParameterToSet</tt> that sets such a value says so
+(<tt class="docutils literal">check_alarm</tt>), for the program that sets it to check its
+alarm, and <tt class="docutils literal"><span class="pre">Mission::set_alarms</span></tt> gives the levels of the values
+set in a store, as <tt class="docutils literal"><span class="pre">Mission::alarms</span></tt> gives a decoded packet's.
+<tt class="docutils literal"><span class="pre">command-alarm-check:decode-only</span></tt> checks it only on a value
+decoded: no <tt class="docutils literal">ParameterToSet</tt> asks for it, and
+<tt class="docutils literal"><span class="pre">Mission::set_alarms</span></tt> is refused, naming both readings. Under
+every reading, a decoded value's alarm is checked as any other's.
+<tt class="docutils literal"><span class="pre">decode-only</span></tt> was the reading before 1.0, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+gives.</p>
 </li>
 </ol>
 <ol class="arabic" start="143">
@@ -9242,26 +9438,35 @@ a value that a later packet brings, and the Element Description says
 such an instance &quot;is not recommended&quot;.</p>
 </li>
 <li><p id="reading-undefined-91"><strong>A relative path not found from its own SpaceSystem</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:reject</span></tt>,
-tcs-xtce refuses as unsupported a relative path that doesn't start
-with <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt>, such as <tt class="docutils literal">Bus/Voltage</tt>, where it names nothing
-from the SpaceSystem the reference is in but names something from
-one that encloses it, or from the top of the tree, above every
-document's root, as only there do the readings differ. A path that
-names something from its own SpaceSystem is taken, and one that
-names nothing from anywhere is an unresolved reference, an issue in
-the document, under every reading. Under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> it
-names only what it points to from its own SpaceSystem, as the Element
-Description says (&quot;a qualified NameReference refers to an item
-specifically pointed to by the path&quot;, 660.1-G-2, 3.3.1, p. 3-2); tcs-xtce 0
-read it so, which <tt class="docutils literal"><span class="pre">path-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
-Under <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is looked for from the SpaceSystem the
-reference is in, then from each that encloses it in turn, nearest first, and
-last from the top of the tree, as Yamcs does (its <tt class="docutils literal">ReferenceFinder</tt>), the
-first that names something winning. The run-time codec's lookups by path
-(<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) follow the reading the mission was
-read with, and under <tt class="docutils literal">reject</tt> refuse such a path with a <tt class="docutils literal">LookupError</tt>
-that says why.</p>
+(<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt>,
+tcs-xtce looks for a relative path that doesn't start with <tt class="docutils literal">.</tt> or
+<tt class="docutils literal">..</tt>, such as <tt class="docutils literal">Bus/Voltage</tt>, from the SpaceSystem the reference
+is in, then from each that encloses it in turn, nearest first, and
+last from the top of the tree, above every document's root, as Yamcs
+does (its <tt class="docutils literal">ReferenceFinder</tt>), the first that names something
+winning. A path that names something from its own SpaceSystem is
+taken, and one that names nothing from anywhere is an unresolved
+reference, an issue in the document, under every reading.</p>
+<p>This default is the user's decision (2026-12-22), and an exception
+to two rules tcs-xtce otherwise keeps. The Element Description, the
+only document that says anything on the point, reads as <tt class="docutils literal">exact</tt>:
+&quot;a qualified NameReference refers to an item specifically pointed to
+by the path&quot; (660.1-G-2, 3.3.1, p. 3-2); where XTCE is silent and the Element Description
+settles a point, tcs-xtce otherwise follows it. And another
+implementation's behaviour is otherwise never a default. Yamcs's
+reading is taken because documents written for Yamcs rely on it and
+it treats a path as <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt> treats an unqualified
+name; a note to the XTCE committee asks it to settle the point.</p>
+<p>Under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> the path names only what it points to
+from its own SpaceSystem, as the Element Description says; tcs-xtce
+0 read it so, which <tt class="docutils literal"><span class="pre">path-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+give too. Under <tt class="docutils literal"><span class="pre">path-scope:reject</span></tt> tcs-xtce refuses as
+unsupported a path that names nothing from its own SpaceSystem but
+names something from one that encloses it, or from the top of the
+tree, as only there do the readings differ. The run-time codec's
+lookups by path (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) follow the
+reading the mission was read with, and under <tt class="docutils literal">reject</tt> refuse such
+a path with a <tt class="docutils literal">LookupError</tt> that says why.</p>
 </li>
 </ol>
 <ol class="arabic" start="100">
@@ -10084,6 +10289,55 @@ its chain by default; its reading <tt class="docutils literal">override</tt>, tc
 tcs-xtce now always does.</p>
 </li>
 </ol>
+<ol class="arabic" start="12">
+<li><p id="reading-incomplete-12"><strong>When a stage that no verifier checks is reached</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). A stage, other than <tt class="docutils literal">release</tt> and <tt class="docutils literal">failed</tt>,
+that none of a meta-command's verifiers checks, its bases' included,
+is reached when the stage before it is reached, in the order
+<tt class="docutils literal">VerifierEnumerationType</tt> gives them; a stage with no verifier
+before it in that order is reached on release. tcs-xtce acts on
+none of these stages: it reports each as written, and this is how a
+commanding system that uses its data is to read them.</p>
+<p>For a <tt class="docutils literal">ParameterToSet</tt>, tcs-xtce follows the Element Description
+(4.4.5.3.7, p. 4-178), which says that a command with no verifier of
+the stage a parameter is set at is taken to have reached it, and
+refuses nothing. Why no option: the specification and the schemas
+leave the point open, and the Element Description settles it, as
+<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says.</p>
+<p>For an <tt class="docutils literal">Interlock</tt> and an alarm suspension, which the Element
+Description doesn't settle, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
+chooses: <tt class="docutils literal">reject</tt>, the default, refuses a meta-command whose
+<tt class="docutils literal">Interlock</tt> (its own or its nearest base's) waits for such a
+stage, or one of whose alarm suspensions starts at one; <tt class="docutils literal">assumed</tt>
+reads the stage as a parameter to set's is read, and reports it as
+given. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">assumed</tt>. A suspension at
+<tt class="docutils literal">release</tt>, the default, is never refused, and nor is one, or an
+<tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>. Nor is anything of a meta-command
+with no verifiers at all, its bases' included: the Element
+Description (4.4.5.3.8, p. 4-179) takes such a command to have been
+released, and tcs-xtce follows it with no option, its suspensions
+starting at its release and its <tt class="docutils literal">Interlock</tt> released at once.
+For the <tt class="docutils literal">Interlock</tt> that is the same reading carried over: with
+no verifier, every stage it could wait for is reached at release.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="28">
+<li><p id="reading-incomplete-28"><strong>A</strong> <tt class="docutils literal">readOnly</tt> <strong>parameter in a</strong> <tt class="docutils literal">ParameterToSet</tt>
+(<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>). By default tcs-xtce refuses, as unsupported, a
+meta-command whose <tt class="docutils literal">ParameterToSet</tt>, its own or a base's, sets a
+parameter whose <tt class="docutils literal">readOnly</tt> is true (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">read-only-set:reject</span></tt>). <tt class="docutils literal"><span class="pre">read-only-set:refuse-set</span></tt> would accept
+the document and refuse each such set when it is to be made, and
+<tt class="docutils literal"><span class="pre">read-only-set:before-reception-only</span></tt> would allow such a set until
+the parameter's first value has come and refuse it after. Both are
+refused as not implemented: tcs-xtce gives a <tt class="docutils literal">ParameterToSet</tt> to
+the application as data and never carries it out, and knowing
+whether a value has come needs a processor that keeps values from
+packet to packet. A program that gives a value to pack, with
+<tt class="docutils literal"><span class="pre">Store::set</span></tt> or its C and Python bridges, is the data source of
+the packet it packs, so no reading refuses that.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
 <h3>Alarms, algorithms and names</h3>
@@ -10128,7 +10382,11 @@ as they were. A monitor's first sample, and each sample until
 <tt class="docutils literal">spanOfInterestInSamples</tt> are kept, has too few. Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sample-span:decimate</span></tt>, these are the
 samples before the first one judged; a sample between those judged
-after it is <a class="reference internal" href="#reading-incomplete-19">reading-incomplete-19</a>'s.</p>
+after it is <a class="reference internal" href="#reading-incomplete-19">reading-incomplete-19</a>'s. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-seconds-span:per-second</span></tt>, once it is built, a sample with no
+sample at least <tt class="docutils literal">spanOfInterestInSeconds</tt> before it has too few
+too, as the schema's alarm waits for the span in seconds as well
+(<a class="reference internal" href="#reading-incomplete-30">reading-incomplete-30</a>).</p>
 </li>
 <li><p id="reading-incomplete-19"><strong>A sample between those a change alarm judges</strong> (<a class="reference external" href="xtce-issues.html#incomplete-19">incomplete
 19</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sample-span:decimate</span></tt>, by
@@ -10205,6 +10463,46 @@ Python runtimes take the readings as flags of the change rule:
 <tt class="docutils literal">XTCE_PK_CHANGE_NEGATIVE_SIGNED</tt> in C, and <tt class="docutils literal">CHANGE_ZERO_NO_ALARM</tt>,
 <tt class="docutils literal">CHANGE_ZERO_INFINITE</tt> and <tt class="docutils literal">CHANGE_NEGATIVE_SIGNED</tt> in Python;
 without them, the rule reads <tt class="docutils literal">error</tt> and <tt class="docutils literal">absolute</tt>.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="29">
+<li><p id="reading-incomplete-29"><strong>The order of a change alarm's ranges of the inside form</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-29">incomplete 29</a>). By default tcs-xtce refuses, as unsupported, a
+<tt class="docutils literal">ChangeAlarmRanges</tt> of the inside form (<tt class="docutils literal"><span class="pre">rangeForm=&quot;inside&quot;</span></tt>, or
+no <tt class="docutils literal">rangeForm</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">range-form:inside</span></tt>) that
+gives more than one range (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-inside-order:reject</span></tt>); with one range there is no order.
+<tt class="docutils literal"><span class="pre">change-inside-order:outside-only</span></tt> takes the schema's order as the
+outside form's alone, and reads an inside change alarm's ranges as
+<tt class="docutils literal">AlarmRangesType</tt>'s inside form says: each raises its level where
+the change lies inside it, and the most severe level among those
+that hold the change is the alarm's. It was tcs-xtce 0's reading,
+which <tt class="docutils literal"><span class="pre">change-inside-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+too. Under either reading, tcs-xtce doesn't check that a change
+alarm's ranges, of either form, keep an order or nest;
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-nesting</span></tt> reads static ranges only
+(<a class="reference internal" href="#reading-undefined-45">reading-undefined-45</a>).</p>
+</li>
+<li><p id="reading-incomplete-30"><strong>A change per second over</strong> <tt class="docutils literal">spanOfInterestInSeconds</tt>
+(<a class="reference external" href="xtce-issues.html#incomplete-30">incomplete 30</a>). By default tcs-xtce refuses, as unsupported, a
+<tt class="docutils literal">ChangeAlarmRanges</tt> of a change per second whose
+<tt class="docutils literal">spanOfInterestInSeconds</tt> isn't 0 (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">change-seconds-span:reject</span></tt>): which earlier sample the change is
+taken from is open for every span, 1 too.
+<tt class="docutils literal"><span class="pre">change-seconds-span:per-second</span></tt> would take the change since the
+latest sample at least <tt class="docutils literal">spanOfInterestInSeconds</tt> before, divided
+by the time between the two samples; a sample with no such sample
+before it would have too few before it, as <a class="reference internal" href="#reading-incomplete-18">reading-incomplete-18</a>
+says. It is refused as not implemented, and its cost is too high
+for now: it needs every sample of the last
+<tt class="docutils literal">spanOfInterestInSeconds</tt> kept, and nothing in the document bounds
+how many there are, so the alarm monitor would allocate memory as it
+runs, which tcs-xtce's monitors never do. A
+<tt class="docutils literal">spanOfInterestInSeconds</tt> of 0, the default, is read as before;
+<tt class="docutils literal">spanOfInterestInSamples</tt> for a change per second is
+<a class="reference internal" href="#reading-contradictory-71">reading-contradictory-71</a>'s. A change per sample with a
+<tt class="docutils literal">spanOfInterestInSeconds</tt> other than 0 is refused as unsupported
+(see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 </ol>
 </div>
@@ -11218,11 +11516,15 @@ and its own list of XTCE 1.2's changes says the type was updated (2.3.2,
 p. 2-2).</p>
 </li>
 <li><p id="reading-contradictory-41"><strong>Escapes in a string</strong> <tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).
-tcs-xtce reads C's simple escapes and <tt class="docutils literal">\0</tt>, and refuses octal,
-hexadecimal and universal-character escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt>, <tt class="docutils literal">\u</tt>
-and <tt class="docutils literal">\U</tt>), so the Element Description's <tt class="docutils literal">\u</tt> is refused, unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> is given (see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>
-and Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+tcs-xtce reads the Element Description's <tt class="docutils literal">\u</tt> with C's simple
+escapes and <tt class="docutils literal">\0</tt>, the <tt class="docutils literal">\u</tt> as C reads a universal character name
+(ISO/IEC 9899:2024, 6.4.3): exactly four hexadecimal digits naming a
+character other than a surrogate. It refuses octal, hexadecimal and
+<tt class="docutils literal">\U</tt> escapes (<tt class="docutils literal">\ooo</tt>, <tt class="docutils literal">\x</tt> and <tt class="docutils literal">\U</tt>) as unsupported, unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-escapes:full-escapes</span></tt> is given (see
+<a class="reference internal" href="#reading-undefined-23">reading-undefined-23</a>, which says why <tt class="docutils literal">\u</tt> needs no option, and
+Initial values under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Earlier versions refused
+the Element Description's <tt class="docutils literal">\u</tt> unless <tt class="docutils literal"><span class="pre">full-escapes</span></tt> was given.</p>
 </li>
 <li><p id="reading-contradictory-42"><strong>Element Description examples the schema refuses</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-42">contradictory 42</a>). tcs-xtce follows the schema: its reader checks
@@ -11863,6 +12165,29 @@ the reader.</p>
 acts on it, so none of its output depends on the reading; a program that
 acts on it meets the point itself.</p>
 </li>
+</ol>
+<ol class="arabic simple" start="91">
+<li><p id="reading-contradictory-91"><strong>Whether a significance must be confirmed before sending</strong>
+(<a class="reference external" href="xtce-issues.html#contradictory-91">contradictory 91</a>). By default tcs-xtce refuses, as unsupported,
+a meta-command that has a significance, a <tt class="docutils literal">DefaultSignificance</tt> or
+a <tt class="docutils literal">ContextSignificance</tt>, its own or a base's (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">significance-confirm:reject</span></tt>). That is the narrowest refusal that
+leaves nothing to a reading: the readings differ on every default
+significance, whatever its level, and a context's stands in for the
+default while its context holds, which the sources don't settle
+either way. <tt class="docutils literal"><span class="pre">significance-confirm:confirm-required</span></tt> reports each
+significance as one that the commanding system must have confirmed
+before it sends the command, as the Element Description says;
+<tt class="docutils literal"><span class="pre">significance-confirm:confirm-optional</span></tt> reports it as one whose
+confirming the system decides, as the specification says. tcs-xtce
+sends no commands and has no confirming step of its own: it gives the
+reading with each significance, as <tt class="docutils literal"><span class="pre">Significance::confirm_required</span></tt>
+in Rust, <tt class="docutils literal">confirm_required</tt> in C's <tt class="docutils literal">xtce_dyn_significance_info</tt>
+and C++'s <tt class="docutils literal">Significance</tt>, and the <tt class="docutils literal">confirm_required</tt> key in
+Python.</p>
+</li>
+</ol>
+<ol class="arabic" start="64">
 <li><p id="reading-contradictory-64"><strong>Which way a transmission constraint works</strong> (<a class="reference external" href="xtce-issues.html#contradictory-64">contradictory 64</a>).
 tcs-xtce gives a transmission constraint to the application as data
 and never acts on it (see Sending a command under <a class="reference internal" href="#supported-xtce">Supported
@@ -11967,11 +12292,21 @@ that acts on it meets the point itself.</p>
 <li><p id="reading-contradictory-75"><strong>Where a base meta-command's parameters to set go</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-75">contradictory 75</a>). Where only one meta-command along the chain
 gives parameters to set, they are taken as they are. Where more than
-one does, the document is rejected; <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">parameter-to-set-inheritance:base-first-all</span></tt> appends each derived
-command's to its base's, keeping all, and <tt class="docutils literal"><span class="pre">own-first-replace</span></tt> puts the
-derived command's first, each replacing a base's for the same
-parameter.</p>
+one does, the document is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">parameter-to-set-inheritance:reject</span></tt>). Under every other reading a
+derived command's entry for a parameter that a base also sets
+overrides the base's, as the Element Description's Table 4-20 says,
+which the specification and the schemas leave unsaid.
+<tt class="docutils literal"><span class="pre">parameter-to-set-inheritance:base-first-in-place</span></tt> appends each
+derived command's to its base's, as the specification and the
+schemas say, an overriding entry taking the place of the base's;
+<tt class="docutils literal"><span class="pre">base-first-moved</span></tt> appends them too, an overriding entry going
+after all the base's and the base's being dropped; and
+<tt class="docutils literal"><span class="pre">own-first-replace</span></tt> puts the derived command's first, each
+replacing a base's for the same parameter, as Table 4-20 says.
+The reading <tt class="docutils literal"><span class="pre">base-first-all</span></tt>, which appended them and kept every
+base's entry, overridden or not, was removed, as Table 4-20's
+overriding holds under every reading.</p>
 </li>
 <li><p id="reading-contradictory-76"><strong>How a block's step gives argument values</strong> (<a class="reference external" href="xtce-issues.html#contradictory-76">contradictory 76</a>).
 tcs-xtce follows the schemas: a step's values are in an
@@ -12278,8 +12613,8 @@ seconds to have passed before it is to trigger&quot; (XTCE 1.3 schema, line
 5920): a change per second, <tt class="docutils literal"><span class="pre">changeType=&quot;changePerSecond&quot;</span></tt> or by
 default, is the change since the sample <tt class="docutils literal">spanOfInterestInSamples</tt>
 before, and raises nothing until there is one. A
-<tt class="docutils literal">spanOfInterestInSeconds</tt> other than 0 is refused as unsupported
-(see <a class="reference internal" href="#not-implemented">Not implemented</a>); <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> leaves out that
+<tt class="docutils literal">spanOfInterestInSeconds</tt> other than 0 is refused as
+<a class="reference internal" href="#reading-incomplete-30">reading-incomplete-30</a> says; <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> leaves out that
 field's alarm and lists it with what was skipped.</p>
 <p>The Element Description's reading, that <tt class="docutils literal">spanOfInterestInSamples</tt>
 &quot;should be ignored if changeType is set to 'changePerSecond'&quot; and
@@ -12465,8 +12800,8 @@ occurrence overrides every earlier one, so that
 reads <tt class="docutils literal">overlap</tt> as <tt class="docutils literal">reject</tt>. An unknown issue or resolution is an
 error that lists the known ones.</p>
 <p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt>,
-<tt class="docutils literal"><span class="pre">spline-outside</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> has the resolution
-<tt class="docutils literal">reject</tt>, which
+<tt class="docutils literal"><span class="pre">spline-outside</span></tt>, <tt class="docutils literal"><span class="pre">trailing-data</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> has
+the resolution <tt class="docutils literal">reject</tt>, which
 rejects a document only where the issue's readings would give it
 different results: a document
 that never reaches the gap is read as every reading reads it. Where that
@@ -12474,12 +12809,25 @@ depends on data seen only at run time, <tt class="docutils literal">reject</tt> 
 that could make them differ. The table below gives what each issue's
 <tt class="docutils literal">reject</tt> refuses. A refusal when the document is read is <tt class="docutils literal">reject</tt>,
 and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.
-<tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt>, <tt class="docutils literal"><span class="pre">spline-outside</span></tt> and
-<tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> have no <tt class="docutils literal">reject</tt>, and their default is
-<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved for each: only a value
-a packet holds or a program gives relies on them, never the document
-(see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>, <a class="reference internal" href="#reading-undefined-101">reading-undefined-101</a>,
-<a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a> and <a class="reference internal" href="#reading-undefined-47">reading-undefined-47</a>).</p>
+<tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt>, <tt class="docutils literal"><span class="pre">spline-outside</span></tt>,
+<tt class="docutils literal"><span class="pre">trailing-data</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> have no <tt class="docutils literal">reject</tt>, and
+their default is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved for
+each: only a value a packet holds or a program gives relies on them,
+never the document (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>,
+<a class="reference internal" href="#reading-undefined-102">reading-undefined-102</a>, <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>,
+<a class="reference internal" href="#reading-undefined-92">reading-undefined-92</a> and <a class="reference internal" href="#reading-undefined-47">reading-undefined-47</a>).</p>
+<p><tt class="docutils literal">reject</tt> is the default of every issue that has it but two, each an
+exception the user approved. <tt class="docutils literal"><span class="pre">path-scope</span></tt> defaults to <tt class="docutils literal">upward</tt>,
+looking for a relative path from each enclosing SpaceSystem as Yamcs
+does, although the Element Description reads as <tt class="docutils literal">exact</tt>: the user
+chose to follow Yamcs here, an exception both to following the Element
+Description where XTCE is silent and to never making another
+implementation's behaviour the default, and a note asks the XTCE
+committee to settle the point (<a class="reference internal" href="#reading-undefined-91">reading-undefined-91</a>).
+<tt class="docutils literal"><span class="pre">signed-encoding</span></tt> defaults to <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, the schema's reading,
+which tcs-xtce has always taken, as its refusal would refuse every
+integer type whose encoding is unsigned and whose <tt class="docutils literal">signed</tt> is left at
+its default (<a class="reference internal" href="#reading-contradictory-54">reading-contradictory-54</a>).</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -12489,8 +12837,8 @@ version had; issues added later keep their defaults, and a later item
 for an issue overrides it, as in <tt class="docutils literal"><span class="pre">all:tcsxtce-0,overlap:reject</span></tt>.
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives the defaults of every version before 1.0, which
 read some issues another way by default; 1.0 made <tt class="docutils literal">reject</tt> the
-default of every issue that has one, and the table below notes each issue whose default
-differed before it. <tt class="docutils literal"><span class="pre">tcsxtce-1</span></tt> gives 1.0's defaults. Only a major
+default of every issue that has one but the two above, and the table
+below notes each issue whose default differed before it. <tt class="docutils literal"><span class="pre">tcsxtce-1</span></tt> gives 1.0's defaults. Only a major
 version may be named: a minor number, a version newer than the one
 running, and, for one issue, a version older than the issue are errors
 that say so.</p>
@@ -13297,6 +13645,19 @@ calibrator computes it. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as the schema's
 &quot;the calibrator's value only&quot; names neither value.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-inside-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> of the inside form with more than one range
+is refused as unsupported, as the schema orders a change alarm's
+ranges for the outside form only (<a class="reference external" href="xtce-issues.html#incomplete-29">incomplete 29</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">outside-only</span></tt></td>
+<td>The order is the outside form's alone: an inside change alarm's
+ranges are read as <tt class="docutils literal">AlarmRangesType</tt>'s inside form nests them,
+the most severe range that holds the change giving the level. It
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-rate-span</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ChangeAlarmRanges</tt> of a change per second is refused as
@@ -13344,6 +13705,20 @@ would cost too much (see <a class="reference internal" href="#reading-undefined-
 against the one that many before it; those between are given what
 <tt class="docutils literal"><span class="pre">change-unjudged</span></tt> gives. Source: the Element Description
 (4.3.2.3.7.3.4, p. 4-61).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">change-seconds-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> of a change per second whose
+<tt class="docutils literal">spanOfInterestInSeconds</tt> isn't 0 is refused as unsupported, as
+XTCE doesn't say which earlier sample the change is from, or whether
+it is divided by the span (<a class="reference external" href="xtce-issues.html#incomplete-30">incomplete 30</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">per-second</span></tt></td>
+<td>Not implemented: it needs storage nothing bounds (see
+<a class="reference internal" href="#reading-incomplete-30">reading-incomplete-30</a>). The change since the latest sample at
+least <tt class="docutils literal">spanOfInterestInSeconds</tt> before, divided by the time
+between them.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-sign</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -13570,6 +13945,16 @@ start to <tt class="docutils literal">bitsFromReference</tt> bits before the end
 tcs-xtce's own. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
 it.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-window-start</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CheckWindow</tt> without <tt class="docutils literal">timeToStartChecking</tt> is refused as
+unsupported, as the schema gives it no default (<a class="reference external" href="xtce-issues.html#undefined-144">undefined 144</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">window-origin</span></tt></td>
+<td>Checking starts at the window's origin, the time
+<tt class="docutils literal">timeWindowIsRelativeTo</tt> names: the start is reported as <tt class="docutils literal">PT0S</tt>.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">checksum-fletcher</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">fletcher16</tt> or <tt class="docutils literal">fletcher32</tt> is refused as
@@ -13644,6 +14029,30 @@ XTCE doesn't say which Unix <tt class="docutils literal">sum</tt> it is (<a clas
 <td><tt class="docutils literal">sysv</tt></td>
 <td>System V <tt class="docutils literal">sum</tt>'s 16-bit checksum. Source: System V and GNU
 <tt class="docutils literal">sum <span class="pre">-s</span></tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-alarm-check</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A value whose type is a parameter type a <tt class="docutils literal">CommandMetaData</tt> defines
+with an alarm is refused where something other than decoding gives
+it its value: a <tt class="docutils literal">ParameterToSet</tt> that sets it, or a container or
+meta-command of the <tt class="docutils literal">CommandMetaData</tt> that packs it. XTCE doesn't
+say whether the alarm of a value set is checked
+(<a class="reference external" href="xtce-issues.html#undefined-153">undefined 153</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">on-set</span></tt></td>
+<td>The alarm is checked each time the value is set, as a decoded
+value's is when it arrives: a <tt class="docutils literal">ParameterToSet</tt> says so
+(<tt class="docutils literal">check_alarm</tt>), and <tt class="docutils literal"><span class="pre">Mission::set_alarms</span></tt> gives the levels of
+the values set in a store. Source: the Element Description, which
+makes a command parameter type's alarm elements those of telemetry
+(4.4.2.3, p. 4-160).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">decode-only</span></tt></td>
+<td>The alarm is checked only on a value decoded; <tt class="docutils literal">set_alarms</tt> is
+refused. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own, as an alarm is a check on what is received.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base-check-transform</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15184,9 +15593,17 @@ and the Element Description combine them differently
 (<a class="reference external" href="xtce-issues.html#contradictory-75">contradictory 75</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">base-first-all</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">base-first-in-place</span></tt></td>
 <td>The base's come first and the derived command's are appended to
-them, all kept, as the specification and the schemas say.</td>
+them, as the specification and the schemas say; a derived command's
+entry for a parameter a base sets takes the base entry's place.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">base-first-moved</span></tt></td>
+<td>The base's come first and the derived command's are appended to
+them, as the specification and the schemas say; a derived command's
+entry for a parameter a base sets goes after all the base's, and
+the base's is dropped.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">own-first-replace</span></tt></td>
@@ -15260,22 +15677,26 @@ group first, as <tt class="docutils literal"><span class="pre">partial-bit-order
 <tt class="docutils literal">0xABC</tt> is <tt class="docutils literal">BC A0</tt>. Values of up to 128 bits.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">path-scope</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
+<td><tt class="docutils literal">upward</tt></td>
 <td>A relative path that names nothing from the SpaceSystem the
-reference is in, but something from one that encloses it, is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>).</td>
+reference is in is looked for from each enclosing SpaceSystem in
+turn, nearest first, as <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt> looks for an
+unqualified name (<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). The default, though <tt class="docutils literal">reject</tt>
+is offered, by the user's decision, against the Element
+Description, which reads as <tt class="docutils literal">exact</tt>; a note asks the XTCE
+committee to settle it. Before 1.0 the default was <tt class="docutils literal">exact</tt>, and
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes that. Source: Yamcs.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">exact</tt></td>
 <td>It names only what it points to from the SpaceSystem the reference
-is in. Source: the Element Description, 3.3.1 b. It was the default
-before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+is in. Source: the Element Description, 3.3.1 b.</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">upward</tt></td>
-<td>It is looked for from the SpaceSystem the reference is in, then
-from each enclosing one in turn, as <tt class="docutils literal"><span class="pre">name-scope:upward</span></tt> looks for
-an unqualified name. Source: Yamcs.</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A relative path that names nothing from the SpaceSystem the
+reference is in, but something from one that encloses it, is
+refused as unsupported.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">path-short-name</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15401,6 +15822,18 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-19">
 value is, and the comparison's value is read as the calibrated
 value's is. Source: tcs-xtce's own, as no document says what the
 raw value of a number held as text is.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">read-only-set</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ParameterToSet</tt> of a parameter whose <tt class="docutils literal">readOnly</tt> is true is
+refused as unsupported, as XTCE doesn't say whether a meta-command
+may set it (<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">refuse-set</span></tt>, <tt class="docutils literal"><span class="pre">before-reception-only</span></tt></td>
+<td>Not implemented: they need a processor that carries out the set
+(see <a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>). The document taken and each such set
+refused; or each allowed until the parameter's first value comes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">remainder-reflect</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15610,6 +16043,42 @@ base's first, then its own. Source: the schema's
 <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394; 1.2, line
 2320; 1.1, line 1013).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">set-on-failed</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command with a <tt class="docutils literal">ParameterToSet</tt> whose
+<tt class="docutils literal">setOnVerification</tt> is <tt class="docutils literal">failed</tt>, its own or one it inherits, is
+refused as unsupported, as XTCE doesn't say when the failed stage is
+reached (<a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">failed-verifier</span></tt></td>
+<td>The parameter is reported as set only when the command's
+<tt class="docutils literal">FailedVerifier</tt>, its own or a base's, passes (<tt class="docutils literal">failed_when</tt>
+<tt class="docutils literal"><span class="pre">failed-verifier</span></tt>); for a command without one,
+<tt class="docutils literal"><span class="pre">set-on-failed-unverified</span></tt> decides. A third reading,
+<tt class="docutils literal"><span class="pre">any-failure</span></tt>, set whenever the command's verification ends in
+failure, is to come.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">set-on-failed-unverified</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command with a <tt class="docutils literal">ParameterToSet</tt> whose
+<tt class="docutils literal">setOnVerification</tt> is <tt class="docutils literal">failed</tt>, and no <tt class="docutils literal">FailedVerifier</tt>, its
+own or a base's, is refused as unsupported, as the Element
+Description's assumption that a missing verifier's stage is reached
+would set it on a command also taken to complete
+(<a class="reference external" href="xtce-issues.html#undefined-155">undefined 155</a>). Reached only where <tt class="docutils literal"><span class="pre">set-on-failed</span></tt> accepts the
+parameter to set.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">never</tt></td>
+<td>The parameter is reported as never set (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal">never</tt>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">assumed</tt></td>
+<td>The parameter is reported as set at the command's release, and not
+again if the command then fails (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">at-release</span></tt>).
+Source: the Element Description, 4.4.5.3.7, p. 4-178.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">short-flag</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">VariableFrameStream</tt>'s flag of fewer than 2 bits is refused as
@@ -15652,6 +16121,23 @@ are still refused, as each would hold only 0.</td>
 under <tt class="docutils literal">twos</tt>; sign-magnitude and ones' complement read either bit
 as 0 (+0 and -0), and encode 0 as a 0 bit, refusing any other value
 with <tt class="docutils literal">OutOfRange</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">significance-confirm</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command with a significance, its own or a base's, is refused
+as unsupported, as XTCE doesn't agree on whether sending it waits
+for someone to confirm it (<a class="reference external" href="xtce-issues.html#contradictory-91">contradictory 91</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">confirm-required</span></tt></td>
+<td>Each significance is reported as needing confirmation before the
+command is sent. Source: the Element Description.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">confirm-optional</span></tt></td>
+<td>Each significance is reported as one whose confirming the
+commanding system decides. Source: the specification and the
+schemas.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-absent</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15824,6 +16310,25 @@ too few operands, is an issue in the document.</td>
 <td>The value on top of the stack is the result, the others ignored.
 Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">stage-without-verifier</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command whose <tt class="docutils literal">Interlock</tt> (its own or its nearest base's)
+waits for, or one of whose alarm suspensions starts at, a stage
+that none of its verifiers, its bases' included, checks is refused
+as unsupported, as XTCE says when such a stage is reached only for
+a parameter to set (<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). <tt class="docutils literal">release</tt>, which no
+verifier checks, and <tt class="docutils literal">failed</tt> are never refused under this
+setting, and nor is anything of a meta-command with no verifiers
+at all, whose suspensions start at its release and whose
+<tt class="docutils literal">Interlock</tt> is released at once.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">assumed</tt></td>
+<td>The stage is reported as given, to be taken as reached when the
+stage before it is, as the Element Description has it for a
+parameter to set. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: the Element Description, 4.4.5.3.7, p. 4-178.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">starting-index</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An array type with a dimension whose <tt class="docutils literal">StartingIndex</tt> isn't a
@@ -15860,9 +16365,10 @@ byte as a number.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-escapes</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A string <tt class="docutils literal">initialValue</tt> may have C's simple escapes and <tt class="docutils literal">\0</tt>;
-octal, hexadecimal and universal-character escapes are refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>, <a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).</td>
+<td>A string <tt class="docutils literal">initialValue</tt> may have C's simple escapes, <tt class="docutils literal">\0</tt> and
+<tt class="docutils literal">\u</tt> (read whatever the reading, see <a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>); octal,
+hexadecimal and <tt class="docutils literal">\U</tt> escapes are refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-23">undefined 23</a>, <a class="reference external" href="xtce-issues.html#contradictory-41">contradictory 41</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">full-escapes</span></tt></td>
@@ -15870,8 +16376,8 @@ unsupported (<a class="reference external" href="xtce-issues.html#undefined-23">
 to three octal digits) and <tt class="docutils literal">\x</tt> (every hexadecimal digit that
 follows) each give one code unit of the string's character set, so
 <tt class="docutils literal">\xC3\xA9</tt> is é in UTF-8 and Ã© in ISO-8859-1, and code units in a
-row must be text in that set; <tt class="docutils literal">\u</tt> with four hexadecimal digits
-and <tt class="docutils literal">\U</tt> with eight give a character.</td>
+row must be text in that set; <tt class="docutils literal">\U</tt> with eight hexadecimal digits,
+like <tt class="docutils literal">\u</tt>, gives a character.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">string-fixed-padding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16849,8 +17355,8 @@ with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span 
 Yamcs's readings (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>).</td>
 </tr>
 <tr><td>Relative paths searched upward</td>
-<td>Takes Yamcs's reading of <a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">path-scope:upward</span></tt>.</td>
+<td>Takes Yamcs's reading of <a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a> by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt>), by the user's decision.</td>
 </tr>
 <tr><td>A meta-command always extends its base's container</td>
 <td>Takes Yamcs's reading of the first of the points of

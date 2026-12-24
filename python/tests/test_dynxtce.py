@@ -299,6 +299,40 @@ class DynamicTest(unittest.TestCase):
                                     "^no parameter X: looked for /Sat/Sub/X$"):
             m.parameter(sub, "X")
 
+    def test_a_path_is_looked_up_as_path_scope_says(self):
+        # X is in /Sat/Sub; the relative path Sub/X, looked up from
+        # /Sat/Sub/Deep, names nothing from there, and is looked for from
+        # each enclosing SpaceSystem in turn by default, as --resolve-open
+        # path-scope:upward says (undefined 91).
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet>"
+               b'</TelemetryMetaData><SpaceSystem name="Sub">'
+               b"<TelemetryMetaData><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="../U8"/>'
+               b"</ParameterSet></TelemetryMetaData>"
+               b'<SpaceSystem name="Deep"/></SpaceSystem></SpaceSystem>')
+        for readings in ([], ["path-scope:upward"]):
+            with self.subTest(readings=readings):
+                m = Mission([doc], resolve_open=readings)
+                deep = m.space_system(m.top, "Sat/Sub/Deep")
+                self.assertEqual(m.path_of(m.parameter(deep, "Sub/X")),
+                                 "/Sat/Sub/X")
+        m = Mission([doc], resolve_open=["path-scope:reject"])
+        deep = m.space_system(m.top, "Sat/Sub/Deep")
+        with self.assertRaisesRegex(LookupError,
+                                    "it names /Sat/Sub/X.*resolve_open="
+                                    r'\["path-scope:reject"\] rejects it'):
+            m.parameter(deep, "Sub/X")
+        m = Mission([doc], resolve_open=["path-scope:exact"])
+        deep = m.space_system(m.top, "Sat/Sub/Deep")
+        with self.assertRaisesRegex(LookupError,
+                                    "^no parameter Sub/X: looked for "
+                                    "/Sat/Sub/Deep/Sub/X$"):
+            m.parameter(deep, "Sub/X")
+
     def test_a_raw_value_outside_its_range_is_refused_unless_skipped(self):
         # X is valid from 0 to 100 in an 8-bit encoding: raw 127 is refused
         # by default, and packed as it is once the check is skipped; raw
@@ -420,7 +454,8 @@ class DynamicTest(unittest.TestCase):
                b'<CompleteVerifier name="Done">'
                b'<Comparison parameterRef="N" value="6"'
                b' useCalibratedValue="false"/>'
-               b'<CheckWindow timeToStopChecking="PT10S"/>'
+               b'<CheckWindow timeToStartChecking="PT0S" '
+               b'timeToStopChecking="PT10S"/>'
                b"</CompleteVerifier></VerifierSet></MetaCommand>"
                b"</MetaCommandSet></CommandMetaData></SpaceSystem>")
         with self.assertRaisesRegex(ValueError, "raw-no-encoding:reject"):
@@ -2214,8 +2249,10 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(v[1]["condition"],
                          {"kind": "change", "parameter": param("F"),
                           "delta": 2.5})
-        self.assertEqual(v[1]["window"]["start"], None)
-        self.assertEqual(v[1]["window"]["start_duration"], None)
+        # No timeToStartChecking: the window's origin, under
+        # check-window-start:window-origin (undefined 144).
+        self.assertEqual(v[1]["window"]["start"], "PT0S")
+        self.assertEqual(v[1]["window"]["start_duration"], seconds(0))
         self.assertEqual(v[1]["window"]["stop_duration"],
                          dict(seconds(0), minutes=1,
                               fixed_nanoseconds=60 * 10**9))
@@ -2285,6 +2322,36 @@ class CommandingTest(unittest.TestCase):
                     resolve_open=[*COMMANDING_READINGS,
                                   "significance-inheritance:additive"])
 
+    def test_significance_confirm_readings(self):
+        """--resolve-open significance-confirm (contradictory 91): reject
+        refuses a meta-command with a significance; confirm-required and
+        confirm-optional say whether each must be confirmed."""
+        doc = (MISSION / "commanding.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "significance-confirm:reject"])
+        self.assertIn("significance-confirm:reject", str(e.exception))
+        for reading, want in [("confirm-required", True),
+                              ("confirm-optional", False)]:
+            m = Mission([doc],
+                        resolve_open=[*COMMANDING_READINGS,
+                                      f"significance-confirm:{reading}"])
+            s = m.significance(m.meta_command(m.top, "/Sat/Sub/Cmd"))
+            self.assertEqual([x["confirm_required"] for x in s],
+                             [want, want, want])
+
+    def test_check_window_start_reject(self):
+        """--resolve-open check-window-start:reject (undefined 144)
+        refuses a CheckWindow without timeToStartChecking;
+        window-origin, the readings', is checked above."""
+        doc = (MISSION / "commanding.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc],
+                    resolve_open=[*COMMANDING_READINGS,
+                                  "check-window-start:reject"])
+        self.assertIn("check-window-start:reject", str(e.exception))
+
     def test_constraints_its_own_first(self):
         c = self.m.constraints(self.cmd)
         self.assertEqual(
@@ -2329,7 +2396,8 @@ class CommandingTest(unittest.TestCase):
         s = self.m.parameters_to_set(self.cmd)
         self.assertEqual(s[0],
                          {"by": "/Sat/Sub/Cmd", "parameter": param("Mode"),
-                          "value": value("On"), "set_on": "accepted"})
+                          "value": value("On"), "set_on": "accepted",
+                          "failed_when": None, "check_alarm": False})
         raw_before = param("F", instance=-1, calibrated=False)
         self.assertEqual(
             s[1]["value"],
@@ -2343,6 +2411,31 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual((s[1]["parameter"], s[1]["set_on"]),
                          (param("T"), "complete"))
         self.assertEqual(len(s), 2)
+
+    def test_set_on_failed_readings(self):
+        """--resolve-open set-on-failed (undefined 154) and
+        set-on-failed-unverified (undefined 155) on set-on-failed.xtce:
+        each one's reject, the default, refuses a parameter to set at
+        failed, and each reading that accepts it gives its failed_when;
+        one at another stage has none."""
+        doc = (MISSION / "set-on-failed.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc])
+        self.assertIn("set-on-failed:reject", str(e.exception))
+        on = "set-on-failed:failed-verifier"
+        with self.assertRaises(ValueError) as e:
+            Mission([doc], resolve_open=[on])
+        self.assertIn("set-on-failed-unverified:reject", str(e.exception))
+        cases = [("never", "/Sat/Checked", "failed-verifier"),
+                 ("never", "/Sat/Unchecked", "never"),
+                 ("assumed", "/Sat/Unchecked", "at-release")]
+        for unverified, name, when in cases:
+            given = [on, "set-on-failed-unverified:" + unverified]
+            m = Mission([doc], resolve_open=given)
+            s = m.parameters_to_set(m.meta_command(m.top, name))
+            self.assertEqual([(x["set_on"], x["failed_when"]) for x in s],
+                             [("failed", when), ("complete", None)],
+                             (name, unverified))
 
     def test_alarm_suspensions(self):
         self.assertEqual(
@@ -2474,6 +2567,93 @@ class ValidityWithholdTest(unittest.TestCase):
         with self.assertRaisesRegex(
                 ValueError, "the algorithm giving Sum.*withheld-input:reject"):
             self.read("validity-effect:withhold")
+
+
+class StringEscapesTest(unittest.TestCase):
+    """A string initialValue's \\u escape is read as C reads a universal
+    character name (ISO/IEC 9899:2024, 6.4.3) with no option, the Element
+    Description settling that \\u is an escape (undefined 23, contradictory
+    41); escapes C refuses are refused through Python too."""
+
+    @staticmethod
+    def doc(value: str) -> bytes:
+        """Gives a document whose command Go sends a 64-bit UTF-8 string
+        argument S, starting with an initialValue.
+
+        Args:
+            value: The initialValue, as written in the document.
+
+        Returns:
+            The document.
+        """
+        return ('<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" '
+                'name="Sat"><CommandMetaData><ArgumentTypeSet>'
+                f'<StringArgumentType name="T" initialValue="{value}">'
+                '<StringDataEncoding encoding="UTF-8"><SizeInBits><Fixed>'
+                '<FixedValue>64</FixedValue></Fixed><TerminationChar>00'
+                '</TerminationChar></SizeInBits></StringDataEncoding>'
+                '</StringArgumentType></ArgumentTypeSet><MetaCommandSet>'
+                '<MetaCommand name="Go"><ArgumentList><Argument name="S" '
+                'argumentTypeRef="T"/></ArgumentList><CommandContainer '
+                'name="GoC"><EntryList><ArgumentRefEntry argumentRef="S"/>'
+                '</EntryList></CommandContainer></MetaCommand>'
+                '</MetaCommandSet></CommandMetaData></SpaceSystem>').encode()
+
+    def read(self, value: str, resolve: list[str] | None = None) -> Mission:
+        """Reads the document of doc, T's size counting its terminator
+        (string-size-includes:counted-in, since undefined 12 is refused by
+        default).
+
+        Args:
+            value:   T's initialValue, as written in the document.
+            resolve: Further --resolve-open readings.
+
+        Returns:
+            The mission.
+        """
+        return Mission([self.doc(value)],
+                       resolve_open=["string-size-includes:counted-in",
+                                     *(resolve or [])])
+
+    def packed(self, value: str, resolve: list[str]) -> bytes:
+        """Packs command Go with S at its initialValue.
+
+        Args:
+            value:   S's initialValue, as written in the document.
+            resolve: Further --resolve-open readings.
+
+        Returns:
+            The packed command.
+        """
+        m = self.read(value, resolve)
+        return m.pack(m.meta_command(m.top, "/Sat/Go"), m.store())
+
+    def test_u_is_read_with_no_option(self):
+        for resolve in [[], ["string-escapes:full-escapes"]]:
+            self.assertEqual(self.packed(r"a\u00e9\u0041", resolve),
+                             b"a\xc3\xa9A\x00\x00\x00\x00")
+
+    def test_too_few_digits_are_refused(self):
+        with self.assertRaisesRegex(
+                ValueError,
+                r"\\u0e9, with 3 hexadecimal digits at the end of the value,"
+                r" where \\u takes exactly four.*ISO/IEC 9899:2024, 6\.4\.3"):
+            self.read(r"\u0e9")
+
+    def test_a_surrogate_is_refused(self):
+        with self.assertRaisesRegex(
+                ValueError, r"\\uD800, naming D800, a surrogate code point"):
+            self.read(r"\uD800")
+
+    def test_big_u_is_refused_unless_full_escapes(self):
+        with self.assertRaisesRegex(
+                ValueError,
+                r"\\U, that tcs-xtce doesn't read; "
+                r'resolve_open=\["string-escapes:full-escapes"\]'):
+            self.read(r"\U0001F600")
+        self.assertEqual(
+            self.packed(r"\U0001F600", ["string-escapes:full-escapes"]),
+            b"\xf0\x9f\x98\x80\x00\x00\x00\x00")
 
 
 class UnitsTest(unittest.TestCase):
@@ -2613,6 +2793,95 @@ class UnitReadingsTest(unittest.TestCase):
         m = Mission([self.DOC], resolve_open=["unit-text-space:trim"],
                     match_implementation=["unit-inheritance:yamcs"])
         self.assertEqual(self.texts(m, "DerivedP"), [])
+
+
+class CommandAlarmCheckTest(unittest.TestCase):
+    """The alarm of a value of a CommandMetaData's parameter type that is
+    set rather than decoded, as --resolve-open command-alarm-check reads
+    it (undefined 153): Lvl, whose type has a warning outside 0 to 10, is
+    set by Cmd's ParameterToSet and packed by Cmd."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="Sat">
+  <CommandMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Level" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm><StaticAlarmRanges rangeForm="outside">
+          <WarningRange minInclusive="0" maxInclusive="10"/>
+        </StaticAlarmRanges></DefaultAlarm>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Lvl" parameterTypeRef="Level"/>
+    </ParameterSet>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="A8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Cmd">
+        <ArgumentList>
+          <Argument name="Op" argumentTypeRef="A8" initialValue="0"/>
+        </ArgumentList>
+        <CommandContainer name="CmdC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+          <ParameterRefEntry parameterRef="Lvl"/>
+        </EntryList></CommandContainer>
+        <ParameterToSetList>
+          <ParameterToSet parameterRef="Lvl"><NewValue>5</NewValue>
+          </ParameterToSet>
+        </ParameterToSetList>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>"""
+
+    def set_alarms(self, m: Mission) -> list:
+        """Sets Op to 1 and Lvl to 11 and gives the alarms of the values
+        set.
+
+        Args:
+            m: The mission.
+
+        Returns:
+            What Mission.set_alarms gives.
+        """
+        cmd = m.meta_command(m.top, "/Sat/Cmd")
+        store = m.store()
+        store.set(m.argument(cmd, "Op"), 1)
+        store.set(m.parameter(m.top, "/Sat/Lvl"), 11)
+        return m.set_alarms(cmd, store)
+
+    def check_alarm(self, m: Mission) -> bool:
+        """Gives whether Lvl's ParameterToSet asks for its alarm.
+
+        Args:
+            m: The mission.
+
+        Returns:
+            Its check_alarm.
+        """
+        (s,) = m.parameters_to_set(m.meta_command(m.top, "/Sat/Cmd"))
+        return s["check_alarm"]
+
+    def test_reject_refuses_the_document_by_default(self):
+        with self.assertRaisesRegex(ValueError, "command-alarm-check"):
+            Mission([self.DOC])
+
+    def test_on_set_checks_the_alarm_of_a_value_set(self):
+        m = Mission([self.DOC], resolve_open=["command-alarm-check:on-set"])
+        self.assertTrue(self.check_alarm(m))
+        self.assertEqual(self.set_alarms(m), [("Lvl", "warning")])
+
+    def test_decode_only_refuses_to_check_a_value_set(self):
+        m = Mission([self.DOC],
+                    resolve_open=["command-alarm-check:decode-only"])
+        self.assertFalse(self.check_alarm(m))
+        with self.assertRaisesRegex(UnsupportedError,
+                                    "command-alarm-check:on-set"):
+            self.set_alarms(m)
 
 
 class MetadataTest(unittest.TestCase):

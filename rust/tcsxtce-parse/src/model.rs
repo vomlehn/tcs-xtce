@@ -3531,6 +3531,11 @@ pub struct Alarm {
     pub note: String,
     /// Bound: the key of its value, as [`Watched::key`] gives it.
     pub key: String,
+    /// Whether the type is a parameter type a CommandMetaData defines,
+    /// whose alarm on a value set rather than decoded `--resolve-open
+    /// command-alarm-check` reads (undefined 153). Not part of the
+    /// canonical text.
+    pub command: bool,
 }
 value_record!(Alarm, "Alarm", [path, default, contexts, note, key]);
 
@@ -5216,7 +5221,12 @@ impl Duration {
 pub enum Window {
     /// A CheckWindow: its times, read from their `xs:duration`s.
     Times {
-        /// When checking starts, if given.
+        /// When checking starts: its timeToStartChecking, or `PT0S`,
+        /// the window's origin, where it has none, under `--resolve-open
+        /// check-window-start:window-origin` (undefined 144). Never
+        /// `None` since that reading came, as a window without one is
+        /// otherwise refused; an `Option` still for the programs written
+        /// before.
         start: Option<Duration>,
         /// When checking stops.
         stop: Duration,
@@ -5296,6 +5306,12 @@ pub struct Significance {
     pub level: String,
     /// The qualified name of the SpaceSystem at risk.
     pub at_risk: String,
+    /// Whether the commanding system must have it confirmed before it
+    /// sends the command: true under `--resolve-open
+    /// significance-confirm:confirm-required`, as the Element
+    /// Description says; false under `confirm-optional`, as the
+    /// specification leaves it to the system (contradictory 91).
+    pub confirm_required: bool,
 }
 
 /// One of a meta-command's transmission constraints, as data: a
@@ -5376,6 +5392,59 @@ pub struct ParameterToSet {
     /// Its setOnVerification, as the schema names it (`complete` when not
     /// given).
     pub set_on: String,
+    /// When it is made, for a setOnVerification of `failed`, as
+    /// `--resolve-open set-on-failed` (undefined 154) and
+    /// `set-on-failed-unverified` (undefined 155) read it; `None` for any
+    /// other setOnVerification, where it doesn't apply. Under every
+    /// reading a parameter to set is made at most once for one command.
+    pub failed_when: Option<FailedWhen>,
+    /// Whether the application is to check the parameter's alarm each
+    /// time it sets the value, as it would a decoded value's: true under
+    /// `--resolve-open command-alarm-check:on-set` for a parameter whose
+    /// type is one a CommandMetaData defines with an alarm, and false
+    /// under `command-alarm-check:decode-only` (undefined 153). False for
+    /// any other parameter, which the issue doesn't reach.
+    pub check_alarm: bool,
+}
+
+/// When a ParameterToSet whose setOnVerification is `failed` is made, as
+/// the `--resolve-open` readings of `set-on-failed` (undefined 154) and
+/// `set-on-failed-unverified` (undefined 155) say: which an application
+/// that sends commands is to apply. More may be added.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailedWhen {
+    /// When the command's FailedVerifier passes, under
+    /// `set-on-failed:failed-verifier`, for a command that has one.
+    FailedVerifier,
+    /// Whenever the command's verification ends failed, under
+    /// `set-on-failed:any-failure`. Reserved: tcs-xtce doesn't build that
+    /// reading yet, and gives this value nowhere.
+    AnyFailure,
+    /// Never, under `set-on-failed-unverified:never`, for a command that
+    /// has no FailedVerifier, its bases' included.
+    Never,
+    /// At the command's release, and not again if it then fails, under
+    /// `set-on-failed-unverified:assumed`, for a command that has no
+    /// FailedVerifier, its bases' included.
+    AtRelease,
+}
+
+impl FailedWhen {
+    /// Gives the value's name, as the C, C++ and Python bridges and the
+    /// manual name it.
+    ///
+    /// # Returns
+    ///
+    /// `failed-verifier`, `any-failure`, `never` or `at-release`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FailedWhen::FailedVerifier => "failed-verifier",
+            FailedWhen::AnyFailure => "any-failure",
+            FailedWhen::Never => "never",
+            FailedWhen::AtRelease => "at-release",
+        }
+    }
 }
 
 /// One of a meta-command's parameters whose alarms it suspends, as data.

@@ -230,7 +230,8 @@ fn a_new_value_outside_the_types_own_values_is_refused() {
 fn a_verifier_may_compare_a_local_parameter_without_an_encoding() {
     let cmd = r#"<VerifierSet><CompleteVerifier name="Done">
         <Comparison parameterRef="Count" value="6"/>
-        <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>
+        <CheckWindow timeToStartChecking="PT0S"
+        timeToStopChecking="PT10S"/></CompleteVerifier>
         </VerifierSet>"#;
     let m = read(&doc("", cmd), &[]).unwrap();
     let c = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
@@ -268,7 +269,8 @@ fn compared(parameter: &str, value: &str, raw: bool) -> String {
     format!(
         r#"<VerifierSet><CompleteVerifier name="Done">
         <Comparison parameterRef="{parameter}" value="{value}"{raw}/>
-        <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>
+        <CheckWindow timeToStartChecking="PT0S"
+        timeToStopChecking="PT10S"/></CompleteVerifier>
         </VerifierSet>"#
     )
 }

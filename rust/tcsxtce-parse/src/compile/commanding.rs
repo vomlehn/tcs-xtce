@@ -263,8 +263,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type; Rejected, where `--resolve-open verifier-inheritance` or
-    /// `space-system-at-risk` is left to refuse what the document gives.
+    /// type; Rejected, where `--resolve-open verifier-inheritance`,
+    /// `space-system-at-risk`, `significance-confirm`,
+    /// `stage-without-verifier`, `set-on-failed` or
+    /// `set-on-failed-unverified` is left to refuse what the document
+    /// gives.
     pub(super) fn commanding(
         &mut self,
         key: &Key,
@@ -297,6 +300,28 @@ impl<'a> Compiler<'a> {
                 significance.push(s);
             }
         }
+        // Whether sending a command with a significance waits for someone
+        // to confirm it (contradictory 91): a context's stands in for the
+        // default when its context holds, so each raises the question.
+        if !significance.is_empty()
+            && self.resolve.is("significance-confirm", "reject")
+        {
+            let mut by: Vec<&str> =
+                significance.iter().map(|s| s.by.as_str()).collect();
+            by.dedup();
+            return crate::resolve::rejected(
+                "significance-confirm",
+                &format!("meta-command {}", qname(key)),
+                &format!(
+                    "it has a significance, given by {}: the Element \
+                     Description has every command with a \
+                     DefaultSignificance wait for someone to confirm it \
+                     before it goes out, while the specification leaves \
+                     that to each commanding system (contradictory 91)",
+                    by.join(", ")
+                ),
+            );
+        }
         let mut verifiers: Vec<Verifier> = Vec::new();
         let first_found =
             self.resolve.departs("verifier-inheritance").is_some();
@@ -308,7 +333,9 @@ impl<'a> Compiler<'a> {
                 self.inherit_verifiers(key, verifiers, own)?
             };
         }
-        let sending = self.sending(&chain)?;
+        let mut sending = self.sending(&chain)?;
+        self.stages_without_verifiers(key, &verifiers, &sending)?;
+        self.failed_sets(key, &verifiers, &mut sending)?;
         Ok((significance, verifiers, sending))
     }
 
@@ -452,6 +479,9 @@ impl<'a> Compiler<'a> {
                     .as_str()
                     .to_string(),
                 at_risk,
+                confirm_required: self
+                    .resolve
+                    .is("significance-confirm", "confirm-required"),
             },
             s.space_system_at_risk.is_some(),
         ))
@@ -523,13 +553,29 @@ impl<'a> Compiler<'a> {
             let window = match v.window {
                 WindowView::Times(w) => {
                     let start = match &w.time_to_start_checking {
-                        Some(d) => {
-                            Some(duration(d, "timeToStartChecking", &where_)?)
+                        Some(d) => duration(d, "timeToStartChecking", &where_)?,
+                        // The schema gives timeToStartChecking no default
+                        // (undefined 144).
+                        None if self
+                            .resolve
+                            .is("check-window-start", "window-origin") =>
+                        {
+                            duration("PT0S", "timeToStartChecking", &where_)?
                         }
-                        None => None,
+                        None => {
+                            return crate::resolve::rejected(
+                                "check-window-start",
+                                &where_,
+                                "its CheckWindow has no \
+                                 timeToStartChecking, which the schema \
+                                 makes optional without saying when \
+                                 checking starts then (undefined 144); \
+                                 give timeToStartChecking, such as PT0S",
+                            );
+                        }
                     };
                     Window::Times {
-                        start,
+                        start: Some(start),
                         stop: duration(
                             &w.time_to_stop_checking,
                             "timeToStopChecking",

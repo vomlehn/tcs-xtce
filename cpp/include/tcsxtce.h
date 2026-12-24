@@ -14852,6 +14852,27 @@ typedef int32_t xtce_dyn_set_kind;
  * xtce_dyn_parameter_to_set_postfix gives. */
 #define XTCE_DYN_SET_DERIVATION 1
 
+/* When a parameter to set whose setOnVerification is failed is made, as
+ * --resolve-open set-on-failed (undefined 154) and
+ * set-on-failed-unverified (undefined 155) read it: an
+ * XTCE_DYN_FAILED_WHEN_ constant, in the order the Rust codec's FailedWhen
+ * gives them; codes are only ever added after the last. */
+typedef int32_t xtce_dyn_failed_when;
+
+/* When the command's FailedVerifier passes
+ * (set-on-failed:failed-verifier). */
+#define XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER 0
+/* Whenever the command's verification ends failed
+ * (set-on-failed:any-failure).  Reserved: that reading isn't built yet,
+ * and no parameter to set has this code. */
+#define XTCE_DYN_FAILED_WHEN_ANY_FAILURE 1
+/* Never, the command having no FailedVerifier
+ * (set-on-failed-unverified:never). */
+#define XTCE_DYN_FAILED_WHEN_NEVER 2
+/* At the command's release, and not again if it then fails, the command
+ * having no FailedVerifier (set-on-failed-unverified:assumed). */
+#define XTCE_DYN_FAILED_WHEN_AT_RELEASE 3
+
 /* What an item of a derivation is: an XTCE_DYN_POSTFIX_ constant, in the
  * schema's order of ArgumentMathOperationType's elements. */
 typedef int32_t xtce_dyn_postfix_kind;
@@ -14997,7 +15018,9 @@ typedef struct xtce_dyn_verifier_info {
 	/* How its window of checking is given: an XTCE_DYN_WINDOW_
 	 * code. */
 	xtce_dyn_window window;
-	/* Whether a CheckWindow gives when checking starts. */
+	/* Whether a CheckWindow gives when checking starts: its
+	 * timeToStartChecking, or PT0S where it has none under
+	 * --resolve-open check-window-start:window-origin. */
 	bool has_start;
 	/* What a CheckWindow's times count from: an XTCE_DYN_RELATIVE_
 	 * code, XTCE_DYN_RELATIVE_NONE for algorithms. */
@@ -15044,6 +15067,10 @@ typedef struct xtce_dyn_significance_info {
 	/* The number of nodes of its context's condition; 0 for a
 	 * default. */
 	size_t conditions;
+	/* Whether the commanding system must have it confirmed before it
+	 * sends the command, as --resolve-open significance-confirm reads
+	 * it: true under confirm-required, false under confirm-optional. */
+	bool confirm_required;
 } xtce_dyn_significance_info;
 
 /* One node of a condition, as xtce_dyn_verifier_condition and
@@ -15135,6 +15162,16 @@ typedef struct xtce_dyn_parameter_to_set_info {
 	/* Its setOnVerification: an XTCE_DYN_VERIFICATION_ code,
 	 * XTCE_DYN_VERIFICATION_COMPLETE when not given. */
 	xtce_dyn_verification set_on;
+	/* Whether failed_when applies: true only for a setOnVerification
+	 * of XTCE_DYN_VERIFICATION_FAILED. */
+	bool has_failed_when;
+	/* When it is made, for a setOnVerification of failed: an
+	 * XTCE_DYN_FAILED_WHEN_ code; 0 when has_failed_when is false. */
+	xtce_dyn_failed_when failed_when;
+	/* Whether the program is to check the parameter's alarm when it sets
+	 * the value, as --resolve-open command-alarm-check:on-set reads XTCE
+	 * (undefined 153). */
+	bool check_alarm;
 } xtce_dyn_parameter_to_set_info;
 
 /* One item of a parameter to set's derivation: its numbers.  Its texts are
@@ -15792,7 +15829,8 @@ size_t xtce_dyn_parameter_to_set_count(const xtce_dyn_mission* m,
  * @return     Success; XTCE_DYN_STATUS_ARGUMENT with
  *             XTCE_DYN_ERROR_NO_PARAMETER_TO_SET past the last one;
  *             XTCE_DYN_STATUS_INTERNAL with XTCE_DYN_ERROR_UNKNOWN for a
- *             stage this interface doesn't know. */
+ *             stage, or a time a parameter to set at failed is made,
+ *             this interface doesn't know. */
 xtce_dyn_result xtce_dyn_parameter_to_set(
 	const xtce_dyn_mission* m, xtce_dyn_node h, size_t i,
 	xtce_dyn_parameter_to_set_info* out);
@@ -15919,8 +15957,9 @@ xtce_dyn_result xtce_dyn_alarm_suspension_text(const xtce_dyn_mission* m,
  * @return       Success; XTCE_DYN_STATUS_ARGUMENT with
  *               XTCE_DYN_ERROR_FOREIGN, XTCE_DYN_ERROR_NO_VERIFIER, or
  *               XTCE_DYN_ERROR_NO_DURATION for a window given by
- *               algorithms, a start not given, or a `check` that isn't
- *               known. */
+ *               algorithms or a `check` that isn't known. A CheckWindow
+ *               with no timeToStartChecking starts at PT0S, under
+ *               --resolve-open check-window-start:window-origin. */
 xtce_dyn_result xtce_dyn_verifier_duration(const xtce_dyn_mission* m,
 					   xtce_dyn_node h, size_t i,
 					   xtce_dyn_check check,
@@ -17470,6 +17509,25 @@ typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
 xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
 				const xtce_dyn_scratch* scratch,
 				xtce_dyn_level_fn f, void* ctx);
+
+/** Gives the alarm level of each value the program has set in a store for
+ * a container or meta-command whose type is a parameter type a
+ * CommandMetaData defines, as --resolve-open command-alarm-check:on-set
+ * checks it when it is set (undefined 153), and as xtce_dyn_alarms gives
+ * a decoded packet's: -1 for a value not set.
+ *
+ * @param m    The mission.
+ * @param n    The container or meta-command.
+ * @param s    The values set.
+ * @param f    Called with each.
+ * @param ctx  What `f` is given first.
+ * @return     Success; XTCE_DYN_STATUS_UNSUPPORTED under any other
+ *             reading of command-alarm-check, with a reason naming the
+ *             reading in force and on-set; or another failure's
+ *             result. */
+xtce_dyn_result xtce_dyn_set_alarms(const xtce_dyn_mission* m,
+				    xtce_dyn_node n, const xtce_dyn_store* s,
+				    xtce_dyn_level_fn f, void* ctx);
 
 /** Gives whether the ValidityCondition of each field of the packet last
  * unpacked into a scratch holds, for each field whose parameter has one.
@@ -19120,8 +19178,10 @@ public:
 		/* How its window of checking is given: an XTCE_DYN_WINDOW_
 		 * code. */
 		xtce_dyn_window window;
-		/* When checking starts: a duration as written, or the
-		 * start's algorithm's name; nothing if not given. */
+		/* When checking starts: a duration as written (PT0S where
+		 * none is, under --resolve-open
+		 * check-window-start:window-origin), or the start's
+		 * algorithm's name. */
 		std::optional<std::string> start;
 		/* When checking stops: a duration, or the stop's
 		 * algorithm's name. */
@@ -19174,6 +19234,10 @@ public:
 		xtce_dyn_level level;
 		/* The qualified name of the SpaceSystem at risk. */
 		std::string at_risk;
+		/* Whether sending the command waits for someone to
+		 * confirm it, as --resolve-open significance-confirm reads
+		 * it. */
+		bool confirm_required;
 	};
 
 	/* One of a meta-command's transmission constraints, as data: a
@@ -19247,6 +19311,15 @@ public:
 		std::vector<Postfix> derivation;
 		/* Its setOnVerification: an XTCE_DYN_VERIFICATION_ code. */
 		xtce_dyn_verification set_on;
+		/* When it is made, for a setOnVerification of failed: an
+		 * XTCE_DYN_FAILED_WHEN_ code, as --resolve-open
+		 * set-on-failed and set-on-failed-unverified read it; none
+		 * for any other setOnVerification. */
+		std::optional<xtce_dyn_failed_when> failed_when;
+		/* Whether the program is to check the parameter's alarm when
+		 * it sets the value, as --resolve-open
+		 * command-alarm-check:on-set reads XTCE (undefined 153). */
+		bool check_alarm;
 	};
 
 	/* One of a meta-command's parameters whose alarms it suspends, as
@@ -20202,7 +20275,8 @@ private:
 		std::optional<std::string> why;
 		if (v.has_reason) why = std::move(reason);
 		Significance out{std::move(by), std::nullopt, std::move(why),
-				 v.level, std::move(at_risk)};
+				 v.level, std::move(at_risk),
+				 v.confirm_required};
 		if (!v.has_context) return out;
 		auto info = [&](std::size_t at, xtce_dyn_condition_info* o) {
 			return xtce_dyn_significance_condition(get(), h, i, at,
@@ -20399,6 +20473,8 @@ private:
 			return postfix_at(h, i, k);
 		});
 		if (!d) return std::unexpected(d.error());
+		std::optional<xtce_dyn_failed_when> when;
+		if (v.has_failed_when) when = v.failed_when;
 		return ParameterToSet{std::move(by),
 				      {std::move(parameter), std::move(path),
 				       v.parameter.instance,
@@ -20406,7 +20482,9 @@ private:
 				      v.value,
 				      std::move(value),
 				      std::move(*d),
-				      v.set_on};
+				      v.set_on,
+				      when,
+				      v.check_alarm};
 	}
 
 	/** Gives one of a BlockMetaCommand's steps.
@@ -20843,6 +20921,30 @@ Result<void> alarms(const Mission& m, const Scratch& scratch, F&& f) {
 	using Fn = std::remove_reference_t<F>;
 	return check(xtce_dyn_alarms(
 		m.get(), scratch.get(),
+		[](void* ctx, const char* pattern, std::size_t len,
+		   const unsigned* index, std::size_t rank, int level) {
+			(*static_cast<Fn*>(ctx))(
+				std::string_view(pattern, len),
+				std::span<const unsigned>(index, rank),
+				level);
+		},
+		const_cast<void*>(static_cast<const void*>(&f))));
+}
+
+/** Gives the alarm level of each value the program has set in a store for
+ * a container or meta-command, as xtce_dyn_set_alarms does.
+ *
+ * @param m      The mission.
+ * @param node   The container or meta-command.
+ * @param store  The values set.
+ * @param f      Called as alarms calls it.
+ * @return       Nothing, or why they couldn't be given. */
+template <class F>
+Result<void> set_alarms(const Mission& m, xtce_dyn_node node,
+			const Store& store, F&& f) {
+	using Fn = std::remove_reference_t<F>;
+	return check(xtce_dyn_set_alarms(
+		m.get(), node, store.get(),
 		[](void* ctx, const char* pattern, std::size_t len,
 		   const unsigned* index, std::size_t rank, int level) {
 			(*static_cast<Fn*>(ctx))(

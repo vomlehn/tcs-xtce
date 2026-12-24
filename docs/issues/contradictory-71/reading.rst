@@ -8,8 +8,8 @@
     5920): a change per second, ``changeType="changePerSecond"`` or by
     default, is the change since the sample ``spanOfInterestInSamples``
     before, and raises nothing until there is one. A
-    ``spanOfInterestInSeconds`` other than 0 is refused as unsupported
-    (see `Not implemented`_); ``--skip-unsupported`` leaves out that
+    ``spanOfInterestInSeconds`` other than 0 is refused as
+    `reading-incomplete-30`_ says; ``--skip-unsupported`` leaves out that
     field's alarm and lists it with what was skipped.
 
     The Element Description's reading, that ``spanOfInterestInSamples``

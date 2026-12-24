@@ -1981,6 +1981,104 @@ static void run_non_abstract_base(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** The parts of a document run_string_escapes reads: command Go sends a
+ * 64-bit UTF-8 string argument S, whose type T's initialValue goes
+ * between the two. */
+static const char escapes_head[] =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"Sat\"><CommandMetaData><ArgumentTypeSet>"
+	"<StringArgumentType name=\"T\" initialValue=\"";
+static const char escapes_tail[] =
+	"\"><StringDataEncoding encoding=\"UTF-8\"><SizeInBits><Fixed>"
+	"<FixedValue>64</FixedValue></Fixed><TerminationChar>00"
+	"</TerminationChar></SizeInBits></StringDataEncoding>"
+	"</StringArgumentType></ArgumentTypeSet><MetaCommandSet>"
+	"<MetaCommand name=\"Go\"><ArgumentList>"
+	"<Argument name=\"S\" argumentTypeRef=\"T\"/></ArgumentList>"
+	"<CommandContainer name=\"GoC\"><EntryList>"
+	"<ArgumentRefEntry argumentRef=\"S\"/></EntryList>"
+	"</CommandContainer></MetaCommand></MetaCommandSet>"
+	"</CommandMetaData></SpaceSystem>";
+
+/** Reads the document of run_string_escapes with an initialValue, T's
+ * size counting its terminator (string-size-includes:counted-in, since
+ * undefined 12 is refused by default).
+ *
+ * @param value    The initialValue, as written in the document.
+ * @param resolve  Further --resolve-open readings, or NULL.
+ * @param m        Where the mission goes, NULL if refused.
+ * @param why      Where the read error goes, NULL if read.
+ * @return         What reading it gave. */
+static xtce_dyn_result read_escapes(const char *value, const char *resolve,
+				    xtce_dyn_mission **m,
+				    xtce_dyn_read_error **why)
+{
+	static char doc[2048];
+	char all[256];
+	xtce_dyn_document docs[1];
+
+	snprintf(doc, sizeof doc, "%s%s%s", escapes_head, value, escapes_tail);
+	snprintf(all, sizeof all, "string-size-includes:counted-in%s%s",
+		resolve ? "," : "", resolve ? resolve : "");
+	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, strlen(doc));
+	*m = NULL;
+	*why = NULL;
+	return xtce_dyn_mission_read_resolved(docs, 1, all, m, why);
+}
+
+/** Reads a string initialValue's \u escape as C reads a universal
+ * character name (ISO/IEC 9899:2024, 6.4.3), with no option, the Element
+ * Description settling that \u is an escape (undefined 23, contradictory
+ * 41): Go packs "a\u00e9\u0041" as aéA in UTF-8. Escapes C refuses, too
+ * few digits and a surrogate, are refused, saying so, and \U is refused
+ * unless string-escapes:full-escapes is given, naming that argument. */
+static void run_string_escapes(void)
+{
+	static const uint8_t want[8] = {'a', 0xc3, 0xa9, 'A', 0, 0, 0, 0};
+	static const char *const resolves[] = {
+		NULL, "string-escapes:full-escapes"};
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *why = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node go;
+	xtce_bytes_ref out;
+	size_t i;
+
+	for (i = 0; i < sizeof resolves / sizeof resolves[0]; i++) {
+		if (!ok(read_escapes("a\\u00e9\\u0041", resolves[i], &m, &why),
+			NULL, "a \\u escape"))
+			continue;
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Go", &go,
+					 NULL, 0, NULL),
+		   m, "Go");
+		check(ok(xtce_dyn_pack(m, go, store, &out), m, "pack Go")
+		      && out.len == sizeof want
+		      && memcmp(out.ptr, want, sizeof want) == 0,
+		      "\\u00e9 is packed as e acute in UTF-8");
+		xtce_dyn_store_free(store);
+		store = NULL;
+		xtce_dyn_mission_free(m);
+	}
+	read_escapes("\\u0e9", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "\\u0e9, with 3 hexadecimal digits at "
+				 "the end of the value, where \\u takes "
+				 "exactly four"),
+	      "too few digits are refused");
+	read_escapes("\\uD800", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "\\uD800, naming D800, a surrogate "
+				 "code point"),
+	      "a surrogate is refused");
+	read_escapes("\\U0001F600", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "the resolve argument "
+				 "\"string-escapes:full-escapes\""),
+	      "\\U is refused, naming the argument that reads it");
+	xtce_dyn_mission_free(m);
+}
+
 /** Packs an abstract container, which is refused, and checks that the
  * message names the setting that packs it as a C program writes it. */
 static void run_abstract_packing(void)
@@ -2404,7 +2502,8 @@ static void run_raw_no_encoding(void)
 		"<CompleteVerifier name=\"Done\">"
 		"<Comparison parameterRef=\"N\" value=\"6\""
 		" useCalibratedValue=\"false\"/>"
-		"<CheckWindow timeToStopChecking=\"PT10S\"/>"
+		"<CheckWindow timeToStartChecking=\"PT0S\""
+		" timeToStopChecking=\"PT10S\"/>"
 		"</CompleteVerifier></VerifierSet></MetaCommand>"
 		"</MetaCommandSet></CommandMetaData></SpaceSystem>";
 	xtce_dyn_document docs[1];
@@ -3031,6 +3130,126 @@ static void keep_level(void *ctx, const char *pattern, size_t len,
 	if (xtce_pk_alarm_text(&al, name, sizeof name) < sizeof name
 	    && strcmp(name, a->name) == 0)
 		a->level = level;
+}
+
+/** Reads the mission of run_command_alarm_check under a reading of
+ * --resolve-open command-alarm-check (undefined 153).
+ *
+ * @param doc      The document.
+ * @param len      Its bytes.
+ * @param reading  The reading, such as "command-alarm-check:on-set", or
+ *                 NULL for the default.
+ * @param m        Where the mission goes.
+ * @return         The result of reading it. */
+static xtce_dyn_result read_command_alarm(const char *doc, size_t len,
+					  const char *reading,
+					  xtce_dyn_mission **m)
+{
+	xtce_dyn_document docs[1];
+
+	docs[0] = XTCE_DYN_DOC("cac.xtce", doc, len);
+	return xtce_dyn_mission_read_resolved(docs, 1, reading, m, NULL);
+}
+
+/** Checks --resolve-open command-alarm-check (undefined 153) through the
+ * C bridge: Lvl, of a CommandMetaData's parameter type with a warning
+ * outside 0 to 10, is set by Cmd's ParameterToSet and packed by Cmd.
+ * The default, reject, refuses the document; on-set says the
+ * ParameterToSet's alarm is checked (check_alarm) and
+ * xtce_dyn_set_alarms gives Lvl's level as set; decode-only says it
+ * isn't, and refuses xtce_dyn_set_alarms, naming on-set. */
+static void run_command_alarm_check(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><CommandMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Level\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/><DefaultAlarm>"
+		"<StaticAlarmRanges rangeForm=\"outside\">"
+		"<WarningRange minInclusive=\"0\" maxInclusive=\"10\"/>"
+		"</StaticAlarmRanges></DefaultAlarm></IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"Lvl\" parameterTypeRef=\"Level\"/>"
+		"</ParameterSet><ArgumentTypeSet>"
+		"<IntegerArgumentType name=\"A8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerArgumentType>"
+		"</ArgumentTypeSet><MetaCommandSet>\n"
+		"<MetaCommand name=\"Cmd\"><ArgumentList>"
+		"<Argument name=\"Op\" argumentTypeRef=\"A8\""
+		" initialValue=\"0\"/>"
+		"</ArgumentList>"
+		"<CommandContainer name=\"CmdC\"><EntryList>"
+		"<ArgumentRefEntry argumentRef=\"Op\"/>"
+		"<ParameterRefEntry parameterRef=\"Lvl\"/>"
+		"</EntryList></CommandContainer><ParameterToSetList>"
+		"<ParameterToSet parameterRef=\"Lvl\"><NewValue>5</NewValue>"
+		"</ParameterToSet></ParameterToSetList></MetaCommand>\n"
+		"</MetaCommandSet></CommandMetaData></SpaceSystem>\n";
+	static const char *const readings[2] = {
+		"command-alarm-check:on-set", "command-alarm-check:decode-only"
+	};
+	xtce_dyn_mission *m = NULL;
+	size_t i;
+
+	check(read_command_alarm(doc, sizeof doc - 1, NULL, &m).status
+	      != XTCE_DYN_STATUS_OK,
+	      "command-alarm-check:reject refuses the document");
+	xtce_dyn_mission_free(m);
+	for (i = 0; i < 2; i++) {
+		int on_set = i == 0;
+		xtce_dyn_parameter_to_set_info s;
+		struct alarm_value lvl = {"Lvl", 99};
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_node cmd;
+		xtce_dyn_slot op, slot;
+		xtce_dyn_datum d;
+		xtce_dyn_result r;
+		char msg[512];
+
+		m = NULL;
+		if (!ok(read_command_alarm(doc, sizeof doc - 1, readings[i],
+					   &m),
+			NULL, readings[i]))
+			continue;
+		if (!ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Cmd",
+					      &cmd, NULL, 0, NULL),
+			m, "Cmd")
+		    || !ok(xtce_dyn_argument(m, cmd, "Op", &op, NULL, 0, NULL),
+			   m, "Op")
+		    || !ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Lvl",
+					      &slot, NULL, 0, NULL),
+			   m, "Lvl")
+		    || !ok(xtce_dyn_store_new(m, &store), m, "a store")) {
+			xtce_dyn_mission_free(m);
+			continue;
+		}
+		check(ok(xtce_dyn_parameter_to_set(m, cmd, 0, &s), m,
+			 "Lvl's ParameterToSet")
+		      && s.check_alarm == on_set,
+		      on_set ? "on-set checks a ParameterToSet's alarm"
+			     : "decode-only doesn't check its alarm");
+		memset(&d, 0, sizeof d);
+		d.kind = XTCE_DYN_KIND_INT;
+		d.i = 1;
+		ok(xtce_dyn_store_set(m, store, op, &d), m, "set Op");
+		d.i = 11;
+		ok(xtce_dyn_store_set(m, store, slot, &d), m, "set Lvl");
+		r = xtce_dyn_set_alarms(m, cmd, store, keep_level, &lvl);
+		if (on_set) {
+			check(ok(r, m, "the alarms of values set")
+			      && lvl.level == XTCE_PK_WARNING,
+			      "on-set: Lvl set to 11 is at warning");
+		} else {
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(r.status == XTCE_DYN_STATUS_UNSUPPORTED
+			      && lvl.level == 99
+			      && strstr(msg, "command-alarm-check:on-set")
+			      && strstr(msg, "undefined 153"),
+			      "decode-only refuses the alarms of values set");
+		}
+		xtce_dyn_store_free(store);
+		xtce_dyn_mission_free(m);
+	}
 }
 
 /** Counts frames.
@@ -4645,12 +4864,12 @@ static void check_verifiers(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		      "/Sat/Ack"),
 	      "a container's arrival");
 	check(ok(xtce_dyn_verifier(m, cmd, 1, &v), m, "the second verifier")
-	      && v.stage == XTCE_DYN_STAGE_EXECUTION && !v.has_start
+	      && v.stage == XTCE_DYN_STAGE_EXECUTION && v.has_start
 	      && v.relative_to == XTCE_DYN_RELATIVE_COMMAND_RELEASE
 	      && v.percent == XTCE_DYN_PERCENT_PARAMETER && v.slope == 0.5
 	      && v.intercept == 0.0 && v.percent_parameter.calibrated
 	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_NAME, "Going")
-	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_START, "")
+	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_START, "PT0S")
 	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_PERCENT_PARAMETER,
 		      "/Sat/T"),
 	      "an execution verifier with a percentage from a parameter");
@@ -4875,7 +5094,8 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 			 "a significance")
 		      && s.level == levels[i] && s.has_context == (i == 1)
 		      && s.has_reason == (i != 1)
-		      && s.conditions == (i == 1 ? 1u : 0u) && texts,
+		      && s.conditions == (i == 1 ? 1u : 0u) && texts
+		      && !s.confirm_required,
 		      "a significance's numbers and texts");
 	}
 	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Ping", &ping,
@@ -5061,6 +5281,7 @@ static void check_parameters_to_set(const xtce_dyn_mission *m,
 		 "the first parameter to set")
 	      && s.value == XTCE_DYN_SET_VALUE && s.postfix == 0
 	      && s.set_on == XTCE_DYN_VERIFICATION_ACCEPTED
+	      && !s.has_failed_when && s.failed_when == 0
 	      && s.parameter.instance == 0 && s.parameter.calibrated
 	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_BY, "/Sat/Sub/Cmd")
 	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_PARAMETER,
@@ -5074,6 +5295,7 @@ static void check_parameters_to_set(const xtce_dyn_mission *m,
 		 "the second parameter to set")
 	      && s.value == XTCE_DYN_SET_DERIVATION && s.postfix == 7
 	      && s.set_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && !s.has_failed_when
 	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_PARAMETER, "/Sat/T")
 	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_VALUE, ""),
 	      "T set by a derivation once complete");
@@ -5245,8 +5467,14 @@ static void check_durations(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      && d.minutes == 1 && d.seconds == 0 && d.fixed
 	      && d.fixed_seconds == 60,
 	      "a window stopping at a minute");
-	check(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_START, &d)
-	      .error == XTCE_DYN_ERROR_NO_DURATION, "a start not given");
+	/* No timeToStartChecking: the window's origin, PT0S, under
+	 * check-window-start:window-origin (undefined 144). */
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_START,
+					    &d),
+		 m, "the execution verifier's start")
+	      && !d.negative && d.seconds == 0 && d.fixed
+	      && d.fixed_seconds == 0 && d.fixed_nanoseconds == 0,
+	      "a start not given is the window's origin");
 	check(xtce_dyn_verifier_duration(m, cmd, 3, XTCE_DYN_CHECK_STOP, &d)
 	      .error == XTCE_DYN_ERROR_NO_DURATION, "a window of algorithms");
 	check(xtce_dyn_verifier_duration(m, cmd, 0, 2, &d).error
@@ -5424,6 +5652,101 @@ static void run_commanding(const char *dir)
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
 	check(strstr(msg, "no verifier of the meta-command") != NULL, msg);
 	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
+/** Reads set-on-failed.xtce with the --resolve-open readings given, and
+ * gives the first parameter to set of one of its meta-commands, the one
+ * at failed, and that the second, at complete, has no failed_when.
+ *
+ * @param docs     The document.
+ * @param resolve  The readings, a --resolve-open value.
+ * @param name     The meta-command's qualified name.
+ * @param out      Where the first parameter to set's numbers go.
+ * @return         Whether the document was read and both were given. */
+static bool failed_to_set(xtce_dyn_document *docs, const char *resolve,
+			  const char *name, xtce_dyn_parameter_to_set_info *out)
+{
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_parameter_to_set_info other;
+	bool got;
+
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL),
+		NULL, resolve))
+		return false;
+	got = ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), name, &cmd, NULL,
+				       0, NULL),
+		 m, name)
+	      && ok(xtce_dyn_parameter_to_set(m, cmd, 0, out), m,
+		    "the parameter to set at failed")
+	      && out->set_on == XTCE_DYN_VERIFICATION_FAILED
+	      && ok(xtce_dyn_parameter_to_set(m, cmd, 1, &other), m,
+		    "the parameter to set at complete")
+	      && other.set_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && !other.has_failed_when;
+	xtce_dyn_mission_free(m);
+	return got;
+}
+
+/** Checks the readings of --resolve-open set-on-failed (undefined 154)
+ * and set-on-failed-unverified (undefined 155) on set-on-failed.xtce:
+ * each one's reject, the default, refuses it, and each reading that
+ * accepts it gives its failed_when, XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER
+ * for Checked, which has a FailedVerifier, and XTCE_DYN_FAILED_WHEN_NEVER
+ * or XTCE_DYN_FAILED_WHEN_AT_RELEASE for Unchecked, which hasn't.
+ *
+ * @param dir  The directory of the demo mission's files. */
+static void run_set_on_failed(const char *dir)
+{
+	static const char on[] = "set-on-failed:failed-verifier";
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_parameter_to_set_info s;
+	xtce_dyn_result r;
+
+	snprintf(path, sizeof path, "%s/set-on-failed.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	r = xtce_dyn_mission_read(docs, 1, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "set-on-failed:reject refuses a parameter to set at failed");
+	xtce_dyn_read_error_free(err);
+	err = NULL;
+	r = xtce_dyn_mission_read_resolved(docs, 1, on, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "set-on-failed-unverified:reject refuses one on a command "
+	      "without a FailedVerifier");
+	xtce_dyn_read_error_free(err);
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:never",
+			    "/Sat/Checked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER,
+	      "set-on-failed:failed-verifier: made when the FailedVerifier "
+	      "passes");
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:never",
+			    "/Sat/Unchecked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_NEVER,
+	      "set-on-failed-unverified:never: never made");
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:assumed",
+			    "/Sat/Unchecked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_AT_RELEASE,
+	      "set-on-failed-unverified:assumed: made at release");
 	free(doc);
 }
 
@@ -5844,8 +6167,10 @@ int main(int argc, char **argv)
 	run_issue();
 	run_non_abstract_base();
 	run_abstract_packing();
+	run_string_escapes();
 	run_readings_batch2(argv[1]);
 	run_number_format();
+	run_command_alarm_check();
 	run_units();
 	run_metadata();
 	run_container_checks();
@@ -5879,6 +6204,7 @@ int main(int argc, char **argv)
 	run_required(m);
 	run_interface(m);
 	run_commanding(argv[1]);
+	run_set_on_failed(argv[1]);
 	if (failures != 0) {
 		fprintf(stderr, "dyn_test: %d checks failed\n", failures);
 		return 1;

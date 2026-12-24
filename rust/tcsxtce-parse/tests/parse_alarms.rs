@@ -529,14 +529,25 @@ fn change_alarms_are_monitored() {
 
 #[test]
 fn change_alarms_over_seconds_are_refused() {
-    // A span in seconds needs times the packets don't give.
+    // A change per second over a span in seconds is incomplete 30's
+    // reject; one per sample waits for a time tcs-xtce doesn't implement.
+    // Either drops only that alarm under --skip-unsupported.
     let change = r#"<DefaultAlarm><ChangeAlarmRanges
         spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
         </ChangeAlarmRanges></DefaultAlarm>"#;
     assert_alarm_dropped(
         change,
-        "alarm of A: type /Sat/AT: ChangeAlarmRanges with a \
-         spanOfInterestInSeconds",
+        "alarm of A: type /Sat/AT: its ChangeAlarmRanges of a change per \
+         second has a spanOfInterestInSeconds other than 0",
+    );
+    let per_sample = change.replace(
+        "<ChangeAlarmRanges",
+        r#"<ChangeAlarmRanges changeType="changePerSample""#,
+    );
+    assert_alarm_dropped(
+        &per_sample,
+        "alarm of A: type /Sat/AT: ChangeAlarmRanges of a change per \
+         sample with a spanOfInterestInSeconds",
     );
 }
 
