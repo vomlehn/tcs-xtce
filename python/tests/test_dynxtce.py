@@ -9,8 +9,9 @@ import threading
 import unittest
 from pathlib import Path
 
-from tcsxtce_parse.dynxtce import (InvalidError, Mission, PacketError, SetError,
-                                   UnsupportedError, ValueSpace)
+from tcsxtce_parse.dynxtce import (NOT_YET_ENCODED, InvalidError, Mission,
+                                   PacketError, SetError, UnsupportedError,
+                                   ValueSpace)
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
 
@@ -396,6 +397,74 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.pack(p, store), bytes([42]))
         with self.assertRaisesRegex(SetError, "256 is more than its encoding"):
             store.set(x, 256.0)
+
+    def test_a_calibrated_value_set_has_no_raw_value_until_unpacked(self):
+        # A float type with a calibrator, 2x + 1, in an 8-bit unsigned
+        # integer encoding: once set, its raw value is NOT_YET_ENCODED, as the
+        # Rust store's is RawValue::NotYetEncoded and the C one's
+        # XTCE_DYN_RAW_NOT_YET_ENCODED, not its engineering value; once a packet
+        # holding it is unpacked, it is the integer the packet held.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<FloatParameterType name="F">'
+               b'<IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>'
+               b"<PolynomialCalibrator>" b'<Term coefficient="1" exponent="0"/>'
+               b'<Term coefficient="2" exponent="1"/>'
+               b"</PolynomialCalibrator></DefaultCalibrator>"
+               b"</IntegerDataEncoding></FloatParameterType>"
+               b"</ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="F"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="P"><EntryList>'
+               b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["all:tcsxtce-0"])
+        x = m.parameter(m.top, "/Sat/X")
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        self.assertIsNone(store.get_raw(x))
+        store.set(x, 7.0)
+        self.assertIs(store.get_raw(x), NOT_YET_ENCODED)
+        self.assertFalse(NOT_YET_ENCODED)
+        self.assertEqual(repr(NOT_YET_ENCODED), "NOT_YET_ENCODED")
+        packet = m.pack(p, store)
+        self.assertEqual(packet, bytes([3]))
+        scratch = m.scratch()
+        m.unpack(p, packet, scratch)
+        store.commit(scratch)
+        raw = store.get_raw(x)
+        self.assertEqual((type(raw), raw), (int, 3))
+
+    def test_raw_no_encoding_readings(self):
+        """Reads a raw comparison (useCalibratedValue="false") of a local
+        parameter whose type has no data encoding under each reading of
+        --resolve-open raw-no-encoding (incomplete 31): refused by
+        default; under calibrated-as-raw, the comparison reads the
+        calibrated value, as the Rust and C codecs give it."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="C" signed="false"'
+               b' sizeInBits="8"/></ParameterTypeSet><ParameterSet>'
+               b'<Parameter name="N" parameterTypeRef="C">'
+               b'<ParameterProperties dataSource="local"/></Parameter>'
+               b"</ParameterSet></TelemetryMetaData><CommandMetaData>"
+               b'<MetaCommandSet><MetaCommand name="Cmd">'
+               b'<CommandContainer name="CmdC"><EntryList/>'
+               b"</CommandContainer><VerifierSet>"
+               b'<CompleteVerifier name="Done">'
+               b'<Comparison parameterRef="N" value="6"'
+               b' useCalibratedValue="false"/>'
+               b'<CheckWindow timeToStartChecking="PT0S" '
+               b'timeToStopChecking="PT10S"/>'
+               b"</CompleteVerifier></VerifierSet></MetaCommand>"
+               b"</MetaCommandSet></CommandMetaData></SpaceSystem>")
+        with self.assertRaisesRegex(ValueError, "raw-no-encoding:reject"):
+            Mission([doc])
+        m = Mission([doc], resolve_open=["raw-no-encoding:calibrated-as-raw"])
+        v = m.verifiers(m.meta_command(m.top, "/Sat/Cmd"))
+        self.assertEqual(v[0]["condition"],
+                         {"kind": "compare", "left": param("N"), "op": "==",
+                          "right": {"kind": "value", "value": "6"}})
 
     def test_check_encode_readings(self):
         """Packs P, whose XOR's field is K, under each reading of

@@ -715,7 +715,7 @@ The interface
         pub fn get(&self, slot: SlotId) -> Option<Datum<'_>>;
         pub fn set(&mut self, slot: SlotId, value: Datum<'_>)
                   -> Result<(), PacketError>;
-        pub fn get_raw(&self, slot: SlotId) -> Option<Datum<'_>>;
+        pub fn get_raw(&self, slot: SlotId) -> RawValue<'_>;
         pub fn set_raw(&mut self, slot: SlotId, value: Datum<'_>)
                       -> Result<(), PacketError>;
         pub fn skip_raw_range_check(&mut self, skip: bool);
@@ -746,10 +746,16 @@ The interface
   without a calibrator has the integer that encoding holds for it,
   rounded as packing rounds it, as its raw value at once; ``set``
   refuses one the encoding can't hold, as it refuses such an integer.
-  A calibrated value or a time set so gives its engineering value
-  through ``get_raw`` until it is packed and unpacked, since its
-  calibrator may read other values. A comparison with
-  ``useCalibratedValue="false"`` reads the raw value that unpacking
+  A calibrated value or a time set so, or holding its initialValue, has
+  no raw value until a packet holding it is unpacked into the store, or
+  ``set_raw`` gives it one, since its calibrator may read other values:
+  ``get_raw`` gives ``RawValue::NotYetEncoded``, which isn't a fault, rather
+  than ``RawValue::Value`` or, for a slot nothing has set,
+  ``RawValue::Unset``. C's ``xtce_dyn_store_get_raw`` says the same with
+  ``XTCE_DYN_RAW_NOT_YET_ENCODED``, and Python's ``Store.get_raw`` with
+  ``NOT_YET_ENCODED``. ``Mission::get_field`` with ``Form::Raw``
+  refuses such a field with ``ValueError::NotYetEncoded``. A comparison
+  with ``useCalibratedValue="false"`` reads the raw value that unpacking
   read or packing wrote, kept beside the slot (``Values::kept``, sized
   with the plan).
 - ``digest`` is the digest ``xtce-digest`` computes for the same

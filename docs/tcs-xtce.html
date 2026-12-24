@@ -4455,13 +4455,17 @@ run-time codec, <tt class="docutils literal">Store.get_raw</tt> gives it once a 
 C's <tt class="docutils literal">xtce_dyn_store_get_raw</tt> and Python's <tt class="docutils literal">Store.get_raw</tt>), as
 <tt class="docutils literal"><span class="pre">Datum::Int</span></tt> or <tt class="docutils literal"><span class="pre">Datum::Float</span></tt> rather than <tt class="docutils literal"><span class="pre">Datum::Time</span></tt>, and
 <tt class="docutils literal">Store.set_raw</tt> takes it, refusing seconds; <tt class="docutils literal">Store.get</tt> gives the
-seconds. A value set with <tt class="docutils literal">Store.set</tt> has no raw value until it is
-packed and unpacked, so <tt class="docutils literal">get_raw</tt> gives its seconds, as it gives a
-calibrated value's engineering value. tcs-xtce 0.8.2 and earlier gave
-a time with no <tt class="docutils literal">units</tt>, <tt class="docutils literal">scale</tt>, <tt class="docutils literal">offset</tt> or calibrator its
-seconds as its raw value. Generated code keeps no time's raw value,
-as it keeps no other's, beyond those that alarms and validity
-conditions compare (see Criteria, below).</p>
+seconds. A value set with <tt class="docutils literal">Store.set</tt>, or holding its
+initialValue, has no raw value until a packet holding it is unpacked
+into the store, as a calibrated value set so has none: <tt class="docutils literal">get_raw</tt>
+says so (Rust's <tt class="docutils literal"><span class="pre">RawValue::NotYetEncoded</span></tt>, C's
+<tt class="docutils literal">XTCE_DYN_RAW_NOT_YET_ENCODED</tt>, Python's <tt class="docutils literal">NOT_YET_ENCODED</tt>),
+rather than give its seconds or its engineering value, as tcs-xtce
+0.8.2 and earlier did. Those versions also gave a time with no
+<tt class="docutils literal">units</tt>, <tt class="docutils literal">scale</tt>, <tt class="docutils literal">offset</tt> or calibrator its seconds as its raw
+value. Generated code keeps no time's raw value, as it keeps no
+other's, beyond those that alarms and validity conditions compare
+(see Criteria, below).</p>
 <p>A time with a <tt class="docutils literal">StringDataEncoding</tt> holds its text, and one with a
 <tt class="docutils literal">BinaryDataEncoding</tt> its bytes, unconverted, unless that encoding
 has transform algorithms, which give the time in seconds (see
@@ -9782,7 +9786,7 @@ tcs-xtce 0 is <tt class="docutils literal"><span class="pre">binary-span:exact-b
 </div>
 <div class="section" id="types-and-encodings-1">
 <h3>Types and encodings</h3>
-<ol class="arabic">
+<ol class="arabic simple">
 <li><p id="reading-incomplete-1"><strong>A binary</strong> <tt class="docutils literal">initialValue</tt> <strong>whose size another value gives</strong>
 (<a class="reference external" href="xtce-issues.html#incomplete-1">incomplete 1</a>). By default, tcs-xtce refuses one as unsupported.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-size:current</span></tt> reads it as XTCE's
@@ -9834,14 +9838,43 @@ naming the issue, a container or command that lays one out
 type a data encoding. No reasonable reading exists, as any size or
 layout given to such a value would be invented. A value no packet
 lays out may still be set or read: a meta-command's ParameterToSet
-may set a parameter of an integer, float, enumerated or boolean type
-without an encoding, and a condition or verifier may compare its
-value, which holds what the type's own attributes allow (an integer
-type's <tt class="docutils literal">sizeInBits</tt> and <tt class="docutils literal">signed</tt>, a float type's <tt class="docutils literal">sizeInBits</tt>,
-an enumeration's labels). A comparison of its raw value
-(<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>), which only an encoding gives, is
-refused under the same issue.</p>
+may set a parameter whose type has no encoding, and a condition or
+verifier may compare its value, which holds what the type's own
+attributes allow: an integer type's <tt class="docutils literal">sizeInBits</tt> and <tt class="docutils literal">signed</tt>, a
+float type's <tt class="docutils literal">sizeInBits</tt>, an enumeration's labels, a boolean's two
+values, a string type's <tt class="docutils literal">SizeRangeInCharacters</tt> (its
+<tt class="docutils literal">maxInclusive</tt> must be given, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-range:characters</span></tt>), and a time's seconds; an array's or an
+aggregate's are its elements' and members'. A binary type has no
+attribute that bounds its size, and a string type without a
+<tt class="docutils literal">maxInclusive</tt> none either, so either without an encoding is
+refused there too, the message saying what to give it: tcs-xtce gives
+every value its room before it runs. A comparison of the raw value
+(<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>) of such a value is refused as
+<a class="reference external" href="xtce-issues.html#incomplete-31">incomplete 31</a> says.</p>
 </li>
+</ol>
+<ol class="arabic" start="31">
+<li><p id="reading-incomplete-31"><strong>The raw value of a parameter without a data encoding</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-31">incomplete 31</a>). By default tcs-xtce refuses as unsupported a
+comparison or condition that reads the raw value
+(<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>) of a parameter whose type, or the
+member or element of it the reference names, has no data encoding
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">raw-no-encoding:reject</span></tt>), saying that such a value
+has no raw value: compare its calibrated value instead, which
+<tt class="docutils literal">useCalibratedValue</tt> gives by default, give the type a data
+encoding, or choose the other reading.</p>
+<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">raw-no-encoding:calibrated-as-raw</span></tt> takes the raw
+value to be the calibrated value: with no data encoding nothing
+converts between them, so the comparison compares the calibrated
+value, and its <tt class="docutils literal">value</tt> is read as a calibrated comparison's is.
+This reading is tcs-xtce's own, as no XTCE document says what the
+raw value of such a parameter is; it is not the default, since a
+document that asks for a raw value where there is none may mean
+something else.</p>
+</li>
+</ol>
+<ol class="arabic" start="4">
 <li><p id="reading-incomplete-4"><strong>How long a day, a month and a year are</strong> (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt>, tcs-xtce 0's reading, a day is
 86,400 seconds, the Gregorian calendar's day, which has no leap
@@ -15802,6 +15835,19 @@ schema has it (<a class="reference external" href="xtce-issues.html#contradictor
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">inside</tt></td>
 <td>It is of the inside form, as the Element Description has it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">raw-no-encoding</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A comparison of the raw value of a parameter whose type has no data
+encoding is refused as unsupported (<a class="reference external" href="xtce-issues.html#incomplete-31">incomplete 31</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">calibrated-as-raw</span></tt></td>
+<td>The raw value is the calibrated value: with no data encoding there
+is no conversion between the two, and so the comparison compares
+the calibrated value, and its value is read as a calibrated
+comparison's is. Source: tcs-xtce's own, as no document says what
+the raw value of such a parameter is.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">raw-text</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

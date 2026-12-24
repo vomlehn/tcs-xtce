@@ -1118,6 +1118,22 @@ void run_interface(const tcsxtce::Mission& m) {
 	d = store->get(m, *seq);
 	check(d && *d && (*d)->kind == XTCE_DYN_KIND_INT && (*d)->i == 42,
 	      "SeqCount is 42");
+	auto raw = store->get_raw(m, *seq);
+	check(raw && raw->state == XTCE_DYN_RAW_VALUE &&
+		      raw->value.kind == XTCE_DYN_KIND_INT &&
+		      raw->value.i == 42,
+	      "SeqCount's raw value is 42");
+	{
+		// Temperature is calibrated: one set has no raw value until a
+		// packet holding it is unpacked.
+		auto temp = m.parameter(top, "/Demo/Temperature");
+		if (!expect(temp, "Temperature", &m)) return;
+		expect(store->set(m, *temp, xtce_dyn_float_datum(0.0)),
+		       "Temperature 0", &m);
+		raw = store->get_raw(m, *temp);
+		check(raw && raw->state == XTCE_DYN_RAW_NOT_YET_ENCODED,
+		      "a calibrated value set has no raw value yet");
+	}
 	auto bad = store->set(m, *mode_slot, xtce_dyn_enum_datum(99));
 	check(!bad && bad.error().status() == XTCE_DYN_STATUS_SET &&
 		      m.message(bad.error()) ==

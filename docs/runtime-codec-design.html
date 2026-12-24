@@ -1085,7 +1085,7 @@ impl Store {
     pub fn get(&amp;self, slot: SlotId) -&gt; Option&lt;Datum&lt;'_&gt;&gt;;
     pub fn set(&amp;mut self, slot: SlotId, value: Datum&lt;'_&gt;)
               -&gt; Result&lt;(), PacketError&gt;;
-    pub fn get_raw(&amp;self, slot: SlotId) -&gt; Option&lt;Datum&lt;'_&gt;&gt;;
+    pub fn get_raw(&amp;self, slot: SlotId) -&gt; RawValue&lt;'_&gt;;
     pub fn set_raw(&amp;mut self, slot: SlotId, value: Datum&lt;'_&gt;)
                   -&gt; Result&lt;(), PacketError&gt;;
     pub fn skip_raw_range_check(&amp;mut self, skip: bool);
@@ -1117,10 +1117,16 @@ the integer. A float set with <tt class="docutils literal"><span class="pre">Sto
 without a calibrator has the integer that encoding holds for it,
 rounded as packing rounds it, as its raw value at once; <tt class="docutils literal">set</tt>
 refuses one the encoding can't hold, as it refuses such an integer.
-A calibrated value or a time set so gives its engineering value
-through <tt class="docutils literal">get_raw</tt> until it is packed and unpacked, since its
-calibrator may read other values. A comparison with
-<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads the raw value that unpacking
+A calibrated value or a time set so, or holding its initialValue, has
+no raw value until a packet holding it is unpacked into the store, or
+<tt class="docutils literal">set_raw</tt> gives it one, since its calibrator may read other values:
+<tt class="docutils literal">get_raw</tt> gives <tt class="docutils literal"><span class="pre">RawValue::NotYetEncoded</span></tt>, which isn't a fault, rather
+than <tt class="docutils literal"><span class="pre">RawValue::Value</span></tt> or, for a slot nothing has set,
+<tt class="docutils literal"><span class="pre">RawValue::Unset</span></tt>. C's <tt class="docutils literal">xtce_dyn_store_get_raw</tt> says the same with
+<tt class="docutils literal">XTCE_DYN_RAW_NOT_YET_ENCODED</tt>, and Python's <tt class="docutils literal">Store.get_raw</tt> with
+<tt class="docutils literal">NOT_YET_ENCODED</tt>. <tt class="docutils literal"><span class="pre">Mission::get_field</span></tt> with <tt class="docutils literal"><span class="pre">Form::Raw</span></tt>
+refuses such a field with <tt class="docutils literal"><span class="pre">ValueError::NotYetEncoded</span></tt>. A comparison
+with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads the raw value that unpacking
 read or packing wrote, kept beside the slot (<tt class="docutils literal"><span class="pre">Values::kept</span></tt>, sized
 with the plan).</li>
 <li><tt class="docutils literal">digest</tt> is the digest <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> computes for the same

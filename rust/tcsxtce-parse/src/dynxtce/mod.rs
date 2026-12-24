@@ -46,8 +46,8 @@ pub use crate::packet::AlarmLevel;
 pub use crate::packet::{Derived, OutputError};
 pub use alarms::Monitor;
 pub use api::{
-    CopyFault, Datum, Measured, Place, RangeOf, ReasonText, RunError, Scratch,
-    SetError, Shown, Source, Store, Unsupported,
+    CopyFault, Datum, Measured, Place, RangeOf, RawValue, ReasonText, RunError,
+    Scratch, SetError, Shown, Source, Store, Unsupported,
 };
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,

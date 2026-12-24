@@ -84,6 +84,14 @@ pub enum ValueError {
         /// The field, as the documents name it.
         field: String,
     },
+    /// The field's raw value was asked for, and it has none yet: it holds
+    /// an engineering value, given by the program or by its initialValue,
+    /// whose raw value only encoding works out (see
+    /// [`crate::dynxtce::RawValue::NotYetEncoded`]). Not a fault.
+    NotYetEncoded {
+        /// The field, as the documents name it.
+        field: String,
+    },
 }
 
 impl fmt::Display for ValueError {
@@ -107,6 +115,13 @@ impl fmt::Display for ValueError {
                  type is known; give or get each of its members or \
                  elements by name instead, such as {field}.member or \
                  {field}[0]"
+            ),
+            ValueError::NotYetEncoded { field } => write!(
+                f,
+                "{field} has no raw value yet: it holds an engineering value, \
+                 calibrated or a time, whose raw value is what encoding \
+                 works out from it; pack a packet holding it and unpack \
+                 that, or give it a raw value, to have one"
             ),
         }
     }
@@ -1199,21 +1214,33 @@ impl Mission {
     /// * `slot`  - The field's slot.
     /// * `form`  - Which of its values.
     ///
+    /// * `field` - The field, as the documents name it, for the error.
+    ///
     /// # Returns
     ///
     /// The value, or `None` if it has none.
+    ///
+    /// # Errors
+    ///
+    /// NotYetEncoded, for a raw value that encoding hasn't worked out yet.
     fn slot_value<'a>(
         &'a self,
         store: &'a Store,
         node: NodeId,
         slot: SlotId,
         form: Form,
-    ) -> Option<Datum<'a>> {
+        field: &dyn Fn() -> String,
+    ) -> Result<Option<Datum<'a>>, ValueError> {
         match form {
             Form::Engineering => {
-                store.get(slot).or_else(|| self.required(node, slot))
+                Ok(store.get(slot).or_else(|| self.required(node, slot)))
             }
-            Form::Raw => store.get_raw(slot),
+            Form::Raw => match store.get_raw(slot) {
+                crate::dynxtce::RawValue::NotYetEncoded => {
+                    Err(ValueError::NotYetEncoded { field: field() })
+                }
+                r => Ok(r.value()),
+            },
         }
     }
 
@@ -1236,7 +1263,9 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Lookup, if the node has no such scalar field.
+    /// Lookup, if the node has no such scalar field; NotYetEncoded, for a
+    /// raw value encoding hasn't worked out yet (see
+    /// [`Store::get_raw`]).
     pub fn get_field<'a>(
         &'a self,
         store: &'a Store,
@@ -1245,7 +1274,8 @@ impl Mission {
         form: Form,
     ) -> Result<Option<Datum<'a>>, ValueError> {
         let slot = self.entry(node, name).map_err(ValueError::Lookup)?;
-        Ok(self.slot_value(store, node, slot, form))
+        let field = || self.field_label(node, name);
+        self.slot_value(store, node, slot, form, &field)
     }
 
     /// Gives a field of a container or meta-command a value from its text,
@@ -1353,7 +1383,9 @@ impl Mission {
     /// # Errors
     ///
     /// Lookup, if the node has no such field; Whole, for the raw value of
-    /// an aggregate or array; Write, as [`Mission::value_text`] gives it.
+    /// an aggregate or array; NotYetEncoded, for a raw value encoding hasn't
+    /// worked out yet (see [`Store::get_raw`]); Write, as
+    /// [`Mission::value_text`] gives it.
     pub fn get_field_text(
         &self,
         store: &Store,
@@ -1407,8 +1439,9 @@ impl Mission {
         let mut next = |leaf: &VType| {
             let slot = slots.get(at).expect("a slot for each scalar");
             at += 1;
+            let label = || field.clone();
             Ok(self
-                .slot_value(store, node, slot, form)
+                .slot_value(store, node, slot, form, &label)?
                 .and_then(|d| datum_lit(leaf, d)))
         };
         let Some(lit) = gather(&vt, &field, &mut next)? else {

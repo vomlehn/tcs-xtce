@@ -1097,7 +1097,7 @@ impl<'a> Compiler<'a> {
                 let here =
                     format!("{where_}: comparison with {}", lref.parameter);
                 if let Some(lvt) = &lvt {
-                    check_value(lvt, calibrated, v, &lref, &here, self)?;
+                    check_value(lvt, lref.calibrated, v, &lref, &here, self)?;
                 }
                 Operand::Value(v.clone())
             }
@@ -1222,14 +1222,34 @@ impl<'a> Compiler<'a> {
         let (pkey, members) = self
             .param_ref(r, path)
             .map_err(|e| prefixed(e, &format!("{where_}: ")))?;
-        // A calibrated value read needs no encoding where no packet lays
-        // the parameter out; a raw one is what an encoding holds.
-        let (vt, _) = if calibrated {
-            self.param_value_parts(&pkey)?
-        } else {
-            self.param_parts(&pkey)?
-        };
+        // A value read needs no encoding where no packet lays the
+        // parameter out.
+        let (vt, _) = self.param_value_parts(&pkey)?;
         let (_, at) = walk_members(&vt, &members, where_)?;
+        // A raw value is what an encoding holds, and XTCE doesn't say what
+        // one without an encoding has (incomplete 31): under
+        // raw-no-encoding:calibrated-as-raw nothing converts it, and so
+        // its raw value is its calibrated value.
+        let unencoded = !calibrated && self.unencoded_value(&at);
+        if unencoded && !self.resolve.is("raw-no-encoding", "calibrated-as-raw")
+        {
+            return crate::resolve::rejected(
+                "raw-no-encoding",
+                where_,
+                &format!(
+                    "a raw comparison (useCalibratedValue=\"false\") of \
+                     {}, whose type {} has no data encoding, and so no raw \
+                     value: XTCE makes a raw value what an encoding holds, \
+                     and doesn't say what a value without an encoding has \
+                     (incomplete 31); compare its calibrated value (leave \
+                     useCalibratedValue out, or make it \"true\"), or give \
+                     the type a data encoding",
+                    r.trim(),
+                    at.key
+                ),
+            );
+        }
+        let calibrated = calibrated || unencoded;
         let (base, _) = member_path(r)?;
         let rest = r.trim()[base.trim().len()..].to_string();
         Ok((

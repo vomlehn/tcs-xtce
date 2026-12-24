@@ -8,10 +8,17 @@
    type a data encoding. No reasonable reading exists, as any size or
    layout given to such a value would be invented. A value no packet
    lays out may still be set or read: a meta-command's ParameterToSet
-   may set a parameter of an integer, float, enumerated or boolean type
-   without an encoding, and a condition or verifier may compare its
-   value, which holds what the type's own attributes allow (an integer
-   type's ``sizeInBits`` and ``signed``, a float type's ``sizeInBits``,
-   an enumeration's labels). A comparison of its raw value
-   (``useCalibratedValue="false"``), which only an encoding gives, is
-   refused under the same issue.
+   may set a parameter whose type has no encoding, and a condition or
+   verifier may compare its value, which holds what the type's own
+   attributes allow: an integer type's ``sizeInBits`` and ``signed``, a
+   float type's ``sizeInBits``, an enumeration's labels, a boolean's two
+   values, a string type's ``SizeRangeInCharacters`` (its
+   ``maxInclusive`` must be given, under ``--resolve-open
+   size-range:characters``), and a time's seconds; an array's or an
+   aggregate's are its elements' and members'. A binary type has no
+   attribute that bounds its size, and a string type without a
+   ``maxInclusive`` none either, so either without an encoding is
+   refused there too, the message saying what to give it: tcs-xtce gives
+   every value its room before it runs. A comparison of the raw value
+   (``useCalibratedValue="false"``) of such a value is refused as
+   `incomplete 31`_ says.

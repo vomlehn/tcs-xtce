@@ -51,9 +51,9 @@ use tcsxtce_parse::dynxtce::{
     from_le_bytes, AlarmLevel, Algorithm, CharacterWidthError, CopyFault,
     Datum, DocumentName, Error as ReadError, FormatError, InputView, Inputs,
     Issue, LookupError, Measured, Mission, Monitor, NodeId, Options,
-    OwnedDeframer, Place, RangeOf, Reason, Resolutions, RunError, Scratch,
-    SetError, Shown, SlotId, Slots, Source, SpaceSystemId, Store, Type,
-    ValueSpace, WideInt, WIDE_BYTES,
+    OwnedDeframer, Place, RangeOf, RawValue, Reason, Resolutions, RunError,
+    Scratch, SetError, Shown, SlotId, Slots, Source, SpaceSystemId, Store,
+    Type, ValueSpace, WideInt, WIDE_BYTES,
 };
 
 use crate::text::put;
@@ -109,6 +109,20 @@ pub const XTCE_DYN_KIND_STR: xtce_dyn_kind = 5;
 pub const XTCE_DYN_KIND_BINARY: xtce_dyn_kind = 6;
 /// A time in seconds, in `f`.
 pub const XTCE_DYN_KIND_TIME: xtce_dyn_kind = 7;
+
+/// Whether a slot has a raw value, as `xtce_dyn_store_get_raw` says: one
+/// of the `XTCE_DYN_RAW_` constants.
+pub type xtce_dyn_raw_state = i32;
+
+/// Nothing has set the slot.
+pub const XTCE_DYN_RAW_UNSET: xtce_dyn_raw_state = 0;
+/// The slot has a raw value, which was given.
+pub const XTCE_DYN_RAW_VALUE: xtce_dyn_raw_state = 1;
+/// The slot holds an engineering value whose raw value only encoding
+/// works out, a calibrated value's or a time's: it has none until a
+/// packet holding it is unpacked into the store, or a raw value is set.
+/// Not a fault.
+pub const XTCE_DYN_RAW_NOT_YET_ENCODED: xtce_dyn_raw_state = 2;
 
 /// What `xtce_dyn_measure` makes of a packet's first bytes: one of the
 /// `XTCE_DYN_MEASURED_` constants.
@@ -5194,50 +5208,51 @@ fn c_datum<'a>(d: Datum<'a>, wide: &'a mut [u8]) -> Option<xtce_dyn_datum<'a>> {
 /// * `h`   - The slot.
 /// * `raw` - Whether to give the raw value rather than the engineering
 ///           one.
-/// * `out` - Where the value goes.
-/// * `has` - Where whether the slot has a value goes, or `None`.
+/// * `out` - Where the value goes; an integer 0 where none is given.
 ///
 /// # Returns
 ///
-/// Success, `XTCE_DYN_STATUS_ARGUMENT`, or `XTCE_DYN_STATUS_INTERNAL`.
+/// Success, `XTCE_DYN_STATUS_ARGUMENT`, or `XTCE_DYN_STATUS_INTERNAL`;
+/// and whether a value was given, an `XTCE_DYN_RAW_` constant, of which
+/// only a raw value is ever `XTCE_DYN_RAW_NOT_YET_ENCODED`.
 fn get<'a>(
     m: &xtce_dyn_mission,
     s: &'a mut xtce_dyn_store,
     h: xtce_dyn_slot,
     raw: bool,
     out: Out<'a, xtce_dyn_datum<'a>>,
-    has: Option<&mut bool>,
-) -> xtce_dyn_result {
-    let mut found = false;
-    let r = match slot(&m.m, h) {
+) -> (xtce_dyn_result, xtce_dyn_raw_state) {
+    let Some(h) = slot(&m.m, h) else {
+        out.write(datum(XTCE_DYN_KIND_INT));
+        return (FOREIGN, XTCE_DYN_RAW_UNSET);
+    };
+    let xtce_dyn_store { s, wide, .. } = s;
+    let d = if raw {
+        match s.get_raw(h) {
+            RawValue::NotYetEncoded => {
+                out.write(datum(XTCE_DYN_KIND_INT));
+                return (OK, XTCE_DYN_RAW_NOT_YET_ENCODED);
+            }
+            r => r.value(),
+        }
+    } else {
+        s.get(h)
+    };
+    match d.map(|d| c_datum(d, wide)) {
+        Some(Some(c)) => {
+            out.write(c);
+            (OK, XTCE_DYN_RAW_VALUE)
+        }
+        Some(None) => {
+            out.write(datum(XTCE_DYN_KIND_INT));
+            let r = fail(XTCE_DYN_STATUS_INTERNAL, XTCE_DYN_ERROR_NO_ROOM_WIDE);
+            (r, XTCE_DYN_RAW_UNSET)
+        }
         None => {
             out.write(datum(XTCE_DYN_KIND_INT));
-            FOREIGN
+            (OK, XTCE_DYN_RAW_UNSET)
         }
-        Some(h) => {
-            let xtce_dyn_store { s, wide, .. } = s;
-            let d = if raw { s.get_raw(h) } else { s.get(h) };
-            match d.map(|d| c_datum(d, wide)) {
-                Some(Some(c)) => {
-                    out.write(c);
-                    found = true;
-                    OK
-                }
-                Some(None) => {
-                    out.write(datum(XTCE_DYN_KIND_INT));
-                    fail(XTCE_DYN_STATUS_INTERNAL, XTCE_DYN_ERROR_NO_ROOM_WIDE)
-                }
-                None => {
-                    out.write(datum(XTCE_DYN_KIND_INT));
-                    OK
-                }
-            }
-        }
-    };
-    if let Some(has) = has {
-        *has = found;
     }
-    r
 }
 
 /// Gives a slot's engineering value.
@@ -5262,24 +5277,31 @@ pub fn xtce_dyn_store_get<'a>(
     out: Out<'a, xtce_dyn_datum<'a>>,
     has: Option<&mut bool>,
 ) -> xtce_dyn_result {
-    get(m, s, h, false, out, has)
+    let (r, state) = get(m, s, h, false, out);
+    if let Some(has) = has {
+        *has = state == XTCE_DYN_RAW_VALUE;
+    }
+    r
 }
 
-/// Gives a slot's raw value: what its encoding holds, before calibration,
-/// such as a boolean's integer, 0 or 1, or its text, and an enumeration's
-/// integer, or for a time held in an integer or float encoding the count
-/// it holds, an integer or a float; for a value set and not yet unpacked
-/// whose raw value only encoding works out, a calibrated one's or a
-/// time's, its engineering value.
+/// Gives a slot's raw value, as Rust's `Store::get_raw` does: what its
+/// encoding holds, before calibration, such as a boolean's integer, 0 or
+/// 1, or its text, and an enumeration's integer, or for a time held in
+/// an integer or float encoding the count it holds, an integer or a
+/// float. A calibrated value or a time set with `xtce_dyn_store_set`, or
+/// holding its initialValue, has none until a packet holding it is
+/// unpacked into the store or a raw value is set: `state` says
+/// `XTCE_DYN_RAW_NOT_YET_ENCODED`, which is not a fault.
 ///
 /// # Arguments
 ///
-/// * `m`   - The mission.
-/// * `s`   - The store.
-/// * `h`   - The slot.
-/// * `out` - Where the value goes; its bytes are the store's, valid until
-///           it next changes.
-/// * `has` - Where whether the slot has a value goes, or NULL.
+/// * `m`     - The mission.
+/// * `s`     - The store.
+/// * `h`     - The slot.
+/// * `out`   - Where the value goes; its bytes are the store's, valid
+///             until it next changes.
+/// * `state` - Where whether the slot has a raw value goes, an
+///             `XTCE_DYN_RAW_` constant, or NULL.
 ///
 /// # Returns
 ///
@@ -5290,9 +5312,13 @@ pub fn xtce_dyn_store_get_raw<'a>(
     s: &'a mut xtce_dyn_store,
     h: xtce_dyn_slot,
     out: Out<'a, xtce_dyn_datum<'a>>,
-    has: Option<&mut bool>,
+    state: Option<&mut xtce_dyn_raw_state>,
 ) -> xtce_dyn_result {
-    get(m, s, h, true, out, has)
+    let (r, got) = get(m, s, h, true, out);
+    if let Some(state) = state {
+        *state = got;
+    }
+    r
 }
 
 /// Gives the value a slot of a node must hold: the constant an argument

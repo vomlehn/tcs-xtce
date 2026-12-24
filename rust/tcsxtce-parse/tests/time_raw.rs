@@ -115,7 +115,7 @@ fn unpacked(m: &Mission, node: NodeId) -> (Store, NodeId) {
 /// The raw value, as `Debug` writes it.
 fn raw(m: &Mission, store: &Store, node: NodeId, name: &str) -> String {
     let slot = m.entry_slots(node, name).unwrap().get(0).unwrap();
-    format!("{:?}", store.get_raw(slot))
+    format!("{:?}", store.get_raw(slot).value())
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn set_raw_packs_a_times_count() {
     for (name, v) in values {
         let slot = m.entry_slots(node, name).unwrap().get(0).unwrap();
         store.set_raw(slot, v).unwrap();
-        assert_eq!(store.get_raw(slot), Some(v), "{name}");
+        assert_eq!(store.get_raw(slot).value(), Some(v), "{name}");
     }
     // A time's seconds are not its raw value.
     let slot = m.entry_slots(node, "For").unwrap().get(0).unwrap();

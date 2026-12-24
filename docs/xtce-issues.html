@@ -1362,6 +1362,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-30">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-31">31</a></td>
+<td>The raw value of a parameter without a data encoding</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-31">reading</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#incomplete-32">32</a></td>
 <td>A string type's width without characterWidth</td>
 <td>Types and encodings</td>
@@ -6658,6 +6663,50 @@ XTCE&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-3">incomplete 3 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-31-the-raw-value-of-a-parameter-without-a-data-encoding">
+<span id="incomplete-31"></span><h3>Incomplete 31: The raw value of a parameter without a data encoding</h3>
+<p>A comparison or a condition may name any parameter with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, to compare its raw value rather than its
+calibrated one. XTCE says what a raw value is only through a data
+encoding: the encoding describes &quot;the raw wire encoded form&quot; of a type,
+and the Element Description converts a raw comparison's value to &quot;the
+ParameterType's DataEncoding data type&quot;. A type may have no data
+encoding, as a local value or a session variable typically has none
+(<a class="reference internal" href="#incomplete-3">incomplete 3</a>), and nothing says what the raw value of a parameter of
+such a type is: whether it has one at all, whether it is its calibrated
+value, or something else. The rule is given for a parameter with an
+encoding and not for one without, which makes the point incomplete rather
+than undefined: XTCE addresses raw values and raw comparisons, and leaves
+this case unsaid.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterInstanceRefType</tt>'s <tt class="docutils literal">useCalibratedValue</tt>
+(line 1040), with no annotation; <tt class="docutils literal">BaseDataType</tt>'s annotation (line
+3205): &quot;The encoding elements are optional because they describe the
+raw wire encoded form of the data type ... Local variables and derived
+typically do not require encoding&quot;.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">useCalibratedValue</tt> (line 1003) and
+<tt class="docutils literal">BaseDataType</tt>'s annotation (line 3052).</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">useCalibratedValue</tt> (line 681); <tt class="docutils literal">BaseDataType</tt>
+(line 1919), whose encodings are optional, with no annotation on them.</li>
+<li>660.1-G-2: 3.4.3.2.4, &quot;useCalibratedValue Attribute&quot;, p. 3-8, which
+chooses between the calibrated and the raw value; 3.4.3.2.6, &quot;value
+Attribute&quot;, p. 3-8, which for a telemetry parameter converts the value
+of a raw comparison to &quot;the ParameterType's DataEncoding data type&quot;,
+saying nothing of a type without one; 5.10, &quot;Defining Session
+Variables&quot;, p. 5-30, on parameters with no DataEncoding element.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-31">incomplete 31 in the manual</a>.</p>
+<p>Readings: refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">raw-no-encoding:reject</span></tt>),
+or the raw value taken to be the calibrated value
+(<tt class="docutils literal"><span class="pre">raw-no-encoding:calibrated-as-raw</span></tt>), since with no encoding nothing
+converts between them. No XTCE document gives such a parameter a raw
+value, so the second reading is tcs-xtce's own.</p>
 </div>
 <div class="section" id="incomplete-4-how-long-a-day-a-month-and-a-year-are">
 <span id="incomplete-4"></span><h3>Incomplete 4: How long a day, a month and a year are</h3>
