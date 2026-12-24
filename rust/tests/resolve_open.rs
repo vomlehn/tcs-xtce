@@ -598,6 +598,91 @@ print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
     assert!(got.contains("given to --resolve-open too"), "{got}");
 }
 
+#[test]
+fn partial_byte_order_octet_groups() {
+    // Undefined 3 read as partial-bit-order:octet-groups reads a value
+    // least significant bit first, mirrored: groups of 8 bits from the
+    // value's start, each most significant bit first, the least
+    // significant group first. H a byte, then X 0xABC and Y 0xDEF, 12
+    // bits each, then Z a byte: 11, X's BC then A, Y's EF then D, 22.
+    let types = format!(
+        r#"{}<IntegerParameterType name="U12" signed="false">
+           <IntegerDataEncoding sizeInBits="12"
+           byteOrder="leastSignificantByteFirst"/>
+           </IntegerParameterType>"#,
+        u(8)
+    );
+    let params = r#"<Parameter name="H" parameterTypeRef="U8"/>
+           <Parameter name="X" parameterTypeRef="U12"/>
+           <Parameter name="Y" parameterTypeRef="U12"/>
+           <Parameter name="Z" parameterTypeRef="U8"/>"#;
+    let doc = container(
+        &types,
+        params,
+        r#"<ParameterRefEntry parameterRef="H"/>
+           <ParameterRefEntry parameterRef="X"/>
+           <ParameterRefEntry parameterRef="Y"/>
+           <ParameterRefEntry parameterRef="Z"/>"#,
+        "",
+    );
+    let flags = "partial-byte-order:octet-groups";
+    let script = r#"p = sat.P(h=0x11, x=0xabc, y=0xdef, z=0x22)
+print(p.to_bytes().hex())
+print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
+"#;
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["11bcaefd22", "11 abc def 22"]);
+    }
+    let m = runtime(&doc, flags);
+    let names: Vec<String> = ["H", "X", "Y", "Z"]
+        .iter()
+        .map(|n| format!("/Sat/{n}"))
+        .collect();
+    let p = unhex("11bcaefd22");
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+    let got = unpacked(&m, "/Sat/P", &p, &names, debug);
+    assert_eq!(
+        got.unwrap(),
+        ["Int(17)", "Int(2748)", "Int(3567)", "Int(34)"]
+    );
+    // X alone is BC A0, its last octet's four least significant bits
+    // unused, as for any value most significant bit first.
+    let alone = container(
+        &types,
+        params,
+        r#"<ParameterRefEntry parameterRef="X"/>"#,
+        "",
+    );
+    let m = runtime(&alone, flags);
+    let p = unhex("bca0");
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+    let x_only = ["/Sat/X".to_string()];
+    let got = unpacked(&m, "/Sat/P", &p, &x_only, debug);
+    assert_eq!(got.unwrap(), ["Int(2748)"]);
+    // The generated Rust and C read and write it in the run-time
+    // library's groups of 8 bits, most significant bit first, little
+    // endian.
+    let g = generated(&doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(
+        rs.contains("r.ordered(12, false, pk::ByteOrder::Little"),
+        "{rs}"
+    );
+    assert!(
+        rs.contains("w.ordered(12, false, pk::ByteOrder::Little"),
+        "{rs}"
+    );
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // Under reject, as by default, the value is refused, offering the
+    // reading.
+    let got = refused(&doc, "partial-byte-order:reject");
+    assert!(got.contains("(undefined 3)"), "{got}");
+    assert!(got.contains("octet-groups"), "{got}");
+}
+
 /// A little-endian unsigned integer parameter type, `L` and its size.
 ///
 /// # Arguments

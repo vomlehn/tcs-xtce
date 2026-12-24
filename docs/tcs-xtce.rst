@@ -3738,7 +3738,11 @@ Bit and byte order
    ``partial-byte-order:lsb-first-fill`` lays one out as C bit fields are on a
    little-endian machine, if its ``bitOrder`` is absent or
    ``leastSignificantBitFirst``: a 12-bit value holding ``0xABC`` is ``BC 0A``
-   (see `reading-undefined-3`_). Yamcs's layout for every little-endian value
+   (see `reading-undefined-3`_). ``partial-byte-order:octet-groups`` splits
+   a ``mostSignificantBitFirst`` one into groups of 8 bits from its start,
+   as ``partial-bit-order:octet-groups`` does, each sent most significant
+   bit first, the least significant group first: the 12-bit ``0xABC`` is
+   ``BC A0``. Yamcs's layout for every little-endian value
    is that one too, whatever ``bitOrder`` says, which moves such a value off
    the bits its location gives; ``--match-implementation
    partial-byte-order:yamcs`` copies it. A value of a
@@ -3837,8 +3841,9 @@ Calibrators
    schema, ``MathOperationCalibratorType``: "If the raw value is needed,
    specify it explicitly using ParameterInstanceRefOperand"; CCSDS
    660.1-G-2, 3.4.4). No ``MathOperationCalibrator`` is inverted for
-   encoding: packing a value it calibrates from its engineering value
-   fails with ``NotInvertible``, and its raw value must be set instead.
+   encoding, as XTCE doesn't say how to invert one: packing a value it
+   calibrates from its engineering value fails with ``NotInvertible``,
+   and its raw value must be set instead (see `reading-undefined-151`_).
    An operand naming a value the packet decodes after
    the one calibrated has no value yet, and is refused (`undefined
    85`_). Every
@@ -4757,8 +4762,9 @@ Verifiers and significance
    ``PercentComplete``, its bases' combined with its own (see
    `reading-contradictory-66`_). ``Mission::significance`` gives each
    significance along the chain of base meta-commands, its own first,
-   with its context's condition, ``reasonForWarning``,
-   ``consequenceLevel`` (see `reading-contradictory-63`_) and the
+   with its context's condition, ``reasonForWarning`` (``None`` when
+   not given, which the schemas give no default, told from one given
+   empty), ``consequenceLevel`` (see `reading-contradictory-63`_) and the
    SpaceSystem at risk (see `reading-undefined-54`_),
    ``Mission::default_significance`` the one that holds by default, the
    meta-command's own or its nearest base's, which
@@ -4859,7 +4865,10 @@ Block commands and imported meta-commands
    ``Mission::pack_block`` packs them, as one packet for each step or one
    joining them, as ``--resolve-open block-packets`` says (see
    `reading-ambiguous-110`_), and a block of more than one step is refused
-   by default. A ``MetaCommandRef`` gives the meta-command it names a
+   by default. A step's value for an argument an ``ArgumentAssignment``
+   fixes, which ``--resolve-open block-step-override:step`` allows, is the
+   value ``Mission::pack_block`` sends for that step (see
+   `reading-undefined-60`_). A ``MetaCommandRef`` gives the meta-command it names a
    second name in its SpaceSystem, which references and
    ``Mission::meta_command`` follow to it, as ``--resolve-open
    meta-command-ref:alias`` reads it (see `reading-undefined-61`_). The C
@@ -5873,8 +5882,13 @@ Initial values
    its elements have starting values (their type's ``initialValue``, or
    a member's of an aggregate); where they have none, it starts empty,
    so that encoding it before the program fills it fails with
-   ``BadSize`` rather than sending zeros. An array whose size varies
-   starts empty unless it has an ``initialValue``.
+   ``BadSize`` rather than sending zeros. An argument's array of a fixed
+   size whose elements have no starting value is a point XTCE leaves
+   open: it is refused by default, and under ``--resolve-open
+   argument-no-value:zero`` starts full of zeros, in a generated struct
+   or class and in a ``Store`` alike (see `reading-undefined-37`_). An
+   array whose size varies starts empty unless it has an
+   ``initialValue``.
 
    An ``initialValue`` of binary data whose size another value gives,
    or of an array whose count another value gives, is refused by
@@ -6282,20 +6296,58 @@ Ignored, without a warning
        ``Mission::character_width(slot)``, a string type's
        ``characterWidth``: where the type and its base types leave it
        out, ``CharacterWidth::Unicode``, as the Green Book says such a
-       type holds every character of Unicode (`incomplete 32`_).
+       type holds every character of Unicode (`incomplete 32`_);
+     * ``Mission::container_checks(node)``, the checks a container's
+       ``BinaryEncoding`` gives in its ``ErrorDetectCorrect`` -- the
+       container's own, or a meta-command's ``CommandContainer``'s, not
+       its bases' -- in document order, each a ``CheckInfo``: its
+       ``algorithm`` (a ``CheckAlgorithm``: ``Checksum`` with its
+       ``name``, such as ``sum8``, ``Crc``, ``Xor`` or ``Parity``), its
+       ``reference`` (a ``ReferencePoint``, ``Start`` when left out),
+       a CRC's ``reflect_data`` and ``reflect_remainder`` (``false``
+       when left out; ``None`` for another kind) and the slot of the
+       parameter its ``parameterRef`` names (``None`` where it names
+       none). A check is given as written whether or not it is computed
+       and verified: under ``--resolve-open check-location:ignore`` one
+       with no ``parameterRef`` is kept here, only unused
+       (`reading-undefined-104`_); and
+     * ``Mission::included_assignments(node)``, the values that the
+       ``ArgumentAssignment``\ s of the containers a meta-command
+       includes assign, one for each copy of each argument assigned, in
+       the order of its entries, each an ``IncludedAssignment``: the
+       ``argument``'s name through the includes, as messages name it
+       (such as ``LimitsContainer[1].LimitKind``), the meta-command
+       whose assignment it is (``by``), the ``argumentValue`` as written
+       (``value``), who sets it (``set_by``, a ``SetBy``) and its
+       ``slot``. As ``--resolve-open included-assignment`` reads them
+       (`reading-undefined-39`_), under ``checked`` a value in a
+       conditional or repeated copy is ``SetBy::Application``'s: a
+       field the application sets, in ``slot``, which encoding checks
+       against the value; under ``fixed``, and in a plain copy under
+       ``checked``, it is ``SetBy::Codec``'s: encoding writes it and
+       decoding checks it, and it has no slot.
 
      The C bridge gives the same through ``xtce_dyn_space_system_details``
      and ``xtce_dyn_space_system_text``; ``xtce_dyn_find_item``;
      ``xtce_dyn_ancillary_count``, ``xtce_dyn_ancillary`` and
      ``xtce_dyn_ancillary_text``; ``xtce_dyn_parameter_properties``;
      ``xtce_dyn_algorithm_details`` and ``xtce_dyn_algorithm_text``;
-     ``xtce_dyn_integer_size``; and ``xtce_dyn_character_width``, each
-     returning a status, with a ``has_`` flag for a value that may be
-     absent. C++ gives them as ``tcsxtce::Mission``'s
+     ``xtce_dyn_integer_size``; ``xtce_dyn_character_width``;
+     ``xtce_dyn_container_check_count``, ``xtce_dyn_container_check``
+     and ``xtce_dyn_container_check_text`` (an ``XTCE_DYN_EDC_`` code
+     for the kind, an ``XTCE_DYN_REFERENCE_`` code, and a Checksum's
+     name as ``XTCE_DYN_TEXT_NAME``); and
+     ``xtce_dyn_included_assignment_count``,
+     ``xtce_dyn_included_assignment`` and
+     ``xtce_dyn_included_assignment_text`` (an ``XTCE_DYN_SET_BY_``
+     code, and ``XTCE_DYN_TEXT_ARGUMENT``, ``_BY`` and ``_VALUE``),
+     each returning a status, with a ``has_`` flag for a value that may
+     be absent. C++ gives them as ``tcsxtce::Mission``'s
      ``space_system_info``, ``item``, ``ancillary_data``,
-     ``parameter_properties``, ``algorithm_info``, ``integer_size`` and
-     ``character_width``, and Python as ``Mission``'s methods of the
-     same names, ``dict``\ s for the structures;
+     ``parameter_properties``, ``algorithm_info``, ``integer_size``,
+     ``character_width``, ``container_checks`` and
+     ``included_assignments``, and Python as ``Mission``'s methods of
+     the same names, ``dict``\ s for the structures;
    * a ``MetaCommand``'s ``SystemName``;
    * a ``SpaceSystem``'s ``operationalStatus`` and ``xml:base`` (which
      matters only to a relative address, such as an ``AncillaryData``'s

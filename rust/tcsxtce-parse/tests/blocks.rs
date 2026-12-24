@@ -418,8 +418,13 @@ fn under_step_a_step_value_takes_an_assignments_place() {
     let m = read(&bad, &["block-step-override:step"]).unwrap();
     let b = m.block(m.top(), "/Sat/B").unwrap();
     assert_eq!(m.block_steps(b)[0].arguments, [("Op".into(), "1".into())]);
-    // pack still writes what the assignment fixes, and refuses the step's
-    // value set in its place: the application encodes that itself.
+    // pack_block sends the step's value, 1, in the assignment's place,
+    // with Level's initialValue, 3.
+    let mut packets = Vec::new();
+    m.pack_block(b, |p| packets.push(p.to_vec())).unwrap();
+    assert_eq!(packets, [vec![1, 3]]);
+    // pack, of the meta-command alone, still writes what the assignment
+    // fixes, and refuses another value set in its place.
     let node = m.block_step_command(b, 0);
     let mut store = m.store();
     m.set_field_text(&mut store, node, "Level", Form::Engineering, "2")

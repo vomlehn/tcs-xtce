@@ -14,7 +14,15 @@
    significant bit first, little-endian one as space_packet_parser does, of up
    to 128 bits; a least significant bit first one only with
    ``--match-implementation bit-order:spp`` too, as space_packet_parser
-   ignores ``bitOrder``. ``--resolve-open partial-byte-order:lsb-first-fill``
+   ignores ``bitOrder``. ``--resolve-open partial-byte-order:octet-groups``
+   reads a most significant bit first, little-endian one as
+   ``partial-bit-order:octet-groups`` reads a least significant bit first
+   one, mirrored: groups of 8 bits from the field's start, the last
+   shorter, each most significant bit first, the least significant group
+   first, so a 12-bit value holding ``0xABC`` at the start of an octet is
+   ``BC A0``, the last octet's four least significant bits left to what
+   follows; values of up to 128 bits. ``--resolve-open
+   partial-byte-order:lsb-first-fill``
    reads a little-endian one by tcs-xtce's own reading, the layout of C bit
    fields on a little-endian machine: each octet's bits are numbered from
    its least significant end, and the value's bits fill them from its least

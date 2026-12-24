@@ -15,22 +15,26 @@
     empty) in the generated code, which sends it so (see Initial values
     under `Supported XTCE`_), a reading of tcs-xtce's own: XTCE never
     says that an argument with no value is sent, nor that a command
-    can't be sent without one. The run-time codec's ``Store`` starts
-    such an argument zero (or empty) too, and packs it so: each of its
-    values outside an array, an array no element of which is set being
-    packed empty, as the generated code starts it. Packing checks that
-    zero as it checks any value, so one its type doesn't allow, such as
-    a zero outside its valid range, fails as such a value does.
+    can't be sent without one. An array of a fixed size starts full,
+    each element with no starting value zero; an array whose count
+    another value gives starts empty. The run-time codec's ``Store``
+    starts such an argument zero (or empty) too, and packs it so: an
+    array of a fixed size full, each element not set zero, and an array
+    whose count another value gives, no element of which is set, empty,
+    as the generated code starts them. Packing checks that zero as it
+    checks any value, so one its type doesn't allow, such as a zero
+    outside its valid range, fails as such a value does.
     ``argument-no-value:tcsxtce-0`` and ``all:tcsxtce-0`` give the
-    reading too, but there the run-time codec refuses to pack such an
-    argument with ``Unset`` until it is set, as tcs-xtce 0 did. The
-    readings differ on an argument a concrete meta-command sends, which
-    the application sets, that has no starting value: neither its own
-    ``initialValue`` nor its type's (for an aggregate, each member's;
-    for an array whose count another value gives, its own), and that no
-    ``ArgumentAssignment`` or ``==`` criterion fixes. An array of a fixed
-    size whose elements have no starting value starts empty, which
-    encoding refuses whatever the reading, and so isn't refused.
+    reading too, but as tcs-xtce 0 did: the run-time codec refuses to
+    pack such an argument with ``Unset`` until it is set, and the
+    generated code starts an array of a fixed size whose elements have
+    no starting value empty, which encoding refuses until the
+    application fills it. The readings differ on an argument a concrete
+    meta-command sends, which the application sets, that has no
+    starting value: neither its own ``initialValue`` nor its type's (for
+    an aggregate, each member's; for an array of a fixed size, each
+    element's; for an array whose count another value gives, its own),
+    and that no ``ArgumentAssignment`` or ``==`` criterion fixes.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open argument-no-value:reject``), with the

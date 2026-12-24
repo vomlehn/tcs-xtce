@@ -1174,6 +1174,11 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-150">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-151">151</a></td>
+<td>Taking a value back through a <tt class="docutils literal">MathOperationCalibrator</tt></td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-151">reading</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-153">153</a></td>
 <td>When the alarm of a command parameter's value is checked</td>
 <td>Alarms, algorithms and names</td>
@@ -3356,6 +3361,41 @@ increasing raw order, nothing on the order required; 4.3.2.2.6.2.6.2,
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-118">undefined 118 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-145-taking-a-value-back-through-a-mathoperationcalibrator">
+<span id="undefined-151"></span><h3>Undefined 145: Taking a value back through a <tt class="docutils literal">MathOperationCalibrator</tt></h3>
+<p>A calibrator maps a raw value to an engineering value. A tool that
+encodes a telemetry packet, such as a simulator or a test tool, starts
+from the engineering value and needs the raw value, so it must take the
+value back through the calibrator; so must a tool that decodes a command
+whose calibrator runs from the engineering value to the raw value, as
+the Element Description reads a command's (<a class="reference internal" href="#contradictory-57">contradictory 57</a>). A
+<tt class="docutils literal">MathOperationCalibrator</tt> is a postfix expression of any of its
+operators, some of which, such as <tt class="docutils literal">abs</tt>, <tt class="docutils literal">%</tt> and the rounding
+operators, map many values to one, and its operands may be other
+parameters' values. Nothing says how such an expression is taken back:
+whether a tool solves it for the raw value, numerically or otherwise,
+which raw value it gives where several give the engineering value, or
+whether it may refuse; the specification and the Element Description
+describe the calibrator only in the direction it is written.</p>
+<p>Contradictory 57 covers the direction a command's calibrator runs, not
+how one is taken back, so this issue holds under each of its readings,
+and for every telemetry parameter type.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CalibratorType</tt> (line 2813), which maps a raw
+value to an engineering value only; <tt class="docutils literal">MathOperationCalibratorType</tt>
+(line 2849), which describes the expression only as it is evaluated.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CalibratorType</tt> (line 2670) and
+<tt class="docutils literal">MathOperationCalibratorType</tt> (line 2706).</li>
+<li>XTCE 1.1 specification and schema: not addressed.</li>
+<li>660.1-G-2: 4.3.2.2.6.4, &quot;MathOperationCalibrator&quot;, p. 4-44, which
+describes it only as a calibration.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-151">undefined 151 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-124-the-characters-of-a-value-shown-by-its-numberformat">
 <span id="undefined-124"></span><h3>Undefined 124: The characters of a value shown by its <tt class="docutils literal">NumberFormat</tt></h3>

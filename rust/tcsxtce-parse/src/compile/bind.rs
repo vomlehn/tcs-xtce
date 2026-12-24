@@ -24,7 +24,7 @@ use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, CopyField,
     Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
     InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek,
-    Order, Result, Seek, Span, Term, VType, ValueRef,
+    Order, PathStep, Result, Seek, Span, Term, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -265,6 +265,7 @@ impl Compiler<'_> {
                 raw_members: Vec::new(),
                 whole: None,
                 withheld: false,
+                zero_fill: false,
             },
         )
     }
@@ -1734,29 +1735,14 @@ impl Compiler<'_> {
                     &name,
                     &format!("{where_}: MathOperationCalibrator"),
                 )?;
-                // useCalibratedValue false names the raw value, which
-                // differs from the value where a calibrator gives it (XTCE
-                // 1.3 schema, MathOperationCalibratorType: "If the raw
-                // value is needed, specify it explicitly using
-                // ParameterInstanceRefOperand"; the Green Book, 3.4.4):
-                // decoding and encoding keep it beside the value, as for a
-                // comparison of it. Another raw value is the value's own
-                // (see math_operand).
-                let (vt, raw) = match rf.value.use_calibrated_value {
-                    Some(false) if vt.calibrator.is_some() => {
-                        let what = format!("{where_}: MathOperationCalibrator");
-                        match super::criteria::raw_form(&vt, &name, &what)? {
-                            super::criteria::RawForm::Kept(t) => {
-                                self.keep_raw(
-                                    &local, &member, &t, &name, &what,
-                                )?;
-                                (t, true)
-                            }
-                            _ => (vt, false),
-                        }
-                    }
-                    _ => (vt, false),
-                };
+                let (vt, raw) = self.raw_operand(
+                    rf.value.use_calibrated_value,
+                    vt,
+                    &local,
+                    &member,
+                    &name,
+                    &format!("{where_}: MathOperationCalibrator"),
+                )?;
                 Ok(Expr::Value(Shared::new(
                     &mut self.recs,
                     ValueRef {
@@ -1769,6 +1755,55 @@ impl Compiler<'_> {
                     },
                 )))
             }
+        }
+    }
+
+    /// Reads which value a MathOperation's ParameterInstanceRefOperand
+    /// names, in a MathOperationCalibrator or a MathAlgorithm alike:
+    /// `useCalibratedValue` false names the raw value, which differs from
+    /// the value where a calibrator gives it (XTCE 1.3 schema,
+    /// MathOperationCalibratorType: "If the raw value is needed, specify
+    /// it explicitly using ParameterInstanceRefOperand"; the Green Book,
+    /// 3.4.4), and decoding and encoding then keep it beside the value, as
+    /// for a comparison of it. Another raw value is the value's own (see
+    /// [`Compiler::math_operand`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `use_calibrated` - The operand's `useCalibratedValue`, if given.
+    /// * `vt`             - The type of the value it names.
+    /// * `local`          - The value.
+    /// * `member`         - The member and element steps into it; empty
+    ///                      for the whole value.
+    /// * `name`           - The value's name, for messages.
+    /// * `what`           - What the operand is in, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The type of the value the operand reads, and whether it is the raw
+    /// value kept beside the value (see [`ValueRef::raw`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`super::criteria::raw_form`] and [`Compiler::keep_raw`].
+    pub(super) fn raw_operand(
+        &mut self,
+        use_calibrated: Option<bool>,
+        vt: Arc<VType>,
+        local: &Shared<Local>,
+        member: &[PathStep],
+        name: &str,
+        what: &str,
+    ) -> Result<(Arc<VType>, bool)> {
+        if use_calibrated != Some(false) || vt.calibrator.is_none() {
+            return Ok((vt, false));
+        }
+        match super::criteria::raw_form(&vt, name, what)? {
+            super::criteria::RawForm::Kept(t) => {
+                self.keep_raw(local, member, &t, name, what)?;
+                Ok((t, true))
+            }
+            _ => Ok((vt, false)),
         }
     }
 
