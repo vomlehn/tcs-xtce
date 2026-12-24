@@ -24,7 +24,7 @@
         <VerifierSet>
           <FailedVerifier>
             <Comparison parameterRef="T" value="9"/>
-            <CheckWindow timeToStopChecking="PT2S"/>
+            <CheckWindow timeToStartChecking="PT0S" timeToStopChecking="PT2S"/>
           </FailedVerifier>
         </VerifierSet>
         <ParameterToSetList>
@@ -39,7 +39,7 @@
         <VerifierSet>
           <CompleteVerifier>
             <Comparison parameterRef="T" value="1"/>
-            <CheckWindow timeToStopChecking="PT2S"/>
+            <CheckWindow timeToStartChecking="PT0S" timeToStopChecking="PT2S"/>
           </CompleteVerifier>
         </VerifierSet>
         <ParameterToSetList>
