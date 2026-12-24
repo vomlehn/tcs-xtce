@@ -25,7 +25,7 @@ pub use crate::model::{
     numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
     Constraint, DocumentName, Duration, Interlock, Issue, Location, Operand,
     ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
-    Significance, Verifier, Window,
+    Significance, Unit, UnitForm, Verifier, Window,
 };
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,

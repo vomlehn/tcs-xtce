@@ -184,6 +184,21 @@ each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
 each step under ``--resolve-open block-packets:per-step``, one joining
 them under ``block-packets:joined``.
 
+``Mission.units(slot)`` gives the Units of the UnitSet of a slot's type
+(for a member or element, its own type's), in document order, as
+inherited from a base type as ``--resolve-open base-type-merge`` reads it
+(contradictory 9); none for a type with no UnitSet or a time.  Each is a
+``dict``: ``text``, the Unit's content as written; ``power``, a
+``float``, 1.0 when not given; ``factor``, a ``str`` as written, ``"1"``
+when not given; ``form``, ``"calibrated"`` (when not given),
+``"uncalibrated"`` or ``"raw"``; and ``description``, ``None`` when not
+given.  Further properties of items will come as further methods, and
+further fields of them as further keys.
+
+    m.units(m.parameter(m.top, "/Demo/Temperature"))
+    # [{"text": "degC", "power": 1.0, "factor": "1",
+    #   "form": "calibrated", "description": None}]
+
 ``Mission.format(type_or_slot, value)`` shows an int or a float as text,
 as the type's ``ToString`` ``NumberFormat`` asks, with the
 ``--resolve-open`` readings of NumberFormat the mission was read with

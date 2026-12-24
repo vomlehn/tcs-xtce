@@ -290,11 +290,12 @@ pub const XTCE_DYN_POSTFIX_ARGUMENT: xtce_dyn_postfix_kind = 4;
 
 /// Which text of a verifier, a significance, a condition's node, a
 /// transmission constraint, an Interlock, a parameter to set, an item of
-/// its derivation or an alarm suspension to write: one of the
+/// its derivation, an alarm suspension or a Unit to write: one of the
 /// `XTCE_DYN_TEXT_` constants, a verifier's first, then a significance's,
 /// then a node's, each in the order of its fields, then those the others
-/// add, in the same way. A text the object may lack, such as a verifier's
-/// name, is empty when it lacks it.
+/// add, in the same way; codes are only ever added after the last. A
+/// text the object may lack, such as a verifier's name, is empty when it
+/// lacks it.
 pub type xtce_dyn_text = i32;
 
 /// A verifier's name; a container's or algorithm's node's name; an
@@ -355,6 +356,15 @@ pub const XTCE_DYN_TEXT_OPERATOR: xtce_dyn_text = 19;
 pub const XTCE_DYN_TEXT_ARGUMENT: xtce_dyn_text = 20;
 /// An alarm suspension's suspenseTime, as written (an xs:duration).
 pub const XTCE_DYN_TEXT_TIME: xtce_dyn_text = 21;
+/// A Unit's text content, as written, such as `m`
+/// (`xtce_dyn_unit_text`).
+pub const XTCE_DYN_TEXT_UNIT: xtce_dyn_text = 22;
+/// A Unit's `factor`, as written, or `1`, the schema's default, when not
+/// given.
+pub const XTCE_DYN_TEXT_FACTOR: xtce_dyn_text = 23;
+/// A Unit's `description`; empty when not given, which its
+/// `xtce_dyn_unit_info`'s `has_description` tells from one given empty.
+pub const XTCE_DYN_TEXT_DESCRIPTION: xtce_dyn_text = 24;
 
 /// The numbers of a reference to a parameter that a condition, a
 /// ReturnParmRef, a PercentComplete or a derivation reads, or that a

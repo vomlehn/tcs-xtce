@@ -990,6 +990,138 @@ static void run_number_format(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** Gives the Units of a slot's type (xtce_dyn_unit_count, xtce_dyn_unit
+ * and xtce_dyn_unit_text): Plain's Unit gives no attributes, so it has
+ * the schema's defaults, power 1, factor "1" and form calibrated, and no
+ * description; Given's gives them all; Accel's three keep their order;
+ * Derived inherits its base type's; None has none.  A place past the
+ * last Unit, a text that isn't a Unit's and too small a buffer are
+ * refused or cut short as the other texts are. */
+static void run_units(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"U\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Plain\">"
+		"<UnitSet><Unit>m</Unit></UnitSet>"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"<FloatParameterType name=\"Given\"><UnitSet>"
+		"<Unit power=\"-2\" factor=\"1E3\" description=\"per area\""
+		" form=\"raw\">m</Unit></UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<FloatParameterType name=\"Accel\"><UnitSet>"
+		"<Unit>m</Unit><Unit power=\"-2\" form=\"uncalibrated\">s"
+		"</Unit><Unit factor=\"0.5\" description=\"\">kg</Unit>"
+		"</UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<IntegerParameterType name=\"Derived\" baseType=\"Plain\"/>\n"
+		"<IntegerParameterType name=\"None\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet>\n<ParameterSet>"
+		"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\"/>"
+		"<Parameter name=\"GivenP\" parameterTypeRef=\"Given\"/>"
+		"<Parameter name=\"AccelP\" parameterTypeRef=\"Accel\"/>"
+		"<Parameter name=\"DerivedP\" parameterTypeRef=\"Derived\"/>"
+		"<Parameter name=\"NoneP\" parameterTypeRef=\"None\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_slot plain, given, accel, derived, none;
+	xtce_dyn_unit_info u;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	docs[0] = XTCE_DYN_DOC("units.xtce", doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, NULL, &m, NULL), NULL,
+		"read the units mission"))
+		return;
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/PlainP", &plain, NULL,
+			      0, NULL),
+	   m, "PlainP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/GivenP", &given, NULL,
+			      0, NULL),
+	   m, "GivenP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/AccelP", &accel, NULL,
+			      0, NULL),
+	   m, "AccelP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/DerivedP", &derived,
+			      NULL, 0, NULL),
+	   m, "DerivedP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/NoneP", &none, NULL, 0,
+			      NULL),
+	   m, "NoneP");
+
+	check(xtce_dyn_unit_count(m, plain) == 1, "Plain has one Unit");
+	check(ok(xtce_dyn_unit(m, plain, 0, &u), m, "Plain's Unit")
+	      && u.power == 1.0 && u.form == XTCE_DYN_UNIT_FORM_CALIBRATED
+	      && !u.has_description,
+	      "Plain's Unit has the schema's defaults");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len),
+		 m, "Plain's Unit's text")
+	      && len == 1 && strcmp(text, "m") == 0, "Plain is in m");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_FACTOR, text,
+				    sizeof text, &len),
+		 m, "Plain's factor")
+	      && strcmp(text, "1") == 0, "Plain's factor is 1");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, sizeof text, &len),
+		 m, "Plain's description")
+	      && len == 0 && text[0] == 0, "Plain has no description");
+
+	check(ok(xtce_dyn_unit(m, given, 0, &u), m, "Given's Unit")
+	      && u.power == -2.0 && u.form == XTCE_DYN_UNIT_FORM_RAW
+	      && u.has_description,
+	      "Given's Unit keeps its power and form");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_FACTOR, text,
+				    sizeof text, &len),
+		 m, "Given's factor")
+	      && strcmp(text, "1E3") == 0, "Given's factor is 1E3 as written");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, sizeof text, &len),
+		 m, "Given's description")
+	      && strcmp(text, "per area") == 0, "Given's description");
+
+	check(xtce_dyn_unit_count(m, accel) == 3, "Accel has three Units");
+	check(ok(xtce_dyn_unit_text(m, accel, 1, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len),
+		 m, "Accel's second Unit")
+	      && strcmp(text, "s") == 0, "Accel's Units keep their order");
+	check(ok(xtce_dyn_unit(m, accel, 1, &u), m, "Accel's s")
+	      && u.form == XTCE_DYN_UNIT_FORM_UNCALIBRATED,
+	      "Accel's s is uncalibrated");
+	check(ok(xtce_dyn_unit(m, accel, 2, &u), m, "Accel's kg")
+	      && u.has_description,
+	      "an empty description is told from none");
+
+	check(xtce_dyn_unit_count(m, derived) == 1
+	      && ok(xtce_dyn_unit_text(m, derived, 0, XTCE_DYN_TEXT_UNIT,
+				       text, sizeof text, &len),
+		    m, "Derived's Unit")
+	      && strcmp(text, "m") == 0,
+	      "Derived inherits its base type's Unit");
+	check(xtce_dyn_unit_count(m, none) == 0, "None has no Units");
+
+	r = xtce_dyn_unit(m, plain, 1, &u);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_UNIT,
+	      "a place past the last Unit is refused");
+	r = xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_TIME, text,
+			       sizeof text, &len);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_TEXT,
+	      "a text that isn't a Unit's is refused");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, 4, &len),
+		 m, "a short buffer")
+	      && len == 8 && strcmp(text, "per") == 0,
+	      "a text is cut short to fit, its whole length given");
+	xtce_dyn_mission_free(m);
+}
+
 /** One reading of a mission tried by run_readings_batch2: the mission's
  * file, the --resolve-open readings it is read with, and what reading it
  * gives. */
@@ -4916,6 +5048,7 @@ int main(int argc, char **argv)
 	run_abstract_packing();
 	run_readings_batch2(argv[1]);
 	run_number_format();
+	run_units();
 	run_name_scope();
 	run_percent_change_baseline(argv[1]);
 	run_setting_named_as_argument();

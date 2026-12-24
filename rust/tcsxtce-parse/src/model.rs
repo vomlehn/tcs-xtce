@@ -2491,6 +2491,67 @@ impl tcsxtce::scan::LabelEntry for EnumLabel {
     }
 }
 
+/// Which value of a parameter or argument a Unit applies to: XTCE's
+/// UnitFormType (the `form` attribute of a Unit).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum UnitForm {
+    /// `calibrated`: the engineering value, after calibration; the
+    /// schema's default.
+    Calibrated,
+    /// `uncalibrated`: the raw value as a number, before calibration.
+    Uncalibrated,
+    /// `raw`: the raw value as it is encoded.
+    Raw,
+}
+
+/// One Unit of a parameter or argument type's UnitSet, with the defaults
+/// the XTCE 1.2 and 1.3 schemas give its attributes (UnitType) filled in.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Unit {
+    /// The Unit's text content, as the document gives it, such as `m`.
+    pub text: String,
+    /// The `power` attribute, the exponent of the unit: 1 when left
+    /// out.
+    pub power: f64,
+    /// The `factor` attribute, as the document gives it: `"1"` when
+    /// left out. XTCE types it as a string and gives it no further form,
+    /// so it is kept as text.
+    pub factor: String,
+    /// The `form` attribute: [`UnitForm::Calibrated`] when left out.
+    pub form: UnitForm,
+    /// The `description` attribute, if given.
+    pub description: Option<String>,
+}
+
+impl Unit {
+    /// Makes a Unit from one the parser read, with the schema's defaults
+    /// for the attributes it leaves out.
+    ///
+    /// # Arguments
+    ///
+    /// * `u` - The Unit as read.
+    ///
+    /// # Returns
+    ///
+    /// The Unit.
+    pub fn from_xtce(u: &x::UnitType) -> Self {
+        use x::UnitFormType as F;
+        Unit {
+            text: u.value.clone(),
+            power: u.power.unwrap_or(1.0),
+            factor: u.factor.clone().unwrap_or_else(|| "1".into()),
+            form: match u.form {
+                None | Some(F::Calibrated) => UnitForm::Calibrated,
+                Some(F::Uncalibrated) => UnitForm::Uncalibrated,
+                Some(F::Raw) => UnitForm::Raw,
+            },
+            description: u.description.clone(),
+        }
+    }
+}
+
 /// The engineering type of a parameter or argument, with its encoding.
 #[derive(Debug, Clone)]
 pub struct VType {
@@ -2573,6 +2634,12 @@ pub struct VType {
     /// for a type without one. Not in the dump: it changes no bit of a
     /// packet.
     pub format: Option<NumberFormat>,
+    /// The Units of its UnitSet, in document order, as inherited from
+    /// its base type, with the schema's defaults for the attributes left
+    /// out; empty for a type without a UnitSet, and for the kinds whose
+    /// XTCE type has none (times, arrays and aggregates). Not in the
+    /// dump: it changes no bit of a packet.
+    pub units: Vec<Unit>,
 }
 value_record!(
     VType,
@@ -2640,6 +2707,7 @@ impl VType {
             bool_raw: false,
             single: false,
             format: None,
+            units: Vec::new(),
         }
     }
 

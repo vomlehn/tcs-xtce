@@ -62,9 +62,11 @@ use tcsxtce_parse::setting::{render, Spelling};
 
 mod blocks;
 mod commanding;
+mod metadata;
 use blocks::describe_step_value;
 pub use blocks::*;
 pub use commanding::*;
+pub use metadata::*;
 
 /// It succeeded.
 pub const XTCE_DYN_STATUS_OK: c_int = 0;
@@ -521,7 +523,7 @@ pub const XTCE_DYN_ERROR_NO_CONDITION: i32 = 42;
 /// An `XTCE_DYN_TEXT_` code that isn't one of the texts of what was asked
 /// about: a verifier, a significance, a condition's node, a transmission
 /// constraint, an Interlock, a parameter to set, an item of its
-/// derivation or an alarm suspension.
+/// derivation, an alarm suspension or a Unit.
 pub const XTCE_DYN_ERROR_NO_TEXT: i32 = 43;
 /// No transmission constraint of the meta-command is at the place asked
 /// for.
@@ -589,6 +591,8 @@ pub const XTCE_DYN_ERROR_CHECK_GIVEN: i32 = 60;
 /// isn't a kind of behaviour, or has an empty item or white space other
 /// than one space after a comma.
 pub const XTCE_DYN_ERROR_ALLOW: i32 = 61;
+/// No Unit of the slot's type is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_UNIT: i32 = 62;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -638,7 +642,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 39] = [
+const MESSAGES: [(i32, &str); 40] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -763,6 +767,10 @@ const MESSAGES: [(i32, &str); 39] = [
         XTCE_DYN_ERROR_NO_DURATION,
         "no duration of the kind asked for: a window given by algorithms \
          or with no start, or a constraint with no timeOut",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_UNIT,
+        "no Unit of the slot's type at the place asked for",
     ),
     (
         XTCE_DYN_ERROR_UNKNOWN,

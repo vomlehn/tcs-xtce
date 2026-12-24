@@ -31,7 +31,7 @@ use crate::dynxtce::interp::{
 };
 use crate::dynxtce::{
     alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
-    View,
+    Unit, View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -3898,6 +3898,33 @@ impl Mission {
             );
         }
         Ok(())
+    }
+
+    /// Gives the units of a slot's value: the Units of the UnitSet of the
+    /// slot's type -- for a parameter or argument, its type's; for a
+    /// member or element of one, the member's or element's type's -- in
+    /// document order, inherited from the type's base type where the type
+    /// gives none of its own, and with the defaults the XTCE schemas give
+    /// a Unit's attributes left out: power 1, factor `"1"` and form
+    /// calibrated. The Units are resolved when the mission is read, so
+    /// asking allocates nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - The slot's handle, such as [`Mission::parameter`]
+    ///            gives, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The Units; empty where the type has no UnitSet, or its kind has
+    /// none (a time, whose Encoding's `units` this doesn't give).
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn units(&self, slot: SlotId) -> &[Unit] {
+        assert_eq!(slot.mission, self.id, "a SlotId of another mission");
+        &self.types[self.slot_type_index[slot.index]].units
     }
 
     /// Evaluates the alarms of the values of the packet last unpacked into

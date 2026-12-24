@@ -932,6 +932,37 @@ impl XType {
         }
     }
 
+    /// Gives the type's UnitSet, for the kinds that have one.
+    ///
+    /// # Returns
+    ///
+    /// The UnitSet, or `None` if it gives none or its kind has none (a
+    /// time, array or aggregate).
+    pub fn unit_set(&self) -> Option<&x::UnitSetType> {
+        use x::ArgumentTypeSetChoice as A;
+        use x::ParameterTypeSetChoice as P;
+        match self.view() {
+            XRef::P(p) => match p {
+                P::StringParameterType(t) => t.unit_set.as_ref(),
+                P::EnumeratedParameterType(t) => t.unit_set.as_ref(),
+                P::IntegerParameterType(t) => t.unit_set.as_ref(),
+                P::BinaryParameterType(t) => t.unit_set.as_ref(),
+                P::FloatParameterType(t) => t.unit_set.as_ref(),
+                P::BooleanParameterType(t) => t.unit_set.as_ref(),
+                _ => None,
+            },
+            XRef::A(a) => match a {
+                A::StringArgumentType(t) => t.unit_set.as_ref(),
+                A::EnumeratedArgumentType(t) => t.unit_set.as_ref(),
+                A::IntegerArgumentType(t) => t.unit_set.as_ref(),
+                A::BinaryArgumentType(t) => t.unit_set.as_ref(),
+                A::FloatArgumentType(t) => t.unit_set.as_ref(),
+                A::BooleanArgumentType(t) => t.unit_set.as_ref(),
+                _ => None,
+            },
+        }
+    }
+
     /// Gives a string type's restrictionPattern and its
     /// SizeRangeInCharacters.
     ///
