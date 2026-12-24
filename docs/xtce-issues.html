@@ -1189,6 +1189,11 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-151">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-153">153</a></td>
+<td>When the alarm of a command parameter's value is checked</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-153">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1251,6 +1256,11 @@ number leads to the issue itself.</p>
 <td>Showing a value as text by its <tt class="docutils literal">NumberFormat</tt></td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-11">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-12">12</a></td>
+<td>When a stage that no verifier checks is reached</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-12">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#incomplete-13">13</a></td>
 <td>More integer digits than <tt class="docutils literal">maximumIntegerDigits</tt></td>
@@ -2896,6 +2906,12 @@ Element Description instead speaks of &quot;\u&quot; escapes.</p>
 initialValue attribute uses \u for Unicode escapes characters.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>That <tt class="docutils literal">\u</tt> is one of the escapes, the specification and schemas leaving it
+open, the Element Description settles (4.3.2.4.2.3, p. 4-69), so tcs-xtce reads
+it with no option (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Neither gives
+its form; tcs-xtce reads it as C reads a universal character name (ISO/IEC
+9899:2024, 6.4.3), the schema calling the escapes &quot;C language style&quot;. Which
+other escapes &quot;etc.&quot; covers is still open.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-23">undefined 23 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-585">1112-585</a>.</p>
 </div>
@@ -5174,6 +5190,46 @@ not saying whether a raw value with no label is one.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-46">undefined 46 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-669">1112-669</a>.</p>
 </div>
+<div class="section" id="undefined-153-when-the-alarm-of-a-command-parameter-s-value-is-checked">
+<span id="undefined-153"></span><h3>Undefined 153: When the alarm of a command parameter's value is checked</h3>
+<p>A <tt class="docutils literal">CommandMetaData</tt> has a <tt class="docutils literal">ParameterTypeSet</tt> and a <tt class="docutils literal">ParameterSet</tt>
+of its own, and the parameter types in it may have alarms, as telemetry
+types do. A telemetry parameter's value arrives in a packet, and its
+alarm is checked when the packet is decoded. A command parameter's value
+usually doesn't arrive that way: a meta-command's <tt class="docutils literal">ParameterToSet</tt>
+gives it a new value once the command reaches a stage of verification,
+and a ground system sets it itself when it fills a command's
+<tt class="docutils literal">ParameterRefEntry</tt> to send. Nothing in XTCE says whether the alarm of
+a value set in either of these ways is checked, when, or on which
+samples a change range or <tt class="docutils literal">minViolations</tt> counts.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3, &quot;CommandMetaData&quot;,
+p. 12, lists its <tt class="docutils literal">ParameterTypeSet</tt> and <tt class="docutils literal">ParameterSet</tt>, and
+6.1.3.2.9, &quot;ParameterToSetList&quot;, p. 15, says when a parameter to set is
+given its value but not what follows.</li>
+<li>XTCE 1.3 schema: not addressed; <tt class="docutils literal">CommandMetaDataType</tt> (line 182),
+<tt class="docutils literal">ParameterToSetType</tt> (line 2253) and <tt class="docutils literal">ParameterToSetListType</tt> (line
+2280).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.3, p. 12, and 6.1.3.2.9,
+p. 15.</li>
+<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">CommandMetaDataType</tt> (line 145),
+<tt class="docutils literal">ParameterToSetType</tt> (line 2189), <tt class="docutils literal">ParameterToSetListType</tt> (line
+2216).</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.3, &quot;CommandMetaData&quot;,
+p. 13, and 7.1.3.2.8, &quot;ParameterToSetList&quot;, p. 16.</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">CommandMetaDataType</tt> (line 120),
+<tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">ParameterToSetList</tt> (line 1179),
+<tt class="docutils literal">ParameterToSetType</tt> (line 1381).</li>
+<li>660.1-G-2: 4.4.2.1, pp. 4-159 and 4-160, says that command parameter
+types may have alarms, and 4.4.2.3, &quot;Alarms&quot;, p. 4-160, that the alarm
+elements are those of telemetry; 4.4.5.3.7, &quot;ParameterToSetList
+Element&quot;, p. 4-178, says when the value is set. None says when such an
+alarm is checked.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-153">undefined 153 in the manual</a>.</p>
+</div>
 <div class="section" id="undefined-143-what-a-name-directly-after-an-index-means">
 <span id="undefined-143"></span><h3>Undefined 143: What a name directly after an index means</h3>
 <p>The pattern of <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>, the type of every
@@ -5954,6 +6010,14 @@ SpaceSystem names and optional special characters, and &quot;may be
 relative or absolute.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Text to add, for a committee proposal: the schema's annotation of
+<tt class="docutils literal">NameReferenceWithPathType</tt> and <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>
+should say whether a relative path that names nothing from the
+SpaceSystem the reference is in is looked for from each enclosing
+SpaceSystem in turn, as an unqualified name is, or names only what it
+points to from there, as the Element Description's 3.3.1 b reads.
+tcs-xtce looks for it from each enclosing SpaceSystem by default, as
+Yamcs does, by the user's decision, until the committee settles it.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-91">undefined 91 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-100-an-algorithm-s-output-as-a-raw-or-an-engineering-value">
@@ -7030,6 +7094,68 @@ p. 4-164, as quoted.</li>
 <p>Why no option: the specification and the schemas leave the point open, and
 the Element Description's Table 4-20 settles it, so tcs-xtce follows it
 (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>).</p>
+</div>
+<div class="section" id="incomplete-12-when-a-stage-that-no-verifier-checks-is-reached">
+<span id="incomplete-12"></span><h3>Incomplete 12: When a stage that no verifier checks is reached</h3>
+<p>Three things of a meta-command wait for a stage in the verification of
+the command: a <tt class="docutils literal">ParameterToSet</tt> is set at its <tt class="docutils literal">setOnVerification</tt>
+(<tt class="docutils literal">complete</tt> by default), its <tt class="docutils literal">Interlock</tt> holds back the next command
+until its <tt class="docutils literal">verificationToWaitFor</tt> (<tt class="docutils literal">complete</tt> by default), and an
+alarm suspension starts at its <tt class="docutils literal">verifierToTriggerOn</tt> (<tt class="docutils literal">release</tt> by
+default). Each names one of <tt class="docutils literal">VerifierEnumerationType</tt>'s values. Every
+stage but <tt class="docutils literal">release</tt> has a verifier in the <tt class="docutils literal">VerifierSet</tt> that tells
+when it is reached, but each of those verifiers is optional, as is the
+<tt class="docutils literal">VerifierSet</tt> itself. The specification and the schemas say what each
+verifier checks, and nothing of when, or whether, a stage is reached
+that no verifier checks.</p>
+<p>The Element Description settles the point for a parameter to set only:
+where no <tt class="docutils literal">CompleteVerifier</tt> is given, the command is taken to have
+completed successfully, and &quot;The same would be true for any other
+specified setOnVerification value&quot;. It doesn't say when such a stage is
+reached; tcs-xtce takes it to be reached when the stage before it is, as
+nothing else marks it. For an alarm suspension it says only that a
+command with no verifiers at all is taken to have been released, which
+is the default stage and one no verifier checks. For an <tt class="docutils literal">Interlock</tt> it
+says nothing. tcs-xtce follows the Element Description, with no
+option, where it settles the point: for a parameter to set, and for an
+alarm suspension of a command with no verifiers at all. It carries the
+second over to an <tt class="docutils literal">Interlock</tt> of a command with no verifiers at all,
+which it releases at once.</p>
+<p>A <tt class="docutils literal">failed</tt> stage where no <tt class="docutils literal">FailedVerifier</tt> is given isn't covered
+here: <tt class="docutils literal">failed</tt> isn't a step in the order the other stages follow, and
+a command reaches it in place of the stages after it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.3.2.7, 6.1.3.2.8 and
+6.1.3.2.9, p. 15, describe the Interlock, the verifiers and the
+parameters to set.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">VerifierSetType</tt>, whose verifiers are each
+optional (line 2420 on); <tt class="docutils literal">InterlockType</tt>'s <tt class="docutils literal">verificationToWaitFor</tt>
+(line 2237); <tt class="docutils literal">ParameterToSetType</tt>'s <tt class="docutils literal">setOnVerification</tt> (line
+2272); <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>'s <tt class="docutils literal">verifierToTriggerOn</tt> (line
+2295).</li>
+<li>XTCE 1.2 specification: not addressed; as XTCE 1.3, p. 15.</li>
+<li>XTCE 1.2 schema: the same, lines 2342 on, 2173, 2208 and 2231.</li>
+<li>XTCE 1.1 specification: not addressed; 7.1.3.2.6 to 7.1.3.2.8,
+pp. 16-17.</li>
+<li>XTCE 1.1 schema: the same, lines 1087 on, 1074, 1206 and 1228.</li>
+<li>660.1-G-2: 4.4.5.3.7, &quot;ParameterToSetList Element&quot;, p. 4-178, as
+quoted, settles it for a parameter to set; 4.4.5.3.8,
+&quot;ParametersToSuspendAlarmsOnSet Element&quot;, p. 4-179, for a suspension
+at <tt class="docutils literal">release</tt> only; 4.4.5.3.5.3, &quot;verificationToWaitFor Attribute&quot;,
+p. 4-174, not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-12">incomplete 12 in the manual</a>.</p>
+<p>Why no option for a parameter to set, and for a suspension of a command
+with no verifiers: the specification and the schemas leave the point
+open, and the Element Description settles it, so tcs-xtce follows it
+(<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Why
+none for an <tt class="docutils literal">Interlock</tt> of a command with no verifiers: the same
+reading, that such a command has been released and every stage after
+release reached with it, leaves the <tt class="docutils literal">Interlock</tt> nothing to wait for.
+For an <tt class="docutils literal">Interlock</tt> or an alarm suspension of a command with some
+verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses.</p>
 </div>
 <div class="section" id="incomplete-28-a-readonly-parameter-in-a-parametertoset">
 <span id="incomplete-28"></span><h3>Incomplete 28: A <tt class="docutils literal">readOnly</tt> parameter in a <tt class="docutils literal">ParameterToSet</tt></h3>
