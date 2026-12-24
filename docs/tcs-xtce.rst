@@ -7040,6 +7040,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
    --resolve-open=utf-byte-order:always-big-endian,command-container-base:extend
    --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
    --resolve-open=calibrated-rounding:half-up,path-scope:upward
+   --resolve-open=check-window-start:window-origin
 
 and space_packet_parser's with
 ``partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins``.

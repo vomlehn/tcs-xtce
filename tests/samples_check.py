@@ -414,7 +414,7 @@ YAMCS_READINGS = ["base-type-merge:replace-or-merge",
                   "utf-byte-order:always-big-endian",
                   "command-container-base:extend", "fixed-value-short:reject",
                   "negative-size:rest-of-packet", "calibrated-rounding:half-up",
-                  "path-scope:upward"]
+                  "path-scope:upward", "check-window-start:window-origin"]
 
 
 def local(msg: str, paths: list[Path]) -> str:
