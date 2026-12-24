@@ -1,5 +1,5 @@
-//! Checks the points where tcs-xtce follows the XTCE Element Description
-//! (CCSDS 660.1-G-2), and the `--resolve-open` resolutions and
+//! Checks the points where tcs-xtce follows the *XTCE Element
+//! Description* (CCSDS 660.1-G-2), and the `--resolve-open` resolutions and
 //! `--match-implementation` departures that read them as the schema or
 //! Yamcs does, through the run-time codec.
 

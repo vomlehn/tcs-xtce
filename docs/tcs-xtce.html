@@ -2532,11 +2532,15 @@ fails the same way, written <tt class="docutils literal">error(Undefined)</tt></
 </tr>
 <tr><td><tt class="docutils literal">PercentOfZero</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero:error</span></tt>, the
-default, the run-time codec can't judge a field's alarm: its
+default, the alarm monitor can't judge a field's alarm: its
 <tt class="docutils literal">ChangeAlarmRanges</tt> takes the change as a percentage of the
 earlier sample (<tt class="docutils literal">changeBasis</tt> <tt class="docutils literal">percentageChange</tt>), and that
 sample is 0, which has no percentage (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>;
-<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt>, 26, in C). To fix it, give the alarm
+<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt>, 26, in C). The error names the field,
+the first when there are more; that sample has no level, and is
+recorded but not counted toward <tt class="docutils literal">minViolations</tt>; the packet's
+other values are still judged (see <a class="reference internal" href="#reading-incomplete-22">reading-incomplete-22</a>).
+To fix it, give the alarm
 <tt class="docutils literal">changeBasis</tt> <tt class="docutils literal">absoluteChange</tt> if the field may be 0, or give
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero:no-alarm</span></tt> to let
 such a change raise nothing, or <tt class="docutils literal">:infinite</tt> to take it as
@@ -4143,7 +4147,16 @@ parameter being calibrated, with <tt class="docutils literal"><span class="pre">
 its raw value, the value calibrated, as the schema says the raw value
 is named (<tt class="docutils literal">MathOperationCalibratorType</tt>); naming its calibrated
 value, as <tt class="docutils literal">useCalibratedValue</tt> does when it isn't given, is
-<a class="reference external" href="xtce-issues.html#ambiguous-23">ambiguous 23</a>. An operand naming a value the packet decodes after
+<a class="reference external" href="xtce-issues.html#ambiguous-23">ambiguous 23</a>. One naming another parameter with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> is that parameter's raw value, which
+decoding and encoding keep beside its engineering value where a
+calibrator makes the two differ, as for a comparison of it (XTCE 1.3
+schema, <tt class="docutils literal">MathOperationCalibratorType</tt>: &quot;If the raw value is needed,
+specify it explicitly using ParameterInstanceRefOperand&quot;; CCSDS
+660.1-G-2, 3.4.4). No <tt class="docutils literal">MathOperationCalibrator</tt> is inverted for
+encoding: packing a value it calibrates from its engineering value
+fails with <tt class="docutils literal">NotInvertible</tt>, and its raw value must be set instead.
+An operand naming a value the packet decodes after
 the one calibrated has no value yet, and is refused (<a class="reference external" href="xtce-issues.html#undefined-85">undefined
 85</a>). Every
 operator is supported, with the operands from the bottom of the stack
@@ -4464,7 +4477,10 @@ encoding fail with <tt class="docutils literal">Mismatch</tt> otherwise; repeate
 each copy. <tt class="docutils literal">BaseContainer</tt> inheritance uses
 <tt class="docutils literal">RestrictionCriteria</tt>. One with a <tt class="docutils literal">NextContainer</tt> also depends on
 the container that follows it in a stream, which a packet codec can't
-see: decoding its base never picks it, so decode it directly.
+see, and XTCE leaves unsaid which packet must follow and what happens
+when another does: it is refused by default, and under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-container:direct-only</span></tt> decoding its base never
+picks it, so decode it directly (see <a class="reference internal" href="#reading-contradictory-18">reading-contradictory-18</a>).
 Including an abstract container that others derive from (dynamic
 container matching) is refused by default, as XTCE's documents
 disagree on what it includes; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt>
@@ -6391,8 +6407,8 @@ doesn't hold before it.</li>
 only find frames.</li>
 <li>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> with an <tt class="docutils literal">OutputSet</tt>
 is refused as unsupported: XTCE says its outputs &quot;may be used to set
-decoding quality parameters&quot;, which is the work of the system
-processing the data. Leave the <tt class="docutils literal">OutputSet</tt> out.</li>
+decoding quality parameters&quot; (XTCE 1.3 schema, line 2952), which is
+the work of the system processing the data. Leave the <tt class="docutils literal">OutputSet</tt> out.</li>
 <li>A sequence entry's <tt class="docutils literal">TimeAssociation</tt> (on a <tt class="docutils literal">ParameterRefEntry</tt>,
 <tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerRefEntry</tt>,
 <tt class="docutils literal">ContainerSegmentRefEntry</tt>, <tt class="docutils literal">StreamSegmentEntry</tt>,
@@ -6419,23 +6435,27 @@ names an aggregate's member after a <tt class="docutils literal">/</tt>: Yamcs e
 <tt class="docutils literal">_yamcs_ignore</tt>.</dd>
 <dt>Ignored, without a warning</dt>
 <dd><p class="first">What describes data rather than lays it out, which a codec has no
-use for: <tt class="docutils literal">ParameterProperties</tt> (<tt class="docutils literal">dataSource</tt>, <tt class="docutils literal">readOnly</tt>,
-<tt class="docutils literal">persistence</tt>, <tt class="docutils literal">SystemName</tt>, <tt class="docutils literal">PhysicalAddressSet</tt>,
-<tt class="docutils literal">TimeAssociation</tt>; its <tt class="docutils literal">ValidityCondition</tt> is supported, see
-Validity conditions),
+use for: <tt class="docutils literal">ParameterProperties</tt> (<tt class="docutils literal">SystemName</tt>,
+<tt class="docutils literal">PhysicalAddressSet</tt>, <tt class="docutils literal">TimeAssociation</tt>; its <tt class="docutils literal">dataSource</tt>,
+<tt class="docutils literal">readOnly</tt> and <tt class="docutils literal">persistence</tt> are reported, see the metadata
+below, and its <tt class="docutils literal">ValidityCondition</tt> is supported, see Validity
+conditions),
 <tt class="docutils literal">DefaultRateInStream</tt>,
-<tt class="docutils literal">LongDescription</tt> and <tt class="docutils literal">shortDescription</tt>, a <tt class="docutils literal">Header</tt>, an
-integer or float encoding's <tt class="docutils literal">changeThreshold</tt> (see
-<a class="reference internal" href="#reading-contradictory-53">reading-contradictory-53</a>), and
-<tt class="docutils literal">AncillaryData</tt> other than tcs-xtce's own (see Ancillary data). A
+<tt class="docutils literal">LongDescription</tt> and <tt class="docutils literal">shortDescription</tt>, a <tt class="docutils literal">Header</tt> but for
+its <tt class="docutils literal">classification</tt>, which is reported, an integer or float
+encoding's <tt class="docutils literal">changeThreshold</tt> (see <a class="reference internal" href="#reading-contradictory-53">reading-contradictory-53</a>), and
+<tt class="docutils literal">AncillaryData</tt> other than tcs-xtce's own (see Ancillary data),
+which is reported. A
 container's <tt class="docutils literal">idlePattern</tt> is ignored too under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">idle-pattern:whole-container</span></tt>, as unallocated bits are zero (see
 <a class="reference external" href="xtce-issues.html#contradictory-21">contradictory 21</a>); so are an <tt class="docutils literal">OutputParameterRef</tt>'s
 <tt class="docutils literal">outputName</tt>, as an algorithm's outputs are named by their
 parameters, and a <tt class="docutils literal">PCMStream</tt>'s <tt class="docutils literal">bitRateInBPS</tt>, as streams only
-find frames. A string type's <tt class="docutils literal">characterWidth</tt> is ignored too: the
-schema calls it a hint about the size of the value to use internally,
-and the encoding gives the sizes in the packet. A float type's
+find frames. A string type's <tt class="docutils literal">characterWidth</tt> is ignored too, but
+for being reported: the schema calls it a hint about the size of the
+value to use internally, and the encoding gives the sizes in the
+packet. So is an integer type's own <tt class="docutils literal">sizeInBits</tt>, apart from its
+encoding's. A float type's
 <tt class="docutils literal">sizeInBits</tt>, which the schema calls a hint too, is read as
 <a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a> says: by default a written one narrower than
 what the type may have to hold is refused, and otherwise it changes
@@ -6444,21 +6464,102 @@ nothing unless <tt class="docutils literal"><span class="pre">--resolve-open</sp
 doubles).</p>
 <p>So is what names, groups or describes items without changing a bit
 of a packet:</p>
-<ul class="last simple">
-<li>a container's <tt class="docutils literal">RateInStreamSet</tt>, as its <tt class="docutils literal">DefaultRateInStream</tt>
-is;</li>
-<li>a type's <tt class="docutils literal">UnitSet</tt> and its <tt class="docutils literal">Unit</tt> elements, which describe the
+<ul class="last">
+<li><p class="first">a container's <tt class="docutils literal">RateInStreamSet</tt>, as its <tt class="docutils literal">DefaultRateInStream</tt>
+is;</p>
+</li>
+<li><p class="first">a type's <tt class="docutils literal">UnitSet</tt> and its <tt class="docutils literal">Unit</tt> elements, which describe the
 units of the value. They are not a time encoding's <tt class="docutils literal">units</tt>, which
-are used;</li>
-<li>a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">SystemName</tt>;</li>
-<li>a <tt class="docutils literal">SpaceSystem</tt>'s <tt class="docutils literal">systemType</tt>, <tt class="docutils literal">assetType</tt>,
-<tt class="docutils literal">operationalStatus</tt> and <tt class="docutils literal">xml:base</tt> (which matters only to a
-relative address, such as an <tt class="docutils literal">AncillaryData</tt>'s <tt class="docutils literal">href</tt>, which is
-ignored too);</li>
-<li>a <tt class="docutils literal">SpaceSystem</tt>'s <tt class="docutils literal">AliasSet</tt>, but for a reference path that
+are used. The Rust run-time codec reports them:
+<tt class="docutils literal"><span class="pre">Mission::units(slot)</span></tt> gives the <tt class="docutils literal">Unit</tt> elements of the type of
+a parameter's or argument's slot (for a member or element, its own
+type's) in document order, each a <tt class="docutils literal"><span class="pre">dynxtce::Unit</span></tt> with its text,
+<tt class="docutils literal">power</tt> (1 when left out), <tt class="docutils literal">factor</tt> (<tt class="docutils literal">&quot;1&quot;</tt> when left out, as
+text), <tt class="docutils literal">form</tt> (a <tt class="docutils literal"><span class="pre">dynxtce::UnitForm</span></tt>: <tt class="docutils literal">Calibrated</tt> when left
+out, <tt class="docutils literal">Uncalibrated</tt> or <tt class="docutils literal">Raw</tt>) and <tt class="docutils literal">description</tt>, the defaults
+being the XTCE 1.2 and 1.3 schemas'. A type with no <tt class="docutils literal">UnitSet</tt>, or
+with an empty one, has its base type's, read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">base-type-merge</span></tt> says (see <a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>); one with none at
+all, and a time, array or aggregate type, has none. They are
+resolved when the mission is read, so asking allocates nothing.
+The C bridge gives the same through <tt class="docutils literal">xtce_dyn_unit_count(m,
+slot)</tt>, <tt class="docutils literal">xtce_dyn_unit(m, slot, i, &amp;info)</tt> (<tt class="docutils literal">power</tt>, <tt class="docutils literal">form</tt>,
+an <tt class="docutils literal">XTCE_DYN_UNIT_FORM_</tt> code, and <tt class="docutils literal">has_description</tt>) and
+<tt class="docutils literal">xtce_dyn_unit_text(m, slot, i, which, buf, cap, &amp;len)</tt>
+(<tt class="docutils literal">XTCE_DYN_TEXT_UNIT</tt>, <tt class="docutils literal">_FACTOR</tt> or <tt class="docutils literal">_DESCRIPTION</tt>), none of
+which allocates; C++ through <tt class="docutils literal"><span class="pre">Mission::units(slot)</span></tt>, a vector of
+<tt class="docutils literal"><span class="pre">Mission::Unit</span></tt>; and Python through <tt class="docutils literal">Mission.units(slot)</tt>, a
+list of <tt class="docutils literal">dict</tt>s. A <tt class="docutils literal">Unit</tt> whose text starts or ends with
+white space is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unit-text-space</span></tt> says; and
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">unit-inheritance:yamcs</span></tt> gives a type only
+its own units, as Yamcs does;</p>
+</li>
+<li><p class="first">the rest of the metadata the run-time codec reports, each value
+with the XTCE 1.3 schema's default where the document leaves it
+out, all resolved when the mission is read, so that asking
+allocates nothing but a lookup by path:</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">Mission::space_system_info(space)</span></tt>, a <tt class="docutils literal">SpaceSystemInfo</tt>: a
+<tt class="docutils literal">SpaceSystem</tt>'s <tt class="docutils literal">systemType</tt> (a <tt class="docutils literal">SystemType</tt>, <tt class="docutils literal">Unknown</tt>
+when left out), <tt class="docutils literal">assetType</tt> (<tt class="docutils literal">&quot;unknown&quot;</tt> when left out) and
+its <tt class="docutils literal">Header</tt>'s <tt class="docutils literal">classification</tt> (<tt class="docutils literal">&quot;NotClassified&quot;</tt> when the
+<tt class="docutils literal">Header</tt> leaves it out, <tt class="docutils literal">None</tt> with no <tt class="docutils literal">Header</tt>, to which
+the default belongs); <tt class="docutils literal">None</tt> for the top, which is no
+<tt class="docutils literal">SpaceSystem</tt> of the documents;</li>
+<li><tt class="docutils literal"><span class="pre">Mission::item(base,</span> kind, path)</tt> looks up a named item of an
+<tt class="docutils literal">ItemKind</tt> (an algorithm, argument, argument type,
+BlockMetaCommand, command container, container, aggregate's
+member, message, meta-command, parameter, parameter type,
+service, SpaceSystem or stream), giving an <tt class="docutils literal">ItemId</tt>;
+<tt class="docutils literal"><span class="pre">Mission::ancillary_data(item)</span></tt> gives its <tt class="docutils literal">AncillaryData</tt> in
+document order, each an <tt class="docutils literal">AncillaryData</tt> (<tt class="docutils literal">name</tt>, <tt class="docutils literal">value</tt>,
+<tt class="docutils literal">mime_type</tt>, <tt class="docutils literal">&quot;text/plain&quot;</tt> when left out, and <tt class="docutils literal">href</tt>): a
+type's as inherited, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> says
+(<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>); a container's, command container's or
+meta-command's its own and then each base's, nearest first, as
+the Element Description has them (<a class="reference external" href="xtce-issues.html#incomplete-33">incomplete 33</a>); and any
+other item's its own;</li>
+<li><tt class="docutils literal"><span class="pre">Mission::parameter_properties(item)</span></tt>, a parameter's
+<tt class="docutils literal">ParameterProperties</tt>: <tt class="docutils literal">data_source</tt> (a <tt class="docutils literal">DataSource</tt>,
+<tt class="docutils literal">None</tt> when left out, as it has no default), <tt class="docutils literal">read_only</tt>
+(<tt class="docutils literal">false</tt> when left out) and <tt class="docutils literal">persistence</tt> (<tt class="docutils literal">true</tt> when
+left out); <tt class="docutils literal">None</tt> where the parameter has none, to which the
+defaults belong;</li>
+<li><tt class="docutils literal"><span class="pre">Mission::algorithm_info(item)</span></tt>, an algorithm's <tt class="docutils literal">thread</tt>
+(<tt class="docutils literal">false</tt> when left out; <tt class="docutils literal">None</tt> for a <tt class="docutils literal">MathAlgorithm</tt>, which
+has none) and <tt class="docutils literal">AlgorithmText</tt> (its <tt class="docutils literal">language</tt>, <tt class="docutils literal">&quot;pseudo&quot;</tt>
+when left out, and text);</li>
+<li><tt class="docutils literal"><span class="pre">Mission::integer_size_in_bits(slot)</span></tt>, the <tt class="docutils literal">sizeInBits</tt> of a
+slot's integer type, 32 when left out; and
+<tt class="docutils literal"><span class="pre">Mission::character_width(slot)</span></tt>, a string type's
+<tt class="docutils literal">characterWidth</tt>: where the type and its base types leave it
+out, <tt class="docutils literal"><span class="pre">CharacterWidth::Unicode</span></tt>, as the Green Book says such a
+type holds every character of Unicode (<a class="reference external" href="xtce-issues.html#incomplete-32">incomplete 32</a>).</li>
+</ul>
+<p>The C bridge gives the same through <tt class="docutils literal">xtce_dyn_space_system_details</tt>
+and <tt class="docutils literal">xtce_dyn_space_system_text</tt>; <tt class="docutils literal">xtce_dyn_find_item</tt>;
+<tt class="docutils literal">xtce_dyn_ancillary_count</tt>, <tt class="docutils literal">xtce_dyn_ancillary</tt> and
+<tt class="docutils literal">xtce_dyn_ancillary_text</tt>; <tt class="docutils literal">xtce_dyn_parameter_properties</tt>;
+<tt class="docutils literal">xtce_dyn_algorithm_details</tt> and <tt class="docutils literal">xtce_dyn_algorithm_text</tt>;
+<tt class="docutils literal">xtce_dyn_integer_size</tt>; and <tt class="docutils literal">xtce_dyn_character_width</tt>, each
+returning a status, with a <tt class="docutils literal">has_</tt> flag for a value that may be
+absent. C++ gives them as <tt class="docutils literal"><span class="pre">tcsxtce::Mission</span></tt>'s
+<tt class="docutils literal">space_system_info</tt>, <tt class="docutils literal">item</tt>, <tt class="docutils literal">ancillary_data</tt>,
+<tt class="docutils literal">parameter_properties</tt>, <tt class="docutils literal">algorithm_info</tt>, <tt class="docutils literal">integer_size</tt> and
+<tt class="docutils literal">character_width</tt>, and Python as <tt class="docutils literal">Mission</tt>'s methods of the
+same names, <tt class="docutils literal">dict</tt>s for the structures;</p>
+</li>
+<li><p class="first">a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">SystemName</tt>;</p>
+</li>
+<li><p class="first">a <tt class="docutils literal">SpaceSystem</tt>'s <tt class="docutils literal">operationalStatus</tt> and <tt class="docutils literal">xml:base</tt> (which
+matters only to a relative address, such as an <tt class="docutils literal">AncillaryData</tt>'s
+<tt class="docutils literal">href</tt>, which is reported as written);</p>
+</li>
+<li><p class="first">a <tt class="docutils literal">SpaceSystem</tt>'s <tt class="docutils literal">AliasSet</tt>, but for a reference path that
 uses one of its aliases as a step, which is refused (see
-<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>);</li>
-<li>the optional <tt class="docutils literal">name</tt> of the elements that nothing refers to by
+<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>);</p>
+</li>
+<li><p class="first">the optional <tt class="docutils literal">name</tt> of the elements that nothing refers to by
 name: <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarm</tt> (of every kind of
 type), <tt class="docutils literal">CustomAlarm</tt>, <tt class="docutils literal">StaticAlarmRanges</tt>,
 <tt class="docutils literal">ChangeAlarmRanges</tt>, <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>,
@@ -6479,8 +6580,9 @@ types <tt class="docutils literal">AlarmMultiRangesType</tt>, <tt class="docutil
 <tt class="docutils literal">StringAlarmType</tt>, <tt class="docutils literal">StringContextAlarmType</tt>,
 <tt class="docutils literal">TimeAlarmRangesType</tt>, <tt class="docutils literal">TimeAlarmType</tt>,
 <tt class="docutils literal">TimeContextAlarmType</tt>, <tt class="docutils literal">TriggerSetType</tt> and
-<tt class="docutils literal">TriggeredMathOperationType</tt>;</li>
-<li>the <tt class="docutils literal">AliasSet</tt> of the elements that no reference reaches by an
+<tt class="docutils literal">TriggeredMathOperationType</tt>;</p>
+</li>
+<li><p class="first">the <tt class="docutils literal">AliasSet</tt> of the elements that no reference reaches by an
 alias: each of the 8 verifiers (<tt class="docutils literal">TransferredToRangeVerifier</tt>,
 <tt class="docutils literal">SentFromRangeVerifier</tt>, <tt class="docutils literal">ReceivedVerifier</tt>,
 <tt class="docutils literal">AcceptedVerifier</tt>, <tt class="docutils literal">QueuedVerifier</tt>, <tt class="docutils literal">ExecutionVerifier</tt>,
@@ -6489,15 +6591,17 @@ alias: each of the 8 verifiers (<tt class="docutils literal">TransferredToRangeV
 algorithm written in place, whether an <tt class="docutils literal">InputAlgorithm</tt>, an
 <tt class="docutils literal">ArgumentInputAlgorithm</tt> or an <tt class="docutils literal">InputOutputAlgorithm</tt>. The
 aliases of parameters, containers, types, meta-commands and streams
-are used;</li>
-<li>the attributes with a namespace prefix that XML and XML Schema
+are used;</p>
+</li>
+<li><p class="first">the attributes with a namespace prefix that XML and XML Schema
 allow on any element: namespace declarations (<tt class="docutils literal">xmlns</tt> and
 <tt class="docutils literal">xmlns:</tt><em>prefix</em>), <tt class="docutils literal">xsi:schemaLocation</tt> and
 <tt class="docutils literal">xsi:noNamespaceSchemaLocation</tt>; and <tt class="docutils literal">xml:base</tt> on a
 <tt class="docutils literal">SpaceSystem</tt>, which the schema declares there. Any other
 attribute with a prefix, such as <tt class="docutils literal">xml:lang</tt>, <tt class="docutils literal">xsi:type</tt>,
 <tt class="docutils literal">xsi:nil</tt> or one in a namespace of another vocabulary, is refused
-as invalid, as the XTCE schema doesn't allow it.</li>
+as invalid, as the XTCE schema doesn't allow it.</p>
+</li>
 </ul>
 </dd>
 </dl>
@@ -6746,9 +6850,16 @@ not with anything else: another field, padding or a fixed value is
 placed from an octet's most significant bit, and the two could
 overwrite each other's bits, so a packet where they may share one is
 refused as unsupported; a run of such values starts and ends on an
-octet boundary. Under <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>, a packet with such
-a value and bits no entry occupies is refused too, as those bits are
-checked where the stream places them, where the value's may be.
+octet boundary. Under <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>, the bits after a
+packet's last entry are checked where the layout leaves them: after
+such a value, its last octet's most significant bits, so that <tt class="docutils literal">BC 0A</tt>
+is read and written for the 12-bit <tt class="docutils literal">0xABC</tt> above, its unused bits
+being the high half of <tt class="docutils literal">0A</tt>, which must be zero. A packet with such a
+value and other bits no entry occupies, such as a gap a location
+leaves, is refused, as those bits are checked where the stream places
+them, where the value's may be; so is one whose last octet may hold
+either such a value's bits or other bits, as which of its bits are
+unused depends on the data.
 Binary data of more than a byte that isn't whole bytes, least
 significant bit first, is refused as unsupported
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-bit-order-binary:reject</span></tt>, its only resolution),
@@ -7479,6 +7590,16 @@ a <tt class="docutils literal">positivePrefix</tt> of <tt class="docutils litera
 the negative ones, so that -0.0, and -0.25 with no fraction digits,
 are <tt class="docutils literal"><span class="pre">-0</span></tt>. The reading is tcs-xtce's own, applied alike in the
 generated Rust, C and Python and in the run-time codec.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="150">
+<li><p id="reading-undefined-150"><strong>White space at the ends of a Unit's text</strong> (<a class="reference external" href="xtce-issues.html#undefined-150">undefined 150</a>). By default tcs-xtce refuses a <tt class="docutils literal">Unit</tt>
+whose text starts or ends with a space, tab, carriage return or line
+feed (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unit-text-space:reject</span></tt>), naming the type
+and the text. <tt class="docutils literal"><span class="pre">unit-text-space:as-written</span></tt> keeps the text as
+written, and <tt class="docutils literal"><span class="pre">unit-text-space:trim</span></tt> drops the white space at
+either end. White space inside the text, as in <tt class="docutils literal">m / s</tt>, is kept
+under every reading.</p>
 </li>
 </ol>
 </div>
@@ -9040,15 +9161,15 @@ names nothing from anywhere is an unresolved reference, an issue in
 the document, under every reading. Under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> it
 names only what it points to from its own SpaceSystem, as the Element
 Description says (&quot;a qualified NameReference refers to an item
-specifically pointed to by the path&quot;); tcs-xtce 0 read it so, which
-<tt class="docutils literal"><span class="pre">path-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under
-<tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is looked for from the SpaceSystem the
-reference is in, then from each that encloses it in turn, nearest
-first, and last from the top of the tree, as Yamcs does (its
-<tt class="docutils literal">ReferenceFinder</tt>), the first that names something winning. The
-run-time codec's lookups by path (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the
-like) follow the reading the mission was read with, and under
-<tt class="docutils literal">reject</tt> refuse such a path with a <tt class="docutils literal">LookupError</tt> that says why.</p>
+specifically pointed to by the path&quot;, 660.1-G-2, 3.3.1, p. 3-2); tcs-xtce 0
+read it so, which <tt class="docutils literal"><span class="pre">path-scope:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+Under <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is looked for from the SpaceSystem the
+reference is in, then from each that encloses it in turn, nearest first, and
+last from the top of the tree, as Yamcs does (its <tt class="docutils literal">ReferenceFinder</tt>), the
+first that names something winning. The run-time codec's lookups by path
+(<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) follow the reading the mission was
+read with, and under <tt class="docutils literal">reject</tt> refuse such a path with a <tt class="docutils literal">LookupError</tt>
+that says why.</p>
 </li>
 </ol>
 <ol class="arabic" start="100">
@@ -9380,7 +9501,15 @@ it out, as for a local or derived value, and refuses as unsupported,
 naming the issue, a container or command that lays one out
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">no-encoding:reject</span></tt>, its only resolution): give the
 type a data encoding. No reasonable reading exists, as any size or
-layout given to such a value would be invented.</p>
+layout given to such a value would be invented. A value no packet
+lays out may still be set or read: a meta-command's ParameterToSet
+may set a parameter of an integer, float, enumerated or boolean type
+without an encoding, and a condition or verifier may compare its
+value, which holds what the type's own attributes allow (an integer
+type's <tt class="docutils literal">sizeInBits</tt> and <tt class="docutils literal">signed</tt>, a float type's <tt class="docutils literal">sizeInBits</tt>,
+an enumeration's labels). A comparison of its raw value
+(<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>), which only an encoding gives, is
+refused under the same issue.</p>
 </li>
 <li><p id="reading-incomplete-4"><strong>How long a day, a month and a year are</strong> (<a class="reference external" href="xtce-issues.html#incomplete-4">incomplete 4</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt>, tcs-xtce 0's reading, a day is
@@ -9550,6 +9679,22 @@ its schema default isn't assumed. A value beyond that size is
 refused with <tt class="docutils literal">OutOfRange</tt>. The
 reading is tcs-xtce's own, applied alike in the generated Rust, C
 and Python and in the run-time codec.</p>
+</li>
+</ol>
+<ol class="arabic" start="32">
+<li><p id="reading-incomplete-32"><strong>A string type's width without characterWidth</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-32">incomplete 32</a>). tcs-xtce follows the Element Description
+(4.3.2.4.2.5, p. 4-69): a string type that, with every type it
+inherits from, leaves <tt class="docutils literal">characterWidth</tt> out holds every character
+of Unicode. <tt class="docutils literal"><span class="pre">Mission::character_width</span></tt> reports it as
+<tt class="docutils literal"><span class="pre">CharacterWidth::Unicode</span></tt>, the C bridge's
+<tt class="docutils literal">xtce_dyn_character_width</tt> as <tt class="docutils literal">XTCE_DYN_CHARACTER_WIDTH_UNICODE</tt>,
+the C++ wrapper the same, and Python's <tt class="docutils literal">Mission.character_width</tt>
+as <tt class="docutils literal">&quot;unicode&quot;</tt>. The width decodes and encodes nothing: the encoding
+gives each string's size in the packet.</p>
+<p>Why no option: the specification and the schemas leave the point
+open, and the Element Description settles it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element
+Description settles a point</a> says.</p>
 </li>
 </ol>
 </div>
@@ -9747,6 +9892,23 @@ a value, so only an encoding that leaves one unset relies on the
 point, which <tt class="docutils literal">reject</tt> refuses when it comes.</p>
 </li>
 </ol>
+<ol class="arabic" start="33">
+<li><p id="reading-incomplete-33"><strong>A derived container's or meta-command's base's AncillaryData</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-33">incomplete 33</a>). tcs-xtce follows the Element
+Description's Tables 4-19 and 4-20 (pp. 4-152 and 4-164): the
+AncillaryData of a container, a CommandContainerSet's container or a
+meta-command are its own, in document order, then its
+<tt class="docutils literal">BaseContainer</tt>'s or <tt class="docutils literal">BaseMetaCommand</tt>'s, then that one's base's,
+and so on, nearest first. Entries with the same name are all kept,
+in that order. <tt class="docutils literal"><span class="pre">Mission::ancillary_data</span></tt> gives them so, as do the
+C bridge's <tt class="docutils literal">xtce_dyn_ancillary_count</tt>, <tt class="docutils literal">xtce_dyn_ancillary</tt> and
+<tt class="docutils literal">xtce_dyn_ancillary_text</tt>, the C++ wrapper and Python's
+<tt class="docutils literal">Mission.ancillary_data</tt>.</p>
+<p>Why no option: the specification and the schemas leave the point
+open, and the Element Description settles it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element
+Description settles a point</a> says.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="documents">
 <h3>Documents</h3>
@@ -9882,12 +10044,18 @@ from an earlier sample Q of 0 is (<tt class="docutils literal">reject</tt>, the 
 the alarm):</p>
 <ul class="simple">
 <li><tt class="docutils literal">error</tt> (tcs-xtce 0's reading; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): the sample can't be judged, and the
-alarm monitor fails, naming the value, with the error
-<tt class="docutils literal">PercentOfZero</tt> (<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), from the
-generated code's <tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their
-C and Python forms; that sample isn't recorded, and the values
-after it in the packet aren't evaluated.</li>
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): the sample can't be judged. The
+alarm monitor reports the error <tt class="docutils literal">PercentOfZero</tt>
+(<tt class="docutils literal">XTCE_PK_PERCENT_OF_ZERO</tt> in C), naming the value, or the first
+such value when there are more in the packet; the generated code's
+<tt class="docutils literal">monitor</tt>, <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> and their C and Python
+forms report it. That sample has no alarm level. It is recorded, so
+that later changes are taken from it and the 0 leaves the samples
+looked back at in time, but it is not counted toward
+<tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt>. The packet's other values
+are still judged and their levels given: through the callback or
+the alarms buffer before the error returns in Rust and C, and in
+the attribute <tt class="docutils literal">levels</tt> of the <tt class="docutils literal">PacketError</tt> raised in Python.</li>
 <li><tt class="docutils literal"><span class="pre">no-alarm</span></tt>: the change ranges raise nothing for the sample, as
 for a change per second with no time between the samples; the
 sample is recorded and counted, so that the value's level is
@@ -11219,11 +11387,18 @@ entries; the containers a <tt class="docutils literal">ContainerRefEntry</tt> in
 <tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> and <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt> pick, are
 still refused where their criteria compare their own entries.</p>
 </li>
-<li><p id="reading-contradictory-18"><tt class="docutils literal">NextContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>). tcs-xtce can't see the next
-packet: decoding the base never picks such a container, so it must be
-decoded directly. A <tt class="docutils literal">NextContainer</tt> in a <tt class="docutils literal">CommandContainer</tt>'s
-<tt class="docutils literal">RestrictionCriteria</tt> orders the packets a commanding system sends,
-which isn't a codec's work: it is refused as unsupported
+<li><p id="reading-contradictory-18"><tt class="docutils literal">NextContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>). A <tt class="docutils literal">NextContainer</tt> in a
+<tt class="docutils literal">SequenceContainer</tt>'s <tt class="docutils literal">RestrictionCriteria</tt> is refused as
+unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-container:reject</span></tt>):
+XTCE leaves unsaid which packet must follow the container and what
+happens when another does. <tt class="docutils literal"><span class="pre">next-container:direct-only</span></tt> decodes
+such a container only when it is asked for by name: tcs-xtce can't
+see the next packet, so decoding the base never picks it, and a
+packet its criteria match, decoded through the base, is the base.
+That was the reading before 1.0, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives. A
+<tt class="docutils literal">NextContainer</tt> in a <tt class="docutils literal">CommandContainer</tt>'s <tt class="docutils literal">RestrictionCriteria</tt>
+orders the packets a commanding system sends, which isn't a codec's
+work: it is refused as unsupported
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-next-container:reject</span></tt>, its only
 resolution; see Not planned under <a class="reference internal" href="#not-implemented">Not implemented</a>). A reading would
 cost too much: it would take the codec knowing which packets were
@@ -11837,8 +12012,8 @@ either case, digits, <tt class="docutils literal">_</tt>, <tt class="docutils li
 <tt class="docutils literal"><span class="pre">name-characters:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 <p>The specification's own set isn't offered as a reading: read
 literally, its &quot;numeric, a-z letters, underscores, hyphens, or
-backslashes&quot; refuses an uppercase letter, and so almost every
-document.</p>
+backslashes&quot; (XTCE 1.2 specification, p. 5) refuses an uppercase letter, and
+so almost every document.</p>
 </li>
 </ol>
 <ol class="arabic" start="89">
@@ -12708,7 +12883,8 @@ above the bits that don't make a whole byte. A string held as such
 data is still refused, a limitation of tcs-xtce's own. It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own,
 agreeing with the schema's rule for a binary <tt class="docutils literal">initialValue</tt>,
-&quot;Extra bits are truncated from the MSB (leftmost)&quot;.</td>
+&quot;Extra bits are truncated from the MSB (leftmost)&quot; (XTCE 1.3 schema, line
+3351).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">binary-span</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -12724,7 +12900,8 @@ XTCE doesn't say whether it occupies the rest of its last byte
 <td>It occupies its <tt class="docutils literal">SizeInBits</tt> exactly, and the next entry follows
 at once. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: the schema's <tt class="docutils literal">SizeInBits</tt>, &quot;Number of bits this value
-occupies on the stream&quot;, and <tt class="docutils literal">LocationInContainerInBitsType</tt>.</td>
+occupies on the stream&quot; (XTCE 1.3 schema, line 3839), and
+<tt class="docutils literal">LocationInContainerInBitsType</tt>.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">whole-bytes</span></tt></td>
@@ -13489,7 +13666,8 @@ it. Source: the schema, &quot;Bitwise not operation&quot;.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">logical</tt></td>
 <td><tt class="docutils literal">~</tt> gives 1 for 0 and 0 otherwise, as <tt class="docutils literal">!</tt> does. Source: the
-schema, &quot;The result of this can only be 0 or 1&quot;.</td>
+schema, &quot;The result of this can only be 0 or 1&quot; (XTCE 1.3 schema, line
+5160).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">constraint-sense</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -14500,6 +14678,22 @@ that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></t
 packet and must be its last entry; transformed data is offered
 the rest, and its decoding algorithm says how much it takes.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">next-container</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">NextContainer</tt> in a <tt class="docutils literal">SequenceContainer</tt>'s
+<tt class="docutils literal">RestrictionCriteria</tt> is refused as unsupported: it names the
+container that must follow in a stream, but XTCE leaves unsaid
+which packet that is and what happens when another follows
+(<a class="reference external" href="xtce-issues.html#contradictory-18">contradictory 18</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">direct-only</span></tt></td>
+<td>Such a container is decoded only when it is asked for by name:
+decoding its base never picks it, so a packet its criteria match,
+decoded through the base, is the base. It was the default before
+1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as a packet
+codec can't see the stream the packet is in.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">next-self-sized</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An entry located from the next entry whose size only decoding it
@@ -15413,7 +15607,7 @@ end that isn't flat (order 0) is refused as unsupported
 <td>Below the first point and above the last, the interpolation of the
 segment at that end is extended. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema's &quot;the closest outside
-point and the associated interpolation&quot;.</td>
+point and the associated interpolation&quot; (XTCE 1.3 schema, line 2920).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">clamp</tt></td>
@@ -15824,6 +16018,25 @@ no <tt class="docutils literal">reject</tt>, as only such a value relies on the 
 infinity or NaN, and the value carries on. It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">unit-text-space</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">Unit</tt> whose text starts or ends with white space (a space, tab,
+carriage return or line feed) is refused, naming the type and the
+text. The schemas make <tt class="docutils literal">UnitType</tt> mixed content and its text a
+string, and leave unsaid whether such white space is part of the
+unit (<a class="reference external" href="xtce-issues.html#undefined-150">undefined 150</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">as-written</span></tt></td>
+<td>The text is the unit as written, white space and all. Source: XML,
+which keeps the white space of mixed content.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">trim</tt></td>
+<td>The white space at either end is dropped; white space inside, as in
+<tt class="docutils literal">m / s</tt>, is kept under every reading. Source: tcs-xtce's own, as
+no unit's symbol starts or ends with white space.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">unlisted-enum</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An enumerated type whose encoding can hold a value that no label lists is
@@ -16144,9 +16357,15 @@ lost). tcs-xtce never copies behaviour that silently loses data.
 Each run of such values must start and end on a byte boundary
 where it meets anything else. Bits no entry occupies, a gap or
 the end of a packet part way through a byte, are left alone
-under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:unchecked</span></tt>; under
-<tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt> a packet with both is refused, as
-the bits checked may be such a value's.</td>
+under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:unchecked</span></tt>. Under
+<tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>, the bits after a packet's last
+entry are checked where the layout leaves them: after such a
+value, its last byte's most significant bits (<tt class="docutils literal">BC 0A</tt> for a
+12-bit <tt class="docutils literal">0xABC</tt>, whose unused bits are the <tt class="docutils literal">0</tt> of <tt class="docutils literal">0A</tt>). A
+packet with such a value and any other bits no entry occupies,
+such as a gap a location leaves, is refused, as those bits are
+checked where the stream places them, which may be where such a
+value's are.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">utf-byte-order</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -16257,6 +16476,18 @@ reads <tt class="docutils literal">rangeForm</tt>; that is not copied, and <tt c
 <span class="pre">range-form</span></tt> still says what a range without one is
 (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). Without it, an inclusive bound is in alarm,
 as the Element Description's example has it (<a class="reference internal" href="#reading-ambiguous-13">reading-ambiguous-13</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">unit-inheritance</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Gives a type only the units of its own <tt class="docutils literal">UnitSet</tt>, never its base
+type's, as Yamcs does: its <tt class="docutils literal">BaseDataType</tt> builder starts each
+type with an empty list of units, so the copy from the base type,
+made only where the list is missing, never happens. Checked in
+Yamcs's <tt class="docutils literal">BaseDataType.java</tt> (lines 24, 35-36 and 86), at Yamcs
+5.14.3-SNAPSHOT (commit 36b935a, December 2026). Without it, a
+type with no units of its own has its base type's, as every
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> reading has it
+(<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).</td>
 </tr>
 </tbody>
 </table>
@@ -17355,7 +17586,7 @@ dual licensed as above, without any additional terms or conditions.</p>
 standard, which tcs-xtce implements: its latest version, currently 1.3.
 <tt class="docutils literal">make references</tt> downloads its schema, <tt class="docutils literal">SpaceSystem.xsd</tt>, and its
 specification, <tt class="docutils literal">XTCE.pdf</tt>, from this page.</dd>
-<dt><a class="reference external" href="https://ccsds.org/Pubs/660x0b2.pdf">CCSDS 660.0-B-2, XML Telemetric and Command Exchange (XTCE)</a></dt>
+<dt><a class="reference external" href="https://ccsds.org/Pubs/660x0b2.pdf">CCSDS 660.0-B-2</a>, <em>XML Telemetric and Command Exchange (XTCE)</em></dt>
 <dd>The CCSDS Blue Book that adopts XTCE 1.2 as a space data systems
 standard.</dd>
 </dl>

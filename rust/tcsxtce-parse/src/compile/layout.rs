@@ -949,6 +949,49 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
     if fully_occupied(items, recs) {
         return None;
     }
+    if let Some(w) = unused_inside(items, recs) {
+        return Some(w);
+    }
+    match packet_end(items, recs) {
+        Some(Some(0)) => None,
+        _ => Some(TAIL_BITS),
+    }
+}
+
+/// What [`unused_bits`] calls the bits after a packet's last entry in its
+/// byte.
+pub const TAIL_BITS: &str = "bits after the last entry in its byte";
+
+/// Finds where a packet's items end, in bits after a byte boundary.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Where they end, `None` inside when unknown; `None` if the walk fails,
+/// as [`check_aligned`] refuses.
+fn packet_end(items: &[Item], recs: &Records) -> Option<Option<i64>> {
+    let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
+    let mut mix = Mix::default();
+    walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix).ok()
+}
+
+/// Finds bits in a packet that may belong to no entry other than those
+/// after its last entry in its byte: those of [`unused_bits`] but the
+/// last.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// What such bits are, or `None` if there are none.
+fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
     /// Finds padding or a gap in a list of items.
     ///
     /// # Arguments
@@ -1008,14 +1051,49 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
         }
         None
     }
-    if let Some(w) = walk(items, recs) {
-        return Some(w);
-    }
+    walk(items, recs)
+}
+
+/// Says how the bits after a packet's last entry in its byte are laid
+/// out: whether that byte holds a value that fills octets from their
+/// least significant bit, as `--resolve-open
+/// partial-byte-order:lsb-first-fill` reads undefined 3 and
+/// `--match-implementation partial-byte-order:yamcs` copies Yamcs, so
+/// that the bits after it are the byte's most significant ones, or bits
+/// placed from the byte's most significant bit, so that they are its
+/// least significant ones. [`fill_clash`] refuses a byte that may hold
+/// both.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// `Some(true)` if the byte holds such a value; `Some(false)` if it holds
+/// none, or the packet ends on a byte boundary; `None` if it may hold
+/// either, or if the walk fails, as [`check_aligned`] refuses.
+pub fn tail_fill(items: &[Item], recs: &Records) -> Option<bool> {
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
-    let mut mix = Mix::default();
-    match walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix) {
-        Ok(Some(0)) => None,
-        _ => Some("bits after the last entry in its byte"),
+    let mut mix = Mix {
+        fills: true,
+        ..Mix::default()
+    };
+    let end =
+        walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix).ok()?;
+    if end == Some(0) {
+        return Some(false);
+    }
+    let fill = mix.open[FILL].is_some();
+    let other = mix
+        .open
+        .iter()
+        .enumerate()
+        .any(|(k, o)| k != FILL && o.is_some());
+    match (fill, other) {
+        (true, true) => None,
+        (f, _) => Some(f),
     }
 }
 
@@ -1727,11 +1805,15 @@ impl super::Compiler<'_> {
     /// reads undefined 3 or `--match-implementation partial-byte-order:yamcs`
     /// copies Yamcs, may share an octet with anything not laid out so (see
     /// [`fill_clash`]), or, under `unused-bits:must-be-zero`, a packet with
-    /// such a value and bits no entry occupies, which would be checked where
-    /// the stream places them, where such a value's bits may be. Yamcs may
-    /// take such a packet under the departure, but either thing's bits may
-    /// then overwrite the other's, and tcs-xtce never copies behaviour that
-    /// silently loses data.
+    /// such a value and bits no entry occupies other than those after its
+    /// last entry in its byte, such as padding or a gap a location leaves,
+    /// which would be checked where the stream places them, where such a
+    /// value's bits may be. The bits after the last entry are checked
+    /// where the layout leaves them (see [`tail_fill`]), unless the byte
+    /// may hold either kind of bits. Yamcs may take such a packet under
+    /// the departure, but either thing's bits may then overwrite the
+    /// other's, and tcs-xtce never copies behaviour that silently loses
+    /// data.
     ///
     /// # Arguments
     ///
@@ -1785,6 +1867,12 @@ impl super::Compiler<'_> {
         let Some(what) = unused_bits(items, &self.recs) else {
             return Ok(());
         };
+        // The bits after the last entry in its byte are checked where the
+        // layout leaves them: the byte's most significant bits after such
+        // a value, its least significant ones after anything else.
+        if what == TAIL_BITS && tail_fill(items, &self.recs).is_some() {
+            return Ok(());
+        }
         let (how, fix) = if yamcs {
             (
                 "under \x02--match-implementation partial-byte-order:yamcs \

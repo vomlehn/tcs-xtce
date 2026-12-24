@@ -50,23 +50,23 @@ name in the first column:
      - Its normative schema, ``SpaceSystem.xsd``
      - 20250214
    * - XTCE 1.2 specification
-     - OMG, XML Telemetric and Command Exchange, Version 1.2
+     - OMG, *XML Telemetric and Command Exchange, Version 1.2*
      - formal/18-10-04, January 2019
    * - XTCE 1.2 schema
      - Its normative schema, ``SpaceSystem.xsd``
      - 20180204
    * - XTCE 1.1 specification
-     - OMG, XML Telemetric and Command Exchange (XTCE), v1.1
+     - OMG, *XML Telemetric and Command Exchange (XTCE), v1.1*
      - formal/2008-03-01, March 2008
    * - XTCE 1.1 schema
      - Its schema
      - 06-11-06 (20061101)
    * - 660.1-G-2
-     - CCSDS, XML Telemetric and Command Exchange (XTCE) -- Element
-       Description, Informational Report (Green Book), Issue 2
+     - CCSDS, *XML Telemetric and Command Exchange (XTCE) -- Element
+       Description*, Informational Report (Green Book), Issue 2
      - CCSDS 660.1-G-2, August 2021
    * - 660.0-B-2
-     - CCSDS, XML Telemetric and Command Exchange -- Version 1.2,
+     - CCSDS, *XML Telemetric and Command Exchange -- Version 1.2*,
        Recommended Standard (Blue Book), Issue 2
      - CCSDS 660.0-B-2, February 2020
 
@@ -96,13 +96,13 @@ schema only by its address. What it says is what XTCE 1.2 says.
 
 Other documents are cited where they bear on an issue, though they
 don't define XTCE and weren't searched as the others were: CCSDS
-133.0-B-2, Space Packet Protocol (June 2020), whose conventions for
-numbering bits and for spare bits XTCE leaves unstated; W3C, XML Schema
-Part 2: Datatypes, Second Edition (October 2004), the version XTCE's
-schemas use, and W3C XML Schema Definition Language (XSD) 1.1 Part 2:
-Datatypes (April 2012), which define the ``xs:`` types XTCE's values
-are written in; and IEEE 754-2019, Standard for Floating-Point
-Arithmetic, which defines the double those types hold. They are cited
+133.0-B-2, *Space Packet Protocol* (June 2020), whose conventions for
+numbering bits and for spare bits XTCE leaves unstated; W3C, *XML Schema
+Part 2: Datatypes, Second Edition* (October 2004), the version XTCE's
+schemas use, and W3C, *XML Schema Definition Language (XSD) 1.1 Part 2:
+Datatypes* (April 2012), which define the ``xs:`` types XTCE's values
+are written in; and IEEE 754-2019, *Standard for Floating-Point
+Arithmetic*, which defines the double those types hold. They are cited
 by section only, as they aren't among tcs-xtce's ``references/``. CCSDS
 660.2-G-2, the XTCE Informational Report (February 2021), wasn't
 examined.

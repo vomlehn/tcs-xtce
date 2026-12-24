@@ -3,8 +3,9 @@
 Contradictory 19: ``IndirectParameterRefEntry``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-In an entry list, the schema calls an ``IndirectParameterRefEntry`` a
-previous, not last reported, value of a parameter. Its type's
+In an entry list, the schema describes an ``IndirectParameterRefEntry``
+as an earlier value of a parameter, other than the one reported most
+recently. Its type's
 annotation, and the Element Description, make it an entry whose
 parameter is named by the value of a ``ParameterInstance``, for dwell
 telemetry.

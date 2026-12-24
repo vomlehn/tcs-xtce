@@ -167,6 +167,17 @@ is named in a reading, and a message that names a section of the manual
 or an issue names one that exists. `tests/xref_check.py` lists every
 check.
 
+**Say things in your own words.** Documents and comments in code say
+things in the project's own words, never a source's, nor in a close
+derivation of a source's words. `make copy-check` (part of `make test`,
+and run by the pre-commit hook on what a commit stages) fails where a
+document or comment shares 8 or more words in a row with the XTCE schemas
+and specifications or the CCSDS books in `references/`. A short quotation
+that is itself the point may stay, in quotation marks, with its source and
+a section, page or line named in the same paragraph, at most 40 words.
+The check is tcs-helpers' copy check, whose README, "The copy check",
+says what it reads and how.
+
 **Add an issue in files of its own.** `docs/xtce-issues.rst` and
 `docs/tcs-xtce.rst` don't hold the issues: each issue has a directory,
 `docs/issues/<kind>-<n>/` (such as `docs/issues/ambiguous-108/`), with its

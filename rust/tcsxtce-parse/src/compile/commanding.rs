@@ -1176,7 +1176,13 @@ impl<'a> Compiler<'a> {
         let (pkey, members) = self
             .param_ref(r, path)
             .map_err(|e| prefixed(e, &format!("{where_}: ")))?;
-        let (vt, _) = self.param_parts(&pkey)?;
+        // A calibrated value read needs no encoding where no packet lays
+        // the parameter out; a raw one is what an encoding holds.
+        let (vt, _) = if calibrated {
+            self.param_value_parts(&pkey)?
+        } else {
+            self.param_parts(&pkey)?
+        };
         let (_, at) = walk_members(&vt, &members, where_)?;
         let (base, _) = member_path(r)?;
         let rest = r.trim()[base.trim().len()..].to_string();

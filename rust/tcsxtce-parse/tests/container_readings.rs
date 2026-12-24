@@ -7,9 +7,12 @@ mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::Datum;
+use tcsxtce_parse::resolve::ISSUES;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_rejected, assert_rejects,
-    dim, fixed, mission, resolved, round_trip, runtime, U8_ARG,
+    dim, fixed, mission, resolved, round_trip, runtime, try_compile_with,
+    Options, U8_ARG,
 };
 
 /// The telemetry of the tests: 8-bit parameters N, A, S and C, a 16-bit
@@ -1000,4 +1003,88 @@ fn an_initial_value_left_out_follows_absent_initial() {
     m.unpack(p, &[0], &mut scratch).unwrap();
     store.commit(&scratch).unwrap();
     assert_eq!(store.get(a), Some(Datum::Int(9)));
+}
+
+// --- NextContainer in telemetry --------------------------------------------
+
+/// Hdr, a packet of its own with A; Kid, derived from it where A is 1,
+/// with C; and Fol, derived from it where A is 2, with S, and naming Kid
+/// as its NextContainer when `next` is true.
+///
+/// # Arguments
+///
+/// * `next` - Whether Fol's RestrictionCriteria has the NextContainer.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn followed(next: bool) -> String {
+    let nc = if next {
+        r#"<NextContainer containerRef="Kid"/>"#
+    } else {
+        ""
+    };
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Hdr"><EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="Kid"><EntryList>
+              <ParameterRefEntry parameterRef="C"/></EntryList>
+              <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                <Comparison parameterRef="A" value="1"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="Fol"><EntryList>
+              <ParameterRefEntry parameterRef="S"/></EntryList>
+              <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                <Comparison parameterRef="A" value="2"/>{nc}
+              </RestrictionCriteria></BaseContainer></SequenceContainer>"#
+        ),
+    )
+}
+
+#[test]
+fn next_container_readings_are_listed() {
+    let is = ISSUES
+        .iter()
+        .find(|i| i.tag == "next-container")
+        .expect("next-container is an issue");
+    assert_eq!(is.resolutions, ["reject", "direct-only"]);
+    // tcs-xtce 0 read it as direct-only, with no choice.
+    assert_eq!(is.versions, ["direct-only"]);
+}
+
+#[test]
+fn a_telemetry_next_container_is_rejected_by_default() {
+    // Contradictory 18: which packet must follow, and what happens when
+    // another does, are unsaid.
+    assert_rejects(&followed(true), &followed(false), "next-container:reject");
+    // This version's defaults name next-container itself; Hdr's packet
+    // of its own is another issue's, read as tcs-xtce 0 read it.
+    let opts = Options::current("non-abstract-base:derived");
+    let Err(e) = try_compile_with(&[&followed(true)], &opts) else {
+        panic!("a NextContainer was taken by default");
+    };
+    let got = e.render(Spelling::CommandLine);
+    assert!(got.contains("next-container:reject rejects it"), "{got}");
+    assert!(got.contains("container /Sat/Fol"), "{got}");
+    assert!(got.contains("a NextContainer"), "{got}");
+    assert!(got.contains("naming Kid"), "{got}");
+    assert!(got.contains("(contradictory 18)"), "{got}");
+    assert!(got.contains("leave the NextContainer out"), "{got}");
+    assert!(got.contains("its other resolution, direct-only"), "{got}");
+}
+
+#[test]
+fn a_telemetry_next_container_under_direct_only() {
+    let m = runtime(&followed(true), "next-container:direct-only");
+    let hdr = m.container(m.top(), "/Sat/Hdr").unwrap();
+    let kid = m.container(m.top(), "/Sat/Kid").unwrap();
+    let mut scratch = m.scratch();
+    // Through the base, A of 1 is Kid, but A of 2 is Hdr, not Fol.
+    assert_eq!(m.classify(hdr, &[1, 7], &mut scratch).unwrap(), kid);
+    assert_eq!(m.classify(hdr, &[2], &mut scratch).unwrap(), hdr);
+    // Fol is decoded when asked for by name.
+    assert_eq!(round_trip(&m, "/Sat/Fol", false, &[2, 9]).unwrap(), [2, 9]);
 }

@@ -8,7 +8,7 @@
   - Below the first point and above the last, the interpolation of the
     segment at that end is extended. It was the default before 1.0;
     ``tcsxtce-0`` takes it. Source: the schema's "the closest outside
-    point and the associated interpolation".
+    point and the associated interpolation" (XTCE 1.3 schema, line 2920).
 * -
   - ``clamp``
   - Below the first point and above the last, the value is that end

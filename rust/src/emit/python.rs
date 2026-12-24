@@ -38,9 +38,10 @@ use super::common::{
     refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
     seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
     skipped_by, stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
-    unscaled_time, validity_inputs, validity_of, withholds, Doc, FormatValue,
-    IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, MONITOR_FAILS, MONITOR_PARAMS,
+    unscaled_time, used_checked_name, validity_inputs, validity_of, withholds,
+    Doc, FormatValue, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, MONITOR_FAILS_PY, MONITOR_PARAMS,
+    MONITOR_SITE_RETURNS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -2098,6 +2099,15 @@ impl Exprs for Cx<'_> {
         path: &[PathStep],
     ) -> String {
         reach(acc, path, &self.name(lc))
+    }
+
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path, acc)
     }
 
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
@@ -4174,17 +4184,33 @@ impl<'m> PythonEmitter<'m> {
                 summary: &monitor_summary(Lang::Python, &n.key),
                 params: &MONITOR_PARAMS,
                 returns: Some(&returns),
-                raises: &[("PacketError", MONITOR_FAILS)],
+                raises: &[("PacketError", MONITOR_FAILS_PY)],
                 ..Doc::default()
             },
         );
         self.line("out: list = []", 2);
+        // A value that can't be judged doesn't stop the others: the first
+        // such error is raised once all are judged, carrying the levels.
+        let live = n.alarms.iter().any(|a| site_state(cx.m, a).is_some());
+        if live {
+            self.line("failed = None", 2);
+        }
         for a in &n.alarms {
             if site_state(cx.m, a).is_some() {
-                self.line(&format!("self._monitor_{}(m, t, out)", a.name), 2);
+                self.line(
+                    &format!("e = self._monitor_{}(m, t, out)", a.name),
+                    2,
+                );
+                self.line("if failed is None:", 2);
+                self.line("failed = e", 3);
             } else {
                 self.line(&format!("self._alarm_{}(out)", a.name), 2);
             }
+        }
+        if live {
+            self.line("if failed is not None:", 2);
+            self.line("failed.levels = out", 3);
+            self.line("raise failed", 3);
         }
         self.line("return out", 2);
         self.blank();
@@ -4227,7 +4253,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "def _monitor_{}(self, m: AlarmMonitor, t: float, out: \
-                     list) -> None:",
+                     list) -> pk.PacketError | None:",
                     a.name
                 ),
                 1,
@@ -4247,6 +4273,7 @@ impl<'m> PythonEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[2..] },
+                returns: live.then_some(MONITOR_SITE_RETURNS),
                 ..Doc::default()
             },
         );
@@ -4256,13 +4283,16 @@ impl<'m> PythonEmitter<'m> {
         };
         self.line(&format!("valid = {valid}"), 2);
         let pat = pstr(&a.pattern);
+        if live {
+            self.line("failed = None", 2);
+        }
         self.line(&format!("v0 = {}", place(&a.local)), 2);
         if l.optional {
             self.line("if v0 is None:", 2);
             if !a.in_array() {
                 self.line(&format!("out.append(({pat}, None))"), 3);
             }
-            self.line("return", 3);
+            self.line(if live { "return None" } else { "return" }, 3);
         }
         let plan = site_plan(l.vt(), a);
         let mut depth = 2usize;
@@ -4334,10 +4364,24 @@ impl<'m> PythonEmitter<'m> {
         } else {
             pat
         };
-        self.line(
-            &format!("out.append(({name}, {call} if valid else None))"),
-            depth,
-        );
+        if live {
+            // One that can't be judged has no level.
+            self.line("try:", depth);
+            self.line(&format!("lv = {call} if valid else None"), depth + 1);
+            self.line("except pk.PacketError as e:", depth);
+            self.line("if e.kind != \"PercentOfZero\":", depth + 1);
+            self.line("raise", depth + 2);
+            self.line("lv = None", depth + 1);
+            self.line("if failed is None:", depth + 1);
+            self.line("failed = e", depth + 2);
+            self.line(&format!("out.append(({name}, lv))"), depth);
+            self.line("return failed", 2);
+        } else {
+            self.line(
+                &format!("out.append(({name}, {call} if valid else None))"),
+                depth,
+            );
+        }
         self.blank();
     }
 
@@ -4412,6 +4456,9 @@ impl<'m> PythonEmitter<'m> {
         }
         self.line("lv = 0", 2);
         let al = &a.alarm;
+        if live && al.changes() {
+            self.line("zero = False", 2);
+        }
         if live && al.waits() {
             self.line("wait = False", 2);
         }
@@ -4469,9 +4516,7 @@ impl<'m> PythonEmitter<'m> {
                 }
                 Step::Hit => self.line("hit = True", depth),
                 Step::ResetPersist => self.line("mv, mc = 1, 1", depth),
-                Step::Def(ad) => {
-                    self.alarm_def(ad, kind, place, depth, live, &a.pattern)
-                }
+                Step::Def(ad) => self.alarm_def(ad, kind, place, depth, live),
                 Step::Off => {
                     if live {
                         self.line(
@@ -4490,6 +4535,18 @@ impl<'m> PythonEmitter<'m> {
         if live {
             if al.history() != 0 {
                 self.line("s.push(pk.int_float(x), t)", 2);
+            }
+            if al.changes() {
+                // A change that can't be judged: recorded, but not
+                // counted.
+                self.line("if zero:", 2);
+                self.line(
+                    &format!(
+                        "raise pk.PacketError(\"PercentOfZero\", {})",
+                        pstr(&a.pattern)
+                    ),
+                    3,
+                );
             }
             if al.waits() {
                 // Recorded, but not counted.
@@ -4715,8 +4772,6 @@ impl<'m> PythonEmitter<'m> {
     /// * `live`    - Whether to apply its change ranges (on AlarmState `s`,
     ///               at time `t`) and set `mv` and `mc` to its
     ///               minViolations and minConformance.
-    /// * `pattern` - The value's name, `[]` where each index goes, which a
-    ///               change range that can't be judged names.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -4724,7 +4779,6 @@ impl<'m> PythonEmitter<'m> {
         place: Place<'_>,
         depth: usize,
         live: bool,
-        pattern: &str,
     ) {
         let start = self.out.len();
         for r in raises(ad, kind, live) {
@@ -4770,14 +4824,10 @@ impl<'m> PythonEmitter<'m> {
                         ),
                         depth,
                     );
+                    // Recorded, but not counted: the error comes after
+                    // the sample is recorded.
                     self.line("if got == pk.DELTA_PERCENT_OF_ZERO:", depth);
-                    self.line(
-                        &format!(
-                            "raise pk.PacketError(\"PercentOfZero\", {})",
-                            pstr(pattern)
-                        ),
-                        depth + 1,
-                    );
+                    self.line("zero = True", depth + 1);
                     if c.no_level {
                         // Too few samples before it: no level, under
                         // change-too-few:no-level.
@@ -4973,7 +5023,8 @@ impl<'m> PythonEmitter<'m> {
     /// `--resolve-open unused-bits:must-be-zero`.
     fn used(&self, n: &Node) -> String {
         if check_unused(self.cx.m) {
-            return format!("r.used_checked({})", pstr(&n.key));
+            let f = used_checked_name(n, self.cx.recs());
+            return format!("r.{f}({})", pstr(&n.key));
         }
         "r.used()".into()
     }
