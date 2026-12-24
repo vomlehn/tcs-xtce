@@ -421,6 +421,17 @@ link to each other, every <code>--resolve-open</code> name is named in a
 reading, and a message that names a section of the manual or an issue
 names one that exists. <code>tests/xref_check.py</code> lists every
 check.</p>
+<p><strong>Say things in your own words.</strong> Documents and comments
+in code say things in the project’s own words, never a source’s, nor in
+a close derivation of a source’s words. <code>make copy-check</code>
+(part of <code>make test</code>, and run by the pre-commit hook on what
+a commit stages) fails where a document or comment shares 8 or more
+words in a row with the XTCE schemas and specifications or the CCSDS
+books in <code>references/</code>. A short quotation that is itself the
+point may stay, in quotation marks, with its source and a section, page
+or line named in the same paragraph, at most 40 words. The check is
+tcs-helpers’ copy check, whose README, “The copy check”, says what it
+reads and how.</p>
 <p><strong>Add an issue in files of its own.</strong>
 <code>docs/xtce-issues.rst</code> and <code>docs/tcs-xtce.rst</code>
 don’t hold the issues: each issue has a directory,

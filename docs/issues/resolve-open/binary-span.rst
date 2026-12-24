@@ -11,7 +11,8 @@
   - It occupies its ``SizeInBits`` exactly, and the next entry follows
     at once. It was the default before 1.0; ``tcsxtce-0`` takes it.
     Source: the schema's ``SizeInBits``, "Number of bits this value
-    occupies on the stream", and ``LocationInContainerInBitsType``.
+    occupies on the stream" (XTCE 1.3 schema, line 3839), and
+    ``LocationInContainerInBitsType``.
 * -
   - ``whole-bytes``
   - It occupies its ``SizeInBits`` rounded up to whole bytes, its own

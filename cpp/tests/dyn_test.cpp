@@ -620,6 +620,208 @@ void run_format() {
 	      "Plain has no format");
 }
 
+/** Checks Mission::units, which gives the Units of a slot's type: Plain's
+ * one with the schema's defaults (power 1, factor "1", form calibrated,
+ * no description); Given's with all its attributes kept; Accel's two in
+ * order, an empty description told from none; Derived's inherited from
+ * its base type; and None's, none. */
+void run_units() {
+	std::array<std::string_view, 1> docs{
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"U\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Plain\">"
+		"<UnitSet><Unit>m</Unit></UnitSet>"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"<FloatParameterType name=\"Given\"><UnitSet>"
+		"<Unit power=\"-2\" factor=\"1E3\" description=\"per area\""
+		" form=\"raw\">m</Unit></UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<FloatParameterType name=\"Accel\"><UnitSet>"
+		"<Unit>m</Unit><Unit form=\"uncalibrated\" description=\"\">"
+		"s</Unit></UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<IntegerParameterType name=\"Derived\" baseType=\"Plain\"/>\n"
+		"<IntegerParameterType name=\"None\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\"/>"
+		"<Parameter name=\"GivenP\" parameterTypeRef=\"Given\"/>"
+		"<Parameter name=\"AccelP\" parameterTypeRef=\"Accel\"/>"
+		"<Parameter name=\"DerivedP\" parameterTypeRef=\"Derived\"/>"
+		"<Parameter name=\"NoneP\" parameterTypeRef=\"None\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n"};
+	auto m = tcsxtce::Mission::make(docs);
+	if (!expect(m, "the units mission")) return;
+	auto top = m->top();
+	auto plain = m->parameter(top, "/U/PlainP");
+	auto given = m->parameter(top, "/U/GivenP");
+	auto accel = m->parameter(top, "/U/AccelP");
+	auto derived = m->parameter(top, "/U/DerivedP");
+	auto none = m->parameter(top, "/U/NoneP");
+	if (!expect(plain, "PlainP", &*m) || !expect(given, "GivenP", &*m) ||
+	    !expect(accel, "AccelP", &*m) ||
+	    !expect(derived, "DerivedP", &*m) || !expect(none, "NoneP", &*m))
+		return;
+	auto p = m->units(*plain);
+	check(p && p->size() == 1 && (*p)[0].text == "m"
+		      && (*p)[0].power == 1.0 && (*p)[0].factor == "1"
+		      && (*p)[0].form == XTCE_DYN_UNIT_FORM_CALIBRATED
+		      && !(*p)[0].description,
+	      "Plain's Unit has the schema's defaults");
+	auto g = m->units(*given);
+	check(g && g->size() == 1 && (*g)[0].power == -2.0
+		      && (*g)[0].factor == "1E3"
+		      && (*g)[0].form == XTCE_DYN_UNIT_FORM_RAW
+		      && (*g)[0].description == "per area",
+	      "Given's Unit keeps its attributes");
+	auto a = m->units(*accel);
+	check(a && a->size() == 2 && (*a)[0].text == "m"
+		      && (*a)[1].text == "s"
+		      && (*a)[1].form == XTCE_DYN_UNIT_FORM_UNCALIBRATED
+		      && (*a)[1].description == "",
+	      "Accel's Units keep their order");
+	auto d = m->units(*derived);
+	check(d && d->size() == 1 && (*d)[0].text == "m",
+	      "Derived inherits its base type's Unit");
+	auto n = m->units(*none);
+	check(n && n->empty(), "None has no Units");
+	auto past = m->unit_at(*plain, 1);
+	check(!past && past.error().error() == XTCE_DYN_ERROR_NO_UNIT,
+	      "a place past the last Unit is refused");
+}
+
+/* A mission with an item of each kind the metadata covers, for
+ * run_metadata. */
+const char* const metadata_doc =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"M\" systemType=\"assetComponent\">"
+	"<AncillaryDataSet><AncillaryData name=\"owner\" href=\"h\">ops"
+	"</AncillaryData></AncillaryDataSet>"
+	"<Header validationStatus=\"Working\" classification=\"Open\"/>"
+	"<TelemetryMetaData><ParameterTypeSet>\n"
+	"<IntegerParameterType name=\"Plain\">"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\n"
+	"<StringParameterType name=\"Wide\" characterWidth=\"32\">"
+	"<StringDataEncoding encoding=\"UTF-32BE\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00000000</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"<StringParameterType name=\"Open\">"
+	"<StringDataEncoding encoding=\"UTF-8\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"</ParameterTypeSet>\n<ParameterSet>"
+	"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\">"
+	"<ParameterProperties persistence=\"false\"/></Parameter>"
+	"<Parameter name=\"WideP\" parameterTypeRef=\"Wide\"/>"
+	"<Parameter name=\"OpenP\" parameterTypeRef=\"Open\"/>"
+	"</ParameterSet>\n<ContainerSet><SequenceContainer name=\"P\">"
+	"<EntryList><ParameterRefEntry parameterRef=\"PlainP\"/>"
+	"<ParameterRefEntry parameterRef=\"WideP\"/>"
+	"<ParameterRefEntry parameterRef=\"OpenP\"/>"
+	"</EntryList></SequenceContainer>\n"
+	"<SequenceContainer name=\"D\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<EntryList/><BaseContainer containerRef=\"B\"/></SequenceContainer>"
+	"<SequenceContainer name=\"B\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base</AncillaryData>"
+	"</AncillaryDataSet><EntryList/></SequenceContainer>"
+	"</ContainerSet>\n"
+	"<AlgorithmSet><CustomAlgorithm name=\"A\" thread=\"true\">"
+	"<AlgorithmText>z</AlgorithmText></CustomAlgorithm>"
+	"</AlgorithmSet></TelemetryMetaData>\n"
+	"<CommandMetaData><MetaCommandSet>"
+	"<MetaCommand name=\"BaseC\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet></MetaCommand>"
+	"<MetaCommand name=\"C\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<BaseMetaCommand metaCommandRef=\"BaseC\"/></MetaCommand>"
+	"</MetaCommandSet></CommandMetaData></SpaceSystem>\n";
+
+/** Checks the C++ metadata calls: Mission::space_system_info (M's
+ * systemType and classification kept, the default assetType),
+ * ancillary_data (an href kept, the default mimeType), parameter_properties,
+ * algorithm_info (the default language), integer_size,
+ * character_width (all of Unicode where the type gives none), and the
+ * AncillaryData a derived container and meta-command inherit. */
+void run_metadata() {
+	{
+		std::array<std::string_view, 1> docs{metadata_doc};
+		auto m = tcsxtce::Mission::make(docs, "all:tcsxtce-0");
+		if (!expect(m, "the metadata mission")) return;
+		auto top = m->top();
+		auto open = m->parameter(top, "/M/OpenP");
+		auto wide = m->parameter(top, "/M/WideP");
+		auto plain = m->parameter(top, "/M/PlainP");
+		if (!expect(open, "OpenP", &*m)
+		    || !expect(wide, "WideP", &*m)
+		    || !expect(plain, "PlainP", &*m))
+			return;
+		auto w = m->character_width(*wide);
+		check(w && w->kind == XTCE_DYN_CHARACTER_WIDTH_BITS
+			      && w->bits == 32,
+		      "a given width is given");
+		auto o = m->character_width(*open);
+		check(o && o->kind == XTCE_DYN_CHARACTER_WIDTH_UNICODE,
+		      "an absent width is all of Unicode");
+		auto size = m->integer_size(*plain);
+		check(size && *size == 32, "an integer type's size defaults");
+		check(!m->integer_size(*wide), "a string has no integer size");
+
+		auto ss = m->space_system(top, "/M");
+		if (!expect(ss, "/M", &*m)) return;
+		auto info = m->space_system_info(*ss);
+		check(info
+			      && info->system_type
+					 == XTCE_DYN_SYSTEM_TYPE_ASSET_COMPONENT
+			      && info->classification == "Open"
+			      && info->asset_type == "unknown",
+		      "M's information, with the default assetType");
+		auto top_info = m->space_system_info(top);
+		check(!top_info
+			      && top_info.error().error() == XTCE_DYN_ERROR_TOP,
+		      "the top says nothing of itself");
+
+		auto item = m->item(top, XTCE_DYN_ITEM_SPACE_SYSTEM, "/M");
+		if (!expect(item, "the item /M", &*m)) return;
+		auto a = m->ancillary_data(*item);
+		check(a && a->size() == 1 && (*a)[0].name == "owner"
+			      && (*a)[0].value == "ops"
+			      && (*a)[0].mime_type == "text/plain"
+			      && (*a)[0].href == "h",
+		      "M's AncillaryData, with the default mimeType");
+
+		auto p = m->item(top, XTCE_DYN_ITEM_PARAMETER, "/M/PlainP");
+		if (!expect(p, "the item PlainP", &*m)) return;
+		auto props = m->parameter_properties(*p);
+		check(props && props->present && !props->read_only
+			      && !props->persistence && !props->has_data_source,
+		      "PlainP's ParameterProperties");
+
+		auto alg = m->item(top, XTCE_DYN_ITEM_ALGORITHM, "/M/A");
+		if (!expect(alg, "the item A", &*m)) return;
+		auto ai = m->algorithm_info(*alg);
+		check(ai && ai->thread == true && ai->text
+			      && ai->text->language == "pseudo"
+			      && ai->text->text == "z",
+		      "A's thread kept, its language the default");
+		check(!m->algorithm_info(*p), "a parameter is no algorithm");
+
+		for (auto [kind, path] :
+		     {std::pair{XTCE_DYN_ITEM_CONTAINER, "/M/D"},
+		      std::pair{XTCE_DYN_ITEM_META_COMMAND, "/M/C"}}) {
+			auto d = m->item(top, kind, path);
+			if (!expect(d, path, &*m)) return;
+			auto da = m->ancillary_data(*d);
+			check(da && da->size() == 2 && (*da)[0].value == "own"
+				      && (*da)[1].value == "base",
+			      "its own AncillaryData, then its base's");
+		}
+	}
+}
+
 /** Checks that transforms and a checksum are given their inputs, in the
  * assigned demo mission read with tests/mission/demo-assigned.options:
  * Keyed's KeyK 0x10 is the key, KeyB 01 02 is 11 12 on the wire, KeyT 6 s
@@ -1256,6 +1458,7 @@ void run_commanding(const std::string& dir) {
 		      (*s)[0].level == XTCE_DYN_LEVEL_NORMAL &&
 		      (*s)[0].at_risk == "/Sat/Sub" && !(*s)[0].context &&
 		      (*s)[1].level == XTCE_DYN_LEVEL_CRITICAL &&
+		      !(*s)[1].reason &&
 		      (*s)[1].context && (*s)[1].context->value == "4" &&
 		      (*s)[2].by == "/Sat/Base" &&
 		      (*s)[2].level == XTCE_DYN_LEVEL_VITAL &&
@@ -1267,6 +1470,13 @@ void run_commanding(const std::string& dir) {
 	auto ds = m->default_significances(*cmd);
 	check(ds && ds->size() == 1 && (*ds)[0].reason == "own",
 	      "the nearest default significance alone");
+	// Ping's reasonForWarning is given empty, which is told from the
+	// context significance's, which isn't given.
+	auto ping = m->meta_command(m->top(), "/Sat/Ping");
+	if (!expect(ping, "Ping", &*m)) return;
+	auto pd = m->default_significance(*ping);
+	check(pd && *pd && (*pd)->reason && (*pd)->reason->empty(),
+	      "a reasonForWarning given empty is given");
 	auto ack = m->container(m->top(), "/Sat/Ack");
 	if (!expect(ack, "the container", &*m)) return;
 	auto none = m->default_significance(*ack);
@@ -1280,6 +1490,132 @@ void run_commanding(const std::string& dir) {
 	check(!foreign &&
 		      foreign.error().error() == XTCE_DYN_ERROR_FOREIGN,
 	      "a handle of no mission");
+}
+
+/* Containers whose checks name no field: Crc's CRC, its attributes left
+ * out, and Par's Parity, counted from the end; and Placed, whose sum8
+ * Checksum names its field. */
+static const char checks_doc[] =
+	"<SpaceSystem name=\"Demo\" "
+	"xmlns=\"http://www.omg.org/spec/XTCE/20250214\"><TelemetryMetaData>"
+	"<ParameterTypeSet>"
+	"<IntegerParameterType name=\"U32\" signed=\"false\" sizeInBits=\"32\">"
+	"<IntegerDataEncoding sizeInBits=\"32\"/></IntegerParameterType>"
+	"<IntegerParameterType name=\"U8\" signed=\"false\" sizeInBits=\"8\">"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>"
+	"</ParameterTypeSet><ParameterSet>"
+	"<Parameter name=\"d\" parameterTypeRef=\"U32\"/>"
+	"<Parameter name=\"s\" parameterTypeRef=\"U8\"/>"
+	"</ParameterSet><ContainerSet>"
+	"<SequenceContainer name=\"Crc\"><BinaryEncoding><ErrorDetectCorrect>"
+	"<CRC width=\"8\"><Polynomial>07</Polynomial></CRC>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/></EntryList>"
+	"</SequenceContainer>"
+	"<SequenceContainer name=\"Par\"><BinaryEncoding><ErrorDetectCorrect>"
+	"<Parity type=\"Even\" reference=\"end\"/>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/></EntryList>"
+	"</SequenceContainer>"
+	"<SequenceContainer name=\"Placed\"><BinaryEncoding>"
+	"<ErrorDetectCorrect><Checksum name=\"sum8\" parameterRef=\"s\"/>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/>"
+	"<ParameterRefEntry parameterRef=\"s\"/></EntryList>"
+	"</SequenceContainer>"
+	"</ContainerSet></TelemetryMetaData></SpaceSystem>\n";
+
+/** Checks Mission::container_checks: under check-location:ignore Crc's
+ * and Par's checks, which name no field, are given as written with the
+ * schema's defaults filled in, and Placed's gives its field and name;
+ * under check-location:reject the document is refused. */
+void run_container_checks() {
+	std::array<std::string_view, 1> docs{checks_doc};
+	const char* rest = ",checksum-sum:octets,check-span:to-field";
+	auto refused = tcsxtce::Mission::make(
+		docs, (std::string("check-location:reject") + rest).c_str());
+	check(!refused, "an unplaced check is refused under reject");
+	auto m = tcsxtce::Mission::make(
+		docs, (std::string("check-location:ignore") + rest).c_str());
+	if (!expect(m, "the checks")) return;
+	auto top = m->top();
+	auto crc = m->container(top, "/Demo/Crc");
+	auto par = m->container(top, "/Demo/Par");
+	auto placed = m->container(top, "/Demo/Placed");
+	if (!expect(crc, "Crc", &*m) || !expect(par, "Par", &*m)
+	    || !expect(placed, "Placed", &*m))
+		return;
+	auto c = m->container_checks(*crc);
+	check(c && c->size() == 1 && (*c)[0].algorithm == XTCE_DYN_EDC_CRC
+		      && (*c)[0].checksum.empty()
+		      && (*c)[0].reference == XTCE_DYN_REFERENCE_START
+		      && (*c)[0].reflect_data == false
+		      && (*c)[0].reflect_remainder == false
+		      && !(*c)[0].parameter,
+	      "Crc's CRC, with the defaults and no field");
+	auto p = m->container_checks(*par);
+	check(p && p->size() == 1
+		      && (*p)[0].algorithm == XTCE_DYN_EDC_PARITY
+		      && (*p)[0].reference == XTCE_DYN_REFERENCE_END
+		      && !(*p)[0].reflect_data && !(*p)[0].reflect_remainder,
+	      "Par's Parity, from the end, with no reflection");
+	auto s = m->entry(*placed, "s");
+	auto q = m->container_checks(*placed);
+	check(s && q && q->size() == 1
+		      && (*q)[0].algorithm == XTCE_DYN_EDC_CHECKSUM
+		      && (*q)[0].checksum == "sum8" && (*q)[0].parameter
+		      && (*q)[0].parameter->index == s->index,
+	      "Placed's sum8, in s");
+	auto past = m->container_check_at(*placed, 1);
+	check(!past && past.error().error() == XTCE_DYN_ERROR_NO_CHECK,
+	      "past the last check");
+}
+
+/** Checks Mission::included_assignments on the demo mission: SetLimits
+ * holds Limits' container plainly, whose LimitKind the codec writes under
+ * every reading, then where Both holds, whose LimitKind the application
+ * sets under included-assignment:checked and the codec writes under
+ * fixed.
+ *
+ * @param doc       The demo mission.
+ * @param readings  Its --resolve-open readings, which say checked. */
+void run_included_assignments(const std::string& doc,
+			      const std::string& readings) {
+	std::array<std::string_view, 1> docs{doc};
+	for (bool fixed : {false, true}) {
+		std::string r = readings + ",included-assignment:"
+				+ (fixed ? "fixed" : "checked");
+		auto m = tcsxtce::Mission::make(docs, r.c_str());
+		if (!expect(m, r)) continue;
+		auto sl = m->meta_command(m->top(), "/Demo/SetLimits");
+		if (!expect(sl, "SetLimits", &*m)) continue;
+		auto a = m->included_assignments(*sl);
+		check(a && a->size() == 2, "SetLimits has two");
+		if (!a || a->size() != 2) continue;
+		const auto& plain = (*a)[0];
+		check(plain.argument == "LimitsContainer[0].LimitKind"
+			      && plain.by == "/Demo/Limits"
+			      && plain.value == "7"
+			      && plain.set_by == XTCE_DYN_SET_BY_CODEC
+			      && !plain.slot,
+		      "the plain copy's is the codec's");
+		const auto& cond = (*a)[1];
+		auto slot = m->entry(*sl, "LimitsContainer[1].LimitKind");
+		xtce_dyn_set_by want = fixed ? XTCE_DYN_SET_BY_CODEC
+					     : XTCE_DYN_SET_BY_APPLICATION;
+		bool same = fixed
+			    || (slot && cond.slot
+				&& cond.slot->index == slot->index);
+		check(cond.argument == "LimitsContainer[1].LimitKind"
+			      && cond.set_by == want
+			      && cond.slot.has_value() == !fixed && same,
+		      fixed ? "under fixed the codec writes it"
+			    : "under checked the application sets it");
+		auto past = m->included_assignment_at(*sl, 2);
+		int none = XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT;
+		check(!past && past.error().error() == none,
+		      "past the last included assignment");
+	}
 }
 
 }  // namespace
@@ -1393,6 +1729,12 @@ int main(int argc, char** argv) {
 		if (!expect(m, "read")) return 1;
 		// Moved, the mission is the new owner's; freed once.
 		tcsxtce::Mission mission = std::move(*m);
+		xtce_dyn_space top = mission.top();
+		auto setting = mission.argument_type(top, "/Demo/SettingType");
+		check(setting && mission.kind(*setting) == "binary",
+		      "the argument type SettingType, binary");
+		check(!mission.argument_type(top, "/Demo/ProbesType"),
+		      "a parameter type isn't an argument type");
 		set_algorithms(mission, calls);
 		int matched = run_vectors(mission, dir);
 		std::cout << "dyn_test_cxx: " << matched
@@ -1410,6 +1752,10 @@ int main(int argc, char** argv) {
 		run_constants(mission);
 		run_raw_range();
 		run_format();
+		run_units();
+		run_metadata();
+		run_container_checks();
+		run_included_assignments(doc, readings);
 		run_given(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
 		if (expect(d, "Downlink", &mission)) dl = std::move(*d);

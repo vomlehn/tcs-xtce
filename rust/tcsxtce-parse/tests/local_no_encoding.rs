@@ -311,8 +311,8 @@ fn a_raw_comparison_of_an_unencoded_member_is_refused() {
 #[test]
 fn strings_times_arrays_and_aggregates_without_encodings_may_be_compared() {
     // A string's SizeRangeInCharacters bounds it, read as characters
-    // (contradictory 8, as read gives); a time holds its seconds; an array's or an
-    // aggregate's parts are bounded as they would be alone.
+    // (contradictory 8, as read gives); a time holds its seconds; an
+    // array's or an aggregate's parts are bounded as they would be alone.
     for (parameter, value, resolve) in [
         ("Name", "abc", None),
         ("Span", "PT5S", None),

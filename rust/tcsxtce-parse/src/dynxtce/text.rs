@@ -28,7 +28,7 @@ use crate::compile::json::column_order;
 use crate::model::{Count, Encoding, Lit, Step, VType};
 use crate::pyfmt::repr;
 
-use crate::dynxtce::api::{kind_name, Datum, SetError, Store};
+use crate::dynxtce::api::{value_kind_name, Datum, SetError, Store};
 use crate::dynxtce::wide::{self, WideInt};
 use crate::dynxtce::{LookupError, Mission, NodeId, SlotId, Slots, Type};
 
@@ -162,7 +162,8 @@ fn datum_kind(d: Datum<'_>) -> &'static str {
 /// # Returns
 ///
 /// The literal, or `None` if the value is of another kind than the
-/// type's.
+/// type's, or, under `--resolve-open boolean-value:string`, a boolean's
+/// text that is neither of its type's strings.
 fn datum_lit(vt: &VType, d: Datum<'_>) -> Option<Lit> {
     let time = crate::dynxtce::time_kind(vt).is_some();
     Some(match (vt.kind.as_str(), d) {
@@ -173,7 +174,15 @@ fn datum_lit(vt: &VType, d: Datum<'_>) -> Option<Lit> {
         ("float", Datum::Time(x)) if time => Lit::Float(x),
         ("float", Datum::Int(i)) => Lit::Float(i as f64),
         ("enum", Datum::Enum(i)) => Lit::Int(i.into()),
-        ("bool", Datum::Bool(b)) => Lit::Bool(b),
+        ("bool", Datum::Bool(b)) if !vt.bool_text => Lit::Bool(b),
+        // Under boolean-value:string a boolean's value is one of its
+        // type's two strings, as a slot of the type holds it.
+        ("bool", Datum::Str(s)) if vt.bool_text && s == vt.one_string => {
+            Lit::Bool(true)
+        }
+        ("bool", Datum::Str(s)) if vt.bool_text && s == vt.zero_string => {
+            Lit::Bool(false)
+        }
         ("string", Datum::Str(s)) => Lit::Str(s.to_string()),
         ("binary", Datum::Binary(b)) => Lit::Bytes(b.to_vec()),
         _ => return None,
@@ -182,8 +191,10 @@ fn datum_lit(vt: &VType, d: Datum<'_>) -> Option<Lit> {
 
 /// Converts a literal the reader of a document's values gives for a
 /// scalar type to the value a slot of the type holds: an enumeration's as
-/// its value, a time's as a time, and an integer too wide for 128 bits as
-/// a wide one.
+/// its value, a time's as a time, an integer too wide for 128 bits as a
+/// wide one, and a boolean, under `--resolve-open boolean-value:string`
+/// (ambiguous 22), as the text of its oneStringValue or zeroStringValue,
+/// as [`crate::dynxtce::api::typed_datum`] gives a slot's value.
 ///
 /// # Arguments
 ///
@@ -196,7 +207,7 @@ fn datum_lit(vt: &VType, d: Datum<'_>) -> Option<Lit> {
 /// The value, or `None` for an array's or aggregate's literal, or an
 /// integer too wide for any slot.
 pub(crate) fn lit_datum<'l>(
-    vt: &VType,
+    vt: &'l VType,
     lit: &'l Lit,
     wide: &'l mut Option<WideInt>,
 ) -> Option<Datum<'l>> {
@@ -218,6 +229,11 @@ pub(crate) fn lit_datum<'l>(
             Datum::Time(*x)
         }
         Lit::Float(x) => Datum::Float(*x),
+        // The reader reads a boolean's literal, whichever of the type's
+        // strings it is written as, as true or false; under
+        // boolean-value:string a slot of the type holds the string.
+        Lit::Bool(true) if vt.bool_text => Datum::Str(&vt.one_string),
+        Lit::Bool(false) if vt.bool_text => Datum::Str(&vt.zero_string),
         Lit::Bool(b) => Datum::Bool(*b),
         Lit::Str(s) => Datum::Str(s),
         Lit::Bytes(b) => Datum::Binary(b),
@@ -909,11 +925,18 @@ impl Mission {
             at += 1;
             match d {
                 None => Ok(None),
-                Some(d) => match datum_lit(vt, d) {
-                    Some(l) => Ok(Some(l)),
-                    None => Err(ValueError::Kind {
+                Some(d) => match (datum_lit(vt, d), d) {
+                    (Some(l), _) => Ok(Some(l)),
+                    // A boolean's text that is neither of its strings.
+                    (None, Datum::Str(_)) if vt.bool_text => {
+                        Err(ValueError::Set {
+                            field: here.clone(),
+                            error: SetError::OutOfRange,
+                        })
+                    }
+                    (None, _) => Err(ValueError::Kind {
                         field: here.clone(),
-                        want: kind_name(&vt.kind),
+                        want: value_kind_name(vt),
                         given: datum_kind(d),
                     }),
                 },

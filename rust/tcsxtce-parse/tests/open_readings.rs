@@ -1456,19 +1456,29 @@ fn lsb_first_fill_shares_octets_only_with_its_own() {
         );
         assert!(got.contains("may overwrite"), "{got}");
     }
-    // Bits no entry occupies, a gap or after the end, are checked where
-    // the stream places them under unused-bits:must-be-zero, which may be
-    // where X's are, and so are refused; unchecked, they are left alone.
+    // A gap a location leaves in X's last octet is checked where the
+    // stream places it under unused-bits:must-be-zero, which may be where
+    // X's bits are, and so is refused. The bits after the packet's last
+    // entry are checked where the layout leaves them: the four most
+    // significant of X's second octet, X's being the four least
+    // significant. Unchecked, both are left alone.
     let gap = r#"<ParameterRefEntry parameterRef="B">
                  <LocationInContainerInBits referenceLocation="previousEntry">
                    <FixedValue>4</FixedValue></LocationInContainerInBits>
                </ParameterRefEntry>"#;
     let zero = "partial-byte-order:lsb-first-fill,unused-bits:must-be-zero";
     let unchecked = "partial-byte-order:lsb-first-fill,unused-bits:unchecked";
+    let got = resolved(&shared("", gap), zero).unwrap_err();
+    assert!(got.contains("bits checked may be X's"), "{got}");
+    let m = runtime(&shared("", ""), zero);
+    let p = [0xbc, 0x0a];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.to_vec()));
+    let node = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    let e = m.unpack(node, &[0xbc, 0x1a], &mut scratch).unwrap_err();
+    assert!(m.describe(&e).contains("aren't zero"), "{}", m.describe(&e));
     for after in ["", gap] {
         let text = shared("", after);
-        let got = resolved(&text, zero).unwrap_err();
-        assert!(got.contains("bits checked may be X's"), "{got}");
         let m = runtime(&text, unchecked);
         let p = [0xbc, 0x0a, 0x50];
         let p = &p[..if after.is_empty() { 2 } else { 3 }];

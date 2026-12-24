@@ -2171,13 +2171,18 @@ pub struct ValueRef {
     pub local: Option<Shared<Local>>,
     /// Bound, the path into it.
     pub member: Vec<PathStep>,
-    /// Bound, the type there.
+    /// Bound, the type there: the raw value's type where `raw`.
     pub vtype: Option<Arc<VType>>,
+    /// Bound, whether it reads the raw value that decoding and encoding
+    /// keep beside the value (see [`Local::raw`]), as a
+    /// `useCalibratedValue` false asks of a value whose raw value differs
+    /// from it, rather than the value itself.
+    pub raw: bool,
 }
 shared_record!(
     ValueRef,
     "ValueRef",
-    [ref_ as "ref", path, local, member, vtype]
+    [ref_ as "ref", path, local, member, vtype, raw]
 );
 
 /// A node of a MathOperationCalibrator's expression tree, written as the
@@ -2228,25 +2233,8 @@ impl MathOp {
     ///
     /// Its ValueRefs, in the order the expression tree holds them.
     pub fn refs(&self) -> Vec<Shared<ValueRef>> {
-        /// Adds the ValueRefs in a subtree to `out`.
-        ///
-        /// # Arguments
-        ///
-        /// * `e`   - The subtree.
-        /// * `out` - Receives them.
-        fn visit(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
-            match e {
-                Expr::Value(r) => out.push(*r),
-                Expr::Op(_, args) => {
-                    for a in args {
-                        visit(a, out);
-                    }
-                }
-                Expr::Const(_) | Expr::Raw => {}
-            }
-        }
         let mut out = Vec::new();
-        visit(&self.expr, &mut out);
+        crate::compile::bind::expr_refs(&self.expr, &mut out);
         out
     }
 }
@@ -2486,6 +2474,465 @@ impl tcsxtce::scan::LabelEntry for EnumLabel {
     }
 }
 
+/// Which value of a parameter or argument a Unit applies to: XTCE's
+/// UnitFormType (the `form` attribute of a Unit).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum UnitForm {
+    /// `calibrated`: the engineering value, after calibration; the
+    /// schema's default.
+    Calibrated,
+    /// `uncalibrated`: the raw value as a number, before calibration.
+    Uncalibrated,
+    /// `raw`: the raw value as it is encoded.
+    Raw,
+}
+
+/// One Unit of a parameter or argument type's UnitSet, with the defaults
+/// the XTCE 1.2 and 1.3 schemas give its attributes (UnitType) filled in.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Unit {
+    /// The Unit's text content, as the document gives it, such as `m`.
+    pub text: String,
+    /// The `power` attribute, the exponent of the unit: 1 when left
+    /// out.
+    pub power: f64,
+    /// The `factor` attribute, as the document gives it: `"1"` when
+    /// left out. XTCE types it as a string and gives it no further form,
+    /// so it is kept as text.
+    pub factor: String,
+    /// The `form` attribute: [`UnitForm::Calibrated`] when left out.
+    pub form: UnitForm,
+    /// The `description` attribute, if given.
+    pub description: Option<String>,
+}
+
+impl Unit {
+    /// Makes a Unit from one the parser read, with the schema's defaults
+    /// for the attributes it leaves out.
+    ///
+    /// # Arguments
+    ///
+    /// * `u`    - The Unit as read.
+    /// * `trim` - Whether to drop the XML white space (space, tab, CR,
+    ///            LF) at either end of its text, as `--resolve-open
+    ///            unit-text-space:trim` does; its text is kept as
+    ///            written otherwise.
+    ///
+    /// # Returns
+    ///
+    /// The Unit.
+    pub fn from_xtce(u: &x::UnitType, trim: bool) -> Self {
+        use x::UnitFormType as F;
+        Unit {
+            text: if trim {
+                u.value.trim_matches(XML_SPACE).to_string()
+            } else {
+                u.value.clone()
+            },
+            power: u.power.unwrap_or(1.0),
+            factor: u.factor.clone().unwrap_or_else(|| "1".into()),
+            form: match u.form {
+                None | Some(F::Calibrated) => UnitForm::Calibrated,
+                Some(F::Uncalibrated) => UnitForm::Uncalibrated,
+                Some(F::Raw) => UnitForm::Raw,
+            },
+            description: u.description.clone(),
+        }
+    }
+}
+
+/// XML's white space characters (XML 1.0, production 3, `S`): space,
+/// tab, carriage return and line feed.
+pub const XML_SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
+
+/// What kind of SpaceSystem one is: XTCE 1.3's SystemTypeType (the
+/// `systemType` attribute of a SpaceSystem).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum SystemType {
+    /// `asset`: a whole asset, such as a spacecraft or a ground station.
+    Asset,
+    /// `assetGroup`: a group of assets, such as a constellation.
+    AssetGroup,
+    /// `assetComponent`: a part of an asset, such as a subsystem.
+    AssetComponent,
+    /// `unknown`: not said; the schema's default.
+    Unknown,
+}
+
+/// What a SpaceSystem says of itself beyond what it holds, with the
+/// defaults the XTCE 1.3 schema gives its attributes filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SpaceSystemInfo {
+    /// Its Header's `classification`: `"NotClassified"`, the schema's
+    /// default, where the Header leaves it out; `None` where the
+    /// SpaceSystem has no Header, which the default belongs to.
+    pub classification: Option<String>,
+    /// Its `systemType`: [`SystemType::Unknown`] when left out.
+    pub system_type: SystemType,
+    /// Its `assetType`, as written: `"unknown"` when left out.
+    pub asset_type: String,
+}
+
+impl SpaceSystemInfo {
+    /// Makes a SpaceSystem's information from the SpaceSystem as read,
+    /// with the schema's defaults for the attributes it leaves out.
+    ///
+    /// # Arguments
+    ///
+    /// * `ss` - The SpaceSystem as read.
+    ///
+    /// # Returns
+    ///
+    /// The information.
+    pub fn from_xtce(ss: &x::SpaceSystemType) -> Self {
+        use x::SystemTypeType as S;
+        SpaceSystemInfo {
+            classification: ss.header.as_ref().map(|h| {
+                h.classification
+                    .clone()
+                    .unwrap_or_else(|| "NotClassified".into())
+            }),
+            system_type: match ss.system_type {
+                Some(S::Asset) => SystemType::Asset,
+                Some(S::AssetGroup) => SystemType::AssetGroup,
+                Some(S::AssetComponent) => SystemType::AssetComponent,
+                None | Some(S::Unknown) => SystemType::Unknown,
+            },
+            asset_type: ss
+                .asset_type
+                .clone()
+                .unwrap_or_else(|| "unknown".into()),
+        }
+    }
+}
+
+/// One AncillaryData of an item's AncillaryDataSet, with the default the
+/// XTCE 1.2 and 1.3 schemas give its `mimeType` filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AncillaryData {
+    /// Its `name`, as written.
+    pub name: String,
+    /// Its text content, as written, white space and all.
+    pub value: String,
+    /// Its `mimeType`, as written: `"text/plain"` when left out.
+    pub mime_type: String,
+    /// Its `href`, as written, if given.
+    pub href: Option<String>,
+}
+
+impl AncillaryData {
+    /// Makes an AncillaryData from one the parser read, with the
+    /// schema's default for a `mimeType` it leaves out.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - The AncillaryData as read.
+    ///
+    /// # Returns
+    ///
+    /// The AncillaryData.
+    pub fn from_xtce(a: &x::AncillaryDataType) -> Self {
+        AncillaryData {
+            name: a.name.clone(),
+            value: a.value.clone(),
+            mime_type: a
+                .mime_type
+                .clone()
+                .unwrap_or_else(|| "text/plain".into()),
+            href: a.href.clone(),
+        }
+    }
+
+    /// Makes the AncillaryData of an AncillaryDataSet, in document order.
+    ///
+    /// # Arguments
+    ///
+    /// * `set` - The AncillaryDataSet, if the item has one.
+    ///
+    /// # Returns
+    ///
+    /// Each AncillaryData; none without a set.
+    pub fn all_of(set: Option<&x::AncillaryDataSetType>) -> Vec<Self> {
+        set.map(|s| s.ancillary_data.iter().map(Self::from_xtce).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// Where a parameter's value comes from: XTCE's TelemetryDataSourceType
+/// (the `dataSource` attribute of ParameterProperties).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DataSource {
+    /// `telemetered`: sent down in telemetry.
+    Telemetered,
+    /// `derived`: computed from other values.
+    Derived,
+    /// `constant`: never changes.
+    Constant,
+    /// `local`: kept where the documents are used, such as a ground
+    /// system.
+    Local,
+    /// `ground`: made on the ground.
+    Ground,
+}
+
+/// A parameter's ParameterProperties: the attributes, with the defaults
+/// the XTCE 1.2 and 1.3 schemas give them filled in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ParameterProperties {
+    /// Its `dataSource`, if given; the schema gives it no default.
+    pub data_source: Option<DataSource>,
+    /// Its `readOnly`: false when left out.
+    pub read_only: bool,
+    /// Its `persistence`: true when left out.
+    pub persistence: bool,
+}
+
+impl ParameterProperties {
+    /// Makes a parameter's ParameterProperties from those the parser
+    /// read, with the schema's defaults for the attributes they leave
+    /// out.
+    ///
+    /// # Arguments
+    ///
+    /// * `p` - The ParameterProperties as read.
+    ///
+    /// # Returns
+    ///
+    /// The ParameterProperties.
+    pub fn from_xtce(p: &x::ParameterPropertiesType) -> Self {
+        use x::TelemetryDataSourceType as T;
+        ParameterProperties {
+            data_source: p.data_source.map(|d| match d {
+                T::Telemetered => DataSource::Telemetered,
+                T::Derived => DataSource::Derived,
+                T::Constant => DataSource::Constant,
+                T::Local => DataSource::Local,
+                T::Ground => DataSource::Ground,
+            }),
+            read_only: p.read_only.unwrap_or(false),
+            persistence: p.persistence.unwrap_or(true),
+        }
+    }
+}
+
+/// An algorithm's AlgorithmText, with the default the XTCE 1.2 and 1.3
+/// schemas give its `language` filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AlgorithmText {
+    /// Its `language`, as written: `"pseudo"` when left out.
+    pub language: String,
+    /// Its text content, as written, white space and all.
+    pub text: String,
+}
+
+/// What an algorithm of an AlgorithmSet says of itself beyond what it
+/// computes, with the schemas' defaults filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AlgorithmInfo {
+    /// Its `thread`, false when left out; `None` for a MathAlgorithm,
+    /// whose type has no such attribute.
+    pub thread: Option<bool>,
+    /// Its AlgorithmText, if it gives one; `None` too for a
+    /// MathAlgorithm, whose type has none.
+    pub text: Option<AlgorithmText>,
+}
+
+impl AlgorithmInfo {
+    /// Makes an algorithm's information from the algorithm as read.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - The algorithm as read.
+    ///
+    /// # Returns
+    ///
+    /// The information.
+    pub fn from_xtce(a: &x::AlgorithmSetChoice) -> Self {
+        match a {
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => AlgorithmInfo {
+                thread: Some(c.thread.unwrap_or(false)),
+                text: c.algorithm_text.as_ref().map(|t| AlgorithmText {
+                    language: t
+                        .language
+                        .clone()
+                        .unwrap_or_else(|| "pseudo".into()),
+                    text: t.value.clone(),
+                }),
+            },
+            x::AlgorithmSetChoice::MathAlgorithm(_) => AlgorithmInfo {
+                thread: None,
+                text: None,
+            },
+        }
+    }
+}
+
+/// A kind of named item of a mission's documents that may have an
+/// AncillaryDataSet, as [`crate::dynxtce::Mission::item`] looks one up.
+/// In alphabetical order, as the C bridge numbers them; a new kind is
+/// added after the last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ItemKind {
+    /// An algorithm of an AlgorithmSet: a CustomAlgorithm or a
+    /// MathAlgorithm.
+    Algorithm,
+    /// An argument of a meta-command's own ArgumentList, its path the
+    /// meta-command's followed by the argument's name.
+    Argument,
+    /// An argument type.
+    ArgumentType,
+    /// A BlockMetaCommand.
+    BlockMetaCommand,
+    /// A container of a CommandContainerSet.
+    CommandContainer,
+    /// A SequenceContainer of a ContainerSet.
+    Container,
+    /// A member of an aggregate type's MemberList, its path the type's
+    /// followed by the member's name.
+    Member,
+    /// A Message of a MessageSet.
+    Message,
+    /// A meta-command.
+    MetaCommand,
+    /// A parameter.
+    Parameter,
+    /// A parameter type.
+    ParameterType,
+    /// A service of a ServiceSet.
+    Service,
+    /// A SpaceSystem.
+    SpaceSystem,
+    /// A stream of a StreamSet.
+    Stream,
+}
+
+impl ItemKind {
+    /// Every kind, in order.
+    pub const ALL: [ItemKind; 14] = [
+        ItemKind::Algorithm,
+        ItemKind::Argument,
+        ItemKind::ArgumentType,
+        ItemKind::BlockMetaCommand,
+        ItemKind::CommandContainer,
+        ItemKind::Container,
+        ItemKind::Member,
+        ItemKind::Message,
+        ItemKind::MetaCommand,
+        ItemKind::Parameter,
+        ItemKind::ParameterType,
+        ItemKind::Service,
+        ItemKind::SpaceSystem,
+        ItemKind::Stream,
+    ];
+
+    /// Names the kind as a lookup's error does (see
+    /// [`crate::dynxtce::LookupError::WHATS`]).
+    ///
+    /// # Returns
+    ///
+    /// The name, such as `parameter type`.
+    pub fn what(self) -> &'static str {
+        match self {
+            ItemKind::Algorithm => "algorithm",
+            ItemKind::Argument => "argument",
+            ItemKind::ArgumentType => "argument type",
+            ItemKind::BlockMetaCommand => "BlockMetaCommand",
+            ItemKind::CommandContainer => "command container",
+            ItemKind::Container => "container",
+            ItemKind::Member => "member",
+            ItemKind::Message => "message",
+            ItemKind::MetaCommand => "meta-command",
+            ItemKind::Parameter => "parameter",
+            ItemKind::ParameterType => "parameter type",
+            ItemKind::Service => "service",
+            ItemKind::SpaceSystem => "SpaceSystem",
+            ItemKind::Stream => "stream",
+        }
+    }
+}
+
+/// A string type's characterWidth, as a query reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CharacterWidth {
+    /// The width the type gives, in bits: 8, 16 or 32.
+    Bits(u32),
+    /// The type, and every type it inherits from, gives none, so it
+    /// holds every character of Unicode, as the Green Book says of such a
+    /// type (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
+    Unicode,
+}
+
+/// Why a string type's characterWidth can't be given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CharacterWidthError {
+    /// The slot's type isn't a string type, the only kind with a
+    /// characterWidth.
+    NotString,
+}
+
+impl CharacterWidthError {
+    /// Says what went wrong and how to go on, with the settings it names
+    /// marked (see [`crate::setting`]), so that each front end can name
+    /// them in its own terms. It is a fixed text, so giving it allocates
+    /// nothing.
+    ///
+    /// # Returns
+    ///
+    /// The marked text.
+    pub fn marked(&self) -> &'static str {
+        match self {
+            CharacterWidthError::NotString => {
+                "the slot's type isn't a string type, so it has no \
+                 characterWidth: ask only of a string parameter or \
+                 argument, or of a string member or element of one"
+            }
+        }
+    }
+
+    /// Says what went wrong and how to go on, naming settings in a front
+    /// end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The message.
+    pub fn render(&self, spelling: Spelling) -> String {
+        crate::setting::render(self.marked(), spelling)
+    }
+}
+
+impl std::fmt::Display for CharacterWidthError {
+    /// Writes the message in the library's terms, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - Where it goes.
+    ///
+    /// # Returns
+    ///
+    /// Whether it could be written.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        crate::setting::write(self.marked(), Spelling::Library, f)
+    }
+}
+
+impl std::error::Error for CharacterWidthError {}
+
 /// The engineering type of a parameter or argument, with its encoding.
 #[derive(Debug, Clone)]
 pub struct VType {
@@ -2568,6 +3015,23 @@ pub struct VType {
     /// for a type without one. Not in the dump: it changes no bit of a
     /// packet.
     pub format: Option<NumberFormat>,
+    /// The Units of its UnitSet, in document order, as inherited from
+    /// its base type, with the schema's defaults for the attributes left
+    /// out; empty for a type without a UnitSet, and for the kinds whose
+    /// XTCE type has none (times, arrays and aggregates). Not in the
+    /// dump: it changes no bit of a packet.
+    pub units: Vec<Unit>,
+    /// An integer type's own `sizeInBits`, as inherited from its base
+    /// type: 32, the schema's default, when left out. It is the type's
+    /// size, not its encoding's, which may differ. `None` for the
+    /// other kinds. Not in the dump: it changes no bit of a packet.
+    pub size_in_bits: Option<i64>,
+    /// A string type's `characterWidth`, in bits, as inherited from its
+    /// base type: `Some(None)` where it gives none (which a query reports
+    /// as all of Unicode, as the Green Book says; incomplete 32), `None`
+    /// for the other kinds. Not in the dump: it changes no bit of a
+    /// packet.
+    pub character_width: Option<Option<u32>>,
 }
 value_record!(
     VType,
@@ -2635,6 +3099,9 @@ impl VType {
             bool_raw: false,
             single: false,
             format: None,
+            units: Vec::new(),
+            size_in_bits: None,
+            character_width: None,
         }
     }
 
@@ -2837,7 +3304,7 @@ pub struct Change {
     /// is infinite (0 for no change), as `--resolve-open
     /// percent-change-baseline-zero:infinite` reads it. Neither this nor
     /// `zero_no_alarm` is `percent-change-baseline-zero:error`: the
-    /// monitor fails with `PercentOfZero`.
+    /// monitor reports `PercentOfZero`.
     pub zero_infinite: bool,
     /// For a percentage, whether the change from a negative earlier
     /// sample is divided by the signed sample, as `--resolve-open
@@ -3119,6 +3586,17 @@ impl Alarm {
             .any(|d| d.change.as_ref().is_some_and(|c| c.unjudged_carry))
     }
 
+    /// Says whether any of its definitions has change ranges, whose
+    /// change may be a percentage of a sample of 0, which can't be judged
+    /// under `--resolve-open percent-change-baseline-zero:error`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any has.
+    pub fn changes(&self) -> bool {
+        self.defs().iter().any(|d| d.change.is_some())
+    }
+
     /// Gives the samples of the value that its change ranges look back at.
     ///
     /// # Returns
@@ -3374,6 +3852,13 @@ pub struct Local {
     /// validity-effect:withhold` and `withhold-calibration` read it. Not
     /// part of the canonical text.
     pub withheld: bool,
+    /// Whether it is an argument whose generated field starts with zero,
+    /// or empty, in every part the document gives no starting value, an
+    /// array of a fixed size full of such elements, so that encoding sends
+    /// zero where the program sets nothing, as `--resolve-open
+    /// argument-no-value:zero` reads undefined 37. Not part of the
+    /// canonical text: the readings in force give it.
+    pub zero_fill: bool,
 }
 shared_record!(
     Local,
@@ -4313,6 +4798,11 @@ pub struct Require {
     /// every reading of `--resolve-open restriction-encode` (incomplete
     /// 7). Not part of the canonical text.
     pub in_command_metadata: bool,
+    /// For a Require made from an included meta-command's
+    /// ArgumentAssignments, each criterion's argumentValue as the document
+    /// writes it, in the order of `criteria`; empty for any other. Not
+    /// part of the canonical text.
+    pub assigned: Vec<String>,
 }
 value_record!(Require, "Require", [criteria, container, text, fixes, late]);
 
@@ -4493,6 +4983,91 @@ impl Algorithm {
     /// The name.
     pub fn output_name(&self) -> &str {
         self.key.rsplit('/').next().unwrap_or(&self.key)
+    }
+
+    /// Lists the kept raw values an algorithm reads, which its packet's
+    /// record keeps when it is decoded: those a custom algorithm's inputs
+    /// with `useCalibratedValue` false read, those a MathAlgorithm's
+    /// operands with `useCalibratedValue` false name (see
+    /// [`ValueRef::raw`]), and those the MathOperationCalibrators of its
+    /// output's calibrator name.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Gets each Local and path whose kept raw value it reads,
+    ///            once each.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        input_raw_paths(&self.inputs, out);
+        if let Some(e) = &self.expr {
+            expr_raw_paths(e, recs, out);
+        }
+        if let Some(c) = &self.cal {
+            cal_raw_paths(c, recs, out);
+        }
+    }
+}
+
+/// Lists the kept raw values an expression reads (see [`ValueRef::raw`]):
+/// those its operands with `useCalibratedValue` false name.
+///
+/// # Arguments
+///
+/// * `e`    - The expression, bound.
+/// * `recs` - The records of the model.
+/// * `out`  - Gets each Local and path whose kept raw value it reads, once
+///            each.
+pub fn expr_raw_paths(
+    e: &Expr,
+    recs: &Records,
+    out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+) {
+    let mut refs = Vec::new();
+    crate::compile::bind::expr_refs(e, &mut refs);
+    for r in refs {
+        let r = r.get(recs);
+        let (true, Some(l)) = (r.raw, r.local) else {
+            continue;
+        };
+        let x = (l, r.member.clone());
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    }
+}
+
+/// Lists the kept raw values the MathOperationCalibrators of a
+/// calibrator read, at any depth, as [`expr_raw_paths`] does for one
+/// expression.
+///
+/// # Arguments
+///
+/// * `c`    - The calibrator, bound.
+/// * `recs` - The records of the model.
+/// * `out`  - Gets each Local and path whose kept raw value it reads, once
+///            each.
+pub fn cal_raw_paths(
+    c: &Calibrator,
+    recs: &Records,
+    out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+) {
+    match c {
+        Calibrator::Math(m) => expr_raw_paths(&m.expr, recs, out),
+        Calibrator::Context(x) => {
+            for case in &x.cases {
+                let (CalCase::Bound(_, k) | CalCase::Unbound(_, _, k)) = case;
+                cal_raw_paths(k, recs, out);
+            }
+            if let Some(d) = &x.default {
+                cal_raw_paths(d, recs, out);
+            }
+        }
+        Calibrator::Direct(d) => cal_raw_paths(&d.curve, recs, out),
+        Calibrator::Poly(_) | Calibrator::Spline(_) => {}
     }
 }
 
@@ -4712,8 +5287,9 @@ pub struct Significance {
     pub by: String,
     /// The context in which it holds, or None for a default.
     pub context: Option<Condition>,
-    /// Its reasonForWarning, or empty.
-    pub reason: String,
+    /// Its reasonForWarning, as written: None when not given (the schemas
+    /// give it no default), `Some("")` when given empty.
+    pub reason: Option<String>,
     /// Its consequenceLevel, as the schema names it: `normal` (when not
     /// given), `vital`, `critical`, `forbidden`, `user1` or `user2`. No
     /// meaning is attached to it (contradictory 63).
@@ -5443,7 +6019,7 @@ impl Term {
 /// * `inputs` - The inputs.
 /// * `out`    - Gets each Local and path whose kept raw value an input
 ///              reads, once each.
-fn input_raw_paths(
+pub fn input_raw_paths(
     inputs: &[Input],
     out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
 ) {
@@ -5563,7 +6139,8 @@ impl Node {
     }
 
     /// Lists the raw values that the packet's alarm and validity
-    /// conditions compare, which its record keeps when it is decoded.
+    /// conditions compare and its algorithms read, which its record keeps
+    /// when it is decoded.
     ///
     /// # Arguments
     ///
@@ -5572,8 +6149,9 @@ impl Node {
     /// # Returns
     ///
     /// Each value with the member and element steps into it whose raw
-    /// value is compared, once each: those of the alarms in order, then
-    /// those of the validity conditions.
+    /// value is compared or read, once each: those of the alarms in order,
+    /// then those of the validity conditions, then those of the
+    /// algorithms.
     pub fn record_raws(
         &self,
         recs: &Records,
@@ -5589,7 +6167,7 @@ impl Node {
             }
         }
         for alg in &n.algorithms {
-            input_raw_paths(&alg.inputs, &mut out);
+            alg.raw_paths(recs, &mut out);
         }
         out
     }

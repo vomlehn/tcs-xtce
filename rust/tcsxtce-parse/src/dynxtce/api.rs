@@ -31,7 +31,7 @@ use crate::dynxtce::interp::{
 };
 use crate::dynxtce::{
     alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
-    View,
+    Unit, View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -1220,6 +1220,26 @@ impl fmt::Display for Unsupported<'_> {
 pub(crate) fn kind_name(kind: &str) -> &'static str {
     let (other, kinds) = SetError::WANTS.split_last().expect("kinds");
     kinds.iter().find(|k| **k == kind).copied().unwrap_or(other)
+}
+
+/// Gives the name of the kind of value a slot of a type takes: its kind's,
+/// but `string` for a boolean under `--resolve-open boolean-value:string`
+/// (ambiguous 22), which takes the text of its oneStringValue or
+/// zeroStringValue.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The name, as [`kind_name`] gives it.
+pub(crate) fn value_kind_name(vt: &VType) -> &'static str {
+    if vt.bool_text {
+        "string"
+    } else {
+        kind_name(&vt.kind)
+    }
 }
 
 /// Why a value can't be given to a slot.
@@ -2641,11 +2661,7 @@ pub(crate) fn put_datum(
     d: Datum<'_>,
 ) -> Result<(), SetError> {
     let kind = || SetError::Kind {
-        want: if vt.bool_text {
-            "string"
-        } else {
-            kind_name(&vt.kind)
-        },
+        want: value_kind_name(vt),
     };
     match (vt.kind.as_str(), d) {
         ("int", Datum::Int(i)) if vt.wide() => {
@@ -3945,6 +3961,33 @@ impl Mission {
         Ok(())
     }
 
+    /// Gives the units of a slot's value: the Units of the UnitSet of the
+    /// slot's type -- for a parameter or argument, its type's; for a
+    /// member or element of one, the member's or element's type's -- in
+    /// document order, inherited from the type's base type where the type
+    /// gives none of its own, and with the defaults the XTCE schemas give
+    /// a Unit's attributes left out: power 1, factor `"1"` and form
+    /// calibrated. The Units are resolved when the mission is read, so
+    /// asking allocates nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - The slot's handle, such as [`Mission::parameter`]
+    ///            gives, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The Units; empty where the type has no UnitSet, or its kind has
+    /// none (a time, whose Encoding's `units` this doesn't give).
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn units(&self, slot: SlotId) -> &[Unit] {
+        assert_eq!(slot.mission, self.id, "a SlotId of another mission");
+        &self.types[self.slot_type_index[slot.index]].units
+    }
+
     /// Evaluates the alarms of the values of the packet last unpacked into
     /// a scratch, on that packet alone: change ranges, minViolations and
     /// minConformance count only it (see [`Mission::monitor_alarms`]).
@@ -3999,7 +4042,10 @@ impl Mission {
     /// `--resolve-open validity-effect:mark-only`, nor is an element not
     /// decoded. Under `--resolve-open change-too-few:no-level`, a sample a
     /// change range has too few samples before to judge has no level
-    /// (`None`): it is recorded, but not counted.
+    /// (`None`): it is recorded, but not counted. Under `--resolve-open
+    /// percent-change-baseline-zero:error`, a sample whose change range's
+    /// change is a percentage of a sample of 0 has no level either: it is
+    /// recorded, but not counted (see Errors).
     ///
     /// # Arguments
     ///
@@ -4013,8 +4059,12 @@ impl Mission {
     /// Foreign, if the scratch or monitor is another mission's; Packet,
     /// with the error `PercentOfZero` naming the value, when a change
     /// range's change is a percentage of an earlier sample of 0, which
-    /// can't be judged: that sample isn't recorded, and the values after
-    /// it aren't evaluated.
+    /// can't be judged under `--resolve-open
+    /// percent-change-baseline-zero:error`. That value is given to `f`
+    /// with no level; its sample is recorded but not counted toward
+    /// minViolations; and the packet's other values are still judged and
+    /// given to `f` with their levels. When more than one
+    /// value can't be judged, the error names the first.
     pub fn monitor_alarms(
         &self,
         scratch: &Scratch,
@@ -4112,6 +4162,37 @@ impl Mission {
         values: &Store,
         out: &'b mut Buffer,
     ) -> Result<&'b [u8], RunError> {
+        self.pack_waiving(node, values, out, &[])
+    }
+
+    /// Packs a packet as [`Mission::pack`] does, but for the criteria it
+    /// waives: the ArgumentAssignments whose arguments a block's step
+    /// gives values of its own, under `--resolve-open
+    /// block-step-override:step` (undefined 60), whose values are sent as
+    /// the program set them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values.
+    /// * `out`    - The buffer the bytes go to.
+    /// * `waived` - The waived criteria, as [`Mission::step_waivers`]
+    ///              gives them.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::pack`]'s.
+    pub(crate) fn pack_waiving<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        out: &'b mut Buffer,
+        waived: &[interp::Waiver],
+    ) -> Result<&'b [u8], RunError> {
         if node.mission != self.id || values.mission != self.id {
             return Err(RunError::Foreign);
         }
@@ -4121,10 +4202,18 @@ impl Mission {
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         ws.vals.clear();
+        ws.vals.set_waived(waived);
         ws.given.fill(false);
         ws.slot.fill(usize::MAX);
         ws.skip_raw_range = values.rules.skip_raw_range;
-        for (_, l) in &n.get(self.plan.recs()).fields {
+        let nb = n.get(self.plan.recs());
+        // The fields, and the values a waived assignment would have fixed,
+        // which are no fields of the packet: the program sets them.
+        let lifted = nb.fixed.0.iter().map(|(l, _)| l).filter(|l| {
+            let id = l.get(self.plan.recs()).id;
+            waived.iter().any(|w| w.local == id)
+        });
+        for l in nb.fields.iter().map(|(_, l)| l).chain(lifted) {
             let l = l.get(self.plan.recs());
             let vt = l.vt();
             if let Some(w) = self.whole_of(l) {
@@ -4165,7 +4254,7 @@ impl Mission {
                 }
             }
         }
-        self.check_fixed(node.index, values, &ws.vals)?;
+        self.check_fixed(node.index, values, &ws.vals, waived)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
             Ok(b) => b,
@@ -4379,10 +4468,13 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `node`  - The node's place.
-    /// * `store` - The current values.
-    /// * `vals`  - The values of the packet, which a calibrator turning
-    ///             the fixed value into a raw one reads.
+    /// * `node`   - The node's place.
+    /// * `store`  - The current values.
+    /// * `vals`   - The values of the packet, which a calibrator turning
+    ///              the fixed value into a raw one reads.
+    /// * `waived` - The criteria packing waives (see
+    ///              [`Mission::pack_waiving`]): the values they fix aren't
+    ///              checked.
     ///
     /// # Errors
     ///
@@ -4395,9 +4487,14 @@ impl Mission {
         node: usize,
         store: &Store,
         vals: &dyn Look,
+        waived: &[interp::Waiver],
     ) -> Result<(), RunError> {
         let checks = self.fixed_checks[node].iter();
         for (k, (slot, want, criterion)) in checks.enumerate() {
+            // A value a block's step gives in place of an assignment's.
+            if waived.iter().any(|w| w.slot == *slot) {
+                continue;
+            }
             // An initialValue the store still holds is checked too,
             // though the program didn't give it.
             if !store.program_set[*slot] && !store.from_initial[*slot] {

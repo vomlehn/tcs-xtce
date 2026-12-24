@@ -546,6 +546,28 @@ class DynamicTest(unittest.TestCase):
                                     r"holds: .* holds 0 to 255"):
             store.set(y, 300)
 
+    def test_a_boolean_initial_value_under_boolean_value_string(self):
+        # Under boolean-value:string (ambiguous 22) a boolean's value is
+        # the text of its oneStringValue or zeroStringValue, and a store
+        # starts with its type's initialValue as that text.
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<BooleanParameterType name="B" oneStringValue="true"'
+               b' zeroStringValue="false" initialValue="false">'
+               b'<IntegerDataEncoding sizeInBits="1"/>'
+               b"</BooleanParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="Flag" parameterTypeRef="B"/>'
+               b"</ParameterSet></TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc], resolve_open=["boolean-value:string"])
+        flag = m.parameter(m.top, "/Sat/Flag")
+        store = m.store()
+        self.assertEqual(store.get(flag), "false")
+        store.set(flag, "true")
+        self.assertEqual(store.get(flag), "true")
+        # It takes the text, not a bool.
+        with self.assertRaisesRegex(TypeError, "^a string value$"):
+            store.set(flag, True)
+
     def test_polynomial_terms_of_one_exponent(self):
         # Contradictory 86: X is 2 + 1x + 3x, two terms of exponent 1.
         # Refused by default; 2 + 4x under accumulate and 2 + 3x under
@@ -1090,22 +1112,24 @@ class DynamicTest(unittest.TestCase):
 
     def percent_levels(self, m, values):
         """Monitors a packet of each value of tests/mission/
-        percent-change-baseline.xtce, X and Y both holding it.
+        percent-change-baseline.xtce, X and Y both holding it, or X and Y
+        each holding its own where a value is a pair.
 
         Args:
             m:      The mission.
             values: The values, one a second.
 
         Returns:
-            The levels of X and Y in each packet, or "PercentOfZero" in
-            place of the pair where the monitor fails, after which no more
-            are monitored.
+            The levels of X and Y in each packet, or, where the monitor
+            fails, "PercentOfZero", the value it names and the levels the
+            exception carries; the packets after it are still monitored.
         """
         p = m.container(m.top, "/PercentBaseline/P")
         mon, got = m.monitor(), []
         for t, x in enumerate(values):
+            x, y = x if isinstance(x, tuple) else (x, x)
             scratch = m.scratch()
-            m.unpack(p, bytes([x & 0xff, x & 0xff]), scratch)
+            m.unpack(p, bytes([x & 0xff, y & 0xff]), scratch)
             try:
                 levels = m.monitor_alarms(scratch, mon, float(t))
             except PacketError as e:
@@ -1122,8 +1146,10 @@ class DynamicTest(unittest.TestCase):
                     str(e))
                 self.assertNotIn("Resolutions::parse", str(e))
                 self.assertNotIn("--resolve-open", str(e))
-                got.append("PercentOfZero")
-                break
+                named = "X" if "alarm of X" in str(e) else "Y"
+                got.append(("PercentOfZero", named,
+                            tuple(level for _, level in e.levels)))
+                continue
             got.append(tuple(level for _, level in levels))
         return got
 
@@ -1144,8 +1170,12 @@ class DynamicTest(unittest.TestCase):
         values = (0, 5, 0, 0, -10, -5)
         n, w = "normal", "warning"
         for readings, want in (
+                # A change from 0 fails, naming X, but its sample is
+                # recorded (Q404): 0 after 5 is judged.
                 ([f"{zero}:tcsxtce-0", f"{negative}:tcsxtce-0"],
-                 [(n, n), "PercentOfZero"]),
+                 [(n, n), ("PercentOfZero", "X", (None, None)), (n, w),
+                  ("PercentOfZero", "X", (None, None)),
+                  ("PercentOfZero", "X", (None, None)), (w, n)]),
                 ([f"{zero}:no-alarm", f"{negative}:signed"],
                  [(n, n), (n, n), (n, w), (n, n), (n, n), (n, w)]),
                 ([f"{zero}:infinite", f"{negative}:absolute"],
@@ -1154,6 +1184,10 @@ class DynamicTest(unittest.TestCase):
             self.assertEqual(self.percent_levels(m, values), want, readings)
         m = Mission([doc], resolve_open=[base, "all:tcsxtce-0"])
         self.assertEqual(self.percent_levels(m, (-10, -5)), [(n, n), (w, n)])
+        # Q394: X's change from 0 can't be judged, but Y's fall from 10
+        # to 5 after it is: the exception carries Y's warning.
+        self.assertEqual(self.percent_levels(m, ((0, 10), (5, 5))),
+                         [(n, n), ("PercentOfZero", "X", (None, w))])
 
     def test_a_read_error_says_where_it_is_as_attributes(self):
         with self.assertRaises(ValueError) as caught:
@@ -1571,6 +1605,20 @@ class DynamicTest(unittest.TestCase):
         self.assertTrue(text.startswith("probe"), text)
         with self.assertRaises(LookupError):
             m.parameter_type(m.top, "/Demo/NoSuchType")
+
+    def test_argument_types_are_found_by_their_own_paths(self):
+        m = self.m
+        level = m.argument_type(m.top, "/Demo/LevelType")
+        self.assertEqual(m.kind(level), "int")
+        setting = m.argument_type(m.top, "/Demo/SettingType")
+        self.assertEqual(m.kind(setting), "binary")
+        # ArgumentTypes and ParameterTypes are separate namespaces.
+        with self.assertRaises(LookupError):
+            m.parameter_type(m.top, "/Demo/SettingType")
+        with self.assertRaises(LookupError):
+            m.argument_type(m.top, "/Demo/ProbesType")
+        with self.assertRaises(LookupError):
+            m.argument_type(m.top, "/Demo/NoSuchType")
 
     def test_enumerations_decode_and_get_as_labels(self):
         m = self.m
@@ -2054,10 +2102,6 @@ class RefusedExtensionsTest(unittest.TestCase):
         self.assertIsNotNone(m.top)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def param(name: str, instance: int = 0, calibrated: bool = True) -> dict:
     """Builds a reference to a parameter of Sat, as the codec gives one.
 
@@ -2187,7 +2231,7 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(
             [(x["by"], x["level"], x["reason"], x["at_risk"]) for x in s],
             [("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub"),
-             ("/Sat/Sub/Cmd", "critical", "", "/Sat/Sub"),
+             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub"),
              ("/Sat/Base", "vital", "base", "/Sat")])
         self.assertIsNone(s[0]["context"])
         self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
@@ -2195,6 +2239,12 @@ class CommandingTest(unittest.TestCase):
         # The nearest DefaultSignificance alone, as the Element
         # Description's Table 4-20 says (incomplete 27).
         self.assertEqual(self.m.default_significances(self.cmd), [s[0]])
+
+    def test_a_reason_left_out_is_told_from_one_given_empty(self):
+        """A reasonForWarning left out is None; one given empty is ""."""
+        self.assertIsNone(self.m.significance(self.cmd)[1]["reason"])
+        ping = self.m.meta_command(self.m.top, "/Sat/Ping")
+        self.assertEqual(self.m.default_significance(ping)["reason"], "")
 
     def test_significance_inheritance_is_no_open_issue(self):
         """significance-inheritance, which read whether a base's
@@ -2394,3 +2444,437 @@ class ValidityWithholdTest(unittest.TestCase):
         with self.assertRaisesRegex(
                 ValueError, "the algorithm giving Sum.*withheld-input:reject"):
             self.read("validity-effect:withhold")
+
+
+class UnitsTest(unittest.TestCase):
+    """Mission.units gives the Units of a slot's type, with the schema's
+    defaults for the attributes not given, in document order, inherited
+    from a base type."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="U">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Plain">
+        <UnitSet><Unit>m</Unit></UnitSet>
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <FloatParameterType name="Given">
+        <UnitSet>
+          <Unit power="-2" factor="1E3" description="per area"
+              form="raw">m</Unit>
+        </UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+      <FloatParameterType name="Accel">
+        <UnitSet>
+          <Unit>m</Unit>
+          <Unit power="-2" form="uncalibrated">s</Unit>
+        </UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+      <IntegerParameterType name="Derived" baseType="Plain"/>
+      <IntegerParameterType name="None">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="PlainP" parameterTypeRef="Plain"/>
+      <Parameter name="GivenP" parameterTypeRef="Given"/>
+      <Parameter name="AccelP" parameterTypeRef="Accel"/>
+      <Parameter name="DerivedP" parameterTypeRef="Derived"/>
+      <Parameter name="NoneP" parameterTypeRef="None"/>
+    </ParameterSet>
+  </TelemetryMetaData>
+</SpaceSystem>"""
+
+    # A Unit of m with the schema's defaults.
+    METRE = {"text": "m", "power": 1.0, "factor": "1", "form": "calibrated",
+             "description": None}
+
+    def setUp(self):
+        self.m = Mission([self.DOC])
+
+    def units(self, name: str) -> list[dict]:
+        """Gives a parameter's Units.
+
+        Args:
+            name: The parameter's name, in the SpaceSystem U.
+
+        Returns:
+            Its Units.
+        """
+        return self.m.units(self.m.parameter(self.m.top, f"/U/{name}"))
+
+    def test_absent_attributes_take_the_schema_defaults(self):
+        self.assertEqual(self.units("PlainP"), [self.METRE])
+
+    def test_given_attributes_are_kept(self):
+        self.assertEqual(self.units("GivenP"),
+                         [{"text": "m", "power": -2.0, "factor": "1E3",
+                           "form": "raw", "description": "per area"}])
+
+    def test_several_units_keep_document_order(self):
+        self.assertEqual(self.units("AccelP"),
+                         [self.METRE,
+                          {"text": "s", "power": -2.0, "factor": "1",
+                           "form": "uncalibrated", "description": None}])
+
+    def test_a_derived_type_inherits_its_base_types(self):
+        self.assertEqual(self.units("DerivedP"), [self.METRE])
+
+    def test_no_unit_set_gives_no_units(self):
+        self.assertEqual(self.units("NoneP"), [])
+
+    def test_another_missions_slot_is_refused(self):
+        other = Mission([self.DOC])
+        slot = other.parameter(other.top, "/U/PlainP")
+        with self.assertRaises(ValueError):
+            self.m.units(slot)
+
+
+class UnitReadingsTest(unittest.TestCase):
+    """A Unit's text with white space at an end, as unit-text-space reads
+    it, and units as Yamcs inherits them (unit-inheritance:yamcs)."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="U">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Spaced">
+        <UnitSet><Unit> m </Unit></UnitSet>
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="Derived" baseType="Spaced"/>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="SpacedP" parameterTypeRef="Spaced"/>
+      <Parameter name="DerivedP" parameterTypeRef="Derived"/>
+    </ParameterSet>
+  </TelemetryMetaData>
+</SpaceSystem>"""
+
+    def texts(self, m: Mission, name: str) -> list[str]:
+        """Gives the texts of a parameter's Units.
+
+        Args:
+            m:    The mission.
+            name: The parameter's name, in the SpaceSystem U.
+
+        Returns:
+            Each Unit's text.
+        """
+        return [u["text"] for u in m.units(m.parameter(m.top, f"/U/{name}"))]
+
+    def test_white_space_at_an_end_is_refused_by_default(self):
+        with self.assertRaisesRegex(ValueError, "unit-text-space"):
+            Mission([self.DOC])
+
+    def test_as_written_keeps_the_white_space(self):
+        m = Mission([self.DOC], resolve_open=["unit-text-space:as-written"])
+        self.assertEqual(self.texts(m, "SpacedP"), [" m "])
+
+    def test_trim_drops_the_white_space_at_its_ends(self):
+        m = Mission([self.DOC], resolve_open=["unit-text-space:trim"])
+        self.assertEqual(self.texts(m, "SpacedP"), ["m"])
+        self.assertEqual(self.texts(m, "DerivedP"), ["m"])
+
+    def test_yamcs_never_inherits_units(self):
+        m = Mission([self.DOC], resolve_open=["unit-text-space:trim"],
+                    match_implementation=["unit-inheritance:yamcs"])
+        self.assertEqual(self.texts(m, "DerivedP"), [])
+
+
+class MetadataTest(unittest.TestCase):
+    """What SpaceSystems say of themselves, AncillaryData,
+    ParameterProperties, algorithms, an integer type's own sizeInBits and
+    a string type's characterWidth, all of Unicode where it is left
+    out."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="M" systemType="asset" assetType="lander">
+  <AncillaryDataSet>
+    <AncillaryData name="owner" mimeType="text/csv">a,b</AncillaryData>
+  </AncillaryDataSet>
+  <Header validationStatus="Working"/>
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Plain" sizeInBits="16">
+        <AncillaryDataSet>
+          <AncillaryData name="x" href="http://example.com">y</AncillaryData>
+        </AncillaryDataSet>
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <StringParameterType name="Narrow" characterWidth="16">
+        <StringDataEncoding encoding="UTF-16BE">
+          <Variable maxSizeInBits="64">
+            <TerminationChar>0000</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </StringParameterType>
+      <StringParameterType name="Open">
+        <StringDataEncoding encoding="UTF-8">
+          <Variable maxSizeInBits="64">
+            <TerminationChar>00</TerminationChar>
+          </Variable>
+        </StringDataEncoding>
+      </StringParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="PlainP" parameterTypeRef="Plain">
+        <ParameterProperties dataSource="local"/>
+      </Parameter>
+      <Parameter name="NarrowP" parameterTypeRef="Narrow"/>
+      <Parameter name="OpenP" parameterTypeRef="Open"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="B" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="k">base</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+      </SequenceContainer>
+      <SequenceContainer name="D">
+        <AncillaryDataSet>
+          <AncillaryData name="k">own</AncillaryData>
+        </AncillaryDataSet>
+        <EntryList/>
+        <BaseContainer containerRef="B"/>
+      </SequenceContainer>
+    </ContainerSet>
+    <AlgorithmSet>
+      <CustomAlgorithm name="A">
+        <AlgorithmText language="c">x++;</AlgorithmText>
+      </CustomAlgorithm>
+    </AlgorithmSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <MetaCommandSet>
+      <MetaCommand name="BaseC" abstract="true">
+        <AncillaryDataSet>
+          <AncillaryData name="k">base</AncillaryData>
+        </AncillaryDataSet>
+      </MetaCommand>
+      <MetaCommand name="C">
+        <AncillaryDataSet>
+          <AncillaryData name="k">own</AncillaryData>
+        </AncillaryDataSet>
+        <BaseMetaCommand metaCommandRef="BaseC"/>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+  <SpaceSystem name="Sub"/>
+</SpaceSystem>"""
+
+    def mission(self, *readings: str) -> Mission:
+        """Reads DOC with tcs-xtce 0's readings and then those given.
+
+        Args:
+            readings: Further --resolve-open readings.
+
+        Returns:
+            The mission.
+        """
+        return Mission([self.DOC], resolve_open=["all:tcsxtce-0", *readings])
+
+    def setUp(self):
+        self.m = self.mission()
+
+    def slot(self, name: str):
+        """Gives a parameter's slot.
+
+        Args:
+            name: The parameter's name, in the SpaceSystem M.
+
+        Returns:
+            Its slot.
+        """
+        return self.m.parameter(self.m.top, f"/M/{name}")
+
+    def test_a_space_systems_information(self):
+        m = self.m
+        self.assertEqual(m.space_system_info(m.space_system(m.top, "/M")),
+                         {"classification": "NotClassified",
+                          "system_type": "asset", "asset_type": "lander"})
+        self.assertEqual(m.space_system_info(m.space_system(m.top, "/M/Sub")),
+                         {"classification": None, "system_type": "unknown",
+                          "asset_type": "unknown"})
+        self.assertIsNone(m.space_system_info(m.top))
+
+    def test_ancillary_data(self):
+        m = self.m
+        ss = m.item(m.top, "SpaceSystem", "/M")
+        self.assertEqual(m.ancillary_data(ss),
+                         [{"name": "owner", "value": "a,b",
+                           "mime_type": "text/csv", "href": None}])
+        t = m.item(m.top, "ParameterType", "/M/Plain")
+        self.assertEqual(m.ancillary_data(t),
+                         [{"name": "x", "value": "y", "mime_type": "text/plain",
+                           "href": "http://example.com"}])
+        p = m.item(m.top, "Parameter", "/M/NarrowP")
+        self.assertEqual(m.ancillary_data(p), [])
+
+    def test_derived_items_have_their_own_then_their_bases(self):
+        m = self.m
+        for kind, path in (("Container", "/M/D"), ("MetaCommand", "/M/C")):
+            values = [a["value"]
+                      for a in m.ancillary_data(m.item(m.top, kind, path))]
+            self.assertEqual(values, ["own", "base"], path)
+
+    def test_an_unknown_kind_or_path_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "ParameterType"):
+            self.m.item(self.m.top, "Nothing", "/M/Plain")
+        with self.assertRaises(LookupError):
+            self.m.item(self.m.top, "Parameter", "/M/Plain")
+
+    def test_parameter_properties(self):
+        m = self.m
+        p = m.item(m.top, "Parameter", "/M/PlainP")
+        self.assertEqual(m.parameter_properties(p),
+                         {"data_source": "local", "read_only": False,
+                          "persistence": True})
+        n = m.item(m.top, "Parameter", "/M/NarrowP")
+        self.assertIsNone(m.parameter_properties(n))
+        with self.assertRaisesRegex(ValueError, "isn't a parameter"):
+            m.parameter_properties(m.item(m.top, "Algorithm", "/M/A"))
+
+    def test_algorithm_info(self):
+        m = self.m
+        a = m.item(m.top, "Algorithm", "/M/A")
+        self.assertEqual(m.algorithm_info(a),
+                         {"thread": False,
+                          "text": {"language": "c", "text": "x++;"}})
+        with self.assertRaisesRegex(ValueError, "isn't an algorithm"):
+            m.algorithm_info(m.item(m.top, "Parameter", "/M/PlainP"))
+
+    def test_integer_size(self):
+        self.assertEqual(self.m.integer_size(self.slot("PlainP")), 16)
+        with self.assertRaisesRegex(ValueError, "isn't an integer type"):
+            self.m.integer_size(self.slot("NarrowP"))
+
+    def test_a_given_character_width(self):
+        self.assertEqual(self.m.character_width(self.slot("NarrowP")), 16)
+        with self.assertRaisesRegex(ValueError, "isn't a string type"):
+            self.m.character_width(self.slot("PlainP"))
+
+    def test_an_absent_character_width_is_all_of_unicode(self):
+        self.assertEqual(self.m.character_width(self.slot("OpenP")), "unicode")
+
+
+# Containers whose checks name no field: Crc's CRC, its attributes left
+# out, and Par's Parity, counted from the end; and Placed, whose sum8
+# Checksum names its field.
+CHECKS = b"""<SpaceSystem name="Demo"
+    xmlns="http://www.omg.org/spec/XTCE/20250214"><TelemetryMetaData>
+  <ParameterTypeSet>
+    <IntegerParameterType name="U32" signed="false" sizeInBits="32">
+      <IntegerDataEncoding sizeInBits="32"/></IntegerParameterType>
+    <IntegerParameterType name="U8" signed="false" sizeInBits="8">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+    <Parameter name="d" parameterTypeRef="U32"/>
+    <Parameter name="s" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+    <SequenceContainer name="Crc">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <CRC width="8"><Polynomial>07</Polynomial></CRC>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="Par">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Parity type="Even" reference="end"/>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/></EntryList>
+    </SequenceContainer>
+    <SequenceContainer name="Placed">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="sum8" parameterRef="s"/>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList><ParameterRefEntry parameterRef="d"/>
+        <ParameterRefEntry parameterRef="s"/></EntryList>
+    </SequenceContainer>
+  </ContainerSet></TelemetryMetaData></SpaceSystem>"""
+
+# The readings CHECKS is read with, but check-location's.
+CHECKS_READINGS = ["checksum-sum:octets", "check-span:to-field"]
+
+
+class ContainerChecksTest(unittest.TestCase):
+    """Mission.container_checks: a container's checks, as written with the
+    schema's defaults filled in, kept under --resolve-open
+    check-location:ignore though they are then unused (undefined 104)."""
+
+    def setUp(self):
+        self.m = Mission(
+            [CHECKS], resolve_open=["check-location:ignore"] + CHECKS_READINGS)
+
+    def checks(self, path: str) -> list[dict]:
+        """Gives a container's checks.
+
+        Args:
+            path: The container's path.
+
+        Returns:
+            Its checks.
+        """
+        return self.m.container_checks(self.m.container(self.m.top, path))
+
+    def test_an_unplaced_check_is_given_as_written_under_ignore(self):
+        self.assertEqual(self.checks("/Demo/Crc"),
+                         [{"algorithm": "CRC", "checksum": None,
+                           "reference": "start", "reflect_data": False,
+                           "reflect_remainder": False, "parameter": None}])
+        self.assertEqual(self.checks("/Demo/Par"),
+                         [{"algorithm": "Parity", "checksum": None,
+                           "reference": "end", "reflect_data": None,
+                           "reflect_remainder": None, "parameter": None}])
+
+    def test_a_placed_check_gives_its_field(self):
+        placed = self.m.container(self.m.top, "/Demo/Placed")
+        [c] = self.m.container_checks(placed)
+        self.assertEqual((c["algorithm"], c["checksum"]), ("Checksum", "sum8"))
+        self.assertEqual(c["parameter"], self.m.entry(placed, "s"))
+
+    def test_an_unplaced_check_is_refused_under_reject(self):
+        with self.assertRaisesRegex(Exception, "check-location"):
+            Mission([CHECKS],
+                    resolve_open=["check-location:reject"] + CHECKS_READINGS)
+
+
+class IncludedAssignmentsTest(unittest.TestCase):
+    """Mission.included_assignments on the demo mission: SetLimits holds
+    Limits' container plainly, whose LimitKind the codec writes under
+    every reading of --resolve-open included-assignment, then where Both
+    holds, whose LimitKind the application sets under checked and the
+    codec writes under fixed (undefined 39)."""
+
+    def test_each_reading(self):
+        doc = (MISSION / "demo.xtce").read_bytes()
+        for reading, set_by in [("checked", "application"), ("fixed", "codec")]:
+            with self.subTest(reading=reading):
+                m = Mission([doc],
+                            resolve_open=DEMO_READINGS
+                            + ["included-assignment:" + reading])
+                sl = m.meta_command(m.top, "/Demo/SetLimits")
+                plain, cond = m.included_assignments(sl)
+                self.assertEqual(plain,
+                                 {"argument": "LimitsContainer[0].LimitKind",
+                                  "by": "/Demo/Limits", "value": "7",
+                                  "set_by": "codec", "slot": None})
+                self.assertEqual((cond["argument"], cond["set_by"]),
+                                 ("LimitsContainer[1].LimitKind", set_by))
+                if set_by == "application":
+                    self.assertEqual(cond["slot"],
+                                     m.entry(sl,
+                                             "LimitsContainer[1].LimitKind"))
+                else:
+                    self.assertIsNone(cond["slot"])
+                limits = m.meta_command(m.top, "/Demo/Limits")
+                self.assertEqual(m.included_assignments(limits), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

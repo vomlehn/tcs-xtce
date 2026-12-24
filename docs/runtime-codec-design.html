@@ -842,7 +842,8 @@ of that type; <tt class="docutils literal"><span class="pre">Type::id</span></tt
 <p>A program can also hold values of its own of a ParameterType, as
 expectb's script variables do. <tt class="docutils literal">parameter_type</tt> looks one up by its
 own path, as <tt class="docutils literal">parameter</tt> looks a parameter up, whether or not a
-parameter has it. A value of it is its scalars: one for a scalar type,
+parameter has it; <tt class="docutils literal">argument_type</tt> does the same for an ArgumentType,
+whose names are a namespace of their own. A value of it is its scalars: one for a scalar type,
 an aggregate's members depth-first and an array's elements, the last
 index fastest, as <tt class="docutils literal">value_types</tt> lists them with their paths within the
 value, such as <tt class="docutils literal">Att.x</tt> or <tt class="docutils literal"><span class="pre">[1].Gain0</span></tt>. <tt class="docutils literal">encode</tt> checks them as
@@ -1042,6 +1043,8 @@ impl Mission {
     // Lone values of a type, outside any container
     pub fn parameter_type(&amp;self, base: SpaceSystemId, path: &amp;str)
                           -&gt; Result&lt;Type, LookupError&gt;;
+    pub fn argument_type(&amp;self, base: SpaceSystemId, path: &amp;str)
+                         -&gt; Result&lt;Type, LookupError&gt;;
     pub fn value_count(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
     pub fn value_types(&amp;self, ty: &amp;Type) -&gt; Option&lt;Vec&lt;(String, Type)&gt;&gt;;
     pub fn max_encoded_bytes(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
@@ -1327,7 +1330,10 @@ them, <tt class="docutils literal">xtce_dyn_verifier</tt> and <tt class="docutil
 their numbers -- a stage, window kind, level or operator as an
 <tt class="docutils literal">XTCE_DYN_</tt> code -- and <tt class="docutils literal">xtce_dyn_verifier_text</tt> and
 <tt class="docutils literal">xtce_dyn_significance_text</tt> write the text an <tt class="docutils literal">XTCE_DYN_TEXT_</tt>
-code chooses, through <tt class="docutils literal">len</tt>. A condition, a tree, is given
+code chooses, through <tt class="docutils literal">len</tt>. A text that may be left out, such as a
+significance's <tt class="docutils literal">reasonForWarning</tt>, is written empty when it is, and
+a <tt class="docutils literal">has_</tt> member of the numbers, here <tt class="docutils literal">has_reason</tt>, tells that from
+one given empty. A condition, a tree, is given
 flattened in pre-order, each node with its number of children, by
 <tt class="docutils literal">xtce_dyn_verifier_condition</tt> and
 <tt class="docutils literal">xtce_dyn_significance_condition</tt> and their <tt class="docutils literal">_text</tt> partners;
@@ -1345,6 +1351,12 @@ given by index in the same way, by <tt class="docutils literal">xtce_dyn_constra
 their <tt class="docutils literal">_count</tt> and <tt class="docutils literal">_text</tt> partners; a constraint's condition and
 argument restrictions come through <tt class="docutils literal">xtce_dyn_constraint_condition</tt>
 and <tt class="docutils literal">xtce_dyn_constraint_argument</tt>, which share the verifiers' code.
+A container's checks, from <tt class="docutils literal"><span class="pre">Mission::container_checks</span></tt>, and the
+values its included containers' ArgumentAssignments assign, from
+<tt class="docutils literal"><span class="pre">Mission::included_assignments</span></tt>, are given by index in the same
+way, by <tt class="docutils literal">xtce_dyn_container_check</tt> and
+<tt class="docutils literal">xtce_dyn_included_assignment</tt>, with their <tt class="docutils literal">_count</tt> and <tt class="docutils literal">_text</tt>
+partners; a slot that may be absent comes with a <tt class="docutils literal">has_</tt> flag.
 <tt class="docutils literal">xtce_dyn_interlock</tt> fills an <tt class="docutils literal">xtce_dyn_interlock_info</tt> and says
 through <tt class="docutils literal">has</tt> whether there is one, as
 <tt class="docutils literal">xtce_dyn_default_significance</tt> does. A parameter to set's
@@ -1371,7 +1383,8 @@ in the result's numbers, and the step that failed goes into the
 caller's <tt class="docutils literal">size_t</tt>.
 <tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
 <tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
-last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>
+last given by <tt class="docutils literal">xtce_dyn_slot_type</tt>, <tt class="docutils literal">xtce_dyn_parameter_type</tt>
+and <tt class="docutils literal">xtce_dyn_argument_type</tt>
 and described by the <tt class="docutils literal">xtce_dyn_type_</tt> functions; they are checked
 against the mission on every call, and every lookup takes a base
 SpaceSystem, as in Rust. A value is an <tt class="docutils literal">xtce_dyn_datum</tt>, made by
@@ -1418,9 +1431,9 @@ the stack for its message, so that success allocates nothing, and asks
 again only for a message longer than that. <tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt>,
 <tt class="docutils literal">significance</tt>, <tt class="docutils literal">default_significance</tt>,
 <tt class="docutils literal">default_significances</tt>, <tt class="docutils literal">constraints</tt>,
-<tt class="docutils literal">interlock</tt>, <tt class="docutils literal">parameters_to_set</tt>, <tt class="docutils literal">alarm_suspensions</tt> and
-<tt class="docutils literal">block_steps</tt> rebuild the C calls' data as structs, each condition a
-tree again.
+<tt class="docutils literal">interlock</tt>, <tt class="docutils literal">parameters_to_set</tt>, <tt class="docutils literal">alarm_suspensions</tt>,
+<tt class="docutils literal">container_checks</tt>, <tt class="docutils literal">included_assignments</tt> and <tt class="docutils literal">block_steps</tt>
+rebuild the C calls' data as structs, each condition a tree again.
 <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt>
 supplies the demo's algorithms as lambdas, one keeping a count
 through its context, and packs and unpacks every vector through
@@ -1457,8 +1470,9 @@ mission alive through <tt class="docutils literal"><span class="pre">Mission::ow
 <tt class="docutils literal">Mission.verifiers</tt>, <tt class="docutils literal">Mission.significance</tt>,
 <tt class="docutils literal">Mission.default_significance</tt>, <tt class="docutils literal">Mission.default_significances</tt>,
 <tt class="docutils literal">Mission.constraints</tt>, <tt class="docutils literal">Mission.interlock</tt>,
-<tt class="docutils literal">Mission.parameters_to_set</tt> and
-<tt class="docutils literal">Mission.alarm_suspensions</tt>, and <tt class="docutils literal">Mission.block_steps</tt> for a
+<tt class="docutils literal">Mission.parameters_to_set</tt>, <tt class="docutils literal">Mission.alarm_suspensions</tt>,
+<tt class="docutils literal">Mission.container_checks</tt> and <tt class="docutils literal">Mission.included_assignments</tt>,
+and <tt class="docutils literal">Mission.block_steps</tt> for a
 <tt class="docutils literal">Block</tt> from <tt class="docutils literal">Mission.block</tt>, give the Rust codec's data as
 <tt class="docutils literal">dict</tt> objects keyed by its field names, each enum's variant named by
 <tt class="docutils literal">&quot;kind&quot;</tt>. <tt class="docutils literal">python/tests/test_dynxtce.py</tt> supplies the demo's algorithms in

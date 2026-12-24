@@ -120,7 +120,7 @@ fn both_bounds(r: &Bounds, what: &str, where_: &str) -> Result<()> {
 /// Refuses an enumeration type whose alarms name a label it doesn't
 /// have. XTCE asks for the check: "An additional check needs to be
 /// performed to ensure that the enumeration values in the alarms are
-/// valid enumeration values for the Parameter."
+/// valid enumeration values for the Parameter" (XTCE 1.3 schema, line 6080).
 ///
 /// # Arguments
 ///
@@ -1445,8 +1445,8 @@ fn percent_change_baseline(
 
 /// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open
 /// change-sign` says (contradictory 27): the schema takes "the absolute
-/// value of each range and sampled value", the Element Description's
-/// examples compare the signed change.
+/// value of each range and sampled value" (XTCE 1.3 schema, line 5920), the
+/// Element Description's examples compare the signed change.
 ///
 /// # Arguments
 ///

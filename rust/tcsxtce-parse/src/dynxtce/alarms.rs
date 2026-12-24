@@ -258,6 +258,10 @@ impl Look for Held<'_> {
     fn refuse(&self, f: interp::RawFault) {
         self.base.refuse(f)
     }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.base.waived(criterion)
+    }
 }
 
 /// Gives whether a field's ValidityCondition holds.
@@ -633,7 +637,9 @@ fn level_of(
 /// # Errors
 ///
 /// When a change range's change is a percentage of a sample of 0, which
-/// can't be judged; the sample is neither counted nor recorded.
+/// can't be judged under `--resolve-open
+/// percent-change-baseline-zero:error`: the sample has no level, and is
+/// recorded but not counted.
 fn value_level(
     a: &Alarm,
     x: &Val,
@@ -654,15 +660,16 @@ fn value_level(
     let Some(l) = live else {
         return Ok(Some(AlarmLevel::from_index(lv)));
     };
-    if l.fault {
-        return Err(());
-    }
     let history =
         any_def(a, |d| d.change.as_ref().is_some_and(|c| c.samples > 0));
     if history {
         if let Ok(v) = interp::math_value(x) {
             l.s.push(v, l.t);
         }
+    }
+    if l.fault {
+        // Recorded, but not counted.
+        return Err(());
     }
     if l.wait {
         return Ok(None);
@@ -773,19 +780,25 @@ fn visit(
 ///               each index goes), its indices and its level, `None` when
 ///               the value is absent or not valid, or when a change range
 ///               has too few samples before it to judge it under
-///               `--resolve-open change-too-few:no-level`.
+///               `--resolve-open change-too-few:no-level`, or its change
+///               is a percentage of a sample of 0.
 ///
 /// # Errors
 ///
-/// The name of a value, as `f` is given it, whose change range's change
-/// is a percentage of a sample of 0, which can't be judged: the values
-/// after it aren't evaluated.
+/// The name of the first value, as `f` is given it, whose change range's
+/// change is a percentage of a sample of 0, which can't be judged under
+/// `--resolve-open percent-change-baseline-zero:error`: that value has
+/// no level, and its sample is recorded but not counted toward
+/// minViolations; the packet's other values are still judged and given
+/// to `f`.
 pub(crate) fn levels<'n>(
     n: &'n Node,
     vals: &dyn Look,
     mut monitor: Option<(&mut Monitor, &Monitored, f64)>,
     f: &mut LevelOf<'_>,
 ) -> Result<(), &'n str> {
+    // The first value that can't be judged.
+    let mut failed = None;
     for site in &n.alarms {
         let l = site.local.get(vals.recs());
         let a = &site.alarm;
@@ -817,9 +830,6 @@ pub(crate) fn levels<'n>(
                 f(&site.xtce, index, None);
                 return;
             }
-            if fault {
-                return;
-            }
             let state = match (&mut monitor, first) {
                 (Some((m, _, t)), Some(i)) => {
                     m.states.get_mut(i + k).map(|s| (s, *t))
@@ -828,14 +838,17 @@ pub(crate) fn levels<'n>(
             };
             match value_level(a, x, vt, &seen, state) {
                 Ok(lv) => f(&site.xtce, index, lv),
-                Err(()) => fault = true,
+                Err(()) => {
+                    f(&site.xtce, index, None);
+                    fault = true;
+                }
             }
         });
-        if fault {
-            return Err(&site.xtce);
+        if fault && failed.is_none() {
+            failed = Some(site.xtce.as_str());
         }
     }
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
 
 /// Says whether an algorithm is given a value that is withheld.

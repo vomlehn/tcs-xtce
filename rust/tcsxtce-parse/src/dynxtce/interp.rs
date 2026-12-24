@@ -1042,12 +1042,22 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
         Expr::Raw => x,
         Expr::Value(r) => {
             let r = r.get(vals.recs());
-            let l = r.local.as_ref().expect("a bound ValueRef");
-            let v = vals
-                .val(l.get(vals.recs()).id)
-                .ok_or(PacketError::Missing { field: F })?;
-            let (v, vt) = reach(v, l.get(vals.recs()).vt(), &r.member)?;
-            math_value(&*eng_view(v, vt, vals)?)?
+            let l =
+                r.local.as_ref().expect("a bound ValueRef").get(vals.recs());
+            if r.raw {
+                // The raw value kept beside the value, as a comparison of
+                // it reads it.
+                let t = r.vtype.as_deref().expect("a raw value's type");
+                let v =
+                    vals.raw(l.id).ok_or(PacketError::Missing { field: F })?;
+                let (v, _) = compared(v, l.vt(), t, true, &r.member)?;
+                math_value(v)?
+            } else {
+                let v =
+                    vals.val(l.id).ok_or(PacketError::Missing { field: F })?;
+                let (v, vt) = reach(v, l.vt(), &r.member)?;
+                math_value(&*eng_view(v, vt, vals)?)?
+            }
         }
         Expr::Op(op, args) => {
             let a = math(&args[0], x, vals)?;
@@ -2623,6 +2633,40 @@ pub trait Look {
     fn refuse(&self, f: RawFault) {
         let _ = f;
     }
+
+    /// Says whether packing waives a criterion: an ArgumentAssignment's,
+    /// whose argument a block's step gives a value of its own under
+    /// `--resolve-open block-step-override:step` (undefined 60). A waived
+    /// criterion holds whatever the values; values that keep no waivers
+    /// waive none.
+    ///
+    /// # Arguments
+    ///
+    /// * `criterion` - The criterion's place among the model's criteria.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is waived.
+    fn waived(&self, criterion: usize) -> bool {
+        let _ = criterion;
+        false
+    }
+}
+
+/// A criterion that packing waives (see [`Look::waived`]): an
+/// ArgumentAssignment's, whose argument a block's step gives a value of
+/// its own under `--resolve-open block-step-override:step` (undefined
+/// 60).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waiver {
+    /// The criterion's place among the model's criteria.
+    pub criterion: usize,
+    /// The number of the Local whose value it fixes, which packing leaves
+    /// as the program set it.
+    pub local: i64,
+    /// The Local's slot, which isn't checked against what the criterion
+    /// fixes.
+    pub slot: usize,
 }
 
 /// An algorithm input that packing refused: it reads the engineering
@@ -2673,6 +2717,9 @@ pub struct Values {
     /// notes it; set once, from a shared reference, and so a OnceLock,
     /// which can be shared between threads.
     refused: std::sync::OnceLock<RawFault>,
+    /// The criteria packing waives, as [`Look::waived`] says: empty but
+    /// while a block's step is packed.
+    waived: Vec<Waiver>,
 }
 
 /// Copies storage, keeping the room each string, binary value and array
@@ -2891,6 +2938,7 @@ impl Values {
             hooks: HookTable::default(),
             rules: Rules::default(),
             refused: std::sync::OnceLock::new(),
+            waived: Vec::new(),
         }
     }
 
@@ -2908,6 +2956,31 @@ impl Values {
         self.hooks.copy(h);
         self.rules = rules;
         self.refused.take();
+    }
+
+    /// Sets the criteria packing waives (see [`Look::waived`]), replacing
+    /// those set before; without allocating when there are none.
+    ///
+    /// # Arguments
+    ///
+    /// * `w` - The waived criteria.
+    pub fn set_waived(&mut self, w: &[Waiver]) {
+        self.waived.clear();
+        self.waived.extend_from_slice(w);
+    }
+
+    /// Says whether packing leaves a Local's value as the program set it,
+    /// rather than writing what a waived criterion fixes.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of the Local.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    pub fn waives_local(&self, id: i64) -> bool {
+        self.waived.iter().any(|w| w.local == id)
     }
 
     /// Gives the first algorithm input packing refused since the values
@@ -3104,6 +3177,10 @@ impl Look for Values {
         // Only the first is kept: it stopped packing.
         let _ = self.refused.set(f);
     }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.waived.iter().any(|w| w.criterion == criterion)
+    }
 }
 
 /// Values with one more: the copy of a repeated container that its own
@@ -3146,6 +3223,10 @@ impl Look for With<'_> {
 
     fn refuse(&self, f: RawFault) {
         self.base.refuse(f)
+    }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.base.waived(criterion)
     }
 }
 
@@ -3521,6 +3602,8 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
                 _ => Err(PacketError::NoAlgorithm { name: F }),
             }
         }
+        // One a block's step overrides holds: the step's value is sent.
+        Term::Criterion(c) if vals.waived(c.index()) => Ok(true),
         Term::Criterion(c) => criterion(c.get(vals.recs()), vals),
     }
 }
@@ -4078,6 +4161,11 @@ struct NodeInfo {
     /// For an abstract node, the number of the text saying no packet is
     /// one, which packing it gives.
     abstract_: Option<u32>,
+    /// Whether its packet's last byte, where it isn't whole, holds a value
+    /// that fills octets from their least significant bit, so that the
+    /// bits after its last entry are the byte's most significant ones,
+    /// which `unused-bits:must-be-zero` checks (see `layout::tail_fill`).
+    tail_fill: bool,
 }
 
 /// Calls a function on each Value item among some items, those inside
@@ -4267,6 +4355,10 @@ impl Plan {
                 abstract_: m
                     .abstract_
                     .then(|| p.register(&abstract_refusal(&m.key))),
+                tail_fill: crate::compile::layout::tail_fill(
+                    &n.packet_items(recs),
+                    recs,
+                ) == Some(true),
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
@@ -5884,6 +5976,38 @@ fn need_hooks(n: &Node, plan: &Plan) -> CodecResult<()> {
     Ok(())
 }
 
+/// Gives the bytes of a packet that has been read, after checking, as
+/// `--resolve-open unused-bits:must-be-zero` asks, that the bits no entry
+/// occupies are zero, where its layout leaves them: the bits after its
+/// last entry in its byte are that byte's most significant ones where the
+/// byte holds a value that fills octets from their least significant bit
+/// (see `layout::tail_fill`), and its least significant ones otherwise.
+///
+/// # Arguments
+///
+/// * `r`    - The reader, which has read the packet.
+/// * `plan` - The plan.
+/// * `n`    - The packet, one of the plan's.
+///
+/// # Returns
+///
+/// The bytes.
+///
+/// # Errors
+///
+/// Unused, if one of those bits isn't zero.
+fn used_checked(
+    r: &BitReader<'_>,
+    plan: &Plan,
+    n: &Shared<Node>,
+) -> pk::Result<usize> {
+    if plan.info(n).tail_fill {
+        r.used_checked_fill(F)
+    } else {
+        r.used_checked(F)
+    }
+}
+
 /// Decodes a concrete packet into a workspace.
 ///
 /// # Arguments
@@ -5914,8 +6038,7 @@ pub fn decode(
         d.own(n)?;
         d.finish(n)?;
         check_criteria(plan, n, &d.ws.vals)?;
-        d.r.used_checked(F)
-            .map_err(at(plan, &n.get(plan.recs()).key))
+        used_checked(&d.r, plan, n).map_err(at(plan, &n.get(plan.recs()).key))
     })();
     d.ws.wanted = d.r.wanted();
     Ok(Decoded {
@@ -6358,7 +6481,7 @@ fn first(
     if let Err(e) = check_criteria(d.plan, n, &d.ws.vals) {
         return Ok(Err(e));
     }
-    let used = match d.r.used_checked(F) {
+    let used = match used_checked(&d.r, d.plan, n) {
         Ok(u) => u,
         Err(e) => return Ok(Err(at(d.plan, &n.get(d.plan.recs()).key)(e))),
     };
@@ -8661,6 +8784,11 @@ pub fn encode<'b>(
     need_hooks(nb, plan)?;
     for (l, lit) in &nb.fixed.0 {
         let l = l.get(plan.recs());
+        // A value a block's step gives in place of an assignment's is
+        // sent as the program set it.
+        if ws.vals.waives_local(l.id) {
+            continue;
+        }
         let mut x = ws.vals.take(l.id);
         lit_assign(&mut x, l.vt(), lit);
         ws.vals.put(l.id, x);

@@ -286,7 +286,7 @@ impl InPacket<'_> {
             }
         }
         // "In the event that no lookup condition evaluates to true, then
-        // this value will be used."
+        // this value will be used" (XTCE 1.3 schema, line 1481).
         Ok(default as f64)
     }
 }
@@ -658,9 +658,9 @@ fn fit_in(
             }
             let n = size(d, inner, src, BINARY_ISSUE, here)? as usize;
             short(b.len(), n, &vt.key, src.pad(), here)?;
-            // "Extra bits are truncated from the MSB (leftmost)", and a
-            // shorter value is padded with zeros there, as a fixed size's
-            // is under initial-binary-short:pad.
+            // "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3
+            // schema, line 3351), and a shorter value is padded with zeros
+            // there, as a fixed size's is under initial-binary-short:pad.
             Ok(Lit::Bytes(if b.len() < n {
                 let mut out = vec![0; n - b.len()];
                 out.extend_from_slice(b);

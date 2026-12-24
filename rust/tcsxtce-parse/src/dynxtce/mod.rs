@@ -17,6 +17,8 @@ pub mod api;
 mod funcs;
 mod inputs;
 pub mod interp;
+mod metadata;
+mod node_meta;
 mod streams;
 mod text;
 mod values;
@@ -25,7 +27,16 @@ pub use crate::model::{
     numbered, AlarmSuspension, AlgorithmInput, BlockStep, Condition,
     Constraint, DocumentName, Duration, Interlock, Issue, Location, Operand,
     ParamRef, ParameterToSet, Percent, Position, Postfix, Reason, SetValue,
-    Significance, Verifier, Window,
+    Significance, Unit, UnitForm, Verifier, Window,
+};
+pub use crate::model::{
+    AlgorithmInfo, AlgorithmText, AncillaryData, CharacterWidth,
+    CharacterWidthError, DataSource, ItemKind, ParameterProperties,
+    SpaceSystemInfo, SystemType,
+};
+pub use metadata::ItemId;
+pub use node_meta::{
+    CheckAlgorithm, CheckInfo, IncludedAssignment, ReferencePoint, SetBy,
 };
 pub use wide::{
     from_big, from_i128, from_le_bytes, to_big, to_i128, WideInt, WIDE_BYTES,
@@ -226,7 +237,7 @@ pub struct LookupError {
 
 impl LookupError {
     /// Everything a lookup looks for, as `what` names it.
-    pub const WHATS: [&'static str; 9] = [
+    pub const WHATS: [&'static str; 15] = [
         "SpaceSystem",
         "container",
         "meta-command",
@@ -236,6 +247,12 @@ impl LookupError {
         "parameter type",
         "stream",
         "algorithm",
+        "argument type",
+        "BlockMetaCommand",
+        "command container",
+        "member",
+        "message",
+        "service",
     ];
 }
 
@@ -1197,13 +1214,18 @@ struct SlotEntry {
     /// The other steps it answers to: for the first copy of a value that
     /// a repeated container includes, its steps without the includes'.
     alias: Option<Vec<Step>>,
+    /// Whether it is an element of an array whose count another value
+    /// gives, at any depth.
+    varying: bool,
 }
 
 /// Finds the slots a store starts with zero, or empty, under
 /// `--resolve-open argument-no-value:zero`, as the generated code starts
 /// the fields they hold: each scalar slot of an argument that has no
-/// initialValue. An array's elements are left out: an array no element
-/// of which is set packs empty, as the generated code starts it.
+/// initialValue, an element of an array of a fixed size included. The
+/// elements of an array whose count another value gives are left out: an
+/// array no element of which is set packs empty, as the generated code
+/// starts it.
 ///
 /// # Arguments
 ///
@@ -1221,8 +1243,7 @@ fn zero_slots(args: &[Owner], slots: &[SlotEntry]) -> Vec<usize> {
         .copied()
         .filter(|&i| {
             let s = &slots[i];
-            s.initial.is_none()
-                && !s.steps.iter().any(|st| matches!(st, Step::Index(_)))
+            s.initial.is_none() && !s.varying
         })
         .collect();
     out.sort_unstable();
@@ -1337,6 +1358,9 @@ pub struct Mission {
     model: Arc<crate::model::Mission>,
     /// The key of each SpaceSystem, the top (empty) first.
     spaces: Vec<Key>,
+    /// What the documents say of their items beyond how they are laid
+    /// out, resolved when the mission is read.
+    meta: metadata::Metadata,
     /// The containers and meta-commands.
     nodes: Vec<NodeEntry>,
     /// The parameters.
@@ -1375,6 +1399,9 @@ pub struct Mission {
     /// Each ParameterType of the documents: its qualified name, and its
     /// place in `types`, or why it couldn't be resolved.
     ptypes: Vec<(String, std::result::Result<usize, String>)>,
+    /// Each ArgumentType of the documents, as `ptypes` holds each
+    /// ParameterType.
+    atypes: Vec<(String, std::result::Result<usize, String>)>,
     /// The most bytes each string or binary slot holds.
     slot_caps: std::sync::Arc<Vec<usize>>,
     /// Each algorithm whose function the application supplies: its
@@ -1460,6 +1487,13 @@ pub struct Mission {
     /// The leap seconds a date and time is converted with, for a time
     /// counted from the TAI, GPS or J2000 epochs.
     leap: crate::leap::LeapTable,
+    /// Each node's checks, as [`Mission::container_checks`] gives them, by
+    /// its place.
+    checks: Vec<Vec<CheckInfo>>,
+    /// The values each node's included containers' ArgumentAssignments
+    /// assign, as [`Mission::included_assignments`] gives them, by its
+    /// place.
+    included: Vec<Vec<IncludedAssignment>>,
 }
 
 /// Gives the resolutions a value given as text at run time is read with:
@@ -1874,7 +1908,13 @@ fn expand(
                     Some(Lit::Array(v)) => v.get(place),
                     _ => a.elem.initial.as_ref(),
                 };
+                let from = out.len();
                 expand(&p, &st, &a.elem, ei, all, out)?;
+                if matches!(a.count, Count::Dyn(_)) {
+                    for e in &mut out[from..] {
+                        e.varying = true;
+                    }
+                }
             }
             Ok(())
         }
@@ -1885,6 +1925,7 @@ fn expand(
                 vt: vt.clone(),
                 initial: initial.cloned(),
                 alias: None,
+                varying: false,
             });
             Ok(())
         }
@@ -2198,6 +2239,7 @@ impl Mission {
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
         c.recs = std::mem::take(&mut model.recs);
+        let meta = metadata::Metadata::new(&mut c, &spaces);
         let monitored = alarms::Monitored::new(&model.monitored);
         let patterns = streams::Patterns::new(&model.streams, &c.recs);
         let mut slots = Vec::new();
@@ -2252,16 +2294,21 @@ impl Mission {
                 fixed: Vec::new(),
             });
         }
-        // Every ParameterType, those no parameter has too, which a program
-        // can name for values of its own.
-        let mut ptype_vts = Vec::new();
-        for key in c.types(TypeTable::Param).keys().to_vec() {
-            let at = c.types(TypeTable::Param).get(&key).unwrap().1.at();
-            let got = c
-                .vtype(&key, TypeTable::Param)
-                .map_err(|e| c.locate(e, &key, at).marked());
-            ptype_vts.push((qname(&key), got));
-        }
+        // Every ParameterType and every ArgumentType, those no parameter
+        // or argument has too, which a program can name for values of its
+        // own or ask the properties of.
+        let [ptype_vts, atype_vts] =
+            [TypeTable::Param, TypeTable::Arg].map(|table| {
+                let mut vts = Vec::new();
+                for key in c.types(table).keys().to_vec() {
+                    let at = c.types(table).get(&key).unwrap().1.at();
+                    let got = c
+                        .vtype(&key, table)
+                        .map_err(|e| c.locate(e, &key, at).marked());
+                    vts.push((qname(&key), got));
+                }
+                vts
+            });
         let mut nodes = Vec::new();
         let mut args = Vec::new();
         // Telemetry's containers, then those of CommandContainerSets.
@@ -2573,26 +2620,31 @@ impl Mission {
                 )
             })
             .collect();
-        let ptypes = ptype_vts
-            .into_iter()
-            .map(|(name, got)| {
-                let got = got.map(|t| {
-                    // Its scalars' types too, which value_types gives.
-                    let mut leaves = Vec::new();
-                    let _ = values::scalars("", &t, &mut leaves);
-                    for vt in leaves.iter().map(|l| &l.1).chain([&t]) {
-                        type_index
-                            .entry(Arc::as_ptr(vt) as usize)
-                            .or_insert_with(|| {
-                                types.push(vt.clone());
-                                types.len() - 1
-                            });
-                    }
-                    type_index[&(Arc::as_ptr(&t) as usize)]
-                });
-                (name, got)
-            })
-            .collect();
+        // Gives each type its place in `types`, with its scalars' types.
+        let mut index_types =
+            |vts: Vec<(String, std::result::Result<_, String>)>| {
+                vts.into_iter()
+                    .map(|(name, got)| {
+                        let got = got.map(|t| {
+                            // Its scalars' types too, which value_types gives.
+                            let mut leaves = Vec::new();
+                            let _ = values::scalars("", &t, &mut leaves);
+                            for vt in leaves.iter().map(|l| &l.1).chain([&t]) {
+                                type_index
+                                    .entry(Arc::as_ptr(vt) as usize)
+                                    .or_insert_with(|| {
+                                        types.push(vt.clone());
+                                        types.len() - 1
+                                    });
+                            }
+                            type_index[&(Arc::as_ptr(&t) as usize)]
+                        });
+                        (name, got)
+                    })
+                    .collect::<Vec<_>>()
+            };
+        let ptypes = index_types(ptype_vts);
+        let atypes = index_types(atype_vts);
         let id = NEXT_MISSION.fetch_add(1, Ordering::Relaxed);
         // Those the documents give no maximum size: the maximum field size
         // bounds them instead.
@@ -2647,6 +2699,7 @@ impl Mission {
             id,
             model,
             spaces,
+            meta,
             nodes,
             params,
             args,
@@ -2663,6 +2716,7 @@ impl Mission {
             type_index,
             slot_type_index,
             ptypes,
+            atypes,
             slot_caps: Arc::new(slot_caps),
             owner_slots,
             entries,
@@ -2687,6 +2741,8 @@ impl Mission {
             alone,
             resolve: text_resolutions(&c.resolve),
             leap: c.leap.clone(),
+            checks: Vec::new(),
+            included: Vec::new(),
         };
         // Binding gives every array in a packet a largest count, at most
         // what the maximum field size holds (dyn_units, in
@@ -2694,6 +2750,8 @@ impl Mission {
         debug_assert!(m.growing().is_none(), "{:?}", m.growing());
         m.find_wholes();
         m.find_required();
+        m.find_checks(&c);
+        m.find_included();
         Ok(m)
     }
 
@@ -3704,10 +3762,66 @@ impl Mission {
         base: SpaceSystemId,
         path: &str,
     ) -> Result<Type, LookupError> {
-        let b = self.base(base, "parameter type", path)?;
-        let (name, got) = self.find(b, path, "parameter type", |k| {
+        self.named_type(&self.ptypes, "parameter type", base, path)
+    }
+
+    /// Looks an ArgumentType up from a base, by its own path, as
+    /// [`Mission::parameter_type`] looks a ParameterType up: one the
+    /// documents define, whether or not an argument has it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path, such as `/Demo/LevelArgType` or
+    ///            `LevelArgType`.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no ArgumentType has the path, or the one that
+    /// has it can't be resolved.
+    pub fn argument_type(
+        &self,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<Type, LookupError> {
+        self.named_type(&self.atypes, "argument type", base, path)
+    }
+
+    /// Looks a type up from a base in one of the lists of types by name,
+    /// for [`Mission::parameter_type`] and [`Mission::argument_type`].
+    ///
+    /// # Arguments
+    ///
+    /// * `list` - The types: each one's qualified name, and its place in
+    ///            `types` or why it couldn't be resolved.
+    /// * `what` - What the list holds, such as `parameter type`, for a
+    ///            LookupError.
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The type's path.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// A LookupError, if no type in the list has the path, or the one that
+    /// has it can't be resolved.
+    fn named_type(
+        &self,
+        list: &[(String, std::result::Result<usize, String>)],
+        what: &'static str,
+        base: SpaceSystemId,
+        path: &str,
+    ) -> Result<Type, LookupError> {
+        let b = self.base(base, what, path)?;
+        let (name, got) = self.find(b, path, what, |k| {
             let key = qname(k);
-            self.ptypes.iter().find(|p| p.0 == key)
+            list.iter().find(|p| p.0 == key)
         })?;
         match got {
             Ok(index) => Ok(self.type_of(TypeId {
@@ -3715,7 +3829,7 @@ impl Mission {
                 index: *index,
             })),
             Err(e) => Err(LookupError {
-                what: "parameter type",
+                what,
                 path: name.clone(),
                 tried: Vec::new(),
                 reason: Some(e.clone()),
@@ -4332,8 +4446,9 @@ impl Mission {
     /// reads them, and the others with what [`Mission::store`] and the
     /// meta-command give them. A step that gives an argument an
     /// ArgumentAssignment fixes another value, as `--resolve-open
-    /// block-step-override:step` allows, is refused, as packing the
-    /// meta-command refuses that value.
+    /// block-step-override:step` allows (undefined 60), sends the step's
+    /// value: the assignment is waived for that step, which [`Mission::pack`]
+    /// of the meta-command never does.
     ///
     /// Packing a block allocates; it is for tools, not for programs that
     /// mustn't allocate.
@@ -4376,8 +4491,9 @@ impl Mission {
                 )
                 .map_err(|error| fail(BlockFault::Value { argument, error }))?;
             }
+            let waived = self.step_waivers(node, &step.arguments);
             let bytes = self
-                .pack(node, &store, &mut out)
+                .pack_waiving(node, &store, &mut out, &waived)
                 .map_err(|e| fail(BlockFault::Run(e)))?;
             packets.push(bytes.to_vec());
         }
@@ -4389,6 +4505,67 @@ impl Mission {
             }
         }
         Ok(())
+    }
+
+    /// Lists the ArgumentAssignments a block's step overrides, which
+    /// packing the step waives: those of the meta-command and its bases
+    /// that fix an argument the step gives a value, as `--resolve-open
+    /// block-step-override:step` allows (undefined 60); a mission read
+    /// under its `reject` has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`      - The step's meta-command.
+    /// * `arguments` - The step's arguments, by name, with their values.
+    ///
+    /// # Returns
+    ///
+    /// The waivers, for [`Mission::pack_waiving`].
+    pub(crate) fn step_waivers(
+        &self,
+        node: NodeId,
+        arguments: &[(String, String)],
+    ) -> Vec<interp::Waiver> {
+        let recs = self.plan.recs();
+        // The slots the step's values go to; reading the mission checked
+        // each name.
+        let given: Vec<usize> = arguments
+            .iter()
+            .filter_map(|(name, _)| self.entry_slots(node, name).ok())
+            .flat_map(|s| s.iter().map(|x| x.index).collect::<Vec<_>>())
+            .collect();
+        let n = &self.nodes[node.index].node;
+        let terms = n
+            .chain(recs)
+            .iter()
+            .flat_map(|m| m.get(recs).criteria.clone())
+            .chain(n.get(recs).own_criteria.clone())
+            .collect::<Vec<_>>();
+        let mut out: Vec<interp::Waiver> = Vec::new();
+        for t in &terms {
+            let crate::model::Term::Criterion(c) = t else {
+                continue;
+            };
+            if !self.all_assignment_criteria.contains(&c.index()) {
+                continue;
+            }
+            let l = c.get(recs).local.get(recs);
+            let Some((first, count)) = self.slot_run(l) else {
+                continue;
+            };
+            if !(first..first + count).any(|s| given.contains(&s)) {
+                continue;
+            }
+            let w = interp::Waiver {
+                criterion: c.index(),
+                local: l.id,
+                slot: first,
+            };
+            if !out.contains(&w) {
+                out.push(w);
+            }
+        }
+        out
     }
 
     /// Gives a block's model, after checking its handle.

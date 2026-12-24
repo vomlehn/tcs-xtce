@@ -26,3 +26,10 @@
     ``reject``, as it lays one out otherwise. Such values share octets
     only with each other (see `reading-undefined-3`_). Values of up to
     64 bits.
+* -
+  - ``octet-groups``
+  - The field is split into groups of 8 bits from its start, the last
+    shorter, each sent most significant bit first, the least significant
+    group first, as ``partial-bit-order:octet-groups`` lays out a
+    ``leastSignificantBitFirst`` value, mirrored: a 12-bit field holding
+    ``0xABC`` is ``BC A0``. Values of up to 128 bits.

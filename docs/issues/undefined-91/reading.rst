@@ -12,12 +12,12 @@
     the document, under every reading. Under ``path-scope:exact`` it
     names only what it points to from its own SpaceSystem, as the Element
     Description says ("a qualified NameReference refers to an item
-    specifically pointed to by the path"); tcs-xtce 0 read it so, which
-    ``path-scope:tcsxtce-0`` and ``all:tcsxtce-0`` give too. Under
-    ``path-scope:upward`` it is looked for from the SpaceSystem the
-    reference is in, then from each that encloses it in turn, nearest
-    first, and last from the top of the tree, as Yamcs does (its
-    ``ReferenceFinder``), the first that names something winning. The
-    run-time codec's lookups by path (``Mission::parameter`` and the
-    like) follow the reading the mission was read with, and under
-    ``reject`` refuse such a path with a ``LookupError`` that says why.
+    specifically pointed to by the path", 660.1-G-2, 3.3.1, p. 3-2); tcs-xtce 0
+    read it so, which ``path-scope:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    Under ``path-scope:upward`` it is looked for from the SpaceSystem the
+    reference is in, then from each that encloses it in turn, nearest first, and
+    last from the top of the tree, as Yamcs does (its ``ReferenceFinder``), the
+    first that names something winning. The run-time codec's lookups by path
+    (``Mission::parameter`` and the like) follow the reading the mission was
+    read with, and under ``reject`` refuse such a path with a ``LookupError``
+    that says why.
