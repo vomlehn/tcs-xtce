@@ -4815,8 +4815,11 @@ Sending a command
    ``suspendable``; ``Mission::parameters_to_set`` each parameter to set,
    with its ``NewValue``, checked against the parameter's type, or its
    ``Derivation``'s postfix items, which must be numbers as a
-   ``MathOperation``'s are (see `reading-undefined-56`_), and its stage
-   (see `reading-contradictory-75`_); and
+   ``MathOperation``'s are (see `reading-undefined-56`_), its stage
+   (see `reading-contradictory-75`_), and whether the program is to
+   check the parameter's alarm when it sets the value, as
+   ``--resolve-open command-alarm-check`` reads XTCE (see
+   `reading-undefined-153`_); and
    ``Mission::alarm_suspensions`` each parameter whose alarms it
    suspends, with the ``suspenseTime`` and the stage that starts it (see
    `reading-undefined-57`_). A stage that none of the meta-command's
@@ -5111,6 +5114,16 @@ Alarms
    from 0, in the order the packet holds them: the last dimension's
    changing fastest, or the first's under ``--resolve-open
    array-order:column-major``.
+
+   A value whose type is a parameter type a ``CommandMetaData`` defines
+   is usually set by the program, to pack a command, rather than
+   decoded, and XTCE doesn't say whether the alarm of a value set is
+   checked (see `reading-undefined-153`_). Under ``--resolve-open
+   command-alarm-check:on-set``, the run-time codec's
+   ``Mission::set_alarms`` gives the levels of such values set in a
+   store for a container or meta-command, named and indexed as
+   ``Mission::alarms`` names a decoded packet's; under the other
+   readings it is refused.
 
    .. table:: An alarm entry in each language
 

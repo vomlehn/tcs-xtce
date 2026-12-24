@@ -697,6 +697,17 @@ pub const ISSUES: &[Issue] = &[
     // Which Unix sum command's checksum unix_sum is (ambiguous 115):
     // refused, BSD's, as tcs-xtce 0 read it, or System V's.
     was("checksum-unix-sum", &["reject", "bsd", "sysv"], &["bsd"]),
+    // Whether the alarm of a value of a CommandMetaData's parameter type
+    // that is set, by a ParameterToSet or by the application to pack it,
+    // rather than decoded, is checked (undefined 153): refused; checked
+    // each time it is set; or checked only on a decoded value. tcs-xtce 0
+    // ignored ParameterToSetList and judged alarms only on unpacking, so
+    // the pin gives decode-only.
+    was(
+        "command-alarm-check",
+        &["reject", "on-set", "decode-only"],
+        &["decode-only"],
+    ),
     // Transform algorithms or ErrorDetectCorrect in a base container of a
     // container a command includes or extends (undefined 81): refused,
     // the only reading.
@@ -3338,6 +3349,7 @@ mod tests {
         ("checksum-fletcher", "b-first"),
         ("checksum-sum", "octets"),
         ("checksum-unix-sum", "bsd"),
+        ("command-alarm-check", "decode-only"),
         ("command-calibrator", "invert"),
         ("command-container-base", "no-extend"),
         ("command-criteria", "checked"),

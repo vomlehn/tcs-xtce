@@ -488,9 +488,9 @@ fn postfix<'py>(py: Python<'py>, p: &Postfix) -> PyResult<Bound<'py, PyDict>> {
 ///
 /// # Returns
 ///
-/// Its `by`, `parameter`, `value` and `set_on`; `value` is `{"kind":
-/// "value", "value": ...}` for a NewValue, or `{"kind": "derivation",
-/// "postfix": [...]}`, its items in postfix order.
+/// Its `by`, `parameter`, `value`, `set_on` and `check_alarm`; `value`
+/// is `{"kind": "value", "value": ...}` for a NewValue, or `{"kind":
+/// "derivation", "postfix": [...]}`, its items in postfix order.
 ///
 /// # Errors
 ///
@@ -519,6 +519,7 @@ pub fn parameter_to_set<'py>(
     }
     d.set_item("value", v)?;
     d.set_item("set_on", &s.set_on)?;
+    d.set_item("check_alarm", s.check_alarm)?;
     Ok(d)
 }
 

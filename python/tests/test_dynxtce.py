@@ -2295,7 +2295,8 @@ class CommandingTest(unittest.TestCase):
         s = self.m.parameters_to_set(self.cmd)
         self.assertEqual(s[0],
                          {"by": "/Sat/Sub/Cmd", "parameter": param("Mode"),
-                          "value": value("On"), "set_on": "accepted"})
+                          "value": value("On"), "set_on": "accepted",
+                          "check_alarm": False})
         raw_before = param("F", instance=-1, calibrated=False)
         self.assertEqual(
             s[1]["value"],
@@ -2579,6 +2580,95 @@ class UnitReadingsTest(unittest.TestCase):
         m = Mission([self.DOC], resolve_open=["unit-text-space:trim"],
                     match_implementation=["unit-inheritance:yamcs"])
         self.assertEqual(self.texts(m, "DerivedP"), [])
+
+
+class CommandAlarmCheckTest(unittest.TestCase):
+    """The alarm of a value of a CommandMetaData's parameter type that is
+    set rather than decoded, as --resolve-open command-alarm-check reads
+    it (undefined 153): Lvl, whose type has a warning outside 0 to 10, is
+    set by Cmd's ParameterToSet and packed by Cmd."""
+
+    DOC = b"""<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="Sat">
+  <CommandMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Level" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm><StaticAlarmRanges rangeForm="outside">
+          <WarningRange minInclusive="0" maxInclusive="10"/>
+        </StaticAlarmRanges></DefaultAlarm>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Lvl" parameterTypeRef="Level"/>
+    </ParameterSet>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="A8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Cmd">
+        <ArgumentList>
+          <Argument name="Op" argumentTypeRef="A8" initialValue="0"/>
+        </ArgumentList>
+        <CommandContainer name="CmdC"><EntryList>
+          <ArgumentRefEntry argumentRef="Op"/>
+          <ParameterRefEntry parameterRef="Lvl"/>
+        </EntryList></CommandContainer>
+        <ParameterToSetList>
+          <ParameterToSet parameterRef="Lvl"><NewValue>5</NewValue>
+          </ParameterToSet>
+        </ParameterToSetList>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>"""
+
+    def set_alarms(self, m: Mission) -> list:
+        """Sets Op to 1 and Lvl to 11 and gives the alarms of the values
+        set.
+
+        Args:
+            m: The mission.
+
+        Returns:
+            What Mission.set_alarms gives.
+        """
+        cmd = m.meta_command(m.top, "/Sat/Cmd")
+        store = m.store()
+        store.set(m.argument(cmd, "Op"), 1)
+        store.set(m.parameter(m.top, "/Sat/Lvl"), 11)
+        return m.set_alarms(cmd, store)
+
+    def check_alarm(self, m: Mission) -> bool:
+        """Gives whether Lvl's ParameterToSet asks for its alarm.
+
+        Args:
+            m: The mission.
+
+        Returns:
+            Its check_alarm.
+        """
+        (s,) = m.parameters_to_set(m.meta_command(m.top, "/Sat/Cmd"))
+        return s["check_alarm"]
+
+    def test_reject_refuses_the_document_by_default(self):
+        with self.assertRaisesRegex(ValueError, "command-alarm-check"):
+            Mission([self.DOC])
+
+    def test_on_set_checks_the_alarm_of_a_value_set(self):
+        m = Mission([self.DOC], resolve_open=["command-alarm-check:on-set"])
+        self.assertTrue(self.check_alarm(m))
+        self.assertEqual(self.set_alarms(m), [("Lvl", "warning")])
+
+    def test_decode_only_refuses_to_check_a_value_set(self):
+        m = Mission([self.DOC],
+                    resolve_open=["command-alarm-check:decode-only"])
+        self.assertFalse(self.check_alarm(m))
+        with self.assertRaisesRegex(UnsupportedError,
+                                    "command-alarm-check:on-set"):
+            self.set_alarms(m)
 
 
 class MetadataTest(unittest.TestCase):

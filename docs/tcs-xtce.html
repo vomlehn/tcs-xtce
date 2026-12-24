@@ -5095,8 +5095,11 @@ nearest base, with the SpaceSystem it holds back (see
 <tt class="docutils literal">suspendable</tt>; <tt class="docutils literal"><span class="pre">Mission::parameters_to_set</span></tt> each parameter to set,
 with its <tt class="docutils literal">NewValue</tt>, checked against the parameter's type, or its
 <tt class="docutils literal">Derivation</tt>'s postfix items, which must be numbers as a
-<tt class="docutils literal">MathOperation</tt>'s are (see <a class="reference internal" href="#reading-undefined-56">reading-undefined-56</a>), and its stage
-(see <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a>); and
+<tt class="docutils literal">MathOperation</tt>'s are (see <a class="reference internal" href="#reading-undefined-56">reading-undefined-56</a>), its stage
+(see <a class="reference internal" href="#reading-contradictory-75">reading-contradictory-75</a>), and whether the program is to
+check the parameter's alarm when it sets the value, as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-alarm-check</span></tt> reads XTCE (see
+<a class="reference internal" href="#reading-undefined-153">reading-undefined-153</a>); and
 <tt class="docutils literal"><span class="pre">Mission::alarm_suspensions</span></tt> each parameter whose alarms it
 suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage that starts it (see
 <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A stage that none of the meta-command's
@@ -5381,6 +5384,15 @@ as in the codec, though a generated array's elements are a flat list
 from 0, in the order the packet holds them: the last dimension's
 changing fastest, or the first's under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">array-order:column-major</span></tt>.</p>
+<p>A value whose type is a parameter type a <tt class="docutils literal">CommandMetaData</tt> defines
+is usually set by the program, to pack a command, rather than
+decoded, and XTCE doesn't say whether the alarm of a value set is
+checked (see <a class="reference internal" href="#reading-undefined-153">reading-undefined-153</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-alarm-check:on-set</span></tt>, the run-time codec's
+<tt class="docutils literal"><span class="pre">Mission::set_alarms</span></tt> gives the levels of such values set in a
+store for a container or meta-command, named and indexed as
+<tt class="docutils literal"><span class="pre">Mission::alarms</span></tt> names a decoded packet's; under the other
+readings it is refused.</p>
 <table border="1" class="docutils">
 <caption>An alarm entry in each language</caption>
 <colgroup>
@@ -8789,6 +8801,31 @@ lists as unsupported (<tt class="docutils literal"><span class="pre">--resolve-o
 the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:default-level</span></tt>,
 which <tt class="docutils literal"><span class="pre">unlisted-enum-alarm:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
 too.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="153">
+<li><p id="reading-undefined-153"><strong>When the alarm of a command parameter's value is checked</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-153">undefined 153</a>). By default tcs-xtce refuses, as it reads the
+document, a value whose type is a parameter type a
+<tt class="docutils literal">CommandMetaData</tt> defines with an alarm (its own, or a member's
+or an element's) where something other than decoding gives it its
+value: a <tt class="docutils literal">ParameterToSet</tt> that sets it, and a container or
+meta-command of the <tt class="docutils literal">CommandMetaData</tt> that packs it, whose value
+the program sets (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-alarm-check:reject</span></tt>).
+Each refusal names the meta-command, container or
+<tt class="docutils literal">ParameterToSet</tt>, the value and the issue.
+<tt class="docutils literal"><span class="pre">command-alarm-check:on-set</span></tt> checks the alarm each time the
+value is set, as a decoded value's is checked when it arrives: each
+<tt class="docutils literal">ParameterToSet</tt> that sets such a value says so
+(<tt class="docutils literal">check_alarm</tt>), for the program that sets it to check its
+alarm, and <tt class="docutils literal"><span class="pre">Mission::set_alarms</span></tt> gives the levels of the values
+set in a store, as <tt class="docutils literal"><span class="pre">Mission::alarms</span></tt> gives a decoded packet's.
+<tt class="docutils literal"><span class="pre">command-alarm-check:decode-only</span></tt> checks it only on a value
+decoded: no <tt class="docutils literal">ParameterToSet</tt> asks for it, and
+<tt class="docutils literal"><span class="pre">Mission::set_alarms</span></tt> is refused, naming both readings. Under
+every reading, a decoded value's alarm is checked as any other's.
+<tt class="docutils literal"><span class="pre">decode-only</span></tt> was the reading before 1.0, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+gives.</p>
 </li>
 </ol>
 <ol class="arabic" start="143">
@@ -13680,6 +13717,30 @@ XTCE doesn't say which Unix <tt class="docutils literal">sum</tt> it is (<a clas
 <td><tt class="docutils literal">sysv</tt></td>
 <td>System V <tt class="docutils literal">sum</tt>'s 16-bit checksum. Source: System V and GNU
 <tt class="docutils literal">sum <span class="pre">-s</span></tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-alarm-check</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A value whose type is a parameter type a <tt class="docutils literal">CommandMetaData</tt> defines
+with an alarm is refused where something other than decoding gives
+it its value: a <tt class="docutils literal">ParameterToSet</tt> that sets it, or a container or
+meta-command of the <tt class="docutils literal">CommandMetaData</tt> that packs it. XTCE doesn't
+say whether the alarm of a value set is checked
+(<a class="reference external" href="xtce-issues.html#undefined-153">undefined 153</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">on-set</span></tt></td>
+<td>The alarm is checked each time the value is set, as a decoded
+value's is when it arrives: a <tt class="docutils literal">ParameterToSet</tt> says so
+(<tt class="docutils literal">check_alarm</tt>), and <tt class="docutils literal"><span class="pre">Mission::set_alarms</span></tt> gives the levels of
+the values set in a store. Source: the Element Description, which
+makes a command parameter type's alarm elements those of telemetry
+(4.4.2.3, p. 4-160).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">decode-only</span></tt></td>
+<td>The alarm is checked only on a value decoded; <tt class="docutils literal">set_alarms</tt> is
+refused. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+Source: tcs-xtce's own, as an alarm is a check on what is received.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-base-check-transform</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -3531,6 +3531,11 @@ pub struct Alarm {
     pub note: String,
     /// Bound: the key of its value, as [`Watched::key`] gives it.
     pub key: String,
+    /// Whether the type is a parameter type a CommandMetaData defines,
+    /// whose alarm on a value set rather than decoded `--resolve-open
+    /// command-alarm-check` reads (undefined 153). Not part of the
+    /// canonical text.
+    pub command: bool,
 }
 value_record!(Alarm, "Alarm", [path, default, contexts, note, key]);
 
@@ -5376,6 +5381,13 @@ pub struct ParameterToSet {
     /// Its setOnVerification, as the schema names it (`complete` when not
     /// given).
     pub set_on: String,
+    /// Whether the application is to check the parameter's alarm each
+    /// time it sets the value, as it would a decoded value's: true under
+    /// `--resolve-open command-alarm-check:on-set` for a parameter whose
+    /// type is one a CommandMetaData defines with an alarm, and false
+    /// under `command-alarm-check:decode-only` (undefined 153). False for
+    /// any other parameter, which the issue doesn't reach.
+    pub check_alarm: bool,
 }
 
 /// One of a meta-command's parameters whose alarms it suspends, as data.
