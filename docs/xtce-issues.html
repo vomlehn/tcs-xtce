@@ -6924,7 +6924,9 @@ command with no verifiers at all is taken to have been released, which
 is the default stage and one no verifier checks. For an <tt class="docutils literal">Interlock</tt> it
 says nothing. tcs-xtce follows the Element Description, with no
 option, where it settles the point: for a parameter to set, and for an
-alarm suspension of a command with no verifiers at all.</p>
+alarm suspension of a command with no verifiers at all. It carries the
+second over to an <tt class="docutils literal">Interlock</tt> of a command with no verifiers at all,
+which it releases at once.</p>
 <p>A <tt class="docutils literal">failed</tt> stage where no <tt class="docutils literal">FailedVerifier</tt> is given isn't covered
 here: <tt class="docutils literal">failed</tt> isn't a step in the order the other stages follow, and
 a command reaches it in place of the stages after it.</p>
@@ -6954,8 +6956,11 @@ p. 4-174, not addressed.</li>
 <p>Why no option for a parameter to set, and for a suspension of a command
 with no verifiers: the specification and the schemas leave the point
 open, and the Element Description settles it, so tcs-xtce follows it
-(<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). For
-an <tt class="docutils literal">Interlock</tt>, and for an alarm suspension of a command with some
+(<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Why
+none for an <tt class="docutils literal">Interlock</tt> of a command with no verifiers: the same
+reading, that such a command has been released and every stage after
+release reached with it, leaves the <tt class="docutils literal">Interlock</tt> nothing to wait for.
+For an <tt class="docutils literal">Interlock</tt> or an alarm suspension of a command with some
 verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses.</p>
 </div>
 </div>

@@ -4813,8 +4813,9 @@ Sending a command
    Element Description has it for a parameter to set; an ``Interlock``
    or an alarm suspension that waits for one is refused unless
    ``--resolve-open stage-without-verifier:assumed`` reads it so too,
-   but for a suspension of a meta-command with no verifiers at all,
-   which starts at its release (see `reading-incomplete-12`_). A
+   but for those of a meta-command with no verifiers at all, whose
+   suspensions start at its release and whose ``Interlock`` is
+   released at once (see `reading-incomplete-12`_). A
    ``verificationProgressPercentage`` given with a stage other than
    ``queued`` or ``executing``, which the schema says it doesn't apply
    to, is reported as given, with a warning, under ``--resolve-open

@@ -24,8 +24,10 @@
     reads the stage as a parameter to set's is read, and reports it as
     given. ``tcsxtce-0`` takes ``assumed``. A suspension at
     ``release``, the default, is never refused, and nor is one, or an
-    ``Interlock``, at ``failed``. Nor is any suspension of a
-    meta-command with no verifiers at all, its bases' included: the
-    Element Description (4.4.5.3.8, p. 4-179) takes such a command to
-    have been released, and tcs-xtce follows it with no option, the
-    suspension starting at the command's release.
+    ``Interlock``, at ``failed``. Nor is anything of a meta-command
+    with no verifiers at all, its bases' included: the Element
+    Description (4.4.5.3.8, p. 4-179) takes such a command to have been
+    released, and tcs-xtce follows it with no option, its suspensions
+    starting at its release and its ``Interlock`` released at once.
+    For the ``Interlock`` that is the same reading carried over: with
+    no verifier, every stage it could wait for is reached at release.

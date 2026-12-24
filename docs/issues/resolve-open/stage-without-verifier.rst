@@ -6,8 +6,9 @@
     as unsupported, as XTCE says when such a stage is reached only for
     a parameter to set (`incomplete 12`_). ``release``, which no
     verifier checks, and ``failed`` are never refused under this
-    setting, and nor is an alarm suspension of a meta-command with no
-    verifiers at all, which starts at its release.
+    setting, and nor is anything of a meta-command with no verifiers
+    at all, whose suspensions start at its release and whose
+    ``Interlock`` is released at once.
 * -
   - ``assumed``
   - The stage is reported as given, to be taken as reached when the

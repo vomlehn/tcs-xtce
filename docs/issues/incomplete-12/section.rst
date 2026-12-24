@@ -25,7 +25,9 @@ command with no verifiers at all is taken to have been released, which
 is the default stage and one no verifier checks. For an ``Interlock`` it
 says nothing. tcs-xtce follows the Element Description, with no
 option, where it settles the point: for a parameter to set, and for an
-alarm suspension of a command with no verifiers at all.
+alarm suspension of a command with no verifiers at all. It carries the
+second over to an ``Interlock`` of a command with no verifiers at all,
+which it releases at once.
 
 A ``failed`` stage where no ``FailedVerifier`` is given isn't covered
 here: ``failed`` isn't a step in the order the other stages follow, and
@@ -60,6 +62,9 @@ Why no option for a parameter to set, and for a suspension of a command
 with no verifiers: the specification and the schemas leave the point
 open, and the Element Description settles it, so tcs-xtce follows it
 (`where the Element Description settles a point
-<tcs-xtce.html#where-the-element-description-settles-a-point>`__). For
-an ``Interlock``, and for an alarm suspension of a command with some
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__). Why
+none for an ``Interlock`` of a command with no verifiers: the same
+reading, that such a command has been released and every stage after
+release reached with it, leaves the ``Interlock`` nothing to wait for.
+For an ``Interlock`` or an alarm suspension of a command with some
 verifiers, ``--resolve-open stage-without-verifier`` chooses.

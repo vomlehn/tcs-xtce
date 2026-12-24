@@ -1154,8 +1154,10 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
         .collect();
     assert_eq!(stages, ["queued", "complete"]);
     // An Interlock waiting for a stage no verifier checks, by default
-    // complete, is refused, naming the stage, the missing verifier and
-    // the setting that relaxes it.
+    // complete, in a meta-command with a verifier of another stage, is
+    // refused, naming the stage, the missing verifier and the setting
+    // that relaxes it.
+    let other = set(&simple("Accepted", "", 1));
     for (il, stage, element) in [
         ("<Interlock/>", "complete", "CompleteVerifier"),
         (
@@ -1164,7 +1166,7 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
             "ExecutionVerifier",
         ),
     ] {
-        let e = read(&doc("", il), &[reject]).err().unwrap();
+        let e = read(&doc(&other, il), &[reject]).err().unwrap();
         for says in [
             "stage-without-verifier:reject rejects it",
             "other resolution, assumed",
@@ -1174,9 +1176,13 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
         ] {
             assert!(e.contains(says), "{il}: {says}: {e}");
         }
-        let (m, c) = read(&doc("", il), &[assumed]).unwrap();
+        let (m, c) = read(&doc(&other, il), &[assumed]).unwrap();
         assert_eq!(m.interlock(c).unwrap().wait_for, stage);
         assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+        // A meta-command with no verifiers at all releases its Interlock
+        // at once, so none is refused.
+        let (m, c) = read(&doc("", il), &[reject]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, stage);
     }
     // A verifier of the stage, here the base's, lets it be read.
     let base = set(&simple("Queued", "", 1));
@@ -1184,7 +1190,6 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
     let (m, c) = read(&doc(&base, il), &[reject]).unwrap();
     assert_eq!(m.interlock(c).unwrap().wait_for, "queued");
     // A verifier of another stage doesn't.
-    let other = set(&simple("Accepted", "", 1));
     let e = read(&doc(&other, il), &[reject]).err().unwrap();
     assert!(e.contains("QueuedVerifier"), "{e}");
     // An alarm suspension starting at a stage no verifier checks, in a
@@ -1213,7 +1218,7 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
     let (m, c) = read(&doc("", &received), &[reject]).unwrap();
     assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
     let failed = r#"<Interlock verificationToWaitFor="failed"/>"#;
-    assert!(read(&doc("", failed), &[reject]).is_ok());
+    assert!(read(&doc(&other, failed), &[reject]).is_ok());
 }
 
 #[test]
