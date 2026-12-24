@@ -2438,17 +2438,33 @@ class StringEscapesTest(unittest.TestCase):
                 '</EntryList></CommandContainer></MetaCommand>'
                 '</MetaCommandSet></CommandMetaData></SpaceSystem>').encode()
 
+    def read(self, value: str, resolve: list[str] | None = None) -> Mission:
+        """Reads the document of doc, T's size counting its terminator
+        (string-size-includes:counted-in, since undefined 12 is refused by
+        default).
+
+        Args:
+            value:   T's initialValue, as written in the document.
+            resolve: Further --resolve-open readings.
+
+        Returns:
+            The mission.
+        """
+        return Mission([self.doc(value)],
+                       resolve_open=["string-size-includes:counted-in",
+                                     *(resolve or [])])
+
     def packed(self, value: str, resolve: list[str]) -> bytes:
         """Packs command Go with S at its initialValue.
 
         Args:
             value:   S's initialValue, as written in the document.
-            resolve: The --resolve-open readings.
+            resolve: Further --resolve-open readings.
 
         Returns:
             The packed command.
         """
-        m = Mission([self.doc(value)], resolve_open=resolve)
+        m = self.read(value, resolve)
         return m.pack(m.meta_command(m.top, "/Sat/Go"), m.store())
 
     def test_u_is_read_with_no_option(self):
@@ -2461,19 +2477,19 @@ class StringEscapesTest(unittest.TestCase):
                 ValueError,
                 r"\\u0e9, with 3 hexadecimal digits at the end of the value,"
                 r" where \\u takes exactly four.*ISO/IEC 9899:2024, 6\.4\.3"):
-            Mission([self.doc(r"\u0e9")])
+            self.read(r"\u0e9")
 
     def test_a_surrogate_is_refused(self):
         with self.assertRaisesRegex(
                 ValueError, r"\\uD800, naming D800, a surrogate code point"):
-            Mission([self.doc(r"\uD800")])
+            self.read(r"\uD800")
 
     def test_big_u_is_refused_unless_full_escapes(self):
         with self.assertRaisesRegex(
                 ValueError,
                 r"\\U, that tcs-xtce doesn't read; "
                 r'resolve_open=\["string-escapes:full-escapes"\]'):
-            Mission([self.doc(r"\U0001F600")])
+            self.read(r"\U0001F600")
         self.assertEqual(
             self.packed(r"\U0001F600", ["string-escapes:full-escapes"]),
             b"\xf0\x9f\x98\x80\x00\x00\x00\x00")

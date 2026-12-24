@@ -1982,10 +1982,12 @@ static const char escapes_tail[] =
 	"</CommandContainer></MetaCommand></MetaCommandSet>"
 	"</CommandMetaData></SpaceSystem>";
 
-/** Reads the document of run_string_escapes with an initialValue.
+/** Reads the document of run_string_escapes with an initialValue, T's
+ * size counting its terminator (string-size-includes:counted-in, since
+ * undefined 12 is refused by default).
  *
  * @param value    The initialValue, as written in the document.
- * @param resolve  The --resolve-open readings, or NULL.
+ * @param resolve  Further --resolve-open readings, or NULL.
  * @param m        Where the mission goes, NULL if refused.
  * @param why      Where the read error goes, NULL if read.
  * @return         What reading it gave. */
@@ -1994,13 +1996,16 @@ static xtce_dyn_result read_escapes(const char *value, const char *resolve,
 				    xtce_dyn_read_error **why)
 {
 	static char doc[2048];
+	char all[256];
 	xtce_dyn_document docs[1];
 
 	snprintf(doc, sizeof doc, "%s%s%s", escapes_head, value, escapes_tail);
+	snprintf(all, sizeof all, "string-size-includes:counted-in%s%s",
+		resolve ? "," : "", resolve ? resolve : "");
 	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, strlen(doc));
 	*m = NULL;
 	*why = NULL;
-	return xtce_dyn_mission_read_resolved(docs, 1, resolve, m, why);
+	return xtce_dyn_mission_read_resolved(docs, 1, all, m, why);
 }
 
 /** Reads a string initialValue's \u escape as C reads a universal
