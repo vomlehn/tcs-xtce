@@ -1340,6 +1340,9 @@ pub const ISSUES: &[Issue] = &[
     // warning, as tcs-xtce 0 read it.
     was("progress-stage", &["reject", "as-given"], &["as-given"]),
     was("range-form", &["reject", "outside", "inside"], &["outside"]),
+    // A comparison of the raw value of a parameter whose type has no data
+    // encoding (incomplete 31): refused, the only reading.
+    issue("raw-no-encoding", &["reject"]),
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),

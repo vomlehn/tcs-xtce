@@ -22,7 +22,12 @@ value is its label, a ``str``, as ``Store.get`` and ``Mission.decode``
 give it; ``Store.set`` and ``Mission.encode`` take its label or its
 number, and ``Store.get_raw`` gives its number.  A value with no label
 raises ``PacketError``.  A boolean's raw value is what its encoding holds:
-an ``int``, 0 or 1, or its ``str`` for a boolean held as text.
+an ``int``, 0 or 1, or its ``str`` for a boolean held as text.  A
+calibrated value or a time set with ``Store.set``, or holding its
+initialValue, has no raw value until a packet holding it is unpacked
+into the store or ``Store.set_raw`` gives it one: ``Store.get_raw``
+gives ``UNENCODED``, which is false, as ``None`` is for a slot nothing
+has set, and isn't an error.
 
 ``Mission(docs, resolve_open=["overlap:runtime-error"])`` resolves what XTCE
 leaves undefined, incomplete, ambiguous or contradictory as the parser's
@@ -212,7 +217,10 @@ PacketError = _dynxtce.PacketError
 UnsupportedError = _dynxtce.UnsupportedError
 InvalidError = _dynxtce.InvalidError
 SetError = _dynxtce.SetError
+Unencoded = _dynxtce.Unencoded
+UNENCODED = _dynxtce.UNENCODED
 
 __all__ = ["Block", "Deframer", "InvalidError", "Issue", "Mission", "Monitor",
            "Node", "PacketError", "Scratch", "SetError", "Slot", "Space",
-           "Store", "SyncStatus", "Type", "UnsupportedError", "ValueSpace"]
+           "Store", "SyncStatus", "Type", "UNENCODED", "Unencoded",
+           "UnsupportedError", "ValueSpace"]

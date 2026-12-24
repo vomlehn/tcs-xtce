@@ -1472,12 +1472,13 @@ impl Compiler<'_> {
     /// is only read or set, never laid out in a packet: the value of a
     /// ParameterToSet, or of a condition's or a verifier's parameter.
     /// Such a value needs no data encoding (BaseDataType's annotation:
-    /// local values typically need none), and so an integer, float,
-    /// enumerated or boolean type without one is compiled with an
-    /// encoding that holds just the values the type's own attributes
-    /// give, kept apart from the types packets lay out, which still
-    /// refuse it (see `no_encoding`). Any other type is compiled
-    /// as [`Self::vtype`] compiles it.
+    /// local values typically need none), and so a type without one, or
+    /// an array or aggregate type with a part without one, is compiled
+    /// with an encoding that holds just the values the type's own
+    /// attributes give (see [`value_encoding`]), kept apart from the
+    /// types packets lay out, which still refuse it (see `no_encoding`).
+    /// A type of whose parts every one has an encoding is compiled as
+    /// [`Self::vtype`] compiles it.
     ///
     /// # Arguments
     ///
@@ -1490,18 +1491,14 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// As [`Self::vtype`]'s.
+    /// As [`Self::vtype`]'s; Unsupported, for a type without an encoding
+    /// whose own attributes don't bound its values, saying what to add.
     pub fn value_vtype(
         &mut self,
         key: &Key,
         table: TypeTable,
     ) -> Result<Arc<VType>> {
-        let t = self.inherited(key, table, &[])?;
-        let kind = t.kind();
-        let base = kind
-            .replace("ParameterType", "")
-            .replace("ArgumentType", "");
-        if t.data_encoding().is_some() || value_encoding(&t, &base).is_none() {
+        if !self.unencoded_part(key, table, &mut Vec::new())? {
             return self.vtype(key, table);
         }
         let cache = (table, key.clone());
@@ -1516,6 +1513,115 @@ impl Compiler<'_> {
         let vt = Arc::new(r?);
         self.unencoded.insert(cache, vt.clone());
         Ok(vt)
+    }
+
+    /// Says whether a type, or any type an array or aggregate type is made
+    /// of, has no data encoding, so that a value only read or set is
+    /// compiled by [`Self::value_vtype`] rather than [`Self::vtype`].
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    /// * `seen`  - The array and aggregate types it is inside, so that one
+    ///             that contains itself ends the search, left for
+    ///             compiling it to refuse.
+    ///
+    /// # Returns
+    ///
+    /// Whether it, or a part of it, has no encoding.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::inherited`]'s, or resolving an element's or a member's
+    /// type gives.
+    fn unencoded_part(
+        &mut self,
+        key: &Key,
+        table: TypeTable,
+        seen: &mut Vec<Key>,
+    ) -> Result<bool> {
+        if seen.contains(key) {
+            return Ok(false);
+        }
+        let t = self.inherited(key, table, &[])?;
+        let base = t
+            .kind()
+            .replace("ParameterType", "")
+            .replace("ArgumentType", "");
+        let parts: Vec<String> = match base.as_str() {
+            "AbsoluteTime" | "RelativeTime" => return Ok(t.time().0.is_none()),
+            "Array" => match t.array().expect("an array type") {
+                super::xtype::ArrayRef::P(a) => vec![a.array_type_ref.clone()],
+                super::xtype::ArrayRef::A(a) => vec![a.array_type_ref.clone()],
+            },
+            "Aggregate" => t
+                .member_list()
+                .expect("an aggregate type")
+                .member
+                .iter()
+                .map(|m| m.type_ref.clone())
+                .collect(),
+            _ => return Ok(t.data_encoding().is_none()),
+        };
+        let path = self.types(table).get(key).expect("a type's key").0.clone();
+        seen.push(key.clone());
+        for r in parts {
+            let part = self.resolve_type(&r, &path, table, "part type")?;
+            if self.unencoded_part(&part, table, seen)? {
+                seen.pop();
+                return Ok(true);
+            }
+        }
+        seen.pop();
+        Ok(false)
+    }
+
+    /// Says whether a compiled parameter type was compiled without a data
+    /// encoding of its own, or with a part without one, for a value only
+    /// read or set (see [`Self::value_vtype`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// Whether it was.
+    pub fn unencoded_value(&self, vt: &VType) -> bool {
+        self.unencoded.iter().any(|((table, _), u)| {
+            *table == TypeTable::Param && u.key == vt.key
+        })
+    }
+
+    /// Compiles a part of an array or aggregate type, its element type or
+    /// a member's type, as the whole is compiled.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`        - The part's type's key.
+    /// * `table`      - The table it is in.
+    /// * `value_only` - Whether the whole is compiled for a value only
+    ///                  read or set (see [`Self::value_vtype`]).
+    ///
+    /// # Returns
+    ///
+    /// The compiled type.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::vtype`]'s or [`Self::value_vtype`]'s.
+    fn part_vtype(
+        &mut self,
+        key: &Key,
+        table: TypeTable,
+        value_only: bool,
+    ) -> Result<Arc<VType>> {
+        if value_only {
+            self.value_vtype(key, table)
+        } else {
+            self.vtype(key, table)
+        }
     }
 
     /// Refuses a type without an encoding, as `--resolve-open` says,
@@ -2226,12 +2332,17 @@ impl Compiler<'_> {
             .replace("ArgumentType", "");
         match base.as_str() {
             "AbsoluteTime" | "RelativeTime" => {
-                return self
-                    .time_type(key, table, &base, &t, &path, xdefs, &where_)
+                return self.time_type(
+                    key, table, &base, &t, &path, xdefs, value_only, &where_,
+                )
             }
-            "Array" => return self.array_type(key, table, &path, &t, &where_),
+            "Array" => {
+                return self
+                    .array_type(key, table, &path, &t, value_only, &where_)
+            }
             "Aggregate" => {
-                return self.aggregate_type(key, table, &path, &t, &where_)
+                return self
+                    .aggregate_type(key, table, &path, &t, value_only, &where_)
             }
             "Integer" | "Float" | "Enumerated" | "Boolean" | "String"
             | "Binary" => {}
@@ -2249,10 +2360,10 @@ impl Compiler<'_> {
             // A value only read or set, never laid out, such as a local
             // parameter a ParameterToSet sets, needs no encoding: its
             // type's own attributes say what values it holds.
-            None if value_only => match value_encoding(&t, &base) {
-                Some(enc) => ("no encoding", enc, None),
-                None => return self.no_encoding(&where_),
-            },
+            None if value_only => {
+                let enc = value_encoding(&t, &base, chars, &where_)?;
+                ("no encoding", enc, None)
+            }
             // BaseDataType: "Encoding is only necessary when the type is
             // telemetered in some form", without saying what a type
             // without one is when it is (incomplete 3). One no packet lays
@@ -2735,6 +2846,9 @@ impl Compiler<'_> {
     /// * `xdefs`  - The names of its transform algorithms' functions and
     ///              their InputSets, as
     ///              [`Compiler::transform_definitions`] gives them.
+    /// * `value_only` - Whether it is compiled for a value only read or
+    ///              set, never laid out (see [`Compiler::value_vtype`]),
+    ///              which needs no Encoding.
     /// * `where_` - What it is, for error messages.
     ///
     /// # Returns
@@ -2759,10 +2873,16 @@ impl Compiler<'_> {
             Option<(Option<String>, Option<String>)>,
             (Option<InputSetDef>, Option<InputSetDef>),
         ),
+        value_only: bool,
         where_: &str,
     ) -> Result<VType> {
         let (xnames, xsets) = xdefs;
         let (enc, rt) = t.time();
+        let what = if base == "AbsoluteTime" {
+            "absolute"
+        } else {
+            "relative"
+        };
         let Some(enc) = enc else {
             // The schema says a time type "must have a data encoding set"
             // (contradictory 12): under time-no-encoding:invalid an issue
@@ -2780,6 +2900,18 @@ impl Compiler<'_> {
                      lays it out"
                 ));
             }
+            if value_only {
+                // A value only read or set holds its seconds, which a
+                // double holds whatever they are: with no Encoding there
+                // are no units, scale or offset to apply.
+                let ref_ = reference_time(rt, where_)?;
+                let enc = float_encoding(64);
+                let mut vt = VType::new(&qname(key), t.name(), "float", enc);
+                vt.doc = format!("{what} time, seconds {ref_}");
+                vt.absolute_time = base == "AbsoluteTime";
+                vt.relative_time = base == "RelativeTime";
+                return Ok(vt);
+            }
             return self.unlaid(
                 "time-no-encoding",
                 where_,
@@ -2793,11 +2925,6 @@ impl Compiler<'_> {
         check_calendar_unit(&self.resolve, units, where_, "a time encoded")?;
         let scale = enc.scale.unwrap_or(1.0);
         let offset = enc.offset.unwrap_or(0.0);
-        let what = if base == "AbsoluteTime" {
-            "absolute"
-        } else {
-            "relative"
-        };
         let ref_ = reference_time(rt, where_)?;
         let e = match &enc.choice {
             x::EncodingChoice::BinaryDataEncoding(e) => EncRef::Bin(e),
@@ -2909,6 +3036,9 @@ impl Compiler<'_> {
     /// * `table`  - The table it is in.
     /// * `path`   - The key of the SpaceSystem it is defined in.
     /// * `t`      - The XTCE type.
+    /// * `value_only` - Whether it is compiled for a value only read or
+    ///              set, never laid out (see [`Compiler::value_vtype`]),
+    ///              whose element type needs no encoding.
     /// * `where_` - What it is, for error messages.
     ///
     /// # Returns
@@ -2924,6 +3054,7 @@ impl Compiler<'_> {
         table: TypeTable,
         path: &Key,
         t: &XType,
+        value_only: bool,
         where_: &str,
     ) -> Result<VType> {
         let a = t.array().expect("an array type");
@@ -2935,7 +3066,7 @@ impl Compiler<'_> {
             self.resolve_type(elem_ref, path, table, "array element type")?;
         // An element may itself be an array, and its size may come from
         // another value: each packet entry binds it.
-        let elem = self.vtype(&ekey, table)?;
+        let elem = self.part_vtype(&ekey, table, value_only)?;
         if elem.enc.takes_rest() {
             return unsupported(format!(
                 "{where_}: elements of type {}, binary data of size -1 that \
@@ -3136,6 +3267,9 @@ impl Compiler<'_> {
     /// * `table`  - The table it is in.
     /// * `path`   - The key of the SpaceSystem it is defined in.
     /// * `t`      - The XTCE type.
+    /// * `value_only` - Whether it is compiled for a value only read or
+    ///              set, never laid out (see [`Compiler::value_vtype`]),
+    ///              whose members' types need no encoding.
     /// * `where_` - What it is, for error messages.
     ///
     /// # Returns
@@ -3153,6 +3287,7 @@ impl Compiler<'_> {
         table: TypeTable,
         path: &Key,
         t: &XType,
+        value_only: bool,
         where_: &str,
     ) -> Result<VType> {
         let cache = (table, key.clone());
@@ -3168,7 +3303,7 @@ impl Compiler<'_> {
             return invalid(format!("{where_}: aggregate without members"));
         }
         self.aggregating.insert(cache.clone());
-        let r = self.members(ml, table, path, key, where_);
+        let r = self.members(ml, table, path, key, value_only, where_);
         self.aggregating.remove(&cache);
         let members = r?;
         Ok(VType::new(
@@ -3402,6 +3537,8 @@ impl Compiler<'_> {
     /// * `table`  - The table it is in.
     /// * `path`   - The key of the SpaceSystem it is defined in.
     /// * `key`    - The aggregate type's key.
+    /// * `value_only` - Whether it is compiled for a value only read or
+    ///              set, never laid out (see [`Compiler::value_vtype`]).
     /// * `where_` - What it is, for error messages.
     ///
     /// # Returns
@@ -3417,6 +3554,7 @@ impl Compiler<'_> {
         table: TypeTable,
         path: &Key,
         key: &Key,
+        value_only: bool,
         where_: &str,
     ) -> Result<Vec<Member>> {
         let mut names = Namer::default();
@@ -3426,7 +3564,7 @@ impl Compiler<'_> {
             super::check_name_characters(&self.resolve, &m.name, where_)?;
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
-            let mt = self.vtype(&mkey, table)?;
+            let mt = self.part_vtype(&mkey, table, value_only)?;
             if mt.enc.takes_rest() {
                 return unsupported(format!(
                     "{where_}: member {} of type {}, binary data of size -1 \
@@ -5906,20 +6044,37 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// `signed`, 32 and true by default; a float type's its `sizeInBits`,
 /// where given, else a 64-bit float, which holds every value of a
 /// smaller one; an enumeration's its labels' values, which a 64-bit
-/// integer holds; and a boolean's 0 and 1. No packet holds the encoding:
-/// the types packets lay out refuse a type without one.
+/// integer holds; a boolean's 0 and 1; and a string type's the strings
+/// of at most its SizeRangeInCharacters' `maxInclusive` characters, held
+/// as UTF-8, up to 4 bytes each. A binary type has no attribute that
+/// bounds its size. No packet holds the encoding: the types packets lay
+/// out refuse a type without one.
 ///
 /// # Arguments
 ///
-/// * `t`    - The type.
-/// * `base` - Its kind without `ParameterType` or `ArgumentType`, such
-///            as `Integer`.
+/// * `t`      - The type.
+/// * `base`   - Its kind without `ParameterType` or `ArgumentType`, such
+///              as `Integer`.
+/// * `chars`  - A string type's least and most characters, as its
+///              SizeRangeInCharacters gives them, if it has one.
+/// * `where_` - What the type is, for messages.
 ///
 /// # Returns
 ///
-/// The encoding, or `None` for a kind whose values its attributes don't
-/// bound, such as a string, binary, time, array or aggregate type.
-fn value_encoding(t: &XType, base: &str) -> Option<Encoding> {
+/// The encoding.
+///
+/// # Errors
+///
+/// Unsupported, for a string type without a `maxInclusive` and for a
+/// binary type, whose values nothing but an encoding bounds, saying what
+/// to give the type; for any other kind, which [`Compiler::vtype_inner`]
+/// doesn't compile here.
+fn value_encoding(
+    t: &XType,
+    base: &str,
+    chars: Option<(i64, i64)>,
+    where_: &str,
+) -> Result<Encoding> {
     let int = |bits: i64, signed: bool| {
         Encoding::Int(IntEnc {
             bits,
@@ -5928,21 +6083,78 @@ fn value_encoding(t: &XType, base: &str) -> Option<Encoding> {
             lsb: false,
         })
     };
+    // tcs-xtce gives every value its room before it runs, and so needs
+    // the most a value may hold.
+    let unbounded = |what: &str, add: &str| {
+        unsupported(format!(
+            "{where_}: a {what} type without a data encoding, whose values \
+             nothing bounds: a value that is only set or compared needs no \
+             encoding, but tcs-xtce gives every value its room before it \
+             runs, and so needs the most a value may hold; give the type \
+             {add}"
+        ))
+    };
     match base {
         "Integer" => {
             let (size, signed) = t.int_size();
-            Some(int(size.unwrap_or(32), signed != Some(false)))
+            Ok(int(size.unwrap_or(32), signed != Some(false)))
         }
-        "Float" => Some(Encoding::Float(FloatEnc {
-            bits: t.float_size().unwrap_or(64),
-            fmt: "IEEE754".into(),
-            order: Order::Be,
-            lsb: false,
-        })),
-        "Enumerated" => Some(int(64, true)),
-        "Boolean" => Some(int(1, false)),
-        _ => None,
+        "Float" => Ok(float_encoding(t.float_size().unwrap_or(64))),
+        "Enumerated" => Ok(int(64, true)),
+        "Boolean" => Ok(int(1, false)),
+        "String" => {
+            // At most 4 bytes of UTF-8 a character.
+            let most = chars
+                .map(|(_, hi)| hi)
+                .filter(|&hi| hi != i64::MAX)
+                .and_then(|hi| hi.checked_mul(32));
+            let Some(max_bits) = most else {
+                return unbounded(
+                    "string",
+                    "a SizeRangeInCharacters with a maxInclusive, or a data \
+                     encoding",
+                );
+            };
+            Ok(Encoding::String(StringEnc {
+                fixed_bits: None,
+                max_bits,
+                terminator: None,
+                size_tag_bits: None,
+                dyn_: None,
+                charset: "UTF-8".into(),
+                lsb: false,
+                tag_little: false,
+                tag_unit: TagUnit::Bytes,
+                must_fill: false,
+                always_terminated: false,
+            }))
+        }
+        "Binary" => unbounded(
+            "binary",
+            "a BinaryDataEncoding with a SizeInBits, as BinaryDataType \
+             has no size of its own",
+        ),
+        _ => unsupported(format!("{where_}: {base} is not supported")),
     }
+}
+
+/// Gives an IEEE 754 float encoding, most significant byte first, which
+/// no packet holds: a value only read or set keeps its value in one.
+///
+/// # Arguments
+///
+/// * `bits` - Its size, 32 or 64 (or another size XTCE allows).
+///
+/// # Returns
+///
+/// The encoding.
+fn float_encoding(bits: i64) -> Encoding {
+    Encoding::Float(FloatEnc {
+        bits,
+        fmt: "IEEE754".into(),
+        order: Order::Be,
+        lsb: false,
+    })
 }
 
 /// Refuses a type held in an encoding that XTCE's BaseDataType allows it

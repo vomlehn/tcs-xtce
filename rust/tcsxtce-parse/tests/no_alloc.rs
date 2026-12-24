@@ -308,7 +308,11 @@ fn raw_values_pack_without_allocating() {
         assert_eq!(packed, &raw[..], "raw values ({round})");
         assert_eq!(made, 0, "packing raw values ({round}) allocates");
         // The raw value set is given back as it was set.
-        assert_eq!(store.get_raw(us), Some(Datum::Big(&u_raw)), "({round})");
+        assert_eq!(
+            store.get_raw(us).value(),
+            Some(Datum::Big(&u_raw)),
+            "({round})"
+        );
         store.set(rs, Datum::Float(2f64.powi(62))).unwrap();
         store.set(ns, Datum::Int(12)).unwrap();
         store.set(ws, Datum::Int(14)).unwrap();

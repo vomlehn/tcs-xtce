@@ -50,7 +50,7 @@ fn set_and_pack(m: &Mission, x: f64) -> (String, Vec<u8>) {
     let slot = m.parameter(m.top(), "/Sat/X").unwrap();
     let mut store = m.store();
     store.set(slot, Datum::Float(x)).unwrap();
-    let raw = format!("{:?}", store.get_raw(slot));
+    let raw = format!("{:?}", store.get_raw(slot).value());
     let mut out = Buffer::with_capacity(8);
     let bytes = m.pack(p, &store, &mut out).unwrap().to_vec();
     (raw, bytes)
@@ -65,7 +65,7 @@ fn an_unpacked_raw_value_is_the_integer() {
     m.unpack(p, &[42], &mut scratch).unwrap();
     let mut store = m.store();
     store.commit(&scratch).unwrap();
-    assert_eq!(store.get_raw(x), Some(Datum::Int(42)));
+    assert_eq!(store.get_raw(x).value(), Some(Datum::Int(42)));
     assert_eq!(store.get(x), Some(Datum::Float(42.0)));
 }
 
@@ -105,5 +105,5 @@ fn a_value_the_encoding_cant_hold_is_refused_when_set() {
     assert!(matches!(e, SetError::Encode(_)), "{e:?}");
     // 255.5 rounds to 255, which it holds.
     store.set(x, Datum::Float(255.5)).unwrap();
-    assert_eq!(store.get_raw(x), Some(Datum::Int(255)));
+    assert_eq!(store.get_raw(x).value(), Some(Datum::Int(255)));
 }

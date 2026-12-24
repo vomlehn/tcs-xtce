@@ -4126,11 +4126,14 @@ Times
    C's ``xtce_dyn_store_get_raw`` and Python's ``Store.get_raw``), as
    ``Datum::Int`` or ``Datum::Float`` rather than ``Datum::Time``, and
    ``Store.set_raw`` takes it, refusing seconds; ``Store.get`` gives the
-   seconds. A value set with ``Store.set`` has no raw value until it is
-   packed and unpacked, so ``get_raw`` gives its seconds, as it gives a
-   calibrated value's engineering value. tcs-xtce 0.8.2 and earlier gave
-   a time with no ``units``, ``scale``, ``offset`` or calibrator its
-   seconds as its raw value. Generated code keeps no time's raw value,
+   seconds. A value set with ``Store.set``, or holding its
+   initialValue, has no raw value until a packet holding it is unpacked
+   into the store, as a calibrated value set so has none: ``get_raw``
+   says so (Rust's ``RawValue::Unencoded``, C's
+   ``XTCE_DYN_RAW_UNENCODED``, Python's ``UNENCODED``), rather than give
+   its seconds or its engineering value, as tcs-xtce 0.8.2 and earlier
+   did. Those versions also gave a time with no ``units``, ``scale``,
+   ``offset`` or calibrator its seconds as its raw value. Generated code keeps no time's raw value,
    as it keeps no other's, beyond those that alarms and validity
    conditions compare (see Criteria, below).
 

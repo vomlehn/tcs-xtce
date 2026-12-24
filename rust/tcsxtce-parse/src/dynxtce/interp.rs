@@ -720,6 +720,68 @@ fn byte_order<'b>(o: &Order, buf: &'b mut [u8]) -> ByteOrder<'b> {
     }
 }
 
+/// Describes an integer encoding of more than 64 bits as the wide reader
+/// and writer (`crate::dynxtce::wide`) take it: its size, bit order, byte
+/// order, kind of integer and BCD packing, the byte order's list put in
+/// a buffer the caller keeps, so that nothing is allocated.
+///
+/// # Arguments
+///
+/// * `vt`     - The type, whose encoding is `e`.
+/// * `e`      - The encoding.
+/// * `buf`    - Where a byte order list's bytes go.
+/// * `signed` - Whether the value read or written is signed: the
+///              engineering value's sign ([`VType::signed`]) where an
+///              engineering value is read or written, and the encoding's
+///              where a raw value is.
+///
+/// # Returns
+///
+/// The description.
+fn wide_form<'b>(
+    vt: &VType,
+    e: &crate::model::IntEnc,
+    buf: &'b mut [u8; crate::dynxtce::wide::MAX_BYTES],
+    signed: bool,
+) -> crate::dynxtce::wide::Wide<'b> {
+    crate::dynxtce::wide::Wide {
+        bits: e.bits as u32,
+        lsb: e.lsb,
+        order: byte_order(&e.order, buf),
+        spp: e.order == Order::LeSpp,
+        enc: int_enc(vt),
+        bcd: bcd(&e.encoding),
+        signed,
+    }
+}
+
+/// Writes a boolean's value, 0 or 1, or a boolean's raw value kept under
+/// `--resolve-open unlisted-enum:accept` (undefined 13), in an integer
+/// encoding of more than 64 bits: as a plain unsigned integer, whatever
+/// the encoding's kind of integer or BCD.
+///
+/// # Arguments
+///
+/// * `w`    - The writer.
+/// * `form` - The encoding, as [`wide_form`] describes it.
+/// * `x`    - The value.
+///
+/// # Errors
+///
+/// As writing it fails.
+fn write_wide_plain(
+    w: &mut BitWriter<'_>,
+    form: crate::dynxtce::wide::Wide<'_>,
+    x: i128,
+) -> pk::Result<()> {
+    let form = crate::dynxtce::wide::Wide {
+        signed: false,
+        bcd: None,
+        ..form
+    };
+    crate::dynxtce::wide::write(w, form, &crate::dynxtce::wide::from_i128(x))
+}
+
 /// Says whether the runtime's plain reader and writer handle an encoding:
 /// most significant bit first, big endian or whole-byte little endian, at
 /// most 64 bits.
@@ -1917,15 +1979,7 @@ fn read_plain(
         }
         Encoding::Int(e) if e.bits > 64 => {
             let mut ob = [0u8; crate::dynxtce::wide::MAX_BYTES];
-            let w = crate::dynxtce::wide::Wide {
-                bits: e.bits as u32,
-                lsb: e.lsb,
-                order: byte_order(&e.order, &mut ob),
-                spp: e.order == Order::LeSpp,
-                enc: int_enc(vt),
-                bcd: bcd(&e.encoding),
-                signed: vt.signed(),
-            };
+            let w = wide_form(vt, e, &mut ob, vt.signed());
             *dst = if vt.kind == "float" {
                 let x = crate::dynxtce::wide::read_f64(r, w)?;
                 Val::Float(calibrate(vt, x, vals)?)
@@ -6630,17 +6684,9 @@ fn write_raw(
     };
     match (&vt.enc, int, v) {
         (Encoding::Int(e), Some(x), _) if e.bits > 64 => {
-            let enc = int_enc(vt);
+            let signed = int_enc(vt) != IntEncoding::Unsigned;
             let mut ob = [0u8; crate::dynxtce::wide::MAX_BYTES];
-            let w_ = crate::dynxtce::wide::Wide {
-                bits: e.bits as u32,
-                lsb: e.lsb,
-                order: byte_order(&e.order, &mut ob),
-                spp: e.order == Order::LeSpp,
-                enc,
-                bcd: bcd(&e.encoding),
-                signed: enc != IntEncoding::Unsigned,
-            };
+            let w_ = wide_form(vt, e, &mut ob, signed);
             crate::dynxtce::wide::write(w, w_, &x)
         }
         (Encoding::Int(e), Some(x), _) => {
@@ -7047,15 +7093,8 @@ enum KeptRaw {
 fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
     let wide = |e: &crate::model::IntEnc, y: f64| {
         let mut ob = [0u8; crate::dynxtce::wide::MAX_BYTES];
-        let w = crate::dynxtce::wide::Wide {
-            bits: e.bits as u32,
-            lsb: e.lsb,
-            order: byte_order(&e.order, &mut ob),
-            spp: e.order == Order::LeSpp,
-            enc: int_enc(vt),
-            bcd: bcd(&e.encoding),
-            signed: int_enc(vt) != IntEncoding::Unsigned,
-        };
+        let signed = int_enc(vt) != IntEncoding::Unsigned;
+        let w = wide_form(vt, e, &mut ob, signed);
         let x = crate::dynxtce::wide::raw_of_f64(w, y, round_mode(vt, vals))?;
         Ok(KeptRaw::Wide(x))
     };
@@ -7449,15 +7488,7 @@ fn write_plain(
         }
         (Encoding::Int(e), _) if e.bits > 64 => {
             let mut ob = [0u8; crate::dynxtce::wide::MAX_BYTES];
-            let w_ = crate::dynxtce::wide::Wide {
-                bits: e.bits as u32,
-                lsb: e.lsb,
-                order: byte_order(&e.order, &mut ob),
-                spp: e.order == Order::LeSpp,
-                enc: int_enc(vt),
-                bcd: bcd(&e.encoding),
-                signed: vt.signed(),
-            };
+            let w_ = wide_form(vt, e, &mut ob, vt.signed());
             match v {
                 Val::Float(x) => {
                     let y = uncalibrate(vt, *x, vals)?;
@@ -7487,26 +7518,10 @@ fn write_plain(
                         round_mode(vt, vals),
                     )
                 }
-                Val::Bool(b) => {
-                    let w_ = crate::dynxtce::wide::Wide {
-                        signed: false,
-                        bcd: None,
-                        ..w_
-                    };
-                    let x = crate::dynxtce::wide::from_i128(*b as i128);
-                    crate::dynxtce::wide::write(w, w_, &x)
-                }
+                Val::Bool(b) => write_wide_plain(w, w_, *b as i128),
                 // A raw value kept under unlisted-enum:accept (undefined
                 // 13).
-                Val::Int(x) if vt.bool_raw => {
-                    let w_ = crate::dynxtce::wide::Wide {
-                        signed: false,
-                        bcd: None,
-                        ..w_
-                    };
-                    let x = crate::dynxtce::wide::from_i128(*x);
-                    crate::dynxtce::wide::write(w, w_, &x)
-                }
+                Val::Int(x) if vt.bool_raw => write_wide_plain(w, w_, *x),
                 Val::Big(x) => crate::dynxtce::wide::write(w, w_, x),
                 _ => Err(PacketError::OutOfRange { field: F }),
             }

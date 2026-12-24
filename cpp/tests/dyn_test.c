@@ -47,6 +47,24 @@ static int ok(xtce_dyn_result r, const xtce_dyn_mission *m, const char *what)
 	return 0;
 }
 
+/** Gets a slot's raw value, recording a failed call as ok() does.
+ *
+ * @param m     The mission.
+ * @param s     The store.
+ * @param h     The slot.
+ * @param d     Where the value goes.
+ * @param what  What is got, for a failure's message.
+ * @return      Whether the call succeeded and the slot has a raw value
+ *              (XTCE_DYN_RAW_VALUE). */
+static int has_raw(const xtce_dyn_mission *m, xtce_dyn_store *s,
+		   xtce_dyn_slot h, xtce_dyn_datum *d, const char *what)
+{
+	xtce_dyn_raw_state state = XTCE_DYN_RAW_UNSET;
+
+	return ok(xtce_dyn_store_get_raw(m, s, h, d, &state), m, what)
+	       && state == XTCE_DYN_RAW_VALUE;
+}
+
 /** Says whether the whole message of a read error holds some text, and
  * frees it.
  *
@@ -1508,7 +1526,6 @@ static void run_float_int_raw(void)
 	xtce_dyn_datum d;
 	xtce_dyn_result r;
 	xtce_bytes_ref out;
-	bool has;
 
 	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
 	/* How a float is rounded to the integer is open (undefined 14). */
@@ -1526,9 +1543,8 @@ static void run_float_int_raw(void)
 	   m, "/Sat/P");
 	d = xtce_dyn_float_datum(42.0);
 	ok(xtce_dyn_store_set(m, store, slot, &d), m, "42.0 is set");
-	ok(xtce_dyn_store_get_raw(m, store, slot, &d, &has), m,
-	   "its raw value");
-	check(has && d.kind == XTCE_DYN_KIND_INT && d.i == 42,
+	check(has_raw(m, store, slot, &d, "its raw value")
+	      && d.kind == XTCE_DYN_KIND_INT && d.i == 42,
 	      "the raw value of 42.0 is the integer 42");
 	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack 42.0")
 	      && out.len == 1 && out.ptr[0] == 42,
@@ -1538,6 +1554,78 @@ static void run_float_int_raw(void)
 	check(r.status == XTCE_DYN_STATUS_SET
 	      && r.error == XTCE_DYN_ERROR_SET_RANGE,
 	      "256.0 is more than the encoding holds");
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Sets a float type with a calibrator, 2x + 1, held in an 8-bit unsigned
+ * IntegerDataEncoding: until a packet holding it is unpacked, its raw
+ * value is XTCE_DYN_RAW_UNENCODED, as the Rust store's is
+ * RawValue::Unencoded, not its engineering value; once one is, it is the
+ * integer the packet held. */
+static void run_unencoded_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<FloatParameterType name=\"F\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"><DefaultCalibrator>"
+		"<PolynomialCalibrator>"
+		"<Term coefficient=\"1\" exponent=\"0\"/>"
+		"<Term coefficient=\"2\" exponent=\"1\"/>"
+		"</PolynomialCalibrator></DefaultCalibrator>"
+		"</IntegerDataEncoding></FloatParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"F\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_node p, got;
+	xtce_dyn_datum d;
+	xtce_dyn_raw_state state = XTCE_DYN_RAW_VALUE;
+	xtce_bytes_ref out;
+	uint8_t packet[1];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, "all:tcsxtce-0", &m,
+					       NULL),
+		NULL, "a calibrated float"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	check(ok(xtce_dyn_store_get_raw(m, store, slot, &d, &state), m,
+		 "an unset raw value")
+	      && state == XTCE_DYN_RAW_UNSET,
+	      "an unset slot has no raw value");
+	d = xtce_dyn_float_datum(7.0);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "7.0 is set");
+	check(ok(xtce_dyn_store_get_raw(m, store, slot, &d, &state), m,
+		 "an unencoded raw value")
+	      && state == XTCE_DYN_RAW_UNENCODED,
+	      "a calibrated value set has no raw value until unpacked");
+	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack 7.0")
+	      && out.len == 1 && out.ptr[0] == 3,
+	      "7.0 is packed as 3");
+	packet[0] = out.ptr[0];
+	ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got), m,
+	   "unpack P");
+	ok(xtce_dyn_commit(store, scratch), m, "commit P");
+	check(has_raw(m, store, slot, &d, "an unpacked raw value")
+	      && d.kind == XTCE_DYN_KIND_INT && d.i == 3,
+	      "the unpacked raw value is 3");
+	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
 }
@@ -1885,9 +1973,8 @@ static void run_time_raw(void)
 	   "unpacking the times");
 	ok(xtce_dyn_commit(store, scratch), m, "committing the times");
 	for (i = 0; i < 2; i++) {
-		ok(xtce_dyn_store_get_raw(m, store, slot[i], &d, &has), m,
-		   "a time's raw value");
-		check(has && d.kind == XTCE_DYN_KIND_INT && d.i == counts[i],
+		check(has_raw(m, store, slot[i], &d, "a time's raw value")
+		      && d.kind == XTCE_DYN_KIND_INT && d.i == counts[i],
 		      "a time's raw value is the count the packet held");
 		ok(xtce_dyn_store_get(m, store, slot[i], &d, &has), m,
 		   "a time's value");
@@ -2614,7 +2701,6 @@ static void run_raw_u128(void)
 	xtce_dyn_node p, got;
 	xtce_dyn_slot u;
 	xtce_dyn_datum d;
-	bool has = false;
 
 	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
 	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
@@ -2640,17 +2726,14 @@ static void run_raw_u128(void)
 	 * 2^127 + 5, which is 2^126 as a double. */
 	check(peeked_kind == XTCE_DYN_KIND_FLOAT && peeked_f == 0x1p126,
 	      "Peek given U's engineering value, 2^126");
-	check(ok(xtce_dyn_store_get_raw(m, store, u, &d, &has), m,
-		 "get U's raw value")
-	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
+	check(has_raw(m, store, u, &d, "get U's raw value")
+	      && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
 	      "U's raw value given back after packing");
 	ok(xtce_dyn_unpack(m, p, want, sizeof want, scratch, &got), m,
 	   "unpack P");
 	ok(xtce_dyn_commit(store, scratch), m, "commit P");
-	has = false;
-	check(ok(xtce_dyn_store_get_raw(m, store, u, &d, &has), m,
-		 "get U's unpacked raw value")
-	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
+	check(has_raw(m, store, u, &d, "get U's unpacked raw value")
+	      && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
 	      "U's raw value given back after unpacking");
 	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_store_free(store);
@@ -3073,9 +3156,8 @@ static void run_interface(xtce_dyn_mission *m)
 		ok(xtce_dyn_parameter(m, top, "/Demo/APID", &apid, NULL, 0,
 				      NULL),
 		   m, "APID");
-		check(ok(xtce_dyn_store_get_raw(m, store, apid, &d, &has), m,
-			 "get_raw")
-		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 100,
+		check(has_raw(m, store, apid, &d, "get_raw")
+		      && d.kind == XTCE_DYN_KIND_INT && d.i == 100,
 		      "a fixed APID's raw value is 100");
 	}
 	{
@@ -3087,9 +3169,8 @@ static void run_interface(xtce_dyn_mission *m)
 		ok(xtce_dyn_parameter(m, top, "/Demo/SecHdrFlag", &flag, NULL,
 				      0, NULL),
 		   m, "SecHdrFlag");
-		check(ok(xtce_dyn_store_get_raw(m, store, flag, &d, &has), m,
-			 "get_raw")
-		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 1,
+		check(has_raw(m, store, flag, &d, "get_raw")
+		      && d.kind == XTCE_DYN_KIND_INT && d.i == 1,
 		      "a boolean's raw value is the integer 1");
 		ok(xtce_dyn_parameter(m, top, "/Demo/Answer", &answer, NULL, 0,
 				      NULL),
@@ -3097,9 +3178,8 @@ static void run_interface(xtce_dyn_mission *m)
 		d.kind = XTCE_DYN_KIND_BOOL;
 		d.b = true;
 		ok(xtce_dyn_store_set(m, store, answer, &d), m, "set Answer");
-		check(ok(xtce_dyn_store_get_raw(m, store, answer, &d, &has), m,
-			 "get_raw")
-		      && has && d.kind == XTCE_DYN_KIND_STR && d.len == 3
+		check(has_raw(m, store, answer, &d, "get_raw")
+		      && d.kind == XTCE_DYN_KIND_STR && d.len == 3
 		      && memcmp(d.bytes, "yes", 3) == 0,
 		      "a boolean held as text's raw value is its text");
 		xtce_dyn_store_clear(m, store, answer);
@@ -4922,6 +5002,7 @@ int main(int argc, char **argv)
 	run_range();
 	run_raw_range();
 	run_float_int_raw();
+	run_unencoded_raw();
 	run_restriction_encode();
 	run_check_encode();
 	run_time_raw();

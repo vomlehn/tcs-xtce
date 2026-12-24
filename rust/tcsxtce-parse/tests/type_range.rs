@@ -250,7 +250,7 @@ fn a_raw_value_its_encoding_does_not_hold_is_refused_when_set() {
             assert!(said.starts_with(&format!("/Sat/X: {v} is ")), "{said}");
             assert!(said.contains(says), "{encoding}: {said}");
             // The slot is left as it was.
-            assert_eq!(store.get_raw(x), None, "{encoding}");
+            assert_eq!(store.get_raw(x).value(), None, "{encoding}");
         }
         for v in [lo, hi] {
             store.set_raw(x, Datum::Int(v)).unwrap();

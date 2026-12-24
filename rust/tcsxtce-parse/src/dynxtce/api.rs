@@ -64,6 +64,37 @@ pub enum Datum<'s> {
     Time(f64),
 }
 
+/// A slot's raw value, as [`Store::get_raw`] gives it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum RawValue<'s> {
+    /// The raw value.
+    Value(Datum<'s>),
+    /// Nothing has set the slot.
+    Unset,
+    /// The slot holds an engineering value whose raw value only encoding
+    /// works out, a calibrated value's or a time's, given with
+    /// [`Store::set`] or by its initialValue: it has none until a packet
+    /// holding it is unpacked into the store, or [`Store::set_raw`] gives
+    /// it one. This is not a fault: packing still encodes the value.
+    Unencoded,
+}
+
+impl<'s> RawValue<'s> {
+    /// Gives the raw value, if the slot has one.
+    ///
+    /// # Returns
+    ///
+    /// The value, or `None` for [`RawValue::Unset`] and
+    /// [`RawValue::Unencoded`].
+    pub fn value(self) -> Option<Datum<'s>> {
+        match self {
+            RawValue::Value(d) => Some(d),
+            RawValue::Unset | RawValue::Unencoded => None,
+        }
+    }
+}
+
 /// What [`Mission::measure`] makes of a packet's first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -2820,10 +2851,12 @@ impl Store {
     /// value; the text of a boolean held as text, its `oneStringValue` or
     /// `zeroStringValue`; or what `set_raw` gave. A float set with
     /// [`Store::set`] in an integer encoding without a calibrator gives
-    /// the integer that encoding holds for it. A value set with
-    /// [`Store::set`] and not yet unpacked gives its engineering value for
-    /// a calibrated slot or a time, whose raw value only encoding works
-    /// out.
+    /// the integer that encoding holds for it. A calibrated value or a
+    /// time set with [`Store::set`], or holding its initialValue, has no
+    /// raw value yet: encoding works it out, and a calibrator may read
+    /// the packet's other values, so it is [`RawValue::Unencoded`] until
+    /// a packet holding it is unpacked into the store or
+    /// [`Store::set_raw`] gives it one.
     ///
     /// # Arguments
     ///
@@ -2831,12 +2864,40 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The raw value, or `None` if nothing has set it.
-    pub fn get_raw(&self, slot: SlotId) -> Option<Datum<'_>> {
+    /// The raw value; [`RawValue::Unset`] if nothing has set the slot, or
+    /// it is another mission's; or [`RawValue::Unencoded`].
+    pub fn get_raw(&self, slot: SlotId) -> RawValue<'_> {
         if slot.mission != self.mission {
-            return None;
+            return RawValue::Unset;
         }
         let i = slot.index;
+        let unencoded = self.raws.val(i as i64).is_none()
+            && self.values.val(i as i64).is_some()
+            && interp::keeps_raw(&self.types[i]);
+        if unencoded {
+            return RawValue::Unencoded;
+        }
+        match self.given_raw(i) {
+            Some(d) => RawValue::Value(d),
+            None => RawValue::Unset,
+        }
+    }
+
+    /// Gives a slot's raw value as the program gave it, or as unpacking
+    /// kept it, for comparing with what decoding a packet gives: its raw
+    /// value where it has one apart from its value, and otherwise its
+    /// value as its raw value shows it (see `interp::raw_view`), which
+    /// for a calibrated value or a time set with [`Store::set`] is its
+    /// engineering value.
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - The slot's index.
+    ///
+    /// # Returns
+    ///
+    /// The value, or `None` if nothing has set it.
+    fn given_raw(&self, i: usize) -> Option<Datum<'_>> {
         match self.raws.val(i as i64) {
             Some(v) => Some(to_datum(v)),
             None => {
@@ -4297,7 +4358,7 @@ impl Mission {
                 mission: self.id,
                 index: slot,
             };
-            if wrote.is_none() || wrote != store.get_raw(slot) {
+            if wrote.is_none() || wrote != store.given_raw(slot.index) {
                 return Err(RunError::Computed { slot });
             }
         }

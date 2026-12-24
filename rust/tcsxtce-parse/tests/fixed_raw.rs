@@ -197,7 +197,7 @@ fn unpack_arg(
     let slot = m.argument_slots(node, name).unwrap().get(0).unwrap();
     (
         m.path_of_node(node).to_string(),
-        store.get_raw(slot).map(|d| format!("{d:?}")),
+        store.get_raw(slot).value().map(|d| format!("{d:?}")),
         store.get(slot).map(|d| format!("{d:?}")),
     )
 }

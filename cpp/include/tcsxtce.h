@@ -13058,6 +13058,20 @@ typedef int32_t xtce_dyn_kind;
 /* A time in seconds, in `f`. */
 #define XTCE_DYN_KIND_TIME 7
 
+/* Whether a slot has a raw value, as xtce_dyn_store_get_raw says: an
+ * XTCE_DYN_RAW_ constant. */
+typedef int32_t xtce_dyn_raw_state;
+
+/* Nothing has set the slot. */
+#define XTCE_DYN_RAW_UNSET 0
+/* The slot has a raw value, which was given. */
+#define XTCE_DYN_RAW_VALUE 1
+/* The slot holds an engineering value whose raw value only encoding works
+ * out, a calibrated value's or a time's: it has none until a packet
+ * holding it is unpacked into the store, or a raw value is set.  Not a
+ * fault. */
+#define XTCE_DYN_RAW_UNENCODED 2
+
 /* What xtce_dyn_measure makes of a packet's first bytes: an
  * XTCE_DYN_MEASURED_ constant. */
 typedef int32_t xtce_dyn_measured;
@@ -16535,23 +16549,27 @@ xtce_dyn_result xtce_dyn_store_get(const xtce_dyn_mission* m,
 				   xtce_dyn_store* s, xtce_dyn_slot h,
 				   xtce_dyn_datum* out, bool* has);
 
-/** Gives a slot's raw value: what its encoding holds, before calibration,
- * such as a boolean's integer, 0 or 1, or its text, and an enumeration's
- * integer, or for a time held in an integer or float encoding the count
- * it holds, an integer or a float; for a value set and not yet unpacked
- * whose raw value only encoding works out, a calibrated one's or a
- * time's, its engineering value.
+/** Gives a slot's raw value, as Rust's Store::get_raw does: what its
+ * encoding holds, before calibration, such as a boolean's integer, 0 or
+ * 1, or its text, and an enumeration's integer, or for a time held in an
+ * integer or float encoding the count it holds, an integer or a float.
+ * A calibrated value or a time set with xtce_dyn_store_set(), or holding
+ * its initialValue, has none until a packet holding it is unpacked into
+ * the store or a raw value is set: *state is XTCE_DYN_RAW_UNENCODED,
+ * which is not a fault.
  *
- * @param m    The mission.
- * @param s    The store.
- * @param h    The slot.
- * @param out  Where the value goes; its bytes are the store's, valid
- *             until it next changes.
- * @param has  Where whether the slot has a value goes, or NULL.
- * @return     Success, or XTCE_DYN_STATUS_ARGUMENT. */
+ * @param m      The mission.
+ * @param s      The store.
+ * @param h      The slot.
+ * @param out    Where the value goes; its bytes are the store's, valid
+ *               until it next changes.
+ * @param state  Where whether the slot has a raw value goes, an
+ *               XTCE_DYN_RAW_ constant, or NULL.
+ * @return       Success, or XTCE_DYN_STATUS_ARGUMENT. */
 xtce_dyn_result xtce_dyn_store_get_raw(const xtce_dyn_mission* m,
 				       xtce_dyn_store* s, xtce_dyn_slot h,
-				       xtce_dyn_datum* out, bool* has);
+				       xtce_dyn_datum* out,
+				       xtce_dyn_raw_state* state);
 
 /** Gives the value a slot of a node must hold: the constant an argument
  * assignment or an == restriction criterion gives it, whether packing
@@ -19331,6 +19349,15 @@ private:
 	explicit Scratch(xtce_dyn_scratch* s) noexcept : Owned(s) {}
 };
 
+/* A slot's raw value, as Store::get_raw() gives it. */
+struct RawValue {
+	/* Whether the slot has a raw value: an XTCE_DYN_RAW_ constant. */
+	xtce_dyn_raw_state state;
+	/* The raw value, where state is XTCE_DYN_RAW_VALUE; else an integer
+	 * 0. */
+	xtce_dyn_datum value;
+};
+
 /* The current value of every slot of a mission. */
 class Store : public Owned<xtce_dyn_store, xtce_dyn_store_free> {
 public:
@@ -19364,17 +19391,26 @@ public:
 	 *           given. */
 	Result<std::optional<xtce_dyn_datum>> get(const Mission& m,
 						  xtce_dyn_slot h) {
-		return value(m, h, false);
+		xtce_dyn_datum d = xtce_dyn_int_datum(0);
+		bool has = false;
+		xtce_dyn_result r =
+			xtce_dyn_store_get(m.get(), get(), h, &d, &has);
+		std::optional<xtce_dyn_datum> o;
+		if (has) o = d;
+		return check(r, std::move(o));
 	}
 
-	/** Gives a slot's raw value, as get() gives its engineering one.
+	/** Gives a slot's raw value, as xtce_dyn_store_get_raw() does.
 	 *
 	 * @param m  The mission.
 	 * @param h  The slot.
-	 * @return   The value, nothing, or why it can't be given. */
-	Result<std::optional<xtce_dyn_datum>> get_raw(const Mission& m,
-						      xtce_dyn_slot h) {
-		return value(m, h, true);
+	 * @return   The value and whether the slot has one, or why it can't
+	 *           be given. */
+	Result<RawValue> get_raw(const Mission& m, xtce_dyn_slot h) {
+		RawValue v{XTCE_DYN_RAW_UNSET, xtce_dyn_int_datum(0)};
+		xtce_dyn_result r = xtce_dyn_store_get_raw(m.get(), get(), h,
+							   &v.value, &v.state);
+		return check(r, std::move(v));
 	}
 
 	/** Sets a slot's engineering value.
@@ -19433,25 +19469,6 @@ private:
 	 * @param s  The store, which this frees. */
 	explicit Store(xtce_dyn_store* s) noexcept : Owned(s) {}
 
-	/** Gives a slot's value.
-	 *
-	 * @param m    The mission.
-	 * @param h    The slot.
-	 * @param raw  Whether to give its raw value.
-	 * @return     The value, nothing, or why it can't be given. */
-	Result<std::optional<xtce_dyn_datum>> value(const Mission& m,
-						    xtce_dyn_slot h,
-						    bool raw) {
-		xtce_dyn_datum d = xtce_dyn_int_datum(0);
-		bool has = false;
-		xtce_dyn_result r =
-			raw ? xtce_dyn_store_get_raw(m.get(), get(), h, &d,
-						     &has)
-			    : xtce_dyn_store_get(m.get(), get(), h, &d, &has);
-		std::optional<xtce_dyn_datum> o;
-		if (has) o = d;
-		return check(r, std::move(o));
-	}
 };
 
 /* The alarm state that change ranges and minimum violations count. */

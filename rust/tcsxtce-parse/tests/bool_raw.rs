@@ -121,7 +121,7 @@ fn check_raws(m: &Mission, p: &[u8], want: [Datum<'_>; 4]) {
     let mut wrong = Vec::new();
     for (name, w) in ["Leak", "Pump", "State", "Total"].iter().zip(want) {
         let slot = m.parameter(top, &format!("/Demo/{name}")).unwrap();
-        let got = store.get_raw(slot);
+        let got = store.get_raw(slot).value();
         if got != Some(w) {
             wrong.push(format!("{name}: {got:?}, not {w:?}"));
         }
@@ -182,9 +182,9 @@ fn a_value_set_gives_its_encoded_value_as_its_raw_value() {
     store.set(slot("Leak"), Datum::Bool(true)).unwrap();
     store.set(slot("Pump"), Datum::Bool(false)).unwrap();
     store.set(slot("State"), Datum::Enum(7)).unwrap();
-    assert_eq!(store.get_raw(slot("Leak")), Some(Datum::Int(1)));
-    assert_eq!(store.get_raw(slot("Pump")), Some(Datum::Str("NO")));
-    assert_eq!(store.get_raw(slot("State")), Some(Datum::Int(7)));
+    assert_eq!(store.get_raw(slot("Leak")).value(), Some(Datum::Int(1)));
+    assert_eq!(store.get_raw(slot("Pump")).value(), Some(Datum::Str("NO")));
+    assert_eq!(store.get_raw(slot("State")).value(), Some(Datum::Int(7)));
 }
 
 #[test]
@@ -200,7 +200,7 @@ fn a_boolean_held_as_text_is_set_raw_as_its_text() {
     store.set(slot("Extra"), Datum::Int(0xee)).unwrap();
     // The include condition reads the text as the boolean it encodes.
     store.set_raw(slot("Pump"), Datum::Str("ON")).unwrap();
-    assert_eq!(store.get_raw(slot("Pump")), Some(Datum::Str("ON")));
+    assert_eq!(store.get_raw(slot("Pump")).value(), Some(Datum::Str("ON")));
     let mut out = Buffer::with_capacity(32);
     let got = m.pack(node, &store, &mut out).map(|b| b.to_vec());
     assert_eq!(got.unwrap(), packet(0, "ON", 3, 2));

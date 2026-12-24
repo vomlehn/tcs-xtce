@@ -76,7 +76,7 @@ fn an_uncalibrated_raw_value_outside_its_range_is_refused_when_set() {
     for v in [101, 127, 255] {
         let e = store.set_raw(x, Datum::Int(v)).unwrap_err();
         assert!(matches!(e, SetError::OutOfRange), "{v}: {e:?}");
-        assert_eq!(store.get_raw(x), None, "{v}");
+        assert_eq!(store.get_raw(x).value(), None, "{v}");
     }
     store.set_raw(x, Datum::Int(100)).unwrap();
     assert_eq!(pack(&m, &store), Ok(vec![100]));
@@ -92,7 +92,7 @@ fn a_raw_value_its_range_refuses_leaves_the_one_set_before() {
     store.set_raw(x, Datum::Int(50)).unwrap();
     let e = store.set_raw(x, Datum::Int(101)).unwrap_err();
     assert!(matches!(e, SetError::OutOfRange), "{e:?}");
-    assert_eq!(store.get_raw(x), Some(Datum::Int(50)));
+    assert_eq!(store.get_raw(x).value(), Some(Datum::Int(50)));
     assert_eq!(pack(&m, &store), Ok(vec![50]));
 }
 

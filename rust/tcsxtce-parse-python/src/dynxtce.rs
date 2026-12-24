@@ -1175,6 +1175,59 @@ pub struct Monitor {
     m: xd::Monitor,
 }
 
+/// What `Store.get_raw` gives for a slot that holds an engineering value
+/// whose raw value only encoding works out, a calibrated value's or a
+/// time's, set with `Store.set` or holding its initialValue: it has no
+/// raw value until a packet holding it is unpacked into the store, or
+/// `Store.set_raw` gives it one. The Rust store's
+/// `RawValue::Unencoded`. Not a fault, so not an exception: the module's
+/// one instance, `UNENCODED`, which is false, as `None` is.
+#[pyclass(frozen, module = "tcsxtce_parse.dynxtce")]
+pub struct Unencoded;
+
+#[pymethods]
+impl Unencoded {
+    /// Gives its name.
+    ///
+    /// # Returns
+    ///
+    /// `UNENCODED`.
+    fn __repr__(&self) -> &'static str {
+        "UNENCODED"
+    }
+
+    /// Says it is false, as `None`, for no raw value, is.
+    ///
+    /// # Returns
+    ///
+    /// False.
+    fn __bool__(&self) -> bool {
+        false
+    }
+}
+
+/// The one instance of [`Unencoded`], the module's `UNENCODED`.
+static UNENCODED: pyo3::sync::PyOnceLock<Py<Unencoded>> =
+    pyo3::sync::PyOnceLock::new();
+
+/// Gives the one instance of [`Unencoded`].
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+///
+/// # Returns
+///
+/// It.
+///
+/// # Errors
+///
+/// Fails if Python can't make it.
+fn unencoded(py: Python<'_>) -> PyResult<Py<Unencoded>> {
+    let u = UNENCODED.get_or_try_init(py, || Py::new(py, Unencoded))?;
+    Ok(u.clone_ref(py))
+}
+
 /// Where a FixedFrameStream's synchronizer stands between the bytes
 /// pushed to it, as `Deframer.status` gives it: the runtime's
 /// `SyncStatus`, as `tcsxtce.packet.SyncStatus` gives it too.
@@ -3155,9 +3208,10 @@ impl Store {
         }
     }
 
-    /// Gives a slot's raw value: before its calibrator, a time's as the
-    /// count its integer or float encoding holds, not its seconds, and an
-    /// enumeration's as its number, not its label.
+    /// Gives a slot's raw value, as Rust's `Store::get_raw` does: before
+    /// its calibrator, a time's as the count its integer or float
+    /// encoding holds, not its seconds, and an enumeration's as its
+    /// number, not its label.
     ///
     /// # Arguments
     ///
@@ -3166,7 +3220,10 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The value, or `None` if nothing has set it.
+    /// The value; `None` if nothing has set it; or `UNENCODED` for a
+    /// calibrated value or a time set with `set`, or holding its
+    /// initialValue, which has none until a packet holding it is
+    /// unpacked into the store or `set_raw` gives it one.
     ///
     /// # Errors
     ///
@@ -3179,9 +3236,14 @@ impl Store {
     ) -> PyResult<Option<Py<PyAny>>> {
         let h = self.mission.borrow(py).slot(slot)?;
         match self.s.get_raw(h) {
-            Some(Datum::Enum(v)) => to_py(py, Datum::Int(v), None).map(Some),
-            Some(d) => to_py(py, d, None).map(Some),
-            None => Ok(None),
+            xd::RawValue::Unencoded => Ok(Some(unencoded(py)?.into_any())),
+            r => match r.value() {
+                Some(Datum::Enum(v)) => {
+                    to_py(py, Datum::Int(v), None).map(Some)
+                }
+                Some(d) => to_py(py, d, None).map(Some),
+                None => Ok(None),
+            },
         }
     }
 
@@ -3324,6 +3386,8 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Slot>()?;
     m.add_class::<Type>()?;
     m.add_class::<Issue>()?;
+    m.add_class::<Unencoded>()?;
+    m.add("UNENCODED", unencoded(py)?)?;
     m.add("PacketError", py.get_type::<PacketError>())?;
     m.add("UnsupportedError", py.get_type::<UnsupportedError>())?;
     m.add("InvalidError", py.get_type::<InvalidError>())?;

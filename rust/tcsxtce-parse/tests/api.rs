@@ -324,7 +324,7 @@ fn a_raw_value_refused_keeps_the_one_set_before() {
         store.set_raw(seq, Datum::Float(1.5)),
         Err(SetError::Kind { .. })
     ));
-    assert_eq!(store.get_raw(seq), Some(Datum::Int(7)));
+    assert_eq!(store.get_raw(seq).value(), Some(Datum::Int(7)));
 }
 
 #[test]
@@ -1263,8 +1263,8 @@ fn raw_values_are_read_and_packed_as_they_are() {
     // An 8-bit raw value, calibrated by a spline to degrees C.
     let temp = m.parameter(top, "/Demo/Temperature").unwrap();
     assert!(matches!(store.get(temp), Some(Datum::Float(_))));
-    let Some(Datum::Int(raw)) = store.get_raw(temp) else {
-        panic!("no raw value: {:?}", store.get_raw(temp));
+    let Some(Datum::Int(raw)) = store.get_raw(temp).value() else {
+        panic!("no raw value: {:?}", store.get_raw(temp).value());
     };
     // Packing the raw value as it is gives the packet back.
     store.set_raw(temp, Datum::Int(raw)).unwrap();
@@ -1278,11 +1278,11 @@ fn raw_values_are_read_and_packed_as_they_are() {
     m.unpack(root, &packed, &mut scratch).unwrap();
     let mut other = m.store();
     other.commit(&scratch).unwrap();
-    assert_eq!(other.get_raw(temp), Some(Datum::Int(255)));
+    assert_eq!(other.get_raw(temp).value(), Some(Datum::Int(255)));
     // It is refused when it is set, not only when it is packed.
     let e = store.set_raw(temp, Datum::Int(256)).unwrap_err();
     assert!(matches!(e, SetError::Range { .. }), "{e:?}");
-    assert_eq!(store.get_raw(temp), Some(Datum::Int(255)));
+    assert_eq!(store.get_raw(temp).value(), Some(Datum::Int(255)));
     assert!(matches!(
         store.set_raw(temp, Datum::Float(1.0)),
         Err(SetError::Kind { .. })
@@ -1350,7 +1350,7 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     let raw = from_le_bytes(&le).unwrap();
     let mut store = m.store();
     store.set_raw(u, Datum::Big(&raw)).unwrap();
-    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
+    assert_eq!(store.get_raw(u).value(), Some(Datum::Big(&raw)));
     // U's 16 bytes, 80, fourteen zeros, 05, most significant first, then
     // S's 7.
     let mut want = [0u8; 17];
@@ -1368,14 +1368,14 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     );
     // Set as a UInt, it is the same raw value.
     store.set_raw(u, Datum::UInt(x)).unwrap();
-    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
+    assert_eq!(store.get_raw(u).value(), Some(Datum::Big(&raw)));
     assert_eq!(pack(&m, p, &store).unwrap(), want);
     // Unpacked, the raw value is given back as it was set.
     let mut scratch = m.scratch();
     assert_eq!(m.unpack(p, &want, &mut scratch).unwrap(), p);
     let mut back = m.store();
     back.commit(&scratch).unwrap();
-    assert_eq!(back.get_raw(u), Some(Datum::Big(&raw)));
+    assert_eq!(back.get_raw(u).value(), Some(Datum::Big(&raw)));
 }
 
 #[test]
@@ -1400,7 +1400,7 @@ fn a_wide_raw_value_given_as_text_is_checked_in_the_stores_room() {
     let mut store = m.store();
     m.set_field_text(&mut store, p, "U", Form::Raw, &x.to_string())
         .unwrap();
-    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
+    assert_eq!(store.get_raw(u).value(), Some(Datum::Big(&raw)));
 }
 
 /// The XML of a mission whose packet P holds F, a float calibrated by
