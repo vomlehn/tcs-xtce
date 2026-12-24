@@ -570,6 +570,63 @@ void run_raw_range() {
 	}
 }
 
+/** Checks set_alarms and a ParameterToSet's check_alarm under
+ * --resolve-open command-alarm-check:on-set (undefined 153): Lvl, of a
+ * CommandMetaData's parameter type with a warning outside 0 to 10, is
+ * set by Cmd's ParameterToSet and packed by Cmd, so its alarm is checked
+ * when it is set: set to 11, it is at warning. */
+void run_command_alarm_check() {
+	std::array<std::string_view, 1> docs{
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><CommandMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Level\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/><DefaultAlarm>"
+		"<StaticAlarmRanges rangeForm=\"outside\">"
+		"<WarningRange minInclusive=\"0\" maxInclusive=\"10\"/>"
+		"</StaticAlarmRanges></DefaultAlarm></IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"Lvl\" parameterTypeRef=\"Level\"/>"
+		"</ParameterSet><ArgumentTypeSet>"
+		"<IntegerArgumentType name=\"A8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerArgumentType>"
+		"</ArgumentTypeSet><MetaCommandSet>\n"
+		"<MetaCommand name=\"Cmd\"><ArgumentList>"
+		"<Argument name=\"Op\" argumentTypeRef=\"A8\""
+		" initialValue=\"0\"/>"
+		"</ArgumentList>"
+		"<CommandContainer name=\"CmdC\"><EntryList>"
+		"<ArgumentRefEntry argumentRef=\"Op\"/>"
+		"<ParameterRefEntry parameterRef=\"Lvl\"/>"
+		"</EntryList></CommandContainer><ParameterToSetList>"
+		"<ParameterToSet parameterRef=\"Lvl\"><NewValue>5</NewValue>"
+		"</ParameterToSet></ParameterToSetList></MetaCommand>\n"
+		"</MetaCommandSet></CommandMetaData></SpaceSystem>\n"};
+	auto m = tcsxtce::Mission::make(docs, "command-alarm-check:on-set");
+	if (!expect(m, "the command-alarm-check mission")) return;
+	auto top = m->top();
+	auto cmd = m->meta_command(top, "/Sat/Cmd");
+	if (!expect(cmd, "Cmd", &*m)) return;
+	auto op = m->argument(*cmd, "Op");
+	auto lvl = m->parameter(top, "/Sat/Lvl");
+	auto store = tcsxtce::Store::make(*m);
+	if (!expect(op, "Op", &*m) || !expect(lvl, "Lvl", &*m) ||
+	    !expect(store, "a store", &*m))
+		return;
+	auto s = m->parameters_to_set(*cmd);
+	check(s && s->size() == 1 && (*s)[0].check_alarm,
+	      "on-set checks Lvl's alarm when it is set");
+	expect(store->set(*m, *op, xtce_dyn_int_datum(1)), "set Op", &*m);
+	expect(store->set(*m, *lvl, xtce_dyn_int_datum(11)), "set Lvl", &*m);
+	int level = 99;
+	expect(tcsxtce::set_alarms(*m, *cmd, *store,
+				   [&](std::string_view name,
+				       std::span<const unsigned>, int l) {
+					   if (name == "Lvl") level = l;
+				   }),
+	       "the alarms of values set", &*m);
+	check(level == XTCE_PK_WARNING, "Lvl set to 11 is at warning");
+}
+
 /** Checks Mission::format, which shows a value as its type's
  * NumberFormat asks (incomplete 11): Volts, a float with no fraction
  * digits, read with --resolve-open number-format-rounding:half-even, so
@@ -1305,7 +1362,8 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 		check(mode.parameter.parameter == "/Sat/Mode" &&
 			      mode.kind == XTCE_DYN_SET_VALUE &&
 			      mode.value == "On" && mode.derivation.empty() &&
-			      mode.set_on == XTCE_DYN_VERIFICATION_ACCEPTED,
+			      mode.set_on == XTCE_DYN_VERIFICATION_ACCEPTED &&
+			      !mode.check_alarm,
 		      "Mode set to On");
 		const auto& d = (*s)[1].derivation;
 		check((*s)[1].kind == XTCE_DYN_SET_DERIVATION &&
@@ -1739,6 +1797,7 @@ int main(int argc, char** argv) {
 		run_constants(mission);
 		run_raw_range();
 		run_format();
+		run_command_alarm_check();
 		run_units();
 		run_metadata();
 		run_container_checks();

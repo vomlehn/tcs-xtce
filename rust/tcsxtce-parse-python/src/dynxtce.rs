@@ -3230,6 +3230,45 @@ impl Mission {
         Ok(v)
     }
 
+    /// Gives the alarm level of each value the program has set in a store
+    /// for a container or meta-command whose type is a parameter type a
+    /// CommandMetaData defines, as `--resolve-open
+    /// command-alarm-check:on-set` checks it when it is set (undefined
+    /// 153), and as `alarms` gives a decoded packet's.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The container or meta-command.
+    /// * `store` - The values set.
+    ///
+    /// # Returns
+    ///
+    /// As `alarms`.
+    ///
+    /// # Errors
+    ///
+    /// `UnsupportedError` under any other reading of
+    /// `command-alarm-check`, naming the reading in force and `on-set`;
+    /// `PacketError` if a value set is of another shape than its field;
+    /// what a supplied function raised.
+    fn set_alarms(
+        &self,
+        node: &Node,
+        store: &Store,
+    ) -> PyResult<Vec<(String, Option<&'static str>)>> {
+        let n = self.node(node)?;
+        let mut v = Vec::new();
+        self.m
+            .set_alarms(n, &store.s, |name, ix, l| {
+                v.push((alarm_name(name, ix), l.map(|l| l.name())))
+            })
+            .map_err(|e| {
+                run_error_in(&self.m, e, Some(xd::Source::Store(&store.s)))
+            })?;
+        raise_kept()?;
+        Ok(v)
+    }
+
     /// Gives the alarm levels of the packet last unpacked into a scratch,
     /// counting the earlier samples a monitor keeps.
     ///

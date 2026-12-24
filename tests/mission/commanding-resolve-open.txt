@@ -21,4 +21,5 @@ fixed-value-check:ignore
 instance-past:from-latest
 sending-inheritance:inherit
 significance-confirm:confirm-optional
+stage-without-verifier:assumed
 unlisted-enum:runtime-error

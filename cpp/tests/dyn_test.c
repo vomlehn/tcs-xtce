@@ -1963,6 +1963,104 @@ static void run_non_abstract_base(void)
 	xtce_dyn_mission_free(m);
 }
 
+/** The parts of a document run_string_escapes reads: command Go sends a
+ * 64-bit UTF-8 string argument S, whose type T's initialValue goes
+ * between the two. */
+static const char escapes_head[] =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"Sat\"><CommandMetaData><ArgumentTypeSet>"
+	"<StringArgumentType name=\"T\" initialValue=\"";
+static const char escapes_tail[] =
+	"\"><StringDataEncoding encoding=\"UTF-8\"><SizeInBits><Fixed>"
+	"<FixedValue>64</FixedValue></Fixed><TerminationChar>00"
+	"</TerminationChar></SizeInBits></StringDataEncoding>"
+	"</StringArgumentType></ArgumentTypeSet><MetaCommandSet>"
+	"<MetaCommand name=\"Go\"><ArgumentList>"
+	"<Argument name=\"S\" argumentTypeRef=\"T\"/></ArgumentList>"
+	"<CommandContainer name=\"GoC\"><EntryList>"
+	"<ArgumentRefEntry argumentRef=\"S\"/></EntryList>"
+	"</CommandContainer></MetaCommand></MetaCommandSet>"
+	"</CommandMetaData></SpaceSystem>";
+
+/** Reads the document of run_string_escapes with an initialValue, T's
+ * size counting its terminator (string-size-includes:counted-in, since
+ * undefined 12 is refused by default).
+ *
+ * @param value    The initialValue, as written in the document.
+ * @param resolve  Further --resolve-open readings, or NULL.
+ * @param m        Where the mission goes, NULL if refused.
+ * @param why      Where the read error goes, NULL if read.
+ * @return         What reading it gave. */
+static xtce_dyn_result read_escapes(const char *value, const char *resolve,
+				    xtce_dyn_mission **m,
+				    xtce_dyn_read_error **why)
+{
+	static char doc[2048];
+	char all[256];
+	xtce_dyn_document docs[1];
+
+	snprintf(doc, sizeof doc, "%s%s%s", escapes_head, value, escapes_tail);
+	snprintf(all, sizeof all, "string-size-includes:counted-in%s%s",
+		resolve ? "," : "", resolve ? resolve : "");
+	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, strlen(doc));
+	*m = NULL;
+	*why = NULL;
+	return xtce_dyn_mission_read_resolved(docs, 1, all, m, why);
+}
+
+/** Reads a string initialValue's \u escape as C reads a universal
+ * character name (ISO/IEC 9899:2024, 6.4.3), with no option, the Element
+ * Description settling that \u is an escape (undefined 23, contradictory
+ * 41): Go packs "a\u00e9\u0041" as aéA in UTF-8. Escapes C refuses, too
+ * few digits and a surrogate, are refused, saying so, and \U is refused
+ * unless string-escapes:full-escapes is given, naming that argument. */
+static void run_string_escapes(void)
+{
+	static const uint8_t want[8] = {'a', 0xc3, 0xa9, 'A', 0, 0, 0, 0};
+	static const char *const resolves[] = {
+		NULL, "string-escapes:full-escapes"};
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *why = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node go;
+	xtce_bytes_ref out;
+	size_t i;
+
+	for (i = 0; i < sizeof resolves / sizeof resolves[0]; i++) {
+		if (!ok(read_escapes("a\\u00e9\\u0041", resolves[i], &m, &why),
+			NULL, "a \\u escape"))
+			continue;
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Go", &go,
+					 NULL, 0, NULL),
+		   m, "Go");
+		check(ok(xtce_dyn_pack(m, go, store, &out), m, "pack Go")
+		      && out.len == sizeof want
+		      && memcmp(out.ptr, want, sizeof want) == 0,
+		      "\\u00e9 is packed as e acute in UTF-8");
+		xtce_dyn_store_free(store);
+		store = NULL;
+		xtce_dyn_mission_free(m);
+	}
+	read_escapes("\\u0e9", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "\\u0e9, with 3 hexadecimal digits at "
+				 "the end of the value, where \\u takes "
+				 "exactly four"),
+	      "too few digits are refused");
+	read_escapes("\\uD800", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "\\uD800, naming D800, a surrogate "
+				 "code point"),
+	      "a surrogate is refused");
+	read_escapes("\\U0001F600", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "the resolve argument "
+				 "\"string-escapes:full-escapes\""),
+	      "\\U is refused, naming the argument that reads it");
+	xtce_dyn_mission_free(m);
+}
+
 /** Packs an abstract container, which is refused, and checks that the
  * message names the setting that packs it as a C program writes it. */
 static void run_abstract_packing(void)
@@ -2893,6 +2991,126 @@ static void keep_level(void *ctx, const char *pattern, size_t len,
 	if (xtce_pk_alarm_text(&al, name, sizeof name) < sizeof name
 	    && strcmp(name, a->name) == 0)
 		a->level = level;
+}
+
+/** Reads the mission of run_command_alarm_check under a reading of
+ * --resolve-open command-alarm-check (undefined 153).
+ *
+ * @param doc      The document.
+ * @param len      Its bytes.
+ * @param reading  The reading, such as "command-alarm-check:on-set", or
+ *                 NULL for the default.
+ * @param m        Where the mission goes.
+ * @return         The result of reading it. */
+static xtce_dyn_result read_command_alarm(const char *doc, size_t len,
+					  const char *reading,
+					  xtce_dyn_mission **m)
+{
+	xtce_dyn_document docs[1];
+
+	docs[0] = XTCE_DYN_DOC("cac.xtce", doc, len);
+	return xtce_dyn_mission_read_resolved(docs, 1, reading, m, NULL);
+}
+
+/** Checks --resolve-open command-alarm-check (undefined 153) through the
+ * C bridge: Lvl, of a CommandMetaData's parameter type with a warning
+ * outside 0 to 10, is set by Cmd's ParameterToSet and packed by Cmd.
+ * The default, reject, refuses the document; on-set says the
+ * ParameterToSet's alarm is checked (check_alarm) and
+ * xtce_dyn_set_alarms gives Lvl's level as set; decode-only says it
+ * isn't, and refuses xtce_dyn_set_alarms, naming on-set. */
+static void run_command_alarm_check(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><CommandMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Level\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/><DefaultAlarm>"
+		"<StaticAlarmRanges rangeForm=\"outside\">"
+		"<WarningRange minInclusive=\"0\" maxInclusive=\"10\"/>"
+		"</StaticAlarmRanges></DefaultAlarm></IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"Lvl\" parameterTypeRef=\"Level\"/>"
+		"</ParameterSet><ArgumentTypeSet>"
+		"<IntegerArgumentType name=\"A8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerArgumentType>"
+		"</ArgumentTypeSet><MetaCommandSet>\n"
+		"<MetaCommand name=\"Cmd\"><ArgumentList>"
+		"<Argument name=\"Op\" argumentTypeRef=\"A8\""
+		" initialValue=\"0\"/>"
+		"</ArgumentList>"
+		"<CommandContainer name=\"CmdC\"><EntryList>"
+		"<ArgumentRefEntry argumentRef=\"Op\"/>"
+		"<ParameterRefEntry parameterRef=\"Lvl\"/>"
+		"</EntryList></CommandContainer><ParameterToSetList>"
+		"<ParameterToSet parameterRef=\"Lvl\"><NewValue>5</NewValue>"
+		"</ParameterToSet></ParameterToSetList></MetaCommand>\n"
+		"</MetaCommandSet></CommandMetaData></SpaceSystem>\n";
+	static const char *const readings[2] = {
+		"command-alarm-check:on-set", "command-alarm-check:decode-only"
+	};
+	xtce_dyn_mission *m = NULL;
+	size_t i;
+
+	check(read_command_alarm(doc, sizeof doc - 1, NULL, &m).status
+	      != XTCE_DYN_STATUS_OK,
+	      "command-alarm-check:reject refuses the document");
+	xtce_dyn_mission_free(m);
+	for (i = 0; i < 2; i++) {
+		int on_set = i == 0;
+		xtce_dyn_parameter_to_set_info s;
+		struct alarm_value lvl = {"Lvl", 99};
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_node cmd;
+		xtce_dyn_slot op, slot;
+		xtce_dyn_datum d;
+		xtce_dyn_result r;
+		char msg[512];
+
+		m = NULL;
+		if (!ok(read_command_alarm(doc, sizeof doc - 1, readings[i],
+					   &m),
+			NULL, readings[i]))
+			continue;
+		if (!ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Cmd",
+					      &cmd, NULL, 0, NULL),
+			m, "Cmd")
+		    || !ok(xtce_dyn_argument(m, cmd, "Op", &op, NULL, 0, NULL),
+			   m, "Op")
+		    || !ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Lvl",
+					      &slot, NULL, 0, NULL),
+			   m, "Lvl")
+		    || !ok(xtce_dyn_store_new(m, &store), m, "a store")) {
+			xtce_dyn_mission_free(m);
+			continue;
+		}
+		check(ok(xtce_dyn_parameter_to_set(m, cmd, 0, &s), m,
+			 "Lvl's ParameterToSet")
+		      && s.check_alarm == on_set,
+		      on_set ? "on-set checks a ParameterToSet's alarm"
+			     : "decode-only doesn't check its alarm");
+		memset(&d, 0, sizeof d);
+		d.kind = XTCE_DYN_KIND_INT;
+		d.i = 1;
+		ok(xtce_dyn_store_set(m, store, op, &d), m, "set Op");
+		d.i = 11;
+		ok(xtce_dyn_store_set(m, store, slot, &d), m, "set Lvl");
+		r = xtce_dyn_set_alarms(m, cmd, store, keep_level, &lvl);
+		if (on_set) {
+			check(ok(r, m, "the alarms of values set")
+			      && lvl.level == XTCE_PK_WARNING,
+			      "on-set: Lvl set to 11 is at warning");
+		} else {
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(r.status == XTCE_DYN_STATUS_UNSUPPORTED
+			      && lvl.level == 99
+			      && strstr(msg, "command-alarm-check:on-set")
+			      && strstr(msg, "undefined 153"),
+			      "decode-only refuses the alarms of values set");
+		}
+		xtce_dyn_store_free(store);
+		xtce_dyn_mission_free(m);
+	}
 }
 
 /** Counts frames.
@@ -5720,8 +5938,10 @@ int main(int argc, char **argv)
 	run_issue();
 	run_non_abstract_base();
 	run_abstract_packing();
+	run_string_escapes();
 	run_readings_batch2(argv[1]);
 	run_number_format();
+	run_command_alarm_check();
 	run_units();
 	run_metadata();
 	run_container_checks();

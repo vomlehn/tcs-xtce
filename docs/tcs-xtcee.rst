@@ -827,18 +827,19 @@ not, the dialog stays open and says why under the items, marked **E**
 and in orange, with the parser's own message: an item not written
 ``ISSUE:READING``, an issue or reading the parser does not know, or a
 departure given to both flags.  Cancel leaves the readings as they
-were.  With none, the default, every issue is read as ``reject``, as the
-parser reads it given no flags.
+were.  With none, the default, every issue is read as its default
+reading, as the parser reads it given no flags.
 
 The readings decide what a reference names, too, as the parser resolves
 it.  Whether an unqualified name is looked for in each SpaceSystem that
 encloses the reference's, as well as in its own, is ``name-scope``
 (``upward`` looks there, ``local`` doesn't); whether a relative path is
-looked for from each of them is ``path-scope`` (``upward`` does,
-``exact`` doesn't).  Under ``reject``, the default for both, a
-reference that names something only from an enclosing SpaceSystem is
-an error, marked **E**, with the parser's message naming the flag that
-relaxes it, and Find usages does not count it.
+looked for from each of them is ``path-scope`` (``upward``, its
+default, does, ``exact`` doesn't).  Under ``reject``, the default of
+``name-scope`` and a reading of ``path-scope``, a reference that names
+something only from an enclosing SpaceSystem is an error, marked
+**E**, with the parser's message naming the flag that relaxes it, and
+Find usages does not count it.
 
 The command line can give readings for one run, in place of the kept
 ones, in the parser's own syntax:

@@ -135,8 +135,10 @@ codec's field names:
 - an Interlock: ``by``, ``scope``, ``wait_for`` (``"complete"`` and so
   on, as the schema's VerifierEnumerationType names them), ``percent``
   (``None`` when not given) and ``suspendable``;
-- a parameter to set: ``by``, ``parameter``, ``value`` and ``set_on`` (a
-  stage, as ``wait_for`` is);
+- a parameter to set: ``by``, ``parameter``, ``value``, ``set_on`` (a
+  stage, as ``wait_for`` is) and ``check_alarm`` (whether the program is
+  to check the parameter's alarm when it sets the value, as
+  ``--resolve-open command-alarm-check`` reads XTCE, undefined 153);
 - an alarm suspension: ``by``, ``parameter``, ``time``, ``trigger_on``
   (a stage, as ``wait_for`` is) and ``time_duration`` (a duration);
 - a parameter read: ``parameter``, ``path``, ``instance`` and

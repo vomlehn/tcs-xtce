@@ -264,8 +264,8 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
     /// type; Rejected, where `--resolve-open verifier-inheritance`,
-    /// `space-system-at-risk` or `significance-confirm` is left to refuse
-    /// what the document gives.
+    /// `space-system-at-risk`, `significance-confirm` or
+    /// `stage-without-verifier` is left to refuse what the document gives.
     pub(super) fn commanding(
         &mut self,
         key: &Key,
@@ -332,6 +332,7 @@ impl<'a> Compiler<'a> {
             };
         }
         let sending = self.sending(&chain)?;
+        self.stages_without_verifiers(key, &verifiers, &sending)?;
         Ok((significance, verifiers, sending))
     }
 

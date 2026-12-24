@@ -328,7 +328,9 @@ with the Rust binding, into the model in ``model.rs``:
    * absolute paths;
    * relative paths, from the current SpaceSystem, and, as
      ``--resolve-open path-scope`` says, from each enclosing one too, as
-     Yamcs looks them up, or refused where only that search finds them;
+     Yamcs looks them up (the default, by the user's decision), from the
+     current one only, as the Element Description reads, or refused
+     where only the search upward finds them;
    * unqualified names, from the current SpaceSystem, then, as
      ``--resolve-open name-scope`` says, from each enclosing one, as the
      Element Description says, or from the current one only, as the
