@@ -5207,8 +5207,9 @@ pub struct Significance {
     pub by: String,
     /// The context in which it holds, or None for a default.
     pub context: Option<Condition>,
-    /// Its reasonForWarning, or empty.
-    pub reason: String,
+    /// Its reasonForWarning, as written: None when not given (the schemas
+    /// give it no default), `Some("")` when given empty.
+    pub reason: Option<String>,
     /// Its consequenceLevel, as the schema names it: `normal` (when not
     /// given), `vital`, `critical`, `forbidden`, `user1` or `user2`. No
     /// meaning is attached to it (contradictory 63).

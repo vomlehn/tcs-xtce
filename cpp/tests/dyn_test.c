@@ -4472,7 +4472,9 @@ static void check_algorithm_inputs(const xtce_dyn_mission *m,
 }
 
 /** Checks a meta-command's significances, as commanding.xtce gives them:
- * its own default and context ones, then its base's default.
+ * its own default and context ones, then its base's default.  The context
+ * one gives no reasonForWarning, and Ping's default gives one empty, which
+ * has_reason tells apart.
  *
  * @param m    The mission.
  * @param cmd  The meta-command. */
@@ -4491,6 +4493,7 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	};
 	xtce_dyn_significance_info s;
 	xtce_dyn_condition_info c;
+	xtce_dyn_node ping;
 	char buf[64];
 	size_t i, len = 0;
 	bool has = false;
@@ -4511,9 +4514,19 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		check(ok(xtce_dyn_significance(m, cmd, i, &s), m,
 			 "a significance")
 		      && s.level == levels[i] && s.has_context == (i == 1)
+		      && s.has_reason == (i != 1)
 		      && s.conditions == (i == 1 ? 1u : 0u) && texts,
 		      "a significance's numbers and texts");
 	}
+	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Ping", &ping,
+				     NULL, 0, NULL),
+	       m, "Ping"))
+		check(ok(xtce_dyn_significance(m, ping, 0, &s), m,
+			 "Ping's significance")
+		      && s.has_reason
+		      && says(m, ping, SIGNIFICANCE, 0, 0,
+			      XTCE_DYN_TEXT_REASON, ""),
+		      "a reasonForWarning given empty is given");
 	r = xtce_dyn_significance_condition_text(m, cmd, 1, 0,
 						 XTCE_DYN_TEXT_VALUE, buf,
 						 sizeof buf, &len);

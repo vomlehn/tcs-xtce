@@ -1442,6 +1442,7 @@ void run_commanding(const std::string& dir) {
 		      (*s)[0].level == XTCE_DYN_LEVEL_NORMAL &&
 		      (*s)[0].at_risk == "/Sat/Sub" && !(*s)[0].context &&
 		      (*s)[1].level == XTCE_DYN_LEVEL_CRITICAL &&
+		      !(*s)[1].reason &&
 		      (*s)[1].context && (*s)[1].context->value == "4" &&
 		      (*s)[2].by == "/Sat/Base" &&
 		      (*s)[2].level == XTCE_DYN_LEVEL_VITAL &&
@@ -1453,6 +1454,13 @@ void run_commanding(const std::string& dir) {
 	auto ds = m->default_significances(*cmd);
 	check(ds && ds->size() == 1 && (*ds)[0].reason == "own",
 	      "the nearest default significance alone");
+	// Ping's reasonForWarning is given empty, which is told from the
+	// context significance's, which isn't given.
+	auto ping = m->meta_command(m->top(), "/Sat/Ping");
+	if (!expect(ping, "Ping", &*m)) return;
+	auto pd = m->default_significance(*ping);
+	check(pd && *pd && (*pd)->reason && (*pd)->reason->empty(),
+	      "a reasonForWarning given empty is given");
 	auto ack = m->container(m->top(), "/Sat/Ack");
 	if (!expect(ack, "the container", &*m)) return;
 	auto none = m->default_significance(*ack);

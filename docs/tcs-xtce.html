@@ -5038,8 +5038,9 @@ verifier's <tt class="docutils literal">ReturnParmRef</tt> and an execution veri
 <tt class="docutils literal">PercentComplete</tt>, its bases' combined with its own (see
 <a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>). <tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each
 significance along the chain of base meta-commands, its own first,
-with its context's condition, <tt class="docutils literal">reasonForWarning</tt>,
-<tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>) and the
+with its context's condition, <tt class="docutils literal">reasonForWarning</tt> (<tt class="docutils literal">None</tt> when
+not given, which the schemas give no default, told from one given
+empty), <tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>) and the
 SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>),
 <tt class="docutils literal"><span class="pre">Mission::default_significance</span></tt> the one that holds by default, the
 meta-command's own or its nearest base's, which

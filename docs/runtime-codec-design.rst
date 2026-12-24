@@ -958,7 +958,10 @@ it:
   their numbers -- a stage, window kind, level or operator as an
   ``XTCE_DYN_`` code -- and ``xtce_dyn_verifier_text`` and
   ``xtce_dyn_significance_text`` write the text an ``XTCE_DYN_TEXT_``
-  code chooses, through ``len``. A condition, a tree, is given
+  code chooses, through ``len``. A text that may be left out, such as a
+  significance's ``reasonForWarning``, is written empty when it is, and
+  a ``has_`` member of the numbers, here ``has_reason``, tells that from
+  one given empty. A condition, a tree, is given
   flattened in pre-order, each node with its number of children, by
   ``xtce_dyn_verifier_condition`` and
   ``xtce_dyn_significance_condition`` and their ``_text`` partners;

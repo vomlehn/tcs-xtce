@@ -2197,7 +2197,7 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(
             [(x["by"], x["level"], x["reason"], x["at_risk"]) for x in s],
             [("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub"),
-             ("/Sat/Sub/Cmd", "critical", "", "/Sat/Sub"),
+             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub"),
              ("/Sat/Base", "vital", "base", "/Sat")])
         self.assertIsNone(s[0]["context"])
         self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
@@ -2205,6 +2205,12 @@ class CommandingTest(unittest.TestCase):
         # The nearest DefaultSignificance alone, as the Element
         # Description's Table 4-20 says (incomplete 27).
         self.assertEqual(self.m.default_significances(self.cmd), [s[0]])
+
+    def test_a_reason_left_out_is_told_from_one_given_empty(self):
+        """A reasonForWarning left out is None; one given empty is ""."""
+        self.assertIsNone(self.m.significance(self.cmd)[1]["reason"])
+        ping = self.m.meta_command(self.m.top, "/Sat/Ping")
+        self.assertEqual(self.m.default_significance(ping)["reason"], "")
 
     def test_significance_inheritance_is_no_open_issue(self):
         """significance-inheritance, which read whether a base's

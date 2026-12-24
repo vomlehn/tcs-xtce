@@ -1324,7 +1324,10 @@ them, <tt class="docutils literal">xtce_dyn_verifier</tt> and <tt class="docutil
 their numbers -- a stage, window kind, level or operator as an
 <tt class="docutils literal">XTCE_DYN_</tt> code -- and <tt class="docutils literal">xtce_dyn_verifier_text</tt> and
 <tt class="docutils literal">xtce_dyn_significance_text</tt> write the text an <tt class="docutils literal">XTCE_DYN_TEXT_</tt>
-code chooses, through <tt class="docutils literal">len</tt>. A condition, a tree, is given
+code chooses, through <tt class="docutils literal">len</tt>. A text that may be left out, such as a
+significance's <tt class="docutils literal">reasonForWarning</tt>, is written empty when it is, and
+a <tt class="docutils literal">has_</tt> member of the numbers, here <tt class="docutils literal">has_reason</tt>, tells that from
+one given empty. A condition, a tree, is given
 flattened in pre-order, each node with its number of children, by
 <tt class="docutils literal">xtce_dyn_verifier_condition</tt> and
 <tt class="docutils literal">xtce_dyn_significance_condition</tt> and their <tt class="docutils literal">_text</tt> partners;

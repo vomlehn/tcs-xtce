@@ -445,7 +445,7 @@ impl<'a> Compiler<'a> {
             Significance {
                 by: qname(key),
                 context,
-                reason: s.reason_for_warning.clone().unwrap_or_default(),
+                reason: s.reason_for_warning.clone(),
                 level: s
                     .consequence_level
                     .unwrap_or_default()

@@ -4757,8 +4757,9 @@ Verifiers and significance
    ``PercentComplete``, its bases' combined with its own (see
    `reading-contradictory-66`_). ``Mission::significance`` gives each
    significance along the chain of base meta-commands, its own first,
-   with its context's condition, ``reasonForWarning``,
-   ``consequenceLevel`` (see `reading-contradictory-63`_) and the
+   with its context's condition, ``reasonForWarning`` (``None`` when
+   not given, which the schemas give no default, told from one given
+   empty), ``consequenceLevel`` (see `reading-contradictory-63`_) and the
    SpaceSystem at risk (see `reading-undefined-54`_),
    ``Mission::default_significance`` the one that holds by default, the
    meta-command's own or its nearest base's, which

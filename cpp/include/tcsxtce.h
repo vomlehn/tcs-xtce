@@ -14880,7 +14880,8 @@ typedef int32_t xtce_dyn_text;
 #define XTCE_DYN_TEXT_PERCENT_PARAMETER 6
 /* The members and indexes after that parameter's name. */
 #define XTCE_DYN_TEXT_PERCENT_PATH 7
-/* A significance's reasonForWarning. */
+/* A significance's reasonForWarning; empty when not given, which its
+ * xtce_dyn_significance_info's has_reason tells from one given empty. */
 #define XTCE_DYN_TEXT_REASON 8
 /* The qualified name of the SpaceSystem a significance puts at risk. */
 #define XTCE_DYN_TEXT_AT_RISK 9
@@ -15012,6 +15013,10 @@ typedef struct xtce_dyn_significance_info {
 	xtce_dyn_level level;
 	/* Whether it holds in a context, rather than being a default. */
 	bool has_context;
+	/* Whether its reasonForWarning is given: the text
+	 * XTCE_DYN_TEXT_REASON gives is empty both when it is given empty
+	 * and when it isn't given, and this tells the two apart. */
+	bool has_reason;
 	/* The number of nodes of its context's condition; 0 for a
 	 * default. */
 	size_t conditions;
@@ -18942,8 +18947,10 @@ public:
 		/* The context in which it holds, or nothing for a
 		 * default. */
 		std::optional<Condition> context;
-		/* Its reasonForWarning, or empty. */
-		std::string reason;
+		/* Its reasonForWarning, as written: nothing when not given
+		 * (the schemas give it no default), an empty string when
+		 * given empty. */
+		std::optional<std::string> reason;
 		/* Its consequenceLevel: an XTCE_DYN_LEVEL_ code. */
 		xtce_dyn_level level;
 		/* The qualified name of the SpaceSystem at risk. */
@@ -19831,9 +19838,10 @@ private:
 			});
 		if (!t) return std::unexpected(t.error());
 		auto& [by, reason, at_risk] = *t;
-		Significance out{std::move(by), std::nullopt,
-				 std::move(reason), v.level,
-				 std::move(at_risk)};
+		std::optional<std::string> why;
+		if (v.has_reason) why = std::move(reason);
+		Significance out{std::move(by), std::nullopt, std::move(why),
+				 v.level, std::move(at_risk)};
 		if (!v.has_context) return out;
 		auto info = [&](std::size_t at, xtce_dyn_condition_info* o) {
 			return xtce_dyn_significance_condition(get(), h, i, at,

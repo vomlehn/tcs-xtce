@@ -323,7 +323,8 @@ pub const XTCE_DYN_TEXT_RETURNS_PATH: xtce_dyn_text = 5;
 pub const XTCE_DYN_TEXT_PERCENT_PARAMETER: xtce_dyn_text = 6;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_PERCENT_PATH: xtce_dyn_text = 7;
-/// A significance's reasonForWarning.
+/// A significance's reasonForWarning; empty when not given, which its
+/// `xtce_dyn_significance_info`'s `has_reason` tells from one given empty.
 pub const XTCE_DYN_TEXT_REASON: xtce_dyn_text = 8;
 /// The qualified name of the SpaceSystem a significance puts at risk.
 pub const XTCE_DYN_TEXT_AT_RISK: xtce_dyn_text = 9;
@@ -462,6 +463,10 @@ pub struct xtce_dyn_significance_info {
     pub level: xtce_dyn_level,
     /// Whether it holds in a context, rather than being a default.
     pub has_context: bool,
+    /// Whether its reasonForWarning is given: the text
+    /// `XTCE_DYN_TEXT_REASON` gives is empty both when it is given empty
+    /// and when it isn't given, and this tells the two apart.
+    pub has_reason: bool,
     /// The number of nodes of its context's condition; 0 for a default.
     pub conditions: usize,
 }
@@ -1142,7 +1147,7 @@ fn significance_text(
 ) -> Result<&str, xtce_dyn_result> {
     Ok(match which {
         XTCE_DYN_TEXT_BY => &s.by,
-        XTCE_DYN_TEXT_REASON => &s.reason,
+        XTCE_DYN_TEXT_REASON => s.reason.as_deref().unwrap_or(""),
         XTCE_DYN_TEXT_AT_RISK => &s.at_risk,
         _ => return Err(NO_TEXT),
     })
@@ -1774,6 +1779,7 @@ pub fn xtce_dyn_significance(
                 Ok(xtce_dyn_significance_info {
                     level: code(&LEVELS, &s.level, XTCE_DYN_LEVEL_NORMAL)?,
                     has_context: s.context.is_some(),
+                    has_reason: s.reason.is_some(),
                     conditions: s.context.as_ref().map_or(0, nodes),
                 })
             })
