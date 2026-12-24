@@ -558,10 +558,15 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "NotInvertible" => write!(
             f,
             "the calibrator of {n} cannot be inverted for encoding, so its \
-             engineering value can't be packed: tcs-xtce inverts a \
-             PolynomialCalibrator only of degree 1, a SplineCalibrator only \
-             of order 1 whose calibrated values steadily rise or fall, and \
-             never a MathOperationCalibrator; set its raw value instead, \
+             engineering value can't be packed (nor, under \
+             \u{2}--resolve-open command-calibrator:direct, which inverts a \
+             command's calibrator for decoding, its raw value decoded): \
+             tcs-xtce inverts a PolynomialCalibrator only of degree 1, a \
+             SplineCalibrator only of order 1 whose calibrated values \
+             steadily rise or fall, and never a MathOperationCalibrator, as \
+             XTCE doesn't say how to invert one (undefined 151; \
+             \u{2}--resolve-open math-calibrator-inverse:reject, its only \
+             reading so far); to encode it, set its raw value instead, \
              which packing writes as it is"
         ),
         "Missing" => write!(

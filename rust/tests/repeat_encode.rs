@@ -33,8 +33,9 @@ use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use xtce::{assert_rejects, compile_with, mission, Options};
 
 /// The readings of the mission, but for `repeat-encode`: the Count is
-/// the number of entries (contradictory 15).
-const COUNT: &str = "repeat-count:count-all";
+/// the number of entries (contradictory 15), and Set's V, which has no
+/// initialValue, is sent as zero until set (undefined 37).
+const COUNT: &str = "repeat-count:count-all,argument-no-value:zero";
 
 /// Reads the mission.
 ///

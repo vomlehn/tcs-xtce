@@ -3738,7 +3738,11 @@ Bit and byte order
    ``partial-byte-order:lsb-first-fill`` lays one out as C bit fields are on a
    little-endian machine, if its ``bitOrder`` is absent or
    ``leastSignificantBitFirst``: a 12-bit value holding ``0xABC`` is ``BC 0A``
-   (see `reading-undefined-3`_). Yamcs's layout for every little-endian value
+   (see `reading-undefined-3`_). ``partial-byte-order:octet-groups`` splits
+   a ``mostSignificantBitFirst`` one into groups of 8 bits from its start,
+   as ``partial-bit-order:octet-groups`` does, each sent most significant
+   bit first, the least significant group first: the 12-bit ``0xABC`` is
+   ``BC A0``. Yamcs's layout for every little-endian value
    is that one too, whatever ``bitOrder`` says, which moves such a value off
    the bits its location gives; ``--match-implementation
    partial-byte-order:yamcs`` copies it. A value of a
@@ -3837,8 +3841,9 @@ Calibrators
    schema, ``MathOperationCalibratorType``: "If the raw value is needed,
    specify it explicitly using ParameterInstanceRefOperand"; CCSDS
    660.1-G-2, 3.4.4). No ``MathOperationCalibrator`` is inverted for
-   encoding: packing a value it calibrates from its engineering value
-   fails with ``NotInvertible``, and its raw value must be set instead.
+   encoding, as XTCE doesn't say how to invert one: packing a value it
+   calibrates from its engineering value fails with ``NotInvertible``,
+   and its raw value must be set instead (see `reading-undefined-151`_).
    An operand naming a value the packet decodes after
    the one calibrated has no value yet, and is refused (`undefined
    85`_). Every
@@ -4857,7 +4862,10 @@ Block commands and imported meta-commands
    ``Mission::pack_block`` packs them, as one packet for each step or one
    joining them, as ``--resolve-open block-packets`` says (see
    `reading-ambiguous-110`_), and a block of more than one step is refused
-   by default. A ``MetaCommandRef`` gives the meta-command it names a
+   by default. A step's value for an argument an ``ArgumentAssignment``
+   fixes, which ``--resolve-open block-step-override:step`` allows, is the
+   value ``Mission::pack_block`` sends for that step (see
+   `reading-undefined-60`_). A ``MetaCommandRef`` gives the meta-command it names a
    second name in its SpaceSystem, which references and
    ``Mission::meta_command`` follow to it, as ``--resolve-open
    meta-command-ref:alias`` reads it (see `reading-undefined-61`_). The C
@@ -5861,8 +5869,13 @@ Initial values
    its elements have starting values (their type's ``initialValue``, or
    a member's of an aggregate); where they have none, it starts empty,
    so that encoding it before the program fills it fails with
-   ``BadSize`` rather than sending zeros. An array whose size varies
-   starts empty unless it has an ``initialValue``.
+   ``BadSize`` rather than sending zeros. An argument's array of a fixed
+   size whose elements have no starting value is a point XTCE leaves
+   open: it is refused by default, and under ``--resolve-open
+   argument-no-value:zero`` starts full of zeros, in a generated struct
+   or class and in a ``Store`` alike (see `reading-undefined-37`_). An
+   array whose size varies starts empty unless it has an
+   ``initialValue``.
 
    An ``initialValue`` of binary data whose size another value gives,
    or of an array whose count another value gives, is refused by

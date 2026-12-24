@@ -1040,6 +1040,13 @@ pub const ISSUES: &[Issue] = &[
     // lastEntryForThisArrayInstance="true" on a command's array entry
     // (undefined 68), which the schema gives no meaning: refused.
     issue("last-array-entry", &["reject"]),
+    // A value taken through a MathOperationCalibrator the other way, from
+    // its engineering value to its raw value, as encoding a telemetry
+    // value does (undefined 151): refused at run time, the only reading
+    // so far, as XTCE never says how to invert one. No document is
+    // refused, as only packing a value from its engineering value meets
+    // it.
+    issue("math-calibrator-inverse", &["reject"]),
     // A message whose container has a BaseContainer (contradictory 60):
     // refused where the readings differ, or with the base's entries, as
     // tcs-xtce 0 read it.
@@ -1300,11 +1307,19 @@ pub const ISSUES: &[Issue] = &[
     // A leastSignificantByteFirst value of more than a byte that isn't
     // whole bytes (undefined 3): refused, read as space_packet_parser does,
     // its bits padded to whole bytes at the most significant end and the
-    // bytes reversed, or filling each octet from its least significant bit,
-    // as C bit fields are on a little-endian machine.
+    // bytes reversed, filling each octet from its least significant bit,
+    // as C bit fields are on a little-endian machine, or groups of 8 bits
+    // from its start, each most significant bit first, the least
+    // significant group first, as partial-bit-order:octet-groups reads a
+    // leastSignificantBitFirst one.
     issue(
         "partial-byte-order",
-        &["reject", "padded-bytes-reversed", "lsb-first-fill"],
+        &[
+            "reject",
+            "padded-bytes-reversed",
+            "lsb-first-fill",
+            "octet-groups",
+        ],
     ),
     // A relative path not found from the SpaceSystem its reference is in
     // (undefined 91): refused where it is found from an enclosing one,
