@@ -141,6 +141,7 @@
 .. _incomplete 7: xtce-issues.html#incomplete-7
 .. _incomplete 8: xtce-issues.html#incomplete-8
 .. _incomplete 11: xtce-issues.html#incomplete-11
+.. _incomplete 12: xtce-issues.html#incomplete-12
 .. _incomplete 13: xtce-issues.html#incomplete-13
 .. _incomplete 14: xtce-issues.html#incomplete-14
 .. _incomplete 15: xtce-issues.html#incomplete-15
