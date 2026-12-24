@@ -1169,6 +1169,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-143">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-150">150</a></td>
+<td>White space at the ends of a Unit's text</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-150">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1301,6 +1306,16 @@ number leads to the issue itself.</p>
 <td>Whether a base meta-command's significance adds to its own</td>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-27">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-32">32</a></td>
+<td>A string type's width without characterWidth</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-32">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-33">33</a></td>
+<td>A derived container's or meta-command's base's AncillaryData</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-33">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -3434,6 +3449,29 @@ p. 4-86.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-126">undefined 126 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-150-white-space-at-the-ends-of-a-unit-s-text">
+<span id="undefined-150"></span><h3>Undefined 150: White space at the ends of a Unit's text</h3>
+<p>A <tt class="docutils literal">Unit</tt> gives its unit, such as <tt class="docutils literal">m/s</tt>, as its text. The schemas make
+<tt class="docutils literal">UnitType</tt> mixed content, so its text is kept as written, white space
+and all, and nothing says whether white space at either end, such as
+that left by a line break before the closing tag, is part of the unit.
+The specification says only that a <tt class="docutils literal">Unit</tt> holds the units, and the
+Element Description's examples have none.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.2.3, &quot;Unit&quot;, p. 16, a sentence that doesn't
+address it.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">UnitType</tt> (line 5643), <tt class="docutils literal"><span class="pre">mixed=&quot;true&quot;</span></tt>; <tt class="docutils literal">Unit</tt>
+in <tt class="docutils literal">UnitSetType</tt> (line 3778).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.2.3, p. 16.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">UnitType</tt> (line 5283); <tt class="docutils literal">Unit</tt> (line 3617).</li>
+<li>XTCE 1.1 specification: 7.2.3, &quot;Unit&quot;, p. 16, the same sentence.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">UnitType</tt> (line 2957); <tt class="docutils literal">Unit</tt> (line 1929).</li>
+<li>660.1-G-2: 4.3.2.2.4, &quot;UnitSet&quot;, pp. 4-21 and 4-22, whose examples
+have no such white space.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-150">undefined 150 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">
@@ -6454,6 +6492,41 @@ held as text: the type's own <tt class="docutils literal">sizeInBits</tt>, the e
 <tt class="docutils literal">FloatDataType</tt>).</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-16">incomplete 16 in the manual</a>.</p>
 </div>
+<div class="section" id="incomplete-32-a-string-type-s-width-without-characterwidth">
+<span id="incomplete-32"></span><h3>Incomplete 32: A string type's width without characterWidth</h3>
+<p>A string type's <tt class="docutils literal">characterWidth</tt> says how many bits each of its
+characters takes in the engineering value: 8, 16 or 32. The schemas make
+the attribute optional and give it no default, and the specification
+doesn't mention it, so neither says what width a string type without one
+has. The XTCE 1.2 and 1.3 schemas' annotation calls the attribute an
+optional hint, and says that a tolerant implementation makes its data
+types big enough for every character. The Element Description settles
+the point: where the attribute is left out, the type is taken to hold
+the whole of Unicode.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentStringDataType</tt> and <tt class="docutils literal">StringDataType</tt>,
+their <tt class="docutils literal">characterWidth</tt> (lines 3734 and 3765), with no default, and
+their annotation; <tt class="docutils literal">CharacterWidthType</tt> (line 3885): 8, 16 or 32.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same attributes (lines 3581 and 3608), without
+an annotation; <tt class="docutils literal">CharacterWidthType</tt> (line 3724).</li>
+<li>XTCE 1.1 specification: not addressed beyond its class diagram, which
+names the attribute, and A.2, &quot;Schema Text&quot;, which reprints the 1.1
+schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">StringDataType</tt>'s <tt class="docutils literal">characterWidth</tt> (line 2136),
+8 or 16, with no default.</li>
+<li>660.1-G-2: 4.3.2.4.2.5, &quot;CharacterWidth Attribute&quot;, p. 4-69: where it
+is unspecified, the type is assumed to hold the entire Unicode set.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-32">incomplete 32 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave the point open,
+and the Element Description settles it, so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where
+the Element Description settles a point</a>). A
+proposal that the schema state the default is to go to the XTCE
+committee.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams-1">
 <h2><a class="toc-backref" href="#toc-entry-15">Containers and streams</a></h2>
@@ -6697,6 +6770,46 @@ Element&quot;, p. 4-25.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-26">incomplete 26 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-33-a-derived-container-s-or-meta-command-s-base-s-ancillarydata">
+<span id="incomplete-33"></span><h3>Incomplete 33: A derived container's or meta-command's base's AncillaryData</h3>
+<p>A container may derive from another through its <tt class="docutils literal">BaseContainer</tt>, and a
+meta-command from another through its <tt class="docutils literal">BaseMetaCommand</tt>. The
+specification says what a derived container takes from its base (the
+base's entries, which come first, and its restriction criteria) and that
+a derived meta-command inherits its base's arguments and significance,
+but says nothing of the base's <tt class="docutils literal">AncillaryDataSet</tt>: whether the derived
+item has it too, and if so in what order beside its own. The schemas say
+only that the BaseContainer and BaseMetaCommand give &quot;inheritance&quot;, and
+that an <tt class="docutils literal">AncillaryDataSet</tt> holds data about &quot;the parent element
+object&quot;. The Element Description settles it: in its tables of
+inheritance rules, a derived container's and a derived meta-command's
+<tt class="docutils literal">AncillaryDataSet</tt> is the &quot;Child's content prefixed to parent's content
+if present&quot;, so the item has its own AncillaryData and then its base's,
+the base's being its own and then its base's in turn.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.3.1, &quot;BaseContainer&quot;, p. 9, and
+6.1.3.2.1, &quot;BaseMetaCommand&quot;, p. 13, neither naming AncillaryData.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SequenceContainerType</tt>'s <tt class="docutils literal">BaseContainer</tt> (line
+653), <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">BaseMetaCommand</tt> (line 2044), each
+&quot;Optional inheritance&quot;; <tt class="docutils literal">DescriptionType</tt>'s <tt class="docutils literal">AncillaryDataSet</tt>
+(line 4774); <tt class="docutils literal">AncillaryDataSetType</tt> (line 4512).</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, the same sections and pages.</li>
+<li>XTCE 1.2 schema: the same, lines 616, 1980, 4500 and 4243.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">BaseContainer</tt> (lines 329 and 1283),
+<tt class="docutils literal">BaseMetaCommand</tt> (line 953), <tt class="docutils literal">DescriptionType</tt>'s
+<tt class="docutils literal">AncillaryDataSet</tt> (line 2469).</li>
+<li>660.1-G-2: 4.3.4.9.5.2, Table 4-19, &quot;Container Inheritance Rules&quot;, p.
+4-152, and 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+p. 4-164, as quoted.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-33">incomplete 33 in the manual</a>.</p>
+<p>Why no option: the specification and the schemas leave the point open,
+and the Element Description's Tables 4-19 and 4-20 settle it, so tcs-xtce
+follows them (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). A
+proposal that the specification state it is to go to the XTCE committee.</p>
 </div>
 </div>
 <div class="section" id="documents">
