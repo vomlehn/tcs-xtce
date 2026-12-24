@@ -6189,6 +6189,39 @@ pub fn xtce_dyn_parameter_type(
     })
 }
 
+/// Looks an argument type up from a base, as `xtce_dyn_parameter_type` looks
+/// a parameter type up.
+///
+/// # Arguments
+///
+/// * `m`       - The mission.
+/// * `base`    - The SpaceSystem the path is relative to.
+/// * `path`    - The type's path, NUL-terminated.
+/// * `out`     - Where the type goes.
+/// * `why`     - Where the whole message goes on failure, naming the path and
+///               the places tried.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_LOOKUP`.
+#[ffi_export]
+pub fn xtce_dyn_argument_type(
+    m: &xtce_dyn_mission,
+    base: xtce_dyn_space,
+    path: Option<char_p::Ref<'_>>,
+    out: Option<&mut xtce_dyn_type>,
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    lookup(&m.m, out, Told::new(why, why_len), || {
+        let b = space(&m.m, base).ok_or(LOOK_FOREIGN)?;
+        let p = text(path).ok_or(LOOK_BAD_PATH)?;
+        let t = m.m.argument_type(b, p).map_err(Missed::Look)?;
+        Ok(c_type(&t))
+    })
+}
+
 /// Gives how many scalars a value of a type has.
 ///
 /// # Arguments

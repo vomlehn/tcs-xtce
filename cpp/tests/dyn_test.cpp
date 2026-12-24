@@ -1579,6 +1579,12 @@ int main(int argc, char** argv) {
 		if (!expect(m, "read")) return 1;
 		// Moved, the mission is the new owner's; freed once.
 		tcsxtce::Mission mission = std::move(*m);
+		xtce_dyn_space top = mission.top();
+		auto setting = mission.argument_type(top, "/Demo/SettingType");
+		check(setting && mission.kind(*setting) == "binary",
+		      "the argument type SettingType, binary");
+		check(!mission.argument_type(top, "/Demo/ProbesType"),
+		      "a parameter type isn't an argument type");
 		set_algorithms(mission, calls);
 		int matched = run_vectors(mission, dir);
 		std::cout << "dyn_test_cxx: " << matched

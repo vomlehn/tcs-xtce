@@ -17438,6 +17438,26 @@ xtce_dyn_result xtce_dyn_parameter_type(const xtce_dyn_mission* m,
 	xtce_dyn_parameter_type((m), (base), (path), (out),                \
 				XTCE_MUTN_(why, why_cap), (why_len))
 
+/** Looks an argument type up from a base, as xtce_dyn_parameter_type looks a
+ * parameter type up; called as (m, base, path, out, why, why_cap, why_len).
+ *
+ * @param m        The mission.
+ * @param base     The SpaceSystem the path is relative to.
+ * @param path     The type's path.
+ * @param out      Where the type goes.
+ * @param why      Where the whole message goes on failure, as snprintf writes
+ *                 it, naming the path and the places tried.
+ * @param why_len  Where the bytes the whole message takes go, without its NUL,
+ *                 or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_LOOKUP. */
+xtce_dyn_result xtce_dyn_argument_type(const xtce_dyn_mission* m,
+				       xtce_dyn_space base, const char* path,
+				       xtce_dyn_type* out, xtce_bytes_mut why,
+				       size_t* why_len);
+#define xtce_dyn_argument_type(m, base, path, out, why, why_cap, why_len) \
+	xtce_dyn_argument_type((m), (base), (path), (out),                \
+			       XTCE_MUTN_(why, why_cap), (why_len))
+
 /** Gives how many scalars a value of a type has.
  *
  * @param m  The mission.
@@ -18282,6 +18302,21 @@ public:
 			[&](xtce_dyn_type* o, char* w, std::size_t room,
 			    std::size_t* l) {
 				return xtce_dyn_parameter_type(
+					get(), base, path, o, w, room, l);
+			});
+	}
+
+	/** Looks an argument type up from a base.
+	 *
+	 * @param base  The SpaceSystem the path is relative to.
+	 * @param path  The type's path.
+	 * @return      The type, or why there is none. */
+	Result<xtce_dyn_type> argument_type(xtce_dyn_space base,
+					    const char* path) const {
+		return look<xtce_dyn_type>(
+			[&](xtce_dyn_type* o, char* w, std::size_t room,
+			    std::size_t* l) {
+				return xtce_dyn_argument_type(
 					get(), base, path, o, w, room, l);
 			});
 	}

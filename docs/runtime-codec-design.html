@@ -842,7 +842,8 @@ of that type; <tt class="docutils literal"><span class="pre">Type::id</span></tt
 <p>A program can also hold values of its own of a ParameterType, as
 expectb's script variables do. <tt class="docutils literal">parameter_type</tt> looks one up by its
 own path, as <tt class="docutils literal">parameter</tt> looks a parameter up, whether or not a
-parameter has it. A value of it is its scalars: one for a scalar type,
+parameter has it; <tt class="docutils literal">argument_type</tt> does the same for an ArgumentType,
+whose names are a namespace of their own. A value of it is its scalars: one for a scalar type,
 an aggregate's members depth-first and an array's elements, the last
 index fastest, as <tt class="docutils literal">value_types</tt> lists them with their paths within the
 value, such as <tt class="docutils literal">Att.x</tt> or <tt class="docutils literal"><span class="pre">[1].Gain0</span></tt>. <tt class="docutils literal">encode</tt> checks them as
@@ -1042,6 +1043,8 @@ impl Mission {
     // Lone values of a type, outside any container
     pub fn parameter_type(&amp;self, base: SpaceSystemId, path: &amp;str)
                           -&gt; Result&lt;Type, LookupError&gt;;
+    pub fn argument_type(&amp;self, base: SpaceSystemId, path: &amp;str)
+                         -&gt; Result&lt;Type, LookupError&gt;;
     pub fn value_count(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
     pub fn value_types(&amp;self, ty: &amp;Type) -&gt; Option&lt;Vec&lt;(String, Type)&gt;&gt;;
     pub fn max_encoded_bytes(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
@@ -1365,7 +1368,8 @@ in the result's numbers, and the step that failed goes into the
 caller's <tt class="docutils literal">size_t</tt>.
 <tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
 <tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
-last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>
+last given by <tt class="docutils literal">xtce_dyn_slot_type</tt>, <tt class="docutils literal">xtce_dyn_parameter_type</tt>
+and <tt class="docutils literal">xtce_dyn_argument_type</tt>
 and described by the <tt class="docutils literal">xtce_dyn_type_</tt> functions; they are checked
 against the mission on every call, and every lookup takes a base
 SpaceSystem, as in Rust. A value is an <tt class="docutils literal">xtce_dyn_datum</tt>, made by

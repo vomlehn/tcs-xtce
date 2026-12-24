@@ -3972,6 +3972,19 @@ static void run_values(xtce_dyn_mission *m)
 	      == XTCE_DYN_STATUS_LOOKUP, "a missing type");
 	ok(xtce_dyn_parameter_type(m, top, "/Demo/U4", &u4, NULL, 0, NULL), m,
 	   "U4");
+	ok(xtce_dyn_argument_type(m, top, "/Demo/SettingType", &mode, NULL, 0,
+				  NULL),
+	   m, "the argument type SettingType");
+	check(xtce_dyn_type_kind(m, mode, path, sizeof path) == 6
+	      && strcmp(path, "binary") == 0, "SettingType is binary");
+	check(xtce_dyn_parameter_type(m, top, "/Demo/SettingType", &mode, NULL,
+				      0, NULL).status
+	      == XTCE_DYN_STATUS_LOOKUP,
+	      "an argument type isn't a parameter type");
+	check(xtce_dyn_argument_type(m, top, "/Demo/ProbesType", &mode, NULL,
+				     0, NULL).status
+	      == XTCE_DYN_STATUS_LOOKUP,
+	      "a parameter type isn't an argument type");
 	check(xtce_dyn_value_count(m, probes, &n) && n == 6, "6 scalars");
 	check(xtce_dyn_max_encoded_bytes(m, probes, &n) && n == 3,
 	      "3 bytes");
