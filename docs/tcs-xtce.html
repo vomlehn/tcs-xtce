@@ -6535,20 +6535,58 @@ slot's integer type, 32 when left out; and
 <tt class="docutils literal"><span class="pre">Mission::character_width(slot)</span></tt>, a string type's
 <tt class="docutils literal">characterWidth</tt>: where the type and its base types leave it
 out, <tt class="docutils literal"><span class="pre">CharacterWidth::Unicode</span></tt>, as the Green Book says such a
-type holds every character of Unicode (<a class="reference external" href="xtce-issues.html#incomplete-32">incomplete 32</a>).</li>
+type holds every character of Unicode (<a class="reference external" href="xtce-issues.html#incomplete-32">incomplete 32</a>);</li>
+<li><tt class="docutils literal"><span class="pre">Mission::container_checks(node)</span></tt>, the checks a container's
+<tt class="docutils literal">BinaryEncoding</tt> gives in its <tt class="docutils literal">ErrorDetectCorrect</tt> -- the
+container's own, or a meta-command's <tt class="docutils literal">CommandContainer</tt>'s, not
+its bases' -- in document order, each a <tt class="docutils literal">CheckInfo</tt>: its
+<tt class="docutils literal">algorithm</tt> (a <tt class="docutils literal">CheckAlgorithm</tt>: <tt class="docutils literal">Checksum</tt> with its
+<tt class="docutils literal">name</tt>, such as <tt class="docutils literal">sum8</tt>, <tt class="docutils literal">Crc</tt>, <tt class="docutils literal">Xor</tt> or <tt class="docutils literal">Parity</tt>), its
+<tt class="docutils literal">reference</tt> (a <tt class="docutils literal">ReferencePoint</tt>, <tt class="docutils literal">Start</tt> when left out),
+a CRC's <tt class="docutils literal">reflect_data</tt> and <tt class="docutils literal">reflect_remainder</tt> (<tt class="docutils literal">false</tt>
+when left out; <tt class="docutils literal">None</tt> for another kind) and the slot of the
+parameter its <tt class="docutils literal">parameterRef</tt> names (<tt class="docutils literal">None</tt> where it names
+none). A check is given as written whether or not it is computed
+and verified: under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-location:ignore</span></tt> one
+with no <tt class="docutils literal">parameterRef</tt> is kept here, only unused
+(<a class="reference internal" href="#reading-undefined-104">reading-undefined-104</a>); and</li>
+<li><tt class="docutils literal"><span class="pre">Mission::included_assignments(node)</span></tt>, the values that the
+<tt class="docutils literal">ArgumentAssignment</tt>s of the containers a meta-command
+includes assign, one for each copy of each argument assigned, in
+the order of its entries, each an <tt class="docutils literal">IncludedAssignment</tt>: the
+<tt class="docutils literal">argument</tt>'s name through the includes, as messages name it
+(such as <tt class="docutils literal"><span class="pre">LimitsContainer[1].LimitKind</span></tt>), the meta-command
+whose assignment it is (<tt class="docutils literal">by</tt>), the <tt class="docutils literal">argumentValue</tt> as written
+(<tt class="docutils literal">value</tt>), who sets it (<tt class="docutils literal">set_by</tt>, a <tt class="docutils literal">SetBy</tt>) and its
+<tt class="docutils literal">slot</tt>. As <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">included-assignment</span></tt> reads them
+(<a class="reference internal" href="#reading-undefined-39">reading-undefined-39</a>), under <tt class="docutils literal">checked</tt> a value in a
+conditional or repeated copy is <tt class="docutils literal"><span class="pre">SetBy::Application</span></tt>'s: a
+field the application sets, in <tt class="docutils literal">slot</tt>, which encoding checks
+against the value; under <tt class="docutils literal">fixed</tt>, and in a plain copy under
+<tt class="docutils literal">checked</tt>, it is <tt class="docutils literal"><span class="pre">SetBy::Codec</span></tt>'s: encoding writes it and
+decoding checks it, and it has no slot.</li>
 </ul>
 <p>The C bridge gives the same through <tt class="docutils literal">xtce_dyn_space_system_details</tt>
 and <tt class="docutils literal">xtce_dyn_space_system_text</tt>; <tt class="docutils literal">xtce_dyn_find_item</tt>;
 <tt class="docutils literal">xtce_dyn_ancillary_count</tt>, <tt class="docutils literal">xtce_dyn_ancillary</tt> and
 <tt class="docutils literal">xtce_dyn_ancillary_text</tt>; <tt class="docutils literal">xtce_dyn_parameter_properties</tt>;
 <tt class="docutils literal">xtce_dyn_algorithm_details</tt> and <tt class="docutils literal">xtce_dyn_algorithm_text</tt>;
-<tt class="docutils literal">xtce_dyn_integer_size</tt>; and <tt class="docutils literal">xtce_dyn_character_width</tt>, each
-returning a status, with a <tt class="docutils literal">has_</tt> flag for a value that may be
-absent. C++ gives them as <tt class="docutils literal"><span class="pre">tcsxtce::Mission</span></tt>'s
+<tt class="docutils literal">xtce_dyn_integer_size</tt>; <tt class="docutils literal">xtce_dyn_character_width</tt>;
+<tt class="docutils literal">xtce_dyn_container_check_count</tt>, <tt class="docutils literal">xtce_dyn_container_check</tt>
+and <tt class="docutils literal">xtce_dyn_container_check_text</tt> (an <tt class="docutils literal">XTCE_DYN_EDC_</tt> code
+for the kind, an <tt class="docutils literal">XTCE_DYN_REFERENCE_</tt> code, and a Checksum's
+name as <tt class="docutils literal">XTCE_DYN_TEXT_NAME</tt>); and
+<tt class="docutils literal">xtce_dyn_included_assignment_count</tt>,
+<tt class="docutils literal">xtce_dyn_included_assignment</tt> and
+<tt class="docutils literal">xtce_dyn_included_assignment_text</tt> (an <tt class="docutils literal">XTCE_DYN_SET_BY_</tt>
+code, and <tt class="docutils literal">XTCE_DYN_TEXT_ARGUMENT</tt>, <tt class="docutils literal">_BY</tt> and <tt class="docutils literal">_VALUE</tt>),
+each returning a status, with a <tt class="docutils literal">has_</tt> flag for a value that may
+be absent. C++ gives them as <tt class="docutils literal"><span class="pre">tcsxtce::Mission</span></tt>'s
 <tt class="docutils literal">space_system_info</tt>, <tt class="docutils literal">item</tt>, <tt class="docutils literal">ancillary_data</tt>,
-<tt class="docutils literal">parameter_properties</tt>, <tt class="docutils literal">algorithm_info</tt>, <tt class="docutils literal">integer_size</tt> and
-<tt class="docutils literal">character_width</tt>, and Python as <tt class="docutils literal">Mission</tt>'s methods of the
-same names, <tt class="docutils literal">dict</tt>s for the structures;</p>
+<tt class="docutils literal">parameter_properties</tt>, <tt class="docutils literal">algorithm_info</tt>, <tt class="docutils literal">integer_size</tt>,
+<tt class="docutils literal">character_width</tt>, <tt class="docutils literal">container_checks</tt> and
+<tt class="docutils literal">included_assignments</tt>, and Python as <tt class="docutils literal">Mission</tt>'s methods of
+the same names, <tt class="docutils literal">dict</tt>s for the structures;</p>
 </li>
 <li><p class="first">a <tt class="docutils literal">MetaCommand</tt>'s <tt class="docutils literal">SystemName</tt>;</p>
 </li>

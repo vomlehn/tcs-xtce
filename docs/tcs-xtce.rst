@@ -6270,20 +6270,58 @@ Ignored, without a warning
        ``Mission::character_width(slot)``, a string type's
        ``characterWidth``: where the type and its base types leave it
        out, ``CharacterWidth::Unicode``, as the Green Book says such a
-       type holds every character of Unicode (`incomplete 32`_).
+       type holds every character of Unicode (`incomplete 32`_);
+     * ``Mission::container_checks(node)``, the checks a container's
+       ``BinaryEncoding`` gives in its ``ErrorDetectCorrect`` -- the
+       container's own, or a meta-command's ``CommandContainer``'s, not
+       its bases' -- in document order, each a ``CheckInfo``: its
+       ``algorithm`` (a ``CheckAlgorithm``: ``Checksum`` with its
+       ``name``, such as ``sum8``, ``Crc``, ``Xor`` or ``Parity``), its
+       ``reference`` (a ``ReferencePoint``, ``Start`` when left out),
+       a CRC's ``reflect_data`` and ``reflect_remainder`` (``false``
+       when left out; ``None`` for another kind) and the slot of the
+       parameter its ``parameterRef`` names (``None`` where it names
+       none). A check is given as written whether or not it is computed
+       and verified: under ``--resolve-open check-location:ignore`` one
+       with no ``parameterRef`` is kept here, only unused
+       (`reading-undefined-104`_); and
+     * ``Mission::included_assignments(node)``, the values that the
+       ``ArgumentAssignment``\ s of the containers a meta-command
+       includes assign, one for each copy of each argument assigned, in
+       the order of its entries, each an ``IncludedAssignment``: the
+       ``argument``'s name through the includes, as messages name it
+       (such as ``LimitsContainer[1].LimitKind``), the meta-command
+       whose assignment it is (``by``), the ``argumentValue`` as written
+       (``value``), who sets it (``set_by``, a ``SetBy``) and its
+       ``slot``. As ``--resolve-open included-assignment`` reads them
+       (`reading-undefined-39`_), under ``checked`` a value in a
+       conditional or repeated copy is ``SetBy::Application``'s: a
+       field the application sets, in ``slot``, which encoding checks
+       against the value; under ``fixed``, and in a plain copy under
+       ``checked``, it is ``SetBy::Codec``'s: encoding writes it and
+       decoding checks it, and it has no slot.
 
      The C bridge gives the same through ``xtce_dyn_space_system_details``
      and ``xtce_dyn_space_system_text``; ``xtce_dyn_find_item``;
      ``xtce_dyn_ancillary_count``, ``xtce_dyn_ancillary`` and
      ``xtce_dyn_ancillary_text``; ``xtce_dyn_parameter_properties``;
      ``xtce_dyn_algorithm_details`` and ``xtce_dyn_algorithm_text``;
-     ``xtce_dyn_integer_size``; and ``xtce_dyn_character_width``, each
-     returning a status, with a ``has_`` flag for a value that may be
-     absent. C++ gives them as ``tcsxtce::Mission``'s
+     ``xtce_dyn_integer_size``; ``xtce_dyn_character_width``;
+     ``xtce_dyn_container_check_count``, ``xtce_dyn_container_check``
+     and ``xtce_dyn_container_check_text`` (an ``XTCE_DYN_EDC_`` code
+     for the kind, an ``XTCE_DYN_REFERENCE_`` code, and a Checksum's
+     name as ``XTCE_DYN_TEXT_NAME``); and
+     ``xtce_dyn_included_assignment_count``,
+     ``xtce_dyn_included_assignment`` and
+     ``xtce_dyn_included_assignment_text`` (an ``XTCE_DYN_SET_BY_``
+     code, and ``XTCE_DYN_TEXT_ARGUMENT``, ``_BY`` and ``_VALUE``),
+     each returning a status, with a ``has_`` flag for a value that may
+     be absent. C++ gives them as ``tcsxtce::Mission``'s
      ``space_system_info``, ``item``, ``ancillary_data``,
-     ``parameter_properties``, ``algorithm_info``, ``integer_size`` and
-     ``character_width``, and Python as ``Mission``'s methods of the
-     same names, ``dict``\ s for the structures;
+     ``parameter_properties``, ``algorithm_info``, ``integer_size``,
+     ``character_width``, ``container_checks`` and
+     ``included_assignments``, and Python as ``Mission``'s methods of
+     the same names, ``dict``\ s for the structures;
    * a ``MetaCommand``'s ``SystemName``;
    * a ``SpaceSystem``'s ``operationalStatus`` and ``xml:base`` (which
      matters only to a relative address, such as an ``AncillaryData``'s

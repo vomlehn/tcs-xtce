@@ -1476,6 +1476,132 @@ void run_commanding(const std::string& dir) {
 	      "a handle of no mission");
 }
 
+/* Containers whose checks name no field: Crc's CRC, its attributes left
+ * out, and Par's Parity, counted from the end; and Placed, whose sum8
+ * Checksum names its field. */
+static const char checks_doc[] =
+	"<SpaceSystem name=\"Demo\" "
+	"xmlns=\"http://www.omg.org/spec/XTCE/20250214\"><TelemetryMetaData>"
+	"<ParameterTypeSet>"
+	"<IntegerParameterType name=\"U32\" signed=\"false\" sizeInBits=\"32\">"
+	"<IntegerDataEncoding sizeInBits=\"32\"/></IntegerParameterType>"
+	"<IntegerParameterType name=\"U8\" signed=\"false\" sizeInBits=\"8\">"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>"
+	"</ParameterTypeSet><ParameterSet>"
+	"<Parameter name=\"d\" parameterTypeRef=\"U32\"/>"
+	"<Parameter name=\"s\" parameterTypeRef=\"U8\"/>"
+	"</ParameterSet><ContainerSet>"
+	"<SequenceContainer name=\"Crc\"><BinaryEncoding><ErrorDetectCorrect>"
+	"<CRC width=\"8\"><Polynomial>07</Polynomial></CRC>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/></EntryList>"
+	"</SequenceContainer>"
+	"<SequenceContainer name=\"Par\"><BinaryEncoding><ErrorDetectCorrect>"
+	"<Parity type=\"Even\" reference=\"end\"/>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/></EntryList>"
+	"</SequenceContainer>"
+	"<SequenceContainer name=\"Placed\"><BinaryEncoding>"
+	"<ErrorDetectCorrect><Checksum name=\"sum8\" parameterRef=\"s\"/>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/>"
+	"<ParameterRefEntry parameterRef=\"s\"/></EntryList>"
+	"</SequenceContainer>"
+	"</ContainerSet></TelemetryMetaData></SpaceSystem>\n";
+
+/** Checks Mission::container_checks: under check-location:ignore Crc's
+ * and Par's checks, which name no field, are given as written with the
+ * schema's defaults filled in, and Placed's gives its field and name;
+ * under check-location:reject the document is refused. */
+void run_container_checks() {
+	std::array<std::string_view, 1> docs{checks_doc};
+	const char* rest = ",checksum-sum:octets,check-span:to-field";
+	auto refused = tcsxtce::Mission::make(
+		docs, (std::string("check-location:reject") + rest).c_str());
+	check(!refused, "an unplaced check is refused under reject");
+	auto m = tcsxtce::Mission::make(
+		docs, (std::string("check-location:ignore") + rest).c_str());
+	if (!expect(m, "the checks")) return;
+	auto top = m->top();
+	auto crc = m->container(top, "/Demo/Crc");
+	auto par = m->container(top, "/Demo/Par");
+	auto placed = m->container(top, "/Demo/Placed");
+	if (!expect(crc, "Crc", &*m) || !expect(par, "Par", &*m)
+	    || !expect(placed, "Placed", &*m))
+		return;
+	auto c = m->container_checks(*crc);
+	check(c && c->size() == 1 && (*c)[0].algorithm == XTCE_DYN_EDC_CRC
+		      && (*c)[0].checksum.empty()
+		      && (*c)[0].reference == XTCE_DYN_REFERENCE_START
+		      && (*c)[0].reflect_data == false
+		      && (*c)[0].reflect_remainder == false
+		      && !(*c)[0].parameter,
+	      "Crc's CRC, with the defaults and no field");
+	auto p = m->container_checks(*par);
+	check(p && p->size() == 1
+		      && (*p)[0].algorithm == XTCE_DYN_EDC_PARITY
+		      && (*p)[0].reference == XTCE_DYN_REFERENCE_END
+		      && !(*p)[0].reflect_data && !(*p)[0].reflect_remainder,
+	      "Par's Parity, from the end, with no reflection");
+	auto s = m->entry(*placed, "s");
+	auto q = m->container_checks(*placed);
+	check(s && q && q->size() == 1
+		      && (*q)[0].algorithm == XTCE_DYN_EDC_CHECKSUM
+		      && (*q)[0].checksum == "sum8" && (*q)[0].parameter
+		      && (*q)[0].parameter->index == s->index,
+	      "Placed's sum8, in s");
+	auto past = m->container_check_at(*placed, 1);
+	check(!past && past.error().error() == XTCE_DYN_ERROR_NO_CHECK,
+	      "past the last check");
+}
+
+/** Checks Mission::included_assignments on the demo mission: SetLimits
+ * holds Limits' container plainly, whose LimitKind the codec writes under
+ * every reading, then where Both holds, whose LimitKind the application
+ * sets under included-assignment:checked and the codec writes under
+ * fixed.
+ *
+ * @param doc       The demo mission.
+ * @param readings  Its --resolve-open readings, which say checked. */
+void run_included_assignments(const std::string& doc,
+			      const std::string& readings) {
+	std::array<std::string_view, 1> docs{doc};
+	for (bool fixed : {false, true}) {
+		std::string r = readings + ",included-assignment:"
+				+ (fixed ? "fixed" : "checked");
+		auto m = tcsxtce::Mission::make(docs, r.c_str());
+		if (!expect(m, r)) continue;
+		auto sl = m->meta_command(m->top(), "/Demo/SetLimits");
+		if (!expect(sl, "SetLimits", &*m)) continue;
+		auto a = m->included_assignments(*sl);
+		check(a && a->size() == 2, "SetLimits has two");
+		if (!a || a->size() != 2) continue;
+		const auto& plain = (*a)[0];
+		check(plain.argument == "LimitsContainer[0].LimitKind"
+			      && plain.by == "/Demo/Limits"
+			      && plain.value == "7"
+			      && plain.set_by == XTCE_DYN_SET_BY_CODEC
+			      && !plain.slot,
+		      "the plain copy's is the codec's");
+		const auto& cond = (*a)[1];
+		auto slot = m->entry(*sl, "LimitsContainer[1].LimitKind");
+		xtce_dyn_set_by want = fixed ? XTCE_DYN_SET_BY_CODEC
+					     : XTCE_DYN_SET_BY_APPLICATION;
+		bool same = fixed
+			    || (slot && cond.slot
+				&& cond.slot->index == slot->index);
+		check(cond.argument == "LimitsContainer[1].LimitKind"
+			      && cond.set_by == want
+			      && cond.slot.has_value() == !fixed && same,
+		      fixed ? "under fixed the codec writes it"
+			    : "under checked the application sets it");
+		auto past = m->included_assignment_at(*sl, 2);
+		int none = XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT;
+		check(!past && past.error().error() == none,
+		      "past the last included assignment");
+	}
+}
+
 }  // namespace
 
 /** Runs the tests.
@@ -1612,6 +1738,8 @@ int main(int argc, char** argv) {
 		run_format();
 		run_units();
 		run_metadata();
+		run_container_checks();
+		run_included_assignments(doc, readings);
 		run_given(dir);
 		auto d = tcsxtce::Deframer::make(mission, "/Demo/Downlink");
 		if (expect(d, "Downlink", &mission)) dl = std::move(*d);

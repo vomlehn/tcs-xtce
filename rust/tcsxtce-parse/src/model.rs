@@ -4808,6 +4808,11 @@ pub struct Require {
     /// every reading of `--resolve-open restriction-encode` (incomplete
     /// 7). Not part of the canonical text.
     pub in_command_metadata: bool,
+    /// For a Require made from an included meta-command's
+    /// ArgumentAssignments, each criterion's argumentValue as the document
+    /// writes it, in the order of `criteria`; empty for any other. Not
+    /// part of the canonical text.
+    pub assigned: Vec<String>,
 }
 value_record!(Require, "Require", [criteria, container, text, fixes, late]);
 
