@@ -11764,25 +11764,34 @@ output depends on the meaning.</p>
 </div>
 <div class="section" id="contradictory-70-aliases-in-references">
 <span id="contradictory-70"></span><h3>Contradictory 70: Aliases in references</h3>
-<p>The Element Description says &quot;Aliases are not visible to
-NameReferences.&quot; XTCE 1.3 reserves <tt class="docutils literal">:</tt> &quot;for implementations to use to
-separate names from aliases using alias namespaces&quot;, so a reference may
-name an item through an alias there. XTCE 1.1 and 1.2 reserved <tt class="docutils literal">:</tt>
-&quot;for future use as a selector for data from other SpaceSystems&quot;, which
-doesn't conflict.</p>
+<p>The contradiction is in XTCE 1.3 only. The XTCE 1.3 specification
+reserves <tt class="docutils literal">:</tt> &quot;for implementations to use to separate names from
+aliases using alias namespaces&quot;, so a reference may name an item
+through an alias there. The XTCE 1.3 schema says the opposite: its
+<tt class="docutils literal">AliasType</tt> annotation says an alias is &quot;not reference-able (it
+cannot be used in a name reference substituting for the name of the
+item of interest)&quot;. The Element Description agrees with the schema:
+&quot;Aliases are not visible to NameReferences.&quot;</p>
+<p>XTCE 1.2 has no contradiction. Its specification reserved <tt class="docutils literal">:</tt> &quot;for
+future use as a selector for data from other SpaceSystems&quot;, not for
+aliases, and its schema has the same <tt class="docutils literal">AliasType</tt> annotation as 1.3's,
+so the specification, the schema and the Element Description all keep
+aliases out of references. XTCE 1.1's specification reserved <tt class="docutils literal">:</tt> as
+1.2's did, and its schema doesn't address the point.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1, &quot;The Root Object - The SpaceSystem&quot;,
 &quot;Note on Names&quot;, p. 5, as quoted.</li>
-<li>XTCE 1.3 schema: not addressed; <tt class="docutils literal">AliasType</tt> (line 4473), its
-<tt class="docutils literal">alias</tt> annotation (line 4484): &quot;The alias does not have the
-restrictions that apply to name attributes.&quot;</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">AliasType</tt> (line 4473), its annotation (line
+4475), as quoted.</li>
 <li>XTCE 1.2 specification: no contradiction; 6.1, &quot;Note on Names&quot;, p. 5,
 as quoted.</li>
-<li>XTCE 1.2 schema: not addressed; <tt class="docutils literal">AliasType</tt> (lines 4204 and 4215).</li>
+<li>XTCE 1.2 schema: no contradiction; <tt class="docutils literal">AliasType</tt> (line 4204), its
+annotation (line 4206), as 1.3's.</li>
 <li>XTCE 1.1 specification: no contradiction; 7.1, &quot;Note - on Names&quot;,
 p. 5, as XTCE 1.2.</li>
-<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">Alias</tt> (line 2325).</li>
+<li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">Alias</tt> (line 2325), its annotation
+(line 2327), which says nothing about references.</li>
 <li>660.1-G-2: 3.4.2.5, &quot;AliasSet Element&quot;, p. 3-5, its note, as quoted.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 15 (no contradiction).</li>
 </ul>
