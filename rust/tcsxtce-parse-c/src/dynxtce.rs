@@ -3705,7 +3705,7 @@ pub fn xtce_dyn_set_criterion(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::criterion(move |x| c.call_in(x, |c, i| f(c, i)));
+    let a = Algorithm::criterion(move |x| c.call_in(x, f));
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -3773,7 +3773,7 @@ pub fn xtce_dyn_set_alarm(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::alarm(move |x| c.call_in(x, |c, i| f(c, i)));
+    let a = Algorithm::alarm(move |x| c.call_in(x, f));
     set(m, name, a, Told::new(why, why_len))
 }
 

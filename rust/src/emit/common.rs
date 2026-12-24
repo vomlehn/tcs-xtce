@@ -2825,123 +2825,6 @@ pub const MONITOR_PARAMS: [(&str, &str); 2] = [
     ("t", "This sample's time, in seconds."),
 ];
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hyphenated_words_are_kept_whole() {
-        let got = wrap_words("aaa float-size:any-listed-size bbb", 20, "", "");
-        assert_eq!(got, ["aaa", "float-size:any-listed-size", "bbb"]);
-    }
-
-    #[test]
-    fn option_lists_break_only_after_commas() {
-        let items: Vec<String> = [
-            "partial-byte-order:padded-bytes-reversed",
-            "float-size:any-listed-size",
-        ]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-        let got = wrap_list("Read with --resolve-open=", &items, 70);
-        let first = "Read with --resolve-open=\
-                     partial-byte-order:padded-bytes-reversed,";
-        assert_eq!(got, [first, "float-size:any-listed-size"]);
-        assert_eq!(got.concat(), format!("{first}float-size:any-listed-size"));
-    }
-
-    #[test]
-    fn floats_are_literals_in_every_language() {
-        for lang in [Lang::Rust, Lang::C, Lang::Python] {
-            assert_eq!(flt(lang, 1.0), "1.0");
-            assert_eq!(flt(lang, 0.5), "0.5");
-            assert_eq!(flt(lang, 1e16), "1e+16");
-            assert_eq!(flt(lang, -2.0), "-2.0");
-        }
-    }
-
-    #[test]
-    fn non_finite_floats_are_named_in_each_language() {
-        // A constant read as infinity (double-overflow:infinity) was a
-        // panic, "non-finite constant inf", rather than code.
-        let named = |x: f64| {
-            [Lang::Rust, Lang::C, Lang::Python].map(|lang| flt(lang, x))
-        };
-        assert_eq!(
-            named(f64::INFINITY),
-            ["f64::INFINITY", "INFINITY", "float('inf')"]
-        );
-        assert_eq!(
-            named(f64::NEG_INFINITY),
-            ["f64::NEG_INFINITY", "-INFINITY", "float('-inf')"]
-        );
-        assert_eq!(named(f64::NAN), ["f64::NAN", "NAN", "float('nan')"]);
-    }
-
-    #[test]
-    fn c_operators_are_named_in_upper_snake_case() {
-        assert_eq!(c_op("y^x"), "XTCE_PK_OP_REV_POW");
-        assert_eq!(c_op("log"), "XTCE_PK_OP_LOG10");
-        assert_eq!(c_op("&"), "XTCE_PK_OP_BIT_AND");
-        assert_eq!(c_op("atan2"), "XTCE_PK_OP_ATAN2");
-    }
-
-    #[test]
-    fn rust_headers_align_their_parameters() {
-        let doc = Doc {
-            summary: "Does it.",
-            params: &[("a", "The first."), ("long", "The second.")],
-            returns: Some("Nothing much."),
-            ..Doc::default()
-        };
-        // The placeholder textwrap keeps each paragraph on one line.
-        assert_eq!(
-            doc_header(Lang::Rust, &doc, 0),
-            [
-                "/// Does it.",
-                "///",
-                "/// # Arguments",
-                "///",
-                "/// * `a`    - The first.",
-                "/// * `long` - The second.",
-                "///",
-                "/// # Returns",
-                "///",
-                "/// Nothing much.",
-            ]
-        );
-    }
-
-    #[test]
-    fn c_and_python_headers_close_where_they_fit() {
-        let doc = Doc {
-            summary: "Does it.",
-            params: &[("x", "The value.")],
-            returns: Some("0, or an error code."),
-            ..Doc::default()
-        };
-        assert_eq!(
-            doc_header(Lang::C, &doc, 0),
-            [
-                "/** Does it.",
-                " *",
-                " * @param x  The value.",
-                " * @return   0, or an error code. */",
-            ]
-        );
-        let only = Doc {
-            summary: "Does it.",
-            ..Doc::default()
-        };
-        assert_eq!(
-            doc_header(Lang::Python, &only, 4),
-            ["\"\"\"Does it.\"\"\""]
-        );
-        assert_eq!(doc_header(Lang::C, &only, 0), ["/** Does it. */"]);
-    }
-}
-
 /// How a language writes the parts of a check's region, the bits it
 /// covers, which [`region`] puts together.
 pub trait RegionSyntax {
@@ -3905,4 +3788,121 @@ pub fn format_fields(
 /// The constant's name, such as `XTCE_PK_FORMAT_HALF_EVEN`.
 pub fn format_c_name(c: &str, name: &str) -> String {
     format!("{c}{}", name.replace('-', "_").to_ascii_uppercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hyphenated_words_are_kept_whole() {
+        let got = wrap_words("aaa float-size:any-listed-size bbb", 20, "", "");
+        assert_eq!(got, ["aaa", "float-size:any-listed-size", "bbb"]);
+    }
+
+    #[test]
+    fn option_lists_break_only_after_commas() {
+        let items: Vec<String> = [
+            "partial-byte-order:padded-bytes-reversed",
+            "float-size:any-listed-size",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let got = wrap_list("Read with --resolve-open=", &items, 70);
+        let first = "Read with --resolve-open=\
+                     partial-byte-order:padded-bytes-reversed,";
+        assert_eq!(got, [first, "float-size:any-listed-size"]);
+        assert_eq!(got.concat(), format!("{first}float-size:any-listed-size"));
+    }
+
+    #[test]
+    fn floats_are_literals_in_every_language() {
+        for lang in [Lang::Rust, Lang::C, Lang::Python] {
+            assert_eq!(flt(lang, 1.0), "1.0");
+            assert_eq!(flt(lang, 0.5), "0.5");
+            assert_eq!(flt(lang, 1e16), "1e+16");
+            assert_eq!(flt(lang, -2.0), "-2.0");
+        }
+    }
+
+    #[test]
+    fn non_finite_floats_are_named_in_each_language() {
+        // A constant read as infinity (double-overflow:infinity) was a
+        // panic, "non-finite constant inf", rather than code.
+        let named = |x: f64| {
+            [Lang::Rust, Lang::C, Lang::Python].map(|lang| flt(lang, x))
+        };
+        assert_eq!(
+            named(f64::INFINITY),
+            ["f64::INFINITY", "INFINITY", "float('inf')"]
+        );
+        assert_eq!(
+            named(f64::NEG_INFINITY),
+            ["f64::NEG_INFINITY", "-INFINITY", "float('-inf')"]
+        );
+        assert_eq!(named(f64::NAN), ["f64::NAN", "NAN", "float('nan')"]);
+    }
+
+    #[test]
+    fn c_operators_are_named_in_upper_snake_case() {
+        assert_eq!(c_op("y^x"), "XTCE_PK_OP_REV_POW");
+        assert_eq!(c_op("log"), "XTCE_PK_OP_LOG10");
+        assert_eq!(c_op("&"), "XTCE_PK_OP_BIT_AND");
+        assert_eq!(c_op("atan2"), "XTCE_PK_OP_ATAN2");
+    }
+
+    #[test]
+    fn rust_headers_align_their_parameters() {
+        let doc = Doc {
+            summary: "Does it.",
+            params: &[("a", "The first."), ("long", "The second.")],
+            returns: Some("Nothing much."),
+            ..Doc::default()
+        };
+        // The placeholder textwrap keeps each paragraph on one line.
+        assert_eq!(
+            doc_header(Lang::Rust, &doc, 0),
+            [
+                "/// Does it.",
+                "///",
+                "/// # Arguments",
+                "///",
+                "/// * `a`    - The first.",
+                "/// * `long` - The second.",
+                "///",
+                "/// # Returns",
+                "///",
+                "/// Nothing much.",
+            ]
+        );
+    }
+
+    #[test]
+    fn c_and_python_headers_close_where_they_fit() {
+        let doc = Doc {
+            summary: "Does it.",
+            params: &[("x", "The value.")],
+            returns: Some("0, or an error code."),
+            ..Doc::default()
+        };
+        assert_eq!(
+            doc_header(Lang::C, &doc, 0),
+            [
+                "/** Does it.",
+                " *",
+                " * @param x  The value.",
+                " * @return   0, or an error code. */",
+            ]
+        );
+        let only = Doc {
+            summary: "Does it.",
+            ..Doc::default()
+        };
+        assert_eq!(
+            doc_header(Lang::Python, &only, 4),
+            ["\"\"\"Does it.\"\"\""]
+        );
+        assert_eq!(doc_header(Lang::C, &only, 0), ["/** Does it. */"]);
+    }
 }
