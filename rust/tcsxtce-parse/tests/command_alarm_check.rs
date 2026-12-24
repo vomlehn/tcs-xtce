@@ -197,7 +197,11 @@ fn each_parameter_to_set_says_whether_its_alarm_is_checked() {
 ///
 /// # Returns
 ///
-/// Each value and level `set_alarms` gives, or its error.
+/// Each value and level `set_alarms` gives.
+///
+/// # Errors
+///
+/// The RunError `set_alarms` gives, as the readings may refuse it.
 fn set_levels(
     m: &Mission,
     level: i128,
