@@ -1856,7 +1856,11 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
 ///
 /// # Returns
 ///
-/// The value read, or the message of the error reading it.
+/// The value read.
+///
+/// # Errors
+///
+/// The message of the error reading the document or its value.
 fn string_value(
     value: &str,
     charset: &str,
