@@ -2668,7 +2668,7 @@ impl Mission {
                 plan.register(&format!("{}: {w}", t.key))
             }));
         }
-        // Why set_alarms is refused, under any reading of undefined 144
+        // Why set_alarms is refused, under any reading of undefined 153
         // but on-set; the settings are marked, for the caller's front end
         // to spell.
         let check = c.resolve.get("command-alarm-check");
@@ -2678,7 +2678,7 @@ impl Mission {
                  under \x01--resolve-open command-alarm-check:on-set, and \
                  \x02--resolve-open command-alarm-check:{check} is in \
                  force, as XTCE doesn't say whether such an alarm is \
-                 checked (undefined 144 in tcs-xtce's XTCE issues)"
+                 checked (undefined 153 in tcs-xtce's XTCE issues)"
             ))
         });
         // Made: the model is only read from now on, and shared by the

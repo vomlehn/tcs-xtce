@@ -498,7 +498,7 @@ impl Compiler<'_> {
             return None;
         }
         // A CommandMetaData's type, whose alarm on a value set rather than
-        // decoded is undefined 144.
+        // decoded is undefined 153.
         let command = self.command_ptypes.contains(key);
         let mut build = || -> Result<Alarm> {
             let mut default = match &da {

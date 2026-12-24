@@ -334,7 +334,7 @@ impl<'a> Compiler<'a> {
     /// that isn't a number; Unsupported, under `--resolve-open
     /// command-alarm-check:reject`, the default, for one that sets a
     /// value whose type, one a CommandMetaData defines, has an alarm
-    /// (undefined 144).
+    /// (undefined 153).
     fn own_to_set(&mut self, key: &Key) -> Result<Vec<ParameterToSet>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.parameter_to_set_list else {
@@ -358,7 +358,7 @@ impl<'a> Compiler<'a> {
                     "it sets a value whose type is a parameter type of \
                      CommandMetaData with an alarm, and XTCE doesn't say \
                      whether the alarm of a value set rather than decoded \
-                     is checked (undefined 144)",
+                     is checked (undefined 153)",
                 );
             }
             let check_alarm =
@@ -598,7 +598,7 @@ impl<'a> Compiler<'a> {
 /// Says whether a value has an alarm of a parameter type a CommandMetaData
 /// defines, its own or a member's or element's: one whose alarm on a value
 /// set rather than decoded `--resolve-open command-alarm-check` reads
-/// (undefined 144).
+/// (undefined 153).
 ///
 /// # Arguments
 ///

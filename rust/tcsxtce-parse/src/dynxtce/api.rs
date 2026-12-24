@@ -4041,7 +4041,7 @@ impl Mission {
     /// command-alarm-check:on-set` reads XTCE: the alarm of a value of a
     /// parameter type a CommandMetaData defines is checked each time the
     /// value is set, as a decoded value's is when it arrives (undefined
-    /// 144). Only such values are given, on these values alone: change
+    /// 153). Only such values are given, on these values alone: change
     /// ranges, minViolations and minConformance count only them, as
     /// [`Mission::alarms`] counts a packet. Each is given as
     /// [`Mission::alarms`] gives a decoded one: one for a value in no

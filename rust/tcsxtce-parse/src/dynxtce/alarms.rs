@@ -775,7 +775,7 @@ fn visit(
 /// * `command` - Whether to give only the values whose alarm is of a
 ///               parameter type a CommandMetaData defines, as
 ///               `--resolve-open command-alarm-check:on-set` checks on a
-///               value set (undefined 144).
+///               value set (undefined 153).
 /// * `f`       - Called with each value's name (XTCE names, `[]` where
 ///               each index goes), its indices and its level, `None` when
 ///               the value is absent or not valid, or when a change range

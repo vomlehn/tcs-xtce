@@ -2419,7 +2419,7 @@ impl<'a> Compiler<'a> {
     /// whose type, one a CommandMetaData defines, has the alarm: the
     /// application sets that value to pack it, and XTCE doesn't say
     /// whether the alarm of a value set, rather than decoded, is checked
-    /// (undefined 144). The caller drops the alarm, so that parsing
+    /// (undefined 153). The caller drops the alarm, so that parsing
     /// refuses the document unless `skip_unsupported` is set.
     ///
     /// # Arguments
@@ -2454,7 +2454,7 @@ impl<'a> Compiler<'a> {
                 "the application sets {value}, whose type is a parameter \
                  type of CommandMetaData with an alarm, to pack it, and \
                  XTCE doesn't say whether the alarm of a value set rather \
-                 than decoded is checked (undefined 144)"
+                 than decoded is checked (undefined 153)"
             ),
         )
         .err()

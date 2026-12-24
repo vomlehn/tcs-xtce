@@ -1,4 +1,4 @@
-//! `--resolve-open command-alarm-check` (undefined 144): whether the alarm
+//! `--resolve-open command-alarm-check` (undefined 153): whether the alarm
 //! of a value of a parameter type a CommandMetaData defines is checked
 //! when the value is set, by a ParameterToSet or by the program in a store
 //! to pack it, rather than decoded. Refused by default; checked each time
@@ -134,7 +134,7 @@ fn reject_refuses_a_parameter_to_set_of_an_alarmed_command_type() {
     for reading in ["", "command-alarm-check:reject"] {
         let e = read(&doc("", SET_LVL), reading).unwrap_err();
         assert!(e.contains("ParameterToSet Lvl"), "{e}");
-        assert!(e.contains("(undefined 144)"), "{e}");
+        assert!(e.contains("(undefined 153)"), "{e}");
         assert!(
             e.contains("--resolve-open command-alarm-check:reject rejects it"),
             "{e}"
@@ -150,7 +150,7 @@ fn reject_refuses_packing_an_alarmed_command_value() {
     let e = read(&text, "").unwrap_err();
     assert!(e.contains("meta-command /Sat/Cmd"), "{e}");
     assert!(e.contains("the application sets Lvl"), "{e}");
-    assert!(e.contains("(undefined 144)"), "{e}");
+    assert!(e.contains("(undefined 153)"), "{e}");
 }
 
 #[test]
@@ -248,7 +248,7 @@ fn decode_only_refuses_to_check_a_value_set() {
         let why = m.reason(w).to_string();
         assert!(why.contains("command-alarm-check:on-set"), "{why}");
         assert!(why.contains("command-alarm-check:decode-only"), "{why}");
-        assert!(why.contains("undefined 144"), "{why}");
+        assert!(why.contains("undefined 153"), "{why}");
     }
 }
 

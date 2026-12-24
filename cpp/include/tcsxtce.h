@@ -15106,6 +15106,10 @@ typedef struct xtce_dyn_parameter_to_set_info {
 	/* Its setOnVerification: an XTCE_DYN_VERIFICATION_ code,
 	 * XTCE_DYN_VERIFICATION_COMPLETE when not given. */
 	xtce_dyn_verification set_on;
+	/* Whether the program is to check the parameter's alarm when it sets
+	 * the value, as --resolve-open command-alarm-check:on-set reads XTCE
+	 * (undefined 153). */
+	bool check_alarm;
 } xtce_dyn_parameter_to_set_info;
 
 /* One item of a parameter to set's derivation: its numbers.  Its texts are
@@ -17247,6 +17251,25 @@ xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
 				const xtce_dyn_scratch* scratch,
 				xtce_dyn_level_fn f, void* ctx);
 
+/** Gives the alarm level of each value the program has set in a store for
+ * a container or meta-command whose type is a parameter type a
+ * CommandMetaData defines, as --resolve-open command-alarm-check:on-set
+ * checks it when it is set (undefined 153), and as xtce_dyn_alarms gives
+ * a decoded packet's: -1 for a value not set.
+ *
+ * @param m    The mission.
+ * @param n    The container or meta-command.
+ * @param s    The values set.
+ * @param f    Called with each.
+ * @param ctx  What `f` is given first.
+ * @return     Success; XTCE_DYN_STATUS_UNSUPPORTED under any other
+ *             reading of command-alarm-check, with a reason naming the
+ *             reading in force and on-set; or another failure's
+ *             result. */
+xtce_dyn_result xtce_dyn_set_alarms(const xtce_dyn_mission* m,
+				    xtce_dyn_node n, const xtce_dyn_store* s,
+				    xtce_dyn_level_fn f, void* ctx);
+
 /** Gives whether the ValidityCondition of each field of the packet last
  * unpacked into a scratch holds, for each field whose parameter has one.
  *
@@ -19021,6 +19044,10 @@ public:
 		std::vector<Postfix> derivation;
 		/* Its setOnVerification: an XTCE_DYN_VERIFICATION_ code. */
 		xtce_dyn_verification set_on;
+		/* Whether the program is to check the parameter's alarm when
+		 * it sets the value, as --resolve-open
+		 * command-alarm-check:on-set reads XTCE (undefined 153). */
+		bool check_alarm;
 	};
 
 	/* One of a meta-command's parameters whose alarms it suspends, as
@@ -20037,7 +20064,8 @@ private:
 				      v.value,
 				      std::move(value),
 				      std::move(*d),
-				      v.set_on};
+				      v.set_on,
+				      v.check_alarm};
 	}
 
 	/** Gives one of a BlockMetaCommand's steps.
@@ -20475,6 +20503,30 @@ Result<void> alarms(const Mission& m, const Scratch& scratch, F&& f) {
 	using Fn = std::remove_reference_t<F>;
 	return check(xtce_dyn_alarms(
 		m.get(), scratch.get(),
+		[](void* ctx, const char* pattern, std::size_t len,
+		   const unsigned* index, std::size_t rank, int level) {
+			(*static_cast<Fn*>(ctx))(
+				std::string_view(pattern, len),
+				std::span<const unsigned>(index, rank),
+				level);
+		},
+		const_cast<void*>(static_cast<const void*>(&f))));
+}
+
+/** Gives the alarm level of each value the program has set in a store for
+ * a container or meta-command, as xtce_dyn_set_alarms does.
+ *
+ * @param m      The mission.
+ * @param node   The container or meta-command.
+ * @param store  The values set.
+ * @param f      Called as alarms calls it.
+ * @return       Nothing, or why they couldn't be given. */
+template <class F>
+Result<void> set_alarms(const Mission& m, xtce_dyn_node node,
+			const Store& store, F&& f) {
+	using Fn = std::remove_reference_t<F>;
+	return check(xtce_dyn_set_alarms(
+		m.get(), node, store.get(),
 		[](void* ctx, const char* pattern, std::size_t len,
 		   const unsigned* index, std::size_t rank, int level) {
 			(*static_cast<Fn*>(ctx))(

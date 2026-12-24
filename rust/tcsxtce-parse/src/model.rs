@@ -3550,7 +3550,7 @@ pub struct Alarm {
     pub key: String,
     /// Whether the type is a parameter type a CommandMetaData defines,
     /// whose alarm on a value set rather than decoded `--resolve-open
-    /// command-alarm-check` reads (undefined 144). Not part of the
+    /// command-alarm-check` reads (undefined 153). Not part of the
     /// canonical text.
     pub command: bool,
 }
@@ -5304,7 +5304,7 @@ pub struct ParameterToSet {
     /// time it sets the value, as it would a decoded value's: true under
     /// `--resolve-open command-alarm-check:on-set` for a parameter whose
     /// type is one a CommandMetaData defines with an alarm, and false
-    /// under `command-alarm-check:decode-only` (undefined 144). False for
+    /// under `command-alarm-check:decode-only` (undefined 153). False for
     /// any other parameter, which the issue doesn't reach.
     pub check_alarm: bool,
 }
