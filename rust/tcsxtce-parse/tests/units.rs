@@ -243,3 +243,83 @@ fn a_member_has_its_own_types_units() {
     assert_eq!(got, [("V", 1.0, "1", UnitForm::Calibrated, None)]);
     assert!(units(&m, "PairP.Count").is_empty());
 }
+
+/// A mission whose Unit's text has white space at each end, which
+/// `--resolve-open unit-text-space` reads.
+const SPACED_DOC: &str = r#"<SpaceSystem
+    xmlns="http://www.omg.org/spec/XTCE/20250214" name="Demo">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Spaced">
+        <UnitSet><Unit>&#10;&#9;m/s </Unit></UnitSet>
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="SpacedP" parameterTypeRef="Spaced"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="SpacedP"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>"#;
+
+#[test]
+fn a_unit_with_white_space_at_an_end_is_refused_by_default() {
+    let e = read(SPACED_DOC, &[]).unwrap_err();
+    assert!(e.contains("unit-text-space"), "{e}");
+    assert!(e.contains("type /Demo/Spaced"), "{e}");
+}
+
+#[test]
+fn a_units_white_space_is_kept_under_as_written() {
+    let m = read(SPACED_DOC, &["unit-text-space:as-written"]).unwrap();
+    assert_eq!(units(&m, "SpacedP")[0].text, "\n\tm/s ");
+}
+
+#[test]
+fn a_units_white_space_at_its_ends_is_dropped_under_trim() {
+    let m = read(SPACED_DOC, &["unit-text-space:trim"]).unwrap();
+    assert_eq!(units(&m, "SpacedP")[0].text, "m/s");
+}
+
+#[test]
+fn white_space_within_a_unit_is_no_concern() {
+    let doc = SPACED_DOC.replace("&#10;&#9;m/s ", "m / s");
+    let m = read(&doc, &[]).unwrap();
+    assert_eq!(units(&m, "SpacedP")[0].text, "m / s");
+}
+
+/// Reads [`DOC`] with `--match-implementation unit-inheritance:yamcs`.
+///
+/// # Returns
+///
+/// The mission.
+fn yamcs() -> Mission {
+    let mut r = Resolutions::default();
+    r.match_implementations(["unit-inheritance:yamcs"]).unwrap();
+    Mission::read_from_with(numbered([DOC.as_bytes()]), &r).unwrap()
+}
+
+#[test]
+fn a_derived_type_never_inherits_units_as_yamcs_reads_it() {
+    let m = yamcs();
+    assert!(units(&m, "NoSetP").is_empty());
+    let got: Vec<_> = units(&m, "OverrideP").iter().map(parts).collect();
+    assert_eq!(got, [("A", 1.0, "1", UnitForm::Calibrated, None)]);
+    let got: Vec<_> = units(&m, "PlainP").iter().map(parts).collect();
+    assert_eq!(got, [("m", 1.0, "1", UnitForm::Calibrated, None)]);
+}
+
+#[test]
+fn an_empty_unit_set_gives_none_as_yamcs_reads_it() {
+    let mut r = Resolutions::parse(["base-type-merge:table-rules"]).unwrap();
+    r.match_implementations(["unit-inheritance:yamcs"]).unwrap();
+    let m =
+        Mission::read_from_with(numbered([EMPTY_DOC.as_bytes()]), &r).unwrap();
+    assert!(units(&m, "EmptySetP").is_empty());
+}

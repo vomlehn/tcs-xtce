@@ -963,6 +963,49 @@ impl XType {
         }
     }
 
+    /// Gives an integer type's own `sizeInBits` (not its encoding's).
+    ///
+    /// # Returns
+    ///
+    /// `Some` of the size given, or of `None` where it gives none, for an
+    /// integer type; `None` for the other kinds.
+    pub fn integer_size_in_bits(&self) -> Option<Option<i64>> {
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::IntegerParameterType(t)) => {
+                Some(t.size_in_bits)
+            }
+            XRef::A(x::ArgumentTypeSetChoice::IntegerArgumentType(t)) => {
+                Some(t.size_in_bits)
+            }
+            _ => None,
+        }
+    }
+
+    /// Gives a string type's `characterWidth`.
+    ///
+    /// # Returns
+    ///
+    /// `Some` of the width in bits, or of `None` where it gives none,
+    /// for a string type; `None` for the other kinds.
+    pub fn character_width(&self) -> Option<Option<u32>> {
+        let bits = |w: &Option<x::CharacterWidthType>| {
+            w.map(|w| match w {
+                x::CharacterWidthType::V8 => 8,
+                x::CharacterWidthType::V16 => 16,
+                x::CharacterWidthType::V32 => 32,
+            })
+        };
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::StringParameterType(t)) => {
+                Some(bits(&t.character_width))
+            }
+            XRef::A(x::ArgumentTypeSetChoice::StringArgumentType(t)) => {
+                Some(bits(&t.character_width))
+            }
+            _ => None,
+        }
+    }
+
     /// Gives a string type's restrictionPattern and its
     /// SizeRangeInCharacters.
     ///

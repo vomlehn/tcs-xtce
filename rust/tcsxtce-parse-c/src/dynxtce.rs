@@ -48,11 +48,12 @@ use tcsxtce_parse::behaviour::Allowed;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::{CodecError, NO_DETAIL};
 use tcsxtce_parse::dynxtce::{
-    from_le_bytes, AlarmLevel, Algorithm, CopyFault, Datum, DocumentName,
-    Error as ReadError, FormatError, InputView, Inputs, Issue, LookupError,
-    Measured, Mission, Monitor, NodeId, Options, OwnedDeframer, Place, RangeOf,
-    Reason, Resolutions, RunError, Scratch, SetError, Shown, SlotId, Slots,
-    Source, SpaceSystemId, Store, Type, ValueSpace, WideInt, WIDE_BYTES,
+    from_le_bytes, AlarmLevel, Algorithm, CharacterWidthError, CopyFault,
+    Datum, DocumentName, Error as ReadError, FormatError, InputView, Inputs,
+    Issue, LookupError, Measured, Mission, Monitor, NodeId, Options,
+    OwnedDeframer, Place, RangeOf, Reason, Resolutions, RunError, Scratch,
+    SetError, Shown, SlotId, Slots, Source, SpaceSystemId, Store, Type,
+    ValueSpace, WideInt, WIDE_BYTES,
 };
 
 use crate::text::put;
@@ -523,7 +524,8 @@ pub const XTCE_DYN_ERROR_NO_CONDITION: i32 = 42;
 /// An `XTCE_DYN_TEXT_` code that isn't one of the texts of what was asked
 /// about: a verifier, a significance, a condition's node, a transmission
 /// constraint, an Interlock, a parameter to set, an item of its
-/// derivation, an alarm suspension or a Unit.
+/// derivation, an alarm suspension, a Unit, a SpaceSystem, an
+/// AncillaryData or an algorithm.
 pub const XTCE_DYN_ERROR_NO_TEXT: i32 = 43;
 /// No transmission constraint of the meta-command is at the place asked
 /// for.
@@ -593,6 +595,27 @@ pub const XTCE_DYN_ERROR_CHECK_GIVEN: i32 = 60;
 pub const XTCE_DYN_ERROR_ALLOW: i32 = 61;
 /// No Unit of the slot's type is at the place asked for.
 pub const XTCE_DYN_ERROR_NO_UNIT: i32 = 62;
+/// The top of a mission, which is no SpaceSystem of the documents, was
+/// asked what a SpaceSystem says of itself.
+pub const XTCE_DYN_ERROR_TOP: i32 = 63;
+/// No AncillaryData of the item is at the place asked for.
+pub const XTCE_DYN_ERROR_NO_ANCILLARY: i32 = 64;
+/// The item asked for a parameter's ParameterProperties isn't a
+/// parameter.
+pub const XTCE_DYN_ERROR_NOT_PARAMETER: i32 = 65;
+/// The item asked for an algorithm's information isn't an algorithm.
+pub const XTCE_DYN_ERROR_NOT_ALGORITHM: i32 = 66;
+/// The slot asked for an integer type's sizeInBits isn't of an integer
+/// type.
+pub const XTCE_DYN_ERROR_NOT_INTEGER: i32 = 67;
+/// The slot asked for a string type's characterWidth isn't of a string
+/// type.
+pub const XTCE_DYN_ERROR_NOT_STRING: i32 = 68;
+/// The string type gives no characterWidth, and `--resolve-open
+/// string-character-width-absent` is `reject`, its default.
+pub const XTCE_DYN_ERROR_NO_CHARACTER_WIDTH: i32 = 69;
+/// A kind of item that isn't one of the `XTCE_DYN_ITEM_` codes.
+pub const XTCE_DYN_ERROR_ITEM_KIND: i32 = 70;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -642,7 +665,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 40] = [
+const MESSAGES: [(i32, &str); 46] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -771,6 +794,33 @@ const MESSAGES: [(i32, &str); 40] = [
     (
         XTCE_DYN_ERROR_NO_UNIT,
         "no Unit of the slot's type at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_TOP,
+        "the top of the mission, which is no SpaceSystem of the documents \
+         and says nothing of itself: ask of one of its SpaceSystems",
+    ),
+    (
+        XTCE_DYN_ERROR_NO_ANCILLARY,
+        "no AncillaryData of the item at the place asked for",
+    ),
+    (
+        XTCE_DYN_ERROR_NOT_PARAMETER,
+        "the item isn't a parameter, the only kind with \
+         ParameterProperties",
+    ),
+    (
+        XTCE_DYN_ERROR_NOT_ALGORITHM,
+        "the item isn't an algorithm of an AlgorithmSet",
+    ),
+    (
+        XTCE_DYN_ERROR_NOT_INTEGER,
+        "the slot's type isn't an integer type, the only kind with a \
+         sizeInBits of its own",
+    ),
+    (
+        XTCE_DYN_ERROR_ITEM_KIND,
+        "a kind of item that isn't one of the XTCE_DYN_ITEM_ codes",
     ),
     (
         XTCE_DYN_ERROR_UNKNOWN,
@@ -1466,6 +1516,16 @@ fn describe(
             }
         }
         XTCE_DYN_ERROR_BLOCK_STEP_VALUE => describe_step_value(r, m, f),
+        XTCE_DYN_ERROR_NOT_STRING => tcsxtce_parse::setting::write(
+            CharacterWidthError::NotString.marked(),
+            Spelling::C,
+            f,
+        ),
+        XTCE_DYN_ERROR_NO_CHARACTER_WIDTH => tcsxtce_parse::setting::write(
+            CharacterWidthError::Absent.marked(),
+            Spelling::C,
+            f,
+        ),
         XTCE_DYN_ERROR_RAW_INPUT => {
             let input = u32::try_from(r.n).unwrap_or(0);
             let why = packet_error(r.packet).map(|e| e.kind());

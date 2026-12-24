@@ -1397,10 +1397,24 @@ impl Compiler<'_> {
             );
         }
         let t = self.inherited(key, table, &[])?;
-        vt.units = t
-            .unit_set()
-            .map(|s| s.unit.iter().map(crate::model::Unit::from_xtce).collect())
+        // Under --match-implementation unit-inheritance:yamcs, a type has
+        // only the Units it gives itself, as Yamcs never inherits them.
+        let own = self.types(table).get(key).map(|(_, x)| x);
+        let units_of = match self.resolve.departs("unit-inheritance") {
+            Some(_) => own.and_then(|o| o.unit_set()),
+            None => t.unit_set(),
+        };
+        let trim = self.resolve.is("unit-text-space", "trim");
+        vt.units = units_of
+            .map(|s| {
+                s.unit
+                    .iter()
+                    .map(|u| crate::model::Unit::from_xtce(u, trim))
+                    .collect()
+            })
             .unwrap_or_default();
+        vt.size_in_bits = t.integer_size_in_bits().map(|b| b.unwrap_or(32));
+        vt.character_width = t.character_width();
         if let Some(v) = t.initial_value() {
             // A type's own JSON gives the members it leaves out nothing:
             // they start with their own.
