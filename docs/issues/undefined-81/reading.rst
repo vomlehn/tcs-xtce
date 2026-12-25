@@ -16,4 +16,7 @@
     public one resembles. Transform algorithms in the container a
     meta-command's ``CommandContainer`` extends, and in a
     ``BaseMetaCommand``'s container, transform that container's own
-    entries, as a base's do in telemetry.
+    entries, as a base's do in telemetry; where that container is itself
+    derived, inheriting entries, ``--resolve-open
+    derived-transform-span:own-entries`` reads it so, and the other
+    readings refuse it (`reading-undefined-160`_).

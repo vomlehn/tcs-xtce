@@ -894,6 +894,16 @@ pub const ISSUES: &[Issue] = &[
     // order (incomplete 23): refused, the CRC's width, or the whole of
     // the data covered.
     issue("data-reflect-word", &["reject", "crc-width", "whole-data"]),
+    // What a derived container's own ErrorDetectCorrect covers where the
+    // container has no transform algorithms of its own and inherits at
+    // least one entry (undefined 159; the user, 2026-12-25): refused, or
+    // the whole packet, or the whole included container, from its start,
+    // inherited entries and all, as tcs-xtce 0 read it.
+    was(
+        "derived-check-span",
+        &["reject", "whole-packet"],
+        &["whole-packet"],
+    ),
     // Under base-type-merge:table-rules, a derived type's data encoding
     // that differs from its base type's, apart from its calibrators and
     // transform algorithms, or that it gives where its base type has none
@@ -911,6 +921,19 @@ pub const ISSUES: &[Issue] = &[
         "derived-match",
         &["reject", "first", "runtime-error", "most-derived"],
         &["first"],
+    ),
+    // Which entries a derived container's transform algorithms cover
+    // where it inherits at least one entry, or, abstract and included,
+    // has derived containers matched after it (undefined 160; the user,
+    // 2026-12-25, Q459 and Q465-Q469): refused; its own entries only, the
+    // inherited ones and the derived arms read as they stand, the pin's
+    // reading everywhere; or the whole container, only for one a
+    // ContainerRefEntry includes. tcs-xtce 0 read a packet's as its own
+    // entries and an included container's as the whole container.
+    was(
+        "derived-transform-span",
+        &["reject", "own-entries", "whole-container"],
+        &["own-entries"],
     ),
     // A finite number in a document too large for a double, such as
     // 1E400 (undefined 99): refused, or read as an infinity of its sign,
@@ -1745,8 +1768,18 @@ pub const ISSUES: &[Issue] = &[
     issue("transform-bits", &["reject"]),
     // An ErrorDetectCorrect check of a transformed container (undefined
     // 27): refused, or its bytes before the transform, as tcs-xtce 0
-    // read it by default.
-    was("transform-check", &["reject", "before"], &["before"]),
+    // read it by default. A base container's check whose field is
+    // outside a derived container's entries transformed on their own,
+    // but whose bits run into them (the user, 2026-12-25, Q470): refused,
+    // or the bytes as sent, after the transform, which the pin gives, as
+    // tcs-xtce 0 read a packet's. `before` reads only the first, `after`
+    // only the second; a reading of the second before the transform
+    // would keep two copies of the bytes, as undefined 74's would.
+    was(
+        "transform-check",
+        &["reject", "before", "after"],
+        &["before"],
+    ),
     // A transformed container whose SizeInBits isn't whole bytes, or an
     // included one without a SizeInBits (undefined 30): refused, the only
     // reading so far.
@@ -3459,8 +3492,10 @@ mod tests {
         ("crc-init", "direct-register"),
         ("custom-alarm-level", "hook-level"),
         ("data-reflect", "reflect-bits"),
+        ("derived-check-span", "whole-packet"),
         ("derived-encoding", "keep-base"),
         ("derived-match", "first"),
+        ("derived-transform-span", "own-entries"),
         ("double-overflow", "infinity"),
         ("enum-number", "label-first"),
         ("fixed-value-check", "ignore"),

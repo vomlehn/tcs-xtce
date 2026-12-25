@@ -40,6 +40,8 @@ segment-repeat-order:count-up
 command-calibrator:invert
 context-alarms:first-active
 custom-alarm-level:hook-level
+derived-check-span:whole-packet
+derived-transform-span:own-entries
 string-fixed-padding:keep-padding
 fixed-value-check:ignore
 included-assignment:checked
