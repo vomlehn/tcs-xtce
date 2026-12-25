@@ -1214,6 +1214,16 @@ number leads to the issue itself.</p>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-158">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-159">159</a></td>
+<td>What a derived container's own check covers</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-159">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-160">160</a></td>
+<td>Which entries a derived container's transform covers</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-160">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -3818,6 +3828,125 @@ on the wire without saying so.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-27">undefined 27 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-159-what-a-derived-container-s-own-check-covers">
+<span id="undefined-159"></span><h3>Undefined 159: What a derived container's own check covers</h3>
+<p>A container with a <tt class="docutils literal">BaseContainer</tt> holds its base containers' entries
+first and then its own. When its <tt class="docutils literal">BinaryEncoding</tt> has an
+<tt class="docutils literal">ErrorDetectCorrect</tt> check and no transform algorithms of its own,
+nothing says which bytes the check covers: the whole packet from its
+start, inherited entries too; or, for a container a <tt class="docutils literal">ContainerRefEntry</tt>
+includes, the whole container from its start; or only the bytes of the
+container's own entries. The same holds for a <tt class="docutils literal">CommandContainer</tt> with a
+<tt class="docutils literal">BaseContainer</tt>, and for one that extends its <tt class="docutils literal">BaseMetaCommand</tt>'s
+container without one. The point arises only where the container inherits
+at least one entry its bases declare.</p>
+<p><a class="reference internal" href="#undefined-25">Undefined 25</a> is where a check's bits stop, which this point leaves
+alone; <a class="reference internal" href="#undefined-81">undefined 81</a> refuses a check in a command's base containers,
+which a command extends or includes, and is the counterpart of this point
+for the checks of bases. A derived container with transform algorithms of
+its own is <a class="reference internal" href="#undefined-160">undefined 160</a> instead, its checks then being those of the
+transformed data (<a class="reference internal" href="#undefined-27">undefined 27</a>).</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.3.1, &quot;BaseContainer&quot;, p.
+9, describes how a container extends another, and says nothing of a
+derived container's <tt class="docutils literal">BinaryEncoding</tt>.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (line 472),
+whose annotation lists error detection and correction among its uses
+without saying what it covers in a derived container; it is a
+<tt class="docutils literal">ContainerBinaryDataEncodingType</tt> (line 3892) with <tt class="docutils literal">ErrorDetectCorrect</tt>
+(line 3897); <tt class="docutils literal">BaseContainerType</tt> (line 442) and the <tt class="docutils literal">BaseContainer</tt>
+of <tt class="docutils literal">SequenceContainerType</tt> and <tt class="docutils literal">CommandContainerType</tt> (lines 653 and
+1881), nothing on it.</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.2.3.1, p. 9.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (line
+435), a <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695) with <tt class="docutils literal">ErrorDetectCorrect</tt>
+(line 3757); <tt class="docutils literal">BaseContainerType</tt> (line 405); <tt class="docutils literal">BaseContainer</tt> (lines
+616 and 1822).</li>
+<li>XTCE 1.1 specification and schema: not addressed; <tt class="docutils literal">BinaryEncoding</tt>
+(line 312), <tt class="docutils literal">BaseContainer</tt> (lines 329 and 1283).</li>
+<li>660.1-G-2: 4.3.4.9.5.2, &quot;Inheritance Rules&quot;, p. 4-152, and its Table
+4-19, &quot;Container Inheritance Rules&quot;, p. 4-153, which give rules for a
+derived container's size, under a <tt class="docutils literal">SizeInContainer</tt> element the
+schema lacks, and for its <tt class="docutils literal">EntryList</tt> (the base's entries first), and
+none for its error checks; 4.4.5.2.3.4, &quot;MetaCommand Inheritance&quot;, p.
+4-164, applies the same rules to a <tt class="docutils literal">CommandContainer</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-159">undefined 159 in the manual</a>.</p>
+<p>Related: <a class="reference internal" href="#undefined-81">undefined 81</a>, the same question for the checks of a command's
+base containers.</p>
+<p>Text to add, for a committee proposal: the inheritance rules should say
+whether a derived container's <tt class="docutils literal">ErrorDetectCorrect</tt> covers the whole
+packet, or the whole included container, from its start, or only the
+container's own entries. tcs-xtce refuses such a check by default, and
+reads it as covering the whole packet or included container on request,
+until the committee settles it.</p>
+</div>
+<div class="section" id="undefined-160-which-entries-a-derived-container-s-transform-covers">
+<span id="undefined-160"></span><h3>Undefined 160: Which entries a derived container's transform covers</h3>
+<p>A container with a <tt class="docutils literal">BaseContainer</tt> holds its base containers' entries
+first and then its own. When its <tt class="docutils literal">BinaryEncoding</tt> has a
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> or <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>,
+nothing says which entries the transform covers: only the container's
+own, the inherited ones read as they stand on the wire, or the whole
+container, inherited entries too. The same question arises for an
+abstract container that a <tt class="docutils literal">ContainerRefEntry</tt> includes and that others
+derive from: the derived container whose criteria hold is matched after
+the abstract one's entries (660.1-G-2, 5.5, p. 5-15), and nothing says
+whether the abstract container's transform covers that one's entries as
+well. It holds for a <tt class="docutils literal">CommandContainer</tt> with a <tt class="docutils literal">BaseContainer</tt>, and
+for one that extends its <tt class="docutils literal">BaseMetaCommand</tt>'s container without one, as
+for telemetry. The point arises only where the container inherits at
+least one entry its bases declare, or has derived containers matched
+after it.</p>
+<p><a class="reference internal" href="#undefined-81">Undefined 81</a> refuses transform algorithms in a command's base
+containers, and is the counterpart of this point for the transforms of
+bases. Where a base's <tt class="docutils literal">ErrorDetectCorrect</tt> runs into a derived
+container's transformed entries, the readings of this point lead to
+existing ones: with the transform covering only the container's own
+entries, the base's check runs into transformed data from outside it,
+which is <a class="reference internal" href="#undefined-74">undefined 74</a>; with the transform covering the whole container,
+the check is inside it, which is <a class="reference internal" href="#undefined-27">undefined 27</a>. No new point arises.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.3.1, &quot;BaseContainer&quot;, p.
+9, describes how a container extends another, and says nothing of a
+derived container's <tt class="docutils literal">BinaryEncoding</tt>.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (line 472),
+whose annotation names custom processing among its uses and gives no
+span; it is a <tt class="docutils literal">ContainerBinaryDataEncodingType</tt> (line 3892), with
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> and <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>
+(lines 3907 and 3912), which say that a transform exists and not which
+entries it covers; <tt class="docutils literal">BaseContainerType</tt> (line 442), nothing on it.</li>
+<li>XTCE 1.2 specification: as XTCE 1.3, 6.1.2.3.1, p. 9.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (line
+435), a <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695) with the transform
+algorithms (lines 3707 and 3712); <tt class="docutils literal">BaseContainerType</tt> (line 405).</li>
+<li>XTCE 1.1 specification and schema: not addressed; <tt class="docutils literal">BinaryEncoding</tt>
+(line 312), a <tt class="docutils literal">BinaryDataEncodingType</tt> (line 2282) with the transform
+algorithms (lines 2290 and 2295).</li>
+<li>660.1-G-2: 4.3.4.9.5.2, &quot;Inheritance Rules&quot;, p. 4-152, and its Table
+4-19, &quot;Container Inheritance Rules&quot;, p. 4-153, which give rules for a
+derived container's size, under a <tt class="docutils literal">SizeInContainer</tt> element the
+schema lacks, and for its <tt class="docutils literal">EntryList</tt> (the base's entries first), and
+none for its transform algorithms; 4.4.5.2.3.4, &quot;MetaCommand
+Inheritance&quot;, p. 4-164, applies the same rules to a
+<tt class="docutils literal">CommandContainer</tt>; 5.5, p. 5-15, matches the derived containers of
+an included abstract one.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-160">undefined 160 in the manual</a>.</p>
+<p>Related: <a class="reference internal" href="#undefined-27">undefined 27</a>, what a check of a transformed container covers.</p>
+<p>Text to add, for a committee proposal: the inheritance rules should say
+whether a derived container's transform algorithms cover only its own
+entries or the whole container, and whether an included abstract
+container's cover the derived container matched after it. tcs-xtce
+refuses such a transform by default; on request it applies one rule,
+each container's transform covering its own entries, or, for a container
+a <tt class="docutils literal">ContainerRefEntry</tt> includes, the whole container, until the committee
+settles it.</p>
 </div>
 <div class="section" id="undefined-28-containerend-in-a-container-whose-size-varies">
 <span id="undefined-28"></span><h3>Undefined 28: <tt class="docutils literal">containerEnd</tt> in a container whose size varies</h3>

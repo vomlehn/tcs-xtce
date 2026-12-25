@@ -14,7 +14,8 @@ use num_bigint::BigInt;
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::containers::{
-    check_tail, has_transform, included_sized, EndSized, Indirect, SegRef, Segs,
+    check_tail, has_transform, holds_entries, included_sized, inherits_entries,
+    EndSized, Indirect, SegRef, Segs,
 };
 use super::criteria::{literal, ArgKey, CritRef, ValueRules};
 use super::layout::check_aligned;
@@ -1330,6 +1331,14 @@ impl<'a> Compiler<'a> {
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
             self.cc_unsupported(cc, &where_)?;
+            // Its checks cover the command from its start, and its
+            // transform only its own entries (undefined 159 and 160).
+            let inherits = holds_entries(&prefix, &self.recs)
+                || base.as_ref().is_some_and(|b| {
+                    holds_entries(&b.all_items(&self.recs), &self.recs)
+                });
+            self.derived_check_span(be, inherits, &what)?;
+            self.own_transform(be, inherits, false, false, &what)?;
             let entries = tc_entries(cc);
             let from = values.len();
             if has_transform(be) {
@@ -2025,6 +2034,18 @@ impl<'a> Compiler<'a> {
                 &owner, scope, where_, values, stack, reading,
             )?);
         }
+        let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
+        let be = inc.binary_encoding.as_ref();
+        let what = format!("{where_}: container {}", qname(ckey));
+        let inherits =
+            inherits_entries(&chain) || holds_entries(&inner, &self.recs);
+        if !base {
+            self.derived_check_span(be, inherits, &what)?;
+        }
+        // Under derived-transform-span:own-entries its transform covers its
+        // own entries only, as one a command extends always does
+        // (undefined 160).
+        let own = self.own_transform(be, inherits, false, !base, &what)?;
         for (i, (kpath, c, key)) in chain.iter().enumerate() {
             let kbe = c.binary_encoding.as_ref();
             self.check_locations(
@@ -2049,9 +2070,15 @@ impl<'a> Compiler<'a> {
             let mut st = stack.to_vec();
             st.push(key.clone());
             let entries = tm_entries(c);
-            inner.extend(self.tc_items(
-                &entries, kbe, scope, kpath, where_, values, m, &st,
-            )?);
+            if own && i + 1 == chain.len() {
+                inner.extend(self.own_entries_transformed(
+                    &entries, kbe, scope, kpath, where_, values, &st, key,
+                )?);
+            } else {
+                inner.extend(self.tc_items(
+                    &entries, kbe, scope, kpath, where_, values, m, &st,
+                )?);
+            }
             let rc = c
                 .base_container
                 .as_ref()
@@ -2069,10 +2096,16 @@ impl<'a> Compiler<'a> {
                 in_commands,
             )?);
         }
-        let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
-        let be = inc.binary_encoding.as_ref();
         let mut out = self.pad_and_wrap(
-            be, inner, m, where_, values, &cpath, ckey, before, &ak,
+            if own { None } else { be },
+            inner,
+            m,
+            where_,
+            values,
+            &cpath,
+            ckey,
+            before,
+            &ak,
         )?;
         if !base {
             out.extend(
@@ -2221,6 +2254,62 @@ impl<'a> Compiler<'a> {
             &qname(key),
             before,
             &values[..start],
+        )
+    }
+
+    /// Compiles a container's own entries in a command, in a Transform of
+    /// their own, as `--resolve-open derived-transform-span:own-entries`
+    /// reads the transform algorithms of a container that inherits
+    /// entries (undefined 160): a Mark at their start, the entries, and
+    /// the container's checks, all in the Transform.
+    ///
+    /// # Arguments
+    ///
+    /// * `entries` - The container's own entries.
+    /// * `be`      - The container's BinaryEncoding.
+    /// * `scope`   - The arguments visible, as `arg_scope` gives them.
+    /// * `path`    - The key of the SpaceSystem the container is in.
+    /// * `where_`  - What the command is, for error messages.
+    /// * `values`  - The values encoded so far; grows as entries are added.
+    /// * `stack`   - The keys of the containers being included.
+    /// * `key`     - The container's key, or its meta-command's.
+    ///
+    /// # Returns
+    ///
+    /// The items: one Transform.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::tc_items`] and [`Compiler::wrap_transform`].
+    #[allow(clippy::too_many_arguments)] // a command's parts and context
+    fn own_entries_transformed(
+        &mut self,
+        entries: &[Entry<'a>],
+        be: Bin<'a>,
+        scope: &ArgScope<'a>,
+        path: &Key,
+        where_: &str,
+        values: &mut Vec<Shared<Local>>,
+        stack: &[Key],
+        key: &Key,
+    ) -> Result<Vec<Item>> {
+        let ak = |n: &str| arg_key_of(scope, n, where_);
+        let mk = self.next_id();
+        let at = values.len();
+        let mut mine = vec![Item::Mark(Mark { id: mk })];
+        mine.extend(
+            self.tc_items(entries, be, scope, path, where_, values, mk, stack)?,
+        );
+        let before = &values[..at];
+        self.wrap_transform(
+            be,
+            mine,
+            mk,
+            where_,
+            path,
+            &qname(key),
+            Some((before, Some(&ak))),
+            before,
         )
     }
 
@@ -2586,11 +2675,25 @@ impl<'a> Compiler<'a> {
             true,
         )?);
         self.cc_unsupported(cc, where_)?;
+        // A meta-command's container that a ContainerRefEntry includes may
+        // have its transform cover the whole of it; its BaseMetaCommand's,
+        // inherited, covers its own entries only (undefined 160).
+        let inherits = holds_entries(&inner, &self.recs);
+        if assign {
+            self.derived_check_span(be, inherits, &what)?;
+        }
+        let own = self.own_transform(be, inherits, false, assign, &what)?;
         let entries = tc_entries(cc);
         let mid = values.len();
-        inner.extend(self.tc_items(
-            &entries, be, &scope, &path, where_, values, m, &stack,
-        )?);
+        if own {
+            inner.extend(self.own_entries_transformed(
+                &entries, be, &scope, &path, where_, values, &stack, key,
+            )?);
+        } else {
+            inner.extend(self.tc_items(
+                &entries, be, &scope, &path, where_, values, m, &stack,
+            )?);
+        }
         inner.extend(assignment_require(
             &mut assigned,
             &values[mid..],
@@ -2603,7 +2706,15 @@ impl<'a> Compiler<'a> {
             },
         )?);
         let mut out = self.pad_and_wrap(
-            be, inner, m, where_, values, &path, key, start, &ak,
+            if own { None } else { be },
+            inner,
+            m,
+            where_,
+            values,
+            &path,
+            key,
+            start,
+            &ak,
         )?;
         if assign {
             // A container a command includes: its checks cover it.
@@ -2755,14 +2866,30 @@ impl<'a> Compiler<'a> {
             true,
         )?);
         self.cc_unsupported(cc, where_)?;
+        // Extended, not included: its transform covers its own entries
+        // only (undefined 160).
+        let inherits = holds_entries(&inner, &self.recs);
+        let own = self.own_transform(be, inherits, false, false, &what)?;
         let entries = tc_entries(cc);
-        inner.extend(
-            self.tc_items(
+        if own {
+            inner.extend(self.own_entries_transformed(
+                &entries, be, scope, &path, &what, values, &stack, owner,
+            )?);
+        } else {
+            inner.extend(self.tc_items(
                 &entries, be, scope, &path, &what, values, m, &stack,
-            )?,
-        );
+            )?);
+        }
         self.pad_and_wrap(
-            be, inner, m, where_, values, &path, owner, start, &ak,
+            if own { None } else { be },
+            inner,
+            m,
+            where_,
+            values,
+            &path,
+            owner,
+            start,
+            &ak,
         )
     }
 

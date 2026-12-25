@@ -4292,7 +4292,14 @@ Error detection
    A base container of a container included once covers that container
    as it would cover a packet extending it: from the included
    container's start, as ``SumBase``'s check covers ``SumKid`` in the
-   assigned demo's ``HoldSum``.
+   assigned demo's ``HoldSum``. A derived container's own check, where
+   the container has no transform algorithms and inherits at least one
+   entry from its bases, is refused by default, as XTCE doesn't say
+   whether it covers the inherited entries
+   (`reading-undefined-159`_); under ``--resolve-open
+   derived-check-span:whole-packet`` it covers the packet or command, or
+   the included container, from its start, inherited entries too, as
+   tcs-xtce always read it.
    Values are computed in the order of their fields, so a value may cover
    the fields of those before it, as in the demo's ``Checked``. Where a
    container has several checks and one's bits hold another's field,
@@ -5473,9 +5480,18 @@ Transform algorithms
 
    On a container's ``BinaryEncoding``, its own entries (not a base
    container's) are read from what the transform makes of its bytes,
-   and its ``SizeInBits`` is their size on the wire, in whole bytes; an
-   included container needs one, while a packet's own container without
-   one takes the rest of the packet. A size that isn't whole bytes, and
+   and its ``SizeInBits`` is their size on the wire, in whole bytes. For
+   a container that inherits entries from its bases, or an included
+   abstract one whose derived containers are matched after it, that is
+   ``--resolve-open derived-transform-span:own-entries``; by default
+   such a transform is refused, and ``derived-transform-span:whole-container``
+   transforms the whole of a container a ``ContainerRefEntry`` includes,
+   inherited entries and matched derived containers too, as tcs-xtce 0
+   did (`reading-undefined-160`_). A base's check that runs into a
+   derived container's transformed own entries is refused
+   (`reading-undefined-74`_). An
+   included container needs a ``SizeInBits``, while a packet's own
+   container without one takes the rest of the packet. A size that isn't whole bytes, and
    an included container without one, are refused, as XTCE doesn't say
    how a transform takes such data (`reading-undefined-30`_). An included container's may come from
    a value read before it, as the demo's ``ZipWire`` gives the bytes on

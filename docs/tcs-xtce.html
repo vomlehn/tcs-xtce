@@ -4595,7 +4595,14 @@ byte), and those of the included entries for an included container.
 A base container of a container included once covers that container
 as it would cover a packet extending it: from the included
 container's start, as <tt class="docutils literal">SumBase</tt>'s check covers <tt class="docutils literal">SumKid</tt> in the
-assigned demo's <tt class="docutils literal">HoldSum</tt>.
+assigned demo's <tt class="docutils literal">HoldSum</tt>. A derived container's own check, where
+the container has no transform algorithms and inherits at least one
+entry from its bases, is refused by default, as XTCE doesn't say
+whether it covers the inherited entries
+(<a class="reference internal" href="#reading-undefined-159">reading-undefined-159</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">derived-check-span:whole-packet</span></tt> it covers the packet or command, or
+the included container, from its start, inherited entries too, as
+tcs-xtce always read it.
 Values are computed in the order of their fields, so a value may cover
 the fields of those before it, as in the demo's <tt class="docutils literal">Checked</tt>. Where a
 container has several checks and one's bits hold another's field,
@@ -5745,9 +5752,18 @@ wire. Transformed values may be optional, repeated, array elements
 or aggregate members.</p>
 <p>On a container's <tt class="docutils literal">BinaryEncoding</tt>, its own entries (not a base
 container's) are read from what the transform makes of its bytes,
-and its <tt class="docutils literal">SizeInBits</tt> is their size on the wire, in whole bytes; an
-included container needs one, while a packet's own container without
-one takes the rest of the packet. A size that isn't whole bytes, and
+and its <tt class="docutils literal">SizeInBits</tt> is their size on the wire, in whole bytes. For
+a container that inherits entries from its bases, or an included
+abstract one whose derived containers are matched after it, that is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-transform-span:own-entries</span></tt>; by default
+such a transform is refused, and <tt class="docutils literal"><span class="pre">derived-transform-span:whole-container</span></tt>
+transforms the whole of a container a <tt class="docutils literal">ContainerRefEntry</tt> includes,
+inherited entries and matched derived containers too, as tcs-xtce 0
+did (<a class="reference internal" href="#reading-undefined-160">reading-undefined-160</a>). A base's check that runs into a
+derived container's transformed own entries is refused
+(<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>). An
+included container needs a <tt class="docutils literal">SizeInBits</tt>, while a packet's own
+container without one takes the rest of the packet. A size that isn't whole bytes, and
 an included container without one, are refused, as XTCE doesn't say
 how a transform takes such data (<a class="reference internal" href="#reading-undefined-30">reading-undefined-30</a>). An included container's may come from
 a value read before it, as the demo's <tt class="docutils literal">ZipWire</tt> gives the bytes on
@@ -8009,12 +8025,98 @@ bytes before the transform, its entries (<tt class="docutils literal"><span clas
 <span class="pre">transform-check:before</span></tt>, the default, as tcs-xtce has always read
 it); <tt class="docutils literal"><span class="pre">transform-check:reject</span></tt> rejects such a check. It holds for a
 packet, an included container and each copy of a repeated one alike
-(see <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a> for the copies).</p>
+(see <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a> for the copies). A base container's check
+inside a derived container whose transform covers the whole container
+(<tt class="docutils literal"><span class="pre">derived-transform-span:whole-container</span></tt>,
+<a class="reference internal" href="#reading-undefined-160">reading-undefined-160</a>) is such a check too; no new point arises.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">transform-check:reject</span></tt>); the reading above
 is <tt class="docutils literal"><span class="pre">transform-check:before</span></tt>, which <tt class="docutils literal"><span class="pre">transform-check:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
+</ol>
+<ol class="arabic" start="159">
+<li><p id="reading-undefined-159"><strong>What a derived container's own check covers</strong> (<a class="reference external" href="xtce-issues.html#undefined-159">undefined 159</a>).
+By default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-check-span:reject</span></tt>) tcs-xtce
+refuses the <tt class="docutils literal">ErrorDetectCorrect</tt> of a container with a
+<tt class="docutils literal">BaseContainer</tt>, or of a <tt class="docutils literal">CommandContainer</tt> that extends its
+<tt class="docutils literal">BaseMetaCommand</tt>'s container, that has no transform algorithms of
+its own and inherits at least one entry its bases declare; an
+inherited entry with an <tt class="docutils literal">IncludeCondition</tt> counts, as it is
+declared whether or not it is there. <tt class="docutils literal"><span class="pre">derived-check-span:whole-packet</span></tt>
+reads the check as covering the whole packet or command from its
+start, inherited entries too, and, for a container a
+<tt class="docutils literal">ContainerRefEntry</tt> includes, the whole container from its start,
+as tcs-xtce always did; where the bits stop is <a class="reference external" href="xtce-issues.html#undefined-25">undefined 25</a>'s. It
+holds alike for telemetry and commands, in the run-time codec and in
+the code generated for Rust, C and Python. tcs-xtce 0 read it so,
+which <tt class="docutils literal"><span class="pre">derived-check-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+too.</p>
+</li>
+<li><p id="reading-undefined-160"><strong>Which entries a derived container's transform covers</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-160">undefined 160</a>). By default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">derived-transform-span:reject</span></tt>) tcs-xtce refuses the transform
+algorithms of a container that inherits at least one entry its bases
+declare (an inherited entry with an <tt class="docutils literal">IncludeCondition</tt> counts), and
+of an abstract container a <tt class="docutils literal">ContainerRefEntry</tt> includes whose
+derived containers are matched after it. The readings are one rule,
+whether the container is the derived one or a base, and whether the
+derived container is fixed or matched dynamically:</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">derived-transform-span:own-entries</span></tt>: each container's transform
+covers its own entries only; inherited entries, and those of the
+derived container matched after an abstract one, are read as they
+stand on the wire.</li>
+<li><tt class="docutils literal"><span class="pre">derived-transform-span:whole-container</span></tt>: the transform covers
+the whole container, inherited entries and matched derived
+containers too. It applies only to a container a
+<tt class="docutils literal">ContainerRefEntry</tt> includes (once, repeated, or in a command).
+Anywhere else it is refused, naming <tt class="docutils literal"><span class="pre">own-entries</span></tt>: a packet's
+own container; a meta-command's <tt class="docutils literal">CommandContainer</tt>; the container
+a <tt class="docutils literal">CommandContainer</tt> extends through its <tt class="docutils literal">BaseContainer</tt>; a
+<tt class="docutils literal">BaseMetaCommand</tt>'s container; and another meta-command's
+<tt class="docutils literal">CommandContainer</tt> that one extends under
+<tt class="docutils literal"><span class="pre">command-container-extend:own-arguments</span></tt>. Those are inheritance,
+not inclusion, and their bases' entries are read on their own.</li>
+</ul>
+<p>Where a base's <tt class="docutils literal">ErrorDetectCorrect</tt> may run into the derived
+container's transformed entries, <tt class="docutils literal"><span class="pre">own-entries</span></tt> leaves the check
+outside the transform, which <tt class="docutils literal"><span class="pre">check-into-transform</span></tt>
+(<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>) refuses, and <tt class="docutils literal"><span class="pre">whole-container</span></tt> puts both
+in one span, which <tt class="docutils literal"><span class="pre">transform-check</span></tt> (<a class="reference internal" href="#reading-undefined-27">reading-undefined-27</a>)
+reads as before. A base's check stops before them only where it runs
+up to its field (<tt class="docutils literal"><span class="pre">check-span:to-field</span></tt>, from the start) and its
+field is in a base. That holds for a packet's base too: tcs-xtce 0
+computed such a check over the bytes on the wire, and refuses it now
+under every reading. Both readings hold alike for telemetry and commands,
+in the run-time codec and in the code generated for Rust, C and
+Python.</p>
+<p><tt class="docutils literal"><span class="pre">derived-transform-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+<tt class="docutils literal"><span class="pre">own-entries</span></tt> everywhere (the user, 2026-12-25). tcs-xtce 0 read a
+packet's and a meta-command's own container so, but covered the
+whole container elsewhere, and so under the pin these now read
+differently, the transform no longer covering the inherited
+entries or the matched derived container:</p>
+<ul class="simple">
+<li>a telemetry container a <tt class="docutils literal">ContainerRefEntry</tt> includes once, and
+each copy of one it repeats;</li>
+<li>a container a command includes, and a meta-command's
+<tt class="docutils literal">CommandContainer</tt> a <tt class="docutils literal">ContainerRefEntry</tt> includes;</li>
+<li>the container a <tt class="docutils literal">CommandContainer</tt> extends through its
+<tt class="docutils literal">BaseContainer</tt>, where that container is itself derived;</li>
+<li>a <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">CommandContainer</tt> that has a
+<tt class="docutils literal">BaseContainer</tt>, in a command that includes the derived one;</li>
+<li>another meta-command's <tt class="docutils literal">CommandContainer</tt> extended under
+<tt class="docutils literal"><span class="pre">command-container-extend:own-arguments</span></tt>;</li>
+<li>an included abstract container's transform, which no longer
+covers the derived containers matched after it.</li>
+</ul>
+<p><tt class="docutils literal"><span class="pre">derived-transform-span:whole-container</span></tt> keeps tcs-xtce 0's
+reading for the included containers among these; for the others,
+which are inheritance, no reading keeps it.</p>
+</li>
+</ol>
+<ol class="arabic" start="28">
 <li><p id="reading-undefined-28"><tt class="docutils literal">containerEnd</tt> <strong>in a container whose size varies</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>). tcs-xtce: where the data ends; the entry must be the
 packet's last (see Locations under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), as where the
@@ -8388,7 +8490,11 @@ its value is written; and a reading covering its bytes before the
 transform would cost too much: decoding and encoding would have to
 keep those bytes beside the ones on the wire, and check a run of bits
 made of both, in every language. A check that covers bytes before or
-after the container only is read (see Transform algorithms under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+after the container only is read (see Transform algorithms under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
+A base container's check that runs into the entries of a derived
+container whose transform covers only its own entries
+(<tt class="docutils literal"><span class="pre">derived-transform-span:own-entries</span></tt>, <a class="reference internal" href="#reading-undefined-160">reading-undefined-160</a>) is
+such a check, and refused the same way; no new point arises.</p>
 </li>
 <li><p id="reading-undefined-75"><strong>A checksum field that isn't a plain unsigned integer</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>). tcs-xtce refuses a checksum field that isn't an
@@ -8907,7 +9013,10 @@ every language and in the run-time codec, for documents that no
 public one resembles. Transform algorithms in the container a
 meta-command's <tt class="docutils literal">CommandContainer</tt> extends, and in a
 <tt class="docutils literal">BaseMetaCommand</tt>'s container, transform that container's own
-entries, as a base's do in telemetry.</p>
+entries, as a base's do in telemetry; where that container is itself
+derived, inheriting entries, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">derived-transform-span:own-entries</span></tt> reads it so, and the other
+readings refuse it (<a class="reference internal" href="#reading-undefined-160">reading-undefined-160</a>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="144">
@@ -14576,6 +14685,20 @@ still reads it.</td>
 <td>All the bits the CRC covers are one word, rounded up to whole
 bytes.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">derived-check-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>The <tt class="docutils literal">ErrorDetectCorrect</tt> of a derived container without transform
+algorithms of its own, which inherits at least one entry from its
+base containers, is refused as unsupported: XTCE doesn't say which
+bytes it covers (<a class="reference external" href="xtce-issues.html#undefined-159">undefined 159</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-packet</span></tt></td>
+<td>The check covers the whole packet or command from its start, or,
+for an included container, the whole container from its start,
+inherited entries too. Source: tcs-xtce's own. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-encoding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Under <tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, a type whose data encoding
@@ -14620,6 +14743,29 @@ those on the way to it, hold, each tried with its own entries
 decoded; decoding fails with <tt class="docutils literal">Ambiguous</tt> where two are equally
 deep. Source: tcs-xtce's own, the most specific subtype the
 criteria identify (XTCE 1.3, 6.1.2.3.1, p. 9).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">derived-transform-span</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>The transform algorithms of a container that inherits at least one
+entry from its base containers, or of an abstract included
+container whose derived containers are matched after it, are
+refused as unsupported: XTCE doesn't say which entries they cover
+(<a class="reference external" href="xtce-issues.html#undefined-160">undefined 160</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">own-entries</span></tt></td>
+<td>The transform covers the container's own entries only; inherited
+entries, and those of derived containers matched after it, are read
+as they stand. Source: tcs-xtce's own, the reading tcs-xtce 0 took
+for a packet's container. It is <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>'s reading everywhere,
+which changes what tcs-xtce 0 did for an included container.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-container</span></tt></td>
+<td>The transform covers the whole container, inherited entries and
+matched derived containers too, as tcs-xtce 0 read it for an
+included container. Only for a container a <tt class="docutils literal">ContainerRefEntry</tt>
+includes: elsewhere it is refused, naming <tt class="docutils literal"><span class="pre">own-entries</span></tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">double-overflow</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
