@@ -26,10 +26,14 @@
     By default tcs-xtce refuses as unsupported a ``%`` whose operands
     may be of different signs (``--resolve-open modulo-sign:reject``).
     It knows an operand's sign before any packet is read only for a
-    constant, a raw value whose encoding is unsigned, and what operators
-    such as ``abs`` keep of their operands' signs: a parameter's value,
-    or a signed or float raw value, may be of either sign, so a ``%`` of
-    one is refused. A ``%`` in a ``ParameterToSet``'s ``Derivation``,
+    constant, the raw value of an ``unsigned``, ``BCD`` or ``packedBCD``
+    ``IntegerDataEncoding`` (the value calibrated, or a parameter's that
+    a ``ParameterInstanceRefOperand`` with ``useCalibratedValue="false"``
+    reads, unless an algorithm gives the parameter its values), and what
+    operators such as ``abs`` keep of their operands' signs, as
+    `reading-undefined-47`_ lists in full: a parameter's calibrated
+    value, a signed or float raw value, and an algorithm's output may be
+    of either sign, so a ``%`` of one is refused. A ``%`` in a ``ParameterToSet``'s ``Derivation``,
     which tcs-xtce reports and doesn't compute, isn't. The reading of
     tcs-xtce 0 is ``modulo-sign:floored``, which ``modulo-sign:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.

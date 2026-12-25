@@ -9175,11 +9175,28 @@ integer can't hold, gives NaN.</p>
 operand of which may be negative (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">bitwise-signed:reject</span></tt>). As for <tt class="docutils literal"><span class="pre">modulo-sign</span></tt> (see
 <a class="reference internal" href="#reading-contradictory-30">reading-contradictory-30</a>), it knows an operand is at least zero
-before any packet is read only for a constant, a raw value whose
-encoding is unsigned, and what operators such as <tt class="docutils literal">abs</tt>, <tt class="docutils literal">&amp;</tt>,
-<tt class="docutils literal">|</tt>, <tt class="docutils literal">xor</tt> and <tt class="docutils literal">&gt;&gt;</tt> keep of their operands' signs: a
-parameter's value, or a signed or float raw value, may be of either
-sign, so a bitwise operator on one is refused. One in a
+before any packet is read only for:</p>
+<ul class="simple">
+<li>a constant at least zero;</li>
+<li>the raw value a <tt class="docutils literal">MathOperationCalibrator</tt> calibrates
+(<tt class="docutils literal">ThisParameterOperand</tt> under <tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>), where its
+<tt class="docutils literal">IntegerDataEncoding</tt> is <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt>;</li>
+<li>a <tt class="docutils literal">ParameterInstanceRefOperand</tt> with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, in a calibrator or a
+<tt class="docutils literal">MathAlgorithm</tt>, that names a whole parameter whose type's
+<tt class="docutils literal">IntegerDataEncoding</tt> is <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt>,
+and which no algorithm lists as an output: decoding gives its raw
+value, which such an encoding can't make negative;</li>
+<li>what operators such as <tt class="docutils literal">abs</tt>, <tt class="docutils literal">&amp;</tt>, <tt class="docutils literal">|</tt>, <tt class="docutils literal">xor</tt> and <tt class="docutils literal">&gt;&gt;</tt>
+keep of their operands' signs.</li>
+</ul>
+<p>Any other operand may be of either sign, so a bitwise operator on
+one is refused: a parameter's calibrated value (the default,
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;true&quot;</span></tt>), even where its encoding is unsigned,
+as a calibrator may make it negative; a raw value whose encoding is
+signed, a float or not an integer; a member or element of a
+parameter; and an algorithm's output, whose values the algorithm
+gives, not decoding. One in a
 <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>, which tcs-xtce reports and
 doesn't compute, isn't. The reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">bitwise-signed:twos-complement</span></tt>, which
@@ -12463,10 +12480,14 @@ of one sign.</p>
 <p>By default tcs-xtce refuses as unsupported a <tt class="docutils literal">%</tt> whose operands
 may be of different signs (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">modulo-sign:reject</span></tt>).
 It knows an operand's sign before any packet is read only for a
-constant, a raw value whose encoding is unsigned, and what operators
-such as <tt class="docutils literal">abs</tt> keep of their operands' signs: a parameter's value,
-or a signed or float raw value, may be of either sign, so a <tt class="docutils literal">%</tt> of
-one is refused. A <tt class="docutils literal">%</tt> in a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>,
+constant, the raw value of an <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt>
+<tt class="docutils literal">IntegerDataEncoding</tt> (the value calibrated, or a parameter's that
+a <tt class="docutils literal">ParameterInstanceRefOperand</tt> with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>
+reads, unless an algorithm gives the parameter its values), and what
+operators such as <tt class="docutils literal">abs</tt> keep of their operands' signs, as
+<a class="reference internal" href="#reading-undefined-47">reading-undefined-47</a> lists in full: a parameter's calibrated
+value, a signed or float raw value, and an algorithm's output may be
+of either sign, so a <tt class="docutils literal">%</tt> of one is refused. A <tt class="docutils literal">%</tt> in a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>,
 which tcs-xtce reports and doesn't compute, isn't. The reading of
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">modulo-sign:floored</span></tt>, which <tt class="docutils literal"><span class="pre">modulo-sign:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
@@ -13450,9 +13471,12 @@ bit ordering applies to the entire construction&quot;.</td>
 <td>A bitwise operator (<tt class="docutils literal">&lt;&lt;</tt>, <tt class="docutils literal">&gt;&gt;</tt>, <tt class="docutils literal">&amp;</tt>, <tt class="docutils literal">|</tt>, <tt class="docutils literal">xor</tt> or
 <tt class="docutils literal">~</tt>) with an operand that may be negative is refused as
 unsupported, as the schema says to use them only on unsigned
-operands (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). Only a constant, a raw value whose
-encoding is unsigned, and what operators keep of their operands'
-signs are known before a packet is read.</td>
+operands (<a class="reference external" href="xtce-issues.html#undefined-47">undefined 47</a>). Only a constant, the raw value of an
+<tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> <tt class="docutils literal">IntegerDataEncoding</tt> (the
+value calibrated, or a parameter's read with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> when no algorithm gives it values),
+and what operators keep of their operands' signs are known before a
+packet is read.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">twos-complement</span></tt></td>
@@ -15171,9 +15195,12 @@ numbered.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">%</tt> whose operands may be of different signs is refused as
 unsupported, as the schema leaves the sign of its result open
-(<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>). Only a constant, a raw value whose encoding
-is unsigned, and what operators keep of their operands' signs are
-known before a packet is read.</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>). Only a constant, the raw value of an
+<tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> <tt class="docutils literal">IntegerDataEncoding</tt> (the
+value calibrated, or a parameter's read with
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> when no algorithm gives it values),
+and what operators keep of their operands' signs are known before a
+packet is read.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">floored</tt></td>
