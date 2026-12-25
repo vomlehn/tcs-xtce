@@ -664,7 +664,12 @@ impl<'a> Compiler<'a> {
     /// none of the meta-command's verifiers, with its bases', checks
     /// (incomplete 12), and, as `verifier-restricted:reject` asks, one
     /// whose stage is reached as a verifier with an
-    /// ArgumentRestrictionList says (undefined 156). The Element
+    /// ArgumentRestrictionList says (undefined 156), and, under
+    /// `verifier-restricted:present-always`, as
+    /// `restricted-stage-empty:reject` asks, the same one, as nothing
+    /// says what the wait does when the command is sent with argument
+    /// values every such verifier's list leaves out (undefined 157). The
+    /// Element
     /// Description settles the first case only for a parameter to set
     /// (660.1-G-2 4.4.5.3.7): the stage is reached when the stage before
     /// it is, which tcs-xtce follows with no option, and so a parameter
@@ -754,7 +759,31 @@ impl<'a> Compiler<'a> {
                             ),
                         );
                     }
-                    break;
+                    // Under present-always the verifiers count as present,
+                    // and undefined 157 is reached: what the wait does
+                    // when the values sent leave every one of them out.
+                    // never-reached and released-at-timeout aren't built
+                    // yet, so reject, the only one taken, refuses it.
+                    return rejected(
+                        "restricted-stage-empty",
+                        &format!("meta-command {}", qname(key)),
+                        &format!(
+                            "{what} waits for the stage \
+                             {attribute}=\"{stage}\", which is reached as \
+                             its {element} (given by {}) says, and every \
+                             verifier of that stage has an \
+                             ArgumentRestrictionList; under \
+                             verifier-restricted:present-always each still \
+                             counts, but XTCE doesn't say what the wait does \
+                             when the command is sent with argument values \
+                             every such list leaves out (undefined 157). Its \
+                             readings never-reached and released-at-timeout \
+                             aren't built yet; to read the document, give \
+                             the stage a verifier with no \
+                             ArgumentRestrictionList",
+                            of[0].by
+                        ),
+                    );
                 }
                 if missing_refused {
                     return rejected(

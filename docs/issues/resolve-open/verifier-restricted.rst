@@ -12,4 +12,5 @@
 * -
   - ``present-always``
   - The verifier counts as present whatever its list, as tcs-xtce did
-    before the option.
+    before the option. A wait for a stage every verifier of which has a
+    list then reaches ``restricted-stage-empty`` (`undefined 157`_).

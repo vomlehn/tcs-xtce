@@ -146,13 +146,24 @@ pub fn not_implemented(tag: &str, resolution: &str) -> Option<&'static str> {
 /// the data, is to implement and doesn't yet, each with the tag, the
 /// resolution (`*` for every one but `reject`) and why: giving one is an
 /// error that says so, naming what it waits for.
-const NOT_BUILT: &[(&str, &str, &str)] = &[(
-    "context-run",
-    "*",
-    "it reads a run of alarm samples counted for each context apart, which \
-     only alarm-context-count:count-per-context, not implemented yet, \
-     counts (undefined 89)",
-)];
+const NOT_BUILT: &[(&str, &str, &str)] = &[
+    (
+        "context-run",
+        "*",
+        "it reads a run of alarm samples counted for each context apart, \
+         which only alarm-context-count:count-per-context, not implemented \
+         yet, counts (undefined 89)",
+    ),
+    (
+        "restricted-stage-empty",
+        "*",
+        "it needs a field in the report of a meta-command's Interlock and \
+         alarm suspensions, carried through the C, C++ and Python bridges, \
+         saying how a wait for a stage ends when every verifier of it \
+         leaves out the values sent, and that field isn't designed yet \
+         (undefined 157)",
+    ),
+];
 
 /// Finds why tcs-xtce refuses one of an issue's resolutions as not built
 /// yet.
@@ -1498,6 +1509,19 @@ pub const ISSUES: &[Issue] = &[
     // A RepeatEntry on a checksum field (undefined 31): refused, the only
     // reading so far.
     issue("repeated-check-field", &["reject"]),
+    // What an Interlock or an alarm suspension waiting for a stage does
+    // when the command is sent with argument values that every verifier
+    // of the stage leaves out by its ArgumentRestrictionList, which
+    // arises under verifier-restricted:present-always (undefined 157; the
+    // user, 2026-12-25, Q471): refused; the stage never reached, the
+    // wait ending only at its timeout as a failure; or the wait released
+    // at that timeout. never-reached and released-at-timeout need a
+    // report field through the bridges, not designed yet, and are in
+    // NOT_BUILT until then.
+    issue(
+        "restricted-stage-empty",
+        &["reject", "never-reached", "released-at-timeout"],
+    ),
     // Encoding a container whose RestrictionCriteria, its own or a base's
     // or an included container's, fix a value the program leaves unset
     // (incomplete 7): refused, the value filled in, as tcs-xtce 0 did, or
@@ -3372,6 +3396,19 @@ mod tests {
             assert!(m.contains("count-per-context"), "{m}");
             assert!(m.ends_with("give context-run reject, the default"), "{m}");
         }
+        // Undefined 157's never-reached and released-at-timeout wait for a
+        // report field.
+        for r in ["never-reached", "released-at-timeout"] {
+            let m = refused(&format!("restricted-stage-empty:{r}"));
+            assert!(m.contains("is not implemented yet"), "{m}");
+            assert!(m.contains("undefined 157"), "{m}");
+            assert!(
+                m.ends_with("give restricted-stage-empty reject, the default"),
+                "{m}"
+            );
+        }
+        let r = Resolutions::parse(["restricted-stage-empty:reject"]).unwrap();
+        assert!(r.is("restricted-stage-empty", "reject"));
         let r = Resolutions::parse(["context-run:reject"]).unwrap();
         assert!(r.is("context-run", "reject"));
         for (tag, name, _) in NOT_BUILT {

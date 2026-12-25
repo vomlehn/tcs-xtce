@@ -4878,7 +4878,12 @@ Sending a command
    with a parameter to set at ``failed``, has an
    ``ArgumentRestrictionList``, the command is refused unless
    ``--resolve-open verifier-restricted:present-always`` counts the
-   verifier as present (see `reading-undefined-156`_). A
+   verifier as present (see `reading-undefined-156`_); an ``Interlock``
+   or an alarm suspension waiting for such a stage is then still
+   refused, as ``--resolve-open restricted-stage-empty:reject`` reads
+   it, since XTCE doesn't say what the wait does when the command is
+   sent with values every such verifier leaves out (see
+   `reading-undefined-157`_). A
    ``verificationProgressPercentage`` given with a stage other than
    ``queued`` or ``executing``, which the schema says it doesn't apply
    to, is reported as given, with a warning, under ``--resolve-open
@@ -6200,6 +6205,18 @@ Low priority
      it. Until then, ``check-span:reject`` refuses a check the readings
      differ on, and ``to-field`` and ``exclude-field`` read it as they
      say. Evidence: none; core; cost: small.
+   * ``--resolve-open restricted-stage-empty:never-reached`` and
+     ``released-at-timeout``, readings of `undefined 157`_ for an
+     ``Interlock`` or an alarm suspension, under
+     ``verifier-restricted:present-always``, waiting for a stage whose
+     every verifier leaves out the argument values a command is sent
+     with: the stage never reached, the wait ending as a failure when the
+     verifier's check window closes, or the wait released then. Each
+     needs a field in the report of a meta-command's waits saying how
+     such a wait ends, carried through the C, C++ and Python bridges,
+     which is not designed yet. Until then, ``restricted-stage-empty:reject``
+     refuses such a document. Evidence: none; not core; cost: small to
+     medium.
    * ``--resolve-open set-on-failed:any-failure``, a reading of
      `undefined 154`_ in which a parameter to set at ``failed`` is
      reported as set whenever the command's verification ends in

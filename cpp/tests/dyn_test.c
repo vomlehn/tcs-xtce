@@ -5351,14 +5351,14 @@ static void check_suspensions(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      "two alarm suspensions");
 	check(ok(xtce_dyn_alarm_suspension(m, cmd, 0, &a), m,
 		 "the first suspension")
-	      && a.trigger_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && a.trigger_on == XTCE_DYN_VERIFICATION_EXECUTING
 	      && a.parameter.calibrated
 	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_BY,
 		      "/Sat/Sub/Cmd")
 	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_PARAMETER,
 		      "/Sat/T")
 	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_TIME, "PT10S"),
-	      "T's alarms suspended for 10 s once complete");
+	      "T's alarms suspended for 10 s once executing");
 	check(ok(xtce_dyn_alarm_suspension(m, cmd, 1, &a), m,
 		 "the second suspension")
 	      && a.trigger_on == XTCE_DYN_VERIFICATION_RELEASE

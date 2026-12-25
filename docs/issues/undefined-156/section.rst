@@ -25,9 +25,8 @@ a missing verifier then applying to them.
 What happens under the first reading to an ``Interlock`` or an alarm
 suspension waiting for a stage whose only verifier makes no check for
 the values sent is a further point, about how a commanding system
-processes the command rather than how the document is read: undefined
-157, reserved for it, a point of the design of such a processor that
-tcs-xtce, which reads the document, doesn't reach.
+processes the command rather than how the document is read:
+`undefined 157`_.
 
 Locations:
 

@@ -1397,7 +1397,7 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 	check(a->size() == 2 && (*a)[0].parameter.parameter == "/Sat/T" &&
 		      (*a)[0].time == "PT10S" &&
 		      (*a)[0].time_duration.fixed_seconds == 10 &&
-		      (*a)[0].trigger_on == XTCE_DYN_VERIFICATION_COMPLETE &&
+		      (*a)[0].trigger_on == XTCE_DYN_VERIFICATION_EXECUTING &&
 		      (*a)[1].trigger_on == XTCE_DYN_VERIFICATION_RELEASE,
 	      "the alarm suspensions");
 	auto nc = m.constraints(ack);

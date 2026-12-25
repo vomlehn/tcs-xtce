@@ -1013,7 +1013,7 @@ fn the_bridges_fixture_reads_as_they_expect() {
         .collect();
     assert_eq!(
         got,
-        [(p("T"), "PT10S", "complete"), (p("F"), "PT1S", "release")]
+        [(p("T"), "PT10S", "executing"), (p("F"), "PT1S", "release")]
     );
     // Sat/Sub imports Sat/Ping with a MetaCommandRef, and its block Seq
     // sends Cmd, Ping by that name, and Cmd again.
@@ -1418,8 +1418,10 @@ fn a_restricted_verifier_of_a_waited_stage_is_read_as_undefined_156_says() {
     // Undefined 156 for stage-without-verifier: an Interlock or alarm
     // suspension waiting for a stage whose only verifier has an
     // ArgumentRestrictionList is refused under verifier-restricted:reject,
-    // the default, naming the verifier, the setting and the issue, and
-    // read as waiting for that verifier under present-always.
+    // the default, naming the verifier, the setting and the issue; under
+    // present-always the verifier counts, and the wait reaches undefined
+    // 157, refused by restricted-stage-empty:reject (see
+    // a_wait_for_a_restricted_only_stage_is_read_as_undefined_157_says).
     let reject = "verifier-restricted:reject";
     let present = "verifier-restricted:present-always";
     let complete = set(&restricted("Complete", 1));
@@ -1440,10 +1442,10 @@ fn a_restricted_verifier_of_a_waited_stage_is_read_as_undefined_156_says() {
         ] {
             assert!(e.contains(says), "{missing}: {says}: {e}");
         }
-        let (m, c) =
-            read(&doc(&complete, "<Interlock/>"), &[missing, present]).unwrap();
-        assert_eq!(m.interlock(c).unwrap().wait_for, "complete");
-        assert_eq!(m.verifiers(c)[0].arguments.len(), 1);
+        let e = read(&doc(&complete, "<Interlock/>"), &[missing, present])
+            .err()
+            .unwrap();
+        assert!(e.contains("restricted-stage-empty:reject"), "{e}");
     }
     // So for an alarm suspension.
     let suspend = r#"<ParametersToSuspendAlarmsOnSet>
@@ -1453,8 +1455,8 @@ fn a_restricted_verifier_of_a_waited_stage_is_read_as_undefined_156_says() {
     let e = read(&doc(&complete, suspend), &[reject]).err().unwrap();
     assert!(e.contains("ParameterToSuspendAlarmsOn /Sat/T"), "{e}");
     assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
-    let (m, c) = read(&doc(&complete, suspend), &[present]).unwrap();
-    assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "complete");
+    let e = read(&doc(&complete, suspend), &[present]).err().unwrap();
+    assert!(e.contains("restricted-stage-empty:reject"), "{e}");
     // An unrestricted verifier of the stage beside the restricted one, or
     // a restricted verifier only of another stage, decides nothing.
     let mixed = set(&format!(
@@ -1473,7 +1475,8 @@ fn a_restricted_verifier_of_a_waited_stage_is_read_as_undefined_156_says() {
     let e = read(&doc(&queued, il), &[assumed, reject]).err().unwrap();
     assert!(e.contains("its QueuedVerifier"), "{e}");
     assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
-    assert!(read(&doc(&queued, il), &[assumed, present]).is_ok());
+    let e = read(&doc(&queued, il), &[assumed, present]).err().unwrap();
+    assert!(e.contains("restricted-stage-empty:reject"), "{e}");
     let e = read(&doc(&queued, il), &["stage-without-verifier:reject"])
         .err()
         .unwrap();
@@ -1486,6 +1489,59 @@ fn a_restricted_verifier_of_a_waited_stage_is_read_as_undefined_156_says() {
     let later = set(&restricted("Complete", 1));
     let il = r#"<Interlock verificationToWaitFor="received"/>"#;
     assert!(read(&doc(&later, il), &[assumed, reject]).is_ok());
+}
+
+#[test]
+fn a_wait_for_a_restricted_only_stage_is_read_as_undefined_157_says() {
+    // Undefined 157: under verifier-restricted:present-always, an
+    // Interlock or alarm suspension waiting for a stage whose every
+    // verifier has an ArgumentRestrictionList is refused under
+    // restricted-stage-empty:reject, the default and the only reading
+    // built, naming the wait, the verifier, the setting and the issue.
+    let present = "verifier-restricted:present-always";
+    let complete = set(&restricted("Complete", 1));
+    let e = read(&doc(&complete, "<Interlock/>"), &[present])
+        .err()
+        .unwrap();
+    for says in [
+        "restricted-stage-empty:reject rejects it",
+        "its Interlock",
+        "verificationToWaitFor=\"complete\"",
+        "its CompleteVerifier (given by /Sat/Base)",
+        "undefined 157",
+        "never-reached and released-at-timeout aren't built yet",
+    ] {
+        assert!(e.contains(says), "{says}: {e}");
+    }
+    let suspend = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+          suspenseTime="PT1S" verifierToTriggerOn="complete"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    let e = read(&doc(&complete, suspend), &[present]).err().unwrap();
+    assert!(e.contains("ParameterToSuspendAlarmsOn /Sat/T"), "{e}");
+    assert!(
+        e.contains("restricted-stage-empty:reject rejects it"),
+        "{e}"
+    );
+    // A stage with an unrestricted verifier as well is still read.
+    let both = set(&format!(
+        "{}{}",
+        restricted("Complete", 2),
+        simple("Complete", "", 1)
+    ));
+    let (m, c) = read(&doc(&both, "<Interlock/>"), &[present]).unwrap();
+    assert_eq!(m.interlock(c).unwrap().wait_for, "complete");
+    // Its other readings aren't built yet.
+    for r in ["never-reached", "released-at-timeout"] {
+        let e =
+            Resolutions::parse(
+                [format!("restricted-stage-empty:{r}").as_str()],
+            )
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(e.contains("is not implemented yet"), "{e}");
+    }
 }
 
 #[test]

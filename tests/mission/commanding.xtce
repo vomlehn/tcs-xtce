@@ -8,7 +8,10 @@
      of each kind of condition (a CustomAlgorithm and a StartCheck with
      InputSets, a failed verifier with a ReturnParmRef), a parameter to
      set by value and one by
-     derivation, and two alarm suspensions; its ContextSignificance gives
+     derivation, and two alarm suspensions, the first waiting for the
+     executing stage: a wait for complete, whose only verifier has an
+     ArgumentRestrictionList, would be refused (undefined 157); its
+     ContextSignificance gives
      no reasonForWarning.  Sat gives a meta-command Ping, with no
      arguments and a DefaultSignificance whose reasonForWarning is given
      empty, which Sat/Sub imports with a MetaCommandRef;
@@ -178,7 +181,7 @@
           </ParameterToSetList>
           <ParametersToSuspendAlarmsOnSet>
             <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
-                suspenseTime="PT10S" verifierToTriggerOn="complete"/>
+                suspenseTime="PT10S" verifierToTriggerOn="executing"/>
             <ParameterToSuspendAlarmsOn parameterRef="/Sat/F"
                 suspenseTime="PT1S"/>
           </ParametersToSuspendAlarmsOnSet>
