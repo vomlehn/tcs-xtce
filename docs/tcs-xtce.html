@@ -5159,7 +5159,12 @@ verifier of such a stage, or every <tt class="docutils literal">FailedVerifier</
 with a parameter to set at <tt class="docutils literal">failed</tt>, has an
 <tt class="docutils literal">ArgumentRestrictionList</tt>, the command is refused unless
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-restricted:present-always</span></tt> counts the
-verifier as present (see <a class="reference internal" href="#reading-undefined-156">reading-undefined-156</a>). A
+verifier as present (see <a class="reference internal" href="#reading-undefined-156">reading-undefined-156</a>); an <tt class="docutils literal">Interlock</tt>
+or an alarm suspension waiting for such a stage is then still
+refused, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restricted-stage-empty:reject</span></tt> reads
+it, since XTCE doesn't say what the wait does when the command is
+sent with values every such verifier leaves out (see
+<a class="reference internal" href="#reading-undefined-157">reading-undefined-157</a>). A
 <tt class="docutils literal">verificationProgressPercentage</tt> given with a stage other than
 <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema says it doesn't apply
 to, is reported as given, with a warning, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -6463,6 +6468,18 @@ checksums do (RFC 791, RFC 768, RFC 793). No XTCE document mentions
 it. Until then, <tt class="docutils literal"><span class="pre">check-span:reject</span></tt> refuses a check the readings
 differ on, and <tt class="docutils literal"><span class="pre">to-field</span></tt> and <tt class="docutils literal"><span class="pre">exclude-field</span></tt> read it as they
 say. Evidence: none; core; cost: small.</li>
+<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restricted-stage-empty:never-reached</span></tt> and
+<tt class="docutils literal"><span class="pre">released-at-timeout</span></tt>, readings of <a class="reference external" href="xtce-issues.html#undefined-157">undefined 157</a> for an
+<tt class="docutils literal">Interlock</tt> or an alarm suspension, under
+<tt class="docutils literal"><span class="pre">verifier-restricted:present-always</span></tt>, waiting for a stage whose
+every verifier leaves out the argument values a command is sent
+with: the stage never reached, the wait ending as a failure when the
+verifier's check window closes, or the wait released then. Each
+needs a field in the report of a meta-command's waits saying how
+such a wait ends, carried through the C, C++ and Python bridges,
+which is not designed yet. Until then, <tt class="docutils literal"><span class="pre">restricted-stage-empty:reject</span></tt>
+refuses such a document. Evidence: none; not core; cost: small to
+medium.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-on-failed:any-failure</span></tt>, a reading of
 <a class="reference external" href="xtce-issues.html#undefined-154">undefined 154</a> in which a parameter to set at <tt class="docutils literal">failed</tt> is
 reported as set whenever the command's verification ends in
@@ -6526,10 +6543,9 @@ the inputs as they are then.</p>
 <li>Readings of open points that need a processor, which
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> refuses as not implemented:
 <tt class="docutils literal"><span class="pre">trigger-update:changed-value</span></tt> (<a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>),
-<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>),
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>), and
 every reading but <tt class="docutils literal">reject</tt> of the <tt class="docutils literal"><span class="pre">no-value-yet</span></tt> contexts
-(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>), and <tt class="docutils literal"><span class="pre">read-only-set:refuse-set</span></tt> and
-<tt class="docutils literal"><span class="pre">before-reception-only</span></tt> (<a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>).</li>
+(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>).</li>
 <li>An algorithm a packet triggers whose inputs it doesn't hold or
 computes itself, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the
 output's own earlier value; with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> only that
@@ -8889,9 +8905,34 @@ counts the verifier as present whatever its list, as tcs-xtce did
 before the option: the stage is reported as reached when the
 verifier says, and the parameter to set as made when the
 <tt class="docutils literal">FailedVerifier</tt> passes (<tt class="docutils literal">failed_when</tt> <tt class="docutils literal"><span class="pre">failed-verifier</span></tt>).
+An <tt class="docutils literal">Interlock</tt> or an alarm suspension waiting for a stage every
+verifier of which has a list then reaches <a class="reference external" href="xtce-issues.html#undefined-157">undefined 157</a>, which
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restricted-stage-empty:reject</span></tt> refuses by default
+(see <a class="reference internal" href="#reading-undefined-157">reading-undefined-157</a>).
 Added after tcs-xtce 0, the point keeps <tt class="docutils literal">reject</tt> under
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>. A third reading, <tt class="docutils literal"><span class="pre">per-values</span></tt>, is not built
 yet (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+</li>
+<li><p id="reading-undefined-157"><strong>A wait for a stage whose every verifier leaves out the values
+sent</strong> (<a class="reference external" href="xtce-issues.html#undefined-157">undefined 157</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">verifier-restricted:present-always</span></tt> (<a class="reference internal" href="#reading-undefined-156">reading-undefined-156</a>), a
+meta-command whose <tt class="docutils literal">Interlock</tt> or alarm suspension waits for a
+stage every verifier of which has an <tt class="docutils literal">ArgumentRestrictionList</tt> --
+or, under <tt class="docutils literal"><span class="pre">stage-without-verifier:assumed</span></tt>, the first stage before
+it that has a verifier -- is refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restricted-stage-empty:reject</span></tt>), as XTCE doesn't
+say what the wait does when the command is sent with argument values
+every such list leaves out. Where the stage also has a verifier with
+no <tt class="docutils literal">ArgumentRestrictionList</tt>, the point doesn't arise and the
+document is read. Two further readings are not built yet (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>): <tt class="docutils literal"><span class="pre">restricted-stage-empty:never-reached</span></tt>, the stage
+never reached for those values, the wait ending only when the
+verifier's check window closes, as a failure; and
+<tt class="docutils literal"><span class="pre">restricted-stage-empty:released-at-timeout</span></tt>, the wait released
+when that window closes. Both are tcs-xtce's own readings, as XTCE
+says nothing of it, and giving either is an error that says it is
+not implemented yet. Added after tcs-xtce 0, the point keeps
+<tt class="docutils literal">reject</tt> under <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="58">
@@ -10565,19 +10606,21 @@ no verifier, every stage it could wait for is reached at release.</p>
 </ol>
 <ol class="arabic simple" start="28">
 <li><p id="reading-incomplete-28"><strong>A</strong> <tt class="docutils literal">readOnly</tt> <strong>parameter in a</strong> <tt class="docutils literal">ParameterToSet</tt>
-(<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>). By default tcs-xtce refuses, as unsupported, a
+(<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>). tcs-xtce refuses, as unsupported, a
 meta-command whose <tt class="docutils literal">ParameterToSet</tt>, its own or a base's, sets a
 parameter whose <tt class="docutils literal">readOnly</tt> is true (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">read-only-set:reject</span></tt>). <tt class="docutils literal"><span class="pre">read-only-set:refuse-set</span></tt> would accept
-the document and refuse each such set when it is to be made, and
-<tt class="docutils literal"><span class="pre">read-only-set:before-reception-only</span></tt> would allow such a set until
-the parameter's first value has come and refuse it after. Both are
-refused as not implemented: tcs-xtce gives a <tt class="docutils literal">ParameterToSet</tt> to
-the application as data and never carries it out, and knowing
-whether a value has come needs a processor that keeps values from
-packet to packet. A program that gives a value to pack, with
-<tt class="docutils literal"><span class="pre">Store::set</span></tt> or its C and Python bridges, is the data source of
-the packet it packs, so no reading refuses that.</p>
+<span class="pre">read-only-set:reject</span></tt>, its only resolution): no other reading is
+reasonable, as the user decided (2026-12-25), since the XTCE 1.3
+schema's annotation of <tt class="docutils literal">readOnly</tt> (<tt class="docutils literal">ParameterPropertiesType</tt>,
+line 1077) makes such a parameter non-settable by anything that
+does not represent its data source, and a command's
+<tt class="docutils literal">ParameterToSet</tt> does not represent it. Accepting the document and
+refusing each such set when it is to be made, or allowing such a
+set until the parameter's first value has come, would each let a
+document name a set that the schema says may not be made. A program
+that gives a value to pack, with <tt class="docutils literal"><span class="pre">Store::set</span></tt> or its C and Python
+bridges, is the data source of the packet it packs, so this refusal
+doesn't touch that.</p>
 </li>
 </ol>
 </div>
@@ -16127,15 +16170,12 @@ raw value of a number held as text is.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">read-only-set</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ParameterToSet</tt> of a parameter whose <tt class="docutils literal">readOnly</tt> is true is
-refused as unsupported, as XTCE doesn't say whether a meta-command
-may set it (<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">refuse-set</span></tt>, <tt class="docutils literal"><span class="pre">before-reception-only</span></tt></td>
-<td>Not implemented: they need a processor that carries out the set
-(see <a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>). The document taken and each such set
-refused; or each allowed until the parameter's first value comes.</td>
+<td>A <tt class="docutils literal">ParameterToSet</tt>, a meta-command's own or a base's, of a
+parameter whose <tt class="docutils literal">readOnly</tt> is true is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>). It is the only resolution, as no other reading
+is reasonable: the schema makes such a parameter non-settable by
+anything that does not represent its data source (see
+<a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">remainder-reflect</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16221,6 +16261,29 @@ checks cover the copy, an included container's that container.</td>
 <td>A checksum field with a <tt class="docutils literal">RepeatEntry</tt> is refused as unsupported
 (<a class="reference external" href="xtce-issues.html#undefined-31">undefined 31</a>). It is the only resolution, as no reasonable
 reading exists (see <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">restricted-stage-empty</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">verifier-restricted:present-always</span></tt>, a meta-command is
+refused as unsupported where an <tt class="docutils literal">Interlock</tt> or an alarm suspension
+waits for a stage every verifier of which has an
+<tt class="docutils literal">ArgumentRestrictionList</tt> (XTCE 1.3), or, under
+<tt class="docutils literal"><span class="pre">stage-without-verifier:assumed</span></tt>, the first stage before it that
+has a verifier: XTCE doesn't say what the wait does when the command
+is sent with argument values every such list leaves out (<a class="reference external" href="xtce-issues.html#undefined-157">undefined
+157</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">never-reached</span></tt></td>
+<td>The stage is never reached for those values: the wait ends only when
+the verifier's check window closes, as a failure. Source: tcs-xtce's
+own. Not implemented: giving it is an error until the report of a
+meta-command's waits has a field for it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">released-at-timeout</span></tt></td>
+<td>The wait is released when the verifier's check window closes.
+Source: tcs-xtce's own. Not implemented, as <tt class="docutils literal"><span class="pre">never-reached</span></tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">restriction-encode</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17230,7 +17293,8 @@ leaves out has the verifier (<a class="reference external" href="xtce-issues.htm
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">present-always</span></tt></td>
 <td>The verifier counts as present whatever its list, as tcs-xtce did
-before the option.</td>
+before the option. A wait for a stage every verifier of which has a
+list then reaches <tt class="docutils literal"><span class="pre">restricted-stage-empty</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-157">undefined 157</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">wide-calibration</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

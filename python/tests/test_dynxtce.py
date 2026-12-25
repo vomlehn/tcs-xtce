@@ -2444,7 +2444,7 @@ class CommandingTest(unittest.TestCase):
         self.assertEqual(
             self.m.alarm_suspensions(self.cmd),
             [{"by": "/Sat/Sub/Cmd", "parameter": param("T"), "time": "PT10S",
-              "trigger_on": "complete", "time_duration": seconds(10)},
+              "trigger_on": "executing", "time_duration": seconds(10)},
              {"by": "/Sat/Sub/Cmd", "parameter": param("F"), "time": "PT1S",
               "trigger_on": "release", "time_duration": seconds(1)}])
 

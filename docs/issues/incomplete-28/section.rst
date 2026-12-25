@@ -43,7 +43,13 @@ Locations:
 
 tcs-xtce's reading: `incomplete 28 in the manual
 <tcs-xtce.html#reading-incomplete-28>`__, ``--resolve-open
-read-only-set``.
+read-only-set``, whose only resolution is ``reject``: a document whose
+``ParameterToSet`` names a parameter whose ``readOnly`` is true is
+refused when it is read. The other two readings above are not offered,
+as the user decided (2026-12-25) that neither is reasonable: the XTCE
+1.3 schema's annotation of ``readOnly`` (line 1077) makes such a
+parameter non-settable by anything that does not represent its data
+source, and a command's ``ParameterToSet`` does not.
 
 Differences between XTCE versions that bear on it: `1112-593
 <xtce-version-differences.html#v1112-593>`__.

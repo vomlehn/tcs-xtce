@@ -15,6 +15,10 @@
      before the option: the stage is reported as reached when the
      verifier says, and the parameter to set as made when the
      ``FailedVerifier`` passes (``failed_when`` ``failed-verifier``).
+     An ``Interlock`` or an alarm suspension waiting for a stage every
+     verifier of which has a list then reaches `undefined 157`_, which
+     ``--resolve-open restricted-stage-empty:reject`` refuses by default
+     (see `reading-undefined-157`_).
      Added after tcs-xtce 0, the point keeps ``reject`` under
      ``all:tcsxtce-0``. A third reading, ``per-values``, is not built
      yet (see `Not implemented`_).
