@@ -1493,7 +1493,7 @@ impl Compiler<'_> {
     /// local values typically need none), and so a type without one, or
     /// an array or aggregate type with a part without one, is compiled
     /// with an encoding that holds just the values the type's own
-    /// attributes give (see [`value_encoding`]), kept apart from the
+    /// attributes give (see `value_encoding`), kept apart from the
     /// types packets lay out, which still refuse it (see `no_encoding`).
     /// A type of whose parts every one has an encoding is compiled as
     /// [`Self::vtype`] compiles it.
