@@ -6261,10 +6261,9 @@ Not a codec's work
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
      ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
-     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_),
+     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_), and
      every reading but ``reject`` of the ``no-value-yet`` contexts
-     (`reading-undefined-129`_), and ``read-only-set:refuse-set`` and
-     ``before-reception-only`` (`reading-incomplete-28`_).
+     (`reading-undefined-129`_).
    * An algorithm a packet triggers whose inputs it doesn't hold or
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that

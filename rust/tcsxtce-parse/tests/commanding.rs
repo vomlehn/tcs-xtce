@@ -2003,13 +2003,22 @@ fn a_read_only_parameter_to_set_is_refused() {
     let (m, c) = read(&text_false, &[]).unwrap();
     assert_eq!(m.parameters_to_set(c).len(), 1);
     read(&doc("", &to_set(&["F"])), &[]).unwrap();
-    // The readings that accept it need a processor.
+    // reject, the only reading, may be named; the readings once listed
+    // and dropped (the user, 2026-12-25, Q473) are refused, the message
+    // saying what was given and naming the reading there is.
+    Resolutions::parse(["read-only-set:reject"]).unwrap();
+    let e = read(&text, &["read-only-set:reject"]).err().unwrap();
+    assert!(e.contains("readOnly is true"), "{e}");
     for r in ["refuse-set", "before-reception-only"] {
         let e = Resolutions::parse([format!("read-only-set:{r}").as_str()])
             .err()
             .unwrap()
             .to_string();
-        assert!(e.contains("is not implemented"), "{e}");
+        assert!(
+            e.contains(&format!("read-only-set has no resolution '{r}'")),
+            "{e}"
+        );
+        assert!(e.contains("its resolutions are reject,"), "{e}");
     }
 }
 

@@ -112,12 +112,6 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
         "tcs-xtce doesn't time-tag values: it ignores a TimeAssociation",
     ),
     (
-        "read-only-set",
-        "*",
-        "tcs-xtce doesn't carry out a ParameterToSet: it gives it to the \
-         application as data",
-    ),
-    (
         "trigger-update",
         "changed-value",
         "running an algorithm only when a value differs from the last needs \
@@ -1464,14 +1458,13 @@ pub const ISSUES: &[Issue] = &[
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),
-    // A readOnly parameter set by other than its data source, by a
-    // ParameterToSet (incomplete 28): refused, or the set refused at run
-    // time, or allowed until its first value is received; the last two
-    // need a processor (see NOT_IMPLEMENTED).
-    issue(
-        "read-only-set",
-        &["reject", "refuse-set", "before-reception-only"],
-    ),
+    // A readOnly parameter set by a ParameterToSet, a meta-command's own
+    // or a base's (incomplete 28): refused, the only reading, as the user
+    // decided (2026-12-25, Q473) that no other is reasonable, since the
+    // XTCE 1.3 schema's annotation of readOnly makes such a parameter
+    // non-settable by anything that doesn't represent its data source,
+    // and a ParameterToSet doesn't.
+    issue("read-only-set", &["reject"]),
     // What a CRC's reflectRemainder="true" does to its remainder
     // (ambiguous 109): refused on a CRC of 2 bits or more, where the
     // readings differ; its bits reversed, as tcs-xtce 0 read it; or its

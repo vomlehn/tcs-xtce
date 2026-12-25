@@ -6526,10 +6526,9 @@ the inputs as they are then.</p>
 <li>Readings of open points that need a processor, which
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> refuses as not implemented:
 <tt class="docutils literal"><span class="pre">trigger-update:changed-value</span></tt> (<a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>),
-<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>),
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>), and
 every reading but <tt class="docutils literal">reject</tt> of the <tt class="docutils literal"><span class="pre">no-value-yet</span></tt> contexts
-(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>), and <tt class="docutils literal"><span class="pre">read-only-set:refuse-set</span></tt> and
-<tt class="docutils literal"><span class="pre">before-reception-only</span></tt> (<a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>).</li>
+(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>).</li>
 <li>An algorithm a packet triggers whose inputs it doesn't hold or
 computes itself, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the
 output's own earlier value; with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> only that
@@ -10565,19 +10564,21 @@ no verifier, every stage it could wait for is reached at release.</p>
 </ol>
 <ol class="arabic simple" start="28">
 <li><p id="reading-incomplete-28"><strong>A</strong> <tt class="docutils literal">readOnly</tt> <strong>parameter in a</strong> <tt class="docutils literal">ParameterToSet</tt>
-(<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>). By default tcs-xtce refuses, as unsupported, a
+(<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>). tcs-xtce refuses, as unsupported, a
 meta-command whose <tt class="docutils literal">ParameterToSet</tt>, its own or a base's, sets a
 parameter whose <tt class="docutils literal">readOnly</tt> is true (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">read-only-set:reject</span></tt>). <tt class="docutils literal"><span class="pre">read-only-set:refuse-set</span></tt> would accept
-the document and refuse each such set when it is to be made, and
-<tt class="docutils literal"><span class="pre">read-only-set:before-reception-only</span></tt> would allow such a set until
-the parameter's first value has come and refuse it after. Both are
-refused as not implemented: tcs-xtce gives a <tt class="docutils literal">ParameterToSet</tt> to
-the application as data and never carries it out, and knowing
-whether a value has come needs a processor that keeps values from
-packet to packet. A program that gives a value to pack, with
-<tt class="docutils literal"><span class="pre">Store::set</span></tt> or its C and Python bridges, is the data source of
-the packet it packs, so no reading refuses that.</p>
+<span class="pre">read-only-set:reject</span></tt>, its only resolution): no other reading is
+reasonable, as the user decided (2026-12-25), since the XTCE 1.3
+schema's annotation of <tt class="docutils literal">readOnly</tt> (<tt class="docutils literal">ParameterPropertiesType</tt>,
+line 1077) makes such a parameter non-settable by anything that
+does not represent its data source, and a command's
+<tt class="docutils literal">ParameterToSet</tt> does not represent it. Accepting the document and
+refusing each such set when it is to be made, or allowing such a
+set until the parameter's first value has come, would each let a
+document name a set that the schema says may not be made. A program
+that gives a value to pack, with <tt class="docutils literal"><span class="pre">Store::set</span></tt> or its C and Python
+bridges, is the data source of the packet it packs, so this refusal
+doesn't touch that.</p>
 </li>
 </ol>
 </div>
@@ -16127,15 +16128,12 @@ raw value of a number held as text is.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">read-only-set</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ParameterToSet</tt> of a parameter whose <tt class="docutils literal">readOnly</tt> is true is
-refused as unsupported, as XTCE doesn't say whether a meta-command
-may set it (<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">refuse-set</span></tt>, <tt class="docutils literal"><span class="pre">before-reception-only</span></tt></td>
-<td>Not implemented: they need a processor that carries out the set
-(see <a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>). The document taken and each such set
-refused; or each allowed until the parameter's first value comes.</td>
+<td>A <tt class="docutils literal">ParameterToSet</tt>, a meta-command's own or a base's, of a
+parameter whose <tt class="docutils literal">readOnly</tt> is true is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>). It is the only resolution, as no other reading
+is reasonable: the schema makes such a parameter non-settable by
+anything that does not represent its data source (see
+<a class="reference internal" href="#reading-incomplete-28">reading-incomplete-28</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">remainder-reflect</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

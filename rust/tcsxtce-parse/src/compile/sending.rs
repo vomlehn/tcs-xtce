@@ -402,11 +402,11 @@ impl<'a> Compiler<'a> {
     }
 
     /// Refuses a ParameterToSet of a parameter whose `readOnly` is true,
-    /// under `--resolve-open read-only-set:reject`, the only reading built
-    /// (incomplete 28): the schema says such a parameter is set only by
-    /// its data source, and the Element Description that nothing
-    /// overrides its value once it has started to be received, and
-    /// neither says whether a meta-command's ParameterToSet may set it.
+    /// under `--resolve-open read-only-set:reject`, the only reading
+    /// (incomplete 28): the schema says such a parameter is not settable
+    /// by anything that doesn't represent its data source, and the user
+    /// decided (2026-12-25, Q473) that a meta-command's ParameterToSet
+    /// doesn't, so that no reading accepting it is reasonable.
     ///
     /// # Arguments
     ///
@@ -435,15 +435,11 @@ impl<'a> Compiler<'a> {
             "read-only-set",
             where_,
             &format!(
-                "it sets parameter {}, whose readOnly is true; the schema \
-                 lets only a parameter's data source set it, the Element \
-                 Description lets nothing override it once its values have \
-                 started to come, and neither says whether a \
-                 meta-command's ParameterToSet may (incomplete 28). The \
-                 readings that accept it, read-only-set:refuse-set and \
-                 before-reception-only, need a processor that carries out \
-                 the set, which tcs-xtce isn't; remove the ParameterToSet \
-                 or the parameter's readOnly",
+                "it sets parameter {}, whose readOnly is true; the XTCE \
+                 schema says such a parameter can't be set by anything \
+                 that doesn't represent its data source, and a command's \
+                 ParameterToSet doesn't (incomplete 28); remove the \
+                 ParameterToSet, or make the parameter's readOnly false",
                 parameter.parameter
             ),
         )
