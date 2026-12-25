@@ -5,12 +5,14 @@
 
 # Calibrated integer types narrower than their fields, for decoding's check
 # that a calibrated value fits its type's own sizeInBits and signed. Its
-# Rust and C are generated with calibrated-rounding:half-away and
-# wide-calibration:double, for
+# Rust and C are generated with calibrated-rounding:half-away,
+# wide-calibration:double and calibrator-inverse:invert, as the encoders'
+# tests pack values from their engineering values (undefined 158), for
 # rust/tests/type_width.rs and cpp/tests/type_width_test.c; the Rust test
 # generates its Python itself.
 TW       := tests/mission/type-width.xtce
 TW_RES   := calibrated-rounding:half-away,wide-calibration:double
+TW_RES   := $(TW_RES),calibrator-inverse:invert
 TW_GEN   := rust/tests/mission/type_width.rs cpp/tests/mission/type_width.h
 
 GROUP_GEN += $(TW_GEN)

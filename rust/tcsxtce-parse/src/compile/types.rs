@@ -2388,6 +2388,7 @@ impl Compiler<'_> {
             // no packet lays out isn't refused.
             None => return self.no_encoding(&where_),
         };
+        let refuse_inverse = self.refuses_inverse(key, table, cal.as_ref());
         let cal = if self.commanded(key, table) {
             let int = base == "Integer";
             self.command_calibrator(cal, &enc, int, false, &where_)?
@@ -2425,6 +2426,7 @@ impl Compiler<'_> {
         }
         let mut vt = VType::new(&qname(key), t.name(), "", enc);
         vt.calibrator = cal;
+        vt.refuse_inverse = refuse_inverse;
         let calibrated = vt.calibrator.is_some();
         match base.as_str() {
             "Float" => {
@@ -2951,6 +2953,7 @@ impl Compiler<'_> {
             x::EncodingChoice::StringDataEncoding(e) => EncRef::Str(e),
         };
         let (mut enc_v, cal) = self.encoding(e, path, where_)?;
+        let refuse_inverse = self.refuses_inverse(key, table, cal.as_ref());
         let cal = if self.commanded(key, table) {
             self.command_calibrator(cal, &enc_v, false, true, where_)?
         } else {
@@ -3034,6 +3037,7 @@ impl Compiler<'_> {
                 let cal = affine(cal, a, offset * time_unit(units));
                 let mut vt = VType::new(&qname(key), name, "float", enc_v);
                 vt.calibrator = cal;
+                vt.refuse_inverse = refuse_inverse;
                 vt.doc = format!("{what} time, seconds {ref_}");
                 vt.absolute_time = base == "AbsoluteTime";
                 vt.relative_time = base == "RelativeTime";
@@ -5172,6 +5176,32 @@ impl Compiler<'_> {
             TypeTable::Arg => true,
             TypeTable::Param => self.command_ptypes.contains(key),
         }
+    }
+
+    /// Says whether encoding a type's engineering value refuses to take
+    /// it back through the calibrator the document gives it, as
+    /// `--resolve-open calibrator-inverse:reject` asks of a telemetry
+    /// type's (undefined 158). A command's type, whose calibrator
+    /// `command-calibrator` reads, never does.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    /// * `cal`   - Its calibrator, as the document gives it, if any.
+    ///
+    /// # Returns
+    ///
+    /// Whether it refuses.
+    fn refuses_inverse(
+        &self,
+        key: &Key,
+        table: TypeTable,
+        cal: Option<&Calibrator>,
+    ) -> bool {
+        cal.is_some()
+            && !self.commanded(key, table)
+            && self.resolve.is("calibrator-inverse", "reject")
     }
 
     /// Reads a command's type's calibrator, an argument type's or a

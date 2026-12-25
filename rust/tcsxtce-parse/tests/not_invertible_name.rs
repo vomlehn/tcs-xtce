@@ -48,6 +48,9 @@ fn not_invertible_names_the_value() {
     };
     assert_eq!(c.error.kind(), "NotInvertible");
     let got = m.describe(&e);
-    assert!(got.starts_with("the calibrator of S cannot"), "{got}");
+    assert!(
+        got.starts_with("the engineering value of S can't be packed"),
+        "{got}"
+    );
     assert!(!got.contains("field"), "{got}");
 }

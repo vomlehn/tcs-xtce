@@ -421,7 +421,9 @@ fn a_calibrated_integer_of_more_than_64_bits_is_rejected_by_default() {
 
 #[test]
 fn a_calibrated_integer_of_more_than_64_bits_is_calibrated_in_doubles() {
-    let m = runtime(&wide_calibrated(), "wide-calibration:double");
+    // Encoding inverts the calibrator (undefined 158).
+    let flags = "wide-calibration:double,calibrator-inverse:invert";
+    let m = runtime(&wide_calibrated(), flags);
     let mut raw = [0u8; 12];
     raw[4] = 0x10; // 2^60
     assert_eq!(decoded(&m, &raw), Ok(format!("Int({})", 1u128 << 100)));
@@ -1519,15 +1521,22 @@ fn a_value_outside_a_spline_is_an_error_or_clamped() {
         assert_eq!(decoded(&m, &[5]), Ok("Float(10.0)".into()), "{r}");
     }
     // Outside them, refused at run time by default, as tcs-xtce always
-    // has, decoding and encoding alike; the document is taken.
-    for r in ["", "spline-outside:runtime-error"] {
+    // has, decoding and encoding alike; the document is taken. Encoding
+    // inverts the spline (undefined 158).
+    for r in [
+        "calibrator-inverse:invert",
+        "spline-outside:runtime-error,calibrator-inverse:invert",
+    ] {
         let m = runtime(&spline(""), r);
         assert_eq!(decoded(&m, &[0xfb]), Err("Calibration"), "{r}");
         assert_eq!(decoded(&m, &[15]), Err("Calibration"), "{r}");
         assert!(encoded(&m, Datum::Float(30.0)).is_err(), "{r}");
     }
     // clamp: the nearer end point's value.
-    let m = runtime(&spline(""), "spline-outside:clamp");
+    let m = runtime(
+        &spline(""),
+        "spline-outside:clamp,calibrator-inverse:invert",
+    );
     assert_eq!(decoded(&m, &[0xfb]), Ok("Float(0.0)".into()));
     assert_eq!(decoded(&m, &[15]), Ok("Float(20.0)".into()));
     assert_eq!(encoded(&m, Datum::Float(20.0)), Ok(vec![10]));

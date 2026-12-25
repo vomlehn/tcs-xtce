@@ -1209,6 +1209,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-156">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-158">158</a></td>
+<td>Whether encoding inverts a telemetry type's calibrator</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-158">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -3457,6 +3462,57 @@ describes it only as a calibration.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-151">undefined 151 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-158-whether-encoding-inverts-a-telemetry-type-s-calibrator">
+<span id="undefined-158"></span><h3>Undefined 158: Whether encoding inverts a telemetry type's calibrator</h3>
+<p>XTCE's documents describe a calibrator in one direction only: it maps a
+telemetry parameter type's raw value, as the packet holds it, to its
+engineering value. A tool that builds a telemetry packet, such as a
+simulator or a test tool, may be given the engineering value, and then
+needs the raw value the calibrator maps to it. Nothing says whether such
+a tool takes the value back through the calibrator, or must be given the
+raw value instead; nor, for a calibrator that maps several raw values to
+one engineering value, such as a polynomial of degree 2, or none to
+some, such as a spline without extrapolation, which raw value it gives
+or whether it refuses. Decoding never meets the point, so no document
+raises it by itself: only encoding a value from its engineering value
+does.</p>
+<p>Two other points touch it. <a class="reference internal" href="#undefined-151">Undefined 151</a> is how a
+<tt class="docutils literal">MathOperationCalibrator</tt> in particular is taken back, which this
+point leaves open too. <a class="reference internal" href="#contradictory-57">Contradictory 57</a> is the direction of a
+command's calibrator, an argument type's or a parameter type's in a
+<tt class="docutils literal">CommandMetaData</tt>, whose readings each say how encoding uses it, so
+this point concerns telemetry parameter types only. A time type's
+<tt class="docutils literal">scale</tt> and <tt class="docutils literal">offset</tt> are attributes of its encoding, not a
+calibrator, and aren't part of it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.1, &quot;ParameterTypeSet&quot;,
+p. 7, lists calibrations among the information on how a parameter's
+value is encoded, without saying how one is applied when it is.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CalibratorType</tt> (line 2813), whose annotation
+gives the transform from the raw value to the engineering value only;
+<tt class="docutils literal">PolynomialCalibratorType</tt> (line 2883) and <tt class="docutils literal">SplineCalibratorType</tt>
+(line 2900), the same; <tt class="docutils literal">ContextCalibratorType</tt> (line 4703).</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.1, p. 7.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CalibratorType</tt> (line 2670),
+<tt class="docutils literal">PolynomialCalibratorType</tt> (line 2740), <tt class="docutils literal">SplineCalibratorType</tt>
+(line 2757) and <tt class="docutils literal">ContextCalibratorType</tt> (line 4429).</li>
+<li>XTCE 1.1 specification and schema: not addressed; <tt class="docutils literal">CalibratorType</tt>
+(line 1574).</li>
+<li>660.1-G-2: not addressed; 4.3.2.2.6, &quot;Numeric
+Calibrators--FloatDataEncoding and IntegerDataEncoding&quot;, pp. 4-40 to
+4-44, describes the calibrators only as calibrations.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-158">undefined 158 in the manual</a>.</p>
+<p>Text to add, for a committee proposal: the schema's annotation of
+<tt class="docutils literal">CalibratorType</tt> should say whether a tool that encodes a telemetry
+parameter's value from its engineering value takes it back through the
+calibrator, and if so which raw value it gives where several calibrate
+to the engineering value and what it does where none does; or that such
+a tool must be given the raw value. tcs-xtce refuses to invert one by
+default, and inverts it on request, until the committee settles it.</p>
 </div>
 <div class="section" id="undefined-124-the-characters-of-a-value-shown-by-its-numberformat">
 <span id="undefined-124"></span><h3>Undefined 124: The characters of a value shown by its <tt class="docutils literal">NumberFormat</tt></h3>

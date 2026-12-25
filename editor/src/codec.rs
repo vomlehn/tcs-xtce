@@ -532,13 +532,15 @@ mod tests {
     #[test]
     fn asks_the_parser() {
         let d = shipped("examples/housekeeping/housekeeping.xtce");
-        // Its calibrated values are rounded, and its boolean read, as its
-        // Makefile reads them (undefined 14, ambiguous 22, undefined 13).
+        // Its calibrated values are rounded, its boolean read and its
+        // calibrators inverted, as its Makefile reads them (undefined 14,
+        // ambiguous 22, undefined 13, undefined 158).
         let half_up = Readings::parse(
             [
                 "calibrated-rounding:half-up",
                 "boolean-value:boolean",
                 "unlisted-enum:runtime-error",
+                "calibrator-inverse:invert",
             ],
             [],
             [],
