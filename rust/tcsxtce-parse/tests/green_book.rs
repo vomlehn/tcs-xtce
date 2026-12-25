@@ -912,6 +912,28 @@ fn dynamic_container_matching_is_refused() {
     assert!(got.contains("dynamic-match:reject"), "{got}");
 }
 
+/// Reads [`rounded_doc`] with resolutions, and with
+/// `calibrator-inverse:invert`, as its tests pack C from its engineering
+/// value, through its calibrator inverted (undefined 158).
+///
+/// # Arguments
+///
+/// * `signed` - C's type's signed attribute.
+/// * `flags`  - A `--resolve-open` value, or "" for none.
+///
+/// # Returns
+///
+/// The mission.
+fn read_rounded(signed: &str, flags: &str) -> Mission {
+    let invert = "calibrator-inverse:invert";
+    let all = if flags.is_empty() {
+        invert.to_string()
+    } else {
+        format!("{flags},{invert}")
+    };
+    read(&rounded_doc(signed), &all)
+}
+
 /// A mission whose container P holds C, an 8-bit integer calibrated as
 /// half its raw value, of an engineering type signed or not, then F, a
 /// float on an 8-bit signed integer encoding with no calibrator.
@@ -997,8 +1019,8 @@ fn rounding() {
     // As Yamcs does: a calibrated value half up, Math.round, and a float
     // into an integer encoding without a calibrator towards zero; or half
     // away from zero everywhere.
-    let yamcs = read(&rounded_doc("true"), "");
-    let away = read(&rounded_doc("true"), "calibrated-rounding:half-away");
+    let yamcs = read_rounded("true", "");
+    let away = read_rounded("true", "calibrated-rounding:half-away");
     let int = |v: i128| format!("{:?}", Datum::Int(v));
     // Raw 5 is 2.5; raw -5 is -2.5; raw -1 is -0.5.
     assert_eq!(decoded_c(&yamcs, 5), int(3));
@@ -1016,8 +1038,8 @@ fn rounding() {
     // A calibrated value of an unsigned type that rounds below 0 is out
     // of range under either rounding, where Yamcs makes it 0: raw -7 is
     // -3.5.  One that rounds to 0, raw -1, -0.5 under half up, is 0.
-    let yamcs = read(&rounded_doc("false"), "");
-    let away = read(&rounded_doc("false"), "calibrated-rounding:half-away");
+    let yamcs = read_rounded("false", "");
+    let away = read_rounded("false", "calibrated-rounding:half-away");
     for m in [&yamcs, &away] {
         let got = decoded_c(m, 0xf9);
         assert!(got.contains("outside its valid range"), "{got}");
@@ -1029,8 +1051,8 @@ fn rounding() {
 fn rounding_half_even_and_toward_zero() {
     // Half to even, IEEE 754's default, and towards zero, as C casts a
     // float to an integer, everywhere: calibrated or not.
-    let even = read(&rounded_doc("true"), "calibrated-rounding:half-even");
-    let zero = read(&rounded_doc("true"), "calibrated-rounding:toward-zero");
+    let even = read_rounded("true", "calibrated-rounding:half-even");
+    let zero = read_rounded("true", "calibrated-rounding:toward-zero");
     let int = |v: i128| format!("{:?}", Datum::Int(v));
     // Raw 5 is 2.5; raw 7 is 3.5; raw -5 is -2.5; raw -1 is -0.5; raw -7
     // is -3.5.
@@ -1078,8 +1100,8 @@ fn lone_f(m: &Mission, f: f64) -> u8 {
 
 #[test]
 fn rounding_is_each_missions_own() {
-    let yamcs = read(&rounded_doc("true"), "");
-    let away = read(&rounded_doc("true"), "calibrated-rounding:half-away");
+    let yamcs = read_rounded("true", "");
+    let away = read_rounded("true", "calibrated-rounding:half-away");
     // A lone value is rounded as its mission says, whatever was packed
     // last.
     for _ in 0..2 {

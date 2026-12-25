@@ -2413,7 +2413,9 @@ static void run_float_int_raw(void)
  * IntegerDataEncoding: until a packet holding it is unpacked, its raw
  * value is XTCE_DYN_RAW_NOT_YET_ENCODED, as the Rust store's is
  * RawValue::NotYetEncoded, not its engineering value; once one is, it is
- * the integer the packet held. */
+ * the integer the packet held. Packing it from its engineering value
+ * inverts the calibrator, under calibrator-inverse:invert (undefined
+ * 158). */
 static void run_not_yet_encoded_raw(void)
 {
 	static const char doc[] =
@@ -2444,8 +2446,10 @@ static void run_not_yet_encoded_raw(void)
 	uint8_t packet[1];
 
 	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
-	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, "all:tcsxtce-0", &m,
-					       NULL),
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "all:tcsxtce-0,"
+					       "calibrator-inverse:invert",
+					       &m, NULL),
 		NULL, "a calibrated float"))
 		return;
 	ok(xtce_dyn_store_new(m, &store), m, "a store");

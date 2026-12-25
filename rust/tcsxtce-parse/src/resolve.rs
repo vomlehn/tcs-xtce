@@ -565,6 +565,13 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "libm", "correctly-rounded"],
         &["libm"],
     ),
+    // Whether packing a telemetry value from its engineering value takes
+    // it back through its type's calibrator to the raw value (undefined
+    // 158; the user, 2026-12-24, Q436): refused at run time, where a
+    // calibrator the document gives would be inverted, or inverted, as
+    // tcs-xtce did before the option. No document is refused, as only
+    // packing meets it. A command's type is read by command-calibrator.
+    issue("calibrator-inverse", &["reject", "invert"]),
     // A MathOperationCalibrator's ThisParameterOperand (ambiguous 5):
     // refused, or the raw value, the calibrator's input, as tcs-xtce 0
     // read it; the calibrated value would be circular.

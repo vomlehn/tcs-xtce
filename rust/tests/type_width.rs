@@ -12,7 +12,7 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `calibrated-rounding:half-away`.
+/// The mission's Rust, generated with [`FLAGS`].
 #[path = "mission/type_width.rs"]
 mod width;
 
@@ -23,8 +23,11 @@ use tcsxtce_parse::dynxtce::{self, Resolutions};
 use xtce::{compile_with, Options};
 
 /// The readings the mission is generated and read with: X is a
-/// calibrated type of more than 64 bits.
-const FLAGS: &str = "calibrated-rounding:half-away,wide-calibration:double";
+/// calibrated type of more than 64 bits, and the encoders' tests pack
+/// values from their engineering values, through their calibrators
+/// inverted (undefined 158).
+const FLAGS: &str = "calibrated-rounding:half-away,wide-calibration:double,\
+                     calibrator-inverse:invert";
 
 /// Packets that decode: each one's bytes (S, U and V raw), and the
 /// values S, U and V decode to.

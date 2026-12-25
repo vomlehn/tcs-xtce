@@ -2016,7 +2016,10 @@ formats the message.
        its encoding has no default calibrator, under ``--resolve-open
        context-no-match:runtime-error`` (`undefined 94`_)
    * - ``NotInvertible``
-     - Encoding a field whose calibrator can't be inverted
+     - Encoding a field from its engineering value through a calibrator
+       that can't be inverted, or, by default, through a telemetry
+       type's calibrator, which ``--resolve-open calibrator-inverse``
+       refuses to invert (`undefined 158`_)
    * - ``Missing``
      - An optional field is absent although its include condition holds
    * - ``BadSize``
@@ -3779,19 +3782,25 @@ Calibrators
    ``PolynomialCalibrator``, ``SplineCalibrator`` and
    ``MathOperationCalibrator``, as the ``DefaultCalibrator`` of an integer
    or float encoding on a float type, or of an integer encoding on an
-   integer type, and a ``ContextCalibratorList``. Encoding uses the
-   inverse calibrator. This works for polynomials of degree 0 or 1 with a
-   non-zero slope, and for linear splines whose calibrated values strictly
-   increase or decrease. Other calibrators are decode-only: encoding them
-   fails with ``NotInvertible``. Engineering values are rounded to a raw
-   integer as "Rounding to an integer" below says.
+   integer type, and a ``ContextCalibratorList``. Encoding a telemetry
+   value from its engineering value needs the calibrator inverted, which
+   XTCE doesn't say a tool does: by default it fails with
+   ``NotInvertible``, and the raw value must be set instead; under
+   ``--resolve-open calibrator-inverse:invert`` encoding uses the
+   inverse calibrator (see `reading-undefined-158`_). Inverting works for
+   polynomials of degree 1 with a non-zero slope, and for linear splines
+   whose calibrated values strictly increase or decrease. Other
+   calibrators are decode-only: encoding them fails with
+   ``NotInvertible``. Engineering values are rounded to a raw integer as
+   "Rounding to an integer" below says.
 
    The calibrator of an argument type, or of a parameter type in a
    ``CommandMetaData``, is refused by default, as XTCE's documents
    disagree on which way it runs (`contradictory 57`_), unless
    it is its own inverse. Under ``--resolve-open
    command-calibrator:invert`` it runs from the raw value to the
-   engineering value, as above; under ``command-calibrator:direct`` it
+   engineering value, as above, and encoding inverts it whatever
+   ``calibrator-inverse`` says; under ``command-calibrator:direct`` it
    runs from the engineering value to the raw value, so encoding
    evaluates it, whatever its kind, and decoding inverts it, which works
    for the calibrators above and fails with ``NotInvertible`` for others.
@@ -3886,9 +3895,12 @@ Calibrators
    ``ContextCalibratorList``: "The first in the list to match takes
    precedence" (XTCE 1.3 schema, lines 4060 and 4153). XTCE leaves
    nothing open here, so it is not one of the issues ``--resolve-open``
-   resolves. Encoding evaluates the same criteria on the packet's fields and
-   inverts the calibrator they pick, failing with ``NotInvertible`` only
-   if that one can't be inverted. In the demo, ``Calibrated`` picks by
+   resolves. Encoding evaluates the same criteria on the packet's fields
+   and inverts the calibrator they pick, failing with ``NotInvertible``
+   only if that one can't be inverted, or, for a telemetry type under
+   ``--resolve-open calibrator-inverse:reject``, the default, wherever
+   they pick one: where they pick none, the value is packed as it is. In
+   the demo, ``Calibrated`` picks by
    ``CalMode`` and ``CalFlag``, and ``Derived`` has math operations on
    other values, an enumeration and a boolean among them.
 
@@ -4135,8 +4147,11 @@ Times
    supported but months and years, whose length XTCE leaves to the
    system: ``--resolve-open calendar-units:mean`` takes the Gregorian
    calendar's mean month (2,629,746 seconds) and year (365.2425 days),
-   and they are refused by default (see `reading-incomplete-4`_). Encoding inverts the whole chain, so it needs an
-   invertible calibrator, as for other values. A time's value is a double,
+   and they are refused by default (see `reading-incomplete-4`_).
+   Encoding inverts the whole chain: the scale and offset always, and a
+   telemetry type's calibrator only under ``--resolve-open
+   calibrator-inverse:invert`` (see `reading-undefined-158`_), which then
+   needs an invertible one, as for other values. A time's value is a double,
    so an integer encoding of more than 53 bits, such as a 64-bit count of
    nanoseconds, loses its low bits.
 

@@ -2440,7 +2440,10 @@ its encoding has no default calibrator, under <tt class="docutils literal"><span
 <span class="pre">context-no-match:runtime-error</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal">NotInvertible</tt></td>
-<td>Encoding a field whose calibrator can't be inverted</td>
+<td>Encoding a field from its engineering value through a calibrator
+that can't be inverted, or, by default, through a telemetry
+type's calibrator, which <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrator-inverse</span></tt>
+refuses to invert (<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal">Missing</tt></td>
 <td>An optional field is absent although its include condition holds</td>
@@ -4100,18 +4103,24 @@ into a byte.</p>
 <dd><p class="first"><tt class="docutils literal">PolynomialCalibrator</tt>, <tt class="docutils literal">SplineCalibrator</tt> and
 <tt class="docutils literal">MathOperationCalibrator</tt>, as the <tt class="docutils literal">DefaultCalibrator</tt> of an integer
 or float encoding on a float type, or of an integer encoding on an
-integer type, and a <tt class="docutils literal">ContextCalibratorList</tt>. Encoding uses the
-inverse calibrator. This works for polynomials of degree 0 or 1 with a
-non-zero slope, and for linear splines whose calibrated values strictly
-increase or decrease. Other calibrators are decode-only: encoding them
-fails with <tt class="docutils literal">NotInvertible</tt>. Engineering values are rounded to a raw
-integer as &quot;Rounding to an integer&quot; below says.</p>
+integer type, and a <tt class="docutils literal">ContextCalibratorList</tt>. Encoding a telemetry
+value from its engineering value needs the calibrator inverted, which
+XTCE doesn't say a tool does: by default it fails with
+<tt class="docutils literal">NotInvertible</tt>, and the raw value must be set instead; under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrator-inverse:invert</span></tt> encoding uses the
+inverse calibrator (see <a class="reference internal" href="#reading-undefined-158">reading-undefined-158</a>). Inverting works for
+polynomials of degree 1 with a non-zero slope, and for linear splines
+whose calibrated values strictly increase or decrease. Other
+calibrators are decode-only: encoding them fails with
+<tt class="docutils literal">NotInvertible</tt>. Engineering values are rounded to a raw integer as
+&quot;Rounding to an integer&quot; below says.</p>
 <p>The calibrator of an argument type, or of a parameter type in a
 <tt class="docutils literal">CommandMetaData</tt>, is refused by default, as XTCE's documents
 disagree on which way it runs (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>), unless
 it is its own inverse. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">command-calibrator:invert</span></tt> it runs from the raw value to the
-engineering value, as above; under <tt class="docutils literal"><span class="pre">command-calibrator:direct</span></tt> it
+engineering value, as above, and encoding inverts it whatever
+<tt class="docutils literal"><span class="pre">calibrator-inverse</span></tt> says; under <tt class="docutils literal"><span class="pre">command-calibrator:direct</span></tt> it
 runs from the engineering value to the raw value, so encoding
 evaluates it, whatever its kind, and decoding inverts it, which works
 for the calibrators above and fails with <tt class="docutils literal">NotInvertible</tt> for others.
@@ -4203,9 +4212,12 @@ does. Where several hold, the first is used, as the schema says of
 <tt class="docutils literal">ContextCalibratorList</tt>: &quot;The first in the list to match takes
 precedence&quot; (XTCE 1.3 schema, lines 4060 and 4153). XTCE leaves
 nothing open here, so it is not one of the issues <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
-resolves. Encoding evaluates the same criteria on the packet's fields and
-inverts the calibrator they pick, failing with <tt class="docutils literal">NotInvertible</tt> only
-if that one can't be inverted. In the demo, <tt class="docutils literal">Calibrated</tt> picks by
+resolves. Encoding evaluates the same criteria on the packet's fields
+and inverts the calibrator they pick, failing with <tt class="docutils literal">NotInvertible</tt>
+only if that one can't be inverted, or, for a telemetry type under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrator-inverse:reject</span></tt>, the default, wherever
+they pick one: where they pick none, the value is packed as it is. In
+the demo, <tt class="docutils literal">Calibrated</tt> picks by
 <tt class="docutils literal">CalMode</tt> and <tt class="docutils literal">CalFlag</tt>, and <tt class="docutils literal">Derived</tt> has math operations on
 other values, an enumeration and a boolean among them.</p>
 <p>Calibrators that use other values must be in the packet's own types or
@@ -4442,8 +4454,11 @@ the <tt class="docutils literal">Encoding</tt>'s <tt class="docutils literal">un
 supported but months and years, whose length XTCE leaves to the
 system: <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calendar-units:mean</span></tt> takes the Gregorian
 calendar's mean month (2,629,746 seconds) and year (365.2425 days),
-and they are refused by default (see <a class="reference internal" href="#reading-incomplete-4">reading-incomplete-4</a>). Encoding inverts the whole chain, so it needs an
-invertible calibrator, as for other values. A time's value is a double,
+and they are refused by default (see <a class="reference internal" href="#reading-incomplete-4">reading-incomplete-4</a>).
+Encoding inverts the whole chain: the scale and offset always, and a
+telemetry type's calibrator only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibrator-inverse:invert</span></tt> (see <a class="reference internal" href="#reading-undefined-158">reading-undefined-158</a>), which then
+needs an invertible one, as for other values. A time's value is a double,
 so an integer encoding of more than 53 bits, such as a 64-bit count of
 nanoseconds, loses its low bits.</p>
 <p>Such a time's raw value is the count its encoding holds, before any
@@ -7728,6 +7743,32 @@ and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> giv
 is a possible later addition, not built: it would need to say which
 raw value it gives where several give the engineering value, and
 what it does where none does.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="158">
+<li><p id="reading-undefined-158"><strong>Whether encoding inverts a telemetry type's calibrator</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>). By default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">calibrator-inverse:reject</span></tt>) tcs-xtce doesn't take a telemetry
+value back through a calibrator the document gives its type:
+packing such a value from its engineering value fails at run time
+with <tt class="docutils literal">NotInvertible</tt>, naming the value, and its raw value, which
+packing writes as it is, must be set instead. No document is
+refused, as only packing meets the point, and packing fails only
+where an inversion is needed: a value of a type without a
+calibrator, a value set as its raw value, and a value of a type
+with a <tt class="docutils literal">ContextCalibratorList</tt> and no <tt class="docutils literal">DefaultCalibrator</tt> for
+which none of its contexts holds are packed as before.
+<tt class="docutils literal"><span class="pre">calibrator-inverse:invert</span></tt> inverts the calibrator, as tcs-xtce
+did before the option: a <tt class="docutils literal">PolynomialCalibrator</tt> of degree 1, a
+<tt class="docutils literal">SplineCalibrator</tt> of order 1 whose calibrated values steadily
+rise or fall, and never a <tt class="docutils literal">MathOperationCalibrator</tt>
+(<a class="reference internal" href="#reading-undefined-151">reading-undefined-151</a>). Both readings hold alike in the run-time
+codec and in the code generated for Rust, C and Python. A time's
+scale and offset, which aren't a calibrator, are inverted under
+both. A command's type, an argument type or a parameter type in a
+<tt class="docutils literal">CommandMetaData</tt>, is read by <tt class="docutils literal"><span class="pre">command-calibrator</span></tt> instead
+(<a class="reference internal" href="#reading-contradictory-57">reading-contradictory-57</a>). Added after tcs-xtce 0, the point
+keeps <tt class="docutils literal">reject</tt> under <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="124">
@@ -13671,6 +13712,18 @@ runtime builds only with its <tt class="docutils literal"><span class="pre">core
 with maturin's <tt class="docutils literal"><span class="pre">--features</span> <span class="pre">coremath-c</span></tt>), and <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>
 for the run-time codec. Code that needs it fails to build, link or
 import without it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">calibrator-inverse</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Packing a telemetry value from its engineering value fails with
+<tt class="docutils literal">NotInvertible</tt> at run time where a calibrator the document gives
+its type would be inverted to find the raw value; no document is
+refused. XTCE doesn't say whether encoding inverts a telemetry
+type's calibrator (<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">invert</tt></td>
+<td>The calibrator is inverted, as tcs-xtce did before the option.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibrator-this</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

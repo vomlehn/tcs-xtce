@@ -2292,6 +2292,33 @@ value_record!(
     [cases, default, bound, refuse_unmatched, no_default]
 );
 
+impl ContextCal {
+    /// Says whether a calibrator this one picks is one the document
+    /// gives: a case's, or the default unless it was made only for a
+    /// time's scale and offset (see `no_default`).
+    ///
+    /// # Arguments
+    ///
+    /// * `picked` - The calibrator picked, one of this one's own, or
+    ///              `None` for none.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is; false for none.
+    pub fn given(&self, picked: Option<&Calibrator>) -> bool {
+        let Some(picked) = picked else {
+            return false;
+        };
+        // The default is told from the cases by where it is held, as a
+        // case may have a calibrator equal to it.
+        let made = self
+            .default
+            .as_deref()
+            .is_some_and(|d| self.no_default && std::ptr::eq(d, picked));
+        !made
+    }
+}
+
 /// A command calibrator read as the Element Description reads it
 /// (`--resolve-open command-calibrator:direct`): its curve gives the raw
 /// value from the engineering value, so decoding inverts the curve and
@@ -3003,6 +3030,14 @@ pub struct VType {
     /// value is that integer, decoded and encoded unchanged. Not in the
     /// dump: the mission's resolutions say so.
     pub bool_raw: bool,
+    /// Whether encoding refuses to take its engineering value back
+    /// through the calibrator the document gives it, as `--resolve-open
+    /// calibrator-inverse:reject` asks of a telemetry type's (undefined
+    /// 158): packing such a value from its engineering value fails with
+    /// NotInvertible, and its raw value must be set instead. A time's
+    /// scale and offset, which aren't a calibrator, are still inverted.
+    /// Not in the dump: the mission's resolutions say so.
+    pub refuse_inverse: bool,
     /// Whether it is a float whose value is held at single precision, as
     /// `--resolve-open float-type-size:type-size` reads a written
     /// sizeInBits of 32 (ambiguous 25): a value decoded or encoded is
@@ -3097,6 +3132,7 @@ impl VType {
             relative_time: false,
             bool_text: false,
             bool_raw: false,
+            refuse_inverse: false,
             single: false,
             format: None,
             units: Vec::new(),

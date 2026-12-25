@@ -1434,7 +1434,13 @@ fn a_raw_value_set_raw_is_compared_as_its_raw_value() {
     // A comparison of F's raw value reads the raw value the program set,
     // as it does the one encoding F's value gives.
     let text = xtce::mission(RAW_COMPARED, "");
-    let r = Resolutions::parse(["calibrated-rounding:half-up"]).unwrap();
+    // F is also packed from its engineering value, through its calibrator
+    // inverted (undefined 158).
+    let r = Resolutions::parse([
+        "calibrated-rounding:half-up",
+        "calibrator-inverse:invert",
+    ])
+    .unwrap();
     let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let f = m.entry(p, "F").unwrap();

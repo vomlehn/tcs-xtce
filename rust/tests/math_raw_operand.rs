@@ -32,8 +32,9 @@ use tcsxtce_parse::dynxtce::{self, numbered, Algorithm, Datum, Resolutions};
 use xtce::{compile_with, Options};
 
 /// The readings the document is read with: a float held as an integer
-/// needs one for how it is rounded when it is encoded.
-const FLAGS: &str = "calibrated-rounding:half-up";
+/// needs one for how it is rounded when it is encoded, and packing X from
+/// its engineering value needs its calibrator inverted (undefined 158).
+const FLAGS: &str = "calibrated-rounding:half-up,calibrator-inverse:invert";
 
 /// The packet decoded: X's raw value 5, then Y's 9.
 const PACKET: [u8; 2] = [5, 9];
@@ -127,7 +128,7 @@ fn encoding_y_is_refused_as_its_calibrator_has_no_inverse() {
     let said = m.describe(&e);
     for says in [
         "Y: ",
-        "cannot be inverted for encoding",
+        "can't be packed, as that needs its calibrator inverted",
         "never a MathOperationCalibrator",
         "(undefined 151",
         "math-calibrator-inverse:reject",

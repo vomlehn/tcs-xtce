@@ -1589,6 +1589,7 @@ impl<'m> Cx<'m> {
                             &eng,
                             f,
                             r.place,
+                            vt.refuse_inverse,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         self.keep_int(
@@ -1616,6 +1617,7 @@ impl<'m> Cx<'m> {
                             x,
                             f,
                             r.place,
+                            vt.refuse_inverse,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         self.keep_int(
@@ -1638,7 +1640,13 @@ impl<'m> Cx<'m> {
                 if !invertible(vt) {
                     return not_inv();
                 }
-                let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
+                let y = self.invert_cal(
+                    vt.calibrator.as_ref(),
+                    x,
+                    f,
+                    r.place,
+                    vt.refuse_inverse,
+                );
                 let mut y = self.raw_checked(vt, &y, f, true);
                 let fmt = pyfmt::repr(&e.fmt);
                 let n = e.bits;

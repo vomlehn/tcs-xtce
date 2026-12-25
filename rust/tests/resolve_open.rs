@@ -3132,12 +3132,16 @@ fn instance_past() {
     let script = format!(
         "for h in {packets:?}:\n    print(sat.P.decode(bytes.fromhex(h)).u)\n"
     );
+    // U is encoded through its calibrators, which calibrator-inverse:invert
+    // inverts (undefined 158), so that the criteria are emitted.
     let agree = [
-        "instance-past:from-latest",
-        "instance-past:from-latest,instance-zero:first-in-packet",
-        "instance-past:from-latest,instance-zero:reject",
-        "instance-past:reject",
-        "instance-past:from-instance-zero",
+        "instance-past:from-latest,calibrator-inverse:invert",
+        "instance-past:from-latest,instance-zero:first-in-packet,\
+         calibrator-inverse:invert",
+        "instance-past:from-latest,instance-zero:reject,\
+         calibrator-inverse:invert",
+        "instance-past:reject,calibrator-inverse:invert",
+        "instance-past:from-instance-zero,calibrator-inverse:invert",
     ];
     for flags in agree {
         let m = runtime(&doc, flags);
@@ -4625,20 +4629,26 @@ for f in (2.5, -2.5):
     // A calibrated value of an unsigned type that rounds below 0, raw f9,
     // -3.5: out of range under every reading, half up too, never 0.
     let unsigned = "print(attempt(lambda: sat.P.decode(bytes([0xF9, 0])).c))\n";
+    // C is packed from its engineering value, which needs its calibrator
+    // inverted (undefined 158).
     for (flags, want, negative) in [
-        ("", ["3", "-2", "0", "0602", "06fe"], "error OutOfRange"),
         (
-            "calibrated-rounding:half-away",
+            "calibrator-inverse:invert",
+            ["3", "-2", "0", "0602", "06fe"],
+            "error OutOfRange",
+        ),
+        (
+            "calibrated-rounding:half-away,calibrator-inverse:invert",
             ["3", "-3", "-1", "0603", "06fd"],
             "error OutOfRange",
         ),
         (
-            "calibrated-rounding:half-even",
+            "calibrated-rounding:half-even,calibrator-inverse:invert",
             ["2", "-2", "0", "0602", "06fe"],
             "error OutOfRange",
         ),
         (
-            "calibrated-rounding:toward-zero",
+            "calibrated-rounding:toward-zero,calibrator-inverse:invert",
             ["2", "-2", "0", "0602", "06fe"],
             "error OutOfRange",
         ),
@@ -4659,11 +4669,13 @@ fn python_refuses_a_value_its_type_does_not_hold() {
     let script = r#"for c in (-1, 0, 255, 256):
     print(attempt(lambda: sat.P(c=c, f=0).to_bytes().hex()))
 "#;
+    // C is packed from its engineering value, which needs its calibrator
+    // inverted (undefined 158).
     for flags in [
-        "calibrated-rounding:half-up",
-        "calibrated-rounding:half-away",
-        "calibrated-rounding:half-even",
-        "calibrated-rounding:toward-zero",
+        "calibrated-rounding:half-up,calibrator-inverse:invert",
+        "calibrated-rounding:half-away,calibrator-inverse:invert",
+        "calibrated-rounding:half-even,calibrator-inverse:invert",
+        "calibrated-rounding:toward-zero,calibrator-inverse:invert",
     ] {
         if let Some(got) = in_python(&rounded_doc("false"), flags, script) {
             assert_eq!(
@@ -7207,10 +7219,16 @@ fn spline_extrapolate() {
     print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[0]))
 print(attempt(lambda: sat.P(v=30.0).to_bytes().hex()))
 "#;
+    // Encoding 30 needs the spline inverted (undefined 158).
     for (flags, below, above, encoded) in [
-        ("spline-extrapolate:end-segment", "-10.0", "30.0", "0f"),
         (
-            "spline-extrapolate:clamp",
+            "spline-extrapolate:end-segment,calibrator-inverse:invert",
+            "-10.0",
+            "30.0",
+            "0f",
+        ),
+        (
+            "spline-extrapolate:clamp,calibrator-inverse:invert",
             "0.0",
             "20.0",
             "error Calibration",
@@ -7230,7 +7248,7 @@ print(attempt(lambda: sat.P(v=30.0).to_bytes().hex()))
         let g = generated(&doc, flags);
         let rs = rust::emit(&g, "test.xtce", true);
         let cs = c::emit(&g, "test.xtce", None).unwrap();
-        let clamp = flags.ends_with("clamp");
+        let clamp = flags.contains(":clamp");
         assert_eq!(rs.contains("clamp(0.0_f64, 10.0_f64)"), clamp, "{flags}");
         assert_eq!(cs.contains("< 0.0 ? 0.0 :"), clamp, "{flags}");
         if support::have_cc() {
@@ -8128,10 +8146,14 @@ fn polynomial_terms() {
         "(1.0, 1), (2.0, 0), (3.0, 1)",
     );
     rust_terms(&twice, "polynomial-terms:override", "(2.0, 0), (3.0, 1)");
-    // Each reading inverts its own line in encoding.
+    // Each reading inverts its own line in encoding, where
+    // calibrator-inverse:invert inverts it (undefined 158).
     for (flags, v) in [
-        ("polynomial-terms:accumulate", "10.0"),
-        ("polynomial-terms:override", "8.0"),
+        (
+            "polynomial-terms:accumulate,calibrator-inverse:invert",
+            "10.0",
+        ),
+        ("polynomial-terms:override,calibrator-inverse:invert", "8.0"),
     ] {
         let script =
             format!("print(attempt(lambda: sat.P(v={v}).to_bytes().hex()))\n");
@@ -9161,11 +9183,21 @@ fn signed_encoding() {
     assert!(got.contains("(contradictory 54)"), "{got}");
     assert!(got.contains("signed=\"false\""), "{got}");
     assert!(got.contains("signed-encoding"), "{got}");
+    // C, calibrated, is packed from its engineering value, which needs
+    // its calibrator inverted (undefined 158).
     for (flags, a, b) in [
-        ("", -1, 255),
-        ("signed-encoding:keep-raw", -1, 255),
-        ("signed-encoding:tcsxtce-0", -1, 255),
-        ("signed-encoding:wrap", 255, -1),
+        ("calibrator-inverse:invert", -1, 255),
+        (
+            "signed-encoding:keep-raw,calibrator-inverse:invert",
+            -1,
+            255,
+        ),
+        (
+            "signed-encoding:tcsxtce-0,calibrator-inverse:invert",
+            -1,
+            255,
+        ),
+        ("signed-encoding:wrap,calibrator-inverse:invert", 255, -1),
     ] {
         let script = format!(
             r#"print(vals(sat.P.decode(bytes.fromhex("ffffff"))))

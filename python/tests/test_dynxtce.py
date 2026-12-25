@@ -418,7 +418,10 @@ class DynamicTest(unittest.TestCase):
                b'<ParameterRefEntry parameterRef="X"/></EntryList>'
                b"</SequenceContainer></ContainerSet>"
                b"</TelemetryMetaData></SpaceSystem>")
-        m = Mission([doc], resolve_open=["all:tcsxtce-0"])
+        # Packing X's engineering value inverts its calibrator (undefined
+        # 158).
+        m = Mission([doc],
+                    resolve_open=["all:tcsxtce-0", "calibrator-inverse:invert"])
         x = m.parameter(m.top, "/Sat/X")
         p = m.container(m.top, "/Sat/P")
         store = m.store()

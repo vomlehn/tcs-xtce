@@ -469,7 +469,9 @@ enum {
 	XTCE_PK_TOO_LONG,
 	/* A value is outside its calibration range. */
 	XTCE_PK_CALIBRATION,
-	/* A calibrator can't be inverted for encoding. */
+	/* A calibrator isn't inverted for encoding: it can't be, or
+	 * --resolve-open calibrator-inverse:reject refuses to (undefined
+	 * 158). */
 	XTCE_PK_NOT_INVERTIBLE,
 	/* A value its include condition needs is missing. */
 	XTCE_PK_MISSING,

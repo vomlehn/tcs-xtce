@@ -38,7 +38,7 @@ const PLAIN: &str = r#"<IntegerParameterType name="T">
     </IntegerParameterType>"#;
 
 /// Makes the mission [`typed`] builds, whose container P holds X, of type
-/// T.
+/// T, read with `calibrator-inverse:invert`.
 ///
 /// # Arguments
 ///
@@ -48,7 +48,9 @@ const PLAIN: &str = r#"<IntegerParameterType name="T">
 ///
 /// The mission, P and X.
 fn mission(t: &str) -> (Mission, tcsxtce_parse::dynxtce::NodeId, SlotId) {
-    let m = runtime(&typed(t, "T"), "");
+    // The tests pack X from its engineering value, through its calibrator
+    // inverted (undefined 158).
+    let m = runtime(&typed(t, "T"), "calibrator-inverse:invert");
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let x = m.parameter(m.top(), "/Sat/X").unwrap();
     (m, p, x)
