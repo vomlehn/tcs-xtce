@@ -523,7 +523,7 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
         assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_TRUNCATED);
         let n =
             xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut text[..]));
-        assert_eq!(&text[..n], b"Blob: packet too short for field");
+        assert_eq!(&text[..n], b"packet too short for Blob");
     }
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");

@@ -1582,7 +1582,7 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(store.get(m.entry(node, "SegGap")), 0xab)
         self.assertEqual(m.pack(node, store), chosen)
         store.clear(half)
-        with self.assertRaisesRegex(PacketError, "^SegHalf: field has no"):
+        with self.assertRaisesRegex(PacketError, "^SegHalf has no value"):
             m.pack(node, store)
 
     def test_a_count_in_segments_is_worked_out(self):
@@ -1621,7 +1621,7 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.pack(node, store), two)
         store.set(m.parameter(m.top, "/Demo/TwoRows[0][3]"), 7)
         with self.assertRaisesRegex(PacketError,
-                                    "^TwoRows: invalid size or count"):
+                                    "^invalid size or count for TwoRows"):
             m.pack(node, store)
         store.set(m.parameter(m.top, "/Demo/TwoRows[1][3]"), 8)
         # The packet's length, which the program sets.

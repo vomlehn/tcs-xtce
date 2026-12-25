@@ -658,40 +658,22 @@ impl Mission {
                         )
                         .unwrap_or(Ok(()))
                     }
-                    // The message names the value, or the container,
-                    // itself.
-                    (
-                        PacketError::PercentOfZero { .. }
-                        | PacketError::Trailing { .. }
-                        | PacketError::NotInvertible { .. }
-                        | PacketError::OneWay { .. },
-                        _,
-                    ) => crate::packet::write_error_message_as(
-                        c.error.kind(),
-                        name,
-                        "",
-                        [&0, &0],
-                        spelling,
-                        f,
-                    )
-                    .unwrap_or(Ok(())),
-                    // The message names the CRC's field itself.
-                    (PacketError::PartWord { bits, word, .. }, _) => {
+                    // The message names the item as the document does,
+                    // in place of the placeholder the error holds; a
+                    // setting it names is in the caller's front end's
+                    // terms.
+                    _ => {
+                        let (_, second) = c.error.names();
+                        let (bits, word) = c.error.numbers();
                         crate::packet::write_error_message_as(
-                            "PartWord",
+                            c.error.kind(),
                             name,
-                            "",
-                            [bits, word],
+                            second,
+                            [&bits, &word],
                             spelling,
                             f,
                         )
                         .unwrap_or(Ok(()))
-                    }
-                    // A codec read at run time names settings as the
-                    // caller's front end writes them.
-                    _ => {
-                        write!(f, "{name}: ")?;
-                        c.error.write_as(spelling, f)
                     }
                 }
             }
