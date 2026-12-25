@@ -599,3 +599,52 @@ fn a_base_meta_commands_derived_container_is_inheritance() {
     let got = round_trip(&m, "/Sat/I", true, &[1, 0xfd]).unwrap();
     assert_eq!(got, [1, 2]);
 }
+
+#[test]
+fn an_extended_commands_derived_container_is_inheritance() {
+    // Under command-container-extend:own-arguments, D's container extends
+    // Shared, which extends Other's; Other's, transformed, extends Z. It
+    // is inheritance: whole-container is refused, and own-entries leaves
+    // Z's H as it stands.
+    let mcs = format!(
+        r#"<MetaCommand name="Other" abstract="true">
+        <CommandContainer name="OtherC">{}<EntryList>
+        <ParameterRefEntry parameterRef="A"/></EntryList>
+        <BaseContainer containerRef="Z"/></CommandContainer></MetaCommand>
+        <MetaCommand name="D"><CommandContainer name="DC"><EntryList/>
+        <BaseContainer containerRef="Shared"/></CommandContainer>
+        </MetaCommand>"#,
+        xform(8)
+    );
+    let doc = tc("", &mcs).replace(
+        "</CommandContainerSet>",
+        r#"<CommandContainer name="Z"><EntryList>
+        <ParameterRefEntry parameterRef="H"/></EntryList></CommandContainer>
+        <CommandContainer name="Shared"><EntryList/>
+        <BaseContainer containerRef="OtherC"/></CommandContainer>
+        </CommandContainerSet>"#,
+    );
+    let at_d =
+        "/Sat/D: meta-command /Sat/D: the CommandContainer of /Sat/Other";
+    let extend = "command-container-extend:own-arguments";
+    let got = refused(
+        &doc,
+        "command-container-extend:own-arguments,\
+         derived-transform-span:reject",
+    );
+    assert!(got.contains(at_d), "{got}");
+    assert!(got.contains("(undefined 160)"), "{got}");
+    let got = refused(
+        &doc,
+        "command-container-extend:own-arguments,\
+         derived-transform-span:whole-container",
+    );
+    assert!(got.contains(at_d), "{got}");
+    assert!(got.contains("derived-transform-span:own-entries"), "{got}");
+    let m = runtime(
+        &doc,
+        &format!("{extend},derived-transform-span:own-entries"),
+    );
+    let got = round_trip(&m, "/Sat/D", true, &[1, 0xfd]).unwrap();
+    assert_eq!(got, [1, 2]);
+}

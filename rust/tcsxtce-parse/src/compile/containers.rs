@@ -521,12 +521,12 @@ impl<'a> Compiler<'a> {
         crate::resolve::rejected(
             "derived-check-span",
             what,
-            "its ErrorDetectCorrect is that of a container that inherits \
-             entries from its base containers and has no transform \
-             algorithms of its own, and XTCE doesn't say which bytes such a \
-             check covers: the whole packet, or the whole included \
-             container, from its start, or only the container's own \
-             entries (undefined 159)",
+            "it has an ErrorDetectCorrect check and no transform \
+             algorithms, and it inherits entries from its base containers. \
+             XTCE doesn't say whether the check covers those inherited \
+             entries too, from the start of the packet or of the included \
+             container, or only this container's own entries (undefined \
+             159)",
         )
     }
 
@@ -604,14 +604,16 @@ impl<'a> Compiler<'a> {
             }
             "whole-container" if !included => unsupported(format!(
                 "{what}: it has transform algorithms and inherits entries \
-                 from its base containers, but \x02--resolve-open \
-                 derived-transform-span:whole-container covers those only \
-                 in a container a ContainerRefEntry includes; this one is a \
-                 packet's or a command's own container, or in the \
-                 inheritance of one, whose base containers' entries are read \
-                 on their own (undefined 160). Give \x01--resolve-open \
-                 derived-transform-span:own-entries, or include the \
-                 container with a ContainerRefEntry"
+                 from its base containers. \x02--resolve-open \
+                 derived-transform-span:whole-container was given, but it \
+                 reads only a container that a ContainerRefEntry includes. \
+                 This one isn't included that way: it is a packet's or a \
+                 command's own container, or a base of one, whose base \
+                 containers' entries are read as they stand (undefined \
+                 160). Give \x01--resolve-open \
+                 derived-transform-span:own-entries to transform only its \
+                 own entries, or include the container with a \
+                 ContainerRefEntry"
             )),
             "whole-container" => Ok(false),
             _ => Ok(true),
