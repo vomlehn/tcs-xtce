@@ -127,8 +127,7 @@ fn encoding_y_is_refused_as_its_calibrator_has_no_inverse() {
     let e = m.pack(p, &store, &mut out).unwrap_err();
     let said = m.describe(&e);
     for says in [
-        "Y: ",
-        "can't be packed, as that needs its calibrator inverted",
+        "the engineering value of Y can't be packed",
         "never a MathOperationCalibrator",
         "(undefined 151",
         "math-calibrator-inverse:reject",
