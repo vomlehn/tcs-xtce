@@ -9093,7 +9093,7 @@ print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("{given}")))))
         let reject = flags.ends_with(":reject");
         if caller {
             let e = pack(None).unwrap_err();
-            assert!(e.starts_with("K: field has no value"), "{flags}: {e}");
+            assert!(e.starts_with("K has no value"), "{flags}: {e}");
             assert_eq!(pack(Some(0xbeef)), Ok(given.to_string()), "{flags}");
         } else {
             assert_eq!(pack(None), Ok(packet.clone()), "{flags}");
