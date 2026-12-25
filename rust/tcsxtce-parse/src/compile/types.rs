@@ -4323,13 +4323,11 @@ impl Compiler<'_> {
                     where_,
                 )?;
                 if let Some(c) = &cal {
-                    // An unsigned or BCD raw value is at least zero.
-                    let signed = matches!(
-                        kind,
-                        "twosComplement" | "signMagnitude" | "onesComplement"
-                    );
-                    let raw = if signed { Sign::Unknown } else { Sign::NonNeg };
-                    reject_open_operators_cal(c, raw, &self.resolve, where_)?;
+                    self.reject_open_operators_cal(
+                        c,
+                        raw_sign(Some(e)),
+                        where_,
+                    )?;
                 }
                 Ok((
                     Encoding::Int(IntEnc {
@@ -4401,10 +4399,9 @@ impl Compiler<'_> {
                     where_,
                 )?;
                 if let Some(c) = &cal {
-                    reject_open_operators_cal(
+                    self.reject_open_operators_cal(
                         c,
-                        Sign::Unknown,
-                        &self.resolve,
+                        raw_sign(Some(e)),
                         where_,
                     )?;
                 }
@@ -5804,33 +5801,58 @@ impl Sign {
     }
 }
 
-/// Works out what can be known, before any packet is read, of the sign
-/// of a MathOperation's value: a constant's, the raw value's where its
-/// encoding is unsigned, and what the operators keep of their operands'.
-/// A parameter's value may be of either sign.
+/// Gives what a data encoding says of the sign of the raw values it
+/// decodes: an IntegerDataEncoding that is unsigned, BCD or packedBCD
+/// gives none below zero; any other encoding may give either sign.
 ///
 /// # Arguments
 ///
-/// * `e`   - The expression tree.
-/// * `raw` - The sign of the raw value, which `Raw` stands for.
+/// * `e` - The encoding; `None` for a type that has none.
+///
+/// # Returns
+///
+/// [`Sign::NonNeg`] for such an integer encoding, else
+/// [`Sign::Unknown`].
+pub fn raw_sign(e: Option<EncRef<'_>>) -> Sign {
+    let Some(EncRef::Int(ie)) = e else {
+        return Sign::Unknown;
+    };
+    match ie.encoding.map(|k| k.as_str()).unwrap_or("unsigned") {
+        "unsigned" | "BCD" | "packedBCD" => Sign::NonNeg,
+        _ => Sign::Unknown,
+    }
+}
+
+/// Works out what can be known, before any packet is read, of the sign
+/// of a MathOperation's value: a constant's, the raw value's where its
+/// encoding is unsigned, a ParameterInstanceRefOperand's as `value`
+/// gives it, and what the operators keep of their operands'.
+///
+/// # Arguments
+///
+/// * `e`     - The expression tree.
+/// * `raw`   - The sign of the raw value, which `Raw` stands for.
+/// * `value` - Gives the sign of a ParameterInstanceRefOperand's value
+///             (see [`Compiler::operand_sign`]).
 ///
 /// # Returns
 ///
 /// The sign.
-pub fn sign_of(e: &Expr, raw: Sign) -> Sign {
-    let args = |a: &[Expr]| -> (Sign, Sign) {
-        let x = a.first().map_or(Sign::Unknown, |x| sign_of(x, raw));
-        let y = a.get(1).map_or(Sign::Unknown, |y| sign_of(y, raw));
-        (x, y)
-    };
+pub fn sign_of(
+    e: &Expr,
+    raw: Sign,
+    value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
+) -> Sign {
     match e {
         Expr::Const(c) if *c == 0.0 => Sign::Zero,
         Expr::Const(c) if *c > 0.0 => Sign::NonNeg,
         Expr::Const(c) if *c < 0.0 => Sign::NonPos,
-        Expr::Const(_) | Expr::Value(_) => Sign::Unknown,
+        Expr::Const(_) => Sign::Unknown,
+        Expr::Value(r) => value(r),
         Expr::Raw => raw,
         Expr::Op(op, a) => {
-            let (x, y) = args(a);
+            let x = a.first().map_or(Sign::Unknown, |x| sign_of(x, raw, value));
+            let y = a.get(1).map_or(Sign::Unknown, |y| sign_of(y, raw, value));
             match op.as_str() {
                 "+" => x.add(y),
                 "-" => x.add(y.neg()),
@@ -5874,38 +5896,57 @@ pub fn sign_of(e: &Expr, raw: Sign) -> Sign {
 ///
 /// * `e`      - The expression tree.
 /// * `raw`    - The sign of the raw value, which `Raw` stands for.
+/// * `value`  - Gives the sign of a ParameterInstanceRefOperand's value,
+///              as for [`sign_of`].
 /// * `where_` - What the expression is in, for the message.
 ///
 /// # Errors
 ///
 /// Unsupported, naming `modulo-sign`, for such a `%`.
-pub fn reject_modulo(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
+pub fn reject_modulo(
+    e: &Expr,
+    raw: Sign,
+    value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
+    where_: &str,
+) -> Result<()> {
     let Expr::Op(op, a) = e else {
         return Ok(());
     };
     for x in a {
-        reject_modulo(x, raw, where_)?;
+        reject_modulo(x, raw, value, where_)?;
     }
     if op != "%" || a.len() != 2 {
         return Ok(());
     }
-    let (x, y) = (sign_of(&a[0], raw), sign_of(&a[1], raw));
+    let (x, y) = (sign_of(&a[0], raw, value), sign_of(&a[1], raw, value));
     if x.modulo_agrees(y) {
         return Ok(());
     }
     rejected(
         "modulo-sign",
         where_,
-        "MathOperation operator % whose operands may be of different \
-         signs, where the result takes the divisor's sign if % is floored \
-         and the dividend's if it is truncated, and the schema says only \
-         \"Implementations should verify modulo versus remainder \
-         behavior\" (contradictory 30). tcs-xtce knows an operand's sign \
-         before any packet is read only for a constant, a raw value whose \
-         encoding is unsigned, and what operators such as abs keep of \
-         their operands' signs; a parameter's value may be of either sign",
+        &format!(
+            "MathOperation operator % whose operands may be of different \
+             signs, where the result takes the divisor's sign if % is \
+             floored and the dividend's if it is truncated, and the schema \
+             says only \"Implementations should verify modulo versus \
+             remainder behavior\" (contradictory 30). tcs-xtce knows an \
+             operand's sign before any packet is read only for {KNOWN_SIGN}"
+        ),
     )
 }
+
+/// The operands whose signs tcs-xtce knows before any packet is read, as
+/// [`sign_of`] and [`Compiler::operand_sign`] find them, for the messages
+/// of [`reject_modulo`] and [`reject_bitwise`].
+const KNOWN_SIGN: &str = "a constant; the raw value being calibrated, \
+     where its IntegerDataEncoding is unsigned, BCD or packedBCD; a \
+     ParameterInstanceRefOperand with useCalibratedValue=\"false\" that \
+     names a whole parameter whose IntegerDataEncoding is unsigned, BCD or \
+     packedBCD and which no algorithm gives values to; and what operators \
+     such as abs keep of their operands' signs. A calibrated value, a raw \
+     value of any other encoding and an algorithm's output may be of either \
+     sign";
 
 /// The bitwise operators, which the XTCE schema says to use "only on
 /// unsigned operands" (undefined 47).
@@ -5920,20 +5961,27 @@ const BITWISE: [&str; 6] = ["<<", ">>", "&", "|", "xor", "~"];
 ///
 /// * `e`      - The expression tree.
 /// * `raw`    - The sign of the raw value, which `Raw` stands for.
+/// * `value`  - Gives the sign of a ParameterInstanceRefOperand's value,
+///              as for [`sign_of`].
 /// * `where_` - What the expression is in, for the message.
 ///
 /// # Errors
 ///
 /// Unsupported, naming `bitwise-signed`, for such an operator.
-pub fn reject_bitwise(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
+pub fn reject_bitwise(
+    e: &Expr,
+    raw: Sign,
+    value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
+    where_: &str,
+) -> Result<()> {
     let Expr::Op(op, a) = e else {
         return Ok(());
     };
     for x in a {
-        reject_bitwise(x, raw, where_)?;
+        reject_bitwise(x, raw, value, where_)?;
     }
     if !BITWISE.contains(&op.as_str())
-        || a.iter().all(|x| sign_of(x, raw).at_least_zero())
+        || a.iter().all(|x| sign_of(x, raw, value).at_least_zero())
     {
         return Ok(());
     }
@@ -5945,10 +5993,7 @@ pub fn reject_bitwise(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
              negative, where the XTCE schema says \"Use bitwise operators \
              only on unsigned operands\" and doesn't say what one gives on \
              a negative number (undefined 47). tcs-xtce knows an operand is \
-             at least zero before any packet is read only for a constant, \
-             a raw value whose encoding is unsigned, and what operators \
-             such as abs keep of their operands' signs; a parameter's value \
-             may be of either sign"
+             at least zero before any packet is read only for {KNOWN_SIGN}"
         ),
     )
 }
@@ -5986,78 +6031,128 @@ pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
     )
 }
 
-/// Refuses, as [`reject_modulo`], [`reject_complement`] and
-/// [`reject_bitwise`] do under `--resolve-open modulo-sign:reject`,
-/// `complement:reject` and `bitwise-signed:reject`, the operators of a
-/// MathOperation whose readings differ.
-///
-/// # Arguments
-///
-/// * `e`       - The expression tree.
-/// * `raw`     - The sign of the raw value, which `Raw` stands for.
-/// * `resolve` - The resolutions of the issues XTCE leaves open.
-/// * `where_`  - What the expression is in, for the message.
-///
-/// # Errors
-///
-/// As [`reject_modulo`]'s, [`reject_complement`]'s and
-/// [`reject_bitwise`]'s.
-pub fn reject_open_operators(
-    e: &Expr,
-    raw: Sign,
-    resolve: &crate::resolve::Resolutions,
-    where_: &str,
-) -> Result<()> {
-    if resolve.is("modulo-sign", "reject") {
-        reject_modulo(e, raw, where_)?;
+impl Compiler<'_> {
+    /// Gives what can be known, before any packet is read, of the sign of
+    /// the value a MathOperation's ParameterInstanceRefOperand reads: at
+    /// least zero for the raw value (`useCalibratedValue="false"`) of a
+    /// whole parameter whose data encoding [`raw_sign`] says is, unless an
+    /// algorithm gives the parameter its values; of either sign otherwise.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The operand, bound or not.
+    ///
+    /// # Returns
+    ///
+    /// The sign. A reference this can't follow, which compiling refuses
+    /// or reads elsewhere, is of either sign.
+    pub fn operand_sign(&mut self, r: &Shared<ValueRef>) -> Sign {
+        let (pref, path) = {
+            let v = r.get(&self.recs);
+            if v.ref_.value.use_calibrated_value != Some(false) {
+                return Sign::Unknown;
+            }
+            (v.ref_.value.parameter_ref.clone(), v.path.clone())
+        };
+        let Ok(pkey) = self.resolve_param(&pref, &path) else {
+            return Sign::Unknown;
+        };
+        if self.is_algorithm_output(&pkey) {
+            return Sign::Unknown;
+        }
+        let Some((ppath, p)) = self.params.get(&pkey).cloned() else {
+            return Sign::Unknown;
+        };
+        let Ok(tkey) = self.resolve_type(
+            &p.parameter_type_ref,
+            &ppath,
+            TypeTable::Param,
+            "parameter type",
+        ) else {
+            return Sign::Unknown;
+        };
+        match self.inherited(&tkey, TypeTable::Param, &[]) {
+            Ok(t) => raw_sign(t.data_encoding()),
+            Err(_) => Sign::Unknown,
+        }
     }
-    if resolve.is("complement", "reject") {
-        reject_complement(e, where_)?;
-    }
-    if resolve.is("bitwise-signed", "reject") {
-        reject_bitwise(e, raw, where_)?;
-    }
-    Ok(())
-}
 
-/// Refuses, as [`reject_open_operators`] does, the operators in any
-/// MathOperation of a calibrator, a context calibrator's cases and
-/// default among them.
-///
-/// # Arguments
-///
-/// * `cal`     - The calibrator.
-/// * `raw`     - The sign of the raw value it calibrates.
-/// * `resolve` - The resolutions of the issues XTCE leaves open.
-/// * `where_`  - What it belongs to, for the message.
-///
-/// # Errors
-///
-/// As [`reject_open_operators`]'s.
-pub fn reject_open_operators_cal(
-    cal: &Calibrator,
-    raw: Sign,
-    resolve: &crate::resolve::Resolutions,
-    where_: &str,
-) -> Result<()> {
-    let again =
-        |k: &Calibrator| reject_open_operators_cal(k, raw, resolve, where_);
-    match cal {
-        Calibrator::Math(m) => {
-            reject_open_operators(&m.expr, raw, resolve, where_)
+    /// Refuses, as [`reject_modulo`], [`reject_complement`] and
+    /// [`reject_bitwise`] do under `--resolve-open modulo-sign:reject`,
+    /// `complement:reject` and `bitwise-signed:reject`, the operators of
+    /// a MathOperation whose readings differ.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The expression tree.
+    /// * `raw`    - The sign of the raw value, which `Raw` stands for.
+    /// * `where_` - What the expression is in, for the message.
+    ///
+    /// # Errors
+    ///
+    /// As [`reject_modulo`]'s, [`reject_complement`]'s and
+    /// [`reject_bitwise`]'s.
+    pub fn reject_open_operators(
+        &mut self,
+        e: &Expr,
+        raw: Sign,
+        where_: &str,
+    ) -> Result<()> {
+        let modulo = self.resolve.is("modulo-sign", "reject");
+        let complement = self.resolve.is("complement", "reject");
+        let bitwise = self.resolve.is("bitwise-signed", "reject");
+        let mut value = |r: &Shared<ValueRef>| self.operand_sign(r);
+        if modulo {
+            reject_modulo(e, raw, &mut value, where_)?;
         }
-        Calibrator::Context(c) => {
-            for case in &c.cases {
-                let (CalCase::Unbound(_, _, k) | CalCase::Bound(_, k)) = case;
-                again(k)?;
-            }
-            match &c.default {
-                Some(d) => again(d),
-                None => Ok(()),
-            }
+        if complement {
+            reject_complement(e, where_)?;
         }
-        Calibrator::Direct(d) => again(&d.curve),
-        _ => Ok(()),
+        if bitwise {
+            reject_bitwise(e, raw, &mut value, where_)?;
+        }
+        Ok(())
+    }
+
+    /// Refuses, as [`Compiler::reject_open_operators`] does, the
+    /// operators in any MathOperation of a calibrator, a context
+    /// calibrator's cases and default among them.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal`    - The calibrator.
+    /// * `raw`    - The sign of the raw value it calibrates.
+    /// * `where_` - What it belongs to, for the message.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::reject_open_operators`]'s.
+    pub fn reject_open_operators_cal(
+        &mut self,
+        cal: &Calibrator,
+        raw: Sign,
+        where_: &str,
+    ) -> Result<()> {
+        match cal {
+            Calibrator::Math(m) => {
+                self.reject_open_operators(&m.expr, raw, where_)
+            }
+            Calibrator::Context(c) => {
+                for case in &c.cases {
+                    let (CalCase::Unbound(_, _, k) | CalCase::Bound(_, k)) =
+                        case;
+                    self.reject_open_operators_cal(k, raw, where_)?;
+                }
+                match &c.default {
+                    Some(d) => self.reject_open_operators_cal(d, raw, where_),
+                    None => Ok(()),
+                }
+            }
+            Calibrator::Direct(d) => {
+                self.reject_open_operators_cal(&d.curve, raw, where_)
+            }
+            _ => Ok(()),
+        }
     }
 }
 

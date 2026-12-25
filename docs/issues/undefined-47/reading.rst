@@ -121,11 +121,28 @@
     operand of which may be negative (``--resolve-open
     bitwise-signed:reject``). As for ``modulo-sign`` (see
     `reading-contradictory-30`_), it knows an operand is at least zero
-    before any packet is read only for a constant, a raw value whose
-    encoding is unsigned, and what operators such as ``abs``, ``&``,
-    ``|``, ``xor`` and ``>>`` keep of their operands' signs: a
-    parameter's value, or a signed or float raw value, may be of either
-    sign, so a bitwise operator on one is refused. One in a
+    before any packet is read only for:
+
+    * a constant at least zero;
+    * the raw value a ``MathOperationCalibrator`` calibrates
+      (``ThisParameterOperand`` under ``calibrator-this:raw``), where its
+      ``IntegerDataEncoding`` is ``unsigned``, ``BCD`` or ``packedBCD``;
+    * a ``ParameterInstanceRefOperand`` with
+      ``useCalibratedValue="false"``, in a calibrator or a
+      ``MathAlgorithm``, that names a whole parameter whose type's
+      ``IntegerDataEncoding`` is ``unsigned``, ``BCD`` or ``packedBCD``,
+      and which no algorithm lists as an output: decoding gives its raw
+      value, which such an encoding can't make negative;
+    * what operators such as ``abs``, ``&``, ``|``, ``xor`` and ``>>``
+      keep of their operands' signs.
+
+    Any other operand may be of either sign, so a bitwise operator on
+    one is refused: a parameter's calibrated value (the default,
+    ``useCalibratedValue="true"``), even where its encoding is unsigned,
+    as a calibrator may make it negative; a raw value whose encoding is
+    signed, a float or not an integer; a member or element of a
+    parameter; and an algorithm's output, whose values the algorithm
+    gives, not decoding. One in a
     ``ParameterToSet``'s ``Derivation``, which tcs-xtce reports and
     doesn't compute, isn't. The reading of tcs-xtce 0 is
     ``bitwise-signed:twos-complement``, which
