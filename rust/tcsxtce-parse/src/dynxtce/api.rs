@@ -662,7 +662,9 @@ impl Mission {
                     // itself.
                     (
                         PacketError::PercentOfZero { .. }
-                        | PacketError::Trailing { .. },
+                        | PacketError::Trailing { .. }
+                        | PacketError::NotInvertible { .. }
+                        | PacketError::OneWay { .. },
                         _,
                     ) => crate::packet::write_error_message_as(
                         c.error.kind(),

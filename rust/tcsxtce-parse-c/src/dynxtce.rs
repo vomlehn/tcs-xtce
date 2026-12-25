@@ -865,7 +865,7 @@ const MESSAGES: [(i32, &str); 48] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 28] = [
+const PACKET_KINDS: [(i32, &str); 29] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -893,6 +893,7 @@ const PACKET_KINDS: [(i32, &str); 28] = [
     (pk::XTCE_PK_PERCENT_OF_ZERO, "PercentOfZero"),
     (pk::XTCE_PK_TRAILING, "Trailing"),
     (pk::XTCE_PK_PART_WORD, "PartWord"),
+    (pk::XTCE_PK_ONE_WAY, "OneWay"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 

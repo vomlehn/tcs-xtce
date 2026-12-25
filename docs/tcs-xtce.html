@@ -2567,6 +2567,12 @@ isn't a whole number of the words it takes it in; the error names
 the CRC's field, the bits covered and the bits in a word
 (<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>; <tt class="docutils literal">XTCE_PK_PART_WORD</tt>, 28, in C)</td>
 </tr>
+<tr><td><tt class="docutils literal">OneWay</tt></td>
+<td>Encoding a field whose transform algorithm the document gives only
+as a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt>, or decoding one it gives only
+as a <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>: tcs-xtce doesn't make one
+from the other (<tt class="docutils literal">XTCE_PK_ONE_WAY</tt>, 29, in C)</td>
+</tr>
 </tbody>
 </table>
 </div>

@@ -76,6 +76,12 @@ pub enum PacketError {
     Calibration { field: &'static str },
     /// The field's calibrator cannot be inverted, so it cannot be encoded.
     NotInvertible { field: &'static str },
+    /// The document gives `field` a transform algorithm only the other
+    /// way: a FromBinaryTransformAlgorithm and no
+    /// ToBinaryTransformAlgorithm to encode it, or a
+    /// ToBinaryTransformAlgorithm and no FromBinaryTransformAlgorithm to
+    /// decode it.
+    OneWay { field: &'static str },
     /// An optional field is `None` although its include condition holds.
     Missing { field: &'static str },
     /// The size or count that another field gives `field` is not a whole
@@ -183,7 +189,7 @@ pub enum PacketError {
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 28] = [
+    pub const KINDS: [&'static str; 29] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -212,6 +218,7 @@ impl PacketError {
         "PercentOfZero",
         "Trailing",
         "PartWord",
+        "OneWay",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -250,6 +257,7 @@ impl PacketError {
             Self::Undefined { .. } => "Undefined",
             Self::PercentOfZero { .. } => "PercentOfZero",
             Self::PartWord { .. } => "PartWord",
+            Self::OneWay { .. } => "OneWay",
         }
     }
 
@@ -288,6 +296,7 @@ impl PacketError {
             "TooLong" => Self::TooLong { field },
             "Calibration" => Self::Calibration { field },
             "NotInvertible" => Self::NotInvertible { field },
+            "OneWay" => Self::OneWay { field },
             "Missing" => Self::Missing { field },
             "BadSize" => Self::BadSize { field },
             "BadLength" => Self::BadLength { field },
@@ -366,6 +375,7 @@ impl PacketError {
             | Self::Unterminated { field: n }
             | Self::Calibration { field: n }
             | Self::NotInvertible { field: n }
+            | Self::OneWay { field: n }
             | Self::Missing { field: n }
             | Self::BadSize { field: n }
             | Self::BadLength { field: n }
@@ -568,6 +578,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              \u{2}--resolve-open math-calibrator-inverse:reject, its only \
              reading so far); to encode it, set its raw value instead, \
              which packing writes as it is"
+        ),
+        "OneWay" => write!(
+            f,
+            "{n} can't be packed, or can't be unpacked, as the document \
+             gives it a transform algorithm only the other way: a \
+             ToBinaryTransformAlgorithm encodes it and a \
+             FromBinaryTransformAlgorithm decodes it, and tcs-xtce doesn't \
+             make one from the other; give the document the one it lacks"
         ),
         "Missing" => write!(
             f,
@@ -2108,7 +2126,7 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `NotInvertible` if `f` is `None`, `InvalidValue` if the transform
+    /// `OneWay` if `f` is `None`, `InvalidValue` if the transform
     /// fails, `TooLong` if it makes more than `out` holds, and the errors
     /// of offering and taking the bytes (`BadPosition`, `Truncated`,
     /// `BadSize`).
@@ -2196,7 +2214,7 @@ impl<'a> BitReader<'a> {
         F: FnOnce(&'a [u8]) -> Option<(usize, usize)>,
     {
         // None when the document gives only the other way.
-        let f = f.ok_or(PacketError::NotInvertible { field })?;
+        let f = f.ok_or(PacketError::OneWay { field })?;
         let data = self.offer(raw, field)?;
         let (k, n) = f(data).ok_or(PacketError::InvalidValue { field })?;
         if n > cap {
@@ -2223,7 +2241,7 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `NotInvertible` if `f` is `None`, `InvalidValue` if the transform
+    /// `OneWay` if `f` is `None`, `InvalidValue` if the transform
     /// fails, and the errors of offering and taking the bytes
     /// (`BadPosition`, `Truncated`, `BadSize`).
     pub fn time_from(
@@ -2264,7 +2282,7 @@ impl<'a> BitReader<'a> {
     where
         F: FnOnce(&'a [u8]) -> Option<(usize, f64)>,
     {
-        let f = f.ok_or(PacketError::NotInvertible { field })?;
+        let f = f.ok_or(PacketError::OneWay { field })?;
         let data = self.offer(raw, field)?;
         let (k, s) = f(data).ok_or(PacketError::InvalidValue { field })?;
         self.took(k, data.len(), raw, field)?;

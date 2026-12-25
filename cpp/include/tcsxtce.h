@@ -533,6 +533,11 @@ enum {
 	 * data-reflect-tail:reject): the error's bits and word say how
 	 * long each is. */
 	XTCE_PK_PART_WORD = 28,
+	/* The document gives the field a transform algorithm only the other
+	 * way: a FromBinaryTransformAlgorithm and no
+	 * ToBinaryTransformAlgorithm to encode it, or the reverse to decode
+	 * it. */
+	XTCE_PK_ONE_WAY = 29,
 };
 
 /* An error: what went wrong, and where. */
@@ -1017,7 +1022,7 @@ int xtce_pk_read_took(xtce_pk_reader* r, size_t k, size_t n, bool has_raw,
  * @param out      Where the transform puts the bytes it makes.
  * @param f        The field, for the error.
  * @param len      Filled in with how many bytes the transform made.
- * @return         0; XTCE_PK_NOT_INVERTIBLE if `fn` is NULL;
+ * @return         0; XTCE_PK_ONE_WAY if `fn` is NULL;
  *                 XTCE_PK_INVALID_VALUE if the transform can't decode the
  *                 data; XTCE_PK_TOO_LONG if what it makes doesn't fit in
  *                 `out`; or an error from xtce_pk_read_offer or
@@ -1064,7 +1069,7 @@ int xtce_pk_read_binary_from_ctx(xtce_pk_reader* r,
  * @param raw      The encoded size in bytes when `has_raw`.
  * @param f        The field, for the error.
  * @param s        Filled in with the time, in seconds.
- * @return         0; XTCE_PK_NOT_INVERTIBLE if `fn` is NULL;
+ * @return         0; XTCE_PK_ONE_WAY if `fn` is NULL;
  *                 XTCE_PK_INVALID_VALUE if the transform can't decode the
  *                 data; or an error from xtce_pk_read_offer or
  *                 xtce_pk_read_took. */
@@ -1424,7 +1429,7 @@ int xtce_pk_write_binary(xtce_pk_writer* w, xtce_bytes_ref data,
  * @param raw      How many bytes the transform must make when `has_raw`.
  * @param cap      The most bytes the transform may make.
  * @param f        The field, for the error.
- * @return         0; XTCE_PK_NOT_INVERTIBLE if `fn` is NULL;
+ * @return         0; XTCE_PK_ONE_WAY if `fn` is NULL;
  *                 XTCE_PK_NO_SPACE if the buffer lacks `cap` bytes more;
  *                 XTCE_PK_INVALID_VALUE if the transform can't encode the
  *                 bytes; XTCE_PK_TOO_LONG if it makes more than `cap`; or
@@ -1511,7 +1516,7 @@ int xtce_pk_write_binary_to_ctx(xtce_pk_writer* w, xtce_pk_binary_to_ctx_fn fn,
  * @param raw      How many bytes the transform must make when `has_raw`.
  * @param cap      The most bytes the transform may make.
  * @param f        The field, for the error.
- * @return         0; XTCE_PK_NOT_INVERTIBLE if `fn` is NULL;
+ * @return         0; XTCE_PK_ONE_WAY if `fn` is NULL;
  *                 XTCE_PK_BAD_POSITION if the position is not on a byte
  *                 boundary; XTCE_PK_NO_SPACE if the buffer lacks `cap`
  *                 bytes there; XTCE_PK_INVALID_VALUE if the transform
@@ -1952,7 +1957,7 @@ int xtce_pk_patch_checksum_part(xtce_pk_writer* w,
  * @param f      The checksum field, for the error.
  * @return       0; an error from xtce_pk_checksum; XTCE_PK_NO_SPACE if the
  *               buffer can't hold the bytes and what the transform makes
- *               after the packet; or XTCE_PK_NOT_INVERTIBLE,
+ *               after the packet; or XTCE_PK_ONE_WAY,
  *               XTCE_PK_INVALID_VALUE, XTCE_PK_TOO_LONG or XTCE_PK_BAD_SIZE
  *               as for xtce_pk_write_transform. */
 int xtce_pk_patch_transformed_checksum(

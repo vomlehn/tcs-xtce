@@ -846,7 +846,7 @@ impl Reader {
     ///
     /// # Errors
     ///
-    /// `PacketError` `NotInvertible` with no transform, `InvalidValue` if
+    /// `PacketError` `OneWay` with no transform, `InvalidValue` if
     /// it gives None, `TooLong` if it makes more than `cap` bytes,
     /// `BadPosition` off a byte boundary, `Truncated` past the packet's
     /// end, and `BadSize` unless it takes 0 to all of the bytes, `raw`
@@ -1533,7 +1533,7 @@ impl Writer {
     ///
     /// # Errors
     ///
-    /// `PacketError` `NotInvertible` with no transform, `InvalidValue` if
+    /// `PacketError` `OneWay` with no transform, `InvalidValue` if
     /// it gives None, `TooLong` if it makes more than `cap` bytes, and
     /// `BadSize` if not `raw`; and what `f` raises.
     fn transform(

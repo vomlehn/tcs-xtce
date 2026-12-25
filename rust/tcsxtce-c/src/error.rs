@@ -98,6 +98,10 @@ pub const XTCE_PK_TRAILING: c_int = 27;
 /// data-reflect-tail:reject` (incomplete 23): `bits` and `word` say how
 /// long each is.
 pub const XTCE_PK_PART_WORD: c_int = 28;
+/// The document gives the field a transform algorithm only the other
+/// way: a FromBinaryTransformAlgorithm and no ToBinaryTransformAlgorithm
+/// to encode it, or the reverse to decode it.
+pub const XTCE_PK_ONE_WAY: c_int = 29;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -270,6 +274,7 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
             (XTCE_PK_PERCENT_OF_ZERO, field, None)
         }
         PacketError::PartWord { field, .. } => (XTCE_PK_PART_WORD, field, None),
+        PacketError::OneWay { field } => (XTCE_PK_ONE_WAY, field, None),
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -399,6 +404,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_UNDEFINED => c!("Undefined"),
         XTCE_PK_PERCENT_OF_ZERO => c!("PercentOfZero"),
         XTCE_PK_PART_WORD => c!("PartWord"),
+        XTCE_PK_ONE_WAY => c!("OneWay"),
         _ => c!("Unknown"),
     }
 }
@@ -461,6 +467,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             bits: e.bits,
             word: e.word,
         },
+        XTCE_PK_ONE_WAY => PacketError::OneWay { field },
         _ => return None,
     })
 }
@@ -532,7 +539,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 28] = [
+        const MAPPED: [&str; 29] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -561,6 +568,7 @@ mod tests {
             "PercentOfZero",
             "Trailing",
             "PartWord",
+            "OneWay",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

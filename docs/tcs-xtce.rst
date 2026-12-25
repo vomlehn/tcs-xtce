@@ -2123,6 +2123,11 @@ formats the message.
        isn't a whole number of the words it takes it in; the error names
        the CRC's field, the bits covered and the bits in a word
        (`incomplete 23`_; ``XTCE_PK_PART_WORD``, 28, in C)
+   * - ``OneWay``
+     - Encoding a field whose transform algorithm the document gives only
+       as a ``FromBinaryTransformAlgorithm``, or decoding one it gives only
+       as a ``ToBinaryTransformAlgorithm``: tcs-xtce doesn't make one
+       from the other (``XTCE_PK_ONE_WAY``, 29, in C)
 
 
 Canonical text

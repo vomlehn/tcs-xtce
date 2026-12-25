@@ -2466,9 +2466,15 @@ static void run_not_yet_encoded_raw(void)
 		 "a raw value not yet encoded")
 	      && state == XTCE_DYN_RAW_NOT_YET_ENCODED,
 	      "a calibrated value set has no raw value until unpacked");
-	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack 7.0")
-	      && out.len == 1 && out.ptr[0] == 3,
-	      "7.0 is packed as 3");
+	/* out holds bytes only if packing succeeded: without them there is
+	 * nothing to unpack, and reading out.ptr would read no packet. */
+	if (!ok(xtce_dyn_pack(m, p, store, &out), m, "pack 7.0")
+	    || out.len != 1) {
+		check(0, "7.0 is packed into the one byte that the rest of "
+			 "this case unpacks; it is skipped");
+		goto done;
+	}
+	check(out.ptr[0] == 3, "7.0 is packed as 3");
 	packet[0] = out.ptr[0];
 	ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got), m,
 	   "unpack P");
@@ -2476,6 +2482,7 @@ static void run_not_yet_encoded_raw(void)
 	check(has_raw(m, store, slot, &d, "an unpacked raw value")
 	      && d.kind == XTCE_DYN_KIND_INT && d.i == 3,
 	      "the unpacked raw value is 3");
+done:
 	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
