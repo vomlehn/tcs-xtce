@@ -21,5 +21,6 @@
      scale and offset, which aren't a calibrator, are inverted under
      both. A command's type, an argument type or a parameter type in a
      ``CommandMetaData``, is read by ``command-calibrator`` instead
-     (`reading-contradictory-57`_). Added after tcs-xtce 0, the point
-     keeps ``reject`` under ``all:tcsxtce-0``.
+     (`reading-contradictory-57`_). tcs-xtce 0 inverted the calibrator,
+     which ``calibrator-inverse:tcsxtce-0`` and ``all:tcsxtce-0`` give
+     too.

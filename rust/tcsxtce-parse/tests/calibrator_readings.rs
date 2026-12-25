@@ -331,9 +331,12 @@ fn a_command_parameter_types_calibrator_follows_command_calibrator() {
     let m = runtime(&text, "command-calibrator:direct");
     assert_eq!(sent_parameter(&m, 7.0), Ok(vec![15]));
     // A TelemetryMetaData parameter type's is read by calibrator-inverse
-    // instead (undefined 158): refused by default, and inverted under
+    // instead (undefined 158): refused under reject, and inverted under
     // invert, whatever command-calibrator says.
-    let m = runtime(&telemetry, "command-calibrator:direct");
+    let m = runtime(
+        &telemetry,
+        "command-calibrator:direct,calibrator-inverse:reject",
+    );
     let got = sent_parameter(&m, 7.0).unwrap_err();
     assert!(got.contains("calibrator-inverse:invert"), "{got}");
     let both = "command-calibrator:direct,calibrator-inverse:invert";

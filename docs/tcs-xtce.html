@@ -7767,8 +7767,9 @@ codec and in the code generated for Rust, C and Python. A time's
 scale and offset, which aren't a calibrator, are inverted under
 both. A command's type, an argument type or a parameter type in a
 <tt class="docutils literal">CommandMetaData</tt>, is read by <tt class="docutils literal"><span class="pre">command-calibrator</span></tt> instead
-(<a class="reference internal" href="#reading-contradictory-57">reading-contradictory-57</a>). Added after tcs-xtce 0, the point
-keeps <tt class="docutils literal">reject</tt> under <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>.</p>
+(<a class="reference internal" href="#reading-contradictory-57">reading-contradictory-57</a>). tcs-xtce 0 inverted the calibrator,
+which <tt class="docutils literal"><span class="pre">calibrator-inverse:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+too.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="124">
@@ -13723,7 +13724,8 @@ type's calibrator (<a class="reference external" href="xtce-issues.html#undefine
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">invert</tt></td>
-<td>The calibrator is inverted, as tcs-xtce did before the option.</td>
+<td>The calibrator is inverted, as tcs-xtce did before the option. It
+was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibrator-this</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

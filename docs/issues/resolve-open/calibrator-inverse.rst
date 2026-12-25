@@ -7,4 +7,5 @@
     type's calibrator (`undefined 158`_).
 * -
   - ``invert``
-  - The calibrator is inverted, as tcs-xtce did before the option.
+  - The calibrator is inverted, as tcs-xtce did before the option. It
+    was the default before 1.0; ``tcsxtce-0`` takes it.

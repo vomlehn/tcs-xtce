@@ -569,9 +569,9 @@ pub const ISSUES: &[Issue] = &[
     // it back through its type's calibrator to the raw value (undefined
     // 158; the user, 2026-12-24, Q436): refused at run time, where a
     // calibrator the document gives would be inverted, or inverted, as
-    // tcs-xtce did before the option. No document is refused, as only
+    // tcs-xtce 0 did, which the pin gives. No document is refused, as only
     // packing meets it. A command's type is read by command-calibrator.
-    issue("calibrator-inverse", &["reject", "invert"]),
+    was("calibrator-inverse", &["reject", "invert"], &["invert"]),
     // A MathOperationCalibrator's ThisParameterOperand (ambiguous 5):
     // refused, or the raw value, the calibrator's input, as tcs-xtce 0
     // read it; the calibrated value would be circular.
@@ -3431,6 +3431,7 @@ mod tests {
         ("calendar-units", "mean"),
         ("calibrated-rounding", "half-up"),
         ("calibration-precision", "libm"),
+        ("calibrator-inverse", "invert"),
         ("calibrator-this", "raw"),
         ("change-inside-order", "outside-only"),
         ("change-rate-span", "samples"),

@@ -3,9 +3,9 @@
 //! through the calibrator its type has. Under `reject`, the default,
 //! packing such a value fails with NotInvertible, where a calibrator the
 //! document gives would be inverted, and only there; under `invert` it
-//! is inverted, as tcs-xtce did before the option. Each reading is
-//! checked in the run-time codec and in the code generated for Python,
-//! C and Rust.
+//! is inverted, as tcs-xtce did before the option, which the tcs-xtce 0
+//! pin gives too. Each reading is checked in the run-time codec and in
+//! the code generated for Python, C and Rust.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -22,6 +22,10 @@ use xtce::{compile_with, mission, Options, TCSXTCE_0};
 /// one byte: F, a flag; S, calibrated by 2x + 1; and Q, calibrated by 2x
 /// where F is 1 and not calibrated otherwise, as its
 /// ContextCalibratorList has no DefaultCalibrator.
+///
+/// # Returns
+///
+/// The document's text.
 fn doc() -> String {
     mission(
         r#"<ParameterTypeSet>
@@ -122,25 +126,21 @@ fn packed(m: &dynxtce::Mission, f: i64, s: f64, q: f64, raw: bool) -> String {
 
 #[test]
 fn reject_refuses_an_inversion_in_the_runtime_codec() {
-    // The default, and named: S's calibrator would be inverted, and Q's
-    // where F is 1.
-    for flags in ["", "calibrator-inverse:reject"] {
-        let m = runtime(flags);
-        for f in [0, 1] {
-            let e = packed(&m, f, 7.0, 6.0, false);
-            assert!(e.contains("can't be packed"), "{flags} {f}: {e}");
-            assert!(e.contains("undefined 158"), "{flags} {f}: {e}");
-            assert!(
-                e.contains("calibrator-inverse:invert"),
-                "{flags} {f}: {e}"
-            );
-        }
+    // S's calibrator would be inverted, and Q's where F is 1. reject is
+    // the default, which resolve.rs's own tests check; these start from
+    // the tcs-xtce 0 pin, which inverts, so they name it.
+    let m = runtime("calibrator-inverse:reject");
+    for f in [0, 1] {
+        let e = packed(&m, f, 7.0, 6.0, false);
+        assert!(e.contains("can't be packed"), "{f}: {e}");
+        assert!(e.contains("undefined 158"), "{f}: {e}");
+        assert!(e.contains("calibrator-inverse:invert"), "{f}: {e}");
     }
 }
 
 #[test]
 fn reject_refuses_only_where_an_inversion_is_needed() {
-    let m = runtime("");
+    let m = runtime("calibrator-inverse:reject");
     // Raw values are packed as they are.
     assert_eq!(packed(&m, 1, 3.0, 3.0, true), "010303");
     // S set raw, Q set as an engineering value where F isn't 1, which
@@ -208,7 +208,7 @@ const MAIN: &str = r#"int main(void)
 
 #[test]
 fn reject_refuses_an_inversion_in_generated_code() {
-    let m = generated("");
+    let m = generated("calibrator-inverse:reject");
     let py = python::emit(&m, "test.xtce").unwrap();
     if let Some(got) = run_python(&py, SCRIPT) {
         // S is refused whatever F is.
@@ -229,7 +229,11 @@ fn reject_leaves_an_uncalibrated_context_in_generated_code() {
     // which picks it, and Q packed as it is where F is 0.
     let text =
         doc().replace(r#"parameterTypeRef="Lin""#, r#"parameterTypeRef="U8""#);
-    let m = compile_with(&[&text], &Options::default());
+    let opts = Options {
+        resolve: vec!["calibrator-inverse:reject"],
+        ..Options::default()
+    };
+    let m = compile_with(&[&text], &opts);
     let py = python::emit(&m, "test.xtce").unwrap();
     if let Some(got) = run_python(&py, &SCRIPT.replace("7.0", "7")) {
         assert_eq!(got, "000706\nerror NotInvertible\n");
@@ -253,4 +257,19 @@ fn invert_inverts_in_generated_code() {
     }
     let rs = rust::emit(&m, "test.xtce", true);
     assert!(rs.contains("polynomial_inverse"), "{rs}");
+}
+
+#[test]
+fn the_tcsxtce_0_pin_inverts() {
+    // tcs-xtce 0 inverted the calibrator, so all:tcsxtce-0, which these
+    // helpers start from, and calibrator-inverse:tcsxtce-0 give invert.
+    for flags in ["", "calibrator-inverse:tcsxtce-0"] {
+        let m = runtime(flags);
+        assert_eq!(packed(&m, 1, 7.0, 6.0, false), "010303", "{flags}");
+        assert_eq!(packed(&m, 0, 7.0, 6.0, false), "000306", "{flags}");
+        let py = python::emit(&generated(flags), "test.xtce").unwrap();
+        if let Some(got) = run_python(&py, SCRIPT) {
+            assert_eq!(got, "000306\n010303\n", "{flags}");
+        }
+    }
 }
