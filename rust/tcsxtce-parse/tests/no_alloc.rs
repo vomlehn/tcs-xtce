@@ -264,9 +264,12 @@ fn raw_values_pack_without_allocating() {
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",
     );
+    // The engineering values are packed through the calibrators inverted
+    // (undefined 158).
     let r = Resolutions::parse([
         "wide-calibration:double",
         "calibrated-rounding:half-up",
+        "calibrator-inverse:invert",
     ])
     .unwrap();
     let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();

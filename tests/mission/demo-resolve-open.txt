@@ -22,6 +22,7 @@ boolean-value:boolean
 boolean-values:either
 calendar-units:mean
 calibration-precision:libm
+calibrator-inverse:invert
 calibrator-this:raw
 change-rate-span:samples
 change-sample-span:total

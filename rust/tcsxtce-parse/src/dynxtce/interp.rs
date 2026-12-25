@@ -1164,7 +1164,7 @@ pub(crate) fn apply(
         Some(Calibrator::Context(c)) => apply(choose(c, vals)?, x, vals)?,
         // Its curve gives the raw value, so the engineering value is the
         // curve's inverse.
-        Some(Calibrator::Direct(d)) => invert(Some(&d.curve), x, vals)?,
+        Some(Calibrator::Direct(d)) => invert(Some(&d.curve), x, vals, false)?,
     })
 }
 
@@ -1172,10 +1172,15 @@ pub(crate) fn apply(
 ///
 /// # Arguments
 ///
-/// * `cal`  - The calibrator, or `None` for none.
-/// * `y`    - The engineering value.
-/// * `vals` - The values of the packet, which a context calibrator's
-///            criteria read.
+/// * `cal`    - The calibrator, or `None` for none.
+/// * `y`      - The engineering value.
+/// * `vals`   - The values of the packet, which a context calibrator's
+///              criteria read.
+/// * `refuse` - Whether a calibrator the document gives is refused
+///              rather than inverted, as `--resolve-open
+///              calibrator-inverse:reject` asks of a telemetry type's
+///              (undefined 158); a context calibrator's criteria are
+///              still evaluated, and refuse only where they pick one.
 ///
 /// # Returns
 ///
@@ -1183,15 +1188,21 @@ pub(crate) fn apply(
 ///
 /// # Errors
 ///
-/// NotInvertible, if the calibrator can't be inverted; the runtime's, if
-/// a spline doesn't cover the value.
+/// NotInvertible, if the calibrator can't be inverted, or `refuse` holds
+/// and one would be; the runtime's, if a spline doesn't cover the value.
 fn invert(
     cal: Option<&Calibrator>,
     y: f64,
     vals: &dyn Look,
+    refuse: bool,
 ) -> pk::Result<f64> {
     match cal {
         None => Ok(y),
+        Some(Calibrator::Context(c)) => {
+            let picked = choose(c, vals)?;
+            invert(picked, y, vals, refuse && c.given(picked))
+        }
+        Some(_) if refuse => Err(PacketError::NotInvertible { field: F }),
         Some(Calibrator::Poly(p)) => {
             if !p.invertible() {
                 return Err(PacketError::NotInvertible { field: F });
@@ -1207,7 +1218,6 @@ fn invert(
         Some(Calibrator::Math(_)) => {
             Err(PacketError::NotInvertible { field: F })
         }
-        Some(Calibrator::Context(c)) => invert(choose(c, vals)?, y, vals),
         // Its curve gives the raw value of the engineering value.
         Some(Calibrator::Direct(d)) => apply(Some(&d.curve), y, vals),
     }
@@ -1290,11 +1300,12 @@ fn in_band(b: &crate::model::Band, x: f64) -> bool {
 ///
 /// # Errors
 ///
-/// As [`invert`]'s; OutOfRange, under `--resolve-open
+/// As [`invert`]'s, NotInvertible too where the type's `refuse_inverse`
+/// refuses to invert its calibrator; OutOfRange, under `--resolve-open
 /// valid-range-domain:raw`, if the raw value, rounded as an integer
 /// encoding rounds it, lies outside the type's ValidRange.
 fn uncalibrate(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<f64> {
-    let x = invert(vt.calibrator.as_ref(), y, vals)?;
+    let x = invert(vt.calibrator.as_ref(), y, vals, vt.refuse_inverse)?;
     if !vt.valid_raw.is_empty() {
         let raw = match &vt.enc {
             Encoding::Int(_) => pk::rounded(x, round_mode(vt, vals)),

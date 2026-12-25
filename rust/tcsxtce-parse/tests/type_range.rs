@@ -34,7 +34,10 @@ fn shifted(attrs: &str) -> String {
     )
 }
 
-/// Reads a document under each rounding a calibrated integer may have.
+/// Reads a document under each rounding a calibrated integer may have,
+/// with `calibrator-inverse:invert`, as the tests pack values from their
+/// engineering values, through their calibrators inverted (undefined
+/// 158).
 ///
 /// # Arguments
 ///
@@ -51,7 +54,10 @@ fn roundings(text: &str) -> Vec<(&'static str, Mission)> {
         "calibrated-rounding:toward-zero",
     ]
     .into_iter()
-    .map(|r| (r, runtime(text, r)))
+    .map(|r| {
+        let flags = format!("{r},calibrator-inverse:invert");
+        (r, runtime(text, &flags))
+    })
     .collect()
 }
 

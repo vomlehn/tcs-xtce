@@ -1104,10 +1104,9 @@ impl<'a> Compiler<'a> {
                 self.output_form(&pkey, &where_)?;
                 let m =
                     self.math_operation(&triggered_items(mo), &path, &where_)?;
-                super::types::reject_open_operators(
+                self.reject_open_operators(
                     &m.expr,
                     super::types::Sign::Unknown,
-                    &self.resolve,
                     &where_,
                 )?;
             }
@@ -3863,6 +3862,53 @@ impl<'a> Compiler<'a> {
         )
     }
 
+    /// Lists the parameters an algorithm gives values to: a
+    /// MathAlgorithm's output and a CustomAlgorithm's OutputSet.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Returns
+    ///
+    /// The key of each output parameter; a reference that names nothing,
+    /// which compiling refuses elsewhere, is left out.
+    fn outputs_of(&self, key: &[String]) -> Vec<super::Key> {
+        let (path, alg) = self.algorithms.get(key).unwrap().clone();
+        match alg {
+            x::AlgorithmSetChoice::MathAlgorithm(m) => self
+                .resolve_param(&m.math_operation.output_parameter_ref, &path)
+                .ok()
+                .into_iter()
+                .collect(),
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => c
+                .output_set
+                .iter()
+                .flat_map(|s| s.output_parameter_ref.iter())
+                .filter_map(|o| {
+                    self.resolve_param(&o.parameter_ref, &path).ok()
+                })
+                .collect(),
+        }
+    }
+
+    /// Says whether an algorithm gives a parameter its values, so that
+    /// its data encoding, which decoding doesn't use for it, says nothing
+    /// of their signs.
+    ///
+    /// # Arguments
+    ///
+    /// * `pkey` - The parameter's key.
+    ///
+    /// # Returns
+    ///
+    /// Whether any algorithm lists it as an output.
+    pub(super) fn is_algorithm_output(&self, pkey: &[String]) -> bool {
+        self.algorithms
+            .iter()
+            .any(|(k, _)| self.outputs_of(k).iter().any(|o| o == pkey))
+    }
+
     /// Lists the algorithms an algorithm's outputs trigger: those with an
     /// OnParameterUpdateTrigger on one of them, and, under `--resolve-open
     /// trigger-none:any-input`, the CustomAlgorithms without a TriggerSet
@@ -3878,25 +3924,8 @@ impl<'a> Compiler<'a> {
     /// reference that names nothing, which compiling refuses elsewhere,
     /// triggers nothing.
     fn triggered_by(&self, key: &[String]) -> Vec<(super::Key, String)> {
-        let (path, alg) = self.algorithms.get(key).unwrap().clone();
-        let outputs: Vec<String> = match alg {
-            x::AlgorithmSetChoice::MathAlgorithm(m) => self
-                .resolve_param(&m.math_operation.output_parameter_ref, &path)
-                .ok()
-                .into_iter()
-                .collect::<Vec<_>>(),
-            x::AlgorithmSetChoice::CustomAlgorithm(c) => c
-                .output_set
-                .iter()
-                .flat_map(|s| s.output_parameter_ref.iter())
-                .filter_map(|o| {
-                    self.resolve_param(&o.parameter_ref, &path).ok()
-                })
-                .collect::<Vec<_>>(),
-        }
-        .iter()
-        .map(|k| qname(k))
-        .collect();
+        let outputs: Vec<String> =
+            self.outputs_of(key).iter().map(|k| qname(k)).collect();
         let any_input = self.resolve.is("trigger-none", "any-input");
         let mut out = Vec::new();
         for (k, (p, a)) in self.algorithms.iter() {

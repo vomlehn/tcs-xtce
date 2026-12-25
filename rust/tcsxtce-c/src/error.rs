@@ -35,7 +35,8 @@ pub const XTCE_PK_INVALID_STRING: c_int = 6;
 pub const XTCE_PK_TOO_LONG: c_int = 7;
 /// A value is outside its calibration range.
 pub const XTCE_PK_CALIBRATION: c_int = 8;
-/// A calibrator can't be inverted.
+/// A calibrator isn't inverted for encoding: it can't be, or
+/// `--resolve-open calibrator-inverse:reject` refuses to (undefined 158).
 pub const XTCE_PK_NOT_INVERTIBLE: c_int = 9;
 /// A value its include condition needs is missing.
 pub const XTCE_PK_MISSING: c_int = 10;

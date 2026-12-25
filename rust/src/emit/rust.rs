@@ -2757,6 +2757,7 @@ impl<'m> Cx<'m> {
                             &format!("{x} as f64"),
                             f,
                             r.place,
+                            vt.refuse_inverse,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         let write = self.f64_int_write(vt, &y, f);
@@ -2795,6 +2796,7 @@ impl<'m> Cx<'m> {
                             x,
                             f,
                             r.place,
+                            vt.refuse_inverse,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         return self.f64_int_write(vt, &y, f);
@@ -2812,7 +2814,13 @@ impl<'m> Cx<'m> {
                 if !invertible(vt) {
                     return not_inv();
                 }
-                let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
+                let y = self.invert_cal(
+                    vt.calibrator.as_ref(),
+                    x,
+                    f,
+                    r.place,
+                    vt.refuse_inverse,
+                );
                 let mut y = self.raw_checked(vt, &y, f, true);
                 if refuses_overflow(self.m, e) {
                     y = format!("pk::float_fit({y}, {}, {f})?", e.bits);

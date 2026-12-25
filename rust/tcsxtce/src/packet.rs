@@ -74,7 +74,10 @@ pub enum PacketError {
     TooLong { field: &'static str },
     /// The value is outside the range covered by its spline calibrator.
     Calibration { field: &'static str },
-    /// The field's calibrator cannot be inverted, so it cannot be encoded.
+    /// The field's engineering value can't be encoded, as that needs its
+    /// calibrator inverted, which tcs-xtce doesn't do: it can't be, or
+    /// it is a telemetry type's, which `--resolve-open
+    /// calibrator-inverse:reject` refuses to invert (undefined 158).
     NotInvertible { field: &'static str },
     /// The document gives `field` a transform algorithm only the other
     /// way: a FromBinaryTransformAlgorithm and no
@@ -567,17 +570,22 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "Calibration" => write!(f, "{n} is outside its calibration range"),
         "NotInvertible" => write!(
             f,
-            "the calibrator of {n} cannot be inverted for encoding, so its \
-             engineering value can't be packed (nor, under \
+            "the engineering value of {n} can't be packed, as that needs its \
+             calibrator inverted, which tcs-xtce doesn't do here (nor, under \
              \u{2}--resolve-open command-calibrator:direct, which inverts a \
-             command's calibrator for decoding, its raw value decoded): \
-             tcs-xtce inverts a PolynomialCalibrator only of degree 1, a \
-             SplineCalibrator only of order 1 whose calibrated values \
-             steadily rise or fall, and never a MathOperationCalibrator, as \
-             XTCE doesn't say how to invert one (undefined 151; \
-             \u{2}--resolve-open math-calibrator-inverse:reject, its only \
-             reading so far); to encode it, set its raw value instead, \
-             which packing writes as it is"
+             command's calibrator for decoding, can its raw value be \
+             decoded). Of a telemetry type's calibrator, XTCE doesn't say \
+             whether encoding inverts it (undefined 158): \
+             \u{2}--resolve-open calibrator-inverse:reject, the default, \
+             refuses to, and \u{1}--resolve-open calibrator-inverse:invert \
+             inverts it. Where it is inverted, tcs-xtce inverts a \
+             PolynomialCalibrator only of degree 1, a SplineCalibrator only \
+             of order 1 whose calibrated values steadily rise or fall, and \
+             never a MathOperationCalibrator, as XTCE doesn't say how to \
+             invert one (undefined 151; \u{2}--resolve-open \
+             math-calibrator-inverse:reject, its only reading so far). To \
+             encode it as it is, set its raw value instead, which packing \
+             writes unchanged"
         ),
         "OneWay" => write!(
             f,

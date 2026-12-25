@@ -794,7 +794,7 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
             // Its curve gives the raw value, so the engineering value is
             // the curve's inverse.
             Some(Calibrator::Direct(d)) => {
-                self.invert_cal(Some(&d.curve), x, f, place)
+                self.invert_cal(Some(&d.curve), x, f, place, false)
             }
         }
     }
@@ -803,28 +803,35 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
     ///
     /// # Arguments
     ///
-    /// * `cal`   - The calibrator, or `None` for none.
-    /// * `y`     - The expression for the engineering value, a double.
-    /// * `f`     - The field's name, as a string literal, for errors.
-    /// * `place` - Gives the expression for a Local that the calibrator
-    ///             uses.
+    /// * `cal`    - The calibrator, or `None` for none.
+    /// * `y`      - The expression for the engineering value, a double.
+    /// * `f`      - The field's name, as a string literal, for errors.
+    /// * `place`  - Gives the expression for a Local that the calibrator
+    ///              uses.
+    /// * `refuse` - Whether a calibrator the document gives is refused
+    ///              rather than inverted, as `--resolve-open
+    ///              calibrator-inverse:reject` asks of a telemetry type's
+    ///              (undefined 158); a context calibrator's criteria are
+    ///              still evaluated, and refuse only where they pick one.
     ///
     /// # Returns
     ///
     /// The expression for the raw value, `y` itself without a calibrator;
-    /// for a calibrator that can't be inverted, one failing with
-    /// NotInvertible.
+    /// for a calibrator that can't be inverted, or that `refuse` refuses,
+    /// one failing with NotInvertible.
     fn invert_cal(
         &self,
         cal: Option<&Calibrator>,
         y: &str,
         f: &str,
         place: PlaceOf<'_, String>,
+        refuse: bool,
     ) -> String {
         let Some(cal) = cal else {
             return y.into();
         };
-        if !cal.invertible() {
+        let context = matches!(cal, Calibrator::Context(_));
+        if !cal.invertible() || (refuse && !context) {
             return self.not_invertible(f);
         }
         match cal {
@@ -846,7 +853,10 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
             Calibrator::Context(c) => {
                 let body = self.choose(
                     c,
-                    &|c| self.invert_cal(c, "y", f, place),
+                    &|k| {
+                        let refuse = refuse && c.given(k);
+                        self.invert_cal(k, "y", f, place, refuse)
+                    },
                     f,
                     place,
                 );

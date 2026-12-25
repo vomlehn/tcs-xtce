@@ -1165,8 +1165,12 @@ pub fn raw_is_int(vt: &VType) -> bool {
     matches!(vt.enc, Encoding::Int(_))
 }
 
-/// Says whether a type's calibrator, if it has one, can be inverted for
-/// encoding.
+/// Says whether encoding may take a type's engineering value back
+/// through its calibrator, if it has one, for some value: whether the
+/// calibrator can be inverted, and, where the type's `refuse_inverse`
+/// refuses to invert one the document gives (`--resolve-open
+/// calibrator-inverse:reject`, undefined 158), whether some value
+/// reaches none, as a context calibrator's may.
 ///
 /// # Arguments
 ///
@@ -1174,9 +1178,33 @@ pub fn raw_is_int(vt: &VType) -> bool {
 ///
 /// # Returns
 ///
-/// Whether it has none, or one that can be.
+/// Whether it has none, or one that some value may be encoded through.
 pub fn invertible(vt: &VType) -> bool {
-    vt.calibrator.as_ref().is_none_or(|c| c.invertible())
+    vt.calibrator.as_ref().is_none_or(|c| {
+        c.invertible() && !(vt.refuse_inverse && always_given(c))
+    })
+}
+
+/// Says whether every value encoded through a calibrator meets one the
+/// document gives: always, but for a context calibrator, where none of
+/// whose cases holds there may be no calibrator, or only one made for a
+/// time's scale and offset, or an error that no case holds, which is
+/// kept, as the run-time codec gives it.
+///
+/// # Arguments
+///
+/// * `cal` - The calibrator.
+///
+/// # Returns
+///
+/// Whether it does.
+fn always_given(cal: &Calibrator) -> bool {
+    match cal {
+        Calibrator::Context(c) => {
+            !c.refuse_unmatched && c.given(c.default.as_deref())
+        }
+        _ => true,
+    }
 }
 
 /// Names Python's codec of an XTCE string encoding. UTF-16 and UTF-32

@@ -2647,6 +2647,7 @@ impl<'m> CEmitter<'m> {
             depth,
             r.place,
             "w->err",
+            vt.refuse_inverse,
         );
         if vt.valid_raw.is_empty() {
             return;
@@ -2850,24 +2851,30 @@ impl<'m> CEmitter<'m> {
             // Its curve gives the raw value, so the engineering value is
             // the curve's inverse.
             Some(Calibrator::Direct(d)) => {
-                self.invert_cal(Some(&d.curve), x, dst, f, depth, place, err)
+                let curve = Some(&*d.curve);
+                self.invert_cal(curve, x, dst, f, depth, place, err, false)
             }
         }
     }
 
     /// Writes the statements that find the raw value of an engineering
-    /// value, when encoding; a calibrator that can't be inverted fails
-    /// with XTCE_PK_NOT_INVERTIBLE.
+    /// value, when encoding; a calibrator that can't be inverted, or that
+    /// `refuse` refuses, fails with XTCE_PK_NOT_INVERTIBLE.
     ///
     /// # Arguments
     ///
-    /// * `cal`   - The calibrator, or `None` to copy the value.
-    /// * `y`     - The expression for the engineering value.
-    /// * `dst`   - What receives the raw value, a double.
-    /// * `f`     - The C string literal naming the field, for errors.
-    /// * `depth` - The indentation level.
-    /// * `place` - Gives the Acc of a Local that the calibrator uses.
-    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `cal`    - The calibrator, or `None` to copy the value.
+    /// * `y`      - The expression for the engineering value.
+    /// * `dst`    - What receives the raw value, a double.
+    /// * `f`      - The C string literal naming the field, for errors.
+    /// * `depth`  - The indentation level.
+    /// * `place`  - Gives the Acc of a Local that the calibrator uses.
+    /// * `err`    - The C expression for the xtce_pk_error to fail with.
+    /// * `refuse` - Whether a calibrator the document gives is refused
+    ///              rather than inverted, as `--resolve-open
+    ///              calibrator-inverse:reject` asks of a telemetry type's
+    ///              (undefined 158); a context calibrator's criteria are
+    ///              still evaluated, and refuse only where they pick one.
     #[allow(clippy::too_many_arguments)] // the C emitted and its context
     fn invert_cal(
         &mut self,
@@ -2878,12 +2885,14 @@ impl<'m> CEmitter<'m> {
         depth: usize,
         place: Place<'_>,
         err: &str,
+        refuse: bool,
     ) {
         let Some(cal) = cal else {
             self.line(&format!("{dst} = {y};"), depth);
             return;
         };
-        if !cal.invertible() {
+        let context = matches!(cal, Calibrator::Context(_));
+        if !cal.invertible() || (refuse && !context) {
             self.line(
                 &format!(
                     "return xtce_pk_fail({err}, XTCE_PK_NOT_INVERTIBLE, {f}, \
@@ -2919,8 +2928,9 @@ impl<'m> CEmitter<'m> {
                 depth,
                 place,
                 (f, err),
-                &|s: &mut Self, c, v, d| {
-                    s.invert_cal(c, v, dst, f, d, place, err)
+                &|s: &mut Self, k, v, d| {
+                    let refuse = refuse && c.given(k);
+                    s.invert_cal(k, v, dst, f, d, place, err, refuse)
                 },
             ),
             // Its curve gives the raw value of the engineering value.
