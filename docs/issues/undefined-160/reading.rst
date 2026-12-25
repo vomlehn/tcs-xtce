@@ -28,14 +28,16 @@
 
      Where a base's ``ErrorDetectCorrect`` may run into the derived
      container's transformed entries, ``own-entries`` leaves the check
-     outside the transform, which ``check-into-transform``
-     (`reading-undefined-74`_) refuses, and ``whole-container`` puts both
-     in one span, which ``transform-check`` (`reading-undefined-27`_)
-     reads as before. A base's check stops before them only where it runs
-     up to its field (``check-span:to-field``, from the start) and its
-     field is in a base. That holds for a packet's base too: tcs-xtce 0
-     computed such a check over the bytes on the wire, and refuses it now
-     under every reading. Both readings hold alike for telemetry and commands,
+     outside the transform, and ``whole-container`` puts both in one span,
+     which ``transform-check`` (`reading-undefined-27`_) reads as before.
+     A base's check stops before them only where it runs up to its field
+     (``check-span:to-field``, from the start) and its field is in a base.
+     Under ``own-entries``, one whose field is in a base and whose bits
+     run on into them is `reading-undefined-27`_'s second case:
+     ``transform-check:after`` covers the bytes as sent, as tcs-xtce 0 did
+     for a packet, and the pins give it. One whose field is in the
+     transformed entries is refused as ``check-into-transform``
+     (`reading-undefined-74`_). Both readings hold alike for telemetry and commands,
      in the run-time codec and in the code generated for Rust, C and
      Python.
 

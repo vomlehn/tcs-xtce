@@ -25,8 +25,9 @@ bases. Where a base's ``ErrorDetectCorrect`` runs into a derived
 container's transformed entries, the readings of this point lead to
 existing ones: with the transform covering only the container's own
 entries, the base's check runs into transformed data from outside it,
-which is `undefined 74`_; with the transform covering the whole container,
-the check is inside it, which is `undefined 27`_. No new point arises.
+which is `undefined 74`_ where its field is in that data and `undefined
+27`_ where it isn't; with the transform covering the whole container, the
+check is inside it, which is `undefined 27`_. No new point arises.
 
 Locations:
 

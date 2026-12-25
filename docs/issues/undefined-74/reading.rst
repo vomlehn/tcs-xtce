@@ -14,4 +14,6 @@
     A base container's check that runs into the entries of a derived
     container whose transform covers only its own entries
     (``derived-transform-span:own-entries``, `reading-undefined-160`_) is
-    such a check, and refused the same way; no new point arises.
+    such a check where its field is in those entries, and refused the same
+    way; where its field is in the base, it is `reading-undefined-27`_'s
+    second case, which ``transform-check:after`` reads.

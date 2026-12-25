@@ -4299,7 +4299,10 @@ Error detection
    (`reading-undefined-159`_); under ``--resolve-open
    derived-check-span:whole-packet`` it covers the packet or command, or
    the included container, from its start, inherited entries too, as
-   tcs-xtce always read it.
+   tcs-xtce always read it. A base container's check that runs into a
+   derived container's entries transformed on their own is read as
+   ``--resolve-open transform-check`` says (see Transform algorithms
+   below, and `reading-undefined-27`_).
    Values are computed in the order of their fields, so a value may cover
    the fields of those before it, as in the demo's ``Checked``. Where a
    container has several checks and one's bits hold another's field,
@@ -5488,8 +5491,10 @@ Transform algorithms
    transforms the whole of a container a ``ContainerRefEntry`` includes,
    inherited entries and matched derived containers too, as tcs-xtce 0
    did (`reading-undefined-160`_). A base's check that runs into a
-   derived container's transformed own entries is refused
-   (`reading-undefined-74`_). An
+   derived container's transformed own entries is refused if its field
+   is among them (`reading-undefined-74`_); if its field is in the base,
+   ``--resolve-open transform-check:after`` covers the bytes as sent,
+   after the transform, by default refused (`reading-undefined-27`_). An
    included container needs a ``SizeInBits``, while a packet's own
    container without one takes the rest of the packet. A size that isn't whole bytes, and
    an included container without one, are refused, as XTCE doesn't say

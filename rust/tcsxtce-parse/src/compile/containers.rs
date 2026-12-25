@@ -668,25 +668,126 @@ impl<'a> Compiler<'a> {
                 };
                 let field = pref.as_deref().unwrap_or("");
                 let from_end = reference.map(|r| r.as_str()) == Some("end");
-                if to_field && !from_end && in_bases(field) {
+                let outside = in_bases(field);
+                if to_field && !from_end && outside {
                     continue;
                 }
-                return crate::resolve::rejected(
-                    "check-into-transform",
-                    what,
-                    &format!(
-                        "the ErrorDetectCorrect of its base container {}, \
-                         whose field is {field}, may cover its own entries, \
-                         which its transform algorithms transform on their \
-                         own (undefined 160), and XTCE doesn't say whether \
-                         the check covers their bytes on the wire or before \
-                         the transform (undefined 74)",
-                        qname(bkey)
-                    ),
-                );
+                if !outside {
+                    return crate::resolve::rejected(
+                        "check-into-transform",
+                        what,
+                        &format!(
+                            "the ErrorDetectCorrect of its base container \
+                             {}, whose field {field} isn't in a base, may \
+                             cover its own entries, which its transform \
+                             algorithms transform on their own (undefined \
+                             160). XTCE doesn't say whether the check covers \
+                             their bytes on the wire or before the transform \
+                             (undefined 74)",
+                            qname(bkey)
+                        ),
+                    );
+                }
+                self.check_into_own(&qname(bkey), field, what)?;
             }
         }
         Ok(())
+    }
+
+    /// Applies `--resolve-open transform-check` (undefined 27) to an
+    /// ErrorDetectCorrect check of a container with transform algorithms,
+    /// or of one it includes, whose field is inside the transformed data:
+    /// `before` reads it over the bytes before the transform; `reject`
+    /// and `after`, which reads only a check whose field is outside the
+    /// transformed data, refuse it.
+    ///
+    /// # Arguments
+    ///
+    /// * `what` - What the container is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the issue, unless the reading is `before`.
+    fn check_in_transform(&self, what: &str) -> Result<()> {
+        let why = "an ErrorDetectCorrect check of a container with transform \
+                   algorithms, or of one it includes, covers its bytes before \
+                   the transform by one reading and on the wire by another \
+                   (undefined 27)";
+        match self.resolve.get("transform-check") {
+            "reject" => crate::resolve::rejected_offering(
+                "transform-check",
+                what,
+                why,
+                &["before"],
+            ),
+            "after" => unsupported(format!(
+                "{what}: it has an ErrorDetectCorrect check whose field is \
+                 inside the data its transform algorithms transform. \
+                 \x02--resolve-open transform-check:after covers only a \
+                 check whose field is outside that data, as the bytes on \
+                 the wire hold the field transformed (undefined 27). Give \
+                 \x01--resolve-open transform-check:before to cover its \
+                 bytes before the transform"
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Applies `--resolve-open transform-check` (undefined 27) to a base
+    /// container's ErrorDetectCorrect whose field is in a base but whose
+    /// bits run into a derived container's entries, transformed on their
+    /// own (undefined 160): `after` covers the bytes as sent, after the
+    /// transform, as tcs-xtce 0 read a packet's, which its pin gives;
+    /// `reject` and `before`, which reads only a check whose field is in
+    /// the transformed data, refuse it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`  - The base container's qualified name.
+    /// * `field` - The check's field, as the document names it.
+    /// * `what`  - What the derived container is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the issue, unless the reading is `after` or
+    /// tcs-xtce 0's pin.
+    fn check_into_own(
+        &self,
+        base: &str,
+        field: &str,
+        what: &str,
+    ) -> Result<()> {
+        if self.resolve.pinned("transform-check") == Some(0) {
+            return Ok(());
+        }
+        match self.resolve.get("transform-check") {
+            "reject" => crate::resolve::rejected_offering(
+                "transform-check",
+                what,
+                &format!(
+                    "the ErrorDetectCorrect of its base container {base}, \
+                     whose field {field} is in the base, covers its own \
+                     entries too, which its transform algorithms transform \
+                     on their own. XTCE doesn't say whether the check covers \
+                     their bytes as sent or before the transform (undefined \
+                     27). transform-check:tcsxtce-0 and all:tcsxtce-0 read it \
+                     as after does"
+                ),
+                &["after"],
+            ),
+            "before" => unsupported(format!(
+                "{what}: the ErrorDetectCorrect of its base container \
+                 {base}, whose field {field} is in the base, covers its own \
+                 entries too, which its transform algorithms transform on \
+                 their own. \x02--resolve-open transform-check:before covers \
+                 only a check whose field is in the transformed data: \
+                 reading this one before the transform would mean keeping \
+                 the bytes both as sent and before the transform (undefined \
+                 27). Give \x01--resolve-open transform-check:after to cover \
+                 the bytes as sent"
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Gives the containers that others derive from.
@@ -3294,17 +3395,8 @@ impl<'a> Compiler<'a> {
         )?;
         // A copy transformed as a whole.
         let transformed = has_transform(be) && !own;
-        if transformed
-            && !edc_items(be).is_empty()
-            && self.resolve.is("transform-check", "reject")
-        {
-            return crate::resolve::rejected(
-                "transform-check",
-                &what,
-                "an ErrorDetectCorrect check of a container with transform \
-                 algorithms covers its bytes before the transform by one \
-                 reading and on the wire by another (undefined 27)",
-            );
+        if transformed && !edc_items(be).is_empty() {
+            self.check_in_transform(&what)?;
         }
         if transformed && !edc_items(be).is_empty() {
             // Its checks cover its entries before the transform
@@ -4259,15 +4351,8 @@ impl<'a> Compiler<'a> {
         self.included_checks = rest;
         let checked = !edc_items(bin).is_empty()
             || inside.iter().any(|i| !edc_items(i.container).is_empty());
-        if checked && self.resolve.is("transform-check", "reject") {
-            return crate::resolve::rejected(
-                "transform-check",
-                where_,
-                "an ErrorDetectCorrect check of a container with transform \
-                 algorithms, or of one it includes, covers its bytes before \
-                 the transform by one reading and on the wire by another \
-                 (undefined 27)",
-            );
+        if checked {
+            self.check_in_transform(where_)?;
         }
         let mut checks = Vec::new();
         for inc in &inside {

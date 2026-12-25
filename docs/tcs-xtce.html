@@ -4602,7 +4602,10 @@ whether it covers the inherited entries
 (<a class="reference internal" href="#reading-undefined-159">reading-undefined-159</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">derived-check-span:whole-packet</span></tt> it covers the packet or command, or
 the included container, from its start, inherited entries too, as
-tcs-xtce always read it.
+tcs-xtce always read it. A base container's check that runs into a
+derived container's entries transformed on their own is read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">transform-check</span></tt> says (see Transform algorithms
+below, and <a class="reference internal" href="#reading-undefined-27">reading-undefined-27</a>).
 Values are computed in the order of their fields, so a value may cover
 the fields of those before it, as in the demo's <tt class="docutils literal">Checked</tt>. Where a
 container has several checks and one's bits hold another's field,
@@ -5760,8 +5763,10 @@ such a transform is refused, and <tt class="docutils literal"><span class="pre">
 transforms the whole of a container a <tt class="docutils literal">ContainerRefEntry</tt> includes,
 inherited entries and matched derived containers too, as tcs-xtce 0
 did (<a class="reference internal" href="#reading-undefined-160">reading-undefined-160</a>). A base's check that runs into a
-derived container's transformed own entries is refused
-(<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>). An
+derived container's transformed own entries is refused if its field
+is among them (<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>); if its field is in the base,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">transform-check:after</span></tt> covers the bytes as sent,
+after the transform, by default refused (<a class="reference internal" href="#reading-undefined-27">reading-undefined-27</a>). An
 included container needs a <tt class="docutils literal">SizeInBits</tt>, while a packet's own
 container without one takes the rest of the packet. A size that isn't whole bytes, and
 an included container without one, are refused, as XTCE doesn't say
@@ -8022,17 +8027,36 @@ as tcs-xtce 0 refused it; <tt class="docutils literal"><span class="pre">check-s
 </li>
 <li><p id="reading-undefined-27"><strong>Checks on a transformed container</strong> (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>). tcs-xtce: the
 bytes before the transform, its entries (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">transform-check:before</span></tt>, the default, as tcs-xtce has always read
-it); <tt class="docutils literal"><span class="pre">transform-check:reject</span></tt> rejects such a check. It holds for a
+<span class="pre">transform-check:before</span></tt>, as tcs-xtce has always read it);
+<tt class="docutils literal"><span class="pre">transform-check:reject</span></tt>, the default, rejects such a check. It holds for a
 packet, an included container and each copy of a repeated one alike
 (see <a class="reference internal" href="#reading-undefined-31">reading-undefined-31</a> for the copies). A base container's check
 inside a derived container whose transform covers the whole container
 (<tt class="docutils literal"><span class="pre">derived-transform-span:whole-container</span></tt>,
 <a class="reference internal" href="#reading-undefined-160">reading-undefined-160</a>) is such a check too; no new point arises.</p>
+<p>The point has a second case (the user, 2026-12-25): a base container's
+check whose field is in the base, outside the transformed data, but
+whose bits run into a derived container's entries that its transform
+covers on their own (<tt class="docutils literal"><span class="pre">derived-transform-span:own-entries</span></tt>,
+<a class="reference internal" href="#reading-undefined-160">reading-undefined-160</a>), as under <tt class="docutils literal"><span class="pre">check-span:exclude-field</span></tt> or
+with <tt class="docutils literal"><span class="pre">reference=&quot;end&quot;</span></tt>. <tt class="docutils literal"><span class="pre">transform-check:after</span></tt> covers those
+bytes as sent, after the transform: encoding transforms the entries
+first and then computes the check over the bytes on the wire, and
+decoding checks the bytes on the wire before taking the transform
+back. Reading it before the transform, the base's entries as sent and
+the derived container's as they were before it, is left out: it would
+cost what <a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a> says a reading before the transform
+costs there, keeping both copies of the bytes, and checking a run made
+of both, in every language. <tt class="docutils literal">before</tt> reads only the first case and
+<tt class="docutils literal">after</tt> only the second; each refuses the other's, naming the
+reading that takes it. A check whose field is inside the transformed
+data from outside it stays <a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>'s refusal under
+every reading.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">transform-check:reject</span></tt>); the reading above
-is <tt class="docutils literal"><span class="pre">transform-check:before</span></tt>, which <tt class="docutils literal"><span class="pre">transform-check:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">transform-check:reject</span></tt>).
+<tt class="docutils literal"><span class="pre">transform-check:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">before</tt>
+for the first case and <tt class="docutils literal">after</tt> for the second, as tcs-xtce 0 read a
+check of a transformed container and a derived packet's base check.</p>
 </li>
 </ol>
 <ol class="arabic" start="159">
@@ -8081,14 +8105,16 @@ not inclusion, and their bases' entries are read on their own.</li>
 </ul>
 <p>Where a base's <tt class="docutils literal">ErrorDetectCorrect</tt> may run into the derived
 container's transformed entries, <tt class="docutils literal"><span class="pre">own-entries</span></tt> leaves the check
-outside the transform, which <tt class="docutils literal"><span class="pre">check-into-transform</span></tt>
-(<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>) refuses, and <tt class="docutils literal"><span class="pre">whole-container</span></tt> puts both
-in one span, which <tt class="docutils literal"><span class="pre">transform-check</span></tt> (<a class="reference internal" href="#reading-undefined-27">reading-undefined-27</a>)
-reads as before. A base's check stops before them only where it runs
-up to its field (<tt class="docutils literal"><span class="pre">check-span:to-field</span></tt>, from the start) and its
-field is in a base. That holds for a packet's base too: tcs-xtce 0
-computed such a check over the bytes on the wire, and refuses it now
-under every reading. Both readings hold alike for telemetry and commands,
+outside the transform, and <tt class="docutils literal"><span class="pre">whole-container</span></tt> puts both in one span,
+which <tt class="docutils literal"><span class="pre">transform-check</span></tt> (<a class="reference internal" href="#reading-undefined-27">reading-undefined-27</a>) reads as before.
+A base's check stops before them only where it runs up to its field
+(<tt class="docutils literal"><span class="pre">check-span:to-field</span></tt>, from the start) and its field is in a base.
+Under <tt class="docutils literal"><span class="pre">own-entries</span></tt>, one whose field is in a base and whose bits
+run on into them is <a class="reference internal" href="#reading-undefined-27">reading-undefined-27</a>'s second case:
+<tt class="docutils literal"><span class="pre">transform-check:after</span></tt> covers the bytes as sent, as tcs-xtce 0 did
+for a packet, and the pins give it. One whose field is in the
+transformed entries is refused as <tt class="docutils literal"><span class="pre">check-into-transform</span></tt>
+(<a class="reference internal" href="#reading-undefined-74">reading-undefined-74</a>). Both readings hold alike for telemetry and commands,
 in the run-time codec and in the code generated for Rust, C and
 Python.</p>
 <p><tt class="docutils literal"><span class="pre">derived-transform-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
@@ -8494,7 +8520,9 @@ after the container only is read (see Transform algorithms under <a class="refer
 A base container's check that runs into the entries of a derived
 container whose transform covers only its own entries
 (<tt class="docutils literal"><span class="pre">derived-transform-span:own-entries</span></tt>, <a class="reference internal" href="#reading-undefined-160">reading-undefined-160</a>) is
-such a check, and refused the same way; no new point arises.</p>
+such a check where its field is in those entries, and refused the same
+way; where its field is in the base, it is <a class="reference internal" href="#reading-undefined-27">reading-undefined-27</a>'s
+second case, which <tt class="docutils literal"><span class="pre">transform-check:after</span></tt> reads.</p>
 </li>
 <li><p id="reading-undefined-75"><strong>A checksum field that isn't a plain unsigned integer</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-75">undefined 75</a>). tcs-xtce refuses a checksum field that isn't an
@@ -16857,13 +16885,26 @@ much (see <a class="reference internal" href="#reading-undefined-30">reading-und
 <tr><td><tt class="docutils literal"><span class="pre">transform-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check of a transformed container, or of one it
-includes, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>).</td>
+includes, is refused as unsupported, and so is a base container's
+check, its field in the base, that runs into a derived container's
+entries transformed on their own (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">before</tt></td>
 <td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check of a transformed container, or of one it
 includes, covers its bytes before the transform, its entries (<a class="reference external" href="xtce-issues.html#undefined-27">undefined
-27</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+27</a>). A base container's check that runs into a derived container's
+entries transformed on their own is refused, naming <tt class="docutils literal">after</tt>. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, but for that check,
+which it reads as <tt class="docutils literal">after</tt> does.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">after</tt></td>
+<td>A base container's check, its field in the base, that runs into a
+derived container's entries transformed on their own covers the bytes
+as sent, after the transform (<a class="reference external" href="xtce-issues.html#undefined-27">undefined 27</a>), as tcs-xtce 0 read a
+packet's; a check of a transformed container, or of one it includes,
+is refused, naming <tt class="docutils literal">before</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">transform-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

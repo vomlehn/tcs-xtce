@@ -227,6 +227,23 @@ fn compiles(text: &str, flags: &'static str) {
 ///
 /// The mission.
 fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
+    runtime_with(text, flags, false)
+}
+
+/// Reads a document into the run-time codec under tcs-xtce 0's readings
+/// and `flags`, with Unx inverting every byte and Zx inverting them too,
+/// or copying them.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - A `--resolve-open` value, or "" for none.
+/// * `invert` - Whether Zx inverts, undoing Unx, rather than copying.
+///
+/// # Returns
+///
+/// The mission.
+fn runtime_with(text: &str, flags: &str, invert: bool) -> dynxtce::Mission {
     let given = [TCSXTCE_0, flags].into_iter().filter(|f| !f.is_empty());
     let r = Resolutions::parse(given).unwrap();
     let mut m =
@@ -238,8 +255,10 @@ fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
         }
         Some((d.len(), d.len()))
     });
-    let zx = Algorithm::binary_to(|d, o| {
-        o[..d.len()].copy_from_slice(d);
+    let zx = Algorithm::binary_to(move |d, o| {
+        for (x, y) in d.iter().zip(o.iter_mut()) {
+            *y = if invert { !x } else { *x };
+        }
         Some(d.len())
     });
     if text.contains("\"Unx\"") {
@@ -249,15 +268,16 @@ fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
     m
 }
 
-/// The hooks and a round trip of P in the generated Python: Unx inverts
-/// every byte, Zx copies them.
+/// The hooks and a round trip of a packet in the generated Python: Unx
+/// inverts every byte, Zx as ZX says.
 const PY_ROUND_TRIP: &str = r#"import sat
 sat.HOOKS.update(unx=lambda b: (len(b), bytes(255 - x for x in b)),
-                 zx=lambda b: bytes(b))
-print(sat.P.decode(bytes.fromhex(DATA)).to_bytes().hex())
+                 zx=lambda b: ZX)
+print(sat.PACKET.decode(bytes.fromhex(DATA)).to_bytes().hex())
 "#;
 
-/// Round-trips P in the code generated for Python, if there is a python3.
+/// Round-trips P in the code generated for Python, if there is a python3,
+/// with Zx copying the bytes.
 ///
 /// # Arguments
 ///
@@ -273,9 +293,42 @@ fn python_round_trip(
     flags: &'static str,
     data: &str,
 ) -> Option<String> {
+    python_round_trip_with(text, flags, "P", data, false)
+}
+
+/// Round-trips a packet in the code generated for Python, if there is a
+/// python3.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - A `--resolve-open` value, after tcs-xtce 0's readings.
+/// * `packet` - The packet's class, such as P.
+/// * `data`   - The packet, in hexadecimal.
+/// * `invert` - Whether Zx inverts, undoing Unx, rather than copying.
+///
+/// # Returns
+///
+/// The packet encoded again, in hexadecimal, or what decoding or
+/// encoding raised.
+fn python_round_trip_with(
+    text: &str,
+    flags: &'static str,
+    packet: &str,
+    data: &str,
+    invert: bool,
+) -> Option<String> {
     let m = xtce::compile_with(&[text], &options(flags));
     let code = python::emit(&m, "test.xtce").unwrap();
-    let script = PY_ROUND_TRIP.replace("DATA", &format!("'{data}'"));
+    let zx = if invert {
+        "bytes(255 - x for x in b)"
+    } else {
+        "bytes(b)"
+    };
+    let script = PY_ROUND_TRIP
+        .replace("DATA", &format!("'{data}'"))
+        .replace("PACKET", packet)
+        .replace("ZX", zx);
     run_python(&code, &script).map(|s| s.trim().to_string())
 }
 
@@ -501,23 +554,131 @@ fn an_abstract_included_containers_derived_arms_are_the_point() {
     );
 }
 
-#[test]
-fn a_base_check_into_own_transformed_entries_is_undefined_74() {
-    // Base's sum8 into S runs to D's end under exclude-field: through D's
-    // own entries, transformed on their own under own-entries.
-    let doc = tm(
+/// Telemetry whose Base, of H then S, has a sum8 in S, which under
+/// check-span:exclude-field runs to the end of the container, leaving S
+/// out: through D's own entries, A and B, which D's transform algorithms
+/// transform on their own under derived-transform-span:own-entries.
+///
+/// # Arguments
+///
+/// * `field` - The parameter the sum8 is in: S, in Base, or A, in D.
+/// * `more`  - The containers that use D, as [`tm`] takes them.
+///
+/// # Returns
+///
+/// The document.
+fn base_summed(field: &str, more: &str) -> String {
+    tm(
         r#"<ParameterRefEntry parameterRef="H"/>
         <ParameterRefEntry parameterRef="S"/>"#,
         &xform(16),
-        P_ONCE,
+        more,
     )
     .replace(
         r#"<SequenceContainer name="Base" abstract="true">"#,
-        &format!(r#"<SequenceContainer name="Base" abstract="true">{SUM}"#),
+        &format!(
+            r#"<SequenceContainer name="Base" abstract="true">{}"#,
+            SUM.replace("\"S\"", &format!("\"{field}\""))
+        ),
+    )
+}
+
+/// The readings [`base_summed`]'s documents are read with, before
+/// transform-check's.
+const SPLIT: &str =
+    "check-span:exclude-field,derived-transform-span:own-entries";
+
+#[test]
+fn a_base_check_with_its_field_inside_own_entries_is_undefined_74() {
+    // A, the sum's field, is in D's transformed entries: refused under
+    // every reading of transform-check.
+    let doc = base_summed("A", P_ONCE);
+    for t in ["", ",transform-check:before", ",transform-check:after"] {
+        let flags: &'static str = Box::leak(format!("{SPLIT}{t}").into());
+        let got = refused(&doc, flags);
+        assert!(got.contains("check-into-transform"), "{flags}: {got}");
+    }
+}
+
+#[test]
+fn a_base_check_into_own_entries_is_undefined_27() {
+    // S, the sum's field, is in Base; the sum runs into D's transformed
+    // entries. reject refuses it, offering after; before refuses it,
+    // naming after.
+    for more in [P_ONCE, ""] {
+        let doc = base_summed("S", more);
+        let doc = if more.is_empty() {
+            doc.replace(
+                r#"<SequenceContainer name="D" abstract="true">"#,
+                r#"<SequenceContainer name="D">"#,
+            )
+        } else {
+            doc
+        };
+        let flags: &'static str =
+            Box::leak(format!("{SPLIT},transform-check:reject").into());
+        let got = refused(&doc, flags);
+        assert!(got.contains("transform-check:reject"), "{got}");
+        assert!(got.contains("(undefined 27)"), "{got}");
+        assert!(got.contains("transform-check:after"), "{got}");
+        assert!(!got.contains("check-into-transform"), "{got}");
+        let flags: &'static str =
+            Box::leak(format!("{SPLIT},transform-check:before").into());
+        let got = refused(&doc, flags);
+        assert!(got.contains("transform-check:before covers"), "{got}");
+        assert!(got.contains("transform-check:after"), "{got}");
+    }
+}
+
+#[test]
+fn after_covers_the_bytes_as_sent() {
+    // On the wire: H, S, then A and B inverted. The sum covers H and the
+    // inverted A and B: 1 + 0xfd + 0xfc is 0xfa; before the transform it
+    // would be 6. The pin, which tests start from, reads it as after
+    // does, as tcs-xtce 0 read a packet's.
+    let wire = [1, 0xfa, 0xfd, 0xfc];
+    let top = base_summed("S", "").replace(
+        r#"<SequenceContainer name="D" abstract="true">"#,
+        r#"<SequenceContainer name="D">"#,
     );
-    let flags = "check-span:exclude-field,derived-transform-span:own-entries";
-    let got = refused(&doc, flags);
-    assert!(got.contains("check-into-transform"), "{got}");
+    let once = base_summed("S", P_ONCE);
+    for (doc, path, class) in [(&top, "/Sat/D", "D"), (&once, "/Sat/P", "P")] {
+        for t in [",transform-check:after", ""] {
+            let flags: &'static str = Box::leak(format!("{SPLIT}{t}").into());
+            // Decoding checks the bytes as sent; encoding computes the sum
+            // over them once transformed.
+            let m = runtime_with(doc, flags, true);
+            let got = round_trip(&m, path, false, &wire).unwrap();
+            assert_eq!(got, wire, "{path} {flags}");
+            let e = round_trip(&m, path, false, &[1, 6, 0xfd, 0xfc]);
+            assert!(e.is_err(), "{path} {flags}");
+            if let Some(got) =
+                python_round_trip_with(doc, flags, class, "01fafdfc", true)
+            {
+                assert_eq!(got, "01fafdfc", "{path} {flags}");
+            }
+            generated_compiles(doc, flags);
+        }
+    }
+}
+
+#[test]
+fn after_refuses_a_check_inside_the_transformed_data() {
+    // D, not derived, transformed, has a sum8 in B over its own entries:
+    // before covers them before the transform; after doesn't read it.
+    let be = xform(16).replace(
+        "<BinaryEncoding>",
+        r#"<BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="sum8" parameterRef="B"/></ErrorDetectCorrect>"#,
+    );
+    let doc = tm("", &be, P_ONCE);
+    let got = refused(&doc, "transform-check:after");
+    assert!(got.contains("transform-check:after covers only"), "{got}");
+    assert!(got.contains("transform-check:before"), "{got}");
+    compiles(&doc, "transform-check:before");
+    let got = refused(&doc, "transform-check:reject");
+    assert!(got.contains("transform-check:before"), "{got}");
+    assert!(!got.contains("transform-check:after"), "{got}");
 }
 
 #[test]

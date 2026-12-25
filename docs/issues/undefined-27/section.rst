@@ -8,7 +8,12 @@ A container's ``BinaryEncoding`` may carry both an error check, applied to
 binary data, but nothing says which side of the transform the check
 covers: the bytes before it or after it. The same holds for a check of a
 container included in a transformed one, and for each copy of a
-repeated transformed container.
+repeated transformed container. It arises too where a base container's
+check, whose field is in the base, runs into the entries of a derived
+container that the derived container's transform algorithms cover on
+their own (`undefined 160`_): the check runs over bytes as sent and bytes
+transformed, and nothing says which form of the transformed ones it
+covers.
 
 Locations:
 
