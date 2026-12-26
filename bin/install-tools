@@ -39,7 +39,11 @@ APT_RUST="rustup"
 DNF_RUST="cargo rust rustfmt"
 RUST_COMPONENTS="rustfmt"
 # cbindgen: make c-header and test-c-dynxtce make the C header with it.
-CARGO_TOOLS="cbindgen"
+# cargo-public-api (MIT): make changelog-check lists the crates' public
+# items with it. It also needs a nightly toolchain, which tcs-helpers'
+# script doesn't install: rustup toolchain install nightly --profile
+# minimal.
+CARGO_TOOLS="cbindgen cargo-public-api"
 PIPX_TOOLS=""
 CHECKOUTS="tcs-helpers"
 # The packaging tools: make packages, make lint-packages, maturin, which

@@ -458,6 +458,16 @@ pull request as a link. A change that makes something accepted before
 fail goes under Changed and says how to get the old behaviour back.
 Changes to the tests, the build or the code’s structure alone need no
 line.</p>
+<p><code>make changelog-check</code>, which CI and the merge queue run,
+enforces this for the public API: where the public items of the
+published crates (listed by <a
+href="https://github.com/cargo-public-api/cargo-public-api">cargo-public-api</a>,
+which needs a nightly toolchain), the declarations of
+<code>cpp/include/tcsxtce.h</code>, or the public names of the
+<code>tcsxtce_parse</code> and <code>tcsxtce</code> Python packages
+differ from main’s, and the Unreleased section doesn’t, it fails,
+listing what changed. A public item counts even where it is public only
+so that the crates can use it.</p>
 <p><strong>Match the code around you.</strong> Rust is formatted with
 <code>rustfmt</code> (<code>make fmt</code>, checked by
 <code>make rust</code>), C and C++ with <code>clang-format</code>, and

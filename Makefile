@@ -306,6 +306,19 @@ doc-headers:
 # name is in a reading, and so on; tests/xref_check.py's head lists every
 # check. xref_check_test.py checks first that each check fails as it
 # should.
+# Fail where a public API -- the published crates' public items,
+# cpp/include/tcsxtce.h, or the Python packages' public names -- differs
+# from the merge base's with origin/main (CHANGELOG_BASE=REF names
+# another) and CHANGELOG.md's Unreleased section doesn't: each such
+# change adds its line there. tests/changelog_check.py's head says what
+# is compared; a change to the Rust code needs a nightly toolchain and
+# cargo-public-api. Not part of make test, since it compares a branch
+# with main: CI and the merge queue run it.
+.PHONY: changelog-check
+changelog-check:
+	$(PYTHON) -I tests/changelog_check_test.py
+	$(PYTHON) -I tests/changelog_check.py
+
 .PHONY: xref-check
 xref-check:
 	$(PYTHON) -I tests/xref_check_test.py
