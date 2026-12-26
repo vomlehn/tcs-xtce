@@ -822,7 +822,11 @@ dual licensed as above, without any additional terms or conditions.
       needs a C compiler and a C library.
   - [`tcsxtce-parse`](https://crates.io/crates/tcsxtce-parse), which reads
     XTCE into a tree or by typed callbacks, and is the run-time codec and
-    the digest. Needs:
+    the digest.
+    Its tests and examples come as source, for reference: they read
+    documents the package leaves out, so they build only in a checkout of
+    the repository.
+    Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `tcsxtce`, the version it names exactly: crates.io; Cargo fetches
@@ -840,7 +844,11 @@ dual licensed as above, without any additional terms or conditions.
     - rustfmt: [rustup](https://rustup.rs) or the system; not supplied.
   - [`tcs-xtce`](https://crates.io/crates/tcs-xtce), the parser: the
     `tcs-xtce` command, which generates Rust, C/C++ and Python packet
-    definitions, and `xtce-digest`. Needs:
+    definitions, and `xtce-digest`.
+    Its tests and examples come as source, for reference: they read
+    documents the package leaves out, so they build only in a checkout of
+    the repository.
+    Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the versions it
