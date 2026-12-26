@@ -1041,6 +1041,31 @@ pub fn xtce_pk_read_used_checked<'a>(
     r.get(f, used, |b| b.used_checked(FIELD))
 }
 
+/// Gives the bytes of the packet read so far, as
+/// [`xtce_pk_read_used_checked`] does, for a packet whose last byte, where
+/// it isn't whole, holds a value read by [`xtce_pk_read_le_yamcs`], which
+/// fills each byte from its least significant bit: the bits after the last
+/// entry in that byte are then its most significant ones, and they are the
+/// ones checked, when asked to, are zero.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `f`    - The packet, for the error.
+/// * `used` - Filled in with the bytes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_used_checked_fill<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    f: Name,
+    used: &mut usize,
+) -> c_int {
+    r.get(f, used, |b| b.used_checked_fill(FIELD))
+}
+
 /// Reads strings and binary data, and their size tags, least significant
 /// bit first when `lsb`.
 ///

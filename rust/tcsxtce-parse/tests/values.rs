@@ -214,5 +214,8 @@ fn a_value_sized_by_another_is_refused_alone() {
          is another value's, which a value decoded or encoded alone \
          doesn't have"
     );
-    assert!(m.reason(w).starts_with("/Demo/BatchValuesType: "));
+    assert!(m
+        .reason(w)
+        .to_string()
+        .starts_with("/Demo/BatchValuesType: "));
 }

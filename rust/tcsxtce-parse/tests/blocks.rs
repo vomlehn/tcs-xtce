@@ -230,6 +230,58 @@ fn a_blocks_steps_are_reported_in_order() {
     assert_eq!(m.block_step_command(b, 2), noop);
 }
 
+/// Packs a block of a document read under a reading of
+/// `--resolve-open block-packets`.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `path`    - The block's path.
+/// * `reading` - The reading, as `block-packets:<reading>`.
+///
+/// # Returns
+///
+/// The packets, in the order they are sent.
+fn block_packets(text: &str, path: &str, reading: &str) -> Vec<Vec<u8>> {
+    let m = read(text, &[reading]).unwrap();
+    let b = m.block(m.top(), path).unwrap();
+    let mut packets = Vec::new();
+    m.pack_block(b, |p| packets.push(p.to_vec())).unwrap();
+    packets
+}
+
+#[test]
+fn a_blocks_packets_follow_block_packets() {
+    // Ambiguous 110: XTCE doesn't say whether a block is one packet or one
+    // for each step. Set's Op is assigned 7, and its Level is 3 unless
+    // the step gives it.
+    let steps = [
+        step("/Sat/Sub/Valve", &[("State", "1")]),
+        step("/Sat/Noop", &[]),
+        step("/Sat/Set", &[("Level", "9")]),
+        step("/Sat/Set", &[]),
+    ]
+    .concat();
+    let text = doc("", &block("Timed", &steps));
+    let one = doc("", &block("One", &step("/Sat/Noop", &[])));
+    assert_rejects(&text, &one, "block-packets:reject");
+    let got = resolved(&text, "block-packets:reject").unwrap_err();
+    assert!(got.contains("BlockMetaCommand /Sat/Sub/Timed"), "{got}");
+    assert!(got.contains("it has 4 steps"), "{got}");
+    assert!(got.contains("(ambiguous 110)"), "{got}");
+    assert!(got.contains("per-step, joined"), "{got}");
+    let path = "/Sat/Sub/Timed";
+    let per_step = block_packets(&text, path, "block-packets:per-step");
+    assert_eq!(per_step, [vec![1], vec![0], vec![7, 9], vec![7, 3]]);
+    let joined = block_packets(&text, path, "block-packets:joined");
+    assert_eq!(joined, [vec![1, 0, 7, 9, 7, 3]]);
+    // A block of one step is its step's packet under each.
+    for reading in ["block-packets:per-step", "block-packets:joined"] {
+        let got = block_packets(&one, "/Sat/Sub/One", reading);
+        assert_eq!(got, [vec![0]], "{reading}");
+    }
+}
+
 #[test]
 fn a_meta_command_ref_names_the_meta_command_it_imports() {
     // Sub's own meta-command extends Valve by the name Sub imports it as.
@@ -366,8 +418,13 @@ fn under_step_a_step_value_takes_an_assignments_place() {
     let m = read(&bad, &["block-step-override:step"]).unwrap();
     let b = m.block(m.top(), "/Sat/B").unwrap();
     assert_eq!(m.block_steps(b)[0].arguments, [("Op".into(), "1".into())]);
-    // pack still writes what the assignment fixes, and refuses the step's
-    // value set in its place: the application encodes that itself.
+    // pack_block sends the step's value, 1, in the assignment's place,
+    // with Level's initialValue, 3.
+    let mut packets = Vec::new();
+    m.pack_block(b, |p| packets.push(p.to_vec())).unwrap();
+    assert_eq!(packets, [vec![1, 3]]);
+    // pack, of the meta-command alone, still writes what the assignment
+    // fixes, and refuses another value set in its place.
     let node = m.block_step_command(b, 0);
     let mut store = m.store();
     m.set_field_text(&mut store, node, "Level", Form::Engineering, "2")

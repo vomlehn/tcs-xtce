@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Commands whose packets hold part of an array argument, by an
+     ArrayArgumentRefEntry with a DimensionList. The program gives the
+     whole argument; each packet holds only the elements the entry's
+     DimensionList gives, at the indexes of the argument's type. tcs-xtce
+     once refused to encode such a command, saying the argument had no
+     value though every element was given, as the entry's elements were
+     kept apart from the argument's. rust/tests/array_arg_subset.rs runs
+     the run-time codec and the generated Rust, C and Python on it.
+
+     G is a 3 by 4 array of 8-bit unsigned integers, indexed from 0 in
+     each dimension. Head's packet holds rows 0 and 1 of columns 0 and 1,
+     where each dimension starts; Middle's, row 1 of columns 1 and 2,
+     inside each; Tail's, rows 1 and 2 of columns 2 and 3, where each
+     ends. The elements are in the packet in row order, the last index
+     fastest. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Aas">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+      <ArrayArgumentType name="GridType" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+            <EndingIndex><FixedValue>2</FixedValue></EndingIndex>
+          </Dimension>
+          <Dimension>
+            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+            <EndingIndex><FixedValue>3</FixedValue></EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Head">
+        <ArgumentList>
+          <Argument name="G" argumentTypeRef="GridType"/>
+        </ArgumentList>
+        <CommandContainer name="HeadPacket">
+          <EntryList>
+            <ArrayArgumentRefEntry argumentRef="G">
+              <DimensionList>
+                <Dimension>
+                  <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+                  <EndingIndex><FixedValue>1</FixedValue></EndingIndex>
+                </Dimension>
+                <Dimension>
+                  <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+                  <EndingIndex><FixedValue>1</FixedValue></EndingIndex>
+                </Dimension>
+              </DimensionList>
+            </ArrayArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Middle">
+        <ArgumentList>
+          <Argument name="G" argumentTypeRef="GridType"/>
+        </ArgumentList>
+        <CommandContainer name="MiddlePacket">
+          <EntryList>
+            <ArrayArgumentRefEntry argumentRef="G">
+              <DimensionList>
+                <Dimension>
+                  <StartingIndex><FixedValue>1</FixedValue></StartingIndex>
+                  <EndingIndex><FixedValue>1</FixedValue></EndingIndex>
+                </Dimension>
+                <Dimension>
+                  <StartingIndex><FixedValue>1</FixedValue></StartingIndex>
+                  <EndingIndex><FixedValue>2</FixedValue></EndingIndex>
+                </Dimension>
+              </DimensionList>
+            </ArrayArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Tail">
+        <ArgumentList>
+          <Argument name="G" argumentTypeRef="GridType"/>
+        </ArgumentList>
+        <CommandContainer name="TailPacket">
+          <EntryList>
+            <ArrayArgumentRefEntry argumentRef="G">
+              <DimensionList>
+                <Dimension>
+                  <StartingIndex><FixedValue>1</FixedValue></StartingIndex>
+                  <EndingIndex><FixedValue>2</FixedValue></EndingIndex>
+                </Dimension>
+                <Dimension>
+                  <StartingIndex><FixedValue>2</FixedValue></StartingIndex>
+                  <EndingIndex><FixedValue>3</FixedValue></EndingIndex>
+                </Dimension>
+              </DimensionList>
+            </ArrayArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

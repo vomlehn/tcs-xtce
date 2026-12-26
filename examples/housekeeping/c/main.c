@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <tcsxtce.h>
+#include "../../error-text.h"
 
 #define N_READINGS 4
 
@@ -139,13 +140,13 @@ static int same(const housekeeping_Status* a, const housekeeping_Status* b) {
  * @param s  The Status. */
 static void try_encode(const housekeeping_Status* s) {
 	uint8_t out[housekeeping_Status_MAX_BYTES];
-	char t[256], h[64], msg[128];
+	char t[256], h[64], msg[512];
 	xtce_pk_error err;
 	size_t len;
 	if (housekeeping_Status_encode(s, out, sizeof out, &len, &err) == 0)
 		fail("encoding %s gave %s", text(s, t, sizeof t),
 		     hex(out, len, h, sizeof h));
-	xtce_pk_error_message(&err, msg, sizeof msg);
+	example_error_text(&err, msg, sizeof msg);
 	printf("encode %s -> error:%s (%s)\n", text(s, t, sizeof t),
 	       xtce_pk_error_kind(err.code), msg);
 }
@@ -158,7 +159,7 @@ static void try_encode(const housekeeping_Status* s) {
  * @param why   What is wrong with them, for the message. */
 static void try_decode(const uint8_t* data, size_t len, const char* why) {
 	housekeeping_Status s;
-	char t[256], h[64], msg[128];
+	char t[256], h[64], msg[512];
 	xtce_pk_error err;
 	if (housekeeping_Status_decode(&s, data, len, &err) == 0) {
 		if (check_length(&s, msg, sizeof msg))
@@ -168,7 +169,7 @@ static void try_decode(const uint8_t* data, size_t len, const char* why) {
 		       why, msg);
 		return;
 	}
-	xtce_pk_error_message(&err, msg, sizeof msg);
+	example_error_text(&err, msg, sizeof msg);
 	printf("decode %s (%s) -> error:%s (%s)\n", hex(data, len, h, sizeof h),
 	       why, xtce_pk_error_kind(err.code), msg);
 }

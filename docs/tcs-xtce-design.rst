@@ -328,7 +328,9 @@ with the Rust binding, into the model in ``model.rs``:
    * absolute paths;
    * relative paths, from the current SpaceSystem, and, as
      ``--resolve-open path-scope`` says, from each enclosing one too, as
-     Yamcs looks them up, or refused where only that search finds them;
+     Yamcs looks them up (the default, by the user's decision), from the
+     current one only, as the Element Description reads, or refused
+     where only the search upward finds them;
    * unqualified names, from the current SpaceSystem, then, as
      ``--resolve-open name-scope`` says, from each enclosing one, as the
      Element Description says, or from the current one only, as the
@@ -544,9 +546,11 @@ An included container with a ``BaseContainer`` is flattened, bases
 first, like a packet's inheritance chain, and its ``RestrictionCriteria``
 become a ``Require`` item checked where they stand, because an included
 container is chosen by the document, not by dispatch, so the criteria
-can only confirm it. ``NextContainer`` is a stream-level condition, so
-the parser keeps the container out of its base's dispatch rather than
-pretend to evaluate it.
+can only confirm it. ``NextContainer`` is a stream-level condition, and
+XTCE leaves unsaid which packet must follow and what happens when
+another does (contradictory 18), so the parser refuses it by default;
+under ``--resolve-open next-container:direct-only`` it keeps the
+container out of its base's dispatch rather than pretend to evaluate it.
 
 A command container's ``IncludeCondition`` and ``RestrictionCriteria``
 reuse the telemetry machinery: conditional items, and criteria that fix
@@ -875,15 +879,24 @@ field in transformed data is refused for now: its check is computed
 before or after the transform at places noted whether or not the field
 is there.
 
-XTCE names the checksum algorithms without defining them. The names
-(``sum8``, ``unix_sum``, ``fletcher16``, ``luhn`` and the rest) are
-Jacksum's, so tcs-xtce uses Jacksum's definitions where it has them: a
-``sumN`` is the sum of the bytes, and ``unix_sum`` is BSD ``sum``, which
-``tests/float/known.txt`` checks against the real ``sum`` command's
-output. Fletcher's checksums take their words most significant bit
-first, like the rest of a packet, and the check digits take a decimal
-digit per 4 bits, as packed BCD does. CRCs follow the parameter model of
-the CRC catalogue, so the catalogue's check values test them.
+XTCE names the checksum algorithms without defining them, and the names
+(``sum8``, ``unix_sum``, ``fletcher16``, ``luhn`` and the rest) aren't
+those of any one tool. tcs-xtce offers a reading of a name only where a
+published standard or a reference implementation defines it, and
+refuses the rest (incomplete 24 to 26, ambiguous 115, undefined 141 and
+142; see Error detection in the manual). Each reading is one
+``tcsxtce::packet::Checksum`` variant, implemented once in the Rust
+runtime from its published definition, which the C and Python bridges
+and the generated code of every language call: ``Sum`` adds octets, as
+Jacksum's sums do, and ``SumOnes`` is RFC 1071's Internet checksum;
+``UnixSum`` and ``UnixSumSysv`` are BSD and System V ``sum``, which
+``tests/float/known.txt`` checks against GNU ``sum``'s output;
+``FletcherAFirst`` is RFC 1146's Fletcher checksum, and ``Fletcher`` and
+``FletcherLe`` give the published Fletcher-16 and Fletcher-32 values.
+Each refuses bits that aren't whole octets with ``BadSize``. The check
+digits (``Luhn``, ``Verhoeff``, ``Damm``) stay in the runtime for code
+generated earlier, but no reading gives them. CRCs follow the parameter
+model of the CRC catalogue, so the catalogue's check values test them.
 
 Determinism across languages
 ----------------------------
@@ -1629,7 +1642,7 @@ See Also
     ``make references`` downloads its schema, ``SpaceSystem.xsd``, and its
     specification, ``XTCE.pdf``, from this page.
 
-`CCSDS 660.0-B-2, XML Telemetric and Command Exchange (XTCE)`__
+`CCSDS 660.0-B-2`__, *XML Telemetric and Command Exchange (XTCE)*
     The CCSDS Blue Book that adopts XTCE 1.2 as a space data systems
     standard.
 

@@ -14,6 +14,7 @@ use crate::validate::{check, Severity};
 const USAGE: &str = "\
 usage: tcs-xtcee [--resolve-open ISSUE:READING[,...]]...
                  [--match-implementation DEPARTURE:IMPLEMENTATION[,...]]...
+                 [--allow-behaviour KIND[,...]]...
                  [FILE...]             open the files in the editor,
                                        giving the tcs-xtce parser these
                                        readings for this run in place of
@@ -69,6 +70,8 @@ pub struct Opening {
     pub resolve_open: Option<Vec<String>>,
     /// The `--match-implementation` values, if any were given.
     pub match_implementation: Option<Vec<String>>,
+    /// The `--allow-behaviour` values, if any were given.
+    pub allow_behaviour: Option<Vec<String>>,
 }
 
 impl Opening {
@@ -103,6 +106,7 @@ impl Opening {
             let list = match flag {
                 "--resolve-open" => &mut o.resolve_open,
                 "--match-implementation" => &mut o.match_implementation,
+                "--allow-behaviour" => &mut o.allow_behaviour,
                 f if f.starts_with('-') && f.len() > 1 => {
                     return Err(format!(
                         "{a} is not an option tcs-xtcee knows; \
@@ -120,10 +124,10 @@ impl Opening {
             else {
                 return Err(format!(
                     "{flag} needs a value, such as {flag} {}",
-                    if flag == "--resolve-open" {
-                        "calibrated-rounding:half-up"
-                    } else {
-                        "DEPARTURE:IMPLEMENTATION"
+                    match flag {
+                        "--resolve-open" => "calibrated-rounding:half-up",
+                        "--allow-behaviour" => "alarms",
+                        _ => "DEPARTURE:IMPLEMENTATION",
                     }
                 ));
             };
@@ -148,7 +152,10 @@ impl Opening {
     /// The parser's message, if the command line gives readings and those
     /// in effect are not ones it takes.
     pub fn readings(&self, kept: &Readings) -> Result<Readings, String> {
-        if self.resolve_open.is_none() && self.match_implementation.is_none() {
+        if self.resolve_open.is_none()
+            && self.match_implementation.is_none()
+            && self.allow_behaviour.is_none()
+        {
             return Ok(kept.clone());
         }
         let pick = |given: &Option<Vec<String>>, kept: &[String]| {
@@ -156,9 +163,11 @@ impl Opening {
         };
         let r = pick(&self.resolve_open, &kept.resolve_open);
         let m = pick(&self.match_implementation, &kept.match_implementation);
+        let a = pick(&self.allow_behaviour, &kept.allow_behaviour);
         Readings::parse(
             r.iter().map(String::as_str),
             m.iter().map(String::as_str),
+            a.iter().map(String::as_str),
         )
     }
 }
@@ -520,6 +529,7 @@ mod tests {
             "calibrated-rounding:half-up",
             "--resolve-open=name-scope:upward,path-scope:exact",
             "--match-implementation=x:y",
+            "--allow-behaviour=alarms, verifiers",
             "--",
             "--b.xtce",
         ]))
@@ -533,6 +543,7 @@ mod tests {
             ]))
         );
         assert_eq!(o.match_implementation, Some(args(&["x:y"])));
+        assert_eq!(o.allow_behaviour, Some(args(&["alarms, verifiers"])));
         let e = Opening::parse(&args(&["--resolve-open"])).unwrap_err();
         assert!(e.contains("needs a value"), "{e}");
         let e = Opening::parse(&args(&["--resolveopen=a:b"])).unwrap_err();
@@ -543,9 +554,12 @@ mod tests {
     /// by flag, and are refused as the parser refuses them.
     #[test]
     fn command_line_readings_replace_the_kept_ones() {
-        let kept =
-            Readings::parse(["name-scope:local"], ["element-namespace:yamcs"])
-                .unwrap();
+        let kept = Readings::parse(
+            ["name-scope:local"],
+            ["element-namespace:yamcs"],
+            ["alarms"],
+        )
+        .unwrap();
         let none = Opening::default();
         assert_eq!(none.readings(&kept).unwrap(), kept);
         let given = Opening {
@@ -562,5 +576,79 @@ mod tests {
         let e = wrong.readings(&kept).unwrap_err();
         assert!(e.contains("--resolve-open"), "{e}");
         assert!(e.contains("sideways"), "{e}");
+    }
+
+    /// Several --resolve-open flags accumulate, in the order given, and
+    /// the last one for an issue wins.
+    #[test]
+    fn the_last_resolve_open_for_an_issue_wins() {
+        let o = Opening::parse(&args(&[
+            "--resolve-open",
+            "path-scope:upward,overlap:overwrite",
+            "--resolve-open=path-scope:exact",
+            "a.xtce",
+        ]))
+        .unwrap();
+        let r = o.readings(&Readings::default()).unwrap();
+        let res = r.resolutions().unwrap();
+        assert!(res.is("path-scope", "exact"));
+        assert!(res.is("overlap", "overwrite"));
+    }
+
+    /// An empty --resolve-open value or item is refused, naming the flag.
+    #[test]
+    fn empty_resolve_open_values_and_items_are_refused() {
+        for (bad, says) in [
+            (
+                "--resolve-open=path-scope:exact,,overlap:overwrite",
+                "item 2",
+            ),
+            ("--resolve-open=,path-scope:exact", "item 1"),
+            ("--resolve-open=path-scope:exact,", "item 2"),
+            ("--resolve-open=", "a value is empty"),
+        ] {
+            let o = Opening::parse(&args(&[bad])).unwrap();
+            let e = o.readings(&Readings::default()).unwrap_err();
+            assert!(e.starts_with("--resolve-open"), "{bad}: {e}");
+            assert!(e.contains(says), "{bad}: {e}");
+        }
+    }
+
+    /// An empty --match-implementation value or item is refused, naming
+    /// the flag.
+    #[test]
+    fn empty_match_implementation_values_and_items_are_refused() {
+        for (bad, says) in [
+            (
+                "--match-implementation=aggregate-array:yamcs,,\
+                 json-initial:yamcs",
+                "item 2",
+            ),
+            ("--match-implementation=,aggregate-array:yamcs", "item 1"),
+            ("--match-implementation=aggregate-array:yamcs,", "item 2"),
+            ("--match-implementation=", "a value is empty"),
+        ] {
+            let o = Opening::parse(&args(&[bad])).unwrap();
+            let e = o.readings(&Readings::default()).unwrap_err();
+            assert!(e.starts_with("--match-implementation"), "{bad}: {e}");
+            assert!(e.contains(says), "{bad}: {e}");
+        }
+    }
+
+    /// An empty --allow-behaviour value or item, or a kind that is not
+    /// one, is refused, naming the flag.
+    #[test]
+    fn bad_allow_behaviour_values_are_refused() {
+        for (bad, says) in [
+            ("--allow-behaviour=alarms,,verifiers", "item 2"),
+            ("--allow-behaviour=", "a value is empty"),
+            ("--allow-behaviour=alarm", "is not a kind of behaviour"),
+            ("--allow-behaviour=alarms ,verifiers", "item 1, column 7"),
+        ] {
+            let o = Opening::parse(&args(&[bad])).unwrap();
+            let e = o.readings(&Readings::default()).unwrap_err();
+            assert!(e.starts_with("--allow-behaviour"), "{bad}: {e}");
+            assert!(e.contains(says), "{bad}: {e}");
+        }
     }
 }

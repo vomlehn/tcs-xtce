@@ -35,13 +35,16 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # Its calibrated values are rounded half up, and its floats in integer
 # encodings truncated, as tcs-xtce 0 did (undefined 14). Its boolean is
 # true or false (ambiguous 22), and decoding refuses a raw value of it
-# other than 0 or 1, which its 4 bits can hold (undefined 13).
+# other than 0 or 1, which its 4 bits can hold (undefined 13). Its
+# programs encode telemetry from engineering values, which inverts the
+# calibrators (undefined 158).
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/housekeeping/$(XML) \
            --source-name examples/housekeeping/$(XML) \
            --resolve-open calibrated-rounding:half-up \
            --resolve-open boolean-value:boolean \
-           --resolve-open unlisted-enum:runtime-error
+           --resolve-open unlisted-enum:runtime-error \
+           --resolve-open calibrator-inverse:invert
 
 .PHONY: all
 all: run lto
@@ -75,6 +78,9 @@ $(BUILD)/housekeeping_cxx: c/main.c cxx/housekeeping.h $(PKT_H) \
 		$(RT_LIB) | $(BUILD)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Icxx -x c++ \
 		$< -x none $(RT_LIBS) -o $@
+
+# Both builds include the one error-text helper the examples share.
+$(BUILD)/housekeeping_c $(BUILD)/housekeeping_cxx: ../error-text.h
 
 # Built, when missing, by cpp/Makefile; `make examples` at the top
 # rebuilds it first.

@@ -205,7 +205,7 @@ fn run_time_lookups_take_a_root_s_name_first_under_every_reading() {
     use tcsxtce_parse::dynxtce::{numbered, Mission as Run, Resolutions};
     let text = sat("Bus/V");
     for reading in ["", NAMED, IMPLIED, REJECT] {
-        let r = Resolutions::parse([reading]).unwrap();
+        let r = Resolutions::parse(xtce::given([reading])).unwrap();
         let m = Run::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
         let bus = m.space_system(m.top(), "Sat/Sat").unwrap();
         // From anywhere, /Sat/Bus/V is the root Sat's Bus's V.

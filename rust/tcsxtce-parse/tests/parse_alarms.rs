@@ -413,7 +413,7 @@ fn alarms_are_bound() {
         "context",
     );
     // As Yamcs reads it, an inclusive bound is normal.
-    let opts = Options::resolving("alarm-bounds:bound-normal");
+    let opts = Options::matching("alarm-bounds:yamcs");
     let m = compile_with(&[&text], &opts);
     let n = m.nodes[0].get(&m.recs);
     let a = &n.alarms[0].alarm;
@@ -461,9 +461,9 @@ const MULTI: &str = r#"<DefaultAlarm><AlarmMultiRanges>
 #[test]
 fn values_in_no_multi_range_are_not_normal() {
     // The schema: "Ranges within the value spectrum non-specified are
-    // non-normal" (undefined 43). 10 to 50 and 60 to 200 are in no
-    // range, so at watch; a range at normal covers its values. A's
-    // type is an integer, so each band's bounds are whole numbers.
+    // non-normal" (XTCE 1.3 schema, line 5837) (undefined 43). 10 to 50 and 60
+    // to 200 are in no range, so at watch; a range at normal covers its values.
+    // A's type is an integer, so each band's bounds are whole numbers.
     let bands = default_bands(MULTI, "");
     let ranges = &bands[..3];
     let gaps = &bands[3..];
@@ -529,14 +529,25 @@ fn change_alarms_are_monitored() {
 
 #[test]
 fn change_alarms_over_seconds_are_refused() {
-    // A span in seconds needs times the packets don't give.
+    // A change per second over a span in seconds is incomplete 30's
+    // reject; one per sample waits for a time tcs-xtce doesn't implement.
+    // Either drops only that alarm under --skip-unsupported.
     let change = r#"<DefaultAlarm><ChangeAlarmRanges
         spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
         </ChangeAlarmRanges></DefaultAlarm>"#;
     assert_alarm_dropped(
         change,
-        "alarm of A: type /Sat/AT: ChangeAlarmRanges with a \
-         spanOfInterestInSeconds",
+        "alarm of A: type /Sat/AT: its ChangeAlarmRanges of a change per \
+         second has a spanOfInterestInSeconds other than 0",
+    );
+    let per_sample = change.replace(
+        "<ChangeAlarmRanges",
+        r#"<ChangeAlarmRanges changeType="changePerSample""#,
+    );
+    assert_alarm_dropped(
+        &per_sample,
+        "alarm of A: type /Sat/AT: ChangeAlarmRanges of a change per \
+         sample with a spanOfInterestInSeconds",
     );
 }
 
@@ -1380,10 +1391,10 @@ fn reject_rejects_alarm_ranges_only_where_the_readings_differ() {
     let outside = form(r#"<StaticAlarmRanges rangeForm="outside">"#);
     let inside = form(r#"<StaticAlarmRanges rangeForm="inside">"#);
     assert_eq!(alarm_resolved(&outside, "range-form:reject"), Ok(()));
-    // An outside range's bounds are read both ways (ambiguous 13); an
-    // inside one's alike.
-    assert_alarm_rejected(&outside, "alarm-bounds:reject");
-    assert_eq!(alarm_resolved(&inside, "alarm-bounds:reject"), Ok(()));
+    // Which side of an outside range's bounds is in alarm the Element
+    // Description settles (ambiguous 13), so no reading refuses either
+    // form.
+    assert_eq!(alarm_resolved(&inside, "range-form:reject"), Ok(()));
     let multi = r#"<DefaultAlarm><AlarmMultiRanges>
         <Range minInclusive="20" maxInclusive="30" level="warning"/>
         </AlarmMultiRanges></DefaultAlarm>"#;

@@ -917,7 +917,8 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// XTCE gives each kind's form: an integer is an xs:integer (base 10), an
 /// enumeration one of its labels, a boolean an xs:boolean, a relative time
 /// an xs:duration and an absolute time an xs:dateTime; and the value "must
-/// be within the ValidRange specified for the type". An enumeration may
+/// be within the ValidRange specified for the type" (XTCE 1.3 schema, line
+/// 1364). An enumeration may
 /// also be one of its values, as the Green Book's examples have it, and a
 /// boolean one of its strings, which XTCE's initial values use. A time may
 /// also be a number of seconds.
@@ -1431,12 +1432,103 @@ const C_ESCAPES: [(char, char); 12] = [
     ('0', '\0'),
 ];
 
-/// Reads C's escapes in a string's initialValue, which XTCE says "may
-/// include C language style (\\n, \\t, \\", \\\\, etc.) escape sequences":
-/// its simple escapes and `\0`, or with `--resolve-open
-/// string-escapes:full-escapes` all of C's, octal and hexadecimal escapes
-/// giving code units of the string's character set, as in C, and `\u` and `\U`
-/// characters (undefined 23).
+/// The edition and clause of the C standard whose universal character
+/// names `\u` and `\U` are read as, for messages.
+const C_UCN: &str = "ISO/IEC 9899:2024, 6.4.3";
+
+/// Reads a universal character name, `\u` and four hexadecimal digits or
+/// `\U` and eight, as C reads one (ISO/IEC 9899:2024, 6.4.3), its
+/// backslash and letter read already. In a string literal C refuses only
+/// a value in the surrogate range D800 to DFFF, or above 10FFFF; its
+/// refusal of control characters and the basic character set applies
+/// outside character constants and string literals only.
+///
+/// # Arguments
+///
+/// * `it`     - The rest of the value, just after the `u` or `U`.
+/// * `letter` - `u` or `U`.
+/// * `text`   - The whole value as written, for the message.
+/// * `where_` - What has it, for the message.
+/// * `all`    - Whether `--resolve-open string-escapes:full-escapes` is
+///              given, so the message may offer `\U`.
+///
+/// # Returns
+///
+/// The character it names.
+///
+/// # Errors
+///
+/// Invalid, if it hasn't exactly as many hexadecimal digits as C's form
+/// has, or names a value C refuses.
+fn universal_char(
+    it: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    letter: char,
+    text: &str,
+    where_: &str,
+    all: bool,
+) -> Result<char> {
+    let (n, words, example) = if letter == 'u' {
+        (4, "four", r"\u00e9 for é")
+    } else {
+        (8, "eight", r"\U0001F600 for 😀")
+    };
+    let mut digits = String::new();
+    while digits.len() < n && it.peek().is_some_and(char::is_ascii_hexdigit) {
+        digits.push(it.next().expect("a digit"));
+    }
+    if digits.len() < n {
+        let after = match it.peek() {
+            Some(c) => format!("before {}", repr(&c.to_string())),
+            None => "at the end of the value".to_string(),
+        };
+        return invalid(format!(
+            "{where_}: value {} has an escape, \\{letter}{digits}, with {} \
+             hexadecimal digit{} {after}, where \\{letter} takes exactly \
+             {words}, as a universal character name in C does ({C_UCN}): \
+             write {words} digits, with leading zeros, such as {example}",
+            repr(text),
+            digits.len(),
+            if digits.len() == 1 { "" } else { "s" },
+        ));
+    }
+    let v = u32::from_str_radix(&digits, 16).expect("hexadecimal digits");
+    if (0xd800..=0xdfff).contains(&v) {
+        let instead = if all {
+            r"or its \U escape, such as \U0001F600"
+        } else {
+            "or, with \x02--resolve-open string-escapes:full-escapes, its \
+             \\U escape, such as \\U0001F600"
+        };
+        return invalid(format!(
+            "{where_}: value {} has an escape, \\{letter}{digits}, naming \
+             {v:04X}, a surrogate code point (D800 to DFFF), which C \
+             refuses in a universal character name ({C_UCN}) since it \
+             isn't a character; for a character above FFFF, which UTF-16 \
+             writes as two surrogates, write the character itself, \
+             {instead}",
+            repr(text),
+        ));
+    }
+    match char::from_u32(v) {
+        Some(c) => Ok(c),
+        None => invalid(format!(
+            "{where_}: value {} has an escape, \\{letter}{digits}, naming \
+             {v:X}, above 10FFFF, the last code point of ISO/IEC 10646, \
+             which C refuses in a universal character name ({C_UCN}): \
+             check the digits",
+            repr(text),
+        )),
+    }
+}
+
+/// Reads C's escapes in a string's initialValue, which the XTCE 1.1
+/// schema (line 2128) says may hold escape sequences in C's style, with
+/// `\n`, `\t`, `\"` and `\\` as examples (undefined 23), and in which
+/// 660.1-G-2 says `\u` gives a Unicode character (contradictory 41). It
+/// reads C's simple escapes, `\0` and `\u`, read as C reads a universal
+/// character name; or with `--resolve-open string-escapes:full-escapes`
+/// all of C's, octal and hexadecimal escapes giving code units of the
+/// string's character set, as in C, and `\U` a character.
 ///
 /// # Arguments
 ///
@@ -1519,23 +1611,11 @@ fn c_unescape(
             continue;
         }
         let nxt = it.next();
-        if all && matches!(nxt, Some('u' | 'U')) {
-            let n = if nxt == Some('u') { 4 } else { 8 };
-            let digits: String = (0..n).filter_map(|_| it.next()).collect();
-            let ch = (digits.len() == n)
-                .then(|| u32::from_str_radix(&digits, 16).ok())
-                .flatten()
-                .and_then(char::from_u32);
-            match ch {
-                Some(ch) => out.push(ch),
-                None => {
-                    return bad(&format!(
-                        "an escape, \\{}{digits}, that isn't {n} hexadecimal \
-                         digits naming a character",
-                        nxt.expect("u or U")
-                    ))
-                }
-            }
+        // The Green Book settles that \u is an escape; its form is C's
+        // universal character name (undefined 23, contradictory 41).
+        if nxt == Some('u') || (all && nxt == Some('U')) {
+            let letter = nxt.expect("u or U");
+            out.push(universal_char(&mut it, letter, text, where_, all)?);
             continue;
         }
         let got = nxt.and_then(|n| C_ESCAPES.iter().find(|e| e.0 == n));
@@ -1548,7 +1628,7 @@ fn c_unescape(
                     "{where_}: value {} has an escape, \\{}, that tcs-xtce \
                      doesn't read; \x02--resolve-open \
                      string-escapes:full-escapes reads C's octal, \
-                     hexadecimal and universal-character escapes",
+                     hexadecimal and \\U escapes",
                     repr(text),
                     nxt.map(String::from).unwrap_or_default()
                 ))
@@ -1787,15 +1867,37 @@ pub fn scalar_initial(
 ///
 /// # Errors
 ///
-/// Invalid, if it doesn't fit, has too few or too many characters, or
-/// doesn't match the pattern.
+/// Invalid, if it has a character its character set can't hold, doesn't
+/// fit, has too few or too many characters, or doesn't match the pattern.
 pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
     let charset = match &vt.enc {
         Encoding::String(e) => e.charset.as_str(),
         _ => "UTF-8",
     };
-    let fits = crate::text::encode_text(s, charset)
-        .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
+    let bytes = crate::text::encode_text(s, charset);
+    if bytes.is_none() {
+        // C leaves a character its execution character set lacks to the
+        // implementation (ISO/IEC 9899:2024, 6.4.5); the string's set
+        // can't hold it, so it is refused, as it is when written itself.
+        let c = s
+            .chars()
+            .find(|c| {
+                crate::text::encode_text(&c.to_string(), charset).is_none()
+            })
+            .expect("a character the set can't hold");
+        return invalid(format!(
+            "{here}: value {} has a character, {} (U+{:04X}), that type \
+             {}'s character set, {charset}, can't hold: give one whose \
+             characters are all in {charset}, or encode the type in a set \
+             that has it, such as UTF-8",
+            repr(s),
+            repr(&c.to_string()),
+            c as u32,
+            vt.key
+        ));
+    }
+    let fits =
+        bytes.is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
     if !fits {
         return invalid(format!(
             "{here}: value {} does not fit the field of type {}",
@@ -2605,7 +2707,8 @@ fn num_cmp(a: &Num, b: &Num) -> Option<std::cmp::Ordering> {
 
 /// Refuses a value outside its type's ValidRange (or every range of an
 /// argument type's ValidRangeSet), as XTCE says a value given in the
-/// document "must be within the ValidRange specified for the type".
+/// document "must be within the ValidRange specified for the type" (XTCE 1.3
+/// schema, line 1364).
 ///
 /// # Arguments
 ///
@@ -3969,21 +4072,7 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            let l = local.get_mut(&mut self.recs);
-            if member.is_empty() {
-                if l.raw.is_none() {
-                    l.raw = Some(t.clone());
-                }
-            } else if l.raw_member(&member).is_none() {
-                if l.raw_members.len() == RAW_MEMBERS {
-                    return unsupported(format!(
-                        "{where_}: raw comparison on {name}, past the \
-                         {RAW_MEMBERS} members and elements of one value \
-                         whose raw values tcs-xtce keeps"
-                    ));
-                }
-                l.raw_members.push((member.clone(), t.clone()));
-            }
+            self.keep_raw(&local, &member, t, &name, where_)?;
         }
         Ok(Side {
             local,
@@ -3992,6 +4081,50 @@ impl Compiler<'_> {
             name,
             raw,
         })
+    }
+
+    /// Has decoding and encoding keep a value's raw value, or a member's or
+    /// element's, beside the value itself, for something that reads it:
+    /// a comparison, or a MathOperationCalibrator's operand, with
+    /// `useCalibratedValue` false.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The value.
+    /// * `member` - The member and element steps into it; empty for the
+    ///              whole value.
+    /// * `t`      - The raw value's type.
+    /// * `name`   - The value's name, for the message.
+    /// * `where_` - What reads it, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a member or element past the [`RAW_MEMBERS`] of
+    /// one value whose raw values tcs-xtce keeps.
+    pub(super) fn keep_raw(
+        &mut self,
+        local: &Shared<Local>,
+        member: &[PathStep],
+        t: &Arc<VType>,
+        name: &str,
+        where_: &str,
+    ) -> Result<()> {
+        let l = local.get_mut(&mut self.recs);
+        if member.is_empty() {
+            if l.raw.is_none() {
+                l.raw = Some(t.clone());
+            }
+        } else if l.raw_member(member).is_none() {
+            if l.raw_members.len() == RAW_MEMBERS {
+                return unsupported(format!(
+                    "{where_}: the raw value of {name}, past the \
+                     {RAW_MEMBERS} members and elements of one value whose \
+                     raw values tcs-xtce keeps"
+                ));
+            }
+            l.raw_members.push((member.to_vec(), t.clone()));
+        }
+        Ok(())
     }
 
     /// Refuses `<`, `<=`, `>` or `>=` on a boolean, a string, binary data

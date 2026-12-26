@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CRCs with reflectData="true", for the resolve-open reading
+     data-reflect:little-endian, which takes their data as little-endian
+     words, and its settings data-reflect-word, data-reflect-tail and
+     data-reflect-direction (incomplete 23). mk/little-endian-crc.mk
+     generates its Rust and C under each of three sets of readings, all
+     with data-reflect-direction:independent: crc-width with pad-front,
+     crc-width with pad-back, and whole-data with leave, and with
+     check-span:to-field for Bits (undefined 25).
+     rust/tests/little_endian_crc.rs tests the Rust, and generates its
+     Python and reads it into the run-time codec itself;
+     cpp/tests/little_endian_crc_test.c runs the C.
+
+     Every CRC starts from InitRemainder and ends with no FinalXOR. Even is
+     "1234" and its CRC-16 (polynomial 1021, initial remainder FFFF), a
+     whole number of 16-bit words; Odd is "123" and the same CRC, a word
+     and a byte left over; Bits is "1", the 4 bits N, its CRC-8
+     (polynomial 07) and 4 bits P after it, so that the CRC covers 12 bits;
+     Dir is "12" and a CRC-16 with direction="leastSignificantBitFirst". -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Le">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U4" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="C" parameterTypeRef="U8"/>
+      <Parameter name="D" parameterTypeRef="U8"/>
+      <Parameter name="N" parameterTypeRef="U4"/>
+      <Parameter name="P" parameterTypeRef="U4"/>
+      <Parameter name="Sum16" parameterTypeRef="U16"/>
+      <Parameter name="Sum8" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Even">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Sum16" reflectData="true">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="Sum16"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Odd">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Sum16" reflectData="true">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="Sum16"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Bits">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="8" parameterRef="Sum8" reflectData="true">
+              <Polynomial>07</Polynomial>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="Sum8"/>
+          <ParameterRefEntry parameterRef="P"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Dir">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="Sum16" reflectData="true"
+                 direction="leastSignificantBitFirst">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="Sum16"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

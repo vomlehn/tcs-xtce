@@ -1,0 +1,4 @@
+section-area: Types and encodings
+section-order: 300
+reading-area: Alarms, algorithms and names
+reading-order: 200

@@ -31,6 +31,7 @@ use crate::dynxtce::interp::{
 };
 use crate::dynxtce::{
     alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
+    Unit, View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -63,6 +64,37 @@ pub enum Datum<'s> {
     Time(f64),
 }
 
+/// A slot's raw value, as [`Store::get_raw`] gives it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum RawValue<'s> {
+    /// The raw value.
+    Value(Datum<'s>),
+    /// Nothing has set the slot.
+    Unset,
+    /// The slot holds an engineering value whose raw value only encoding
+    /// works out, a calibrated value's or a time's, given with
+    /// [`Store::set`] or by its initialValue: it has none until a packet
+    /// holding it is unpacked into the store, or [`Store::set_raw`] gives
+    /// it one. This is not a fault: packing still encodes the value.
+    NotYetEncoded,
+}
+
+impl<'s> RawValue<'s> {
+    /// Gives the raw value, if the slot has one.
+    ///
+    /// # Returns
+    ///
+    /// The value, or `None` for [`RawValue::Unset`] and
+    /// [`RawValue::NotYetEncoded`].
+    pub fn value(self) -> Option<Datum<'s>> {
+        match self {
+            RawValue::Value(d) => Some(d),
+            RawValue::Unset | RawValue::NotYetEncoded => None,
+        }
+    }
+}
+
 /// What [`Mission::measure`] makes of a packet's first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -89,7 +121,8 @@ pub enum RunError {
     /// A handle or store of another mission was given.
     Foreign,
     /// The copies or elements of an entry with slots of its own, as a
-    /// repeated entry or an array entry holding some elements has, were
+    /// repeated entry or a parameter's array entry holding some elements
+    /// has, were
     /// set so that they can't be packed.
     Copies {
         /// What is wrong with them.
@@ -113,6 +146,24 @@ pub enum RunError {
         place: Place,
         /// The value.
         got: Shown,
+        /// The number of the criterion's name, `container: criterion`,
+        /// as [`Mission::field_name`] numbers names.
+        criterion: u32,
+    },
+    /// The program set the field of an error check, which `--resolve-open
+    /// check-encode:reject` refuses, as XTCE doesn't say who fills it in
+    /// (undefined 93).
+    CheckGiven {
+        /// The field's slot.
+        slot: SlotId,
+    },
+    /// A value a telemetry container's RestrictionCriteria of the node
+    /// fixes isn't set, which `--resolve-open
+    /// restriction-encode:must-give` and `restriction-encode:reject`
+    /// refuse (incomplete 7).
+    NotGiven {
+        /// The value's slot.
+        slot: SlotId,
         /// The number of the criterion's name, `container: criterion`,
         /// as [`Mission::field_name`] numbers names.
         criterion: u32,
@@ -329,6 +380,21 @@ impl fmt::Display for RunError {
                      {criterion} of the mission; {NAME})"
                 )
             }
+            RunError::CheckGiven { slot } => write!(
+                f,
+                "the field of an error check is set, which the mission's \
+                 reading of --resolve-open check-encode refuses (slot \
+                 number {} of the mission; {NAME})",
+                slot.index
+            ),
+            RunError::NotGiven { slot, criterion } => write!(
+                f,
+                "a value a criterion of its container fixes isn't set, \
+                 which the mission's reading of --resolve-open \
+                 restriction-encode refuses (slot number {} and criterion \
+                 number {criterion} of the mission; {NAME})",
+                slot.index
+            ),
             RunError::RawInput { place, input, .. } => {
                 let (what, n) = match place {
                     Place::Slot(slot) => ("slot", slot.index as i64),
@@ -375,8 +441,23 @@ impl Mission {
     /// What it says, as `RunError`'s `Display` does, with the field's
     /// name.
     pub fn describe(&self, e: &RunError) -> String {
+        self.describe_as(e, Spelling::Library)
+    }
+
+    /// Describes a packing or unpacking error, as [`Mission::describe`]
+    /// does, naming any setting the way the caller's front end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// What it says.
+    pub fn describe_as(&self, e: &RunError, spelling: Spelling) -> String {
         let mut s = String::new();
-        let _ = self.write_error(e, &mut s);
+        let _ = self.write_error_in_as(e, None, spelling, &mut s);
         s
     }
 
@@ -394,8 +475,31 @@ impl Mission {
     ///
     /// What it says.
     pub fn describe_in(&self, e: &RunError, from: Source<'_>) -> String {
+        self.describe_in_as(e, from, Spelling::Library)
+    }
+
+    /// Describes a packing or unpacking error, as
+    /// [`Mission::describe_in`] does, naming any setting the way the
+    /// caller's front end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `from`     - The store packing read, or the scratch unpacking
+    ///                filled.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// What it says.
+    pub fn describe_in_as(
+        &self,
+        e: &RunError,
+        from: Source<'_>,
+        spelling: Spelling,
+    ) -> String {
         let mut s = String::new();
-        let _ = self.write_error_in(e, Some(from), &mut s);
+        let _ = self.write_error_in_as(e, Some(from), spelling, &mut s);
         s
     }
 
@@ -498,6 +602,36 @@ impl Mission {
         from: Option<Source<'_>>,
         f: &mut dyn fmt::Write,
     ) -> fmt::Result {
+        self.write_error_in_as(e, from, Spelling::Library, f)
+    }
+
+    /// Writes what a packing or unpacking error says, as
+    /// [`Mission::write_error_in`] does, naming any setting the way the
+    /// caller's front end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `from`     - Where a string or binary value it is about is kept,
+    ///                or `None` to say only that it is text.
+    /// * `spelling` - The front end's terms, such as
+    ///                [`Spelling::C`] for the C bridge.
+    /// * `f`        - Where the text goes.
+    ///
+    /// # Returns
+    ///
+    /// Ok.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    pub fn write_error_in_as(
+        &self,
+        e: &RunError,
+        from: Option<Source<'_>>,
+        spelling: Spelling,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
         match e {
             RunError::Packet(c) => {
                 let name = self.field_name(c);
@@ -518,16 +652,28 @@ impl Mission {
                             c.error.kind(),
                             name,
                             why,
-                            Spelling::Library,
+                            [&0, &0],
+                            spelling,
                             f,
                         )
                         .unwrap_or(Ok(()))
                     }
-                    // A codec read at run time names the library's
-                    // settings, not the tcs-xtce program's options.
+                    // The message names the item as the document does,
+                    // in place of the placeholder the error holds; a
+                    // setting it names is in the caller's front end's
+                    // terms.
                     _ => {
-                        write!(f, "{name}: ")?;
-                        c.error.write_as(Spelling::Library, f)
+                        let (_, second) = c.error.names();
+                        let (bits, word) = c.error.numbers();
+                        crate::packet::write_error_message_as(
+                            c.error.kind(),
+                            name,
+                            second,
+                            [&bits, &word],
+                            spelling,
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
                     }
                 }
             }
@@ -581,9 +727,49 @@ impl Mission {
                      that gives one, or have the input read the raw value \
                      (useCalibratedValue=\"false\"){}",
                     self.plan.name(*input),
-                    // A run-time message names settings in the library's
-                    // terms, whichever front end reads it.
-                    crate::setting::render(hint, Spelling::Library,)
+                    crate::setting::render(hint, spelling)
+                )
+            }
+            RunError::CheckGiven { slot } if slot.mission == self.id => {
+                self.write_place(&Place::Slot(*slot), f)?;
+                let why = "XTCE doesn't say whether encoding computes an \
+                     error check's field or writes the value the program \
+                     gives (undefined 93), and so \x02--resolve-open \
+                     check-encode:reject refuses a value set for it: leave \
+                     it unset to have it computed, or give \x01--resolve-open \
+                     check-encode:compute to have one that agrees taken, or \
+                     \x01--resolve-open check-encode:caller-value to have \
+                     it written as set";
+                write!(
+                    f,
+                    " is set, but it is an error check's field; {}",
+                    crate::setting::render(why, spelling)
+                )
+            }
+            RunError::NotGiven { slot, criterion }
+                if slot.mission == self.id =>
+            {
+                self.write_place(&Place::Slot(*slot), f)?;
+                let name = self.plan.name(*criterion);
+                let (n, t) = name.split_once(": ").unwrap_or((name, "?"));
+                let why = if self.resolve.is("restriction-encode", "reject") {
+                    "XTCE doesn't say whether encoding fills in a value a \
+                     telemetry container's RestrictionCriteria fixes or \
+                     needs it given (incomplete 7), which \x02--resolve-open \
+                     restriction-encode:reject refuses: set it, or give \
+                     \x01--resolve-open restriction-encode:fill-missing to \
+                     have it filled in"
+                } else {
+                    "\x02--resolve-open restriction-encode:must-give needs \
+                     each value a telemetry container's RestrictionCriteria \
+                     fixes given: set it, \
+                     or give \x01--resolve-open \
+                     restriction-encode:fill-missing to have it filled in"
+                };
+                write!(
+                    f,
+                    " isn't set, though {n} requires {t}; {}",
+                    crate::setting::render(why, spelling)
                 )
             }
             RunError::Copies { fault, slot, other }
@@ -610,7 +796,7 @@ impl Mission {
                 }
             }
             RunError::Unsupported(w) => {
-                write!(f, "not supported yet: {}", self.reason(*w))
+                write!(f, "not supported yet: {}", self.reason_as(*w, spelling))
             }
             RunError::Computed { slot } if slot.mission == self.id => write!(
                 f,
@@ -764,12 +950,28 @@ impl Mission {
         self.nodes.iter().find_map(|n| {
             n.node.get(recs).fields.iter().find_map(|(_, l)| {
                 let l = l.get(recs);
-                let (first, count) = self.slot_run(l)?;
-                if !(first..first + count).contains(&slot) {
+                let v = match self.field_run(l)? {
+                    Run::Slots(first, count) => {
+                        if !(first..first + count).contains(&slot) {
+                            return None;
+                        }
+                        let v = scratch.work.vals.val(l.id)?;
+                        return nth_scalar(v, l.vt(), slot - first, false);
+                    }
+                    Run::View(v) => v,
+                };
+                // An element of an entry that holds part of its argument.
+                let (p, &first) = v
+                    .elems
+                    .iter()
+                    .enumerate()
+                    .find(|(_, &f)| (f..f + v.each).contains(&slot))?;
+                let (Encoding::Array(e), Some(Val::Arr(xs, used))) =
+                    (&l.vt().enc, scratch.work.vals.val(l.id))
+                else {
                     return None;
-                }
-                let v = scratch.work.vals.val(l.id)?;
-                nth_scalar(v, l.vt(), slot - first, false)
+                };
+                nth_scalar(xs[..*used].get(p)?, &e.elem, slot - first, false)
             })
         })
     }
@@ -856,7 +1058,7 @@ impl Mission {
             return Some(Unsupported::Abstract(&rec.key));
         }
         self.unsupported_reason(node, packing)
-            .map(|w| Unsupported::Uses(self.reason(w)))
+            .map(|w| Unsupported::Uses(self.plan.name(w)))
     }
 
     /// Gives the number of the reason the codec can't run a node's
@@ -885,7 +1087,8 @@ impl Mission {
     }
 
     /// Gives the text of the reason a [`RunError::Unsupported`] gives the
-    /// number of. It doesn't allocate.
+    /// number of, naming any setting in the Rust library's terms. It
+    /// doesn't allocate: the text is written where it is shown.
     ///
     /// # Arguments
     ///
@@ -893,9 +1096,53 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The text, or `?` for a number this mission didn't give.
-    pub fn reason(&self, reason: u32) -> &str {
-        self.plan.name(reason)
+    /// The text, to show with `Display`; `?` for a number this mission
+    /// didn't give.
+    pub fn reason(&self, reason: u32) -> ReasonText<'_> {
+        self.reason_as(reason, Spelling::Library)
+    }
+
+    /// Gives the text of a reason, as [`Mission::reason`] does, naming
+    /// any setting the way the caller's front end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `reason`   - The number.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The text, to show with `Display`.
+    pub fn reason_as(&self, reason: u32, spelling: Spelling) -> ReasonText<'_> {
+        ReasonText {
+            text: self.plan.name(reason),
+            spelling,
+        }
+    }
+}
+
+/// The text of a reason a [`RunError::Unsupported`] gives the number of,
+/// as [`Mission::reason_as`] gives it. It holds the mission's own text,
+/// which marks each setting it names, and writes it with each setting in
+/// the front end's terms as it is shown, so that making it, showing it
+/// into a buffer, or measuring it never allocates: turn it into a
+/// `String` with `to_string` only where one is wanted.
+///
+/// It is `Send` and `Sync`: it borrows the mission's text, and holds no
+/// state that changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReasonText<'m> {
+    /// The mission's text, with a mark where it names a setting; the
+    /// mission keeps it.
+    text: &'m str,
+    /// The terms each setting is named in when the text is written.
+    spelling: Spelling,
+}
+
+impl fmt::Display for ReasonText<'_> {
+    /// Writes the reason with each setting it names in the spelling.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        crate::setting::write(self.text, self.spelling, f)
     }
 }
 
@@ -911,14 +1158,37 @@ pub enum Unsupported<'m> {
     Abstract(&'m str),
 }
 
-impl fmt::Display for Unsupported<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Unsupported<'_> {
+    /// Writes the reason, naming any setting the way the caller's front
+    /// end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    /// * `f`        - Where the text goes.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    pub fn write_as(
+        &self,
+        spelling: Spelling,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
         match self {
             Unsupported::Uses(w) => f.write_str(w),
-            Unsupported::Abstract(k) => {
-                f.write_str(&crate::dynxtce::interp::abstract_refusal(k))
-            }
+            Unsupported::Abstract(k) => f.write_str(&crate::setting::render(
+                &crate::dynxtce::interp::abstract_refusal(k),
+                spelling,
+            )),
         }
+    }
+}
+
+impl fmt::Display for Unsupported<'_> {
+    /// Writes the reason in the library's terms.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_as(Spelling::Library, f)
     }
 }
 
@@ -934,6 +1204,26 @@ impl fmt::Display for Unsupported<'_> {
 pub(crate) fn kind_name(kind: &str) -> &'static str {
     let (other, kinds) = SetError::WANTS.split_last().expect("kinds");
     kinds.iter().find(|k| **k == kind).copied().unwrap_or(other)
+}
+
+/// Gives the name of the kind of value a slot of a type takes: its kind's,
+/// but `string` for a boolean under `--resolve-open boolean-value:string`
+/// (ambiguous 22), which takes the text of its oneStringValue or
+/// zeroStringValue.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The name, as [`kind_name`] gives it.
+pub(crate) fn value_kind_name(vt: &VType) -> &'static str {
+    if vt.bool_text {
+        "string"
+    } else {
+        kind_name(&vt.kind)
+    }
 }
 
 /// Why a value can't be given to a slot.
@@ -1083,6 +1373,19 @@ impl RangeOf {
             "enum" => {}
             _ => return None,
         }
+        RangeOf::of_encoding(vt)
+    }
+
+    /// Gives the limit's kind of a type's IntegerDataEncoding.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The kind and the bits; `None` for a type with another encoding.
+    fn of_encoding(vt: &VType) -> Option<(RangeOf, u32)> {
         let (of, bits) = match &vt.enc {
             Encoding::Int(e) => (
                 match e.encoding.as_str() {
@@ -1347,11 +1650,18 @@ pub struct Store {
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
+    /// Room for a wide integer, made with the store, in which a value
+    /// given for a slot of a type of more than 64 bits is checked before
+    /// the slot changes, so that checking it allocates nothing; locked
+    /// for the length of one check, so that a store shared between
+    /// threads checks one at a time.
+    scratch: Mutex<Val>,
     /// The whole value of each field that has no slots, by its place in
     /// the mission's list of them.
     wholes: Values,
     /// Which values setting a slot accepts, as the mission's
-    /// `--resolve-open` chose.
+    /// `--resolve-open` chose, and whether a raw value's valid ranges
+    /// are checked, as [`Store::skip_raw_range_check`] set it.
     rules: interp::Rules,
 }
 
@@ -1890,6 +2200,108 @@ fn gather_inside(
     Gathered::Whole
 }
 
+/// Where a field's value is among the slots.
+#[derive(Clone, Copy)]
+enum Run<'m> {
+    /// A run of slots: the first, and how many.
+    Slots(usize, usize),
+    /// The argument's slots of the elements of an array entry that holds
+    /// part of its argument.
+    View(&'m View),
+}
+
+impl Run<'_> {
+    /// Gives the first slot the value reads.
+    ///
+    /// # Returns
+    ///
+    /// The slot; `usize::MAX`, as no slot, for a view with no elements.
+    fn first(self) -> usize {
+        match self {
+            Run::Slots(first, _) => first,
+            Run::View(v) => v.elems.first().copied().unwrap_or(usize::MAX),
+        }
+    }
+
+    /// Tells whether a flag is set for any slot the value reads.
+    ///
+    /// # Arguments
+    ///
+    /// * `flags` - A flag for each slot, such as whether the program set
+    ///             it.
+    ///
+    /// # Returns
+    ///
+    /// Whether one is.
+    fn any(self, flags: &[bool]) -> bool {
+        match self {
+            Run::Slots(first, count) => {
+                flags[first..first + count].iter().any(|&s| s)
+            }
+            Run::View(v) => v
+                .elems
+                .iter()
+                .any(|&f| flags[f..f + v.each].iter().any(|&s| s)),
+        }
+    }
+}
+
+/// Builds the value of an array entry that holds part of its argument
+/// from the argument's slots, in its storage.
+///
+/// # Arguments
+///
+/// * `vt`    - The entry's type, an array of a fixed size.
+/// * `view`  - Where its elements are among the argument's slots.
+/// * `dst`   - Its storage.
+/// * `store` - The current values.
+///
+/// # Returns
+///
+/// Whole, if every slot it needs has a value; Missing, if one hasn't;
+/// BadShape, if an element holds an array set in no shape its type
+/// allows.
+fn gather_view(
+    vt: &VType,
+    view: &View,
+    dst: &mut Val,
+    store: &Store,
+) -> Gathered {
+    let (Encoding::Array(e), Val::Arr(es, used)) = (&vt.enc, dst) else {
+        unreachable!("an array")
+    };
+    let mut ok = Gathered::Whole;
+    for (x, &first) in es.iter_mut().zip(&view.elems) {
+        let mut at = first;
+        ok = ok.and(gather(&e.elem, x, store, &mut at));
+    }
+    *used = view.elems.len();
+    ok
+}
+
+/// Puts the value of an array entry that holds part of its argument into
+/// the argument's slots of its elements, leaving the others as they are.
+///
+/// # Arguments
+///
+/// * `vt`    - The entry's type, an array of a fixed size.
+/// * `v`     - The value; `None` makes the elements' slots absent.
+/// * `view`  - Where its elements are among the argument's slots.
+/// * `slots` - The slots.
+fn scatter_view(vt: &VType, v: Option<&Val>, view: &View, slots: &mut Values) {
+    let Encoding::Array(e) = &vt.enc else {
+        unreachable!("an array")
+    };
+    let xs = match v {
+        Some(Val::Arr(xs, used)) => &xs[..*used],
+        _ => &[],
+    };
+    for (p, &first) in view.elems.iter().enumerate() {
+        let mut at = first;
+        scatter(&e.elem, xs.get(p), slots, &mut at);
+    }
+}
+
 /// Builds a value of a packet from its slots, in its storage.
 ///
 /// # Arguments
@@ -1945,7 +2357,9 @@ fn gather(
                 unreachable!("an array")
             };
             let n = slot_count(&e.elem);
-            let fixed = matches!(e.count, Count::Int(_));
+            // Copies that encoding writes one value into
+            // (repeat-encode:same-value) hold the one the program sets.
+            let fixed = matches!(e.count, Count::Int(_)) && !e.same;
             // The storage, made with the store, has room for every element
             // the array's count allows (see interp::template), so nothing
             // is made here.
@@ -2107,11 +2521,12 @@ pub(crate) fn timed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 /// Range, if it is an integer outside the values a calibrated integer
 /// type, or one held as text, holds by its own `sizeInBits` and `signed`,
 /// or an uncalibrated one's or an enumeration's IntegerDataEncoding
-/// holds; OutOfRange, if it is outside the type's valid ranges, isn't one of
-/// an enumeration's values (unless `unlisted-enum:accept` was given), or
-/// is a string with fewer or more characters than its
-/// SizeRangeInCharacters allows, or that doesn't match its
-/// restrictionPattern.
+/// holds, or, rounded, a float type's held in an uncalibrated one;
+/// Encode, if such a float isn't a number or is infinite; OutOfRange, if
+/// it is outside the type's valid ranges, isn't one of an enumeration's
+/// values (unless `unlisted-enum:accept` was given), or is a string with
+/// fewer or more characters than its SizeRangeInCharacters allows, or
+/// that doesn't match its restrictionPattern.
 pub(crate) fn check_datum(
     vt: &VType,
     value: Datum<'_>,
@@ -2121,6 +2536,14 @@ pub(crate) fn check_datum(
     // unlisted-enum:accept keeps others, and then one its encoding holds.
     if !matches!(value, Datum::Enum(_)) {
         check_size(vt, value)?;
+    }
+    // A float in an uncalibrated integer encoding must round to an
+    // integer the encoding holds, which is its raw value.
+    if let Some(f) = float_value(value) {
+        if let Some(Err(e)) = interp::float_count(vt, f, rules) {
+            let range = float_range(vt, f, rules);
+            return Err(range.unwrap_or(SetError::Encode(e)));
+        }
     }
     match value {
         Datum::Enum(x) => {
@@ -2151,6 +2574,56 @@ pub(crate) fn check_datum(
     Ok(())
 }
 
+/// Says why a float type's IntegerDataEncoding without a calibrator
+/// can't hold a value: the integer it rounds to, as encoding rounds it,
+/// is outside the encoding's values.
+///
+/// # Arguments
+///
+/// * `vt`    - The slot's type.
+/// * `x`     - The value given.
+/// * `rules` - How values are rounded, as the mission's `--resolve-open`
+///             says.
+///
+/// # Returns
+///
+/// The Range error, or `None` where the value rounded isn't an integer
+/// of at most 128 bits, such as NaN or an infinity.
+fn float_range(vt: &VType, x: f64, rules: interp::Rules) -> Option<SetError> {
+    use crate::dynxtce::wide;
+    let mode = crate::resolve::rounding(rules.round_all, false);
+    let r = crate::packet::rounded(x, mode);
+    // 2^127, which no i128 reaches.
+    let two_127 = f64::from_bits(u64::from(1023 + 127u32) << 52);
+    if !r.is_finite() || r.abs() >= two_127 {
+        return None;
+    }
+    let (of, bits) = RangeOf::of_encoding(vt)?;
+    Some(SetError::Range {
+        given: wide::from_i128(r as i128),
+        bits,
+        of,
+    })
+}
+
+/// Gives the float a datum is, as a float type's slot takes it: a float,
+/// or an integer, which such a slot holds as a float.
+///
+/// # Arguments
+///
+/// * `d` - The datum.
+///
+/// # Returns
+///
+/// The float, or `None` for a datum of any other kind.
+fn float_value(d: Datum<'_>) -> Option<f64> {
+    match d {
+        Datum::Float(f) => Some(f),
+        Datum::Int(i) => Some(i as f64),
+        _ => None,
+    }
+}
+
 /// Puts a datum into a slot's storage, checked against its kind and the
 /// room it has.
 ///
@@ -2172,11 +2645,7 @@ pub(crate) fn put_datum(
     d: Datum<'_>,
 ) -> Result<(), SetError> {
     let kind = || SetError::Kind {
-        want: if vt.bool_text {
-            "string"
-        } else {
-            kind_name(&vt.kind)
-        },
+        want: value_kind_name(vt),
     };
     match (vt.kind.as_str(), d) {
         ("int", Datum::Int(i)) if vt.wide() => {
@@ -2313,11 +2782,13 @@ impl Store {
     /// Range, if it is an integer outside the values a calibrated integer
     /// type, or one held as text, holds by its own `sizeInBits` and
     /// `signed` attributes, such as a negative value of an unsigned one,
-    /// or that an uncalibrated one's IntegerDataEncoding holds;
-    /// OutOfRange, if it is outside the type's valid ranges, isn't one of
-    /// an enumeration's values (unless `--resolve-open
-    /// unlisted-enum:accept` was given), or is longer than the slot holds;
-    /// Foreign, for another mission's slot.
+    /// or that an uncalibrated one's IntegerDataEncoding holds, or a
+    /// float, rounded as packing rounds it, outside what a float type's
+    /// IntegerDataEncoding without a calibrator holds; Encode, if such a
+    /// float isn't a number or is infinite; OutOfRange, if it is outside
+    /// the type's valid ranges, isn't one of an enumeration's values
+    /// (unless `--resolve-open unlisted-enum:accept` was given), or is
+    /// longer than the slot holds; Foreign, for another mission's slot.
     pub fn set(
         &mut self,
         slot: SlotId,
@@ -2330,6 +2801,11 @@ impl Store {
         let vt = self.types[i].clone();
         // Checked before the slot changes.
         check_datum(&vt, value, self.rules)?;
+        // Its raw value, where it has one apart from it that only it
+        // gives; check_datum has refused one the encoding can't hold.
+        let count = float_value(value)
+            .and_then(|f| interp::float_count(&vt, f, self.rules))
+            .and_then(Result::ok);
         let mut x = self.values.take(i as i64);
         match put_datum(&vt, self.caps[i], &mut x, value) {
             Ok(()) => {
@@ -2339,6 +2815,17 @@ impl Store {
                 }
                 self.values.put(i as i64, x);
                 self.raws.absent(i as i64);
+                // A float in an uncalibrated integer encoding has the
+                // integer that encoding holds as its raw value, kept
+                // where get_raw finds it; packing still packs the value.
+                if let Some(d) = count {
+                    let mut r = self.raws.take(i as i64);
+                    let rt = &self.raw_types[i];
+                    match put_datum(rt, self.caps[i], &mut r, d) {
+                        Ok(()) => self.raws.put(i as i64, r),
+                        Err(_) => self.raws.restore(i as i64, r),
+                    }
+                }
                 self.raw_set[i] = false;
                 self.program_set[i] = true;
                 self.from_initial[i] = false;
@@ -2356,11 +2843,20 @@ impl Store {
         }
     }
 
-    /// Gives a slot's raw value: what the packet held, before its
-    /// calibrator, for a calibrated slot, or before its units, scale and
-    /// offset, for a time held in an integer or float encoding (an
-    /// integer or a float, not a time); what `set_raw` gave; or, where it
-    /// has neither, such as a slot given a value by `set`, its value.
+    /// Gives a slot's raw value, its encoded value: what the packet held,
+    /// before its calibrator, for a calibrated slot, or before its units,
+    /// scale and offset, for a time held in an integer or float encoding
+    /// (an integer or a float, not a time); the integer an integer
+    /// encoding held, such as a boolean's 0 or 1 or an enumeration's
+    /// value; the text of a boolean held as text, its `oneStringValue` or
+    /// `zeroStringValue`; or what `set_raw` gave. A float set with
+    /// [`Store::set`] in an integer encoding without a calibrator gives
+    /// the integer that encoding holds for it. A calibrated value or a
+    /// time set with [`Store::set`], or holding its initialValue, has no
+    /// raw value yet: encoding works it out, and a calibrator may read
+    /// the packet's other values, so it is [`RawValue::NotYetEncoded`] until
+    /// a packet holding it is unpacked into the store or
+    /// [`Store::set_raw`] gives it one.
     ///
     /// # Arguments
     ///
@@ -2368,22 +2864,60 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The raw value, or `None` if nothing has set it.
-    pub fn get_raw(&self, slot: SlotId) -> Option<Datum<'_>> {
+    /// The raw value; [`RawValue::Unset`] if nothing has set the slot, or
+    /// it is another mission's; or [`RawValue::NotYetEncoded`].
+    pub fn get_raw(&self, slot: SlotId) -> RawValue<'_> {
         if slot.mission != self.mission {
-            return None;
+            return RawValue::Unset;
         }
-        match self.raws.val(slot.index as i64) {
-            Some(v) => Some(to_datum(v)),
-            None => self.get(slot),
+        let i = slot.index;
+        let not_yet = self.raws.val(i as i64).is_none()
+            && self.values.val(i as i64).is_some()
+            && interp::keeps_raw(&self.types[i]);
+        if not_yet {
+            return RawValue::NotYetEncoded;
+        }
+        match self.given_raw(i) {
+            Some(d) => RawValue::Value(d),
+            None => RawValue::Unset,
         }
     }
 
-    /// Gives a slot a raw value, which packing writes as it is: it is
-    /// not calibrated, and is checked against its encoding only, not the
-    /// type's valid ranges, so that a test can send a value that no
-    /// engineering value gives. The slot has no engineering value until
-    /// one is set or unpacked.
+    /// Gives a slot's raw value as the program gave it, or as unpacking
+    /// kept it, for comparing with what decoding a packet gives: its raw
+    /// value where it has one apart from its value, and otherwise its
+    /// value as its raw value shows it (see `interp::raw_view`), which
+    /// for a calibrated value or a time set with [`Store::set`] is its
+    /// engineering value.
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - The slot's index.
+    ///
+    /// # Returns
+    ///
+    /// The value, or `None` if nothing has set it.
+    fn given_raw(&self, i: usize) -> Option<Datum<'_>> {
+        match self.raws.val(i as i64) {
+            Some(v) => Some(to_datum(v)),
+            None => {
+                let v = self.values.val(i as i64)?;
+                Some(interp::raw_view(v, &self.types[i]))
+            }
+        }
+    }
+
+    /// Gives a slot a raw value, which packing writes as it is: it is not
+    /// calibrated. It is checked against its encoding, and, unless
+    /// [`Store::skip_raw_range_check`] turned that check off, against the
+    /// type's valid ranges, as encoding an engineering value checks it:
+    /// the ranges `--resolve-open valid-range-domain:raw` applies to the
+    /// raw value, or, for a type with no calibrator, its ranges, are
+    /// checked now; ranges that apply to the calibrated value are
+    /// checked when the packet is packed, against the value the
+    /// calibrator gives, since a calibrator may read the packet's other
+    /// values. The slot has no engineering value until one is set or
+    /// unpacked.
     ///
     /// # Arguments
     ///
@@ -2396,8 +2930,9 @@ impl Store {
     ///
     /// Kind, if the value is of another kind than the encoding's;
     /// Range, if it is an integer that the IntegerDataEncoding doesn't
-    /// hold; OutOfRange, if it is longer than the slot holds; Foreign, for
-    /// another mission's slot.
+    /// hold; OutOfRange, if it is longer than the slot holds, or lies
+    /// outside the valid ranges that apply to it; Foreign, for another
+    /// mission's slot.
     pub fn set_raw(
         &mut self,
         slot: SlotId,
@@ -2410,6 +2945,15 @@ impl Store {
         let rt = self.raw_types[i].clone();
         // Checked before the slot changes, as set checks.
         check_size(&rt, value)?;
+        // The ranges are checked on scratch storage first, so that a value
+        // they refuse leaves the raw value set before: only a number has
+        // ranges, and only a wide one needs the store's room for it.
+        if !matches!(value, Datum::Str(_) | Datum::Binary(_)) {
+            self.with_scratch(rt.wide(), |y| {
+                put_datum(&rt, self.caps[i], y, value)?;
+                self.check_raw_range(i, y)
+            })?;
+        }
         let mut x = self.raws.take(i as i64);
         if let Err(e) = put_datum(&rt, self.caps[i], &mut x, value) {
             // A raw value set before stays, as a refused set leaves the
@@ -2462,12 +3006,83 @@ impl Store {
         } else {
             check_datum(vt, value, self.rules)?;
         }
-        let mut x = Val::Bool(false);
-        put_datum(vt, self.caps[i], &mut x, value)?;
-        if !raw && vt.wide() && interp::check_valid(vt, &x).is_err() {
-            return Err(SetError::OutOfRange);
+        self.with_scratch(vt.wide(), |x| {
+            put_datum(vt, self.caps[i], x, value)?;
+            if raw {
+                self.check_raw_range(i, x)?;
+            } else if vt.wide() && interp::check_valid(vt, x).is_err() {
+                return Err(SetError::OutOfRange);
+            }
+            Ok(())
+        })
+    }
+
+    /// Runs a check of a value given for a slot on storage the slot's
+    /// own value doesn't use: the store's room for a wide integer, for a
+    /// type of more than 64 bits, so that nothing is allocated, or else
+    /// storage of its own, which a value of at most 64 bits needs no room
+    /// for.
+    ///
+    /// # Arguments
+    ///
+    /// * `wide` - Whether the slot's type is of more than 64 bits.
+    /// * `f`    - The check, given the storage.
+    ///
+    /// # Returns
+    ///
+    /// What the check returns.
+    fn with_scratch<R>(&self, wide: bool, f: impl FnOnce(&mut Val) -> R) -> R {
+        if wide {
+            let mut x = self.scratch.lock().unwrap_or_else(|e| e.into_inner());
+            f(&mut x)
+        } else {
+            f(&mut Val::Bool(false))
         }
-        Ok(())
+    }
+
+    /// Checks a raw value given for a slot against the valid ranges of
+    /// the slot's type that apply to it outside a packet, unless
+    /// [`Store::skip_raw_range_check`] turned the check off (see
+    /// [`Store::set_raw`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - The slot's index.
+    /// * `x` - The raw value, as the store holds it.
+    ///
+    /// # Errors
+    ///
+    /// OutOfRange, if it lies outside them.
+    fn check_raw_range(&self, i: usize, x: &Val) -> Result<(), SetError> {
+        if self.rules.skip_raw_range {
+            return Ok(());
+        }
+        interp::check_raw_valid(&self.types[i], x, None)
+            .map_err(|_| SetError::OutOfRange)
+    }
+
+    /// Says whether a raw value given with [`Store::set_raw`] is checked
+    /// against its type's valid ranges, when it is set and when it is
+    /// packed. The check is made by default; turning it off is the only
+    /// way to send a raw value outside them, such as to test how the
+    /// other end refuses one. The check against the value's encoding is
+    /// made all the same.
+    ///
+    /// # Arguments
+    ///
+    /// * `skip` - True to skip the check, false to make it again.
+    pub fn skip_raw_range_check(&mut self, skip: bool) {
+        self.rules.skip_raw_range = skip;
+    }
+
+    /// Says whether [`Store::skip_raw_range_check`] turned the check of
+    /// raw values against their valid ranges off.
+    ///
+    /// # Returns
+    ///
+    /// True if the check is skipped.
+    pub fn skips_raw_range_check(&self) -> bool {
+        self.rules.skip_raw_range
     }
 
     /// Takes a slot's value away.
@@ -2553,6 +3168,9 @@ impl Mission {
             program_set: vec![false; self.slots.len()],
             from_initial: vec![false; self.slots.len()],
             work: Mutex::new(Workspace::new(&self.plan)),
+            scratch: Mutex::new(Val::Big(Box::new(
+                crate::dynxtce::wide::from_i128(0),
+            ))),
             wholes: Values::like(&self.whole_templates),
             rules: self.plan.rules,
         };
@@ -2820,6 +3438,12 @@ impl Mission {
             interp::decode(n, bytes, &self.plan, &mut scratch.work)
         };
         let d = got.map_err(|e| self.codec_error(e, &scratch.work))?;
+        // The bytes are the packet: any after it are refused unless
+        // trailing-data:ignore-trailing (undefined 92).
+        if d.used < bytes.len() && !self.plan.ignore_trailing {
+            let key = &self.nodes[node.index].node.get(self.plan.recs()).key;
+            return Err(RunError::Packet(interp::trailing(&self.plan, key)));
+        }
         let id = self.node_id(&d.node);
         let dn = d.node.get(self.plan.recs());
         for (_, l) in &dn.fields {
@@ -2880,9 +3504,24 @@ impl Mission {
             scratch.touched_wholes.push(w);
             return;
         }
-        let Some((first, count)) = self.slot_run(l) else {
-            return;
+        let run = match self.field_run(l) {
+            Some(Run::Slots(first, count)) => (first, count),
+            Some(Run::View(view)) => {
+                // Absent: it keeps the value it had.
+                if let Some(v) = scratch.work.vals.val(l.id) {
+                    let rt = self.plan.raw_type(l.id).unwrap_or(vt);
+                    let r = scratch.work.raws.val(l.id);
+                    scatter_view(vt, Some(v), view, &mut scratch.values);
+                    scatter_view(rt, r, view, &mut scratch.raws);
+                    for &f in &view.elems {
+                        scratch.touched.extend(f..f + view.each);
+                    }
+                }
+                return;
+            }
+            None => return,
         };
+        let (first, count) = run;
         // Absent: it keeps the value it had.
         let Some(v) = scratch.work.vals.val(l.id) else {
             return;
@@ -2917,6 +3556,11 @@ impl Mission {
             let mut seen = std::collections::HashSet::new();
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
+                // An entry that holds part of its argument reads the
+                // argument's slots.
+                if self.views.contains_key(&l.id) {
+                    continue;
+                }
                 let t = self.plan.template(l.vt());
                 let later = self.copy_names.later.contains(&l.id);
                 // Values of one parameter in alternatives laid over one
@@ -3036,10 +3680,12 @@ impl Mission {
         // to check against one the program sets.
         let mut fixed_checks = Vec::with_capacity(self.nodes.len());
         let mut fixed_by_assignment = Vec::with_capacity(self.nodes.len());
+        let mut fixed_by_restriction = Vec::with_capacity(self.nodes.len());
         for n in &self.nodes {
             let nb = n.node.get(recs);
-            // Each fixing criterion, with the container it is of.
-            let mut whose: Vec<(&str, &Shared<crate::model::Criterion>)> =
+            // Each fixing criterion, with the container it is of and
+            // whether it is in CommandMetaData (incomplete 7).
+            let mut whose: Vec<(&str, &Shared<crate::model::Criterion>, bool)> =
                 Vec::new();
             let chain = n.node.chain(recs);
             for (m, own) in
@@ -3049,7 +3695,11 @@ impl Mission {
                 let terms = if own { &nb.own_criteria } else { &mb.criteria };
                 for t in terms {
                     if let crate::model::Term::Criterion(c) = t {
-                        whose.push((mb.key.as_str(), c));
+                        whose.push((
+                            mb.key.as_str(),
+                            c,
+                            mb.in_command_metadata,
+                        ));
                     }
                 }
             }
@@ -3058,7 +3708,11 @@ impl Mission {
                 if let crate::model::Item::Require(r) = it {
                     for t in r.criteria.iter().filter(|_| r.fixes) {
                         if let crate::model::Term::Criterion(c) = t {
-                            whose.push((r.container.as_str(), c));
+                            whose.push((
+                                r.container.as_str(),
+                                c,
+                                r.in_command_metadata,
+                            ));
                         }
                     }
                 }
@@ -3071,6 +3725,7 @@ impl Mission {
                 .collect();
             let mut checks = Vec::new();
             let mut by_assignment = Vec::new();
+            let mut by_restriction = Vec::new();
             for (l, lit) in &nb.fixed.0 {
                 let Some((slot, 1)) = self.slot_run(l.get(recs)) else {
                     continue;
@@ -3078,8 +3733,8 @@ impl Mission {
                 if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
                     continue;
                 }
-                let Some((container, cs)) =
-                    whose.iter().find(|(_, c)| c.get(recs).local.same(l))
+                let Some((container, cs, in_commands)) =
+                    whose.iter().find(|(_, c, _)| c.get(recs).local.same(l))
                 else {
                     continue;
                 };
@@ -3091,12 +3746,22 @@ impl Mission {
                 checks.push((slot, v, id));
                 by_assignment
                     .push(self.assignment_criteria.contains(&cs.index()));
+                // A RestrictionCriteria in CommandMetaData is an assertion
+                // whose values the system finds, as the Element
+                // Description says, so it is filled in under every
+                // reading; only telemetry's is left to restriction-encode.
+                by_restriction.push(
+                    !self.all_assignment_criteria.contains(&cs.index())
+                        && !in_commands,
+                );
             }
             fixed_checks.push(checks);
             fixed_by_assignment.push(by_assignment);
+            fixed_by_restriction.push(by_restriction);
         }
         self.fixed_checks = fixed_checks;
         self.fixed_by_assignment = fixed_by_assignment;
+        self.fixed_by_restriction = fixed_by_restriction;
         // The packet lengths and checksums of each node.
         self.computed_slots = self
             .nodes
@@ -3196,6 +3861,24 @@ impl Mission {
         self.whole_by_id.get(&l.id).copied()
     }
 
+    /// Gives where a field's value is among the slots: a run of them, as
+    /// [`Mission::slot_run`] gives it, or, for an array entry that holds
+    /// part of its argument, the argument's slots of its elements.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The field's Local.
+    ///
+    /// # Returns
+    ///
+    /// Where it is; `None` if the field has no slots.
+    fn field_run(&self, l: &Local) -> Option<Run<'_>> {
+        match self.views.get(&l.id) {
+            Some(v) => Some(Run::View(v)),
+            None => self.slot_run(l).map(|(f, n)| Run::Slots(f, n)),
+        }
+    }
+
     /// Gives the slots a field's value is spread over.
     ///
     /// # Arguments
@@ -3262,6 +3945,33 @@ impl Mission {
         Ok(())
     }
 
+    /// Gives the units of a slot's value: the Units of the UnitSet of the
+    /// slot's type -- for a parameter or argument, its type's; for a
+    /// member or element of one, the member's or element's type's -- in
+    /// document order, inherited from the type's base type where the type
+    /// gives none of its own, and with the defaults the XTCE schemas give
+    /// a Unit's attributes left out: power 1, factor `"1"` and form
+    /// calibrated. The Units are resolved when the mission is read, so
+    /// asking allocates nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - The slot's handle, such as [`Mission::parameter`]
+    ///            gives, which must be this mission's.
+    ///
+    /// # Returns
+    ///
+    /// The Units; empty where the type has no UnitSet, or its kind has
+    /// none (a time, whose Encoding's `units` this doesn't give).
+    ///
+    /// # Panics
+    ///
+    /// If the handle is another mission's.
+    pub fn units(&self, slot: SlotId) -> &[Unit] {
+        assert_eq!(slot.mission, self.id, "a SlotId of another mission");
+        &self.types[self.slot_type_index[slot.index]].units
+    }
+
     /// Evaluates the alarms of the values of the packet last unpacked into
     /// a scratch, on that packet alone: change ranges, minViolations and
     /// minConformance count only it (see [`Mission::monitor_alarms`]).
@@ -3296,10 +4006,13 @@ impl Mission {
         }
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
-            alarms::levels(
+            // Without a monitor, no change range is judged, so none
+            // fails.
+            let _ = alarms::levels(
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
+                false,
                 &mut f,
             );
         }
@@ -3312,7 +4025,12 @@ impl Mission {
     /// member and element has its own. A sample whose ValidityCondition
     /// doesn't hold is neither counted nor recorded, except under
     /// `--resolve-open validity-effect:mark-only`, nor is an element not
-    /// decoded.
+    /// decoded. Under `--resolve-open change-too-few:no-level`, a sample a
+    /// change range has too few samples before to judge has no level
+    /// (`None`): it is recorded, but not counted. Under `--resolve-open
+    /// percent-change-baseline-zero:error`, a sample whose change range's
+    /// change is a percentage of a sample of 0 has no level either: it is
+    /// recorded, but not counted (see Errors).
     ///
     /// # Arguments
     ///
@@ -3323,7 +4041,15 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch or monitor is another mission's.
+    /// Foreign, if the scratch or monitor is another mission's; Packet,
+    /// with the error `PercentOfZero` naming the value, when a change
+    /// range's change is a percentage of an earlier sample of 0, which
+    /// can't be judged under `--resolve-open
+    /// percent-change-baseline-zero:error`. That value is given to `f`
+    /// with no level; its sample is recorded but not counted toward
+    /// minViolations; and the packet's other values are still judged and
+    /// given to `f` with their levels. When more than one
+    /// value can't be judged, the error names the first.
     pub fn monitor_alarms(
         &self,
         scratch: &Scratch,
@@ -3337,13 +4063,75 @@ impl Mission {
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
             let m = Some((monitor, &self.monitored, t));
-            alarms::levels(
+            let got = alarms::levels(
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 m,
+                false,
                 &mut f,
             );
+            if let Err(name) = got {
+                return Err(RunError::Packet(CodecError {
+                    error: PacketError::PercentOfZero { field: "field" },
+                    field: self.plan.name_id(name),
+                    detail: interp::NO_DETAIL,
+                }));
+            }
         }
+        Ok(())
+    }
+
+    /// Evaluates the alarms of the values the program has set in a store
+    /// for a container or meta-command, as `--resolve-open
+    /// command-alarm-check:on-set` reads XTCE: the alarm of a value of a
+    /// parameter type a CommandMetaData defines is checked each time the
+    /// value is set, as a decoded value's is when it arrives (undefined
+    /// 153). Only such values are given, on these values alone: change
+    /// ranges, minViolations and minConformance count only them, as
+    /// [`Mission::alarms`] counts a packet. Each is given as
+    /// [`Mission::alarms`] gives a decoded one: one for a value in no
+    /// array, `None` when it isn't set, and one for each element set of
+    /// an array.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The values set.
+    /// * `f`      - Called as [`Mission::alarms`] calls it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under any other reading of `command-alarm-check`,
+    /// with a reason naming the reading in force and `on-set`, or if the
+    /// node can't be packed; Packet, with the error `BadSize`, if a value
+    /// set is of another shape than its field; Foreign, for another
+    /// mission's node or store.
+    pub fn set_alarms(
+        &self,
+        node: NodeId,
+        values: &Store,
+        mut f: impl FnMut(&str, &[u32], Option<AlarmLevel>),
+    ) -> Result<(), RunError> {
+        if node.mission != self.id || values.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        if let Some(w) = self.set_alarms_refused {
+            return Err(RunError::Unsupported(w));
+        }
+        if let Some(w) = self.unsupported_reason(node, true) {
+            return Err(RunError::Unsupported(w));
+        }
+        let n = &self.nodes[node.index].node;
+        let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
+        self.gather_fields(n, values, &mut ws, &[])?;
+        // Without a monitor, no change range is judged, so none fails.
+        let _ = alarms::levels(
+            n.get(self.plan.recs()),
+            &ws.vals,
+            None,
+            true,
+            &mut f,
+        );
         Ok(())
     }
 
@@ -3357,7 +4145,9 @@ impl Mission {
     ///               the document gives it, not generated code's
     ///               identifier) and value: `Absent` when an input is
     ///               absent, or a custom algorithm's function isn't set
-    ///               or gives none; a value of the
+    ///               or gives none, or, under `--resolve-open
+    ///               withheld-input:skip`, an input is withheld (see
+    ///               `validity-effect:withhold`); a value of the
     ///               output parameter's type, or `Failed`, under
     ///               `--resolve-open algorithm-output:typed`. Nothing is
     ///               called if the last unpacking failed.
@@ -3381,6 +4171,85 @@ impl Mission {
                 &scratch.outputs,
                 &mut f,
             );
+        }
+        Ok(())
+    }
+
+    /// Gathers the current values of a container's or meta-command's
+    /// fields from a store into a workspace, as packing starts by doing.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`      - The container or meta-command.
+    /// * `values` - The current values.
+    /// * `ws`     - The workspace, the store's own, locked.
+    /// * `waived` - The criteria packing waives, as
+    ///              [`Mission::step_waivers`] gives them; none for
+    ///              anything but packing.
+    ///
+    /// # Errors
+    ///
+    /// Packet, with the error `BadSize`, if a value set is of another
+    /// shape than its field.
+    fn gather_fields(
+        &self,
+        n: &Shared<Node>,
+        values: &Store,
+        ws: &mut Workspace,
+        waived: &[interp::Waiver],
+    ) -> Result<(), RunError> {
+        ws.vals.clear();
+        ws.vals.set_waived(waived);
+        ws.given.fill(false);
+        ws.slot.fill(usize::MAX);
+        ws.skip_raw_range = values.rules.skip_raw_range;
+        let nb = n.get(self.plan.recs());
+        // The fields, and the values a waived assignment would have fixed,
+        // which are no fields of the packet: the program sets them.
+        let lifted = nb.fixed.0.iter().map(|(l, _)| l).filter(|l| {
+            let id = l.get(self.plan.recs()).id;
+            waived.iter().any(|w| w.local == id)
+        });
+        for l in nb.fields.iter().map(|(_, l)| l).chain(lifted) {
+            let l = l.get(self.plan.recs());
+            let vt = l.vt();
+            if let Some(w) = self.whole_of(l) {
+                // A field with no slots, from its whole value.
+                if let Some(v) = values.wholes.val(w as i64) {
+                    let mut x = ws.vals.take(l.id);
+                    assign(&mut x, v);
+                    ws.vals.put(l.id, x);
+                }
+                continue;
+            }
+            let Some(run) = self.field_run(l) else {
+                continue;
+            };
+            ws.slot[l.id as usize] = run.first();
+            let mut x = ws.vals.take(l.id);
+            let got = match run {
+                Run::Slots(first, _) => {
+                    let mut at = first;
+                    gather(vt, &mut x, values, &mut at)
+                }
+                Run::View(v) => gather_view(vt, v, &mut x, values),
+            };
+            match got {
+                Gathered::Whole => {
+                    ws.vals.put(l.id, x);
+                    // One the program set, not one unpacking filled.
+                    ws.given[l.id as usize] = run.any(&values.program_set);
+                }
+                Gathered::Missing => ws.vals.restore(l.id, x),
+                Gathered::BadShape => {
+                    ws.vals.restore(l.id, x);
+                    return Err(RunError::Packet(CodecError {
+                        error: PacketError::BadSize { field: "field" },
+                        field: self.plan.name_id(&l.name),
+                        detail: interp::NO_DETAIL,
+                    }));
+                }
+            }
         }
         Ok(())
     }
@@ -3412,6 +4281,37 @@ impl Mission {
         values: &Store,
         out: &'b mut Buffer,
     ) -> Result<&'b [u8], RunError> {
+        self.pack_waiving(node, values, out, &[])
+    }
+
+    /// Packs a packet as [`Mission::pack`] does, but for the criteria it
+    /// waives: the ArgumentAssignments whose arguments a block's step
+    /// gives values of its own, under `--resolve-open
+    /// block-step-override:step` (undefined 60), whose values are sent as
+    /// the program set them.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values.
+    /// * `out`    - The buffer the bytes go to.
+    /// * `waived` - The waived criteria, as [`Mission::step_waivers`]
+    ///              gives them.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::pack`]'s.
+    pub(crate) fn pack_waiving<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        out: &'b mut Buffer,
+        waived: &[interp::Waiver],
+    ) -> Result<&'b [u8], RunError> {
         if node.mission != self.id || values.mission != self.id {
             return Err(RunError::Foreign);
         }
@@ -3420,48 +4320,8 @@ impl Mission {
         }
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
-        ws.vals.clear();
-        ws.given.fill(false);
-        ws.slot.fill(usize::MAX);
-        for (_, l) in &n.get(self.plan.recs()).fields {
-            let l = l.get(self.plan.recs());
-            let vt = l.vt();
-            if let Some(w) = self.whole_of(l) {
-                // A field with no slots, from its whole value.
-                if let Some(v) = values.wholes.val(w as i64) {
-                    let mut x = ws.vals.take(l.id);
-                    assign(&mut x, v);
-                    ws.vals.put(l.id, x);
-                }
-                continue;
-            }
-            let Some((first, count)) = self.slot_run(l) else {
-                continue;
-            };
-            ws.slot[l.id as usize] = first;
-            let mut x = ws.vals.take(l.id);
-            let mut at = first;
-            match gather(vt, &mut x, values, &mut at) {
-                Gathered::Whole => {
-                    ws.vals.put(l.id, x);
-                    // One the program set, not one unpacking filled.
-                    ws.given[l.id as usize] = values.program_set
-                        [first..first + count]
-                        .iter()
-                        .any(|&s| s);
-                }
-                Gathered::Missing => ws.vals.restore(l.id, x),
-                Gathered::BadShape => {
-                    ws.vals.restore(l.id, x);
-                    return Err(RunError::Packet(CodecError {
-                        error: PacketError::BadSize { field: "field" },
-                        field: self.plan.name_id(&l.name),
-                        detail: interp::NO_DETAIL,
-                    }));
-                }
-            }
-        }
-        self.check_fixed(node.index, values, &ws.vals)?;
+        self.gather_fields(n, values, &mut ws, waived)?;
+        self.check_fixed(node.index, values, &ws.vals, waived)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
             Ok(b) => b,
@@ -3606,7 +4466,9 @@ impl Mission {
 
     /// Checks, after packing, that each packet length or checksum the
     /// program set for a node agrees with what packing wrote: only when
-    /// it set one, the bytes are decoded again to read them.
+    /// it set one, the bytes are decoded again to read them. Under
+    /// `--resolve-open check-encode:reject` a checksum the program set is
+    /// refused whatever its value (undefined 93).
     ///
     /// # Arguments
     ///
@@ -3618,7 +4480,8 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Computed, naming the slot, for one that doesn't agree.
+    /// Computed, naming the slot, for one that doesn't agree; CheckGiven,
+    /// naming the slot, for a checksum set under `check-encode:reject`.
     fn check_computed(
         &self,
         node: usize,
@@ -3628,8 +4491,18 @@ impl Mission {
         bytes: &[u8],
     ) -> Result<(), RunError> {
         let set = &self.computed_slots[node];
-        if !set.iter().any(|&(slot, _)| store.program_set[slot]) {
+        let Some(&(given, _)) =
+            set.iter().find(|&&(slot, _)| store.program_set[slot])
+        else {
             return Ok(());
+        };
+        if self.resolve.is("check-encode", "reject") {
+            return Err(RunError::CheckGiven {
+                slot: SlotId {
+                    mission: self.id,
+                    index: given,
+                },
+            });
         }
         interp::decode(n, bytes, &self.plan, ws).map_err(RunError::Packet)?;
         for &(slot, id) in set {
@@ -3641,7 +4514,7 @@ impl Mission {
                 mission: self.id,
                 index: slot,
             };
-            if wrote.is_none() || wrote != store.get_raw(slot) {
+            if wrote.is_none() || wrote != store.given_raw(slot.index) {
                 return Err(RunError::Computed { slot });
             }
         }
@@ -3652,30 +4525,61 @@ impl Mission {
     /// argument assignment's, that the program set, or that still holds
     /// its initialValue, has the value it fixes: one set as an
     /// engineering value is that value, and one set raw is the raw value
-    /// encoding it gives. One unpacking filled is written over.
+    /// encoding it gives. One unpacking filled is written over. One a
+    /// telemetry container's RestrictionCriteria fixes that has no value
+    /// is filled in under `--resolve-open restriction-encode:fill-missing`,
+    /// and refused under its other readings (incomplete 7); one a
+    /// RestrictionCriteria in CommandMetaData fixes is filled in under
+    /// every reading, as the Element Description says (660.1-G-2,
+    /// 4.4.5.2.4.8, p. 4-168).
     ///
     /// # Arguments
     ///
-    /// * `node`  - The node's place.
-    /// * `store` - The current values.
-    /// * `vals`  - The values of the packet, which a calibrator turning
-    ///             the fixed value into a raw one reads.
+    /// * `node`   - The node's place.
+    /// * `store`  - The current values.
+    /// * `vals`   - The values of the packet, which a calibrator turning
+    ///              the fixed value into a raw one reads.
+    /// * `waived` - The criteria packing waives (see
+    ///              [`Mission::pack_waiving`]): the values they fix aren't
+    ///              checked.
     ///
     /// # Errors
     ///
     /// Requires, naming the slot, its value and the criterion, for one
-    /// that doesn't.
+    /// that doesn't; NotGiven, naming the slot and the criterion, for one
+    /// a telemetry container's RestrictionCriteria fixes that is unset,
+    /// unless `restriction-encode:fill-missing`.
     fn check_fixed(
         &self,
         node: usize,
         store: &Store,
         vals: &dyn Look,
+        waived: &[interp::Waiver],
     ) -> Result<(), RunError> {
         let checks = self.fixed_checks[node].iter();
         for (k, (slot, want, criterion)) in checks.enumerate() {
+            // A value a block's step gives in place of an assignment's.
+            if waived.iter().any(|w| w.slot == *slot) {
+                continue;
+            }
             // An initialValue the store still holds is checked too,
             // though the program didn't give it.
             if !store.program_set[*slot] && !store.from_initial[*slot] {
+                // One unpacking filled has a value, which is written
+                // over; one with none is filled in only under
+                // fill-missing.
+                if self.fixed_by_restriction[node][k]
+                    && store.values.val(*slot as i64).is_none()
+                    && !self.resolve.is("restriction-encode", "fill-missing")
+                {
+                    return Err(RunError::NotGiven {
+                        slot: SlotId {
+                            mission: self.id,
+                            index: *slot,
+                        },
+                        criterion: *criterion,
+                    });
+                }
                 continue;
             }
             // Under assignment-initial:assignment-wins, an assignment
@@ -3827,6 +4731,12 @@ impl Mission {
         let Count::Dyn(d) = &e.count else {
             return Ok(());
         };
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one, whatever the
+        // count; encoding checks there is one.
+        if e.same {
+            return Ok(());
+        }
         let (Some(c), Some(Val::Arr(_, used))) = (&d.local, ws.vals.val(l.id))
         else {
             return Ok(());

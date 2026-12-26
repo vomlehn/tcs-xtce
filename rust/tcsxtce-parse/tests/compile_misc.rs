@@ -811,7 +811,6 @@ fn math_operation_double_overflow() {
 fn math_operation_rejected() {
     for (items, why) in [
         (&["x", "+"][..], "has too few operands"),
-        (&["x", "2"][..], "leaves 2 values on its stack"),
         (&["x", "two", "*"][..], "'two' is not a number"),
         (&["x", "@A", "+"][..], "unresolved parameter reference 'A'"),
     ] {
@@ -825,6 +824,11 @@ fn math_operation_rejected() {
         let got = invalid(&text);
         assert!(got.contains(why), "{items:?}: {got}");
     }
+    // Values left over are read as stack-result says (undefined 131).
+    let text = calibrated_by(&rpn(&["x", "2"]), &[]);
+    let got = unsupported(&text);
+    assert!(got.contains("leaves 2 values on its stack"), "{got}");
+    assert!(got.contains("stack-result:reject"), "{got}");
 }
 
 #[test]
@@ -872,8 +876,9 @@ fn context_calibrators_pick_by_earlier_values() {
 
 #[test]
 fn the_first_context_calibrator_to_match_is_used() {
-    // The schema: "The first in the list to match takes precedence". M is
-    // 1, so both contexts match, and the first, x2, calibrates raw 5.
+    // The schema: "The first in the list to match takes precedence" (XTCE 1.3
+    // schema, line 4060). M is 1, so both contexts match, and the first, x2,
+    // calibrates raw 5.
     let poly = |c: i64| {
         format!(
             r#"<PolynomialCalibrator><Term coefficient="{c}" exponent="1"/>
@@ -1034,6 +1039,8 @@ fn checked_mission(edc: &str, entries: &str, ctype: &str) -> String {
           </IntegerParameterType>
           <IntegerParameterType name="U16" signed="false">
             <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+          <IntegerParameterType name="U32" signed="false">
+            <IntegerDataEncoding sizeInBits="32"/></IntegerParameterType>
         </ParameterTypeSet>
         <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
           <Parameter name="K" parameterTypeRef="{ctype}"/></ParameterSet>
@@ -1051,7 +1058,7 @@ fn checked_mission(edc: &str, entries: &str, ctype: &str) -> String {
 fn checks() {
     let m = compile(&checked_mission(
         r#"<CRC width="8" parameterRef="K" reflectData="true">
-        <Polynomial>107</Polynomial><FinalXOR>55</FinalXOR></CRC>"#,
+        <Polynomial>07</Polynomial><FinalXOR>55</FinalXOR></CRC>"#,
         "",
         "U8",
     ));
@@ -1060,9 +1067,11 @@ fn checks() {
         panic!("not one check: {:?}", n.checks);
     };
     let c = c.get(&m.recs);
-    // The polynomial and final XOR are truncated to the width.
     assert!(
-        matches!(c.spec, Spec::Crc(8, 0x07, 0, 0x55, true, false)),
+        matches!(
+            c.spec,
+            Spec::Crc(8, 0x07, 0, 0x55, true, false, false, None)
+        ),
         "{:?}",
         c.spec
     );
@@ -1072,19 +1081,22 @@ fn checks() {
     assert_eq!(names, ["a"]);
     assert!(k.computed());
 
-    let m = compile(&checked_mission(
-        r#"<Checksum name="fletcher16" parameterRef="K" reference="end"
-        bitsFromReference="16"/>"#,
-        "",
-        "U16",
-    ));
+    let m = compile_with(
+        &[&checked_mission(
+            r#"<Checksum name="fletcher16" parameterRef="K" reference="end"
+            bitsFromReference="16"/>"#,
+            "",
+            "U16",
+        )],
+        &Options::current("checksum-fletcher:a-first"),
+    );
     let n = m.nodes[0].get(&m.recs);
     let [c] = &n.checks[..] else {
         panic!("not one check: {:?}", n.checks);
     };
     let c = c.get(&m.recs);
     assert!(
-        matches!(&c.spec, Spec::Named(s, Some(16)) if s == "fletcher"),
+        matches!(&c.spec, Spec::Named(s, Some(16)) if s == "fletcher_a_first"),
         "{:?}",
         c.spec
     );
@@ -1235,12 +1247,17 @@ fn a_check_larger_than_its_field_is_refused_on_request() {
         assert_eq!(resolved(&text, "check-size:low-bits"), Ok(()));
         // tcs-xtce 0 refused a larger value, and so its pins do, naming
         // the reading that takes it.
-        for pin in ["", "check-size:tcsxtce-0", "all:tcsxtce-0"] {
+        // checksum-fletcher's default would refuse fletcher16 first.
+        for pin in [
+            "checksum-fletcher:a-first",
+            "check-size:tcsxtce-0,checksum-fletcher:a-first",
+            "all:tcsxtce-0",
+        ] {
             let got = try_compile_with(&[&text], &Options::current(pin))
                 .unwrap_err()
                 .render(Spelling::CommandLine);
             assert!(got.contains(&want), "{pin}: {got}");
-            let by = if pin.is_empty() {
+            let by = if !pin.contains("tcsxtce-0") {
                 "reject"
             } else {
                 "tcsxtce-0"
@@ -1446,6 +1463,8 @@ fn sizes_and_end_locations() {
 
 #[test]
 fn next_container() {
+    // The test defaults are tcs-xtce 0's, whose next-container reading,
+    // direct-only, keeps Follower out of its base's dispatch.
     let m = demo();
     let i = m
         .nodes
@@ -1687,7 +1706,7 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
         let m = compile_with(&[&text], &Options::resolving(rule));
         let n = m.nodes[0].get(&m.recs);
         match n.checks[0].get(&m.recs).spec {
-            Spec::Crc(_, _, _, _, reflect, _) => reflect,
+            Spec::Crc(_, _, _, _, reflect, _, _, _) => reflect,
             ref s => panic!("not a CRC: {s:?}"),
         }
     };
@@ -1712,6 +1731,30 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
             over,
             "{attrs}"
         );
+    }
+}
+
+#[test]
+fn direction_wins_counts_only_a_direction_written() {
+    // Undefined 51: under direction-wins only a direction written in the
+    // document decides; the schema's default, mostSignificantBitFirst,
+    // doesn't, so reflectData alone still reflects the data. reject takes
+    // such a CRC, as every reading reflects it.
+    let text = checked_mission(
+        r#"<CRC width="8" parameterRef="K" reflectData="true">
+        <Polynomial>07</Polynomial></CRC>"#,
+        "",
+        "U8",
+    );
+    for rule in ["crc-direction:direction-wins", "crc-direction:reject"] {
+        let m = compile_with(&[&text], &Options::resolving(rule));
+        let n = m.nodes[0].get(&m.recs);
+        match n.checks[0].get(&m.recs).spec {
+            Spec::Crc(_, _, _, _, reflect, _, _, _) => {
+                assert!(reflect, "{rule}")
+            }
+            ref s => panic!("not a CRC: {s:?}"),
+        }
     }
 }
 
@@ -1834,4 +1877,192 @@ fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
         got.contains("unresolved parameter reference 'ops:T1' in /Sat/Sub"),
         "{got}"
     );
+}
+
+/// Compiles a packet of an 8-bit or 16-bit field `A` and a checksum field
+/// `K`, checked as `edc`, under `--resolve-open` flags, and gives its
+/// check's algorithm.
+///
+/// # Arguments
+///
+/// * `edc`   - The ErrorDetectCorrect element.
+/// * `a`     - `A`'s type, `U8` or `U16`.
+/// * `k`     - `K`'s type.
+/// * `flags` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// The algorithm.
+///
+/// # Errors
+///
+/// The refusal's message, as the command line spells it, where the
+/// document is refused.
+fn named_spec(
+    edc: &str,
+    a: &str,
+    k: &str,
+    flags: &'static str,
+) -> Result<Spec, String> {
+    let text = checked_mission(edc, "", k).replace(
+        r#"<Parameter name="A" parameterTypeRef="U8"/>"#,
+        &format!(r#"<Parameter name="A" parameterTypeRef="{a}"/>"#),
+    );
+    let m = try_compile_with(&[&text], &Options::resolving(flags))
+        .map_err(|e| e.render(Spelling::CommandLine))?;
+    let n = m.nodes[0].get(&m.recs);
+    let [c] = &n.checks[..] else {
+        panic!("not one check: {:?}", n.checks);
+    };
+    Ok(c.get(&m.recs).spec.clone())
+}
+
+/// One named checksum's case: its XTCE name, the `--resolve-open` issue
+/// that reads it, and each reading with the name it gives in the model.
+type NamedCase = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+#[test]
+fn named_checksums_are_read_as_their_readings_say() {
+    // Each XTCE name, the issue that reads it, and each reading with the
+    // name it gives in the model.
+    let both: &[(&str, &str)] = &[
+        ("a-first", "fletcher_a_first"),
+        ("b-first", "fletcher"),
+        ("b-first-little-endian", "fletcher_le"),
+    ];
+    let cases: [NamedCase; 5] = [
+        (
+            "sum16",
+            "checksum-sum",
+            &[("octets", "sum"), ("ones-complement", "sum_ones")],
+        ),
+        ("sum8", "checksum-sum", &[("octets", "sum")]),
+        (
+            "unix_sum",
+            "checksum-unix-sum",
+            &[("bsd", "unix_sum"), ("sysv", "unix_sum_sysv")],
+        ),
+        ("fletcher16", "checksum-fletcher", both),
+        ("fletcher32", "checksum-fletcher", both),
+    ];
+    for (name, tag, readings) in cases {
+        let edc = format!(r#"<Checksum name="{name}" parameterRef="K"/>"#);
+        let text = checked_mission(&edc, "", "U16");
+        let reject: &'static str = Box::leak(format!("{tag}:reject").into());
+        let got = resolved(&text, reject).unwrap_err();
+        assert!(got.contains(&format!("{reject} rejects it")), "{got}");
+        assert!(got.contains(&format!("named {name}")), "{got}");
+        // A field the checksum's size, so that tcs-xtce 0's readings,
+        // which assert_rejected tries, take the document.
+        let fits = match name {
+            "sum8" => "U8",
+            "fletcher32" => "U32",
+            _ => "U16",
+        };
+        assert_rejected(&checked_mission(&edc, "", fits), reject);
+        for (reading, want) in readings.iter() {
+            let flags: &'static str = Box::leak(
+                format!("{tag}:{reading},check-size:low-bits").into(),
+            );
+            let spec = named_spec(&edc, "U16", "U16", flags).unwrap();
+            assert!(
+                matches!(&spec, Spec::Named(n, _) if n == want),
+                "{name} {reading}: {spec:?}"
+            );
+        }
+    }
+    // Where nothing defines the checksum, every reading refuses it.
+    for (name, flags) in [
+        ("fletcher4", "checksum-fletcher:a-first"),
+        ("fletcher8", "checksum-fletcher:b-first"),
+        ("luhn", "check-size:low-bits"),
+        ("verhoeff", "check-size:low-bits"),
+        ("damm", "check-size:low-bits"),
+    ] {
+        let edc = format!(r#"<Checksum name="{name}" parameterRef="K"/>"#);
+        let got = named_spec(&edc, "U16", "U16", flags).unwrap_err();
+        assert!(got.contains(&format!("named {name}")), "{got}");
+        assert!(got.contains("no published standard"), "{got}");
+    }
+    // RFC 1071 defines sum16 only; octets is offered for the others.
+    for name in ["sum8", "sum24", "sum32"] {
+        let edc = format!(r#"<Checksum name="{name}" parameterRef="K"/>"#);
+        let flags = "checksum-sum:ones-complement,check-size:low-bits";
+        let got = named_spec(&edc, "U16", "U16", flags).unwrap_err();
+        assert!(got.contains("defines sum16 only"), "{got}");
+        assert!(got.contains("checksum-sum:octets"), "{got}");
+    }
+    // adler32 has one definition, RFC 1950's, and no issue.
+    let edc = r#"<Checksum name="adler32" parameterRef="K"/>"#;
+    let text = checked_mission(edc, "", "U16");
+    assert_eq!(resolved(&text, "check-size:low-bits"), Ok(()));
+}
+
+#[test]
+fn a_partial_last_octet_is_refused() {
+    // A's 4 bits leave half an octet (undefined 142); 8 bits don't.
+    let edc = r#"<Checksum name="adler32" parameterRef="K"/>"#;
+    let fine = checked_mission(edc, "", "U16");
+    let bad = fine.replace(
+        r#"<IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="8"/>"#,
+        r#"<IntegerParameterType name="U8" signed="false">
+            <IntegerDataEncoding sizeInBits="4"/>"#,
+    );
+    assert_ne!(bad, fine);
+    let low = "check-size:low-bits";
+    assert_eq!(resolved(&fine, low), Ok(()));
+    let got = resolved(&bad, low).unwrap_err();
+    assert!(got.contains("are 4 bits, which aren't"), "{got}");
+    assert_reject_only(&got, "checksum-partial-word");
+}
+
+#[test]
+fn crc_parameter_bits_above_the_width_are_refused() {
+    // Polynomial 107 sets bit 8 of an 8-bit CRC (incomplete 26).
+    let bad = checked_mission(
+        r#"<CRC width="8" parameterRef="K">
+        <Polynomial>107</Polynomial></CRC>"#,
+        "",
+        "U8",
+    );
+    let fine = bad.replace("<Polynomial>107<", "<Polynomial>07<");
+    assert_rejected(&bad, "crc-parameter-bits:reject");
+    let got = resolved(&bad, "").unwrap_err();
+    assert!(got.contains("Polynomial, 107, sets bits above"), "{got}");
+    assert!(got.contains("full-polynomial"), "{got}");
+    assert_eq!(resolved(&fine, ""), Ok(()));
+    // crcmod's full polynomial: bit 8 is the x^8 term, and dropped.
+    let full = "crc-parameter-bits:full-polynomial";
+    let spec = named_spec(
+        r#"<CRC width="8" parameterRef="K">
+        <Polynomial>107</Polynomial></CRC>"#,
+        "U8",
+        "U8",
+        full,
+    )
+    .unwrap();
+    assert!(matches!(spec, Spec::Crc(8, 0x07, ..)), "{spec:?}");
+    // A bit above that, or in InitRemainder or FinalXOR, has no reading.
+    for (poly, init) in [("207", "00"), ("07", "1ff")] {
+        let text = bad.replace(
+            "<Polynomial>107</Polynomial>",
+            &format!(
+                "<Polynomial>{poly}</Polynomial>\
+                 <InitRemainder>{init}</InitRemainder>"
+            ),
+        );
+        for flags in ["", full] {
+            let got = resolved(&text, flags).unwrap_err();
+            assert!(
+                got.contains("crc-parameter-bits:reject rejects it")
+                    && got.contains("tcs-xtce has no reading of it"),
+                "{flags}: {got}"
+            );
+        }
+    }
 }

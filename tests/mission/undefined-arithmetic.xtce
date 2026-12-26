@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Operations that XTCE leaves undefined (undefined 47), which
+     the readings of the resolve-open issue undefined-arithmetic take as a
+     failure (runtime-error, the default) or as the floating-point result
+     (float-result). The Makefile generates its Rust and C under both, for
+     rust/tests/undefined_arithmetic.rs and
+     cpp/tests/undefined_arithmetic_test.c to run; the Rust test generates
+     its Python too.
+
+     Packet P holds X and Y, bytes. Q is Y calibrated 100 / y; Ratio, a
+     MathAlgorithm, is 8 / X; Log, another, is ln(X - 1). With Y 0, Q is
+     100 / 0; with X 0, Ratio is 8 / 0 and Log the logarithm of -1; with
+     X 1, Log is the logarithm of 0. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <FloatParameterType name="Inverse" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <MathOperationCalibrator>
+              <ValueOperand>100</ValueOperand>
+              <ThisParameterOperand/>
+              <Operator>/</Operator>
+            </MathOperationCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="F64" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+      </FloatParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="Q" parameterTypeRef="Inverse"/>
+      <Parameter name="Ratio" parameterTypeRef="F64"/>
+      <Parameter name="Log" parameterTypeRef="F64"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Q"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+    <AlgorithmSet>
+      <MathAlgorithm name="MakeRatio">
+        <MathOperation outputParameterRef="Ratio">
+          <ValueOperand>8</ValueOperand>
+          <ParameterInstanceRefOperand parameterRef="X"/>
+          <Operator>/</Operator>
+          <TriggerSet>
+            <OnContainerUpdateTrigger containerRef="P"/>
+          </TriggerSet>
+        </MathOperation>
+      </MathAlgorithm>
+      <MathAlgorithm name="MakeLog">
+        <MathOperation outputParameterRef="Log">
+          <ParameterInstanceRefOperand parameterRef="X"/>
+          <ValueOperand>1</ValueOperand>
+          <Operator>-</Operator>
+          <Operator>ln</Operator>
+          <TriggerSet>
+            <OnContainerUpdateTrigger containerRef="P"/>
+          </TriggerSet>
+        </MathOperation>
+      </MathAlgorithm>
+    </AlgorithmSet>
+  </TelemetryMetaData>
+</SpaceSystem>

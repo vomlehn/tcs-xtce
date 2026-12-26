@@ -34,7 +34,10 @@ fn shifted(attrs: &str) -> String {
     )
 }
 
-/// Reads a document under each rounding a calibrated integer may have.
+/// Reads a document under each rounding a calibrated integer may have,
+/// with `calibrator-inverse:invert`, as the tests pack values from their
+/// engineering values, through their calibrators inverted (undefined
+/// 158).
 ///
 /// # Arguments
 ///
@@ -51,7 +54,10 @@ fn roundings(text: &str) -> Vec<(&'static str, Mission)> {
         "calibrated-rounding:toward-zero",
     ]
     .into_iter()
-    .map(|r| (r, runtime(text, r)))
+    .map(|r| {
+        let flags = format!("{r},calibrator-inverse:invert");
+        (r, runtime(text, &flags))
+    })
     .collect()
 }
 
@@ -250,7 +256,7 @@ fn a_raw_value_its_encoding_does_not_hold_is_refused_when_set() {
             assert!(said.starts_with(&format!("/Sat/X: {v} is ")), "{said}");
             assert!(said.contains(says), "{encoding}: {said}");
             // The slot is left as it was.
-            assert_eq!(store.get_raw(x), None, "{encoding}");
+            assert_eq!(store.get_raw(x).value(), None, "{encoding}");
         }
         for v in [lo, hi] {
             store.set_raw(x, Datum::Int(v)).unwrap();
