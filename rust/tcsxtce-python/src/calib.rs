@@ -125,6 +125,44 @@ fn spline(
     pk::spline(number(x)?, &p, order, extrapolate, F).or_raise(field)
 }
 
+/// Evaluates a SplineCalibrator of order 0 or 1 as `spline` does, but
+/// where points share a raw value, the earliest of them gives the value at
+/// that raw value, and the latest applies only above it (`--resolve-open
+/// spline-point-order:step-above`).
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `points`      - The (raw, calibrated) points, sorted stably by raw
+///                   value.
+/// * `order`       - 0 for steps, 1 for straight lines between the points.
+/// * `extrapolate` - Whether to extend the first and last segments past
+///                   the points.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `PacketError` `Calibration` if `x` is outside the points and
+/// `extrapolate` is False.
+#[pyfunction]
+fn spline_step_above(
+    x: &Bound<'_, PyAny>,
+    points: &Bound<'_, PyAny>,
+    order: u32,
+    extrapolate: bool,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<f64> {
+    let p = points_of(points)?;
+    if order != 0 && extrapolate && p.len() < 2 {
+        return Err(PyValueError::new_err("a line through one point"));
+    }
+    pk::spline_step_above(number(x)?, &p, order, extrapolate, F).or_raise(field)
+}
+
 /// Evaluates a spline whose segments have their own orders.
 ///
 /// # Arguments
@@ -585,6 +623,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(polynomial_inverse, m)?)?;
     m.add_function(wrap_pyfunction!(spline, m)?)?;
     m.add_function(wrap_pyfunction!(spline_orders, m)?)?;
+    m.add_function(wrap_pyfunction!(spline_step_above, m)?)?;
     m.add_function(wrap_pyfunction!(spline_inverse, m)?)?;
     m.add_function(wrap_pyfunction!(math_op, m)?)?;
     m.add_function(wrap_pyfunction!(math_defined_op, m)?)?;

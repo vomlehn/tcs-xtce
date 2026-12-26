@@ -2795,17 +2795,21 @@ impl<'m> CEmitter<'m> {
                     )
                 });
                 let x = clamped.as_deref().unwrap_or(x);
-                let text = match &self.table_of(c).orders {
-                    Some(o) => format!(
-                        "XTCE_PK_TRY(xtce_pk_spline_orders({x}, {t}, {o}, \
+                let text =
+                    match &self.table_of(c).orders {
+                        Some(o) => format!(
+                            "XTCE_PK_TRY(xtce_pk_spline_orders({x}, {t}, {o}, \
                          {ext}, {f}, {err}, &{dst}));"
-                    ),
-                    None => format!(
-                        "XTCE_PK_TRY(xtce_pk_spline({x}, {t}, {}, {ext}, {f}, \
-                         {err}, &{dst}));",
+                        ),
+                        // Under spline-point-order:step-above (undefined 118),
+                        // the earliest of points at one raw value gives it.
+                        None => format!(
+                        "XTCE_PK_TRY(xtce_pk_spline{}({x}, {t}, {}, {ext}, \
+                         {f}, {err}, &{dst}));",
+                        if s.earlier_at_shared { "_step_above" } else { "" },
                         s.order
                     ),
-                };
+                    };
                 self.line(&text, depth);
             }
             Some(Calibrator::Math(m)) => {

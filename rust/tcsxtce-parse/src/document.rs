@@ -264,6 +264,56 @@ impl Document {
         Ok(doc)
     }
 
+    /// Reads a document made from another one, an XTCE document of an
+    /// earlier version converted to 1.3, so that its messages name the
+    /// places in the document as it was written.
+    ///
+    /// # Arguments
+    ///
+    /// * `bytes`   - The XML text made, an XTCE 1.3 `SpaceSystem`.
+    /// * `origins` - Where each place in it came from, as
+    ///               [`Origins::mapped`] gives them.
+    /// * `resolve` - How to resolve what XTCE leaves open.
+    ///
+    /// # Returns
+    ///
+    /// The document, whose [`Document::origins`] are `origins`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if `bytes` is not a valid `SpaceSystem`, naming the line of
+    /// the document as it was written; or if it holds an `xi:include`,
+    /// which a converted document can't have yet.
+    pub fn read_mapped(
+        bytes: &[u8],
+        origins: Origins,
+        resolve: &Resolutions,
+    ) -> Result<Self> {
+        let mut doc = Self::with_capacity(
+            SpaceSystemType::default(),
+            bytes.len().max(DEFAULT_CAPACITY),
+            bytes.len().max(DEFAULT_CAPACITY),
+        );
+        let text = decode(bytes)?;
+        if crate::xinclude::expand(&text, None, resolve)
+            .map_err(|e| origins.relocate(text.text(), e))?
+            .is_some()
+        {
+            return Err(Error::new(
+                "an xi:include in a document of an earlier XTCE version: \
+                 tcs-xtce reads the includes of XTCE 1.3 documents only; \
+                 convert the document and what it includes to XTCE 1.3 \
+                 with tcs-xtcee convert FILE --to 1.3",
+            ));
+        }
+        doc.input.load(bytes);
+        doc.root =
+            from_xml_resolved(doc.input.as_bytes(), ROOT_ELEMENT, resolve)
+                .map_err(|e| origins.relocate(text.text(), e))?;
+        doc.origins = Some(Arc::new(origins));
+        Ok(doc)
+    }
+
     /// Replaces the root by deserializing `bytes`, reusing the input buffer.
     pub fn load(&mut self, bytes: &[u8]) -> Result<()> {
         self.load_at(bytes, None, &Resolutions::default())

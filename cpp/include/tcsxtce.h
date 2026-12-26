@@ -2918,6 +2918,30 @@ int xtce_pk_spline(double x, xtce_pk_points_ref p, unsigned order,
 		       XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)), \
 		       (order), (extrapolate), (f), (err), (out))
 
+/** Evaluates a spline calibrator of order 0 or 1 as xtce_pk_spline does,
+ * but where points share a raw value, the earliest of them gives the value
+ * at that raw value, and the latest applies only above it (--resolve-open
+ * spline-point-order:step-above); called as (x, p, n, order, extrapolate,
+ * f, err, out).
+ *
+ * @param x            The raw value.
+ * @param p            The points, at least two, sorted stably by raw
+ *                     value.
+ * @param order        The spline's order, 0 or 1.
+ * @param extrapolate  Whether to extrapolate beyond the points.
+ * @param f            The field, for the error.
+ * @param err          The error to fill in, or NULL.
+ * @param out          Filled in with the calibrated value.
+ * @return             0, or XTCE_PK_CALIBRATION if `x` is outside the
+ *                     points and `extrapolate` is false. */
+int xtce_pk_spline_step_above(double x, xtce_pk_points_ref p, unsigned order,
+			      bool extrapolate, const char* f,
+			      xtce_pk_error* err, double* out);
+#define xtce_pk_spline_step_above(x, p, n, order, extrapolate, f, err, out) \
+	xtce_pk_spline_step_above(                                          \
+		(x), XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)),       \
+		(order), (extrapolate), (f), (err), (out))
+
 /** Evaluates a spline calibrator whose segments have their own orders:
  * the segment from point i has order `orders[i]`, and one of order k
  * interpolates through k + 1 points.  Called as (x, p, n, orders,

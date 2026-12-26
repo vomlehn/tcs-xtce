@@ -591,8 +591,7 @@ const DEPARTURES: [(&str, &str, &str); 9] = [
         "onesCompliment",
         "\"onesCompliment\" is the XTCE 1.1 schema's spelling and the XTCE \
          specification's text's (6.1.2.1); the XTCE 1.3 schema's is \
-         \"onesComplement\" (contradictory 47 in xtce-issues); tcs-xtcee \
-         converts a document from XTCE 1.1",
+         \"onesComplement\" (contradictory 47 in xtce-issues)",
     ),
     (
         "encoding",
@@ -616,8 +615,7 @@ const DEPARTURES: [(&str, &str, &str); 9] = [
         "twosCompliment",
         "\"twosCompliment\" is the XTCE 1.1 schema's spelling and the XTCE \
          specification's text's (6.1.2.1); the XTCE 1.3 schema's is \
-         \"twosComplement\" (contradictory 47 in xtce-issues); tcs-xtcee \
-         converts a document from XTCE 1.1",
+         \"twosComplement\" (contradictory 47 in xtce-issues)",
     ),
 ];
 
@@ -1307,6 +1305,10 @@ pub struct Reader<'a> {
     /// infinity of its sign, as `--resolve-open double-overflow:infinity`
     /// asks (undefined 99), rather than refused.
     overflow_to_infinity: bool,
+    /// Whether a root element in an earlier XTCE version's namespace is
+    /// read, by its elements' names alone, as `--match-implementation
+    /// element-namespace:yamcs` asks, rather than refused.
+    earlier_by_name: bool,
     /// Whether a reference of `ExpandedNameReferenceWithPathType` may have
     /// an index or a member after a name of one character, as
     /// `--resolve-open path-short-name:any-name` asks (contradictory 89),
@@ -1372,6 +1374,7 @@ impl<'a> Reader<'a> {
             text: String::with_capacity(256),
             bindings: Vec::with_capacity(8),
             overflow_to_infinity: false,
+            earlier_by_name: false,
             short_name_any: false,
         }
     }
@@ -1615,6 +1618,14 @@ impl<'a> Reader<'a> {
             match self.take_token()? {
                 Token::Text(t) if t.trim().is_empty() => {}
                 Token::Start(tag) => {
+                    // This library reads XTCE 1.3 alone; an XTCE 1.2
+                    // document is read by the tcs-xtce command, and an
+                    // XTCE 1.1 one by nothing in tcs-xtce.
+                    if !self.earlier_by_name {
+                        if let Some(m) = crate::namespace::earlier(&tag) {
+                            return Err(self.error_at(tag.offset(), m));
+                        }
+                    }
                     self.opened(&tag);
                     return Ok(tag);
                 }
@@ -1871,7 +1882,15 @@ impl<'a> Reader<'a> {
     /// * `resolve` - The resolutions of what XTCE leaves open.
     pub fn resolve_open(&mut self, resolve: &crate::resolve::Resolutions) {
         self.overflow_to_infinity = resolve.is("double-overflow", "infinity");
+        self.earlier_by_name = resolve.departs("element-namespace").is_some();
         self.short_name_any = resolve.is("path-short-name", "any-name");
+    }
+
+    /// Reads a root element in an earlier XTCE version's namespace, which
+    /// [`Reader::root`] otherwise refuses, for a caller that reports it
+    /// itself.
+    pub(crate) fn allow_earlier(&mut self) {
+        self.earlier_by_name = true;
     }
 
     /// Refuses a value that is an infinity only because its text is a

@@ -8,10 +8,15 @@ use crate::generated::NAMESPACE;
 use crate::xml::{unescape, Event, Reader, Tag};
 
 /// The namespaces of the earlier XTCE versions, each with its version.
+/// tcs-xtce reads XTCE 1.2 documents by converting them and doesn't read
+/// XTCE 1.1 at all: 1.1 is here only so that a refusal names it.
 const EARLIER: [(&str, &str); 2] = [
     ("http://www.omg.org/space/xtce", "1.1"),
     ("http://www.omg.org/spec/XTCE/20180204", "1.2"),
 ];
+
+/// The earlier XTCE version tcs-xtce doesn't read at all.
+pub const UNREAD: &str = "1.1";
 
 /// An element outside XTCE 1.3's namespace.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +57,13 @@ impl Foreign {
         let el = &self.element;
         let ns = &self.namespace;
         if let Some((_, v)) = EARLIER.iter().find(|(n, _)| *n == ns) {
+            if *v == UNREAD {
+                return format!(
+                    "<{el}> is in XTCE {v}'s namespace, {ns}, and tcs-xtce \
+                     reads XTCE 1.2 and 1.3 only: rewrite the document in \
+                     XTCE 1.3, {yamcs}"
+                );
+            }
             return format!(
                 "<{el}> is in XTCE {v}'s namespace, {ns}, and tcs-xtce \
                  reads XTCE 1.3: convert the document to XTCE 1.3 with \
@@ -68,6 +80,39 @@ impl Foreign {
              xmlns=\"{NAMESPACE}\" on the root SpaceSystem, {yamcs}"
         )
     }
+}
+
+/// Says why a root element in an earlier XTCE version's namespace is
+/// refused: this library, and its C and Python bridges, read XTCE 1.3
+/// alone, and tcs-xtce reads XTCE 1.1 not at all.
+///
+/// # Arguments
+///
+/// * `root` - The root element's start tag.
+///
+/// # Returns
+///
+/// The refusal, naming, for an XTCE 1.2 document, the tcs-xtce command,
+/// which reads it, and tcs-xtcee, which converts it; `None` if the
+/// element isn't in an earlier version's namespace.
+pub fn earlier(root: &Tag<'_>) -> Option<String> {
+    let ns = push_scope(root, &mut Vec::new());
+    let (_, v) = EARLIER.iter().find(|(n, _)| *n == ns)?;
+    // Short enough for the C bridge's message, 255 bytes.
+    if *v == UNREAD {
+        return Some(format!(
+            "<{}> is in XTCE {v}'s namespace, and tcs-xtce reads XTCE 1.2 \
+             and 1.3 only: rewrite the document in XTCE 1.3",
+            root.name
+        ));
+    }
+    Some(format!(
+        "<{}> is in XTCE {v}'s namespace, and this library reads XTCE 1.3 \
+         alone: read the document with the tcs-xtce command, or convert it \
+         with tcs-xtcee convert FILE --to 1.3 (see \"Reading XTCE 1.2\" in \
+         the tcs-xtce manual)",
+        root.name
+    ))
 }
 
 /// Finds the first element outside XTCE 1.3's namespace.
@@ -96,6 +141,7 @@ pub fn first_foreign(text: &[u8]) -> Option<Foreign> {
 /// As [`first_foreign`] gives it.
 pub fn first_foreign_in(text: &crate::xml::Decoded<'_>) -> Option<Foreign> {
     let mut r = Reader::new(text).ok()?;
+    r.allow_earlier();
     let root = r.root().ok()?;
     let mut scopes: Vec<HashMap<String, String>> = Vec::new();
     if let Some(f) = enter(&root, &mut scopes) {

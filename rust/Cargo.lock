@@ -1433,6 +1433,7 @@ dependencies = [
  "num-bigint",
  "num-traits",
  "tcs-xtce-format",
+ "tcs-xtce-schema",
  "tcsxtce",
  "tcsxtce-parse",
  "tempfile",

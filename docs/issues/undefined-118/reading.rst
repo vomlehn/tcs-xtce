@@ -22,3 +22,24 @@
      which of the two points that end is; those are refused as
      unsupported. Both readings are tcs-xtce's own, applied alike in the
      generated Rust, C and Python and in the run-time codec.
+
+     Under ``spline-point-order:step-above``, Yamcs's reading, the points
+     are sorted so, and of two at one raw value, the earlier in the
+     document gives the value at that raw value, and the later applies
+     only above it: the points above give raw 9 the value 4.5, raw 10 the
+     value 5 and raw 11 the value 21. With order 0, the earlier point's
+     value holds at that raw value alone, and the later's from just above
+     it to the next point. It is read for every order tcs-xtce reads with
+     ``step``, with ``step``'s limits, and refuses as unsupported too a
+     spline whose two lowest points share a raw value, where Yamcs gives
+     no number (NaN, or an infinity) at that raw value and below it, as
+     it draws a line between the two; tcs-xtce never copies behaviour
+     that silently loses data. Encoding through such a spline fails with
+     ``NotInvertible``, as under ``step``. ``--match-implementation
+     spline-point-order:yamcs`` gives this reading too; it copies only
+     how Yamcs orders the points, not its ignoring of ``order`` and
+     ``extrapolate`` or its encoding (`Issues with other XTCE
+     implementations <xtce-implementation-issues.html#yamcs>`__). Checked
+     in Yamcs's ``SplineCalibrator`` (its constructor, which sorts the
+     points stably) and ``SplineCalibratorProc.calibrate``, at Yamcs
+     5.14.2.

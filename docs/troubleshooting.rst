@@ -123,8 +123,9 @@ an element where XTCE's schema allows none, such as::
 
 tcs-xtce reads XTCE 1.3, and holds every document to its schema. A
 misspelt element, or one in the wrong place or order, is the usual
-cause; so is a document written for XTCE 1.1 or 1.2, where the schema
-has changed since. The line given is where the element is. A document written for Yamcs may use elements the schema
+cause; so is a document written for XTCE 1.1, which tcs-xtce doesn't
+read, or an XTCE 1.2 document read with ``--match-implementation
+element-namespace:yamcs``, which reads it as 1.3 without converting it. The line given is where the element is. A document written for Yamcs may use elements the schema
 doesn't have, which Yamcs accepts: `Extensions to XTCE in other
 implementations <xtce-extensions.html#outside-the-schema>`__ lists them.
 
