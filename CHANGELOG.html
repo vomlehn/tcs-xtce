@@ -347,6 +347,22 @@ issues document</a>):
 <code>--match-implementation packet-data-source:yamcs</code> reads a
 <code>ground</code> parameter so, as Yamcs does. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/321">#321</a>)</li>
+<li>Decoding a packet that holds a value of a parameter whose
+<code>dataSource</code> is <code>constant</code> other than its
+<code>initialValue</code> fails by default with the new error kind
+<code>Changed</code>, in the run-time codec and in generated Rust, C and
+Python, and a constant with no <code>initialValue</code> is refused, as
+XTCE doesn’t say what such a packet means (undefined 176, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>):
+<code>--resolve-open constant-changed:update</code>, or
+<code>constant-changed:tcsxtce-0</code>, delivers the packet’s value as
+0.8.1 did, and
+<code>--match-implementation constant-changed:yamcs</code> delivers it
+as Yamcs does. C’s <code>xtce_pk_error</code> gains a member,
+<code>found</code>, which holds the packet’s value as text, so C code
+built against 0.8.1’s header must be built again. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PR">#PR</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

@@ -5190,6 +5190,50 @@ impl<'m> RustEmitter<'m> {
         }
     }
 
+    /// Writes the statement failing with Changed unless the value just
+    /// read of a parameter whose ParameterProperties give dataSource
+    /// constant is its current value, its initialValue, by their
+    /// canonical texts (`--resolve-open constant-changed:runtime-error`,
+    /// undefined 176).
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`       - The parameter's value.
+    /// * `expected` - The canonical text of its initialValue.
+    /// * `store`    - Where the value was put: inside an include
+    ///                condition, it is `Some`.
+    /// * `depth`    - The indentation of the statement.
+    fn unchanged(
+        &mut self,
+        lc: &Local,
+        expected: &str,
+        store: Store,
+        depth: usize,
+    ) {
+        let id = lc.id;
+        let (x, d) = match store {
+            Store::Declare => (format!("v{id}"), depth),
+            Store::Assign => {
+                self.line(&format!("if let Some(x{id}) = &v{id} {{"), depth);
+                (format!("(*x{id})"), depth + 1)
+            }
+        };
+        self.line(
+            &format!(
+                "pk::check_constant({}, {}, |f| {{",
+                rstr(&lc.name),
+                rstr(expected)
+            ),
+            d,
+        );
+        self.line(&(describe(lc.vt(), &x) + ";"), d + 1);
+        self.line("Ok(())", d + 1);
+        self.line("})?;", d);
+        if store == Store::Assign {
+            self.line("}", depth);
+        }
+    }
+
     /// Writes the statements failing with Mismatch unless each of some
     /// criteria holds.
     ///
@@ -7349,6 +7393,9 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             self.line(&format!("}}{close}"), depth);
         } else {
             self.line(&format!("{open}{expr}{close}"), depth);
+        }
+        if let Some(expected) = &lc.constant {
+            self.unchanged(lc, expected, p.store, depth);
         }
     }
 

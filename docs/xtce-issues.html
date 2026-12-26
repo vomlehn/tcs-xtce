@@ -1277,6 +1277,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-171">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-176">176</a></td>
+<td>A packet that holds another value of a constant parameter</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-176">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5177,8 +5182,9 @@ description of the attribute calls one &quot;an unchanging telemetered
 value&quot;, so a container may carry it. (Its section on a type with no
 encoding names <tt class="docutils literal">constant</tt> among the sources whose values aren't
 supplied through telemetry, which describes a constant with no encoding,
-held in no packet.) A parameter with no <tt class="docutils literal">dataSource</tt> is telemetered, as
-that description says.</p>
+held in no packet.) What a packet that holds a value of a constant other
+than its current one means is <a class="reference internal" href="#undefined-176">undefined 176</a>. A parameter with no
+<tt class="docutils literal">dataSource</tt> is telemetered, as that description says.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -5212,6 +5218,56 @@ packet is decoded.</p>
 <tt class="docutils literal">derived</tt>, <tt class="docutils literal">local</tt> or <tt class="docutils literal">ground</tt> parameter and, if it may, that the
 container's bits are its value, as for a <tt class="docutils literal">telemetered</tt> one; and the
 Green Book's 4.3.3.6 should name <tt class="docutils literal">ground</tt>.</p>
+</div>
+<div class="section" id="undefined-176-a-packet-that-holds-another-value-of-a-constant-parameter">
+<span id="undefined-176"></span><h3>Undefined 176: A packet that holds another value of a constant parameter</h3>
+<p>A parameter whose <tt class="docutils literal">ParameterProperties</tt> give <tt class="docutils literal"><span class="pre">dataSource=&quot;constant&quot;</span></tt>
+may be placed by a container entry, and its value then read from each
+packet of that container (<a class="reference internal" href="#undefined-170">undefined 170</a> explains why such a parameter
+is no part of that point). Its <tt class="docutils literal">initialValue</tt> gives the value it has
+before any packet. Nothing says what a packet means whose bits give the
+parameter a value other than the one it has: whether that value is wrong
+and the packet to be refused, whether it replaces the current value, as
+a telemetered parameter's value would, or whether it is delivered for
+that packet alone while the current value stays as it was.</p>
+<p>The schema's annotation of <tt class="docutils literal">TelemetryDataSourceType</tt> says a constant
+parameter is one used as a constant in the system, giving a vehicle's
+identifier as an example. The annotation of <tt class="docutils literal">readOnly</tt> says a constant
+parameter should be read-only, and that an implementation may enforce
+that; read-only there is about users and applications that set values,
+not about the packets that carry it. The Green Book's description of the
+attribute calls a constant &quot;an unchanging telemetered value&quot;. Neither
+says what happens when a packet does change it. The specification says
+nothing of <tt class="docutils literal">dataSource</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterPropertiesType</tt>'s <tt class="docutils literal">dataSource</tt> (line
+1070) and <tt class="docutils literal">readOnly</tt> (line 1075), whose annotations name the constant
+source; <tt class="docutils literal">TelemetryDataSourceType</tt> (lines 1261-1271), whose annotation
+defines it; <tt class="docutils literal">Parameter</tt>'s <tt class="docutils literal">initialValue</tt> (line 1104).</li>
+<li>XTCE 1.2 specification and schema: the same (<tt class="docutils literal">dataSource</tt>, line 1033;
+<tt class="docutils literal">readOnly</tt>, line 1038; <tt class="docutils literal">TelemetryDataSourceType</tt>, line 1224;
+<tt class="docutils literal">initialValue</tt>, line 1067).</li>
+<li>660.1-G-2: 4.3.3.6, &quot;dataSource Attribute&quot;, p. 4-127: <tt class="docutils literal">constant</tt> as
+&quot;an unchanging telemetered value&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-176">undefined 176 in the manual</a>.</p>
+<p>The point is open, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constant-changed</span></tt>:
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt> (the default) fails the decoding of such a packet,
+naming the parameter, the packet's value and the current value;
+<tt class="docutils literal">update</tt> takes the packet's value, as tcs-xtce 0 did, which never read
+<tt class="docutils literal">dataSource</tt>. Yamcs delivers the packet's value and keeps the first
+value as the current one (<tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">constant-changed:yamcs</span></tt>). Until tcs-xtce keeps a table of current values,
+which is designed but not yet built, a constant's current value is its
+<tt class="docutils literal">initialValue</tt>.</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">TelemetryDataSourceType</tt> should say whether a packet may give a
+constant parameter a value other than its current one, and if it may,
+whether that value replaces the current one; the Green Book's 4.3.3.6
+should say the same.</p>
 </div>
 <div class="section" id="undefined-167-an-xtce-1-2-service-reference-that-names-two-services">
 <span id="undefined-167"></span><h3>Undefined 167: An XTCE 1.2 service reference that names two services</h3>

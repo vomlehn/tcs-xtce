@@ -531,6 +531,28 @@ fn describe_bytes(b: &Bound<'_, PyAny>) -> PyResult<String> {
     Ok(out)
 }
 
+/// Compares the canonical text of the value a packet holds of a constant
+/// parameter with that of its current value, its initialValue, as
+/// generated code checks it under `--resolve-open
+/// constant-changed:runtime-error` (undefined 176).
+///
+/// # Arguments
+///
+/// * `expected` - The canonical text of the initialValue.
+/// * `text`     - The canonical text of the packet's value.
+///
+/// # Returns
+///
+/// `None` if they are the same, else the start of `text` as the error
+/// `Changed` holds it: what every runtime keeps of it.
+#[pyfunction]
+fn changed_text(expected: &str, text: &str) -> Option<String> {
+    let mut same = pk::SameText::new(expected);
+    // Writing to a SameText never fails.
+    let _ = core::fmt::Write::write_str(&mut same, text);
+    same.changed().map(|f| f.as_str().to_string())
+}
+
 /// Adds the functions to the module.
 ///
 /// # Arguments
@@ -555,5 +577,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(f_double, m)?)?;
     m.add_function(wrap_pyfunction!(describe_str, m)?)?;
     m.add_function(wrap_pyfunction!(describe_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(changed_text, m)?)?;
     Ok(())
 }

@@ -640,19 +640,23 @@ impl Mission {
                     (PacketError::Mismatch { .. }, Some((n, t))) => {
                         write!(f, "{n} requires {t}")
                     }
-                    // Why the value is left out, or the condition that
-                    // can't be tested, is a name of its own.
+                    // Why the value is left out, the condition that
+                    // can't be tested, or the value a constant must have
+                    // is a name of its own; the value a constant was
+                    // found to have is the error's own.
                     (
                         PacketError::Excluded { .. }
-                        | PacketError::Undecodable { .. },
+                        | PacketError::Undecodable { .. }
+                        | PacketError::Changed { .. },
                         _,
                     ) => {
                         let why = self.plan.name(c.detail);
+                        let found = c.error.found();
                         crate::packet::write_error_message_as(
                             c.error.kind(),
                             name,
                             why,
-                            [&0, &0],
+                            [&found, &0],
                             spelling,
                             f,
                         )

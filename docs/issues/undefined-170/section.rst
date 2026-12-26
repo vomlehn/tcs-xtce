@@ -33,8 +33,9 @@ description of the attribute calls one "an unchanging telemetered
 value", so a container may carry it. (Its section on a type with no
 encoding names ``constant`` among the sources whose values aren't
 supplied through telemetry, which describes a constant with no encoding,
-held in no packet.) A parameter with no ``dataSource`` is telemetered, as
-that description says.
+held in no packet.) What a packet that holds a value of a constant other
+than its current one means is `undefined 176`_. A parameter with no
+``dataSource`` is telemetered, as that description says.
 
 Locations:
 

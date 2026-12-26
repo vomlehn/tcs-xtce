@@ -5453,6 +5453,25 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         if p.assembled.is_some() {
             self.line(&format!("r = r{id}"), depth);
         }
+        if let Some(expected) = &lc.constant {
+            // A constant's value must be its current value, its
+            // initialValue (constant-changed:runtime-error, undefined 176).
+            let want = pstr(expected);
+            self.line(
+                &format!(
+                    "c{id} = pk.changed_text({want}, ({})(v{id}))",
+                    describer(lc.vt())
+                ),
+                depth,
+            );
+            self.line(&format!("if c{id} is not None:"), depth);
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Changed\", {f}, {want}, c{id})"
+                ),
+                depth + 1,
+            );
+        }
     }
 
     fn open_cond(&mut self, at: &At<'_>, c: &ReadCond<'m>) {

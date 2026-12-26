@@ -2445,8 +2445,10 @@ they are the code a function returns, plus the <tt class="docutils literal">xtce
 fills in: <tt class="docutils literal">code</tt>, the <tt class="docutils literal">field</tt> involved and, for <tt class="docutils literal">Mismatch</tt>, the
 criterion in <tt class="docutils literal">detail</tt>, for <tt class="docutils literal">Excluded</tt>, why the field is left out,
 for <tt class="docutils literal">Undecodable</tt>, the include condition that can't be tested, for
-<tt class="docutils literal">Unformattable</tt>, why the value can't be shown as text, or for
-<tt class="docutils literal">Undefined</tt>, the operation that is undefined and its operand.
+<tt class="docutils literal">Unformattable</tt>, why the value can't be shown as text, for
+<tt class="docutils literal">Undefined</tt>, the operation that is undefined and its operand, or for
+<tt class="docutils literal">Changed</tt>, the constant's current value, with the packet's value in
+<tt class="docutils literal">found</tt>.
 Each error carries a <em>kind</em> that is the same in every language:
 <tt class="docutils literal">kind()</tt> in Rust, <tt class="docutils literal">.kind</tt> in Python, and
 <tt class="docutils literal">xtce_pk_error_kind(code)</tt> in C/C++. <tt class="docutils literal">xtce_pk_error_message()</tt>
@@ -2632,6 +2634,16 @@ the CRC's field, the bits covered and the bits in a word
 as a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt>, or decoding one it gives only
 as a <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>: tcs-xtce doesn't make one
 from the other (<tt class="docutils literal">XTCE_PK_ONE_WAY</tt>, 29, in C)</td>
+</tr>
+<tr><td><tt class="docutils literal">Changed</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constant-changed:runtime-error</span></tt>, the
+default, a packet holds a value of a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> other than its current value, its
+<tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>; <tt class="docutils literal">XTCE_PK_CHANGED</tt>, 30, in
+C). <tt class="docutils literal">field</tt> names the parameter, <tt class="docutils literal">detail</tt> its current value as
+text, and <tt class="docutils literal">found</tt> the packet's value as text, cut to 44 bytes
+with <tt class="docutils literal">...</tt> after a longer one; <tt class="docutils literal">found()</tt> gives it in Rust, and
+the third item of <tt class="docutils literal">what</tt> in Python</td>
 </tr>
 </tbody>
 </table>
@@ -9015,12 +9027,47 @@ one; it was the default before 1.0, as tcs-xtce 0 never read
 <tt class="docutils literal">dataSource</tt>, and <tt class="docutils literal"><span class="pre">packet-data-source:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> take it. A <tt class="docutils literal">constant</tt> parameter, which the Green
 Book calls an unchanging telemetered value, and one with no
-<tt class="docutils literal">dataSource</tt> are read from the packet as before.</p>
+<tt class="docutils literal">dataSource</tt> are read from the packet as before; a constant's
+value is checked as <a class="reference internal" href="#reading-undefined-176">reading-undefined-176</a> says.</p>
 <p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">packet-data-source:yamcs</span></tt> reads a
 <tt class="docutils literal">ground</tt> parameter as a telemetered one, as Yamcs 5.14.2 does,
 whose <tt class="docutils literal">DataSource</tt> says a ground parameter is, from its point of
 view, the same as a telemetered one; a <tt class="docutils literal">derived</tt> or <tt class="docutils literal">local</tt>
 parameter still follows <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">packet-data-source</span></tt>.</p>
+</li>
+</ol>
+<ol class="arabic" start="176">
+<li><p id="reading-undefined-176"><strong>A packet that holds another value of a constant parameter</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). Decoding a packet that holds a value of a
+parameter whose <tt class="docutils literal">ParameterProperties</tt> give
+<tt class="docutils literal"><span class="pre">dataSource=&quot;constant&quot;</span></tt> other than its current value fails by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constant-changed:runtime-error</span></tt>) with
+<tt class="docutils literal">Changed</tt> (<tt class="docutils literal">XTCE_PK_CHANGED</tt>, 30, in C), naming the parameter,
+the packet's value and the current value, each as its canonical
+text; a packet's value longer than 44 bytes as text is cut, and
+<tt class="docutils literal">...</tt> marks the cut. The run-time codec, and the Rust, C and
+Python a binding generates, all check it; through the C bridge to
+the run-time codec the message says &quot;another value&quot;, as its result
+has no room for the packet's. Until tcs-xtce keeps a table of current
+values, which is designed but not yet built, a constant's current
+value is its <tt class="docutils literal">initialValue</tt>. Under the default,
+a constant with no <tt class="docutils literal">initialValue</tt>, one whose aggregate
+<tt class="docutils literal">initialValue</tt> gives a member no value, one whose float
+<tt class="docutils literal">initialValue</tt> its 32-bit IEEE 754 encoding can't hold exactly,
+and one whose float encoding isn't IEEE 754 are refused as not
+supported yet. A packet that leaves the parameter out, as an entry
+whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold, isn't checked, and nor is
+encoding: a constant's value is written as the program gives it.</p>
+<p><tt class="docutils literal">update</tt> delivers the packet's value, which will become the
+parameter's current value once tcs-xtce keeps a table of current
+values. It was the default before 1.0, as tcs-xtce 0 never read
+<tt class="docutils literal">dataSource</tt>, and <tt class="docutils literal"><span class="pre">constant-changed:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> take it.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">constant-changed:yamcs</span></tt> delivers the
+packet's value for that packet and keeps the first value, the
+<tt class="docutils literal">initialValue</tt>, as the current one, as Yamcs 5.14.2 does. Until
+tcs-xtce keeps a table of current values, that delivers what
+<tt class="docutils literal">update</tt> delivers.</p>
 </li>
 </ol>
 <ol class="arabic" start="92">
@@ -14865,6 +14912,21 @@ it builds the command; decoding such a command fails with
 <tt class="docutils literal">Undecodable</tt>, as the packet doesn't hold the value. Source:
 tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">constant-changed</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding a packet that holds a value of a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> other than its current value, its
+<tt class="docutils literal">initialValue</tt> until tcs-xtce keeps a table of current values,
+fails with <tt class="docutils literal">Changed</tt>, as XTCE doesn't say what such a packet means
+(<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). A constant with no <tt class="docutils literal">initialValue</tt> is refused
+as not supported yet.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">update</tt></td>
+<td>The packet's value is delivered; it becomes the parameter's current
+value once tcs-xtce keeps a table of current values. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">constraint-sense</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A meta-command that has a <tt class="docutils literal">TransmissionConstraint</tt>, its own or
@@ -18102,6 +18164,27 @@ refused as unsupported; Yamcs leaves the condition of an
 is not copied. Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">condition-unplaced-argument</span></tt> says what such a condition gives
 (<a class="reference internal" href="#reading-undefined-171">reading-undefined-171</a>); the two can't both be given.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">constant-changed</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Delivers the value a packet holds of a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> for that packet, and keeps the first
+value, its <tt class="docutils literal">initialValue</tt>, as its current value
+(<tt class="docutils literal"><span class="pre">keep-first</span></tt>), as Yamcs does: its <tt class="docutils literal">ProcessorData</tt> puts each
+constant's initial value in the last-value cache when the cache is
+made (<tt class="docutils literal">ProcessorData.java</tt>, lines 137-143), and the cache gives
+that value for a constant ever after (<tt class="docutils literal">LastValueCache.java</tt>,
+lines 43-45); a decoded value of a constant reaches the
+processor's subscribers (<tt class="docutils literal">ParameterProcessorManager.java</tt>, line
+256) before the cache refuses to take it, throwing an exception
+(line 258, and <tt class="docutils literal">LastValueCache.java</tt>, lines 162-163). That
+exception also keeps the values decoded after the constant in the
+same packet out of the cache, and Yamcs logs it; neither is copied.
+A constant with no initial value is left out of the cache, and
+never has a current value. Checked at Yamcs 5.14.2. Until tcs-xtce
+keeps a table of current values, it delivers what <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">constant-changed:update</span></tt> does (<a class="reference internal" href="#reading-undefined-176">reading-undefined-176</a>); the two
+can't both be given.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">spline-point-order</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>

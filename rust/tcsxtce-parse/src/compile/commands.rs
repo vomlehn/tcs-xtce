@@ -3180,6 +3180,7 @@ impl<'a> Compiler<'a> {
             if let Some(pref) = placed {
                 let entry = entry_text(i + 1, en.name, Some(pref));
                 self.placed_source(pref, path, where_, &entry)?;
+                self.placed_constant(pref, path, where_, &entry, &out)?;
             }
             self.tc_conditional = outer;
             let refuse = self.resolve.is("overlap", "runtime-error");

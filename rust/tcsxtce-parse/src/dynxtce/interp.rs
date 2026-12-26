@@ -9,7 +9,6 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 use crate::buffer::Buffer;
@@ -4514,6 +4513,11 @@ impl Plan {
             &mut |l| {
                 let l = l.get(recs);
                 self.register(&l.name);
+                // What a constant's value must be, which an error names
+                // (undefined 176).
+                if let Some(expected) = &l.constant {
+                    self.register(expected);
+                }
                 let vt = l.vt();
                 let id = l.id as usize;
                 self.templates[id] = template(vt);
@@ -5468,7 +5472,47 @@ impl Dec<'_, '_, '_> {
             }
         }
         ws.vals.put(id, x);
-        Ok(())
+        match &l.constant {
+            Some(expected) => self.unchanged(l, expected),
+            None => Ok(()),
+        }
+    }
+
+    /// Checks that the value just read of a parameter whose
+    /// ParameterProperties give dataSource constant is its current value,
+    /// its initialValue, by their canonical texts, under `--resolve-open
+    /// constant-changed:runtime-error` (undefined 176), as the generated
+    /// codecs check it, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`        - The parameter's Local.
+    /// * `expected` - The canonical text of its initialValue.
+    ///
+    /// # Errors
+    ///
+    /// Changed, naming the parameter and that text, and holding the start
+    /// of the text of the packet's value, if they differ.
+    fn unchanged(&self, l: &Local, expected: &str) -> CodecResult<()> {
+        let mut same = pk::SameText::new(expected);
+        match self.ws.vals.val(l.id) {
+            Some(v) => describe(l.vt(), v, &mut same),
+            // Never so, as the value was just read: nothing is the
+            // expected text.
+            None => same.goes_on(),
+        }
+        let Some(found) = same.changed() else {
+            return Ok(());
+        };
+        Err(CodecError {
+            error: PacketError::Changed {
+                field: F,
+                expected: F,
+                found,
+            },
+            field: self.plan.name_id(&l.name),
+            detail: self.plan.name_id(expected),
+        })
     }
 
     /// Reads a list of copies of a repeated container, each by the
@@ -9042,34 +9086,38 @@ pub fn lit_assign(dst: &mut Val, vt: &VType, lit: &Lit) {
 ///
 /// * `vt`  - Its type.
 /// * `v`   - The value.
-/// * `out` - Where the text goes.
-pub fn describe(vt: &VType, v: &Val, out: &mut String) {
+/// * `out` - Where the text goes; what writing to it gives is ignored,
+///           as a String and the comparison of a constant's value
+///           (undefined 176) never fail.
+pub fn describe<W: std::fmt::Write + ?Sized>(vt: &VType, v: &Val, out: &mut W) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
-            out.push('{');
+            let _ = out.write_char('{');
             for (i, (m, x)) in e.members.iter().zip(ms).enumerate() {
                 if i > 0 {
-                    out.push_str(", ");
+                    let _ = out.write_str(", ");
                 }
-                out.push_str(&m.ident);
-                out.push('=');
+                let _ = out.write_str(&m.ident);
+                let _ = out.write_char('=');
                 match x.held() {
                     Some(x) => describe(&m.vtype, x, out),
-                    None => out.push_str("none"),
+                    None => {
+                        let _ = out.write_str("none");
+                    }
                 }
             }
-            out.push('}');
+            let _ = out.write_char('}');
         }
         (Encoding::Array(e), Val::Arr(all, used)) => {
             let es = &all[..*used];
-            out.push('[');
+            let _ = out.write_char('[');
             for (i, x) in es.iter().enumerate() {
                 if i > 0 {
-                    out.push_str(", ");
+                    let _ = out.write_str(", ");
                 }
                 describe(&e.elem, x, out);
             }
-            out.push(']');
+            let _ = out.write_char(']');
         }
         (_, Val::Float(x)) => {
             let _ = pk::describe_f64(*x, out);
@@ -9110,7 +9158,9 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
         (_, Val::RawFloat(x)) => {
             let _ = pk::describe_f64(*x, out);
         }
-        _ => out.push('?'),
+        _ => {
+            let _ = out.write_char('?');
+        }
     }
 }
 

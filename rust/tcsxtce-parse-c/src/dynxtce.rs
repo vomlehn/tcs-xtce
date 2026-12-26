@@ -306,10 +306,12 @@ pub struct xtce_dyn_result {
     /// (`COPIES`), the criterion, as the mission numbers names
     /// (`REQUIRES`), the input's name, numbered so (`RAW_INPUT`), the
     /// type's or encoding's `sizeInBits` (`SET_RANGE`), or why the field
-    /// is left out, or the include condition that can't be tested, as the
-    /// mission numbers names (`PACKET` with `XTCE_PK_EXCLUDED` or
-    /// `XTCE_PK_UNDECODABLE`), or the bits of data a CRC covers (`PACKET`
-    /// with `XTCE_PK_PART_WORD`); `SIZE_MAX` for none, and for the other
+    /// is left out, the include condition that can't be tested, or the
+    /// canonical text of the value a constant parameter must have, as the
+    /// mission numbers names (`PACKET` with `XTCE_PK_EXCLUDED`,
+    /// `XTCE_PK_UNDECODABLE` or `XTCE_PK_CHANGED`, whose value found the
+    /// scratch holds), or the bits of data a CRC covers (`PACKET` with
+    /// `XTCE_PK_PART_WORD`); `SIZE_MAX` for none, and for the other
     /// `PACKET` errors.
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
@@ -865,7 +867,7 @@ const MESSAGES: [(i32, &str); 48] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 29] = [
+const PACKET_KINDS: [(i32, &str); 30] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -894,6 +896,7 @@ const PACKET_KINDS: [(i32, &str); 29] = [
     (pk::XTCE_PK_TRAILING, "Trailing"),
     (pk::XTCE_PK_PART_WORD, "PartWord"),
     (pk::XTCE_PK_ONE_WAY, "OneWay"),
+    (pk::XTCE_PK_CHANGED, "Changed"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 

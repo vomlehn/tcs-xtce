@@ -5980,6 +5980,45 @@ impl<'m> CEmitter<'m> {
         if p.store == Store::Assign {
             self.line(&format!("h{id} = true;"), depth);
         }
+        if let Some(expected) = &lc.constant {
+            self.unchanged(lc, expected, depth);
+        }
+    }
+
+    /// Writes the statements failing with XTCE_PK_CHANGED unless the
+    /// value just read of a parameter whose ParameterProperties give
+    /// dataSource constant is its current value, its initialValue, by
+    /// their canonical texts (`--resolve-open
+    /// constant-changed:runtime-error`, undefined 176).
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`       - The parameter's value, in `v<id>`.
+    /// * `expected` - The canonical text of its initialValue.
+    /// * `depth`    - The indentation level.
+    fn unchanged(&mut self, lc: &Local, expected: &str, depth: usize) {
+        let id = lc.id;
+        // Room for the expected text and more, and for more than the
+        // error keeps, so that a text cut short is another.
+        let room = expected.len().max(tcsxtce::packet::FOUND_MAX) + 2;
+        self.line("{", depth);
+        let d = depth + 1;
+        self.line(&format!("uint8_t c{id}[{room}];"), d);
+        self.line(
+            &format!("xtce_pk_text t{id} = xtce_pk_text_init(c{id}, {room});"),
+            d,
+        );
+        self.line(&format!("xtce_pk_text* t = &t{id};"), d);
+        self.describe_value(lc.vt(), &format!("v{id}"), d);
+        self.line(
+            &format!(
+                "XTCE_PK_TRY(xtce_pk_constant(t, {}, {}, r->err));",
+                cs(&lc.name),
+                cs(expected)
+            ),
+            d,
+        );
+        self.line("}", depth);
     }
 
     /// Writes the statements putting the values a copy of a repeated

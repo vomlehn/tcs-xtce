@@ -14,7 +14,8 @@
      ``dataSource``, and ``packet-data-source:tcsxtce-0`` and
      ``all:tcsxtce-0`` take it. A ``constant`` parameter, which the Green
      Book calls an unchanging telemetered value, and one with no
-     ``dataSource`` are read from the packet as before.
+     ``dataSource`` are read from the packet as before; a constant's
+     value is checked as `reading-undefined-176`_ says.
 
      ``--match-implementation packet-data-source:yamcs`` reads a
      ``ground`` parameter as a telemetered one, as Yamcs 5.14.2 does,
