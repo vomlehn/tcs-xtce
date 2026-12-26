@@ -5038,6 +5038,34 @@ they fix the value when encoding and select the command when decoding.
 An assignment holds for the commands derived from the one that makes
 it, unless one of them assigns the same argument: as the Green Book's
 Table 4-20 says, the derived command's assignment then replaces it.
+An <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt> may name an element or
+member of an argument rather than the whole of it -- <tt class="docutils literal">x[0]</tt>,
+<tt class="docutils literal">x.m</tt>, <tt class="docutils literal"><span class="pre">x[1][2].m</span></tt> -- as the schema's
+<tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> allows: an array's indexes in the
+order of its type's <tt class="docutils literal">DimensionList</tt>, one for each dimension, each
+from its <tt class="docutils literal">StartingIndex</tt> to its <tt class="docutils literal">EndingIndex</tt>, and an aggregate's
+members by name. The assignments of one <tt class="docutils literal">ArgumentAssignmentList</tt> to
+the parts of an argument must together give every element and member
+of it, each part one whose value an <tt class="docutils literal">argumentValue</tt> can give
+(neither an array nor an aggregate); they then fix the argument
+whole, as an assignment to it would, and decoding checks each part.
+Where an <tt class="docutils literal">ArrayArgumentRefEntry</tt>'s <tt class="docutils literal">DimensionList</tt> places part of
+the argument, the packet holds the elements it places. A reference to
+a part the argument hasn't -- a member its aggregate type hasn't, an
+index outside its array type's, too few indexes, an index into a
+value that isn't an array, or a member of one that isn't an
+aggregate -- is refused as invalid. These are refused as not yet
+supported, naming the case: an argument assigned only in part, the
+rest left to the program (see <a class="reference internal" href="#not-implemented">Not implemented</a>); an element of an
+array whose size or layout another value gives; an argument assigned
+both whole and by parts in one list; parts of an argument assigned in
+more than one meta-command of a chain, or the argument whole in one
+and by parts in another; a part named in a <tt class="docutils literal">BlockMetaCommand</tt>
+step's <tt class="docutils literal">ArgumentAssignmentList</tt>; and, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">included-assignment:fixed</span></tt>, an argument assigned by parts in a
+container included repeated. A verifier's or a transmission
+constraint's <tt class="docutils literal">ArgumentRestrictionList</tt> may name a part too: it is
+checked the same way, and reported as written.
 An assignment applies wherever its argument is encoded, in a base
 meta-command's container, the command's own or a derived command's.
 Decoding checks it once the argument is read; one that a derived
@@ -6407,7 +6435,17 @@ codec's work is listed last, not ranked.</p>
 <dt>High priority</dt>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
-<dd>None left.</dd>
+<dd><ul class="first last simple">
+<li>An argument that a meta-command's <tt class="docutils literal">ArgumentAssignment</tt>s assign
+only in part, such as <tt class="docutils literal">x.m</tt> of an aggregate <tt class="docutils literal">x</tt> whose member
+<tt class="docutils literal">n</tt> is left to the program (see Commands under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>), is refused as not yet supported: the run-time codec and
+the generated code fix an argument only whole, and its field would
+need to hold the parts left. Assign every element and member of the
+argument, or none of it. Evidence: none; core; cost: medium, as
+every generator's field for the argument changes.</li>
+</ul>
+</dd>
 <dt>Low priority</dt>
 <dd><p class="first">None left.</p>
 <p class="last">Integers of more than 128 bits, CRCs of more than 64 and patterns too
@@ -6461,6 +6499,22 @@ container's <tt class="docutils literal">RestrictionCriteria</tt> on its own ent
 tested before the derived container's entries are decoded, against
 the value each names from the last packet that held it, as Yamcs
 tests them (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with other XTCE implementations</a>). Evidence: none; core;
+cost: medium.</li>
+<li>The Green Book's reading of a condition on a parameter the packet
+doesn't carry before it (<a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a>): the parameter's last
+recorded value, from &quot;a conceptual value table&quot;, a value the
+container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
+3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
+entry's <tt class="docutils literal">IncludeCondition</tt>, in a telemetry or a command container,
+a container's <tt class="docutils literal">RestrictionCriteria</tt>, a context calibrator's
+<tt class="docutils literal">ContextMatch</tt>, a <tt class="docutils literal">DiscreteLookup</tt>'s criteria, an alarm's
+<tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>, and a <tt class="docutils literal">ValidityCondition</tt>.
+It needs the store of each parameter's last value across packets
+that <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt> needs. Until then, such a
+condition is refused as not supported, though the document is
+valid; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">include-condition-outside-packet:yamcs</span></tt> reads a telemetry entry's
+<tt class="docutils literal">IncludeCondition</tt> as Yamcs does instead. Evidence: none; core;
 cost: medium.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size:own-packet</span></tt>, a reading of
 <a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>: a concrete base container's <tt class="docutils literal">SizeInBits</tt> gives its
@@ -8892,6 +8946,55 @@ the runtimes, where decoding and encoding fail with <tt class="docutils literal"
 naming the checksum field. tcs-xtce 0 filled the octet out with zero
 bits; <tt class="docutils literal"><span class="pre">checksum-partial-word:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
 refuse it too, as nothing defines that.</p>
+</li>
+</ol>
+<ol class="arabic" start="168">
+<li><p id="reading-undefined-168"><strong>A condition on a parameter its packet doesn't carry</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a>). A parameter a packet carries before a condition
+is one that an entry before the condition, a container the packet
+includes or a base container's entries hold; one an entry after a
+telemetry entry's <tt class="docutils literal">IncludeCondition</tt> or a container's
+<tt class="docutils literal">RestrictionCriteria</tt> holds is <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>'s,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition</span></tt>. The Green Book settles a
+condition on any other parameter (660.1-G-2, 3.4.4, pp. 3-17 and
+3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29): the reference
+is the parameter's last recorded value, from &quot;a conceptual value
+table&quot;, a value the container holds taking precedence, and tcs-xtce
+follows it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a>
+says. Such a document is valid. tcs-xtce keeps no values from one
+packet to the next yet, which that needs, so the reading is listed
+under <a class="reference internal" href="#not-implemented">Not implemented</a>, beside <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt>, and
+each of these conditions on such a parameter is refused as not
+supported, the refusal saying that the document is valid:</p>
+<ul class="simple">
+<li>a telemetry entry's <tt class="docutils literal">IncludeCondition</tt>, and a container's
+<tt class="docutils literal">RestrictionCriteria</tt>;</li>
+<li>a command container entry's <tt class="docutils literal">IncludeCondition</tt> on a parameter
+(not on an argument, which is no point of this issue);</li>
+<li>a context calibrator's <tt class="docutils literal">ContextMatch</tt>, and a <tt class="docutils literal">DiscreteLookup</tt>'s
+criteria;</li>
+<li>an alarm's <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>, and a
+<tt class="docutils literal">ValidityCondition</tt>. <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> drops such an alarm
+or condition alone, and keeps the packet.</li>
+</ul>
+<p>There is no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for any of them.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">include-condition-outside-packet:yamcs</span></tt>
+reads a telemetry entry's <tt class="docutils literal">IncludeCondition</tt> as Yamcs does,
+departing from the Green Book: a comparison on such a parameter is
+false, so a <tt class="docutils literal">ComparisonList</tt> or <tt class="docutils literal">ANDedConditions</tt> that holds one
+is false, <tt class="docutils literal">ORedConditions</tt> are decided by their other terms, and
+an entry whose condition is then false is left out of the packet.
+Each such comparison gives a warning when the document is read,
+naming the container, the entry and the parameter, where Yamcs gives
+none; since the comparison is false whatever the packet holds, one
+warning at read time says all that decoding would. An entry left
+out carries nothing, so a later condition on one of its parameters
+is read the same way, as Yamcs finds it undefined too. A segment
+entry (<tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt>,
+<tt class="docutils literal">StreamSegmentEntry</tt>) that would be left out is refused, as
+leaving out one part of a value laid out in segments is not built.
+A <tt class="docutils literal">RestrictionCriteria</tt> and the other conditions above are
+refused under it as without it.</p>
 </li>
 </ol>
 <ol class="arabic" start="92">
@@ -12522,7 +12625,7 @@ then tests its criteria, as the Green Book's 5.8.3 (p. 5-29:
 unqualified references &quot;first refer to the entries in that
 container&quot;) and its example in 4.3.4.9.3 (p. 4-151) read them (see
 <a class="reference internal" href="#reading-contradictory-17">reading-contradictory-17</a>). A value the packet doesn't hold at all
-is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A
+is <a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a>'s (see <a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>). A
 <tt class="docutils literal">MathOperationCalibrator</tt>'s operand naming a value decoded later is
 not a condition: it is an input with no value yet (see
 <a class="reference internal" href="#reading-undefined-85">reading-undefined-85</a>).</p>
@@ -17865,6 +17968,30 @@ Yamcs's <tt class="docutils literal">BaseDataType.java</tt> (lines 24, 35-36 and
 type with no units of its own has its base type's, as every
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> reading has it
 (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">include-condition-outside-packet</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Takes a comparison in a telemetry entry's <tt class="docutils literal">IncludeCondition</tt> on a
+parameter the packet doesn't carry as false, as Yamcs does
+(<tt class="docutils literal"><span class="pre">skip-entry</span></tt>), so that an entry whose condition is then false
+is left out; a warning, which Yamcs doesn't give, names each such
+comparison's container, entry and parameter when the document is
+read. Yamcs evaluates the <tt class="docutils literal">Comparison</tt> with its
+<tt class="docutils literal">ParameterInstanceRef</tt>'s default <tt class="docutils literal">relativeTo</tt>,
+<tt class="docutils literal">CURRENT_ENTRY_WITHIN_PACKET</tt> (<tt class="docutils literal">ParameterInstanceRef.java</tt>,
+line 53), for which <tt class="docutils literal">ProcessingContext.get</tt> ignores the cache of
+values from other packets (lines 211-217), so the result is
+<tt class="docutils literal">UNDEF</tt>; its <tt class="docutils literal">ANDedConditions</tt> and <tt class="docutils literal">ORedConditions</tt> carry
+<tt class="docutils literal">UNDEF</tt> up, and <tt class="docutils literal">SequenceContainerProcessor</tt> includes an entry
+only where the result is <tt class="docutils literal">OK</tt> (lines 48-50). As a condition has
+no negation, that is the same as taking the comparison as false.
+Checked at Yamcs 5.14.2. No XTCE source reads it so: the Green
+Book takes the parameter's last recorded value (660.1-G-2, 3.4.4,
+pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) and Figure
+5-2, &quot;Using IncludeConditions&quot; (5.5, p. 5-17), give no outcome for
+an unknown value; the schema only defines the element. Without
+it, such a condition is refused as not supported yet
+(<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">polynomial-terms</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>

@@ -339,12 +339,30 @@ fail; each says how to get the old behaviour back where there is a way.
   [#129](https://github.com/vomlehn/tcs-xtce/pull/129),
   [#201](https://github.com/vomlehn/tcs-xtce/pull/201),
   [#219](https://github.com/vomlehn/tcs-xtce/pull/219))
+- A condition that reads a parameter its packet doesn't carry before the
+  condition (a parameter of another packet, say) is valid, as the Green
+  Book reads the parameter's last recorded value (undefined 168, in
+  [the issues document][issues]); tcs-xtce keeps no values across
+  packets yet, so it refuses such a condition as "not yet supported",
+  and the message says so. `--match-implementation
+  include-condition-outside-packet:yamcs` takes the comparison in a
+  telemetry entry's `IncludeCondition` as false, as Yamcs does, so that
+  an entry whose condition is then false is skipped, with a warning
+  naming it when the document is read.
+  ([#310](https://github.com/vomlehn/tcs-xtce/pull/310))
 
 ### Fixed
 
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- An `ArgumentAssignment` naming an element or member of an argument,
+  such as `x[0]` or `x.m`, was refused as an assignment to an unknown
+  argument, though XTCE allows such names. Assignments that together fix
+  every part of an argument are now accepted by the run-time codec and
+  the generated code; an argument assigned only in part is refused as
+  not yet supported.
+  ([#317](https://github.com/vomlehn/tcs-xtce/pull/317))
 - Values set raw with `set_raw` were read as engineering values while
   packing, so an entry's `IncludeCondition` could pick the wrong case
   and data was silently dropped.

@@ -1632,7 +1632,14 @@ impl<'m> Cx<'m> {
             // reads the value received, which the record keeps.
             return Acc::new(format!("raw{}", l.id));
         }
-        Acc::new(self.literal(l.vt(), n.fixed.get(lc).expect("a fixed value")))
+        match n.fixed.get(lc).expect("a fixed value") {
+            // An array or aggregate that argument assignments to its parts
+            // fix: the local encoding declares (see `declare_fixed`).
+            Lit::Array(_) | Lit::Aggregate(_) => {
+                Acc::new(format!("fix{}", l.id))
+            }
+            v => Acc::new(self.literal(l.vt(), v)),
+        }
     }
 
     /// Says how decoding code reaches a value.
@@ -6285,6 +6292,34 @@ impl<'m> CEmitter<'m> {
         }
     }
 
+    /// Declares, for encoding a packet, a local holding each array and
+    /// aggregate that argument assignments to its parts fix, `fix<id>`,
+    /// set to the value it is fixed at, so that code reads it as it does
+    /// a field; C++, which the header serves too, has no compound
+    /// literals to write it in place.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `depth` - The indentation level.
+    fn declare_fixed(&mut self, n: &Node, depth: usize) {
+        let cx = self.cx;
+        for (lc, v) in &n.fixed.0 {
+            if !matches!(v, Lit::Array(_) | Lit::Aggregate(_)) {
+                continue;
+            }
+            let l = cx.local(lc);
+            let x = format!("fix{}", l.id);
+            self.line(&format!("{} {x};", cx.ctype(l.vt())), depth);
+            self.line(&format!("memset(&{x}, 0, sizeof {x});"), depth);
+            let mut out = Vec::new();
+            cx.initial(l.vt(), Some(v), &x, false, &mut out);
+            for line in out {
+                self.line(&line, depth);
+            }
+        }
+    }
+
     /// Declares `raw<id>`, the local holding the raw value of a value that
     /// keeps one, for a comparison with `useCalibratedValue` false.
     ///
@@ -6472,8 +6507,17 @@ impl<'m> CEmitter<'m> {
             self.tables.truncate(keep);
             self.strings.truncate(keep_strings);
         } else if let Source::Fixed(v) = src.source {
-            let x = cx.literal(&src.vt, v);
-            self.write_value(&src.vt, &x, &f, depth, r, Some(v));
+            match v {
+                // Held in the local `declare_fixed` declares.
+                Lit::Array(_) | Lit::Aggregate(_) => {
+                    let x = format!("fix{}", l.id);
+                    self.write_value(&src.vt, &x, &f, depth, r, None);
+                }
+                _ => {
+                    let x = cx.literal(&src.vt, v);
+                    self.write_value(&src.vt, &x, &f, depth, r, Some(v));
+                }
+            }
         }
         self.keep_value_end();
     }
@@ -7256,6 +7300,7 @@ impl<'m> CEmitter<'m> {
             self.declare_raw(l, 1);
         }
         self.need_hooks(&n.hooks, "w->err", 1);
+        self.declare_fixed(n, 1);
         let names = field_accs(cx, n);
         for (lc, (c, d)) in &n.derived.0 {
             // Sizes and counts come from the lengths of what they size,

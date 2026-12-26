@@ -553,11 +553,31 @@ href="https://github.com/vomlehn/tcs-xtce/pull/80">#80</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/129">#129</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/201">#201</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/219">#219</a>)</li>
+<li>A condition that reads a parameter its packet doesn’t carry before
+the condition (a parameter of another packet, say) is valid, as the
+Green Book reads the parameter’s last recorded value (undefined 168, in
+<a href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>); tcs-xtce keeps no values across packets yet, so it
+refuses such a condition as “not yet supported”, and the message says
+so.
+<code>--match-implementation include-condition-outside-packet:yamcs</code>
+takes the comparison in a telemetry entry’s
+<code>IncludeCondition</code> as false, as Yamcs does, so that an entry
+whose condition is then false is skipped, with a warning naming it when
+the document is read. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/310">#310</a>)</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.</p>
 <ul>
+<li>An <code>ArgumentAssignment</code> naming an element or member of an
+argument, such as <code>x[0]</code> or <code>x.m</code>, was refused as
+an assignment to an unknown argument, though XTCE allows such names.
+Assignments that together fix every part of an argument are now accepted
+by the run-time codec and the generated code; an argument assigned only
+in part is refused as not yet supported. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/317">#317</a>)</li>
 <li>Values set raw with <code>set_raw</code> were read as engineering
 values while packing, so an entry’s <code>IncludeCondition</code> could
 pick the wrong case and data was silently dropped. (<a

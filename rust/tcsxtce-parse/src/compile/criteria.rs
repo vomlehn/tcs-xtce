@@ -214,6 +214,277 @@ fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
     ))
 }
 
+/// The key of `--match-implementation` that reads a telemetry entry's
+/// IncludeCondition on a parameter its packet doesn't carry as Yamcs does
+/// (undefined 168).
+pub const INCLUDE_OUTSIDE: &str = "include-condition-outside-packet";
+
+/// A condition on a parameter its packet doesn't carry before it, as the
+/// refusal of one names it (undefined 168).
+#[derive(Debug, Clone)]
+pub enum CondOf {
+    /// An entry's IncludeCondition in a telemetry container, which
+    /// `--match-implementation include-condition-outside-packet:yamcs`
+    /// reads as Yamcs does.
+    Entry {
+        /// The entry, such as `entry 2, a ParameterRefEntry of T`.
+        entry: String,
+    },
+    /// A telemetry container's RestrictionCriteria.
+    Restriction,
+    /// Any other condition read as a packet is decoded: an alarm's
+    /// condition or context, a ValidityCondition, a context calibrator's
+    /// ContextMatch, a DiscreteLookup's criteria, or a command
+    /// container entry's IncludeCondition.
+    Named {
+        /// What it is, as the message names it, such as `the condition`
+        /// or `a context calibrator's ContextMatch`.
+        what: String,
+    },
+}
+
+/// Names a parameter as a reference writes it, with its qualified name
+/// where that is another.
+///
+/// # Arguments
+///
+/// * `name` - The reference, as written.
+/// * `pkey` - The parameter's qualified name.
+///
+/// # Returns
+///
+/// The name, such as `B (/Sat/B)`.
+fn as_written(name: &str, pkey: &str) -> String {
+    if name == pkey {
+        name.to_string()
+    } else {
+        format!("{name} ({pkey})")
+    }
+}
+
+/// What the Green Book says of a reference in a condition that no entry
+/// decoded before it answers, and why tcs-xtce doesn't support it yet,
+/// for the refusals.
+const GREEN_BOOK_READING: &str =
+    "the document is valid: the Green Book (CCSDS 660.1-G-2, 3.4.4, p. \
+     3-18, and 5.8.3 and 5.8.4, p. 5-29) reads such a reference as the \
+     parameter's last recorded value, from \"a conceptual value table\", \
+     a value the container holds taking precedence; tcs-xtce doesn't \
+     support that yet, as it keeps no values from one packet to the next \
+     (undefined 168; listed under Not implemented in the manual, beside \
+     the forward-condition:history reading)";
+
+/// Refuses a condition that tests a parameter its packet doesn't carry
+/// before it, as not supported yet: the Green Book reads the reference as
+/// the parameter's last recorded value, which needs values kept across
+/// packets (undefined 168).
+///
+/// # Arguments
+///
+/// * `of`     - What the condition is.
+/// * `where_` - What it is in, for the message.
+/// * `name`   - The parameter, as the reference writes it.
+/// * `pkey`   - Its qualified name.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the Green Book's reading and, for a
+/// telemetry entry's IncludeCondition, the setting that reads it as
+/// Yamcs does.
+pub fn outside_packet<T>(
+    of: &CondOf,
+    where_: &str,
+    name: &str,
+    pkey: &str,
+) -> Result<T> {
+    let name = as_written(name, pkey);
+    let nowhere = "no entry of the packet, of a container it includes or \
+                   of a base container holds it";
+    match of {
+        CondOf::Entry { entry } => unsupported(format!(
+            "{where_}: {entry}: its IncludeCondition tests parameter {name}, \
+             which this packet doesn't carry: {nowhere}. That is not yet \
+             supported, though {GREEN_BOOK_READING}. Change the document, or \
+             give \u{1}--match-implementation {INCLUDE_OUTSIDE}:yamcs to take \
+             the comparison as false and leave the entry out, with a \
+             warning, as Yamcs does"
+        )),
+        CondOf::Restriction => unsupported(format!(
+            "{where_}: its RestrictionCriteria test parameter {name}, which \
+             this packet doesn't carry: {nowhere}. That is not yet \
+             supported, though {GREEN_BOOK_READING}. Change the document"
+        )),
+        CondOf::Named { what } => unsupported(format!(
+            "{where_}: {what} tests parameter {name}, which is not decoded \
+             before it in this packet. Where no entry of the packet holds \
+             it, that is not yet supported, though {GREEN_BOOK_READING}. \
+             Change the document"
+        )),
+    }
+}
+
+/// What leaving out the comparisons of a condition on parameters its
+/// packet doesn't carry leaves of it, as `--match-implementation
+/// include-condition-outside-packet:yamcs` reads a telemetry entry's
+/// IncludeCondition: each such comparison false, as Yamcs finds it
+/// undefined and includes an entry only where its condition holds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pruned<T> {
+    /// Nothing: every comparison's parameters are carried.
+    Kept,
+    /// The condition is false whatever the packet holds.
+    Never,
+    /// What is left, a condition of its own.
+    Rest(T),
+}
+
+/// Says whether a Condition of a BooleanExpression compares a parameter
+/// its packet doesn't carry, on either side.
+///
+/// # Arguments
+///
+/// * `c`     - The Condition.
+/// * `lacks` - Says whether the packet lacks a parameter, by its
+///             reference as written, noting each it lacks.
+///
+/// # Returns
+///
+/// Whether it does.
+fn check_lacks(
+    c: &x::ComparisonCheckType,
+    lacks: &mut dyn FnMut(&str) -> bool,
+) -> bool {
+    // Both sides are looked at, so that each not carried is named.
+    let left = lacks(&c.parameter_instance_ref.parameter_ref);
+    let right = match &c.choice {
+        x::ComparisonCheckChoice::ParameterInstanceRef(r) => {
+            lacks(&r.parameter_ref)
+        }
+        x::ComparisonCheckChoice::Value(_) => false,
+    };
+    left || right
+}
+
+/// Leaves out of ANDedConditions what [`Compiler::prune_outside`] leaves
+/// out: any term false makes them false.
+///
+/// # Arguments
+///
+/// * `a`     - The conditions.
+/// * `lacks` - As [`check_lacks`]'s.
+///
+/// # Returns
+///
+/// What is left of them.
+fn prune_and(
+    a: &x::ANDedConditionsType,
+    lacks: &mut dyn FnMut(&str) -> bool,
+) -> Pruned<x::ANDedConditionsType> {
+    use x::ANDedConditionsChoice as A;
+    let mut never = false;
+    let mut changed = false;
+    let mut items = Vec::new();
+    // Every term is looked at, so that each parameter not carried is
+    // named.
+    for i in &a.items {
+        match i {
+            A::Condition(c) => {
+                never |= check_lacks(c, lacks);
+                items.push(i.clone());
+            }
+            A::ORedConditions(o) => match prune_or(o, lacks) {
+                Pruned::Kept => items.push(i.clone()),
+                Pruned::Never => never = true,
+                Pruned::Rest(o) => {
+                    changed = true;
+                    items.push(A::ORedConditions(Box::new(o)));
+                }
+            },
+        }
+    }
+    match (never, changed) {
+        (true, _) => Pruned::Never,
+        (false, false) => Pruned::Kept,
+        (false, true) => {
+            Pruned::Rest(x::ANDedConditionsType { at: a.at, items })
+        }
+    }
+}
+
+/// Leaves out of ORedConditions what [`Compiler::prune_outside`] leaves
+/// out: each term false is dropped, and they are false if none is left.
+///
+/// # Arguments
+///
+/// * `o`     - The conditions.
+/// * `lacks` - As [`check_lacks`]'s.
+///
+/// # Returns
+///
+/// What is left of them.
+fn prune_or(
+    o: &x::ORedConditionsType,
+    lacks: &mut dyn FnMut(&str) -> bool,
+) -> Pruned<x::ORedConditionsType> {
+    use x::ORedConditionsChoice as O;
+    let mut changed = false;
+    let mut items = Vec::new();
+    for i in &o.items {
+        match i {
+            O::Condition(c) => {
+                if check_lacks(c, lacks) {
+                    changed = true;
+                } else {
+                    items.push(i.clone());
+                }
+            }
+            O::ANDedConditions(a) => match prune_and(a, lacks) {
+                Pruned::Kept => items.push(i.clone()),
+                Pruned::Never => changed = true,
+                Pruned::Rest(a) => {
+                    changed = true;
+                    items.push(O::ANDedConditions(Box::new(a)));
+                }
+            },
+        }
+    }
+    match (items.is_empty(), changed) {
+        (true, _) => Pruned::Never,
+        (false, false) => Pruned::Kept,
+        (false, true) => {
+            Pruned::Rest(x::ORedConditionsType { at: o.at, items })
+        }
+    }
+}
+
+/// Describes an entry of a container for a message.
+///
+/// # Arguments
+///
+/// * `n`    - Its place in its entry list, counted from 1.
+/// * `kind` - Its element, such as `ParameterRefEntry`.
+/// * `name` - What it refers to, as written, or `None` for an
+///            IndirectParameterRefEntry, whose value says.
+///
+/// # Returns
+///
+/// The description, such as `entry 2, a ParameterRefEntry of T`.
+pub fn entry_text(n: usize, kind: &str, name: Option<&str>) -> String {
+    let a = if kind.starts_with(['A', 'E', 'I', 'O', 'U']) {
+        "an"
+    } else {
+        "a"
+    };
+    match name {
+        Some(name) => format!("entry {n}, {a} {kind} of {name}"),
+        None => format!("entry {n}, {a} {kind}"),
+    }
+}
+
 /// Refuses criteria or an input on a value the packet computes, which
 /// they can't read.
 ///
@@ -2852,7 +3123,7 @@ fn label_term(
 ///
 /// Unsupported, for an array whose size varies, or whose layout several
 /// values give; Invalid, for a member the value leaves out.
-fn whole_leaves(
+pub(super) fn whole_leaves(
     vt: &Arc<VType>,
     path: Vec<PathStep>,
     value: &Lit,
@@ -3459,6 +3730,15 @@ impl Compiler<'_> {
                     ),
                 );
             }
+            // A condition's comparison on a parameter the packet doesn't
+            // carry before it (undefined 168).
+            if let Some(of) = self
+                .condition
+                .as_ref()
+                .filter(|_| !r.arg && what == CRITERION)
+            {
+                return outside_packet(of, where_, &r.name, &pkey);
+            }
             return not_decoded(where_, &pkey);
         };
         let lvt = local.get(&self.recs).vt().clone();
@@ -3603,6 +3883,115 @@ impl Compiler<'_> {
             (Some(local), ..) => Ok(Some(local)),
             (None, pkey, _) => not_decoded(where_, &pkey),
         }
+    }
+
+    /// Says whether a telemetry packet carries a parameter a condition
+    /// names: an entry before the condition, or one after it, which
+    /// `--resolve-open forward-condition` settles (undefined 168).
+    ///
+    /// # Arguments
+    ///
+    /// * `name`  - The reference, as written.
+    /// * `path`  - The key of the SpaceSystem it is written in.
+    /// * `scope` - The values decoded before the condition.
+    ///
+    /// # Returns
+    ///
+    /// Whether it carries it; true for a reference that doesn't resolve,
+    /// which compiling the condition refuses.
+    fn carries(&self, name: &str, path: &Key, scope: &[Shared<Local>]) -> bool {
+        let Ok((k, _)) = self.param_ref(name, path) else {
+            return true;
+        };
+        let key = qname(&k);
+        self.ahead.contains(&key)
+            || scope.iter().any(|l| l.get(&self.recs).key == key)
+    }
+
+    /// Leaves out of a telemetry entry's IncludeCondition each comparison
+    /// on a parameter its packet doesn't carry, as
+    /// `--match-implementation include-condition-outside-packet:yamcs`
+    /// reads it (undefined 168): such a comparison is false, so a
+    /// ComparisonList or ANDedConditions that has one is false, and
+    /// ORedConditions keep their other terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `m`       - The condition.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `missing` - Where the parameters not carried are added, as
+    ///               written, each once.
+    ///
+    /// # Returns
+    ///
+    /// What is left of it. A CustomAlgorithm is kept whole: its inputs
+    /// aren't comparisons, and compiling it refuses one the packet lacks.
+    pub fn prune_outside(
+        &self,
+        m: &x::MatchCriteriaType,
+        path: &Key,
+        scope: &[Shared<Local>],
+        missing: &mut Vec<String>,
+    ) -> Pruned<x::MatchCriteriaType> {
+        use x::BooleanExpressionChoice as B;
+        use x::MatchCriteriaChoice as M;
+        let mut lacks = |name: &str| {
+            let out = !self.carries(name, path, scope);
+            if out && !missing.iter().any(|n| n == name) {
+                missing.push(name.to_string());
+            }
+            out
+        };
+        let choice = match &m.choice {
+            M::Comparison(c) => {
+                return if lacks(&c.parameter_ref) {
+                    Pruned::Never
+                } else {
+                    Pruned::Kept
+                };
+            }
+            M::ComparisonList(l) => {
+                // Each is looked at, so that every one not carried is
+                // named.
+                let n = l.comparison.iter().filter(|c| lacks(&c.parameter_ref));
+                return if n.count() > 0 {
+                    Pruned::Never
+                } else {
+                    Pruned::Kept
+                };
+            }
+            M::CustomAlgorithm(_) => return Pruned::Kept,
+            M::BooleanExpression(b) => match &b.choice {
+                B::Condition(c) => {
+                    if check_lacks(c, &mut lacks) {
+                        return Pruned::Never;
+                    }
+                    return Pruned::Kept;
+                }
+                B::ANDedConditions(a) => match prune_and(a, &mut lacks) {
+                    Pruned::Kept => return Pruned::Kept,
+                    Pruned::Never => return Pruned::Never,
+                    Pruned::Rest(a) => B::ANDedConditions(a),
+                },
+                B::ORedConditions(o) => match prune_or(o, &mut lacks) {
+                    Pruned::Kept => return Pruned::Kept,
+                    Pruned::Never => return Pruned::Never,
+                    Pruned::Rest(o) => B::ORedConditions(o),
+                },
+            },
+        };
+        let b = match &m.choice {
+            M::BooleanExpression(b) => b,
+            _ => unreachable!("only a BooleanExpression is rebuilt"),
+        };
+        Pruned::Rest(x::MatchCriteriaType {
+            at: m.at,
+            choice: M::BooleanExpression(x::BooleanExpressionType {
+                at: b.at,
+                choice,
+            }),
+        })
     }
 
     /// Compiles a comparison: `ref <op> text`, or with `other`, `ref <op>
