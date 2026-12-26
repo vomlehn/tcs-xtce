@@ -3662,8 +3662,8 @@ Calibrators
    0, and given in any order (`reading-contradictory-86`_). Two or more
    terms of one exponent are refused by default; ``--resolve-open
    polynomial-terms:accumulate`` counts every one, so their coefficients
-   add, and ``polynomial-terms:override`` lets a later term replace an
-   earlier one.
+   add, and ``polynomial-terms:override``, or ``--match-implementation
+   polynomial-terms:yamcs``, lets a later term replace an earlier one.
 
    A spline whose points aren't given in increasing order of raw value
    is refused by default, as XTCE doesn't say how it is read
@@ -9582,9 +9582,14 @@ Types and encodings
     ``polynomial-terms:override`` a later term of an exponent replaces
     an earlier one, so only the last counts, as Yamcs 5.14.2 and
     COSMOS (OpenC3) 7.6.0 read a polynomial, keeping one coefficient for
-    each exponent: the same terms are 2 + 3x. Both readings are
-    applied alike in the generated Rust, C and Python and in the
-    run-time codec, encoding inverting the polynomial each gives.
+    each exponent: the same terms are 2 + 3x. ``--match-implementation
+    polynomial-terms:yamcs`` reads them as ``override`` does, as Yamcs
+    does; as the two agree, both may be given, and it takes precedence
+    over ``all:tcsxtce-0``, though ``polynomial-terms`` given another
+    resolution with it, ``reject`` too, is refused as giving the issue
+    twice. Both readings are applied alike in the generated Rust, C and
+    Python and in the run-time codec, encoding inverting the polynomial
+    each gives.
 
 Containers and streams
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -12464,7 +12469,8 @@ The issues, each with its resolutions, the default first:
    * -
      - ``override``
      - A later term of an exponent replaces an earlier one, so only the
-       last counts. Source: Yamcs 5.14.2, COSMOS (OpenC3) 7.6.0.
+       last counts, as ``--match-implementation polynomial-terms:yamcs``
+       reads them too. Source: Yamcs 5.14.2, COSMOS (OpenC3) 7.6.0.
    * - ``progress-stage``
      - ``reject``
      - An ``Interlock`` with a ``verificationProgressPercentage`` and a
@@ -13312,6 +13318,21 @@ that depart differently.
        Without it, ``--resolve-open json-initial`` says what becomes of
        these forms (`reading-undefined-53`_); the two can't both be
        given.
+   * - ``polynomial-terms``
+     - ``yamcs``
+     - Reads a ``PolynomialCalibrator`` with two or more ``Term``
+       elements of one ``exponent`` as ``--resolve-open
+       polynomial-terms:override`` does: a later term replaces an
+       earlier one, so only the last counts, as Yamcs 5.14.2's
+       ``XtceStaxReader.readPolynomialCalibrator`` keeps the coefficients
+       in a map keyed by exponent. This is not a departure from XTCE,
+       which leaves the point open (`contradictory 86`_), but Yamcs's
+       reading of it, offered here too so that a document written for
+       Yamcs needs only this option. It agrees with
+       ``polynomial-terms:override``, so the two may both be given; with
+       any other resolution of ``polynomial-terms``, ``reject`` too, it
+       is refused. Without either, such a calibrator is refused as
+       unsupported.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

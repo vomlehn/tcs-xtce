@@ -1163,7 +1163,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 10] = [
+pub const DEPARTURES: [Departure; 11] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -1222,13 +1222,22 @@ pub const DEPARTURES: [Departure; 10] = [
                     numbers are not strings, and values must not exceed \
                     the characteristics of the type",
     },
+    Departure {
+        tag: "polynomial-terms",
+        implementations: &[("yamcs", "override")],
+        statement: "nothing: what two terms of one exponent in a \
+                    polynomial mean is left open (contradictory 86), and \
+                    this copies the reading Yamcs takes",
+    },
 ];
 
 /// The issues whose resolution does what a departure's implementation
 /// does, so that `--resolve-open` and `--match-implementation` may both
 /// give them: each the tag, the resolution and the implementation.
-const AGREEING: [(&str, &str, &str); 1] =
-    [("aggregate-array", "allow", "yamcs")];
+const AGREEING: [(&str, &str, &str); 2] = [
+    ("aggregate-array", "allow", "yamcs"),
+    ("polynomial-terms", "override", "yamcs"),
+];
 
 /// Makes a `--match-implementation` error.
 ///

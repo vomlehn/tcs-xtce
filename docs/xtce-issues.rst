@@ -8527,7 +8527,8 @@ its own power, and nothing else addresses it. Their coefficients may
 add, as the terms of a written polynomial do, or the last may replace
 the earlier ones, as a later setting replaces an earlier one. That part
 is undefined, and ``--resolve-open polynomial-terms`` gives a choice of
-readings: ``accumulate`` and ``override``.
+readings: ``accumulate`` and ``override``. ``--match-implementation
+polynomial-terms:yamcs`` takes ``override``, as Yamcs does.
 
 Other implementations, as their code reads (checked 2026-12-19), all
 take a term's power from its ``exponent``, none from its place, and

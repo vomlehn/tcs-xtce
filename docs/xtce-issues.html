@@ -8176,7 +8176,8 @@ its own power, and nothing else addresses it. Their coefficients may
 add, as the terms of a written polynomial do, or the last may replace
 the earlier ones, as a later setting replaces an earlier one. That part
 is undefined, and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">polynomial-terms</span></tt> gives a choice of
-readings: <tt class="docutils literal">accumulate</tt> and <tt class="docutils literal">override</tt>.</p>
+readings: <tt class="docutils literal">accumulate</tt> and <tt class="docutils literal">override</tt>. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">polynomial-terms:yamcs</span></tt> takes <tt class="docutils literal">override</tt>, as Yamcs does.</p>
 <p>Other implementations, as their code reads (checked 2026-12-19), all
 take a term's power from its <tt class="docutils literal">exponent</tt>, none from its place, and
 differ on terms of one exponent:</p>
