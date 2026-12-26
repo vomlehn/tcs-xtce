@@ -969,8 +969,13 @@ U7. An input with no value yet. XTCE doesn't say (related: undefined
     ``initialValue``, skip without; (c) run, the input absent.
     Recommendation: (a) default; offer (b).
     **Decided 2026-12-19**: reserved as undefined 129, ``--resolve-open
-    no-value-yet``, chosen per context (an algorithm's input, a
-    condition, a context alarm and the like, as `U14`_ lists them):
+    no-value-yet-input`` and, one for each other context, ``-alarm``,
+    ``-constraint``, ``-criterion``, ``-significance`` and ``-time``
+    after the same ``no-value-yet`` (this design first named one option,
+    ``no-value-yet``, chosen per context; main splits it into one option
+    per context, with the same readings, and the design follows main's
+    names, 2026-12-26). The contexts are an algorithm's input, a
+    condition, a context alarm and the like, as `U14`_ lists them:
     ``reject``, the default; ``not-evaluated`` (named ``skip`` until a
     rename the same day); ``false``; ``true``; ``wait``,
     until a value comes. Acts in today's codec for values absent from
@@ -1040,13 +1045,20 @@ U13. ``spanOfInterestInSeconds``: which earlier sample a change per
      (c) a value interpolated at *t* minus the span. Until a sample is
      old enough, nothing is raised, as for samples now.
      Recommendation: reject; offer (a) and (b).
-     **Decided 2026-12-19**: reserved as undefined 134, ``--resolve-open
-     change-rate-interval``, in two parts: the divisor of a change per
+     **Decided 2026-12-19**: reserved as undefined 134, which main
+     numbers incomplete 30, ``--resolve-open change-seconds-span`` (this
+     design's name was ``change-rate-interval``; renamed 2026-12-26 to
+     main's, for the same point), in two parts: the divisor of a change per
      second, ``reject`` (the default), ``actual-time`` (the time between
      the two samples) or ``span``; and the earlier sample,
      ``at-or-before`` or ``nearest`` (the interpolated reading not
      offered). Acts in today's codec for spans in samples (branch
-     ``uac-batch8``); spans in seconds wait for the processor.
+     ``uac-batch8``); spans in seconds wait for the processor. On main
+     the option so far has ``reject`` and ``per-second``, which is the
+     latest sample at least the span before with the divisor the time
+     between the two samples (here ``at-or-before`` and
+     ``actual-time``); the decision's other choices, ``span`` and
+     ``nearest``, are not on main yet.
 
 .. _U14:
 
@@ -1288,9 +1300,10 @@ U32. ``ParameterValueChange``'s baseline (gap 4). The Green Book
      (4.4.5.3.6.5) compares "the last recorded value" with the new one.
      Readings: (a) consecutive samples; (b) the value at the stage's
      start; (c) at the window's start. Recommendation: reject; offer
-     (a) and (c). **Decided 2026-12-19** with `U33`_ as undefined 145,
-     ``value-change-direction``: the baseline is ``at-release`` or
-     ``at-window``; (a) consecutive samples is not offered. Waits for
+     (a) and (c). **Decided 2026-12-19** with `U33`_ as undefined 161
+     (reserved as 145; main gave 145 to another point, so the next free
+     number was taken, 2026-12-26), ``value-change-direction``: the
+     baseline is ``at-release`` or ``at-window``; (a) consecutive samples is not offered. Waits for
      the processor.
 
 .. _U33:
@@ -1300,8 +1313,9 @@ U33. ``ParameterValueChange``'s sign: the Green Book says the
      signed, a negative ``Change`` meaning a fall; (b) absolute.
      Recommendation: reject a negative ``Change``; offer (a) and (b).
      (The suite's change-sign; contradictory 27 is the alarm's.)
-     **Decided 2026-12-19**: reserved as undefined 145, ``--resolve-open
-     value-change-direction``: ``reject``, the default; ``decrease``, a
+     **Decided 2026-12-19**: reserved as undefined 161 (first 145, see
+     `U32`_), ``--resolve-open value-change-direction``: ``reject``,
+     the default; ``decrease``, a
      negative ``Change`` meaning a fall; ``literal``, the signed
      difference compared as written; ``magnitude``, the absolute
      difference; with its baseline ``at-release`` or ``at-window``
@@ -1559,16 +1573,25 @@ U56. A change alarm's span in samples: whether the change is the total
 .. _U57:
 
 U57. The base of a percentage change (the suite's
-     percent-change-baseline). **Decided:** undefined 135,
-     ``--resolve-open percent-change-baseline``. As first ruled:
+     percent-change-baseline). **Decided:** undefined 135, which main
+     numbers incomplete 22, as two options, ``--resolve-open
+     percent-change-baseline-zero`` and ``percent-change-baseline-negative``
+     (this design's name was one option, ``percent-change-baseline``;
+     renamed 2026-12-26 to main's, for the same point). As first ruled:
      ``reject``; ``earlier``; ``later``; ``range``; and where the base is
      0, ``no-alarm`` or ``reject`` (kept as history). As settled later on
      2026-12-19: the base is the earlier sample, by the standard
      definition of a percentage change, (R - Q)/Q for a change from Q
      to R; what stays open is a base of 0, ``reject``,
      ``zero-base-no-alarm`` or ``zero-base-refuse-sample``, and a
-     negative base, ``reject``, ``signed-base`` or ``absolute-base``. Acts in today's codec (branch
-     ``uac-batch8``).
+     negative base, ``reject``, ``signed-base`` or ``absolute-base``.
+     Acts in today's codec (branch ``uac-batch8``). On main the readings
+     are named otherwise: for a base of 0, ``reject``, ``error``,
+     ``no-alarm`` and ``infinite``, and for a negative base, ``reject``,
+     ``absolute`` and ``signed``; the nearest are ``zero-base-refuse-sample``
+     to ``error``, ``zero-base-no-alarm`` to ``no-alarm``, ``signed-base``
+     to ``signed`` and ``absolute-base`` to ``absolute``, and ``infinite``
+     is only on main (see the manual's incomplete 22 for each).
 
 .. _U58:
 
@@ -1585,7 +1608,9 @@ Batch U-10: rulings of 2026-12-19, batches 2, 3.2 and 6 (U59-U61)
 U59. A verifier's ``CheckWindowAlgorithms``: its ``StartCheck`` and
      ``StopTime`` algorithms give values, but nothing says in what unit
      or from what origin they count. **Decided 2026-12-19:** undefined
-     144, ``--resolve-open check-window-algorithms``, ``reject`` only:
+     162 (reserved as 144; main gave 144 to a check window without
+     ``timeToStartChecking``, so the next free number was taken,
+     2026-12-26), ``--resolve-open check-window-algorithms``, ``reject`` only:
      no reading names a unit and an origin. Refused by the processor.
 
 .. _U60:

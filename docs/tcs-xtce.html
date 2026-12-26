@@ -6513,6 +6513,17 @@ than <tt class="docutils literal"><span class="pre">parse=&quot;xml&quot;</span>
 document given as bytes. Each is refused, naming the
 <tt class="docutils literal">xi:include</tt>. Evidence: none (two documents declare the XInclude
 namespace without using it); not core; cost: small to medium.</li>
+<li><p id="planned-undefined-132"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-alarm-label</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-132">undefined 132</a>, an
+<tt class="docutils literal">EnumerationAlarm</tt> that names a label its type doesn't have: <tt class="docutils literal">reject</tt>
+would refuse it, and <tt class="docutils literal"><span class="pre">never-matches</span></tt> would accept it and give no value
+the level. Evidence: none; not core; cost: small.</p>
+</li>
+<li><p id="planned-undefined-136"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-units</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-136">undefined 136</a>, the unit of a
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt>' bounds: <tt class="docutils literal">reject</tt> would refuse one,
+<tt class="docutils literal"><span class="pre">units-per-second</span></tt> would read them as the parameter's units per second,
+<tt class="docutils literal"><span class="pre">seconds-per-unit</span></tt> as seconds per unit, and <tt class="docutils literal">dimensionless</tt> as pure
+numbers. Evidence: none; not core; cost: small.</p>
+</li>
 </ul>
 </dd>
 </dl>
@@ -6539,6 +6550,63 @@ decodes the packet, whatever its <tt class="docutils literal">triggerRate</tt>. 
 that could fire faster, <tt class="docutils literal">drop</tt> dropping such a firing, and
 <tt class="docutils literal">defer</tt> running the algorithm once when the interval ends, with
 the inputs as they are then.</p>
+</li>
+<li><p id="planned-ambiguous-102"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-restriction</span></tt>, for <a class="reference external" href="xtce-issues.html#ambiguous-102">ambiguous 102</a>, an
+<tt class="docutils literal">ArgumentRestrictionList</tt> of several entries: <tt class="docutils literal">reject</tt> would refuse
+more than one entry, <tt class="docutils literal">all</tt> would apply the check when every entry
+matches, and <tt class="docutils literal">any</tt> when one does; an entry that names an argument a base
+meta-command fixed, or an array or aggregate argument, would be refused
+unless a reading covers it.</p>
+</li>
+<li><p id="planned-contradictory-87"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">interlock-extent</span></tt>, for <a class="reference external" href="xtce-issues.html#contradictory-87">contradictory 87</a>, how far an
+<tt class="docutils literal">Interlock</tt> reaches: <tt class="docutils literal">reject</tt> would refuse one, <tt class="docutils literal"><span class="pre">next-only</span></tt> would
+hold back only the next command, and <tt class="docutils literal"><span class="pre">until-released</span></tt> every command until
+the stage is reached.</p>
+</li>
+<li><p id="planned-undefined-120"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">interlock-on-failure</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-120">undefined 120</a>, what an
+<tt class="docutils literal">Interlock</tt> does when its command fails or the check window of the stage
+it waits for closes: <tt class="docutils literal">reject</tt> would refuse such an Interlock,
+<tt class="docutils literal"><span class="pre">release-on-end</span></tt> would release it at any final outcome of the command,
+and <tt class="docutils literal">hold</tt> would hold it until an operator lifts it, only where it is
+<tt class="docutils literal">suspendable</tt>; for <tt class="docutils literal"><span class="pre">verificationToWaitFor=&quot;failed&quot;</span></tt>, <tt class="docutils literal">reject</tt> or
+released only by a failure. tcs-xtce gives an Interlock to the application
+as data and acts on none; a command's outcome is a processor's to watch.</p>
+</li>
+<li><p id="planned-undefined-122"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">window-origin</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-122">undefined 122</a>, what
+<tt class="docutils literal">timeLastVerifierPassed</tt> is for a <tt class="docutils literal">CheckWindow</tt> when no verifier has
+passed, when the stage before has no verifier or is left out by an
+<tt class="docutils literal">ArgumentRestrictionList</tt>, or when several have passed: <tt class="docutils literal">reject</tt> would
+refuse such a window, and <tt class="docutils literal"><span class="pre">last-any</span></tt> would take the latest pass of any
+stage, and the command's release if none. A verifier's window is given to
+the application as data, and none is timed.</p>
+</li>
+<li><p id="planned-undefined-123"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-order</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-123">undefined 123</a>, a verifier's
+condition coming true before an earlier stage has passed: <tt class="docutils literal">reject</tt> would
+refuse a command whose verifiers it could differ for, <tt class="docutils literal">independent</tt> would
+give each stage its own window, and <tt class="docutils literal"><span class="pre">in-order</span></tt> would count a later stage
+only after the earlier one has passed. Verifiers are given to the
+application as data, and none is run.</p>
+</li>
+<li><p id="planned-undefined-146"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">suspension-trigger</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-146">undefined 146</a>, an alarm
+suspension whose <tt class="docutils literal">verifierToTriggerOn</tt> stage the command never reaches:
+<tt class="docutils literal">reject</tt> would refuse it, <tt class="docutils literal">none</tt> would suspend nothing, and
+<tt class="docutils literal"><span class="pre">from-release</span></tt> would count the time from the release; and, for when a
+suspension ends, <tt class="docutils literal"><span class="pre">next-sample</span></tt> or <tt class="docutils literal"><span class="pre">at-once</span></tt>. tcs-xtce gives suspensions
+to the application as data and suspends no alarm.</p>
+</li>
+<li><p id="planned-undefined-161"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">value-change-direction</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-161">undefined 161</a>, what a
+verifier's <tt class="docutils literal">ParameterValueChange</tt> compares and in which direction:
+<tt class="docutils literal">reject</tt> would refuse it; <tt class="docutils literal">decrease</tt> would read a negative <tt class="docutils literal">Change</tt>
+as a fall, <tt class="docutils literal">literal</tt> would compare the signed difference as written, and
+<tt class="docutils literal">magnitude</tt> the absolute difference; and its earlier value would be the
+value <tt class="docutils literal"><span class="pre">at-release</span></tt> or <tt class="docutils literal"><span class="pre">at-window</span></tt>, the window's start. A verifier is
+given to the application as data, and none is run.</p>
+</li>
+<li><p id="planned-undefined-162"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-window-algorithms</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-162">undefined 162</a>, a
+verifier's <tt class="docutils literal">CheckWindowAlgorithms</tt>: <tt class="docutils literal">reject</tt> is the only resolution, as
+no reading names a unit and an origin for what its <tt class="docutils literal">StartCheck</tt> and
+<tt class="docutils literal">StopTime</tt> algorithms give; a verifier that has them is refused by a
+processor.</p>
 </li>
 <li>Readings of open points that need a processor, which
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> refuses as not implemented:

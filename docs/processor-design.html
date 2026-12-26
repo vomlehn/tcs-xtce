@@ -1362,8 +1362,13 @@ default reject; reading (a) engineering value, with (c)
 <tt class="docutils literal">initialValue</tt>, skip without; (c) run, the input absent.
 Recommendation: (a) default; offer (b).
 <strong>Decided 2026-12-19</strong>: reserved as undefined 129, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">no-value-yet</span></tt>, chosen per context (an algorithm's input, a
-condition, a context alarm and the like, as <a class="reference internal" href="#u14">U14</a> lists them):
+<span class="pre">no-value-yet-input</span></tt> and, one for each other context, <tt class="docutils literal"><span class="pre">-alarm</span></tt>,
+<tt class="docutils literal"><span class="pre">-constraint</span></tt>, <tt class="docutils literal"><span class="pre">-criterion</span></tt>, <tt class="docutils literal"><span class="pre">-significance</span></tt> and <tt class="docutils literal"><span class="pre">-time</span></tt>
+after the same <tt class="docutils literal"><span class="pre">no-value-yet</span></tt> (this design first named one option,
+<tt class="docutils literal"><span class="pre">no-value-yet</span></tt>, chosen per context; main splits it into one option
+per context, with the same readings, and the design follows main's
+names, 2026-12-26). The contexts are an algorithm's input, a
+condition, a context alarm and the like, as <a class="reference internal" href="#u14">U14</a> lists them:
 <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal"><span class="pre">not-evaluated</span></tt> (named <tt class="docutils literal">skip</tt> until a
 rename the same day); <tt class="docutils literal">false</tt>; <tt class="docutils literal">true</tt>; <tt class="docutils literal">wait</tt>,
 until a value comes. Acts in today's codec for values absent from
@@ -1427,13 +1432,20 @@ or before <em>t</em> minus the span; (b) the earliest within the span;
 (c) a value interpolated at <em>t</em> minus the span. Until a sample is
 old enough, nothing is raised, as for samples now.
 Recommendation: reject; offer (a) and (b).
-<strong>Decided 2026-12-19</strong>: reserved as undefined 134, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">change-rate-interval</span></tt>, in two parts: the divisor of a change per
+<strong>Decided 2026-12-19</strong>: reserved as undefined 134, which main
+numbers incomplete 30, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-seconds-span</span></tt> (this
+design's name was <tt class="docutils literal"><span class="pre">change-rate-interval</span></tt>; renamed 2026-12-26 to
+main's, for the same point), in two parts: the divisor of a change per
 second, <tt class="docutils literal">reject</tt> (the default), <tt class="docutils literal"><span class="pre">actual-time</span></tt> (the time between
 the two samples) or <tt class="docutils literal">span</tt>; and the earlier sample,
 <tt class="docutils literal"><span class="pre">at-or-before</span></tt> or <tt class="docutils literal">nearest</tt> (the interpolated reading not
 offered). Acts in today's codec for spans in samples (branch
-<tt class="docutils literal"><span class="pre">uac-batch8</span></tt>); spans in seconds wait for the processor.</dd>
+<tt class="docutils literal"><span class="pre">uac-batch8</span></tt>); spans in seconds wait for the processor. On main
+the option so far has <tt class="docutils literal">reject</tt> and <tt class="docutils literal"><span class="pre">per-second</span></tt>, which is the
+latest sample at least the span before with the divisor the time
+between the two samples (here <tt class="docutils literal"><span class="pre">at-or-before</span></tt> and
+<tt class="docutils literal"><span class="pre">actual-time</span></tt>); the decision's other choices, <tt class="docutils literal">span</tt> and
+<tt class="docutils literal">nearest</tt>, are not on main yet.</dd>
 </dl>
 <dl class="docutils" id="u14">
 <dt>U14. A value from another packet never received -- a context alarm's,</dt>
@@ -1656,9 +1668,10 @@ completes (pending candidate pending-at-completion).</dd>
 <dd>(4.4.5.3.6.5) compares &quot;the last recorded value&quot; with the new one.
 Readings: (a) consecutive samples; (b) the value at the stage's
 start; (c) at the window's start. Recommendation: reject; offer
-(a) and (c). <strong>Decided 2026-12-19</strong> with <a class="reference internal" href="#u33">U33</a> as undefined 145,
-<tt class="docutils literal"><span class="pre">value-change-direction</span></tt>: the baseline is <tt class="docutils literal"><span class="pre">at-release</span></tt> or
-<tt class="docutils literal"><span class="pre">at-window</span></tt>; (a) consecutive samples is not offered. Waits for
+(a) and (c). <strong>Decided 2026-12-19</strong> with <a class="reference internal" href="#u33">U33</a> as undefined 161
+(reserved as 145; main gave 145 to another point, so the next free
+number was taken, 2026-12-26), <tt class="docutils literal"><span class="pre">value-change-direction</span></tt>: the
+baseline is <tt class="docutils literal"><span class="pre">at-release</span></tt> or <tt class="docutils literal"><span class="pre">at-window</span></tt>; (a) consecutive samples is not offered. Waits for
 the processor.</dd>
 </dl>
 <dl class="docutils" id="u33">
@@ -1667,8 +1680,9 @@ the processor.</dd>
 signed, a negative <tt class="docutils literal">Change</tt> meaning a fall; (b) absolute.
 Recommendation: reject a negative <tt class="docutils literal">Change</tt>; offer (a) and (b).
 (The suite's change-sign; contradictory 27 is the alarm's.)
-<strong>Decided 2026-12-19</strong>: reserved as undefined 145, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">value-change-direction</span></tt>: <tt class="docutils literal">reject</tt>, the default; <tt class="docutils literal">decrease</tt>, a
+<strong>Decided 2026-12-19</strong>: reserved as undefined 161 (first 145, see
+<a class="reference internal" href="#u32">U32</a>), <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">value-change-direction</span></tt>: <tt class="docutils literal">reject</tt>,
+the default; <tt class="docutils literal">decrease</tt>, a
 negative <tt class="docutils literal">Change</tt> meaning a fall; <tt class="docutils literal">literal</tt>, the signed
 difference compared as written; <tt class="docutils literal">magnitude</tt>, the absolute
 difference; with its baseline <tt class="docutils literal"><span class="pre">at-release</span></tt> or <tt class="docutils literal"><span class="pre">at-window</span></tt>
@@ -1900,16 +1914,25 @@ samples; <tt class="docutils literal">decimate</tt>. Acts in today's codec (bran
 </dl>
 <dl class="docutils" id="u57">
 <dt>U57. The base of a percentage change (the suite's</dt>
-<dd>percent-change-baseline). <strong>Decided:</strong> undefined 135,
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline</span></tt>. As first ruled:
+<dd>percent-change-baseline). <strong>Decided:</strong> undefined 135, which main
+numbers incomplete 22, as two options, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">percent-change-baseline-zero</span></tt> and <tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt>
+(this design's name was one option, <tt class="docutils literal"><span class="pre">percent-change-baseline</span></tt>;
+renamed 2026-12-26 to main's, for the same point). As first ruled:
 <tt class="docutils literal">reject</tt>; <tt class="docutils literal">earlier</tt>; <tt class="docutils literal">later</tt>; <tt class="docutils literal">range</tt>; and where the base is
 0, <tt class="docutils literal"><span class="pre">no-alarm</span></tt> or <tt class="docutils literal">reject</tt> (kept as history). As settled later on
 2026-12-19: the base is the earlier sample, by the standard
 definition of a percentage change, (R - Q)/Q for a change from Q
 to R; what stays open is a base of 0, <tt class="docutils literal">reject</tt>,
 <tt class="docutils literal"><span class="pre">zero-base-no-alarm</span></tt> or <tt class="docutils literal"><span class="pre">zero-base-refuse-sample</span></tt>, and a
-negative base, <tt class="docutils literal">reject</tt>, <tt class="docutils literal"><span class="pre">signed-base</span></tt> or <tt class="docutils literal"><span class="pre">absolute-base</span></tt>. Acts in today's codec (branch
-<tt class="docutils literal"><span class="pre">uac-batch8</span></tt>).</dd>
+negative base, <tt class="docutils literal">reject</tt>, <tt class="docutils literal"><span class="pre">signed-base</span></tt> or <tt class="docutils literal"><span class="pre">absolute-base</span></tt>.
+Acts in today's codec (branch <tt class="docutils literal"><span class="pre">uac-batch8</span></tt>). On main the readings
+are named otherwise: for a base of 0, <tt class="docutils literal">reject</tt>, <tt class="docutils literal">error</tt>,
+<tt class="docutils literal"><span class="pre">no-alarm</span></tt> and <tt class="docutils literal">infinite</tt>, and for a negative base, <tt class="docutils literal">reject</tt>,
+<tt class="docutils literal">absolute</tt> and <tt class="docutils literal">signed</tt>; the nearest are <tt class="docutils literal"><span class="pre">zero-base-refuse-sample</span></tt>
+to <tt class="docutils literal">error</tt>, <tt class="docutils literal"><span class="pre">zero-base-no-alarm</span></tt> to <tt class="docutils literal"><span class="pre">no-alarm</span></tt>, <tt class="docutils literal"><span class="pre">signed-base</span></tt>
+to <tt class="docutils literal">signed</tt> and <tt class="docutils literal"><span class="pre">absolute-base</span></tt> to <tt class="docutils literal">absolute</tt>, and <tt class="docutils literal">infinite</tt>
+is only on main (see the manual's incomplete 22 for each).</dd>
 </dl>
 <dl class="docutils" id="u58">
 <dt>U58. The units of a change per second's ranges. <strong>Decided:</strong></dt>
@@ -1924,7 +1947,9 @@ Acts in today's codec (branch <tt class="docutils literal"><span class="pre">uac
 <dt>U59. A verifier's <tt class="docutils literal">CheckWindowAlgorithms</tt>: its <tt class="docutils literal">StartCheck</tt> and</dt>
 <dd><tt class="docutils literal">StopTime</tt> algorithms give values, but nothing says in what unit
 or from what origin they count. <strong>Decided 2026-12-19:</strong> undefined
-144, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-window-algorithms</span></tt>, <tt class="docutils literal">reject</tt> only:
+162 (reserved as 144; main gave 144 to a check window without
+<tt class="docutils literal">timeToStartChecking</tt>, so the next free number was taken,
+2026-12-26), <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-window-algorithms</span></tt>, <tt class="docutils literal">reject</tt> only:
 no reading names a unit and an origin. Refused by the processor.</dd>
 </dl>
 <dl class="docutils" id="u60">
