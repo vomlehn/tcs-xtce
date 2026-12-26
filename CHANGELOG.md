@@ -153,6 +153,7 @@ fail; each says how to get the old behaviour back where there is a way.
   fields. `Compiler`, `SourceDocument`, `compile_documents`, `scoped`
   and the functions tcs-xtce's generators call stay public. Nothing
   changes in what a document is read as.
+  ([#318](https://github.com/vomlehn/tcs-xtce/pull/318))
 
 ### Added
 
