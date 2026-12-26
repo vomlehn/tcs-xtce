@@ -158,7 +158,7 @@ fail; each says how to get the old behaviour back where there is a way.
   [the issues document][issues]): `--resolve-open
   assignment-repeated:last-wins`, or `assignment-repeated:tcsxtce-0`,
   takes the last value as 0.8.1 did.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 
 ### Added
 
@@ -374,7 +374,7 @@ fail; each says how to get the old behaviour back where there is a way.
   `--match-implementation assignment-whole-and-part:yamcs` are refused
   as not yet supported, as an `argumentValue` giving an aggregate's or
   an array's whole value isn't.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 - `--resolve-open assignment-parts-inherited` (undefined 174):
   assignments to parts of one argument in more than one meta-command of
   an inheritance chain are refused by default; `merge-parts` takes each
@@ -382,7 +382,7 @@ fail; each says how to get the old behaviour back where there is a way.
   `derived-replaces-argument` the derived meta-command's assignments to
   the argument alone. An abstract meta-command may now assign some parts
   of an argument and leave the rest to those derived from it.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 - `--resolve-open assignment-variable-element` (undefined 175): an
   assignment to an element of an array argument whose size is known only
   when the command is sent is refused by default; under
@@ -391,12 +391,12 @@ fail; each says how to get the old behaviour back where there is a way.
   (`XTCE_PK_SHORT_ARRAY` in C), naming the argument, the place and the
   array's size, in the run-time codec and the generated Rust, C and
   Python alike.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 - A `BlockMetaCommand` step may give a value to an element or member of
   an argument; the parts it leaves follow `--resolve-open
   block-step-values` part by part, and a part an assignment fixes
   follows `block-step-override`.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 
 ### Fixed
 

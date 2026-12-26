@@ -356,7 +356,7 @@ issues document</a>):
 <code>--resolve-open assignment-repeated:last-wins</code>, or
 <code>assignment-repeated:tcsxtce-0</code>, takes the last value as
 0.8.1 did. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -602,7 +602,7 @@ whole and a part of it too is refused, naming the point; its
 <code>--match-implementation assignment-whole-and-part:yamcs</code> are
 refused as not yet supported, as an <code>argumentValue</code> giving an
 aggregate’s or an array’s whole value isn’t. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</li>
 <li><code>--resolve-open assignment-parts-inherited</code> (undefined
 174): assignments to parts of one argument in more than one meta-command
 of an inheritance chain are refused by default; <code>merge-parts</code>
@@ -611,7 +611,7 @@ takes each part from the nearest meta-command that assigns it, and
 assignments to the argument alone. An abstract meta-command may now
 assign some parts of an argument and leave the rest to those derived
 from it. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</li>
 <li><code>--resolve-open assignment-variable-element</code> (undefined
 175): an assignment to an element of an array argument whose size is
 known only when the command is sent is refused by default; under
@@ -620,12 +620,12 @@ array has no element there fails with the new run-time error
 <code>ShortArray</code> (<code>XTCE_PK_SHORT_ARRAY</code> in C), naming
 the argument, the place and the array’s size, in the run-time codec and
 the generated Rust, C and Python alike. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</li>
 <li>A <code>BlockMetaCommand</code> step may give a value to an element
 or member of an argument; the parts it leaves follow
 <code>--resolve-open block-step-values</code> part by part, and a part
 an assignment fixes follows <code>block-step-override</code>. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
