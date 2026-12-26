@@ -1552,17 +1552,16 @@ void run_commanding(const std::string& dir) {
 	      "a ComparisonList");
 	auto s = m->significance(*cmd);
 	if (!expect(s, "the significances", &*m)) return;
-	check(s->size() == 3 && (*s)[0].reason == "own" &&
+	// Base's default, which Cmd's own overrides, isn't in force, and so
+	// isn't given.
+	check(s->size() == 2 && (*s)[0].reason == "own" &&
 		      (*s)[0].level == XTCE_DYN_LEVEL_NORMAL &&
 		      (*s)[0].at_risk == "/Sat/Sub" && !(*s)[0].context &&
 		      (*s)[1].level == XTCE_DYN_LEVEL_CRITICAL &&
 		      !(*s)[1].reason &&
 		      (*s)[1].context && (*s)[1].context->value == "4" &&
-		      (*s)[2].by == "/Sat/Base" &&
-		      (*s)[2].level == XTCE_DYN_LEVEL_VITAL &&
-		      (*s)[2].at_risk == "/Sat" &&
-		      !(*s)[0].confirm_required && !(*s)[2].confirm_required,
-	      "the significances, its own first");
+		      !(*s)[0].confirm_required && !(*s)[1].confirm_required,
+	      "the significances in force, the default first");
 	auto d = m->default_significance(*cmd);
 	check(d && *d && (*d)->reason == "own", "its own default");
 	// The nearest alone, as the Element Description says (incomplete 27).
