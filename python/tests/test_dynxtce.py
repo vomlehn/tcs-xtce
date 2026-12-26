@@ -273,6 +273,29 @@ class DynamicTest(unittest.TestCase):
                     leap_seconds=published.replace("3692217600      37",
                                                    "3692217600      38"))
 
+    def test_the_schema_is_looked_for_first_in_schema_dir(self):
+        # A schema there that isn't one libxml2 can use is refused, which
+        # shows that it was the one looked at; a directory without one
+        # leaves the schema to be found where it is otherwise.
+        import tempfile
+        doc = (MISSION / "demo.xtce").read_bytes()
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "xtce-1.3.xsd").write_text("<html>Not found")
+            with self.assertRaisesRegex(ValueError, "download it again"):
+                Mission([doc], resolve_open=DEMO_READINGS, schema_dir=d)
+            Mission([doc], resolve_open=DEMO_READINGS,
+                    schema_dir=str(Path(d) / "none"))
+
+    def test_a_document_the_schema_refuses_is_refused(self):
+        # The check against the XTCE 1.3 schema comes before reading, and
+        # says where the document breaks it.
+        doc = re.sub(r'sizeInBits="\d+"', 'sizeInBits="0"',
+                     (MISSION / "demo.xtce").read_text(), count=1)
+        with self.assertRaises(ValueError) as e:
+            Mission([doc], resolve_open=DEMO_READINGS)
+        self.assertIn("less than 1", str(e.exception))
+        self.assertIsNotNone(e.exception.line)
+
     def test_a_name_is_looked_up_as_name_scope_says(self):
         # X is in /Sat; it is looked up by its name from /Sat/Sub, as
         # --resolve-open name-scope says (contradictory 29).

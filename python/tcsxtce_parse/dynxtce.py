@@ -62,6 +62,12 @@ leap seconds of ``text``, a ``leap-seconds.list`` as the IERS, NIST and
 IANA publish it, rather than the table built in, as the parser's
 ``--leap-seconds`` does.
 
+``Mission(docs, schema_dir=path)`` looks for OMG's XTCE 1.3 schema,
+which every document is checked against before it is read, first in the
+directory ``path``, as ``xtce-1.3.xsd``, as the parser's ``--schema-dir``
+does; without it, it is looked for in the user's data directory and a
+checkout's ``references/`` (see "Finding OMG's schema" in the manual).
+
 ``Mission(docs, dynamic_allocations=True)`` lets the core codec allocate
 for string and binary values with no largest size of their own, which
 then start empty and grow; without it they have room for the maximum

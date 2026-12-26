@@ -329,9 +329,10 @@ fn segment_order_below_1_is_invalid() {
         );
         assert_invalid(
             &doc,
+            // The check against the schema refuses it, first.
             &format!(
-                "a segment entry with order=\"{low}\", but the schema \
-                 makes order a positive integer, at least 1"
+                "attribute order of <ParameterSegmentRefEntry> is {low}, \
+                 less than 1"
             ),
         );
     }

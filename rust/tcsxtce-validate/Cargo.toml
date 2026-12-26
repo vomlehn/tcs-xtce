@@ -1,0 +1,32 @@
+[package]
+name = "tcsxtce-validate"
+version = "0.8.2"
+edition = "2021"
+description = """\
+    Operational code: checks an XML document against an XML schema with \
+    libxml2, reporting every problem found as a structured value, for \
+    tcsxtce-parse to check XTCE documents against OMG's schemas with\
+"""
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/vomlehn/tcs-xtce"
+keywords = ["xtce", "xml", "schema", "libxml2", "validation"]
+categories = ["parser-implementations"]
+build = "build.rs"
+include = ["build.rs", "src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+
+[dependencies]
+# libxml2's XML Schema validator, through its Rust binding: the KWARC
+# libxml crate, MIT licensed. Building it runs bindgen, so libclang is
+# needed then, beside libxml2's development files.
+libxml = "0.3.28"
+
+[lib]
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[build-dependencies]
+# Finds libxml2's version, whose interface changed at 2.12.
+pkg-config = "0.3"

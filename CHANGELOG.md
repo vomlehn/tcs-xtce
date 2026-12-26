@@ -144,6 +144,29 @@ fail; each says how to get the old behaviour back where there is a way.
 - tcs-xtcee keeps its settings in `~/.tcs/tcs-xtcee/settings`; a file in
   the old place, under `$XDG_CONFIG_HOME`, is not read, so move it.
   ([#118](https://github.com/vomlehn/tcs-xtce/pull/118))
+- Every document is checked against OMG's XTCE 1.3 schema with libxml2
+  before it is read, by `tcs-xtce`, `xtce-digest`, the run-time codec and
+  the C, C++ and Python libraries. A document the schema refuses is
+  refused, every place listed in plain words, so documents that 0.8.1 read
+  (an odd number of hexBinary digits or a `0x` prefix, a size of 0, an
+  empty or spaced name, a duplicate name a schema key forbids, a duration
+  that is not an `xs:duration`) are refused now. Documents with elements
+  outside the XTCE 1.3 namespace (Yamcs mode) are not checked. A
+  `--resolve-open` reading still decides a value the schema refuses:
+  `alias-refs:namespace` reads a `namespace:alias` reference.
+  OMG does not allow its schema to be shipped, so download it once from
+  https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd and save it as
+  `~/.local/share/tcs-xtcee/xtce-1.3.xsd`; `--schema-dir DIR` (in Rust
+  `Resolutions::set_schema_dir`, in C the `schema_dir` argument of
+  `xtce_dyn_mission_read_schema`, in C++ the last argument of
+  `tcsxtce::Mission::make`, in Python `Mission(..., schema_dir=...)`)
+  names a directory to look in first. A missing schema is refused with a
+  message saying where to get it and where to save it. Building now needs
+  `libxml2-dev` and `libclang-dev` (`libxml2-devel` and `clang-devel`),
+  and running needs libxml2 (2.9 or later); a program linked statically
+  against the C library needs `-lxml2`. The libxml2 wrapper is the new
+  crate `tcsxtce-validate`.
+  ([#315](https://github.com/vomlehn/tcs-xtce/pull/315))
 
 ### Added
 

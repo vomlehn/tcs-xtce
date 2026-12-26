@@ -428,6 +428,17 @@ it.</li>
 <li><code>num-bigint</code>, <code>num-traits</code>,
 <code>regex-syntax</code> and <code>self_cell</code>: crates.io; Cargo
 fetches them.</li>
+<li><code>tcsxtce-validate</code>, the same version: crates.io; Cargo
+fetches it.</li>
+<li>libxml2 2.9 or later with its development files, and libclang: the
+distribution (<code>libxml2-dev</code> and <code>libclang-dev</code>, or
+<code>libxml2-devel</code> and <code>clang-devel</code>); not
+supplied.</li>
+<li>OMG’s XTCE 1.3 schema, which every document is checked against: <a
+href="https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd">OMG</a>,
+saved as <code>~/.local/share/tcs-xtcee/xtce-1.3.xsd</code> or found
+through <code>Resolutions::set_schema_dir</code>; not supplied, as OMG
+doesn’t allow it to be shipped.</li>
 </ul></li>
 </ul></li>
 <li><strong>rpm:</strong>
@@ -441,6 +452,9 @@ header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
 <li>Python 3.10 or later, for its Python packages: the distribution;
 recommended, so installed unless weak dependencies are off.</li>
 <li>pkgconf: the distribution; suggested, not installed.</li>
+<li>libxml2: the distribution; the installer installs it.</li>
+<li>OMG’s XTCE 1.3 schema, to read XTCE: OMG; not supplied (see the
+crates.io entry).</li>
 </ul></li>
 </ul></li>
 <li><strong>deb:</strong>
@@ -454,6 +468,9 @@ header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
 <li>Python 3.10 or later, for its Python packages: the distribution;
 recommended, so installed unless recommends are off.</li>
 <li>pkgconf: the distribution; suggested, not installed.</li>
+<li>libxml2: the distribution; the installer installs it.</li>
+<li>OMG’s XTCE 1.3 schema, to read XTCE: OMG; not supplied (see the
+crates.io entry).</li>
 </ul></li>
 </ul></li>
 <li><strong>PyPI:</strong>
@@ -467,6 +484,11 @@ Rust crate (not yet published). Needs:
 <li>to build from source, a Rust toolchain: <a
 href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
 <li>to build from source, maturin: PyPI; pip fetches it.</li>
+<li>libxml2: bundled in each wheel; to build from source, its
+development files and libclang, from the distribution; not
+supplied.</li>
+<li>OMG’s XTCE 1.3 schema: OMG; not supplied (see the crates.io
+entry).</li>
 </ul></li>
 </ul></li>
 </ul>

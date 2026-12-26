@@ -50,7 +50,18 @@ This installs the library, `tcsxtce_parse`, and
 generated Python code imports. It installs no commands. It needs Python
 3.10 or later and nothing else from PyPI. Its wheels serve every Python
 from 3.10 on; where there is no wheel for the platform, pip builds it from
-source, which needs a Rust toolchain.
+source, which needs a Rust toolchain, libxml2's development files and
+libclang (`libxml2-dev` and `libclang-dev` on Debian and Ubuntu,
+`libxml2-devel` and `clang-devel` on Fedora and RHEL).
+
+Every document is checked against OMG's XTCE 1.3 schema, with libxml2,
+before it is read. A wheel carries the libxml2 it was built with, which
+maturin copies into it, so libxml2 need not be installed to use one. The
+schema it can't carry: OMG doesn't allow it to be shipped. Download it
+once from <https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd> and
+save it as `~/.local/share/tcs-xtcee/xtce-1.3.xsd`, or give
+`Mission(..., schema_dir=...)` a directory holding it as `xtce-1.3.xsd`;
+a document read without it is refused, saying so.
 
 ## Using it
 

@@ -842,7 +842,7 @@ fn duplicate_names_are_refused() {
            <CommandMetaData>{types}</CommandMetaData></SpaceSystem>"#
     ));
     assert!(
-        msg.contains("SpaceSystem /Sat: two parameter types are named 'T'"),
+        msg.contains("is identified by 'T', as an earlier one is"),
         "{msg}"
     );
     let msg = refusal(&mission(
@@ -856,7 +856,7 @@ fn duplicate_names_are_refused() {
            </ArgumentList></MetaCommand></MetaCommandSet>"#,
     ));
     assert!(
-        msg.contains("meta-command /Sat/Go: two arguments are named 'A'"),
+        msg.contains("is identified by 'A', as an earlier one is"),
         "{msg}"
     );
     let msg = refusal(&mission(
@@ -865,7 +865,7 @@ fn duplicate_names_are_refused() {
            </MetaCommandSet>"#,
     ));
     assert!(
-        msg.contains("SpaceSystem /Sat: two meta-commands are named 'Go'"),
+        msg.contains("is identified by 'Go', as an earlier one is"),
         "{msg}"
     );
 }
@@ -884,7 +884,8 @@ fn names_follow_the_schemas_name_type() {
             ),
             "",
         ));
-        assert!(msg.contains("is not an XTCE name"), "{name}: {msg}");
+        // The check against the schema refuses it, first.
+        assert!(msg.contains("which isn't a name"), "{name}: {msg}");
     }
 }
 
@@ -940,7 +941,7 @@ fn names_refuse_the_white_space_the_schema_refuses() {
     for name in ["a b", "a&#9;b", "a&#xD;b", "a&#xA;b"] {
         match read_named_parameter(name) {
             Err(msg) => {
-                assert!(msg.contains("is not an XTCE name"), "{name}: {msg}")
+                assert!(msg.contains("which isn't a name"), "{name}: {msg}")
             }
             Ok(()) => panic!("{name}: read, and should be refused"),
         }

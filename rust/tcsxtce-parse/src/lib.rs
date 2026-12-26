@@ -24,6 +24,9 @@
 //!   each front end's terms.
 //! - [`digest`] is the SHA-256 digest of what a document means, which two
 //!   programs compare to check that they were built from the same XTCE.
+//! - [`validate`] checks each document against OMG's schema for its
+//!   version, with libxml2, before it is read, and [`omg`] finds that
+//!   schema on this machine: OMG doesn't allow it to be shipped.
 //!
 //! The packet runtime that the definitions `tcs-xtce` generates run on is
 //! the `tcsxtce` crate, which a vehicle that parses no XTCE carries alone;
@@ -44,7 +47,9 @@
 //!
 //! Every type here is Send and Sync, so documents can be handed to other
 //! threads and shared between them, and none of the crate's code is
-//! unsafe.
+//! unsafe: libxml2, which checks documents against their schema, is
+//! reached through the `tcsxtce-validate` crate, which holds the unsafe
+//! code that calling C needs.
 
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]
@@ -64,6 +69,7 @@ pub mod leap;
 pub mod model;
 pub mod names;
 pub mod namespace;
+pub mod omg;
 pub mod path_reference;
 pub mod pyfmt;
 pub mod regex;
@@ -71,6 +77,7 @@ pub mod resolve;
 pub mod setting;
 pub mod stages;
 pub mod text;
+pub mod validate;
 pub mod xinclude;
 pub mod xml;
 

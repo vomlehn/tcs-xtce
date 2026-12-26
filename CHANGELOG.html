@@ -335,6 +335,35 @@ href="https://github.com/vomlehn/tcs-xtce/pull/119">#119</a>)</li>
 <code>~/.tcs/tcs-xtcee/settings</code>; a file in the old place, under
 <code>$XDG_CONFIG_HOME</code>, is not read, so move it. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/118">#118</a>)</li>
+<li>Every document is checked against OMG’s XTCE 1.3 schema with libxml2
+before it is read, by <code>tcs-xtce</code>, <code>xtce-digest</code>,
+the run-time codec and the C, C++ and Python libraries. A document the
+schema refuses is refused, every place listed in plain words, so
+documents that 0.8.1 read (an odd number of hexBinary digits or a
+<code>0x</code> prefix, a size of 0, an empty or spaced name, a
+duplicate name a schema key forbids, a duration that is not an
+<code>xs:duration</code>) are refused now. Documents with elements
+outside the XTCE 1.3 namespace (Yamcs mode) are not checked. A
+<code>--resolve-open</code> reading still decides a value the schema
+refuses: <code>alias-refs:namespace</code> reads a
+<code>namespace:alias</code> reference. OMG does not allow its schema to
+be shipped, so download it once from
+https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd and save it as
+<code>~/.local/share/tcs-xtcee/xtce-1.3.xsd</code>;
+<code>--schema-dir DIR</code> (in Rust
+<code>Resolutions::set_schema_dir</code>, in C the
+<code>schema_dir</code> argument of
+<code>xtce_dyn_mission_read_schema</code>, in C++ the last argument of
+<code>tcsxtce::Mission::make</code>, in Python
+<code>Mission(..., schema_dir=...)</code>) names a directory to look in
+first. A missing schema is refused with a message saying where to get it
+and where to save it. Building now needs <code>libxml2-dev</code> and
+<code>libclang-dev</code> (<code>libxml2-devel</code> and
+<code>clang-devel</code>), and running needs libxml2 (2.9 or later); a
+program linked statically against the C library needs
+<code>-lxml2</code>. The libxml2 wrapper is the new crate
+<code>tcsxtce-validate</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/315">#315</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

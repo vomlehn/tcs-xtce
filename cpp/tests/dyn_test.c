@@ -6105,6 +6105,46 @@ static void run_percent_change_baseline(const char *dir)
 						      : "a value is empty"),
 		      "an empty --resolve-open value or item");
 	}
+	{
+		/* A schema directory without the schema leaves it to be
+		 * found where it is otherwise, as --schema-dir does. */
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_schema(
+			docs, 1,
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-zero:infinite,"
+			"percent-change-baseline-negative:absolute",
+			NULL, "all", 0, NULL, "/nonexistent/tcs-xtce-schemas",
+			&m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_OK && m != NULL
+		      && why == NULL,
+		      "a schema directory without the schema");
+		xtce_dyn_mission_free(m);
+	}
+	{
+		/* A document the XTCE 1.3 schema refuses is refused as it is
+		 * read, saying where; read_error_says frees the error. */
+		static const char bad[] =
+			"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/"
+			"20250214\" name=\"S\"><TelemetryMetaData>"
+			"<ParameterTypeSet><IntegerParameterType name=\"T\">"
+			"<IntegerDataEncoding sizeInBits=\"0\"/>"
+			"</IntegerParameterType></ParameterTypeSet>"
+			"</TelemetryMetaData></SpaceSystem>";
+		xtce_dyn_document one[1];
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r;
+
+		one[0] = XTCE_DYN_DOC("bad.xtce", bad, sizeof bad - 1);
+		r = xtce_dyn_mission_read_schema(one, 1, NULL, NULL, NULL, 0,
+						 NULL, NULL, &m, &why);
+		check(r.status == XTCE_DYN_STATUS_READ && m == NULL
+		      && read_error_says(why, "less than 1"),
+		      "a document the schema refuses");
+	}
 	free(doc);
 }
 

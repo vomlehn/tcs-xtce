@@ -170,20 +170,22 @@ pub fn command(name: &str, args: &str, entries: &str) -> String {
 ///
 /// # Errors
 ///
-/// What the parser says is wrong. A document that can't be read panics,
-/// as it is the test that is wrong.
+/// What the parser says is wrong. A document that is refused as it is
+/// read, by the reader or by the check against the XTCE schema that comes
+/// first, gives that refusal as [`Error::Invalid`]: the check refuses
+/// many documents that a later check, which tests reach, refused before.
 pub fn try_compile_with(
     texts: &[&str],
     opts: &Options,
 ) -> Result<Mission, Error> {
     let resolve = opts.resolutions();
-    let docs: Vec<Document> = texts
-        .iter()
-        .map(|t| {
-            Document::read_at(t.as_bytes(), None, &resolve)
-                .expect("readable XTCE")
-        })
-        .collect();
+    let mut docs: Vec<Document> = Vec::with_capacity(texts.len());
+    for t in texts {
+        match Document::read_at(t.as_bytes(), None, &resolve) {
+            Ok(d) => docs.push(d),
+            Err(e) => return Err(Error::Invalid(e.to_string().into())),
+        }
+    }
     let roots = docs.iter().map(|d| &d.root).collect();
     compile_documents(roots, opts.skip, resolve)
 }

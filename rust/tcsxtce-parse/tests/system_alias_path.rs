@@ -53,7 +53,11 @@ fn a_space_systems_alias_set_is_otherwise_ignored() {
 
 #[test]
 fn an_alias_as_a_path_step_is_refused() {
-    for entry in ["Payload/X", "/Sat/Payload/X", "ops:Payload/X"] {
+    // An alias's namespace has a ':', which the schema's pattern refuses,
+    // naming the reading that takes it.
+    let got = invalid(&doc("ops:Payload/X"));
+    assert!(got.contains("alias-refs:namespace"), "{got}");
+    for entry in ["Payload/X", "/Sat/Payload/X"] {
         let got = unsupported(&doc(entry));
         assert!(got.contains("system-alias-path:reject rejects it"), "{got}");
         assert!(got.contains(r#"its step "#), "{got}");
@@ -72,7 +76,15 @@ fn not_visible_leaves_an_alias_step_unresolved() {
         match try_compile_with(&[&doc(entry)], &opts) {
             Err(Error::Invalid(m)) => {
                 let m = m.render(Spelling::CommandLine);
-                assert!(m.contains("unresolved"), "{m}");
+                // The schema's pattern has no ':', so an alias's
+                // namespace is refused before the step is looked for,
+                // naming the reading that takes it.
+                let want = if entry.contains(':') {
+                    "alias-refs:namespace"
+                } else {
+                    "unresolved"
+                };
+                assert!(m.contains(want), "{m}");
                 assert!(!m.contains("system-alias-path"), "{m}");
             }
             Err(e) => panic!("{entry}: {}, not Invalid: {e}", e.class()),

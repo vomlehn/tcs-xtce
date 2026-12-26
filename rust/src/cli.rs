@@ -36,8 +36,8 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
-                [--leap-seconds FILE] [--download-schemas]
-                [--list-dropped]
+                [--leap-seconds FILE] [--schema-dir DIR]
+                [--download-schemas] [--list-dropped]
                 INPUT... OUTPUT [INPUT... OUTPUT ...]
 ";
 
@@ -52,8 +52,8 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
-                [--leap-seconds FILE] [--download-schemas]
-                [--list-dropped]
+                [--leap-seconds FILE] [--schema-dir DIR]
+                [--download-schemas] [--list-dropped]
                 INPUT... OUTPUT [INPUT... OUTPUT ...]
 
 Command line: ``tcs-xtce INPUT... OUTPUT --lang {c,c++,rust,python}``.
@@ -158,6 +158,10 @@ options:
                         publish it, to convert dates and times written for
                         times counted from the TAI, GPS or J2000 epochs with,
                         instead of the table built in
+  --schema-dir DIR      a directory holding OMG's XTCE 1.3 schema as
+                        xtce-1.3.xsd, which every document is checked
+                        against, to look in before the user's data
+                        directory (see 'Finding OMG's schema' in the manual)
   --download-schemas    download from OMG any XTCE schema that reading an
                         XTCE 1.2 document needs and this machine hasn't,
                         rather than stopping (see 'Reading XTCE 1.2' in the
@@ -169,7 +173,7 @@ options:
 
 /// The options that take a value, with the choices of those that have
 /// them.
-const VALUED: [(&str, Option<&[&str]>); 8] = [
+const VALUED: [(&str, Option<&[&str]>); 9] = [
     ("lang", Some(&LANGS)),
     ("prefix", None),
     ("resolve-open", None),
@@ -178,6 +182,7 @@ const VALUED: [(&str, Option<&[&str]>); 8] = [
     ("dynamic-allocations", Some(&["true", "false"])),
     ("source-name", None),
     ("leap-seconds", None),
+    ("schema-dir", None),
 ];
 
 /// The options that take no value.
@@ -277,7 +282,7 @@ fn matching(prefix: &str) -> Vec<String> {
     // --prefix, --skip-unsupported, --resolve-open,
     // --match-implementation, --allow-behaviour, --size-report, the dumps,
     // --dynamic-allocations, --fatal-warnings, --source-name,
-    // --leap-seconds.
+    // --leap-seconds, --schema-dir.
     let order = [
         "--help",
         "--lang",
@@ -295,6 +300,7 @@ fn matching(prefix: &str) -> Vec<String> {
         "--fatal-warnings",
         "--source-name",
         "--leap-seconds",
+        "--schema-dir",
         "--download-schemas",
         "--list-dropped",
     ];
@@ -716,6 +722,7 @@ fn main(
     if let Err(e) = resolve.match_implementations(matched) {
         return usage(e.render(Spelling::CommandLine));
     }
+    resolve.set_schema_dir(text("schema-dir").map(std::path::PathBuf::from));
     let allowed = m
         .get_many::<String>("allow-behaviour")
         .map(|v| v.map(String::as_str).collect::<Vec<_>>())

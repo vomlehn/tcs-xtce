@@ -385,35 +385,39 @@ and all it printed.</p>
 <li><a class="reference internal" href="#generating-code" id="toc-entry-7">Generating code</a><ul>
 <li><a class="reference internal" href="#output-is-required-or-lang-is-required" id="toc-entry-8">&quot;OUTPUT is required&quot; or &quot;--lang is required&quot;</a></li>
 <li><a class="reference internal" href="#expected-the-root-element-or-unexpected-element" id="toc-entry-9">&quot;expected the root element&quot; or &quot;unexpected element&quot;</a></li>
-<li><a class="reference internal" href="#issues-in-the-xtce-documents" id="toc-entry-10">&quot;issues in the XTCE documents&quot;</a></li>
-<li><a class="reference internal" href="#unsupported-xtce-constructs" id="toc-entry-11">&quot;unsupported XTCE constructs&quot;</a></li>
-<li><a class="reference internal" href="#resolve-open-no-issue" id="toc-entry-12">&quot;--resolve-open: no issue ...&quot;</a></li>
+<li><a class="reference internal" href="#the-xtce-1-3-schema-isn-t-on-this-machine" id="toc-entry-10">&quot;the XTCE 1.3 schema ... isn't on this machine&quot;</a></li>
+<li><a class="reference internal" href="#the-xtce-1-3-schema-refuses" id="toc-entry-11">&quot;the XTCE 1.3 schema ... refuses&quot;</a></li>
+<li><a class="reference internal" href="#issues-in-the-xtce-documents" id="toc-entry-12">&quot;issues in the XTCE documents&quot;</a></li>
+<li><a class="reference internal" href="#unsupported-xtce-constructs" id="toc-entry-13">&quot;unsupported XTCE constructs&quot;</a></li>
+<li><a class="reference internal" href="#resolve-open-no-issue" id="toc-entry-14">&quot;--resolve-open: no issue ...&quot;</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#building-and-linking-c-and-c" id="toc-entry-13">Building and linking C and C++</a><ul>
-<li><a class="reference internal" href="#fatal-error-tcsxtce-h-no-such-file-or-directory" id="toc-entry-14">&quot;fatal error: tcsxtce.h: No such file or directory&quot;</a></li>
-<li><a class="reference internal" href="#undefined-reference-to-xtce-pk-reader-init" id="toc-entry-15">&quot;undefined reference to `xtce_pk_reader_init'&quot;</a></li>
-<li><a class="reference internal" href="#error-while-loading-shared-libraries-libtcsxtce-so-2" id="toc-entry-16">&quot;error while loading shared libraries: libtcsxtce.so.2&quot;</a></li>
+<li><a class="reference internal" href="#building-and-linking-c-and-c" id="toc-entry-15">Building and linking C and C++</a><ul>
+<li><a class="reference internal" href="#fatal-error-tcsxtce-h-no-such-file-or-directory" id="toc-entry-16">&quot;fatal error: tcsxtce.h: No such file or directory&quot;</a></li>
+<li><a class="reference internal" href="#undefined-reference-to-xtce-pk-reader-init" id="toc-entry-17">&quot;undefined reference to `xtce_pk_reader_init'&quot;</a></li>
+<li><a class="reference internal" href="#error-while-loading-shared-libraries-libtcsxtce-so-2" id="toc-entry-18">&quot;error while loading shared libraries: libtcsxtce.so.2&quot;</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#building-rust" id="toc-entry-17">Building Rust</a><ul>
-<li><a class="reference internal" href="#errors-in-the-generated-file-about-tcsxtce" id="toc-entry-18">Errors in the generated file about <tt class="docutils literal">tcsxtce</tt></a></li>
+<li><a class="reference internal" href="#building-rust" id="toc-entry-19">Building Rust</a><ul>
+<li><a class="reference internal" href="#errors-in-the-generated-file-about-tcsxtce" id="toc-entry-20">Errors in the generated file about <tt class="docutils literal">tcsxtce</tt></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#running-the-generated-code" id="toc-entry-19">Running the generated code</a><ul>
-<li><a class="reference internal" href="#outofrange" id="toc-entry-20"><tt class="docutils literal">OutOfRange</tt></a></li>
-<li><a class="reference internal" href="#truncated" id="toc-entry-21"><tt class="docutils literal">Truncated</tt></a></li>
-<li><a class="reference internal" href="#mismatch" id="toc-entry-22"><tt class="docutils literal">Mismatch</tt></a></li>
+<li><a class="reference internal" href="#running-the-generated-code" id="toc-entry-21">Running the generated code</a><ul>
+<li><a class="reference internal" href="#outofrange" id="toc-entry-22"><tt class="docutils literal">OutOfRange</tt></a></li>
+<li><a class="reference internal" href="#truncated" id="toc-entry-23"><tt class="docutils literal">Truncated</tt></a></li>
+<li><a class="reference internal" href="#mismatch" id="toc-entry-24"><tt class="docutils literal">Mismatch</tt></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#exchanging-data-with-other-programs" id="toc-entry-23">Exchanging data with other programs</a><ul>
-<li><a class="reference internal" href="#the-other-side-decodes-different-values" id="toc-entry-24">The other side decodes different values</a></li>
+<li><a class="reference internal" href="#exchanging-data-with-other-programs" id="toc-entry-25">Exchanging data with other programs</a><ul>
+<li><a class="reference internal" href="#the-other-side-decodes-different-values" id="toc-entry-26">The other side decodes different values</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#building-tcs-xtce-from-source" id="toc-entry-25">Building tcs-xtce from source</a><ul>
-<li><a class="reference internal" href="#no-tcs-helpers-checkout-at" id="toc-entry-26">&quot;No tcs-helpers checkout at ...&quot;</a></li>
-<li><a class="reference internal" href="#a-newer-stable-rust-is-out" id="toc-entry-27">A newer stable Rust is out</a></li>
-<li><a class="reference internal" href="#a-missing-tool-or-a-compiler-too-old" id="toc-entry-28">A missing tool, or a compiler too old</a></li>
+<li><a class="reference internal" href="#building-tcs-xtce-from-source" id="toc-entry-27">Building tcs-xtce from source</a><ul>
+<li><a class="reference internal" href="#no-tcs-helpers-checkout-at" id="toc-entry-28">&quot;No tcs-helpers checkout at ...&quot;</a></li>
+<li><a class="reference internal" href="#a-newer-stable-rust-is-out" id="toc-entry-29">A newer stable Rust is out</a></li>
+<li><a class="reference internal" href="#libxml2-isn-t-installed-or-unable-to-find-libclang" id="toc-entry-30">&quot;libxml2 isn't installed&quot; or &quot;Unable to find libclang&quot;</a></li>
+<li><a class="reference internal" href="#error-while-loading-shared-libraries-libxml2-so" id="toc-entry-31">&quot;error while loading shared libraries: libxml2.so&quot;</a></li>
+<li><a class="reference internal" href="#a-missing-tool-or-a-compiler-too-old" id="toc-entry-32">A missing tool, or a compiler too old</a></li>
 </ul>
 </li>
 </ul>
@@ -510,8 +514,42 @@ read, or an XTCE 1.2 document read with <tt class="docutils literal"><span class
 doesn't have, which Yamcs accepts: <a class="reference external" href="xtce-extensions.html#outside-the-schema">Extensions to XTCE in other
 implementations</a> lists them.</p>
 </div>
+<div class="section" id="the-xtce-1-3-schema-isn-t-on-this-machine">
+<h2><a class="toc-backref" href="#toc-entry-10">&quot;the XTCE 1.3 schema ... isn't on this machine&quot;</a></h2>
+<p>tcs-xtce checks every document against OMG's XTCE 1.3 schema before it
+reads it, and OMG doesn't allow the schema to be shipped with tcs-xtce,
+so it must be downloaded once. The message gives the address to
+download it from, where to save it, and every place it looked. Download
+it there:</p>
+<pre class="code sh literal-block">
+mkdir<span class="whitespace"> </span>-p<span class="whitespace"> </span>~/.local/share/tcs-xtcee<span class="whitespace">
+</span>curl<span class="whitespace"> </span>-fsSL<span class="whitespace"> </span>-o<span class="whitespace"> </span>~/.local/share/tcs-xtcee/xtce-1.3.xsd<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd
+</pre>
+<p>or give <tt class="docutils literal"><span class="pre">--schema-dir</span></tt> naming a directory that holds it as
+<tt class="docutils literal"><span class="pre">xtce-1.3.xsd</span></tt> (<tt class="docutils literal">schema_dir</tt> in Python, the <tt class="docutils literal">schema_dir</tt> argument
+of <tt class="docutils literal">xtce_dyn_mission_read_schema</tt> in C). A file there that isn't the
+schema, such as a web page saved in its place, is refused as one
+libxml2 can't use: download it again. <a class="reference external" href="tcs-xtce.html#finding-omg-s-schema">Finding OMG's schema</a> in the manual says more.</p>
+</div>
+<div class="section" id="the-xtce-1-3-schema-refuses">
+<h2><a class="toc-backref" href="#toc-entry-11">&quot;the XTCE 1.3 schema ... refuses&quot;</a></h2>
+<p>The document breaks a rule of the schema, such as:</p>
+<pre class="literal-block">
+tcs-xtce: mission.xtce: 27: attribute name of &lt;Parameter&gt; is &quot;a b&quot;,
+which isn't a name: ...
+</pre>
+<p>Each message says what was found, where, what the schema expects there
+and how to put it right; where the schema refuses several places, the
+first is given with its line and the rest are listed after it. Versions
+of tcs-xtce before every document was checked read some documents the
+schema refuses, such as one with a value outside its type's range or
+pattern, or with an element where the schema allows none; correct the
+document as the message says. <a class="reference external" href="tcs-xtce.html#checking-documents-against-omg-s-schema">Checking documents against OMG's schema</a> in the manual
+says what is checked.</p>
+</div>
 <div class="section" id="issues-in-the-xtce-documents">
-<h2><a class="toc-backref" href="#toc-entry-10">&quot;issues in the XTCE documents&quot;</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-12">&quot;issues in the XTCE documents&quot;</a></h2>
 <p>Followed by a list of issues in the document, each with its line,
 such as:</p>
 <pre class="literal-block">
@@ -538,7 +576,7 @@ tcs-xtce<span class="whitespace"> </span>common.xtce<span class="whitespace"> </
 in the manual lists every check.</p>
 </div>
 <div class="section" id="unsupported-xtce-constructs">
-<h2><a class="toc-backref" href="#toc-entry-11">&quot;unsupported XTCE constructs&quot;</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-13">&quot;unsupported XTCE constructs&quot;</a></h2>
 <p>The document is valid XTCE, but uses something tcs-xtce can't do. Each
 line names the packet, what it uses, and why, such as:</p>
 <pre class="literal-block">
@@ -551,7 +589,7 @@ tcs-xtce: uns.xtce: unsupported XTCE constructs:
 tcs-xtce can't do, and <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a> what other tools add to XTCE that it refuses.</p>
 </div>
 <div class="section" id="resolve-open-no-issue">
-<h2><a class="toc-backref" href="#toc-entry-12">&quot;--resolve-open: no issue ...&quot;</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-14">&quot;--resolve-open: no issue ...&quot;</a></h2>
 <p><tt class="docutils literal"><span class="pre">--resolve-open</span></tt> takes <tt class="docutils literal">ISSUE:RESOLUTION</tt> pairs, and the message
 lists the issues there are. Each is a point XTCE leaves open, and its
 resolutions are the readings of it tcs-xtce offers: <a class="reference external" href="tcs-xtce.html#resolving-open-issues-resolve-open">Resolving open
@@ -562,9 +600,9 @@ which is right for most documents.</p>
 </div>
 </div>
 <div class="section" id="building-and-linking-c-and-c">
-<h1><a class="toc-backref" href="#toc-entry-13">Building and linking C and C++</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-15">Building and linking C and C++</a></h1>
 <div class="section" id="fatal-error-tcsxtce-h-no-such-file-or-directory">
-<h2><a class="toc-backref" href="#toc-entry-14">&quot;fatal error: tcsxtce.h: No such file or directory&quot;</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-16">&quot;fatal error: tcsxtce.h: No such file or directory&quot;</a></h2>
 <p>The compiler wasn't told where the runtime's header is. Build with
 <tt class="docutils literal"><span class="pre">pkg-config</span></tt>, which says:</p>
 <pre class="code sh literal-block">
@@ -576,14 +614,14 @@ the packages add when you log in: log out and in, or run <tt class="docutils lit
 /etc/profile.d/tcsxtce.sh</tt>.</p>
 </div>
 <div class="section" id="undefined-reference-to-xtce-pk-reader-init">
-<h2><a class="toc-backref" href="#toc-entry-15">&quot;undefined reference to `xtce_pk_reader_init'&quot;</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-17">&quot;undefined reference to `xtce_pk_reader_init'&quot;</a></h2>
 <p>The program wasn't linked with the runtime, <tt class="docutils literal">libtcsxtce</tt>: the
 <tt class="docutils literal"><span class="pre">--libs</span></tt> of the <tt class="docutils literal"><span class="pre">pkg-config</span></tt> line above. A program that also reads
 XTCE or computes digests links <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> instead, which holds
 <tt class="docutils literal">libtcsxtce</tt> too.</p>
 </div>
 <div class="section" id="error-while-loading-shared-libraries-libtcsxtce-so-2">
-<h2><a class="toc-backref" href="#toc-entry-16">&quot;error while loading shared libraries: libtcsxtce.so.2&quot;</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-18">&quot;error while loading shared libraries: libtcsxtce.so.2&quot;</a></h2>
 <p>The program was built, but the system can't find the library when it
 runs. The packages tell the loader about <tt class="docutils literal">/opt/tcs/lib</tt>; with tcs-xtce
 installed some other way, such as <tt class="docutils literal">make <span class="pre">install-files</span></tt> under your home,
@@ -598,9 +636,9 @@ cc<span class="whitespace"> </span>prog.c<span class="whitespace"> </span>-o<spa
 </div>
 </div>
 <div class="section" id="building-rust">
-<h1><a class="toc-backref" href="#toc-entry-17">Building Rust</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-19">Building Rust</a></h1>
 <div class="section" id="errors-in-the-generated-file-about-tcsxtce">
-<h2><a class="toc-backref" href="#toc-entry-18">Errors in the generated file about <tt class="docutils literal">tcsxtce</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-20">Errors in the generated file about <tt class="docutils literal">tcsxtce</tt></a></h2>
 <p>The runtime crate isn't the version of <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> that generated the
 code. Keep them the same, exactly:</p>
 <pre class="code sh literal-block">
@@ -612,11 +650,11 @@ When you update one, update the other and generate the code again.</p>
 </div>
 </div>
 <div class="section" id="running-the-generated-code">
-<h1><a class="toc-backref" href="#toc-entry-19">Running the generated code</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-21">Running the generated code</a></h1>
 <p>Encoding and decoding return an error rather than write or read a bad
 packet. Every language gives the same kinds; <a class="reference external" href="tcs-xtce.html#errors">Errors</a> in the manual lists them all.</p>
 <div class="section" id="outofrange">
-<h2><a class="toc-backref" href="#toc-entry-20"><tt class="docutils literal">OutOfRange</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-22"><tt class="docutils literal">OutOfRange</tt></a></h2>
 <p>A value doesn't fit its encoding or its valid range, or a string has
 fewer or more characters than its <tt class="docutils literal">SizeRangeInCharacters</tt> allows
 (under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt>), such as:</p>
@@ -627,7 +665,7 @@ value of Sequence is outside its valid range, its encoding, its allowed number o
 encoding in the XTCE file and generate again.</p>
 </div>
 <div class="section" id="truncated">
-<h2><a class="toc-backref" href="#toc-entry-21"><tt class="docutils literal">Truncated</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-23"><tt class="docutils literal">Truncated</tt></a></h2>
 <p>The bytes given to decode end before the packet does:</p>
 <pre class="literal-block">
 packet too short for Temperature
@@ -637,16 +675,16 @@ another, each needs a length, from a length field in it or kept beside
 it, to know where it ends: the <a class="reference external" href="../examples/housekeeping/index.html">housekeeping example</a> shows how.</p>
 </div>
 <div class="section" id="mismatch">
-<h2><a class="toc-backref" href="#toc-entry-22"><tt class="docutils literal">Mismatch</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-24"><tt class="docutils literal">Mismatch</tt></a></h2>
 <p>The bytes are a packet, but not the one asked for: a restriction, such
 as an identifier field's value, doesn't match. Decode them as the
 packet's base container to have the generated code find which it is.</p>
 </div>
 </div>
 <div class="section" id="exchanging-data-with-other-programs">
-<h1><a class="toc-backref" href="#toc-entry-23">Exchanging data with other programs</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-25">Exchanging data with other programs</a></h1>
 <div class="section" id="the-other-side-decodes-different-values">
-<h2><a class="toc-backref" href="#toc-entry-24">The other side decodes different values</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-26">The other side decodes different values</a></h2>
 <p>First check that both sides were built from the same XTCE: run
 <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> on each side's file, which prints a digest of what it
 means, and compare. Different digests mean different layouts.</p>
@@ -661,9 +699,9 @@ each departs, and <a class="reference external" href="tcs-xtce.html#how-the-impl
 </div>
 </div>
 <div class="section" id="building-tcs-xtce-from-source">
-<h1><a class="toc-backref" href="#toc-entry-25">Building tcs-xtce from source</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-27">Building tcs-xtce from source</a></h1>
 <div class="section" id="no-tcs-helpers-checkout-at">
-<h2><a class="toc-backref" href="#toc-entry-26">&quot;No tcs-helpers checkout at ...&quot;</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-28">&quot;No tcs-helpers checkout at ...&quot;</a></h2>
 <p>The build uses tcs-helpers, the make rules the TCS projects share, from
 a checkout of it beside this one. Clone it there:</p>
 <pre class="code sh literal-block">
@@ -673,15 +711,39 @@ git<span class="whitespace"> </span>clone<span class="whitespace"> </span>https:
 else.</p>
 </div>
 <div class="section" id="a-newer-stable-rust-is-out">
-<h2><a class="toc-backref" href="#toc-entry-27">A newer stable Rust is out</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-29">A newer stable Rust is out</a></h2>
 <p>The build is held to the newest stable Rust, and stops when a newer one
 is out. Update it:</p>
 <pre class="code sh literal-block">
 rustup<span class="whitespace"> </span>update<span class="whitespace"> </span>stable
 </pre>
 </div>
+<div class="section" id="libxml2-isn-t-installed-or-unable-to-find-libclang">
+<h2><a class="toc-backref" href="#toc-entry-30">&quot;libxml2 isn't installed&quot; or &quot;Unable to find libclang&quot;</a></h2>
+<p>tcs-xtce checks documents with libxml2, and the <tt class="docutils literal">libxml</tt> crate it
+reaches libxml2 through reads libxml2's headers with bindgen, which
+needs libclang. Install both, then build again:</p>
+<pre class="code sh literal-block">
+sudo<span class="whitespace"> </span>apt-get<span class="whitespace"> </span>install<span class="whitespace"> </span>libxml2-dev<span class="whitespace"> </span>libclang-dev<span class="whitespace"> </span>pkg-config
+</pre>
+<p>or, on Fedora and RHEL:</p>
+<pre class="code sh literal-block">
+sudo<span class="whitespace"> </span>dnf<span class="whitespace"> </span>install<span class="whitespace"> </span>libxml2-devel<span class="whitespace"> </span>clang-devel<span class="whitespace"> </span>pkgconf-pkg-config
+</pre>
+<p><tt class="docutils literal">make <span class="pre">install-tools</span></tt> installs them with the rest. Where libxml2 is
+installed somewhere pkg-config doesn't look, give its <tt class="docutils literal">.pc</tt> file's
+directory in <tt class="docutils literal">PKG_CONFIG_PATH</tt>.</p>
+</div>
+<div class="section" id="error-while-loading-shared-libraries-libxml2-so">
+<h2><a class="toc-backref" href="#toc-entry-31">&quot;error while loading shared libraries: libxml2.so&quot;</a></h2>
+<p>A program built with tcs-xtce, or tcs-xtce itself, was run on a machine
+without libxml2. Install the library (without its development files):
+<tt class="docutils literal">libxml2</tt> on Fedora and RHEL; <tt class="docutils literal">libxml2</tt> or <tt class="docutils literal"><span class="pre">libxml2-16</span></tt> on Debian
+and Ubuntu, whichever the message's soname names, as <tt class="docutils literal"><span class="pre">apt-cache</span> search
+libxml2</tt> lists them. The .deb and .rpm packages bring it in themselves.</p>
+</div>
 <div class="section" id="a-missing-tool-or-a-compiler-too-old">
-<h2><a class="toc-backref" href="#toc-entry-28">A missing tool, or a compiler too old</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-32">A missing tool, or a compiler too old</a></h2>
 <p><tt class="docutils literal">make <span class="pre">install-tools</span></tt> installs what the build needs, with <tt class="docutils literal"><span class="pre">apt-get</span></tt>
 or <tt class="docutils literal">dnf</tt>, and says what it can't install; <tt class="docutils literal">DRY_RUN=1</tt> shows what it
 would run. The C++ compiler must have <tt class="docutils literal">&lt;expected&gt;</tt>, from C++23: GCC 12

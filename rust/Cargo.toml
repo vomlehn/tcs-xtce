@@ -79,6 +79,7 @@ members = [
 	"tcs-xtce-binding",
 	"tcs-xtce-schema",
 	"tcsxtce-parse-c",
+	"tcsxtce-validate",
 ]
 
 # The C and C++ libraries, libtcsxtce and libtcsxtce-parse, are built with

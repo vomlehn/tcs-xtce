@@ -60,15 +60,19 @@ pub enum Name {
     MatchImplementation,
     /// How to read something XTCE leaves open: `--resolve-open`.
     ResolveOpen,
+    /// The directory OMG's XTCE schemas are looked for in first:
+    /// `--schema-dir`.
+    SchemaDir,
 }
 
 /// Each setting a mark may name, with its command-line option, in
 /// alphabetical order.
-const OPTIONS: [(&str, Name); 4] = [
+const OPTIONS: [(&str, Name); 5] = [
     ("--allow-behaviour", Name::AllowBehaviour),
     ("--leap-seconds", Name::LeapSeconds),
     ("--match-implementation", Name::MatchImplementation),
     ("--resolve-open", Name::ResolveOpen),
+    ("--schema-dir", Name::SchemaDir),
 ];
 
 /// What part a setting has in what a text says.
@@ -172,7 +176,7 @@ fn value(name: Name, tail: &str) -> Option<&str> {
     let word = word[..end].trim_end_matches(':');
     let colons = word.matches(':').count();
     let ok = match name {
-        Name::LeapSeconds => false,
+        Name::LeapSeconds | Name::SchemaDir => false,
         Name::AllowBehaviour => colons == 0 && word != "all",
         Name::MatchImplementation | Name::ResolveOpen => {
             colons == 1 && !word.starts_with(':')
@@ -332,6 +336,10 @@ impl Mark<'_> {
             (Name::ResolveOpen, S::C) => ("the resolve argument", " \"", "\""),
             (Name::ResolveOpen, S::Python) => ("resolve_open", "=[\"", "\"]"),
             (Name::ResolveOpen, _) => ("Resolutions::parse", "([\"", "\"])"),
+            (Name::SchemaDir, S::CommandLine) => ("--schema-dir", "", ""),
+            (Name::SchemaDir, S::C) => ("the schema_dir argument", "", ""),
+            (Name::SchemaDir, S::Python) => ("schema_dir", "", ""),
+            (Name::SchemaDir, _) => ("Resolutions::set_schema_dir", "", ""),
         };
         out.write_str(lead)?;
         if let Some(v) = self.value {

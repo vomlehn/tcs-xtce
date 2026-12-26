@@ -220,15 +220,10 @@ Fedora, on x86-64:
     ``tcs-xtcee`` commands, with the documents and examples. It requires
     the ``tcsxtce`` built with it.
 
-=======
+Both need libxml2, which the system's installer installs with them.
+Reading XTCE needs OMG's XTCE 1.3 schema too, which OMG doesn't allow
+them to carry: see `Finding OMG's schema`_.
 
-Requirements: the README's "Building" lists them all, and ``make
-install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
-3.11 or later (the packages themselves run on 3.10), a Rust toolchain
-1.92 or later with ``rustfmt``, a C11 and a C++23 compiler, fontconfig's
-headers, ``rst2html``, and a checkout of tcs-helpers beside this one;
-and clang, only for the examples' link-time optimized builds.
-=======
 Install the two together, of the same version, with the system's own
 installer, which fetches what they depend on:
 
@@ -306,7 +301,11 @@ must be the version of ``tcs-xtce`` that generated the code, which the
 ``=`` keeps it at; ``cargo install --list`` shows that version. A program
 that reads XTCE itself, computes digests or runs the run-time codec adds
 ``tcsxtce-parse`` too, and one that uses the CCSDS time codes
-``tcsccsds``.
+``tcsccsds``. ``tcs-xtce`` and ``tcsxtce-parse`` build against libxml2,
+whose development files and libclang must be installed first
+(``libxml2-dev`` and ``libclang-dev``, or ``libxml2-devel`` and
+``clang-devel``), and read XTCE only with OMG's schema on the machine
+(see `Finding OMG's schema`_).
 
 Python
 ------
@@ -495,6 +494,10 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        be given more than once, and an empty value or item is an error
        (see `Structure and behaviour:
        --allow-behaviour`_)
+   * - ``--schema-dir DIR``
+     - Look for OMG's XTCE schema, which every document is checked against
+       before it is read, in ``DIR`` first, as ``xtce-1.3.xsd`` (see
+       `Finding OMG's schema`_)
    * - ``--size-report``
      - Write a size report instead of code (see `Size report`_), to
        ``OUTPUT`` or standard output
@@ -547,6 +550,100 @@ A string always states its maximum, as XTCE requires. ``--skip-unsupported``
 warns of each construct it leaves out too. ``--fatal-warnings`` turns every
 warning into a failure, for a build that must know each buffer's size.
 
+
+Checking documents against OMG's schema
+---------------------------------------
+
+Every document is checked against OMG's XTCE 1.3 schema before anything
+else is read from it, by the command, the run-time codec, the C and C++
+library and the Python package alike: they all read through the
+``tcsxtce-parse`` crate, which checks with libxml2's XML Schema
+validator (https://gitlab.gnome.org/GNOME/libxml2). A document the
+schema doesn't allow is refused, and every place the schema refuses is
+listed, the first as the error's place and each after it with its line
+and column, in plain words: what was found, where, what the schema
+expects and how to put it right, naming elements and attributes as the
+document writes them. For example::
+
+   mission.xtce:27:7: attribute name of <Parameter> is "a b", which isn't
+   a name: one or more characters, none of them '.', '[', ']', ':', '/',
+   a space or a tab, as the XTCE 1.3 schema requires there (its pattern
+   [^.\[\]:/ \t]+); correct the value
+
+So a document is either valid against the schema, or not read at all:
+what tcs-xtce says of a document's meaning is said only of one the
+schema allows. There is one exception, which is asked for: a
+``--resolve-open`` reading that takes a value the schema refuses has
+the reading, not the schema, decide it. That is
+``alias-refs:namespace``, which reads a reference with ``:`` as naming
+an item through an alias (`contradictory 70`_, and its reading in the
+list below).
+
+Where tcs-xtce's own reader refuses the document at an element the
+schema refuses too, its words are given for that place instead of the
+schema's, since they say more of what was found, such as where a
+spelling comes from or which form of XTCE it belongs to; every other
+place the schema refuses is listed after it. This refuses documents that earlier versions of
+tcs-xtce read, which broke the schema in ways their own reader didn't
+check.
+
+What is checked is the document with what it includes put in place
+(see `Including documents: XInclude`_), as XInclude has it checked; a
+place in an included file is given in that file, with the includes
+that reach it. A document that isn't XML libxml2 can read is refused
+with tcs-xtce's own reader's reason, as before.
+
+A document with an element outside XTCE 1.3's namespace isn't checked
+against the schema: no schema says what such a document may hold.
+Reading it refuses it, naming the element (an earlier XTCE version's
+document is converted to 1.3 with tcs-xtcee), unless
+``--match-implementation element-namespace:yamcs`` reads elements by
+their names alone, as Yamcs does; then it is read unchecked.
+
+libxml2 accepts a reference to an array's entry or an aggregate's member
+whose name is one character long, such as ``T[2]`` or ``T.m``, which the
+schema's pattern, read literally, refuses and the schema's description
+of the type allows; the check leaves it to ``--resolve-open
+path-short-name``, which refuses it by default as the document is read
+(`contradictory 89`_).
+
+Nothing is fetched from the network while checking: libxml2 reads each
+document without network access, expands no entity and loads no DTD,
+and the schema of XML's own namespace, which OMG's schema imports, is
+tcs-xtce's own. Checking is safe from several threads at once: each
+check collects libxml2's errors for itself, and libxml2 is initialised
+once.
+
+Finding OMG's schema
+~~~~~~~~~~~~~~~~~~~~
+
+OMG doesn't allow its XTCE schemas to be shipped with tcs-xtce, so each
+machine that reads XTCE needs a copy of the XTCE 1.3 schema, downloaded
+once from https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd and
+saved as ``xtce-1.3.xsd``. tcs-xtce looks for it, in this order:
+
+1. in the directory ``--schema-dir`` names (``Resolutions::set_schema_dir``
+   in Rust, the ``schema_dir`` argument of
+   ``xtce_dyn_mission_read_schema`` in C and C++, and ``schema_dir=`` in
+   Python);
+2. in the user's data directory, ``$XDG_DATA_HOME/tcs-xtcee`` or
+   ``~/.local/share/tcs-xtcee``, which it shares with the editor,
+   tcs-xtcee, which offers to download it there;
+3. in ``references/`` of the checkout it was built in, where ``make``
+   fetches it for the tests.
+
+To put it in place by hand:
+
+.. code-block:: sh
+
+   mkdir -p ~/.local/share/tcs-xtcee
+   curl -fsSL -o ~/.local/share/tcs-xtcee/xtce-1.3.xsd \
+       https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd
+
+Where it is nowhere, reading a document is refused with a message that
+says where to download it, where to save it, and every place looked.
+Each schema is read once, the first time a document of its version is
+checked, and kept while the program runs.
 
 Missions in several documents
 -----------------------------
@@ -7113,7 +7210,10 @@ on the ``Resolutions`` it is read with; in C,
 resolve, dynamic, matched)``; in Python, ``Mission(docs,
 match_implementation=[...])``. ``xtce_dyn_mission_read_allow`` takes
 ``--allow-behaviour`` too (`Structure and behaviour:
---allow-behaviour`_).
+--allow-behaviour`_). ``xtce_dyn_mission_read_schema`` takes, besides,
+the directory ``--schema-dir`` names (`Finding OMG's schema`_), as
+``tcsxtce::Mission::make``'s last argument does in C++ and
+``Mission(docs, schema_dir=path)`` in Python.
 
 Structure and behaviour: --allow-behaviour
 ------------------------------------------
@@ -7829,6 +7929,10 @@ Requirements
   ``make install-tools`` checks;
 * a C11 compiler, a C++23 compiler with ``<expected>`` (GCC 12 or later),
   and fontconfig's headers;
+* libxml2 2.9 or later with its development files (``libxml2-dev``,
+  ``libxml2-devel``), which every document is checked against its schema
+  with, and libclang (``libclang-dev``, ``clang-devel``), which the
+  ``libxml`` crate's bindgen reads libxml2's headers with;
 * clang, only for the examples' link-time optimized builds, which
   ``make examples`` makes beside the others where clang is installed, and
   ``make size-report``, which compares their sizes; any clang no newer than the
