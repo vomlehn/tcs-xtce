@@ -335,6 +335,18 @@ href="https://github.com/vomlehn/tcs-xtce/pull/119">#119</a>)</li>
 <code>~/.tcs/tcs-xtcee/settings</code>; a file in the old place, under
 <code>$XDG_CONFIG_HOME</code>, is not read, so move it. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/118">#118</a>)</li>
+<li>A container entry that places a parameter whose
+<code>ParameterProperties</code> give <code>dataSource</code>
+<code>derived</code>, <code>local</code> or <code>ground</code> is
+refused by default, as XTCE doesn’t say what it means (undefined 170, in
+<a href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>):
+<code>--resolve-open packet-data-source:decode-as-telemetered</code>, or
+<code>packet-data-source:tcsxtce-0</code>, reads it from the packet as
+0.8.1 did, and
+<code>--match-implementation packet-data-source:yamcs</code> reads a
+<code>ground</code> parameter so, as Yamcs does. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/321">#321</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -561,6 +573,18 @@ takes the comparison in a telemetry entry’s
 whose condition is then false is skipped, with a warning naming it when
 the document is read. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/310">#310</a>)</li>
+<li><code>--resolve-open condition-unplaced-argument:argument-value</code>:
+a command entry’s <code>IncludeCondition</code> that compares an
+argument no entry places tests the value the program gives it, and
+decoding such a command fails with <code>Undecodable</code> (undefined
+171, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). By default such a condition is refused, as before,
+now naming the point;
+<code>--match-implementation condition-unplaced-argument:yamcs</code>
+leaves the condition of an <code>ArgumentRefEntry</code> or a
+<code>FixedValueEntry</code> out, as Yamcs does, with a warning. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/321">#321</a>)</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main

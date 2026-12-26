@@ -7281,6 +7281,22 @@ impl<'m> CEmitter<'m> {
         for r in late_requires(ns, recs) {
             self.require(&r, &read_acc, "r->err", 1);
         }
+        // An argument the program gives that no entry places (undefined
+        // 171): an error, and the value, never reached, still declared for
+        // the packet below.
+        for (lc, text) in super::codec_plan::given_undecodable(ns, recs) {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_fail(r->err, XTCE_PK_UNDECODABLE, \
+                     {}, {}));",
+                    cs(&n.key),
+                    cs(&text)
+                ),
+                1,
+            );
+            let l = cx.local(&lc);
+            self.declare_local(l.vt(), &format!("v{}", l.id), 1);
+        }
         self.construct(n, "out", 1);
         self.used(n, 1);
         self.line("return 0;", 1);

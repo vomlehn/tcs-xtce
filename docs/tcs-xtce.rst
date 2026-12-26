@@ -2141,11 +2141,14 @@ formats the message.
        ``string-size-includes:counted-apart`` (``XTCE_PK_UNTERMINATED``,
        22, in C)
    * - ``Undecodable``
-     - With ``--resolve-open forward-condition:given-value``, decoding
-       reaches an include condition that compares an argument whose entry
-       comes after it in the command, which it hasn't read yet: such a
-       command can be built but not decoded (`contradictory 79`_;
-       ``XTCE_PK_UNDECODABLE``, 23, in C)
+     - Decoding reaches an include condition that compares an argument
+       it doesn't hold there: with ``--resolve-open
+       forward-condition:given-value``, one whose entry comes after the
+       condition in the command (`contradictory 79`_); with
+       ``--resolve-open condition-unplaced-argument:argument-value``, one
+       no entry places, where decoding a command that has such an
+       argument always fails (`undefined 171`_). Such a command can be
+       built but not decoded (``XTCE_PK_UNDECODABLE``, 23, in C)
    * - ``Unformattable``
      - A value can't be shown as text as its type's ``NumberFormat``
        asks: the ``reject`` reading of one of its ``--resolve-open``
@@ -7167,6 +7170,34 @@ that depart differently.
        an unknown value; the schema only defines the element. Without
        it, such a condition is refused as not supported yet
        (`reading-undefined-168`_).
+   * - ``packet-data-source``
+     - ``yamcs``
+     - Reads a container entry that places a parameter whose
+       ``dataSource`` is ``ground`` as one that places a telemetered
+       parameter (``ground-telemetered``), as Yamcs does: its
+       ``DataSource`` enumeration says that a ground parameter is, from
+       Yamcs's point of view, the same as a telemetered one
+       (``DataSource.java``, lines 14-18), and it decodes one in a
+       container as any other. Checked at Yamcs 5.14.2. A ``derived`` or
+       ``local`` parameter still follows ``--resolve-open
+       packet-data-source`` (`reading-undefined-170`_); the two can't
+       both be given.
+   * - ``condition-unplaced-argument``
+     - ``yamcs``
+     - Leaves out the ``IncludeCondition`` of an ``ArgumentRefEntry`` or
+       a ``FixedValueEntry`` that compares an argument no entry places,
+       so that the entry is always there (``include-entry``), as Yamcs
+       does: its ``XtceStaxReader`` skips the ``IncludeCondition`` of
+       those two entries unread (lines 4018-4019 and 4050-4051), and
+       reads that of a ``ParameterRefEntry`` or a ``ContainerRefEntry``.
+       A warning, which Yamcs doesn't give, names each such condition's
+       meta-command, entry and argument when the document is read.
+       Checked at Yamcs 5.14.2. Such a condition on another entry is
+       refused as unsupported; Yamcs leaves the condition of an
+       ``ArgumentRefEntry`` that compares a placed argument out too, which
+       is not copied. Without it, ``--resolve-open
+       condition-unplaced-argument`` says what such a condition gives
+       (`reading-undefined-171`_); the two can't both be given.
    * - ``spline-point-order``
      - ``yamcs``
      - Reads a spline's points as ``--resolve-open

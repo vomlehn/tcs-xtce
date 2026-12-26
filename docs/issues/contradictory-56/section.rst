@@ -35,6 +35,9 @@ Locations:
 tcs-xtce's reading: `contradictory 56 in the manual
 <tcs-xtce.html#reading-contradictory-56>`__.
 
-Why no option: tcs-xtce ignores ``dataSource``, and a parameter in a packet
-needs an encoding whatever its source, so none of its output depends on the
-reading.
+Why no option: tcs-xtce follows the Element Description, which defines
+both points: a parameter without a ``dataSource`` is telemetered, and a
+``constant`` one is an unchanging telemetered value, so a container may
+place either, where one whose ``dataSource`` is ``derived``, ``local`` or
+``ground`` is `undefined 170`_'s. A parameter in a packet needs an
+encoding whatever its source (`incomplete 3`_).

@@ -2570,11 +2570,14 @@ given, where one must end it: a size a <tt class="docutils literal">DynamicValue
 22, in C)</td>
 </tr>
 <tr><td><tt class="docutils literal">Undecodable</tt></td>
-<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:given-value</span></tt>, decoding
-reaches an include condition that compares an argument whose entry
-comes after it in the command, which it hasn't read yet: such a
-command can be built but not decoded (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>;
-<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 23, in C)</td>
+<td>Decoding reaches an include condition that compares an argument
+it doesn't hold there: with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">forward-condition:given-value</span></tt>, one whose entry comes after the
+condition in the command (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>); with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">condition-unplaced-argument:argument-value</span></tt>, one
+no entry places, where decoding a command that has such an
+argument always fails (<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>). Such a command can be
+built but not decoded (<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 23, in C)</td>
 </tr>
 <tr><td><tt class="docutils literal">Unformattable</tt></td>
 <td>A value can't be shown as text as its type's <tt class="docutils literal">NumberFormat</tt>
@@ -8970,7 +8973,7 @@ supported, the refusal saying that the document is valid:</p>
 <li>a telemetry entry's <tt class="docutils literal">IncludeCondition</tt>, and a container's
 <tt class="docutils literal">RestrictionCriteria</tt>;</li>
 <li>a command container entry's <tt class="docutils literal">IncludeCondition</tt> on a parameter
-(not on an argument, which is no point of this issue);</li>
+(one on an argument no entry places is <a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>'s);</li>
 <li>a context calibrator's <tt class="docutils literal">ContextMatch</tt>, and a <tt class="docutils literal">DiscreteLookup</tt>'s
 criteria;</li>
 <li>an alarm's <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>, and a
@@ -8995,6 +8998,29 @@ entry (<tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="do
 leaving out one part of a value laid out in segments is not built.
 A <tt class="docutils literal">RestrictionCriteria</tt> and the other conditions above are
 refused under it as without it.</p>
+</li>
+</ol>
+<ol class="arabic" start="170">
+<li><p id="reading-undefined-170"><strong>A container entry that places a parameter not telemetered</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>). A <tt class="docutils literal">ParameterRefEntry</tt>, an
+<tt class="docutils literal">ArrayParameterRefEntry</tt> or a <tt class="docutils literal">ParameterSegmentRefEntry</tt> that
+places a parameter whose <tt class="docutils literal">ParameterProperties</tt> give
+<tt class="docutils literal"><span class="pre">dataSource=&quot;derived&quot;</span></tt>, <tt class="docutils literal">&quot;local&quot;</tt> or <tt class="docutils literal">&quot;ground&quot;</tt>, in a telemetry
+or a command container, or in a container another includes, is
+refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">packet-data-source:reject</span></tt>), the refusal naming the entry, the
+parameter and its <tt class="docutils literal">dataSource</tt>. <tt class="docutils literal"><span class="pre">decode-as-telemetered</span></tt> reads
+the parameter from the packet, and writes it there, as a telemetered
+one; it was the default before 1.0, as tcs-xtce 0 never read
+<tt class="docutils literal">dataSource</tt>, and <tt class="docutils literal"><span class="pre">packet-data-source:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> take it. A <tt class="docutils literal">constant</tt> parameter, which the Green
+Book calls an unchanging telemetered value, and one with no
+<tt class="docutils literal">dataSource</tt> are read from the packet as before.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">packet-data-source:yamcs</span></tt> reads a
+<tt class="docutils literal">ground</tt> parameter as a telemetered one, as Yamcs 5.14.2 does,
+whose <tt class="docutils literal">DataSource</tt> says a ground parameter is, from its point of
+view, the same as a telemetered one; a <tt class="docutils literal">derived</tt> or <tt class="docutils literal">local</tt>
+parameter still follows <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">packet-data-source</span></tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="92">
@@ -9334,6 +9360,39 @@ application needs no reading of its own, and the C and Python
 bridges give the same. Yamcs reads it so: its verifier starts
 checking at once where a window has no start (Yamcs's
 <tt class="docutils literal">CommandVerificationHandler.scheduleVerifier</tt>).</p>
+</li>
+</ol>
+<ol class="arabic" start="171">
+<li><p id="reading-undefined-171"><strong>A command's condition on an argument no entry places</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>). A command container entry's
+<tt class="docutils literal">IncludeCondition</tt> whose <tt class="docutils literal">Comparison</tt>, <tt class="docutils literal">ComparisonList</tt> or
+<tt class="docutils literal">BooleanExpression</tt> compares an argument of the meta-command, or
+of a base meta-command, that no entry of the command places is
+refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">condition-unplaced-argument:reject</span></tt>), the refusal naming the
+meta-command, the entry and the argument. Before this point it was
+refused too, as a criterion on an argument &quot;not decoded before it&quot;,
+which remains the refusal where an entry of another entry list, such
+as a container the command includes, places the argument after the
+condition.</p>
+<p><tt class="docutils literal"><span class="pre">argument-value</span></tt> compares, when the command is built, the value
+the program gives the argument, or the one it gets from the rules
+for an argument with no value (<tt class="docutils literal"><span class="pre">argument-no-value</span></tt>); the generated
+codecs keep the argument as a field of the command, as they keep
+any other. Decoding such a command fails with <tt class="docutils literal">Undecodable</tt>,
+naming the condition, whether or not decoding would reach it, as the
+packet never holds the value; a command derived from such a
+meta-command fails the same way. Not yet supported under it, and
+refused: an <tt class="docutils literal">ArgumentAssignment</tt> to such an argument, and a
+derived meta-command that places an argument a base meta-command's
+condition compares this way.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">condition-unplaced-argument:yamcs</span></tt> leaves
+the condition of an <tt class="docutils literal">ArgumentRefEntry</tt> or a <tt class="docutils literal">FixedValueEntry</tt>
+out, as Yamcs 5.14.2 does, which never reads it, so that the entry
+is always there; each such condition gives a warning when the
+document is read, naming the meta-command, the entry and the
+argument. Yamcs reads the condition of other entries, and so under
+it such a condition on another entry is refused as unsupported.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="162">
@@ -12185,13 +12244,15 @@ example's 176 bits hold 10 characters.</p>
 Description's own note (4.3.2.4.2.7.2, p. 4-70) agree that the mark is part
 of the string's size; only the example miscounts.</p>
 </li>
-<li><p id="reading-contradictory-56"><strong>A parameter without a</strong> <tt class="docutils literal">dataSource</tt> (<a class="reference external" href="xtce-issues.html#contradictory-56">contradictory 56</a>). No reading
-needed: tcs-xtce ignores <tt class="docutils literal">dataSource</tt> (see <a class="reference internal" href="#not-implemented">Not implemented</a>), and a
-parameter in a packet must have an encoding, whatever its data source
+<li><p id="reading-contradictory-56"><strong>A parameter without a</strong> <tt class="docutils literal">dataSource</tt> (<a class="reference external" href="xtce-issues.html#contradictory-56">contradictory 56</a>). tcs-xtce
+follows the Element Description: a parameter without a <tt class="docutils literal">dataSource</tt>
+is telemetered, and a <tt class="docutils literal">constant</tt> one is an unchanging telemetered
+value, so a container may place either, with no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+option. A container entry that places a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">derived</tt>, <tt class="docutils literal">local</tt> or <tt class="docutils literal">ground</tt> is
+<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>'s (<a class="reference internal" href="#reading-undefined-170">reading-undefined-170</a>). A parameter in a
+packet must have an encoding, whatever its data source
 (<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>).</p>
-<p>Why no option: tcs-xtce ignores <tt class="docutils literal">dataSource</tt>, and a parameter in a packet
-needs an encoding whatever its source, so none of its output depends on the
-reading.</p>
 </li>
 <li><p id="reading-contradictory-57"><strong>Which way a command's calibrator runs</strong> (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>).
 tcs-xtce 0 followed the schema: a calibrator maps the raw value to the
@@ -14791,6 +14852,19 @@ it. Source: the schema, &quot;Bitwise not operation&quot;.</td>
 schema, &quot;The result of this can only be 0 or 1&quot; (XTCE 1.3 schema, line
 5160).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">condition-unplaced-argument</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A command entry's <tt class="docutils literal">IncludeCondition</tt> that compares an argument no
+entry of the command places is refused as unsupported, as XTCE
+doesn't say what the comparison gives (<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">argument-value</span></tt></td>
+<td>The comparison tests the value the program gives the argument when
+it builds the command; decoding such a command fails with
+<tt class="docutils literal">Undecodable</tt>, as the packet doesn't hold the value. Source:
+tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">constraint-sense</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A meta-command that has a <tt class="docutils literal">TransmissionConstraint</tt>, its own or
@@ -16224,6 +16298,18 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Placing an entry before the end of the one before it fails with
 <tt class="docutils literal">BadPosition</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">packet-data-source</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container entry that places a parameter whose <tt class="docutils literal">dataSource</tt> is
+<tt class="docutils literal">derived</tt>, <tt class="docutils literal">local</tt> or <tt class="docutils literal">ground</tt> is refused as unsupported, as
+XTCE doesn't say what it means (<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">decode-as-telemetered</span></tt></td>
+<td>The parameter is read from the packet, and written there, as a
+telemetered one. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">parameter-set-ref</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17986,6 +18072,36 @@ pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) an
 an unknown value; the schema only defines the element. Without
 it, such a condition is refused as not supported yet
 (<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">packet-data-source</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Reads a container entry that places a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">ground</tt> as one that places a telemetered
+parameter (<tt class="docutils literal"><span class="pre">ground-telemetered</span></tt>), as Yamcs does: its
+<tt class="docutils literal">DataSource</tt> enumeration says that a ground parameter is, from
+Yamcs's point of view, the same as a telemetered one
+(<tt class="docutils literal">DataSource.java</tt>, lines 14-18), and it decodes one in a
+container as any other. Checked at Yamcs 5.14.2. A <tt class="docutils literal">derived</tt> or
+<tt class="docutils literal">local</tt> parameter still follows <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">packet-data-source</span></tt> (<a class="reference internal" href="#reading-undefined-170">reading-undefined-170</a>); the two can't
+both be given.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">condition-unplaced-argument</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Leaves out the <tt class="docutils literal">IncludeCondition</tt> of an <tt class="docutils literal">ArgumentRefEntry</tt> or
+a <tt class="docutils literal">FixedValueEntry</tt> that compares an argument no entry places,
+so that the entry is always there (<tt class="docutils literal"><span class="pre">include-entry</span></tt>), as Yamcs
+does: its <tt class="docutils literal">XtceStaxReader</tt> skips the <tt class="docutils literal">IncludeCondition</tt> of
+those two entries unread (lines 4018-4019 and 4050-4051), and
+reads that of a <tt class="docutils literal">ParameterRefEntry</tt> or a <tt class="docutils literal">ContainerRefEntry</tt>.
+A warning, which Yamcs doesn't give, names each such condition's
+meta-command, entry and argument when the document is read.
+Checked at Yamcs 5.14.2. Such a condition on another entry is
+refused as unsupported; Yamcs leaves the condition of an
+<tt class="docutils literal">ArgumentRefEntry</tt> that compares a placed argument out too, which
+is not copied. Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">condition-unplaced-argument</span></tt> says what such a condition gives
+(<a class="reference internal" href="#reading-undefined-171">reading-undefined-171</a>); the two can't both be given.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">spline-point-order</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>

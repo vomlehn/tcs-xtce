@@ -801,6 +801,14 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "bitwise", "logical"],
         &["bitwise"],
     ),
+    // A command's condition that compares, by ArgumentInstanceRef, an
+    // argument no entry of the command places (undefined 171; the user,
+    // 2026-12-26): refused, as tcs-xtce 0 refused it as unsupported; or
+    // the value the program gives the argument when it builds the command,
+    // which decoding can't know, for an entry's IncludeCondition.
+    // `--match-implementation condition-unplaced-argument:yamcs` includes
+    // the entry always, as Yamcs skips the IncludeCondition.
+    issue("condition-unplaced-argument", &["reject", "argument-value"]),
     // Which way a meta-command's TransmissionConstraint works
     // (contradictory 64): refused; the command held while its condition is
     // true, as the specification and the schema say; or held until it is
@@ -1370,6 +1378,18 @@ pub const ISSUES: &[Issue] = &[
         "overlap",
         &["reject", "overwrite", "runtime-error"],
         &["overwrite"],
+    ),
+    // A container entry that places a parameter whose ParameterProperties
+    // give dataSource derived, local or ground (undefined 170; the user,
+    // 2026-12-26): refused, or decoded and encoded from the packet as a
+    // telemetered parameter is, as tcs-xtce 0, which never read
+    // dataSource, did. A constant is telemetered, as the Green Book says,
+    // and no part of it. `--match-implementation packet-data-source:yamcs`
+    // takes a ground parameter as telemetered, as Yamcs does.
+    was(
+        "packet-data-source",
+        &["reject", "decode-as-telemetered"],
+        &["decode-as-telemetered"],
     ),
     // A ParameterSet's ParameterRef, which includes a parameter defined
     // in another SpaceSystem (undefined 69): refused where a name finds a
@@ -2043,7 +2063,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 14] = [
+pub const DEPARTURES: [Departure; 16] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -2126,6 +2146,24 @@ pub const DEPARTURES: [Departure; 14] = [
         statement: "an IncludeCondition's reference that no entry of the \
                     packet answers is the parameter's last recorded value, \
                     as the Green Book's 3.4.4, 5.8.3 and 5.8.4 say",
+    },
+    // Yamcs takes a ground parameter for a telemetered one (undefined
+    // 170): its DataSource.java treats GROUND as TELEMETERED.
+    Departure {
+        tag: "packet-data-source",
+        implementations: &[("yamcs", "ground-telemetered")],
+        statement: "XTCE doesn't say what a container entry that places a \
+                    parameter whose dataSource is derived, local or \
+                    ground means (undefined 170)",
+    },
+    // Yamcs never reads an ArgumentRefEntry's IncludeCondition (undefined
+    // 171): its XtceStaxReader skips it, so the entry is always there.
+    Departure {
+        tag: "condition-unplaced-argument",
+        implementations: &[("yamcs", "include-entry")],
+        statement: "XTCE doesn't say what a command entry's \
+                    IncludeCondition on an argument no entry places \
+                    compares (undefined 171)",
     },
     Departure {
         tag: "spline-point-order",
@@ -3659,6 +3697,7 @@ mod tests {
         ("non-abstract-base", "derived"),
         ("nul-width", "whole-character"),
         ("overlap", "overwrite"),
+        ("packet-data-source", "decode-as-telemetered"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
         ("path-short-name", "any-name"),

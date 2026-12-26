@@ -5544,6 +5544,13 @@ pub struct Node {
     pub ident: String,
     /// A concrete node's fields: (field name, value).
     pub fields: Vec<(String, Shared<Local>)>,
+    /// A meta-command's arguments that no entry places but an entry's
+    /// IncludeCondition compares, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171): the
+    /// program gives each a value, as it does a field, which the
+    /// condition compares when the command is built; nothing of it is in
+    /// the packet. Those of its bases hold for it too.
+    pub given: Vec<Shared<Local>>,
     /// The values fixed by assignments.
     pub fixed: Dict<Shared<Local>, Lit>,
     /// The values that only give another's size or count.
