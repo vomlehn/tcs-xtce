@@ -104,8 +104,9 @@ fail; each says how to get the old behaviour back where there is a way.
   dependency, `tcsxtce`'s `Uint` and `Int` and C's `xtce_bn_` functions
   are replaced by Rust's own types and C's `xtce_u128` and `xtce_i128`.
   ([#126](https://github.com/vomlehn/tcs-xtce/pull/126))
-- Thirteen large public enums of `tcsxtce-parse`, `XType` among them, are
-  boxed; match an `XType` through `XType::view`.
+- Large variants of public enums of `tcsxtce-parse`, such as `Item`,
+  `Encoding`, `Count` and `AlarmCriteria`, are boxed, so a match on one
+  of them dereferences the box.
   ([#98](https://github.com/vomlehn/tcs-xtce/pull/98))
 - Every entry point that reads a document takes a name for it, which
   messages use in place of "document N", and each `Issue` carries its
@@ -148,7 +149,7 @@ fail; each says how to get the old behaviour back where there is a way.
   only it uses is no longer public. The modules `bind`, `checks`,
   `commanding`, `commands`, `container_segments`, `containers`, `fit`,
   `inherit`, `json`, `number_format`, `streams` and `xtype` (with
-  `XType` and `XType::view`) are private, as are most items of
+  `XType`) are private, as are most items of
   `criteria`, `layout`, `mission` and `types` and most of `Compiler`'s
   fields. `Compiler`, `SourceDocument`, `compile_documents`, `scoped`
   and the functions tcs-xtce's generators call stay public. Nothing

@@ -291,9 +291,10 @@ href="https://github.com/vomlehn/tcs-xtce/pull/186">#186</a>)</li>
 <code>xtce_bn_</code> functions are replaced by Rust’s own types and C’s
 <code>xtce_u128</code> and <code>xtce_i128</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/126">#126</a>)</li>
-<li>Thirteen large public enums of <code>tcsxtce-parse</code>,
-<code>XType</code> among them, are boxed; match an <code>XType</code>
-through <code>XType::view</code>. (<a
+<li>Large variants of public enums of <code>tcsxtce-parse</code>, such
+as <code>Item</code>, <code>Encoding</code>, <code>Count</code> and
+<code>AlarmCriteria</code>, are boxed, so a match on one of them
+dereferences the box. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/98">#98</a>)</li>
 <li>Every entry point that reads a document takes a name for it, which
 messages use in place of “document N”, and each <code>Issue</code>
@@ -341,14 +342,13 @@ itself: what only it uses is no longer public. The modules
 <code>commands</code>, <code>container_segments</code>,
 <code>containers</code>, <code>fit</code>, <code>inherit</code>,
 <code>json</code>, <code>number_format</code>, <code>streams</code> and
-<code>xtype</code> (with <code>XType</code> and
-<code>XType::view</code>) are private, as are most items of
-<code>criteria</code>, <code>layout</code>, <code>mission</code> and
-<code>types</code> and most of <code>Compiler</code>’s fields.
-<code>Compiler</code>, <code>SourceDocument</code>,
-<code>compile_documents</code>, <code>scoped</code> and the functions
-tcs-xtce’s generators call stay public. Nothing changes in what a
-document is read as. (<a
+<code>xtype</code> (with <code>XType</code>) are private, as are most
+items of <code>criteria</code>, <code>layout</code>,
+<code>mission</code> and <code>types</code> and most of
+<code>Compiler</code>’s fields. <code>Compiler</code>,
+<code>SourceDocument</code>, <code>compile_documents</code>,
+<code>scoped</code> and the functions tcs-xtce’s generators call stay
+public. Nothing changes in what a document is read as. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/318">#318</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
