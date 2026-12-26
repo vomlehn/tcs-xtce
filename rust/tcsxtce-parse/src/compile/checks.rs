@@ -622,9 +622,12 @@ impl<'a> Compiler<'a> {
                 ),
             );
         }
+        // The field tcs-xtce holds a check in without a reading of
+        // undefined 75, which includes being in whole bytes.
         let plain = matches!(&vt.enc, Encoding::Int(e)
             if vt.kind == "int" && !e.signed() && !e.bcd()
-                && vt.calibrator.is_none() && plain_order(e));
+                && vt.calibrator.is_none() && plain_order(e)
+                && e.bits % 8 == 0);
         if !plain {
             vt = self.raw_check_field(&vt, &lname, where_)?;
             local.get_mut(&mut self.recs).vtype = Some(vt.clone());
@@ -1035,10 +1038,10 @@ impl<'a> Compiler<'a> {
     }
 
     /// Reads a checksum field that isn't an uncalibrated unsigned binary
-    /// integer, most significant bit first, as `--resolve-open
-    /// check-field:raw-bits` asks: as its raw bits, an unsigned integer of its
-    /// size in its byte order, its calibrator, signedness and kind left
-    /// aside (undefined 75).
+    /// integer in whole bytes, most significant bit first, as
+    /// `--resolve-open check-field:raw-bits` asks: as its raw bits, an
+    /// unsigned integer of its size in its byte order, its calibrator,
+    /// signedness and kind left aside (undefined 75).
     ///
     /// # Arguments
     ///

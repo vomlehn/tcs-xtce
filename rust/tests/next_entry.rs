@@ -4,7 +4,9 @@
 //! The Makefile generates its Rust, comparing the warnings with
 //! `tests/mission/next-entry.stderr` so that the build doesn't show them;
 //! its C and Python are generated here. The run-time codec's tests of the
-//! same locations are in tcsxtce-parse's `tests/end_locations.rs`.
+//! same locations are in tcsxtce-parse's `tests/end_locations.rs`. One
+//! test generates Python from a document of its own, [`CONDITIONAL`],
+//! whose entry located from the next entry has an IncludeCondition.
 
 mod support;
 
@@ -136,4 +138,74 @@ fn the_generated_rust_goes_back_from_the_packets_last_byte() {
     let bytes = [16, 0x11, 0xbb, 0xcc, 0, 0x22];
     assert_eq!(p.to_bytes().unwrap(), bytes);
     assert_eq!(NextPair::decode(&bytes).unwrap(), p);
+}
+
+/// A packet C of G, then X, there when G is 1 and ending where Z starts,
+/// then Z, at bit 16.
+const CONDITIONAL: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Cond">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="G" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="Z" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="C">
+        <EntryList>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="X">
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <FixedValue>0</FixedValue>
+            </LocationInContainerInBits>
+            <IncludeCondition>
+              <Comparison parameterRef="G" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="Z">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>16</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
+"#;
+
+#[test]
+fn the_generated_python_places_a_conditional_entry_from_the_next() {
+    // Before, X was refused as having no entry after it, though Z
+    // follows it.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cond.xtce");
+    std::fs::write(&path, CONDITIONAL).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
+        .arg(&path)
+        .args(["-", "--lang", "python"])
+        .args(["--resolve-open", "overlap:overwrite,unused-bits:unchecked"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{err}");
+    let code = String::from_utf8(out.stdout).unwrap();
+    let script = r#"
+for b in (bytes([1, 0x11, 0x22]), bytes([0, 0, 0x22])):
+    p = sat.C.decode(b)
+    print(p.x, p.z, p.to_bytes() == b)
+"#;
+    let Some(got) =
+        support::run_python(&code, &format!("import sat\n{script}"))
+    else {
+        return;
+    };
+    // G 1: X ends where Z starts; G 0: no X, and Z still at bit 16.
+    let got: Vec<&str> = got.lines().collect();
+    assert_eq!(got, ["17 34 True", "None 34 True"]);
 }

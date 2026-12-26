@@ -6,9 +6,10 @@ module ``tcsxtce_parse._native``; it does nothing the Rust codec
 doesn't.  See docs/runtime-codec-design.rst.
 
     # The demo mission reaches points XTCE leaves open, which tcs-xtce
-    # rejects by default; it is read as tcs-xtce 0 read them by default.
+    # rejects by default; it is read as tcs-xtce 0 read them by default,
+    # and its checksum fields not of whole bytes as their raw bits.
     m = Mission([open("demo.xtce", "rb").read()],
-                resolve_open=["all:tcsxtce-0"])
+                resolve_open=["all:tcsxtce-0", "check-field:raw-bits"])
     root = m.container(m.top, "/Demo/CCSDSPacket")
     scratch, store = m.scratch(), m.store()
     node = m.unpack(root, packet, scratch)

@@ -21,10 +21,11 @@ use crate::model::InitialFill;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, CopyField,
-    Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
-    InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek,
-    Order, PathStep, Result, Seek, Span, Term, VType, ValueRef,
+    invalid, unsupported, Alt, ArrayEnc, CalCase, Calibrator, ContextCal,
+    CopyField, Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr,
+    InputSetDef, InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList,
+    MathOp, NextSeek, Order, PathStep, Result, Seek, Span, Term, VType,
+    ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -2453,6 +2454,15 @@ impl Compiler<'_> {
         recs: &Records,
     ) -> Result<()> {
         let is_next = |i: &Item| matches!(i, Item::NextSeek(_));
+        if let Some(Item::Cond(c)) = items.last_mut() {
+            if c.alt == Alt::Entry && c.items.first().is_some_and(is_next) {
+                // The entry before it has an IncludeCondition and is
+                // located from this one: placed inside its condition.
+                return Self::place_conditional(
+                    items, out, where_, ahead, after, cond, recs,
+                );
+            }
+        }
         if out.first().is_some_and(is_next) {
             // Located from the entry after it too: placed with it.
             return Ok(());
@@ -2468,7 +2478,7 @@ impl Compiler<'_> {
                 &mut tail
             };
             Self::place_before(
-                items, at, next, where_, ahead, after, cond, recs,
+                items, at, next, where_, ahead, after, cond, false, recs,
             )?;
             cond = false;
             if !items.iter().any(is_next) {
@@ -2480,6 +2490,66 @@ impl Compiler<'_> {
         }
         items.append(&mut tail);
         Ok(())
+    }
+
+    /// Places an entry that has an IncludeCondition and a nextEntry
+    /// location, the last of `items`, before the entry after it, `out`.
+    /// When the condition holds it is placed as it would be without one;
+    /// when it doesn't, the entry isn't there, and the entry after it is
+    /// placed as though it weren't: what the entry puts before the one
+    /// after it, a gap of its location's distance, goes inside its
+    /// condition, and the entry after it keeps its own place.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The items so far, the entry's Cond last, its NextSeek
+    ///              first in it; the NextSeek is replaced or removed.
+    /// * `out`    - The entry after it's items, its place first; adjusted.
+    /// * `where_` - What they belong to, for error messages.
+    /// * `ahead`  - Whether a place before the current one fails.
+    /// * `after`  - Whether `--resolve-open next-self-sized:after-previous`
+    ///              is given.
+    /// * `cond`   - Whether the entry after it has an IncludeCondition.
+    /// * `recs`   - The records of the model.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the entry after it is located from the next entry
+    /// too, or an entry before it is located from it: where each is then
+    /// depends on the condition; otherwise as `place_before`.
+    fn place_conditional(
+        items: &mut [Item],
+        out: &mut Vec<Item>,
+        where_: &str,
+        ahead: bool,
+        after: bool,
+        cond: bool,
+        recs: &Records,
+    ) -> Result<()> {
+        let is_next = |i: &Item| matches!(i, Item::NextSeek(_));
+        let (last, before) = items.split_last_mut().expect("a Cond");
+        if out.first().is_some_and(is_next) || before.iter().any(is_next) {
+            return unsupported(format!(
+                "{where_}: entries located from the next entry, one of \
+                 them with an IncludeCondition, in a chain of two or more, \
+                 so that where the others are depends on whether it is \
+                 there: locate all but one of them another way"
+            ));
+        }
+        let Item::Cond(c) = last else {
+            unreachable!("a Cond");
+        };
+        Self::place_before(
+            &mut c.items,
+            0,
+            out,
+            where_,
+            ahead,
+            after,
+            cond,
+            true,
+            recs,
+        )
     }
 
     /// Places an entry with a nextEntry location, at `at`, before the
@@ -2503,6 +2573,10 @@ impl Compiler<'_> {
     /// * `after`  - Whether `--resolve-open next-self-sized:after-previous`
     ///              is given.
     /// * `cond`   - Whether the entry after it has an IncludeCondition.
+    /// * `own`    - Whether the entry has an IncludeCondition, and `items`
+    ///              are its condition's: a gap it leaves before the entry
+    ///              after it then goes after its own items, so that the
+    ///              entry after it keeps its place when it isn't there.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
@@ -2512,8 +2586,10 @@ impl Compiler<'_> {
     /// transformed data, only decoding it tells its size and `after`
     /// isn't given, the entry after it gives its own distance from it as
     /// well where values give one of them, it is located from the end of
-    /// a packet whose size varies and has an IncludeCondition, or it is
-    /// an IndirectParameterRefEntry located from its container's end.
+    /// a packet whose size varies and has an IncludeCondition, it is
+    /// located from the end of its container and the entry before it has
+    /// an IncludeCondition, or it is an IndirectParameterRefEntry located
+    /// from its container's end.
     #[allow(clippy::too_many_arguments)] // a step of next_seek's
     fn place_before(
         items: &mut Vec<Item>,
@@ -2523,6 +2599,7 @@ impl Compiler<'_> {
         ahead: bool,
         after: bool,
         cond: bool,
+        own: bool,
         recs: &Records,
     ) -> Result<()> {
         let Item::NextSeek(ns) = &items[at] else {
@@ -2582,7 +2659,11 @@ impl Compiler<'_> {
                 return Ok(());
             }
             items.remove(at);
-            next.splice(0..0, gap(ahead));
+            if own {
+                items.extend(gap(ahead));
+            } else {
+                next.splice(0..0, gap(ahead));
+            }
             return Ok(());
         }
         let tail = matches!(next.first(), Some(Item::TailSeek(_)));
@@ -2592,6 +2673,14 @@ impl Compiler<'_> {
                  located from the end of a packet whose size varies and has \
                  an IncludeCondition, so that where the entry ends when the \
                  next is absent isn't known"
+            ));
+        }
+        if tail && own {
+            return unsupported(format!(
+                "{where_}: an entry with an IncludeCondition, located from \
+                 the next entry, which is located from the end of its \
+                 container: tcs-xtce places only one entry, and those \
+                 located from it, from a container's end (see Limitations)"
             ));
         }
         let (bits, spans, dists) = match back_size(&items[at + 1..], recs) {
@@ -2620,7 +2709,11 @@ impl Compiler<'_> {
                 if let Some(Item::Seek(s)) = next.first_mut() {
                     s.ahead = true;
                 }
-                next.splice(0..0, gap(true));
+                if own {
+                    items.extend(gap(true));
+                } else {
+                    next.splice(0..0, gap(true));
+                }
                 return Ok(());
             }
         };
@@ -2655,8 +2748,8 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// Rejects a nextEntry location with no entry after it in its entry
-    /// list, or inside an IncludeCondition.
+    /// Rejects a nextEntry location left with no entry after it to be
+    /// placed from, such as one on the last entry of its entry list.
     ///
     /// # Arguments
     ///

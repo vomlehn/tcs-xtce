@@ -30,6 +30,7 @@ change-sign:signed
 change-too-few:normal
 charset-byte-order:charset-wins
 check-encode:compute
+check-field:raw-bits
 check-size:low-bits
 check-span:to-field
 checksum-sum:octets

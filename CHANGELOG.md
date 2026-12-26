@@ -144,6 +144,12 @@ fail; each says how to get the old behaviour back where there is a way.
 - tcs-xtcee keeps its settings in `~/.tcs/tcs-xtcee/settings`; a file in
   the old place, under `$XDG_CONFIG_HOME`, is not read, so move it.
   ([#118](https://github.com/vomlehn/tcs-xtce/pull/118))
+- A checksum field that isn't in whole bytes, such as a parity's 1-bit
+  field, is refused under `--resolve-open check-field:reject`, the
+  default, and under `all:tcsxtce-0`, as the manual's reading of
+  undefined 75 says; 0.8.1 took it. `check-field:raw-bits` reads it as
+  0.8.1 did.
+  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
 
 ### Added
 
@@ -351,6 +357,11 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- An entry with an `IncludeCondition` located from the next entry
+  (`referenceLocation="nextEntry"`) was refused as having no entry after
+  it, though one followed. It is now placed back from that entry when
+  its condition holds, and left out, with its distance, when it doesn't.
+  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
 - An `ArgumentAssignment` naming an element or member of an argument,
   such as `x[0]` or `x.m`, was refused as an assignment to an unknown
   argument, though XTCE allows such names. Assignments that together fix

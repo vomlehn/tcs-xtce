@@ -470,3 +470,88 @@ fn two_distances_where_a_value_gives_one_are_refused() {
     let why = read(&text, "").unwrap_err();
     assert!(why.contains("give the distance in one entry only"), "{why}");
 }
+
+/// Gives a ParameterRefEntry located from the next entry, there only when
+/// N is 1.
+///
+/// # Arguments
+///
+/// * `name` - The parameter.
+/// * `bits` - The bits before the next entry.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn located_if_n(name: &str, bits: i64) -> String {
+    format!(r#"<ParameterRefEntry parameterRef="{name}">"#)
+        + r#"<LocationInContainerInBits referenceLocation="nextEntry">"#
+        + &format!("<FixedValue>{bits}</FixedValue>")
+        + "</LocationInContainerInBits><IncludeCondition>"
+        + r#"<Comparison parameterRef="N" value="1"/>"#
+        + "</IncludeCondition></ParameterRefEntry>"
+}
+
+#[test]
+fn a_conditional_entry_goes_back_from_one_from_the_start() {
+    // Before, A was refused as having no entry after it, although B
+    // follows it.
+    let text = doc(&(N.to_string()
+        + &located_if_n("A", 0)
+        + &located("B", "containerStart", 16)));
+    let m = read(&text, "").unwrap();
+    // N 1: A ends where B starts, bit 16.
+    let data = [1, 0x11, 0x22];
+    let (got, packed) = round_trip(&m, &data, "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, data);
+    // N 0: A isn't there, and B is still at bit 16.
+    let data = [0, 0, 0x22];
+    let (got, packed) = round_trip(&m, &data, "A").unwrap();
+    assert_eq!(got, None);
+    assert_eq!(packed, data);
+    let (got, _) = round_trip(&m, &data, "B").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(34)"));
+}
+
+#[test]
+fn a_conditional_entrys_distance_is_left_only_when_it_is_there() {
+    // B follows A, 8 bits on, when A is there, and N when it isn't.
+    let text = doc(&(N.to_string()
+        + &located_if_n("A", 8)
+        + r#"<ParameterRefEntry parameterRef="B"/>"#));
+    let m = read(&text, "").unwrap();
+    let data = [1, 0x11, 0, 0x22];
+    let (got, packed) = round_trip(&m, &data, "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, data);
+    let data = [0, 0x22];
+    let (got, packed) = round_trip(&m, &data, "B").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(34)"));
+    assert_eq!(packed, data);
+}
+
+#[test]
+fn a_conditional_entry_before_one_at_the_packets_end_is_refused() {
+    // tcs-xtce places one entry, and those located from it, from the
+    // end; B's place would be another when A isn't there.
+    let text = doc(&(N.to_string()
+        + r#"<ParameterRefEntry parameterRef="Text"/>"#
+        + &located_if_n("A", 8)
+        + &from_end("B", 0)));
+    let why = read(&text, "").unwrap_err();
+    assert!(
+        why.contains("located from the end of its container"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_chain_through_a_conditional_entry_is_refused() {
+    // Where D is depends on whether A is there.
+    let text = doc(&(N.to_string()
+        + &located("D", "nextEntry", 0)
+        + &located_if_n("A", 0)
+        + &located("B", "containerStart", 24)));
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains("in a chain of two or more"), "{why}");
+}
