@@ -132,8 +132,8 @@ def py_names(source: str, module: str) -> list[str]:
         and the like, which are part of a class's interface.
     """
     def public(name: str) -> bool:
-        return not name.startswith("_") or (name.startswith("__")
-                                            and name.endswith("__"))
+        return (not name.startswith("_")
+                or (name.startswith("__") and name.endswith("__")))
 
     out = []
     for node in ast.parse(source).body:
@@ -146,11 +146,9 @@ def py_names(source: str, module: str) -> list[str]:
             bases = ", ".join(ast.unparse(b) for b in node.bases)
             out.append(f"{module}.class {node.name}({bases})")
             for item in node.body:
-                if isinstance(item, (ast.FunctionDef,
-                                     ast.AsyncFunctionDef)):
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     if public(item.name):
-                        out.append(f"{module}.{node.name}."
-                                   f"{signature(item)}")
+                        out.append(f"{module}.{node.name}.{signature(item)}")
         elif isinstance(node, (ast.Assign, ast.AnnAssign)):
             targets = (node.targets if isinstance(node, ast.Assign)
                        else [node.target])
@@ -250,21 +248,20 @@ def tools_missing() -> str | None:
         How to install what is missing, or None where nothing is.
     """
     missing = []
-    if subprocess.run(["rustup", "run", "nightly", "rustc", "--version"],
-                      capture_output=True).returncode != 0:
-        missing.append("a nightly Rust toolchain: rustup toolchain install"
-                       " nightly --profile minimal")
+    if (subprocess.run(["rustup", "run", "nightly", "rustc", "--version"],
+                       capture_output=True).returncode != 0):
+        missing.append("a nightly Rust toolchain: rustup toolchain install "
+                       "nightly --profile minimal")
     if shutil.which("cargo-public-api") is None:
         missing.append("cargo-public-api: cargo install --locked "
                        "cargo-public-api (or bin/install-tools)")
     if not missing:
         return None
-    return ("changelog-check: the Rust code changed, and listing its "
-            "public items needs\n  " + "\n  ".join(missing))
+    return ("changelog-check: the Rust code changed, and listing its public "
+            "items needs\n  " + "\n  ".join(missing))
 
 
-def base_rust_api(top: Path, base: str,
-                  target: Path) -> dict[str, list[str]]:
+def base_rust_api(top: Path, base: str, target: Path) -> dict[str, list[str]]:
     """Lists the merge base's public Rust items, in a worktree of its own.
 
     Args:
@@ -304,8 +301,8 @@ def main() -> int:
         base = git("merge-base", "HEAD", ref, cwd=top)
     except subprocess.CalledProcessError as e:
         print(f"changelog-check: no merge base of HEAD and {ref}: "
-              f"{e.stderr.strip()}\nFetch it (git fetch origin main), or "
-              "name another with CHANGELOG_BASE=REF.", file=sys.stderr)
+              f"{e.stderr.strip()}\nFetch it (git fetch origin main), or name "
+              "another with CHANGELOG_BASE=REF.", file=sys.stderr)
         return 2
 
     def old(path: str) -> str | None:
@@ -317,10 +314,10 @@ def main() -> int:
         p = top / path
         return p.read_text(encoding="utf-8") if p.is_file() else None
 
-    if unreleased(old("CHANGELOG.md") or "") \
-            != unreleased(new("CHANGELOG.md") or ""):
-        print("changelog-check: CHANGELOG.md's Unreleased section "
-              "changed; the API is not compared")
+    if (unreleased(old("CHANGELOG.md") or "") != unreleased(new("CHANGELOG.md")
+                                                            or "")):
+        print("changelog-check: CHANGELOG.md's Unreleased section changed; the "
+              "API is not compared")
         return 0
 
     found = {}
@@ -329,17 +326,15 @@ def main() -> int:
     if c:
         found[f"the C and C++ header {C_HEADER}"] = c
 
-    py_files = set(git("ls-tree", "-r", "--name-only", base, "--",
-                       *PY_PACKAGES, cwd=top).split())
-    py_files_new = set(git("ls-files", "--", *PY_PACKAGES,
-                           cwd=top).split())
+    py_files = set(git("ls-tree", "-r", "--name-only", base, "--", *PY_PACKAGES,
+                       cwd=top).split())
+    py_files_new = set(git("ls-files", "--", *PY_PACKAGES, cwd=top).split())
     c = changes(py_api(old, list(py_files)), py_api(new, list(py_files_new)))
     if c:
         found["the Python packages tcsxtce_parse and tcsxtce"] = c
 
-    rust_changed = subprocess.run(
-        ["git", "diff", "--quiet", base, "--", "rust/"],
-        cwd=top).returncode != 0
+    rust_changed = (subprocess.run(["git", "diff", "--quiet", base, "--",
+                                    "rust/"], cwd=top).returncode != 0)
     if rust_changed:
         why = tools_missing()
         if why:
@@ -359,21 +354,20 @@ def main() -> int:
                 found[f"the Rust crate {crate}"] = c
 
     if not found:
-        print("changelog-check: no public API changed since "
-              f"{base[:10]} ({ref})")
+        print(f"changelog-check: no public API changed since {base[:10]} "
+              f"({ref})")
         return 0
-    print(f"changelog-check: the public API changed since {base[:10]} "
-          f"({ref}), and CHANGELOG.md's Unreleased section did not:",
-          file=sys.stderr)
+    print(f"changelog-check: the public API changed since {base[:10]} ({ref}), "
+          "and CHANGELOG.md's Unreleased section did not:", file=sys.stderr)
     for what, lines in found.items():
         print(f"\n{what} ({len(lines)} lines differ):", file=sys.stderr)
         for line in lines[:SHOWN]:
             print(f"  {line}", file=sys.stderr)
         if len(lines) > SHOWN:
             print(f"  ... and {len(lines) - SHOWN} more", file=sys.stderr)
-    print("\nAdd a line under Unreleased in CHANGELOG.md saying what "
-          "changed and what a user must do about it (CONTRIBUTING.md, "
-          "\"Add a line to the change log\").", file=sys.stderr)
+    print("\nAdd a line under Unreleased in CHANGELOG.md saying what changed "
+          "and what a user must do about it (CONTRIBUTING.md, \"Add a line to "
+          "the change log\").", file=sys.stderr)
     return 1
 
 

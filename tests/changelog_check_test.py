@@ -60,10 +60,9 @@ class CDeclarations(unittest.TestCase):
 
     def test_declaration(self) -> None:
         """A changed declaration is reported, removed and added."""
-        self.assertEqual(
-            cc.changes(cc.c_declarations("int f(void);"),
-                       cc.c_declarations("int f(int x);")),
-            ["-int f(void);", "+int f(int x);"])
+        self.assertEqual(cc.changes(cc.c_declarations("int f(void);"),
+                                    cc.c_declarations("int f(int x);")),
+                         ["-int f(void);", "+int f(int x);"])
 
 
 class PythonNames(unittest.TestCase):
@@ -85,22 +84,17 @@ class _D: ...
 
     def test_names(self) -> None:
         """Each public name is listed, with its parameters."""
-        self.assertEqual(cc.py_names(self.SOURCE, "p"), sorted([
-            "p.Doc (from .document)",
-            "p.thing (from ._private)",
-            "p.X",
-            "p.f(a, b=1) -> int",
-            "p.class C(Base)",
-            "p.C.__init__(self, v)",
-            "p.C.m(self)",
-        ]))
+        self.assertEqual(cc.py_names(self.SOURCE, "p"),
+                         sorted(["p.Doc (from .document)",
+                                 "p.thing (from ._private)", "p.X",
+                                 "p.f(a, b=1) -> int", "p.class C(Base)",
+                                 "p.C.__init__(self, v)", "p.C.m(self)"]))
 
     def test_private_module(self) -> None:
         """A module whose name starts with an underscore is left out,
         and a package's __init__ is named after the package."""
         files = {"python/pkg/__init__.py": "A = 1\n",
-                 "python/pkg/_inner.py": "B = 1\n",
-                 "python/pkg/py.typed": ""}
+                 "python/pkg/_inner.py": "B = 1\n", "python/pkg/py.typed": ""}
         self.assertEqual(cc.py_api(files.get, list(files)), ["pkg.A"])
 
 
