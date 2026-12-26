@@ -1277,6 +1277,26 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-171">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-172">172</a></td>
+<td>An argument assigned twice in one list</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-172">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-173">173</a></td>
+<td>An argument assigned whole and by a part in one list</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-173">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-174">174</a></td>
+<td>Parts of an argument assigned across an inheritance chain</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-174">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-175">175</a></td>
+<td>An element assigned in an array whose size is known when sent</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-175">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5816,6 +5836,163 @@ given as a custom algorithm's input.</p>
 comparison of an argument no entry places gives: the value the command
 is sent with, so that a receiver that doesn't know it can't decode the
 command, or that such a comparison is not allowed.</p>
+</div>
+<div class="section" id="undefined-172-an-argument-assigned-twice-in-one-list">
+<span id="undefined-172"></span><h3>Undefined 172: An argument assigned twice in one list</h3>
+<p>A <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt> holds one or more
+<tt class="docutils literal">ArgumentAssignment</tt> elements, each naming an argument by its
+<tt class="docutils literal">argumentName</tt> and giving it a value. Nothing stops two of them in one
+list from naming the same argument, or, in XTCE 1.3, the same element or
+member of one (<tt class="docutils literal">x[0]</tt>, <tt class="docutils literal">x.m</tt>). The schema says each assignment
+narrows the base meta-command by restricting an argument to a value, and
+says nothing of a list that restricts one argument twice: whether such a
+list is wrong, or one of its values holds, and if so which. The
+specification and the Element Description say nothing of it either.</p>
+<p>A derived meta-command's assignment to an argument that a base
+meta-command assigns too is no part of this issue: the Element
+Description's Table 4-20 says the derived one's holds. An argument
+assigned whole and by a part in one list is <a class="reference internal" href="#undefined-173">undefined 173</a>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentAssignmentListType</tt> (line 1341), whose
+<tt class="docutils literal">ArgumentAssignment</tt> has <tt class="docutils literal"><span class="pre">maxOccurs=&quot;unbounded&quot;</span></tt> (line 1346), and
+<tt class="docutils literal">ArgumentAssignmentType</tt> (line 1353), whose annotations say each
+assignment restricts an argument to a value.</li>
+<li>XTCE 1.2 specification and schema: the same
+(<tt class="docutils literal">ArgumentAssignmentListType</tt>, line 1304;
+<tt class="docutils literal">ArgumentAssignmentType</tt>, line 1316).</li>
+<li>XTCE 1.1 schema: the same, as an anonymous type inside
+<tt class="docutils literal">BaseMetaCommand</tt> (<tt class="docutils literal">ArgumentAssignment</tt>, line 962).</li>
+<li>660.1-G-2: 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+p. 4-164, for assignments at different levels of an inheritance chain;
+nothing of two in one list.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-172">undefined 172 in the manual</a>.</p>
+<p>The point is open, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-repeated</span></tt>:
+<tt class="docutils literal">reject</tt> (the default) refuses such a list; <tt class="docutils literal"><span class="pre">last-wins</span></tt>, tcs-xtce 0's
+reading, takes the last value the list gives. Yamcs 5.14.2 refuses to
+build such a command when it is sent, not when the document is read.</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">ArgumentAssignmentListType</tt> should say that a list assigns each
+argument, and each element or member of one, at most once.</p>
+</div>
+<div class="section" id="undefined-173-an-argument-assigned-whole-and-by-a-part-in-one-list">
+<span id="undefined-173"></span><h3>Undefined 173: An argument assigned whole and by a part in one list</h3>
+<p>In XTCE 1.3 an <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt> is an
+<tt class="docutils literal">ExpandedNameReferenceNoPathType</tt>, which may name an element or member
+of an argument (<tt class="docutils literal">x[0]</tt>, <tt class="docutils literal">x.m</tt>) as well as the argument itself. One
+<tt class="docutils literal">ArgumentAssignmentList</tt> may then assign an argument whole and assign
+an element or member of it too. Nothing says which value the part has:
+the whole value's piece, or the part's own value, or whether such a list
+is wrong. The specification and the Element Description say nothing of
+assignments to parts at all.</p>
+<p>The same part, or the same argument, assigned twice is <a class="reference internal" href="#undefined-172">undefined
+172</a>; parts assigned in different meta-commands of an inheritance chain
+are <a class="reference internal" href="#undefined-174">undefined 174</a>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentAssignmentType</tt>'s <tt class="docutils literal">argumentName</tt> (line
+1357), an <tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> (line 5350), whose
+annotation says array and aggregate parts may be named &quot;within the
+ArgumentAssignment element&quot;; its <tt class="docutils literal">argumentValue</tt> (line 1362), whose
+annotation gives the form of a value of each scalar type only.</li>
+<li>XTCE 1.2 and 1.1 schemas: an <tt class="docutils literal">argumentName</tt> is a
+<tt class="docutils literal">NameReferenceType</tt>, which names a whole argument; the issue doesn't
+arise.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema; the issue doesn't
+arise.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-173">undefined 173 in the manual</a>.</p>
+<p>The point is open, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-and-part</span></tt>:
+<tt class="docutils literal">reject</tt> (the default) refuses such a list; <tt class="docutils literal"><span class="pre">part-overrides</span></tt> takes
+the whole value, each part assigned replacing its piece of it. Yamcs
+5.14.2 matches assignments to arguments by whole names only, and so takes
+the whole value and leaves the parts out
+(<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">assignment-whole-and-part:yamcs</span></tt>).</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">ArgumentAssignmentListType</tt> should say whether a list may assign an
+argument both whole and by its parts and, if it may, that each part's
+own assignment holds for that part.</p>
+</div>
+<div class="section" id="undefined-174-parts-of-an-argument-assigned-across-an-inheritance-chain">
+<span id="undefined-174"></span><h3>Undefined 174: Parts of an argument assigned across an inheritance chain</h3>
+<p>In XTCE 1.3 an <tt class="docutils literal">ArgumentAssignment</tt> may assign an element or member of
+an argument (<tt class="docutils literal">x[0]</tt>, <tt class="docutils literal">x.m</tt>). A meta-command's base may assign some
+parts of an argument and the meta-command others, or the same ones, or
+the argument whole. The Element Description's Table 4-20 says of a
+derived meta-command's <tt class="docutils literal">ArgumentAssignment</tt>: &quot;If argument is the same
+name, it overrides the parent's ArgumentAssignment.&quot; It doesn't say
+whether an element or member of an argument is the argument's name, nor
+what a derived assignment to a part does to the base's assignments to
+the argument's other parts: whether they still hold, each part coming
+from the nearest meta-command that assigns it, or whether any derived
+assignment to the argument discards all of the base's. The specification and the schema say nothing of it.</p>
+<p>A part assigned at both levels takes the derived meta-command's value
+under every reading but refusal, as Table 4-20 says of an argument.
+Assignments within one list are <a class="reference internal" href="#undefined-172">undefined 172</a> and <a class="reference internal" href="#undefined-173">undefined 173</a>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">BaseMetaCommandType</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt>
+(line 1760) and <tt class="docutils literal">ArgumentAssignmentType</tt>'s <tt class="docutils literal">argumentName</tt> (line
+1357), an <tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> (line 5350).</li>
+<li>XTCE 1.2 and 1.1 schemas: an <tt class="docutils literal">argumentName</tt> is a
+<tt class="docutils literal">NameReferenceType</tt>, which names a whole argument; the issue doesn't
+arise.</li>
+<li>660.1-G-2: 4.4.5.2.3.4, Table 4-20, &quot;MetaCommand Inheritance Rules&quot;,
+p. 4-164: <tt class="docutils literal">BaseMetaCommand/ArgumentAssignment</tt>, as quoted.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema; the issue doesn't
+arise.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-174">undefined 174 in the manual</a>.</p>
+<p>The point is open, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-parts-inherited</span></tt>:
+<tt class="docutils literal">reject</tt> (the default) refuses such a chain; <tt class="docutils literal"><span class="pre">merge-parts</span></tt> takes each
+part from the nearest meta-command that assigns it;
+<tt class="docutils literal"><span class="pre">derived-replaces-argument</span></tt> takes the derived meta-command's
+assignments to the argument alone, discarding the base's.</p>
+<p>Text to add, for a committee proposal: Table 4-20 should say whether a
+derived meta-command's assignment to an element or member of an argument
+overrides only that part, or every assignment of the base's to the
+argument.</p>
+</div>
+<div class="section" id="undefined-175-an-element-assigned-in-an-array-whose-size-is-known-when-sent">
+<span id="undefined-175"></span><h3>Undefined 175: An element assigned in an array whose size is known when sent</h3>
+<p>In XTCE 1.3 an <tt class="docutils literal">ArgumentAssignment</tt> may assign an element of an array
+argument (<tt class="docutils literal">v[1]</tt>). An array argument's size may be fixed, or given by
+a <tt class="docutils literal">DynamicValue</tt>, such as another argument's value, and so known only
+when the command is sent. An assignment to an element of such an array
+names an element the array may not have: an array of one element has no
+<tt class="docutils literal">v[1]</tt>. Nothing says what sending the command then does: whether the
+assignment makes the array at least long enough, or the command can't be
+sent, or whether such an assignment is wrong. The specification and the
+Element Description say nothing of assignments to parts at all.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentAssignmentType</tt>'s <tt class="docutils literal">argumentName</tt> (line
+1357), an <tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> (line 5350), which may
+name an element by its index; <tt class="docutils literal">ArrayArgumentType</tt>'s
+<tt class="docutils literal">DimensionList</tt>, whose <tt class="docutils literal">EndingIndex</tt> may be a <tt class="docutils literal">DynamicValue</tt>.</li>
+<li>XTCE 1.2 and 1.1 schemas: an <tt class="docutils literal">argumentName</tt> is a
+<tt class="docutils literal">NameReferenceType</tt>, which names a whole argument; the issue doesn't
+arise.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema; the issue doesn't
+arise.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-175">undefined 175 in the manual</a>.</p>
+<p>The point is open, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-variable-element</span></tt>:
+<tt class="docutils literal">reject</tt> (the default) refuses such an assignment;
+<tt class="docutils literal"><span class="pre">refuse-if-short</span></tt> accepts it and refuses to send a command whose array
+is too short to hold the element.</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">ArgumentAssignmentType</tt>'s <tt class="docutils literal">argumentName</tt> should say that an element
+it names of an array whose size is known only when the command is sent
+must be there when the command is sent.</p>
 </div>
 <div class="section" id="undefined-162-a-path-to-an-argument-in-xtce-1-2">
 <span id="undefined-162"></span><h3>Undefined 162: A path to an argument in XTCE 1.2</h3>

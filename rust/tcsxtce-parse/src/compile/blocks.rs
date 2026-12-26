@@ -12,7 +12,9 @@
 //! ArgumentAssignment of the meta-command or its bases, or its
 //! initialValue; a step's value for one an ArgumentAssignment fixes is
 //! refused, or, under `block-step-override:step`, replaces it (undefined
-//! 60). A block of more than one step is refused under
+//! 60). A step may give an element or member of an argument (`x.m`,
+//! `x[0]`), the parts it leaves read as the argument would be, part by
+//! part. A block of more than one step is refused under
 //! `block-packets:reject`, as XTCE doesn't say whether it is one packet
 //! or one for each step (ambiguous 110).
 
@@ -22,8 +24,11 @@ use crate::pyfmt::repr;
 use crate::resolve::rejected;
 use crate::xml::XmlElement;
 
-use super::commands::{ArgScope, Assigned, Assignment};
+use super::commands::{
+    part_steps, steps_text, variable_array, ArgScope, Assigned,
+};
 use super::{invalid, qname, unsupported, Compiler, Key, Result};
+use crate::model::Step;
 
 /// What a block's step names.
 enum Target {
@@ -124,19 +129,27 @@ impl<'a> Compiler<'a> {
                 .flat_map(|l| l.argument_assignment.iter())
             {
                 let name = &a.argument_name;
-                // A NameType, an argument's name, holds none of these.
-                if name.contains(['.', '[', ']']) {
-                    return unsupported(format!(
-                        "{here}: it gives a value to {}, a part of an \
-                         argument, and a step's ArgumentAssignment to an \
-                         element or member of an argument isn't yet \
-                         supported: give the argument's value whole",
-                        repr(name)
-                    ));
-                }
+                // An element or member of an argument (`x[0]`, `x.m`), as
+                // an ArgumentAssignment's ExpandedNameReferenceNoPathType
+                // allows, is given part by part, as `--resolve-open
+                // block-step-values` reads the rest (undefined 60).
+                let (base, steps) = self.assignment_ref(&scope, name, &here)?;
+                self.step_part(&scope, &base, &steps, &arguments, name, &here)?;
                 self.check_argument(&scope, name, &a.argument_value, &here)?;
-                let assigned = fixed.iter().find(|f| f.name == *name);
-                if let (Some(Assignment { value: v, .. }), "reject") =
+                // The command's assignment to the argument, or to the part.
+                let assigned =
+                    fixed.iter().find(|f| f.name == base).and_then(|f| match f
+                        .parts
+                        .iter()
+                        .find(|p| p.steps == steps)
+                    {
+                        Some(p) => Some(&p.value),
+                        None if steps.is_empty() || f.parts.is_empty() => {
+                            Some(&f.value)
+                        }
+                        None => None,
+                    });
+                if let (Some(v), "reject") =
                     (assigned, self.resolve.get("block-step-override"))
                 {
                     return rejected(
@@ -164,6 +177,65 @@ impl<'a> Compiler<'a> {
             }
             self.step_sources(&command, &scope, &fixed, &arguments, &here)?;
             steps.push(BlockStep { command, arguments });
+        }
+        Ok(())
+    }
+
+    /// Checks a step's value for an element or member of an argument
+    /// against the step's other values: what isn't yet supported is
+    /// refused.
+    ///
+    /// # Arguments
+    ///
+    /// * `scope`     - The step's meta-command's arguments.
+    /// * `base`      - The argument's name.
+    /// * `steps`     - The steps to the part, none for the whole argument.
+    /// * `arguments` - The step's values given before it.
+    /// * `name`      - Its argumentName, as written.
+    /// * `here`      - Which step it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a part of an array argument whose size is known
+    /// only when the command is sent, or a step that gives an argument
+    /// both whole and by a part.
+    fn step_part(
+        &mut self,
+        scope: &ArgScope<'a>,
+        base: &str,
+        steps: &[Step],
+        arguments: &[(String, String)],
+        name: &str,
+        here: &str,
+    ) -> Result<()> {
+        if !steps.is_empty()
+            && variable_array(&*self.arg_type(scope, base, here)?)
+        {
+            return unsupported(format!(
+                "{here}: it gives a value to {}, an element of argument {}, \
+                 an array whose size is known only when the command is \
+                 sent, and a step's value for such an element isn't yet \
+                 supported: give the argument's value whole",
+                repr(name),
+                repr(base)
+            ));
+        }
+        for (other, _) in arguments {
+            let Ok((b, s)) = self.assignment_ref(scope, other, here) else {
+                continue;
+            };
+            if b == base && s.is_empty() != steps.is_empty() {
+                return unsupported(format!(
+                    "{here}: its ArgumentAssignmentList gives argument {} \
+                     a value both whole and by a part, {} and {}, and a \
+                     step's values for an argument and a part of it \
+                     together aren't yet supported: give the argument \
+                     either whole or by its parts",
+                    repr(base),
+                    repr(other),
+                    repr(name)
+                ));
+            }
         }
         Ok(())
     }
@@ -313,11 +385,52 @@ impl<'a> Compiler<'a> {
         // from, if anywhere, by name. An argument's initialValue, else its
         // type's, is its starting value, as the schema has the argument's
         // override the type's.
-        let mut left: Vec<(&str, Option<&str>)> = Vec::new();
+        let mut left: Vec<(String, Option<&str>)> = Vec::new();
         for (name, (_, a)) in scope {
-            if arguments.iter().any(|(n, _)| n == name) {
+            // The parts the step gives, none if it gives the argument
+            // whole; checked as the step was read.
+            let mut parts: Vec<Vec<Step>> = Vec::new();
+            let mut whole = false;
+            for (n, _) in arguments {
+                let Ok((b, s)) = self.assignment_ref(scope, n, here) else {
+                    continue;
+                };
+                if b == *name {
+                    whole |= s.is_empty();
+                    parts.push(s);
+                }
+            }
+            if whole {
                 continue;
             }
+            // What the step leaves: the argument, or the parts of it it
+            // doesn't give, each of which takes its value from the same
+            // source as the argument would.
+            let what = if parts.is_empty() {
+                repr(name)
+            } else {
+                let vt = self.arg_type(scope, name, here)?;
+                let mut all = Vec::new();
+                if part_steps(&vt, &[], &mut all).is_none() {
+                    return unsupported(format!(
+                        "{here}: it gives parts of argument {}, whose \
+                         elements another value lays out, and a step's \
+                         values for parts of such an argument aren't yet \
+                         supported: give the argument's value whole",
+                        repr(name)
+                    ));
+                }
+                let rest: Vec<String> = all
+                    .iter()
+                    .filter(|s| !parts.contains(s))
+                    .map(|s| repr(&steps_text(name, s)))
+                    .collect();
+                if rest.is_empty() {
+                    continue;
+                }
+                let plural = if rest.len() == 1 { "" } else { "s" };
+                format!("{} (its part{plural} {})", repr(name), rest.join(", "))
+            };
             let from = if fixed.iter().any(|f| f.name == *name) {
                 Some("an ArgumentAssignment")
             } else if a.initial_value.is_some() {
@@ -327,13 +440,13 @@ impl<'a> Compiler<'a> {
             } else {
                 None
             };
-            left.push((name.as_str(), from));
+            left.push((what, from));
         }
         left.sort_unstable();
         let missing: Vec<String> = left
             .iter()
             .filter(|(_, from)| from.is_none())
-            .map(|(n, _)| repr(n))
+            .map(|(n, _)| n.clone())
             .collect();
         if !missing.is_empty() {
             return invalid(format!(
@@ -351,25 +464,22 @@ impl<'a> Compiler<'a> {
             return Ok(());
         };
         let what = format!(
-            "it leaves the argument {} of the meta-command {} to {from}, \
-             while the schema says a block's argument values are \
+            "it leaves the argument {name} of the meta-command {} to \
+             {from}, while the schema says a block's argument values are \
              \"fully specified\", which may mean that the step gives \
              every one itself (undefined 60)",
-            repr(name),
             qname(command)
         );
         match self.resolve.get("block-step-values") {
             "reject" => rejected("block-step-values", here, &what),
             "step-only" => invalid(format!(
-                "{here}: it leaves the argument {} of the meta-command {} \
-                 to {from}, but under \x02--resolve-open \
+                "{here}: it leaves the argument {name} of the meta-command \
+                 {} to {from}, but under \x02--resolve-open \
                  block-step-values:step-only each step gives every \
-                 argument its value: give {} a value in the step's \
+                 argument its value: give {name} a value in the step's \
                  ArgumentAssignmentList, or give \
                  block-step-values:any-source to take it from {from}",
-                repr(name),
-                qname(command),
-                repr(name)
+                qname(command)
             )),
             _ => Ok(()),
         }

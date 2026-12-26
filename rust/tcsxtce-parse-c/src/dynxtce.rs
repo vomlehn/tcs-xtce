@@ -308,9 +308,10 @@ pub struct xtce_dyn_result {
     /// type's or encoding's `sizeInBits` (`SET_RANGE`), or why the field
     /// is left out, or the include condition that can't be tested, as the
     /// mission numbers names (`PACKET` with `XTCE_PK_EXCLUDED` or
-    /// `XTCE_PK_UNDECODABLE`), or the bits of data a CRC covers (`PACKET`
-    /// with `XTCE_PK_PART_WORD`); `SIZE_MAX` for none, and for the other
-    /// `PACKET` errors.
+    /// `XTCE_PK_UNDECODABLE`), the bits of data a CRC covers (`PACKET`
+    /// with `XTCE_PK_PART_WORD`), or the place of the element assigned,
+    /// counted from 0 (`PACKET` with `XTCE_PK_SHORT_ARRAY`); `SIZE_MAX`
+    /// for none, and for the other `PACKET` errors.
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -327,7 +328,9 @@ pub struct xtce_dyn_result {
     pub got_kind: i32,
     /// The value, for `XTCE_DYN_GOT_INT` and `XTCE_DYN_GOT_BOOL` (0 or
     /// 1); for `XTCE_DYN_ERROR_PACKET` with `XTCE_PK_PART_WORD`, the bits
-    /// in each word the CRC takes its data in; 0 for the others.
+    /// in each word the CRC takes its data in, and with
+    /// `XTCE_PK_SHORT_ARRAY`, the elements the array has; 0 for the
+    /// others.
     pub got_i: i64,
     /// The value, for `XTCE_DYN_GOT_FLOAT`; 0 for the others.
     pub got_f: f64,
@@ -865,7 +868,7 @@ const MESSAGES: [(i32, &str); 48] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 29] = [
+const PACKET_KINDS: [(i32, &str); 30] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -894,6 +897,7 @@ const PACKET_KINDS: [(i32, &str); 29] = [
     (pk::XTCE_PK_TRAILING, "Trailing"),
     (pk::XTCE_PK_PART_WORD, "PartWord"),
     (pk::XTCE_PK_ONE_WAY, "OneWay"),
+    (pk::XTCE_PK_SHORT_ARRAY, "ShortArray"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1118,14 +1122,17 @@ fn run_error(
     node: Option<NodeId>,
 ) -> xtce_dyn_result {
     match e {
+        // Its two numbers in n and got_i.
         RunError::Packet(CodecError {
-            error: PacketError::PartWord { bits, word, .. },
+            error:
+                error @ (PacketError::PartWord { .. }
+                | PacketError::ShortArray { .. }),
             field,
             ..
         }) => xtce_dyn_result {
-            packet: pk::XTCE_PK_PART_WORD,
-            n: *bits,
-            got_i: i64::try_from(*word).unwrap_or(i64::MAX),
+            packet: packet_code(error),
+            n: error.numbers().0,
+            got_i: i64::try_from(error.numbers().1).unwrap_or(i64::MAX),
             mission: number(m),
             at: *field as usize,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_PACKET)
@@ -1472,11 +1479,20 @@ fn describe(
             };
             let field = u32::try_from(r.at).unwrap_or(u32::MAX);
             let mut detail = u32::try_from(r.n).unwrap_or(NO_DETAIL);
-            // A PartWord's lengths are in n and got_i, not a name.
-            if let PacketError::PartWord { bits, word, .. } = &mut error {
-                *bits = r.n;
-                *word = usize::try_from(r.got_i).unwrap_or(0);
-                detail = NO_DETAIL;
+            // A PartWord's lengths, and a ShortArray's place and length,
+            // are in n and got_i, not a name.
+            match &mut error {
+                PacketError::PartWord { bits, word, .. } => {
+                    *bits = r.n;
+                    *word = usize::try_from(r.got_i).unwrap_or(0);
+                    detail = NO_DETAIL;
+                }
+                PacketError::ShortArray { index, size, .. } => {
+                    *index = r.n;
+                    *size = usize::try_from(r.got_i).unwrap_or(0);
+                    detail = NO_DETAIL;
+                }
+                _ => {}
             }
             let e = RunError::Packet(CodecError {
                 error,

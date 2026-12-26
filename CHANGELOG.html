@@ -347,6 +347,16 @@ issues document</a>):
 <code>--match-implementation packet-data-source:yamcs</code> reads a
 <code>ground</code> parameter so, as Yamcs does. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/321">#321</a>)</li>
+<li>A <code>BaseMetaCommand</code>’s <code>ArgumentAssignmentList</code>
+that assigns an argument, or an element or member of one, more than once
+is refused by default, as XTCE doesn’t say which value holds (undefined
+172, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>):
+<code>--resolve-open assignment-repeated:last-wins</code>, or
+<code>assignment-repeated:tcsxtce-0</code>, takes the last value as
+0.8.1 did. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -585,6 +595,37 @@ now naming the point;
 leaves the condition of an <code>ArgumentRefEntry</code> or a
 <code>FixedValueEntry</code> out, as Yamcs does, with a warning. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/321">#321</a>)</li>
+<li><code>--resolve-open assignment-whole-and-part</code> (undefined
+173): an <code>ArgumentAssignmentList</code> that assigns an argument
+whole and a part of it too is refused, naming the point; its
+<code>part-overrides</code> reading and
+<code>--match-implementation assignment-whole-and-part:yamcs</code> are
+refused as not yet supported, as an <code>argumentValue</code> giving an
+aggregate’s or an array’s whole value isn’t. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
+<li><code>--resolve-open assignment-parts-inherited</code> (undefined
+174): assignments to parts of one argument in more than one meta-command
+of an inheritance chain are refused by default; <code>merge-parts</code>
+takes each part from the nearest meta-command that assigns it, and
+<code>derived-replaces-argument</code> the derived meta-command’s
+assignments to the argument alone. An abstract meta-command may now
+assign some parts of an argument and leave the rest to those derived
+from it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
+<li><code>--resolve-open assignment-variable-element</code> (undefined
+175): an assignment to an element of an array argument whose size is
+known only when the command is sent is refused by default; under
+<code>refuse-if-short</code> it is taken, and building a command whose
+array has no element there fails with the new run-time error
+<code>ShortArray</code> (<code>XTCE_PK_SHORT_ARRAY</code> in C), naming
+the argument, the place and the array’s size, in the run-time codec and
+the generated Rust, C and Python alike. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
+<li>A <code>BlockMetaCommand</code> step may give a value to an element
+or member of an argument; the parts it leaves follow
+<code>--resolve-open block-step-values</code> part by part, and a part
+an assignment fixes follows <code>block-step-override</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main

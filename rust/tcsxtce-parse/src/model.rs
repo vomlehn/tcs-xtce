@@ -5551,6 +5551,17 @@ pub struct Node {
     /// condition compares when the command is built; nothing of it is in
     /// the packet. Those of its bases hold for it too.
     pub given: Vec<Shared<Local>>,
+    /// A concrete meta-command's array arguments whose size is known only
+    /// when the command is sent and of which an ArgumentAssignment that
+    /// holds for it assigns an element, under `--resolve-open
+    /// assignment-variable-element:refuse-if-short` (undefined 175): each
+    /// the array's value, as the packet places it, and the place of the
+    /// element, counted from 0, least first. Encoding fails with
+    /// ShortArray, naming the array, the place and its length, where the
+    /// array the program gives is too short to hold the element; the
+    /// assignment's criterion then checks the element's value. Not part
+    /// of the canonical text.
+    pub assigned_elements: Vec<(Shared<Local>, usize)>,
     /// The values fixed by assignments.
     pub fixed: Dict<Shared<Local>, Lit>,
     /// The values that only give another's size or count.

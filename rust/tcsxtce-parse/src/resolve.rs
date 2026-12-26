@@ -429,6 +429,41 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "assignment-wins"],
         &["assignment-wins"],
     ),
+    // Parts of one argument assigned in more than one meta-command of an
+    // inheritance chain, or the argument whole in one and by parts in
+    // another (undefined 174; the user, 2026-12-26): refused, as tcs-xtce 0
+    // refused it as not yet supported; each part from the nearest
+    // meta-command that assigns it; or a derived meta-command's
+    // assignments to the argument replacing every one of its bases'.
+    issue(
+        "assignment-parts-inherited",
+        &["reject", "merge-parts", "derived-replaces-argument"],
+    ),
+    // An ArgumentAssignmentList of a BaseMetaCommand that assigns one
+    // argument, or one element or member of one, more than once (undefined
+    // 172; the user, 2026-12-26): refused, or the last assignment taking
+    // effect, as tcs-xtce 0 read it.
+    was(
+        "assignment-repeated",
+        &["reject", "last-wins"],
+        &["last-wins"],
+    ),
+    // An ArgumentAssignment to an element of an array argument whose size
+    // is known only when the command is sent (undefined 175; the user,
+    // 2026-12-26): refused, as tcs-xtce 0 refused it as not yet supported,
+    // or accepted, with an array too short to hold the element a run-time
+    // error when the command is sent.
+    issue(
+        "assignment-variable-element",
+        &["reject", "refuse-if-short"],
+    ),
+    // An ArgumentAssignmentList that assigns an argument whole and an
+    // element or member of it (undefined 173; the user, 2026-12-26):
+    // refused, as tcs-xtce 0 refused it as not yet supported, or the whole
+    // value with each part assigned replacing its piece of it.
+    // `--match-implementation assignment-whole-and-part:yamcs` takes the
+    // whole value and leaves the parts out, as Yamcs does.
+    issue("assignment-whole-and-part", &["reject", "part-overrides"]),
     // What an AutoInvert's badFramesToAutoInvert counts (ambiguous 114):
     // refused wherever a stream has an AutoInvert, frames' worth of bits
     // searched without finding the sync pattern, as tcs-xtce 0 counted, or
@@ -2063,7 +2098,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 16] = [
+pub const DEPARTURES: [Departure; 17] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -2164,6 +2199,17 @@ pub const DEPARTURES: [Departure; 16] = [
         statement: "XTCE doesn't say what a command entry's \
                     IncludeCondition on an argument no entry places \
                     compares (undefined 171)",
+    },
+    // Yamcs matches an ArgumentAssignment to an argument by its whole name
+    // only (undefined 173): its MetaCommandProcessor takes the whole
+    // argument's value, and an assignment to an element or member of it
+    // names no argument, and does nothing.
+    Departure {
+        tag: "assignment-whole-and-part",
+        implementations: &[("yamcs", "whole-only")],
+        statement: "XTCE doesn't say what an ArgumentAssignmentList that \
+                    assigns an argument whole and a part of it gives the \
+                    part (undefined 173)",
     },
     Departure {
         tag: "spline-point-order",
@@ -3620,6 +3666,7 @@ mod tests {
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("assignment-initial", "assignment-wins"),
+        ("assignment-repeated", "last-wins"),
         ("auto-invert-count", "bits-searched"),
         ("auto-invert-lock-loss", "keep"),
         ("base-assignments", "optional"),

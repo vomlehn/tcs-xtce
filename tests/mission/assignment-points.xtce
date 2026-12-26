@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Commands whose BaseMetaCommand's ArgumentAssignments rest on readings
+     of undefined 172, 174 and 175, as tcs-xtce's manual words them: an
+     argument or a part of one assigned twice in one list
+     (assignment-repeated:last-wins), parts of an argument assigned across
+     an inheritance chain (assignment-parts-inherited:merge-parts), and an
+     element of an array argument whose size is known only when the
+     command is sent (assignment-variable-element:refuse-if-short).
+     Undefined 173, an argument assigned whole and by a part in one list,
+     has no command here: an argumentValue giving an aggregate's or an
+     array's whole value isn't yet supported. The Makefile generates its
+     Rust under those readings and argument-no-value:zero
+     (mk/assignment-points.mk); rust/tests/assignment_points.rs runs it,
+     and generates and runs the C and Python itself.
+
+     Each concrete command's first argument, op, is assigned the command's
+     number. Rep assigns A twice, 5 then 6, and G's member m twice, 1 then
+     3: its packet holds op 1, A 6, and G 3 and 2. InMid, abstract,
+     assigns G's member m, 1; In, derived from it, assigns G's member n,
+     2: In's packet holds op 3, and G 1 and 2. Over, derived from InMid
+     too, assigns both members, 5 and 6, its m taking the place of InMid's:
+     its packet holds op 4, and G 5 and 6. Var places op, count, the number
+     of elements of the array v, and v, whose element 1 it assigns 7: the
+     program gives v, which must have at least two elements, the second
+     7. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Ap">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+      <AggregateArgumentType name="AG">
+        <MemberList>
+          <Member name="m" typeRef="U8"/>
+          <Member name="n" typeRef="U8"/>
+        </MemberList>
+      </AggregateArgumentType>
+      <ArrayArgumentType name="V" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+            <EndingIndex>
+              <DynamicValue>
+                <ArgumentInstanceRef argumentRef="count"/>
+                <LinearAdjustment intercept="-1"/>
+              </DynamicValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="RepBase" abstract="true">
+        <ArgumentList>
+          <Argument name="op" argumentTypeRef="U8"/>
+          <Argument name="A" argumentTypeRef="U8"/>
+          <Argument name="G" argumentTypeRef="AG"/>
+        </ArgumentList>
+        <CommandContainer name="RepBaseC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="op"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Rep">
+        <BaseMetaCommand metaCommandRef="RepBase">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="op" argumentValue="1"/>
+            <ArgumentAssignment argumentName="A" argumentValue="5"/>
+            <ArgumentAssignment argumentName="G.m" argumentValue="1"/>
+            <ArgumentAssignment argumentName="A" argumentValue="6"/>
+            <ArgumentAssignment argumentName="G.n" argumentValue="2"/>
+            <ArgumentAssignment argumentName="G.m" argumentValue="3"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="RepC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="A"/>
+            <ArgumentRefEntry argumentRef="G"/>
+          </EntryList>
+          <BaseContainer containerRef="RepBaseC"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="InBase" abstract="true">
+        <ArgumentList>
+          <Argument name="op" argumentTypeRef="U8"/>
+          <Argument name="G" argumentTypeRef="AG"/>
+        </ArgumentList>
+        <CommandContainer name="InBaseC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="op"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="InMid" abstract="true">
+        <BaseMetaCommand metaCommandRef="InBase">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="G.m" argumentValue="1"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="InMidC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="G"/>
+          </EntryList>
+          <BaseContainer containerRef="InBaseC"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="In">
+        <BaseMetaCommand metaCommandRef="InMid">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="op" argumentValue="3"/>
+            <ArgumentAssignment argumentName="G.n" argumentValue="2"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="InC">
+          <EntryList/>
+          <BaseContainer containerRef="InMidC"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Over">
+        <BaseMetaCommand metaCommandRef="InMid">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="op" argumentValue="4"/>
+            <ArgumentAssignment argumentName="G.m" argumentValue="5"/>
+            <ArgumentAssignment argumentName="G.n" argumentValue="6"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="OverC">
+          <EntryList/>
+          <BaseContainer containerRef="InMidC"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="VarBase" abstract="true">
+        <ArgumentList>
+          <Argument name="op" argumentTypeRef="U8"/>
+          <Argument name="count" argumentTypeRef="U8"/>
+          <Argument name="v" argumentTypeRef="V"/>
+        </ArgumentList>
+        <CommandContainer name="VarBaseC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="op"/>
+            <ArgumentRefEntry argumentRef="count"/>
+            <ArgumentRefEntry argumentRef="v"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Var">
+        <BaseMetaCommand metaCommandRef="VarBase">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="op" argumentValue="6"/>
+            <ArgumentAssignment argumentName="v[1]" argumentValue="7"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="VarC">
+          <EntryList/>
+          <BaseContainer containerRef="VarBaseC"/>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

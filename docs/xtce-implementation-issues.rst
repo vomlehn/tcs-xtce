@@ -350,6 +350,22 @@ The condition of an argument's entry is never read
    Yamcs's leaving the condition out there, and only there. Checked at
    Yamcs 5.14.2.
 
+An assignment to part of an argument names no argument
+   ``MetaCommandProcessor`` matches each ``ArgumentAssignment`` of a
+   ``BaseMetaCommand`` to an argument by the argument's whole name, so
+   that one naming an element or member of an argument (``x[0]``,
+   ``x.m``), which XTCE 1.3 allows, assigns nothing. Where a list assigns
+   an argument whole and a part of it too, the whole value holds and the
+   part is left out. What the part's value is there is open in XTCE
+   (`undefined 173 <xtce-issues.html#undefined-173>`__);
+   ``--match-implementation assignment-whole-and-part:yamcs`` copies
+   Yamcs's reading, though it is refused as not yet supported, as
+   tcs-xtce can't yet read an ``argumentValue`` giving an aggregate's or
+   an array's whole value. A list that assigns one argument twice is
+   refused when the command is built ("Cannot overwrite the argument"),
+   not when the document is read (`undefined 172
+   <xtce-issues.html#undefined-172>`__). Checked at Yamcs 5.14.2.
+
 Alarms
 ------
 

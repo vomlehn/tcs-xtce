@@ -5478,18 +5478,40 @@ impl<'m> RustEmitter<'m> {
             );
             self.line("}", 2);
         }
+        // An element of an array sized when it is sent that an assignment
+        // gives a value must be there before a criterion reads it
+        // (undefined 175).
+        for (lc, at) in &n.assigned_elements {
+            if let Some(name) = names.get(lc) {
+                self.line(
+                    &format!(
+                        "pk::assigned_element(self.{name}.len(), {at}, {})?;",
+                        rstr(&cx.local(lc).name)
+                    ),
+                    2,
+                );
+            }
+        }
         for l in kept_raws(ns, recs) {
             self.declare_raw(l, 2);
         }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
         // Criteria on raw values once the values are written, and on
-        // checksum fields once the checks are.
+        // checksum fields once the checks are. The packet's own criteria,
+        // assignments a derived command replaces, read a field only where
+        // the assignment leaves part of an argument to the program.
         let mut after = Vec::new();
         let mut checked: Vec<(Vec<Term>, &str)> = Vec::new();
-        for node in &chain {
-            let node = node.get(recs);
-            let mine: Vec<Term> = node
-                .criteria
+        let own = (&n.own_criteria, &n.key);
+        let all = chain
+            .iter()
+            .map(|node| {
+                let node = node.get(recs);
+                (&node.criteria, &node.key)
+            })
+            .chain(std::iter::once(own));
+        for (criteria, key) in all {
+            let mine: Vec<Term> = criteria
                 .iter()
                 .filter(|c| {
                     !c.reads_check(recs)
@@ -5499,17 +5521,16 @@ impl<'m> RustEmitter<'m> {
                 })
                 .cloned()
                 .collect();
-            let reads: Vec<Term> = node
-                .criteria
+            let reads: Vec<Term> = criteria
                 .iter()
                 .filter(|c| c.reads_check(recs))
                 .cloned()
                 .collect();
-            checked.push((reads, &node.key));
+            checked.push((reads, key));
             let (late, now): (Vec<Term>, Vec<Term>) =
                 mine.into_iter().partition(|c| c.checked_after(recs));
-            self.mismatch(&now, &node.key, &place, 2);
-            after.push((late, &node.key));
+            self.mismatch(&now, key, &place, 2);
+            after.push((late, key));
         }
         for node in &chain {
             let node = node.get(recs);

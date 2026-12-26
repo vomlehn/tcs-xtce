@@ -190,12 +190,22 @@ pub enum PacketError {
         bits: usize,
         word: usize,
     },
+    /// When encoding, the array `field`, whose size is known only when the
+    /// command is sent, has `size` elements, too few to hold the element
+    /// at place `index`, counted from 0, that an ArgumentAssignment gives
+    /// a value, under `--resolve-open
+    /// assignment-variable-element:refuse-if-short` (undefined 175).
+    ShortArray {
+        field: &'static str,
+        index: usize,
+        size: usize,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 29] = [
+    pub const KINDS: [&'static str; 30] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -225,6 +235,7 @@ impl PacketError {
         "Trailing",
         "PartWord",
         "OneWay",
+        "ShortArray",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -264,6 +275,7 @@ impl PacketError {
             Self::PercentOfZero { .. } => "PercentOfZero",
             Self::PartWord { .. } => "PartWord",
             Self::OneWay { .. } => "OneWay",
+            Self::ShortArray { .. } => "ShortArray",
         }
     }
 
@@ -339,6 +351,11 @@ impl PacketError {
                 bits: 0,
                 word: 0,
             },
+            "ShortArray" => Self::ShortArray {
+                field,
+                index: 0,
+                size: 0,
+            },
             _ => return None,
         })
     }
@@ -391,7 +408,8 @@ impl PacketError {
             | Self::Unused { field: n }
             | Self::NoSpace { field: n }
             | Self::PercentOfZero { field: n }
-            | Self::PartWord { field: n, .. } => (n, ""),
+            | Self::PartWord { field: n, .. }
+            | Self::ShortArray { field: n, .. } => (n, ""),
         }
     }
 
@@ -401,10 +419,12 @@ impl PacketError {
     /// # Returns
     ///
     /// The bits a `PartWord`'s CRC covers and the bits of each of its
-    /// words; 0 and 0 for every other error.
+    /// words; the place of a `ShortArray`'s element, counted from 0, and
+    /// the elements its array has; 0 and 0 for every other error.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::PartWord { bits, word, .. } => (bits, word),
+            Self::ShortArray { index, size, .. } => (index, size),
             _ => (0, 0),
         }
     }
@@ -618,6 +638,15 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              data-reflect-tail:pad-front, \u{1}--resolve-open \
              data-reflect-tail:pad-back or \u{1}--resolve-open \
              data-reflect-tail:leave"
+        ),
+        "ShortArray" => write!(
+            f,
+            "{n} has {word} element(s), too few to hold its element at place \
+             {bits}, counted from 0, which an ArgumentAssignment of the \
+             command gives a value (\u{2}--resolve-open \
+             assignment-variable-element:refuse-if-short, undefined 175): \
+             give {n} enough elements to have one at place {bits}, holding \
+             the value assigned"
         ),
         "BadLength" => {
             write!(f, "{n} does not match the length of the packet")
@@ -6324,6 +6353,38 @@ pub fn element<'a, T>(
     Ok(&v[i])
 }
 
+/// Checks, when a command is encoded, that an array argument of `len`
+/// elements, whose size is known only when the command is sent, holds the
+/// element at place `i` that an ArgumentAssignment gives a value, under
+/// `--resolve-open assignment-variable-element:refuse-if-short`
+/// (undefined 175).
+///
+/// # Arguments
+///
+/// * `len`   - The array's length.
+/// * `i`     - The element's place, counted from 0.
+/// * `field` - The array's name, for errors.
+///
+/// # Errors
+///
+/// `ShortArray`, naming the array, the place and the length, if it
+/// doesn't.
+pub fn assigned_element(
+    len: usize,
+    i: usize,
+    field: &'static str,
+) -> Result<()> {
+    if i < len {
+        Ok(())
+    } else {
+        Err(PacketError::ShortArray {
+            field,
+            index: i,
+            size: len,
+        })
+    }
+}
+
 /// Checks that an array of `len` elements, whose count another field
 /// gives, has element `i`.
 ///
@@ -10940,6 +11001,11 @@ mod tests {
                 bits: 12,
                 word: 8,
             },
+            PacketError::ShortArray {
+                field: "v",
+                index: 3,
+                size: 2,
+            },
         ];
         for e in errors {
             let (a, b) = e.names();
@@ -10954,6 +11020,25 @@ mod tests {
         let mut text = String::new();
         assert!(write_error_message("Nonsense", "", "", [&0, &0], &mut text)
             .is_none());
+    }
+
+    #[test]
+    fn an_assigned_element_past_the_end_is_a_short_array() {
+        // Undefined 175's refuse-if-short: the element at place 1 of an
+        // array of one element.
+        assert_eq!(assigned_element(2, 1, "v"), Ok(()));
+        let e = assigned_element(1, 1, "v").unwrap_err();
+        assert_eq!(
+            e,
+            PacketError::ShortArray {
+                field: "v",
+                index: 1,
+                size: 1
+            }
+        );
+        let text = e.to_string();
+        assert!(text.contains("v has 1 element(s)"), "{text}");
+        assert!(text.contains("at place 1"), "{text}");
     }
 
     #[test]

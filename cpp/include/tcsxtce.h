@@ -542,6 +542,13 @@ enum {
 	 * ToBinaryTransformAlgorithm to encode it, or the reverse to decode
 	 * it. */
 	XTCE_PK_ONE_WAY = 29,
+	/* When encoding, an array argument whose size is known only when
+	 * the command is sent has too few elements to hold the one an
+	 * ArgumentAssignment gives a value (--resolve-open
+	 * assignment-variable-element:refuse-if-short, undefined 175): the
+	 * error's bits give the element's place, counted from 0, and its
+	 * word the elements the array has. */
+	XTCE_PK_SHORT_ARRAY = 30,
 };
 
 /* An error: what went wrong, and where. */
@@ -555,11 +562,13 @@ typedef struct xtce_pk_error {
 	 * Unformattable's value can't be shown, or the operation an
 	 * Undefined applies, a string constant. */
 	const char* detail;
-	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; 0 for
-	 * the others. */
+	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; for
+	 * XTCE_PK_SHORT_ARRAY, the place of the element assigned, counted
+	 * from 0; 0 for the others. */
 	size_t bits;
 	/* For XTCE_PK_PART_WORD, the bits in each word the CRC takes its
-	 * data in; 0 for the others. */
+	 * data in; for XTCE_PK_SHORT_ARRAY, the elements the array has; 0
+	 * for the others. */
 	size_t word;
 } xtce_pk_error;
 
@@ -3155,6 +3164,20 @@ int xtce_pk_spline_inverse(double y, xtce_pk_points_ref p, bool extrapolate,
  * @param err  The error to fill in, or NULL.
  * @return     0, or XTCE_PK_BAD_SIZE. */
 int xtce_pk_element(size_t len, size_t i, const char* f, xtce_pk_error* err);
+
+/** Checks, when a command is encoded, that an array argument of `len`
+ * elements, whose size is known only when the command is sent, holds the
+ * element at place `i` that an ArgumentAssignment gives a value
+ * (--resolve-open assignment-variable-element:refuse-if-short, undefined
+ * 175).
+ *
+ * @param len  The array's length.
+ * @param i    The element's place, counted from 0.
+ * @param f    The array, for the error.
+ * @param err  The error to fill in, or NULL.
+ * @return     0, or XTCE_PK_SHORT_ARRAY. */
+int xtce_pk_assigned_element(size_t len, size_t i, const char* f,
+			     xtce_pk_error* err);
 
 /** Checks that a multi-dimensional array of `len` elements, whose count
  * varies in a dimension after the first, has at least `need` in that
@@ -13258,9 +13281,10 @@ typedef struct xtce_dyn_result {
 	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
 	 * is left out, or the include condition that can't be tested, as
 	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED or
-	 * XTCE_PK_UNDECODABLE), or the bits of data a CRC covers (PACKET
-	 * with XTCE_PK_PART_WORD); SIZE_MAX for none, and for the other
-	 * PACKET errors. */
+	 * XTCE_PK_UNDECODABLE), the bits of data a CRC covers (PACKET
+	 * with XTCE_PK_PART_WORD), or the place of the element assigned,
+	 * counted from 0 (PACKET with XTCE_PK_SHORT_ARRAY); SIZE_MAX for
+	 * none, and for the other PACKET errors. */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;
@@ -13277,7 +13301,9 @@ typedef struct xtce_dyn_result {
 	int32_t got_kind;
 	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
 	 * for XTCE_DYN_ERROR_PACKET with XTCE_PK_PART_WORD, the bits in
-	 * each word the CRC takes its data in; 0 for the others. */
+	 * each word the CRC takes its data in, and with
+	 * XTCE_PK_SHORT_ARRAY, the elements the array has; 0 for the
+	 * others. */
 	int64_t got_i;
 	/* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
 	double got_f;
