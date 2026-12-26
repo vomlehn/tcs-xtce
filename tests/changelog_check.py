@@ -340,8 +340,8 @@ def main() -> int:
         if why:
             print(why, file=sys.stderr)
             return 2
-        target = Path(os.environ.get("CARGO_TARGET_DIR",
-                                     top / "rust/target")).resolve()
+        target = Path(
+            os.environ.get("CARGO_TARGET_DIR", top / "rust/target")).resolve()
         try:
             now = rust_api(top, target)
             before = base_rust_api(top, base, target / "changelog-base")

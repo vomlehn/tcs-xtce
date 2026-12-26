@@ -55,8 +55,8 @@ class CDeclarations(unittest.TestCase):
         """Comments of both kinds, and spacing, are left out."""
         old = "/** Doc. */\nint  f(void);\n// note\n"
         new = "/**\n * Other doc.\n */\nint f(void);\n"
-        self.assertEqual(cc.changes(cc.c_declarations(old),
-                                    cc.c_declarations(new)), [])
+        self.assertEqual(
+            cc.changes(cc.c_declarations(old), cc.c_declarations(new)), [])
 
     def test_declaration(self) -> None:
         """A changed declaration is reported, removed and added."""
