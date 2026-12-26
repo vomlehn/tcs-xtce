@@ -6144,15 +6144,20 @@ Medium priority
      tests them (see `Issues with other XTCE implementations
      <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
      cost: medium.
-   * The Green Book's reading of an ``IncludeCondition`` or a
-     ``RestrictionCriteria`` on a parameter the packet doesn't carry
-     (`undefined 161`_): the parameter's value in "a conceptual received
-     telemetry table", its last value received in any packet, or a
-     session variable (660.1-G-2, 5.8.3 and 5.8.4, p. 5-29). It needs the
-     store of each parameter's last value across packets that
-     ``forward-condition:history`` needs. Until then, such a condition is
-     refused as not supported; ``--match-implementation
-     condition-outside-packet:yamcs`` reads an entry's
+   * The Green Book's reading of a condition on a parameter the packet
+     doesn't carry before it (`undefined 168`_): the parameter's last
+     recorded value, from "a conceptual value table", a value the
+     container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
+     3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
+     entry's ``IncludeCondition``, in a telemetry or a command container,
+     a container's ``RestrictionCriteria``, a context calibrator's
+     ``ContextMatch``, a ``DiscreteLookup``'s criteria, an alarm's
+     ``AlarmConditions`` or ``ContextMatch``, and a ``ValidityCondition``.
+     It needs the store of each parameter's last value across packets
+     that ``forward-condition:history`` needs. Until then, such a
+     condition is refused as not supported, though the document is
+     valid; ``--match-implementation
+     include-condition-outside-packet:yamcs`` reads a telemetry entry's
      ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
      cost: medium.
    * ``--resolve-open inherited-size:own-packet``, a reading of
@@ -7035,7 +7040,7 @@ that depart differently.
        type with no units of its own has its base type's, as every
        ``--resolve-open base-type-merge`` reading has it
        (`contradictory 9`_).
-   * - ``condition-outside-packet``
+   * - ``include-condition-outside-packet``
      - ``yamcs``
      - Takes a comparison in a telemetry entry's ``IncludeCondition`` on a
        parameter the packet doesn't carry as false, as Yamcs does
@@ -7052,12 +7057,12 @@ that depart differently.
        only where the result is ``OK`` (lines 48-50). As a condition has
        no negation, that is the same as taking the comparison as false.
        Checked at Yamcs 5.14.2. No XTCE source reads it so: the Green
-       Book takes the parameter's last received value (660.1-G-2, 5.8.3
-       and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) and Figure
+       Book takes the parameter's last recorded value (660.1-G-2, 3.4.4,
+       pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) and Figure
        5-2, "Using IncludeConditions" (5.5, p. 5-17), give no outcome for
        an unknown value; the schema only defines the element. Without
        it, such a condition is refused as not supported yet
-       (`reading-undefined-161`_).
+       (`reading-undefined-168`_).
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``

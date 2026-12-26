@@ -1,14 +1,14 @@
 //! Tests of a condition that tests a parameter its packet doesn't carry
 //! -- no entry of the packet, of a container it includes or of a base
-//! container holds it (undefined 161). A telemetry entry's
-//! IncludeCondition or a container's RestrictionCriteria on one is
-//! refused as not supported yet: the Green Book (660.1-G-2, 5.8.3 and
-//! 5.8.4) reads it as the parameter's last received value, which needs
-//! values kept across packets. An alarm's condition or context, or a
-//! ValidityCondition, on one is refused by `--resolve-open
-//! condition-outside-packet:reject`, its only resolution.
-//! `--match-implementation condition-outside-packet:yamcs` reads a
-//! telemetry entry's IncludeCondition as Yamcs does, each comparison on
+//! container holds it (undefined 168). The Green Book (660.1-G-2, 3.4.4,
+//! 4.3.2.3.6, 5.8.3 and 5.8.4) reads such a reference as the parameter's
+//! last recorded value, which needs values kept across packets, so each
+//! such condition -- a telemetry entry's IncludeCondition, a container's
+//! RestrictionCriteria, an alarm's condition or context, a
+//! ValidityCondition -- is refused as not yet supported, the document
+//! being valid, with no `--resolve-open` point.
+//! `--match-implementation include-condition-outside-packet:yamcs` reads
+//! a telemetry entry's IncludeCondition as Yamcs does, each comparison on
 //! such a parameter false, with a warning for each where Yamcs says
 //! nothing: in the run-time codec, and in the generated C and Python,
 //! which are made from the condition left once those comparisons are
@@ -24,24 +24,42 @@ use tcs_xtce::emit::{c, python};
 use tcsxtce_parse::dynxtce::{self, numbered, Resolutions};
 use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
-use xtce::{
-    assert_reject_only, compile_with, mission, try_compile_with, Options,
-};
+use xtce::{compile_with, mission, try_compile_with, Options};
 
-/// The tag of the point, for `--resolve-open` and
-/// `--match-implementation`.
-const TAG: &str = "condition-outside-packet";
+/// The tag the point had before it was withdrawn, for `--resolve-open`
+/// and `--match-implementation`, which now take it as no setting.
+const WITHDRAWN: &str = "condition-outside-packet";
 
 /// The value of `--match-implementation` that reads an IncludeCondition
 /// as Yamcs does.
-const YAMCS: &str = "condition-outside-packet:yamcs";
+const YAMCS: &str = "include-condition-outside-packet:yamcs";
 
 /// What every refusal and warning of the point says of the parameter.
 const NOT_CARRIED: &str = "which this packet doesn't carry";
 
-/// Where the refusal of an IncludeCondition or RestrictionCriteria on
-/// such a parameter cites the Green Book's reading.
-const GREEN_BOOK: &str = "CCSDS 660.1-G-2, 5.8.3 and 5.8.4, p. 5-29";
+/// Where the refusal of a condition on such a parameter cites the Green
+/// Book's reading.
+const GREEN_BOOK: &str = "CCSDS 660.1-G-2, 3.4.4, p. 3-18, and 5.8.3 and \
+                          5.8.4, p. 5-29";
+
+/// Checks that a refusal says the document is valid, that the Green
+/// Book's reading is not yet supported, and offers no `--resolve-open`
+/// point.
+///
+/// # Arguments
+///
+/// * `got` - The refusal.
+fn assert_not_yet_supported(got: &str) {
+    for part in [
+        "not yet supported",
+        "the document is valid",
+        GREEN_BOOK,
+        "(undefined 168;",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+    assert!(!got.contains("--resolve-open"), "{got}");
+}
 
 /// A document whose packet P holds what `entries` gives, of the unsigned
 /// bytes A, B, C, D and E; Z, an unsigned byte that only another packet,
@@ -226,7 +244,7 @@ fn decoded(m: &dynxtce::Mission, data: &[u8]) -> String {
 }
 
 #[test]
-fn an_include_condition_on_another_packets_parameter_is_refused() {
+fn an_include_condition_on_another_packets_parameter_is_not_yet_supported() {
     let entries = format!(
         r#"<ParameterRefEntry parameterRef="A"/>
            <ParameterRefEntry parameterRef="B">{}</ParameterRefEntry>"#,
@@ -241,12 +259,9 @@ fn an_include_condition_on_another_packets_parameter_is_refused() {
         ),
         "{got}"
     );
-    assert!(got.contains("(undefined 161)"), "{got}");
     // Not invalid, and no --resolve-open point: the Green Book settles it,
     // with a reading tcs-xtce doesn't support yet.
-    assert!(got.contains("That is not yet supported"), "{got}");
-    assert!(got.contains(GREEN_BOOK), "{got}");
-    assert!(!got.contains("--resolve-open"), "{got}");
+    assert_not_yet_supported(&got);
     assert!(
         got.contains(&format!("give --match-implementation {YAMCS}")),
         "{got}"
@@ -276,12 +291,11 @@ fn an_include_condition_on_a_parameter_with_no_encoding_is_refused() {
 fn each_form_of_include_condition_is_refused() {
     let forms = [
         when("Z"),
-        format!(
-            r#"<IncludeCondition><ComparisonList>
-                 <Comparison parameterRef="A" value="1"/>
-                 <Comparison parameterRef="Z" value="1"/>
-               </ComparisonList></IncludeCondition>"#
-        ),
+        r#"<IncludeCondition><ComparisonList>
+             <Comparison parameterRef="A" value="1"/>
+             <Comparison parameterRef="Z" value="1"/>
+           </ComparisonList></IncludeCondition>"#
+            .to_string(),
         format!(
             r#"<IncludeCondition><BooleanExpression>{}
                </BooleanExpression></IncludeCondition>"#,
@@ -315,7 +329,7 @@ fn each_form_of_include_condition_is_refused() {
 
 #[test]
 fn a_parameter_carried_later_is_still_a_forward_condition() {
-    // B comes after the condition on it: contradictory 79, not 161.
+    // B comes after the condition on it: contradictory 79, not 168.
     let entries = format!(
         r#"<ParameterRefEntry parameterRef="A">{}</ParameterRefEntry>
            <ParameterRefEntry parameterRef="B"/>"#,
@@ -347,8 +361,30 @@ fn a_parameter_a_base_container_carries_is_carried() {
     compile_with(&[&text], &Options::current(""));
 }
 
+/// Refuses a document as unsupported under the given options.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+/// * `o`    - The options.
+///
+/// # Returns
+///
+/// Why it is refused, as the command line words it.
+///
+/// # Panics
+///
+/// If it is read, or refused otherwise than as unsupported.
+fn refused_with(text: &str, o: &Options) -> String {
+    match try_compile_with(&[text], o) {
+        Err(Error::Unsupported(m)) => m.render(Spelling::CommandLine),
+        Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
+        Ok(_) => panic!("read, but should be refused"),
+    }
+}
+
 #[test]
-fn an_alarm_context_on_another_packets_parameter_is_refused() {
+fn an_alarm_context_on_another_packets_parameter_is_not_yet_supported() {
     let text = doc(r#"<ParameterRefEntry parameterRef="A"/>"#).replace(
         r#"<Parameter name="A" parameterTypeRef="U8"/>"#,
         r#"<Parameter name="A" parameterTypeRef="AT"/>"#,
@@ -365,19 +401,47 @@ fn an_alarm_context_on_another_packets_parameter_is_refused() {
            </IntegerParameterType></ParameterTypeSet>"#,
     );
     let got = refused(&text);
-    assert!(got.contains("alarm of A: context 1"), "{got}");
-    assert!(got.contains("tests parameter Z (/Sat/Z)"), "{got}");
-    assert_reject_only(&got, TAG);
+    assert!(
+        got.contains(
+            "alarm of A: context 1: the condition tests parameter Z \
+             (/Sat/Z), which is not decoded before it in this packet"
+        ),
+        "{got}"
+    );
+    assert_not_yet_supported(&got);
     // Yamcs's reading is of IncludeConditions alone.
-    let got = match try_compile_with(&[&text], &yamcs()) {
-        Err(e) => e.render(Spelling::CommandLine),
-        Ok(_) => panic!("read under {YAMCS}"),
-    };
-    assert_reject_only(&got, TAG);
+    assert_not_yet_supported(&refused_with(&text, &yamcs()));
 }
 
 #[test]
-fn a_validity_condition_on_another_packets_parameter_is_refused() {
+fn an_alarm_condition_on_another_packets_parameter_is_not_yet_supported() {
+    let text = doc(r#"<ParameterRefEntry parameterRef="A"/>"#).replace(
+        r#"<Parameter name="A" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="A" parameterTypeRef="AT"/>"#,
+    );
+    let text = text.replace(
+        "</ParameterTypeSet>",
+        r#"<IntegerParameterType name="AT" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+             <DefaultAlarm><AlarmConditions><WarningAlarm>
+               <Comparison parameterRef="Z" value="1"/></WarningAlarm>
+             </AlarmConditions></DefaultAlarm>
+           </IntegerParameterType></ParameterTypeSet>"#,
+    );
+    let got = refused(&text);
+    assert!(
+        got.contains(
+            "alarm of A: the condition tests parameter Z (/Sat/Z), which \
+             is not decoded before it in this packet"
+        ),
+        "{got}"
+    );
+    assert_not_yet_supported(&got);
+    assert_not_yet_supported(&refused_with(&text, &yamcs()));
+}
+
+#[test]
+fn a_validity_condition_on_another_packets_parameter_is_not_yet_supported() {
     let text = doc(r#"<ParameterRefEntry parameterRef="A"/>"#).replace(
         r#"<Parameter name="A" parameterTypeRef="U8"/>"#,
         r#"<Parameter name="A" parameterTypeRef="U8"><ParameterProperties>
@@ -385,24 +449,62 @@ fn a_validity_condition_on_another_packets_parameter_is_refused() {
              </ValidityCondition></ParameterProperties></Parameter>"#,
     );
     let got = refused(&text);
-    assert!(got.contains("validity condition of A"), "{got}");
-    assert!(got.contains("tests parameter Z (/Sat/Z)"), "{got}");
-    assert_reject_only(&got, TAG);
-    let got = match try_compile_with(&[&text], &yamcs()) {
-        Err(e) => e.render(Spelling::CommandLine),
-        Ok(_) => panic!("read under {YAMCS}"),
-    };
-    assert_reject_only(&got, TAG);
+    assert!(
+        got.contains(
+            "validity condition of A: the condition tests parameter Z \
+             (/Sat/Z), which is not decoded before it in this packet"
+        ),
+        "{got}"
+    );
+    assert_not_yet_supported(&got);
+    assert_not_yet_supported(&refused_with(&text, &yamcs()));
 }
 
 #[test]
-fn resolve_open_and_match_implementation_cannot_both_be_given() {
-    let mut r = Resolutions::parse([format!("{TAG}:reject").as_str()]).unwrap();
-    let e = r.match_implementations([YAMCS]).unwrap_err();
-    assert!(e.to_string().contains("too: give it to one of them"), "{e}");
-    let e =
-        Resolutions::parse([format!("{TAG}:skip-entry").as_str()]).unwrap_err();
-    assert!(e.to_string().contains("no resolution 'skip-entry'"), "{e}");
+fn a_context_calibrator_on_another_packets_parameter_is_not_yet_supported() {
+    let text = doc(r#"<ParameterRefEntry parameterRef="A"/>"#).replace(
+        r#"<Parameter name="A" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="A" parameterTypeRef="CT"/>"#,
+    );
+    let text = text.replace(
+        "</ParameterTypeSet>",
+        r#"<FloatParameterType name="CT">
+             <IntegerDataEncoding sizeInBits="8">
+               <ContextCalibratorList><ContextCalibrator><ContextMatch>
+                 <Comparison parameterRef="Z" value="1"/></ContextMatch>
+                 <Calibrator><PolynomialCalibrator>
+                   <Term coefficient="2" exponent="1"/>
+                 </PolynomialCalibrator></Calibrator>
+               </ContextCalibrator></ContextCalibratorList>
+             </IntegerDataEncoding>
+           </FloatParameterType></ParameterTypeSet>"#,
+    );
+    // The rounding of the raw value is undefined 14's, settled here.
+    let round = Options::current("calibrated-rounding:half-even");
+    let got = refused_with(&text, &round);
+    assert!(
+        got.contains(
+            "a context calibrator's ContextMatch tests parameter Z \
+             (/Sat/Z), which is not decoded before it in this packet"
+        ),
+        "{got}"
+    );
+    assert_not_yet_supported(&got);
+}
+
+#[test]
+fn the_withdrawn_point_is_no_setting() {
+    // condition-outside-packet was a --resolve-open point, and the key of
+    // the Yamcs departure, before the Green Book settled every condition
+    // (2026-12-26).
+    let e = Resolutions::parse([format!("{WITHDRAWN}:reject").as_str()])
+        .unwrap_err();
+    assert!(e.to_string().contains(WITHDRAWN), "{e}");
+    let mut r = Resolutions::default();
+    let old = format!("{WITHDRAWN}:yamcs");
+    let e = r.match_implementations([old.as_str()]).unwrap_err();
+    assert!(e.to_string().contains(WITHDRAWN), "{e}");
+    r.match_implementations([YAMCS]).unwrap();
 }
 
 #[test]
@@ -503,18 +605,10 @@ fn restriction_criteria_on_another_packets_parameter_are_not_supported() {
         ),
         "{got}"
     );
-    assert!(got.contains("That is not yet supported"), "{got}");
-    assert!(got.contains(GREEN_BOOK), "{got}");
-    assert!(!got.contains("--resolve-open"), "{got}");
+    assert_not_yet_supported(&got);
     // Yamcs's reading is of IncludeConditions alone.
     assert!(!got.contains("--match-implementation"), "{got}");
-    match try_compile_with(&[&text], &yamcs()) {
-        Err(e) => {
-            let got = e.render(Spelling::CommandLine);
-            assert!(got.contains("That is not yet supported"), "{got}");
-        }
-        Ok(_) => panic!("read under {YAMCS}"),
-    }
+    assert_not_yet_supported(&refused_with(&text, &yamcs()));
 }
 
 #[test]

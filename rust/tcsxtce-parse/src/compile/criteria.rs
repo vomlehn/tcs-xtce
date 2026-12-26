@@ -214,29 +214,33 @@ fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
     ))
 }
 
-/// The tag of `--resolve-open` and `--match-implementation` for a
-/// condition on a parameter its packet doesn't carry (undefined 161).
-pub const OUTSIDE: &str = "condition-outside-packet";
+/// The key of `--match-implementation` that reads a telemetry entry's
+/// IncludeCondition on a parameter its packet doesn't carry as Yamcs does
+/// (undefined 168).
+pub const INCLUDE_OUTSIDE: &str = "include-condition-outside-packet";
 
-/// A condition on a parameter its packet doesn't carry, as the refusal
-/// of one names it: one that no entry of the packet, of a container it
-/// includes or of a base container holds (undefined 161).
+/// A condition on a parameter its packet doesn't carry before it, as the
+/// refusal of one names it (undefined 168).
 #[derive(Debug, Clone)]
 pub enum CondOf {
-    /// An entry's IncludeCondition in a telemetry container. The Green
-    /// Book settles it, and `--match-implementation
-    /// condition-outside-packet:yamcs` reads it as Yamcs does.
+    /// An entry's IncludeCondition in a telemetry container, which
+    /// `--match-implementation include-condition-outside-packet:yamcs`
+    /// reads as Yamcs does.
     Entry {
         /// The entry, such as `entry 2, a ParameterRefEntry of T`.
         entry: String,
     },
-    /// A telemetry container's RestrictionCriteria, which the Green Book
-    /// settles.
+    /// A telemetry container's RestrictionCriteria.
     Restriction,
-    /// An alarm's condition or context, or a ValidityCondition, which
-    /// `--resolve-open condition-outside-packet` covers: what the
-    /// message's place names.
-    Packet,
+    /// Any other condition read as a packet is decoded: an alarm's
+    /// condition or context, a ValidityCondition, a context calibrator's
+    /// ContextMatch, a DiscreteLookup's criteria, or a command
+    /// container entry's IncludeCondition.
+    Named {
+        /// What it is, as the message names it, such as `the condition`
+        /// or `a context calibrator's ContextMatch`.
+        what: String,
+    },
 }
 
 /// Names a parameter as a reference writes it, with its qualified name
@@ -258,23 +262,22 @@ fn as_written(name: &str, pkey: &str) -> String {
     }
 }
 
-/// What the Green Book says of a reference in an IncludeCondition or a
-/// RestrictionCriteria that no entry answers, and why tcs-xtce doesn't
-/// support it yet, for the refusals.
+/// What the Green Book says of a reference in a condition that no entry
+/// decoded before it answers, and why tcs-xtce doesn't support it yet,
+/// for the refusals.
 const GREEN_BOOK_READING: &str =
-    "the Green Book (CCSDS 660.1-G-2, 5.8.3 and 5.8.4, p. 5-29) reads \
-     such a reference as the parameter's value in \"a conceptual received \
-     telemetry table\", its last value received in any packet, or as a \
-     session variable; tcs-xtce doesn't support that yet, as it keeps no \
-     values from one packet to the next (undefined 161)";
+    "the document is valid: the Green Book (CCSDS 660.1-G-2, 3.4.4, p. \
+     3-18, and 5.8.3 and 5.8.4, p. 5-29) reads such a reference as the \
+     parameter's last recorded value, from \"a conceptual value table\", \
+     a value the container holds taking precedence; tcs-xtce doesn't \
+     support that yet, as it keeps no values from one packet to the next \
+     (undefined 168; listed under Not implemented in the manual, beside \
+     the forward-condition:history reading)";
 
-/// Refuses a condition that tests a parameter its packet doesn't carry:
-/// no entry of the packet, of a container it includes or of a base
-/// container holds it (undefined 161). An IncludeCondition or a
-/// RestrictionCriteria is refused as not supported yet, as the Green
-/// Book's reading of it needs values kept across packets; an alarm's
-/// condition or context, or a ValidityCondition, as `--resolve-open
-/// condition-outside-packet:reject` does.
+/// Refuses a condition that tests a parameter its packet doesn't carry
+/// before it, as not supported yet: the Green Book reads the reference as
+/// the parameter's last recorded value, which needs values kept across
+/// packets (undefined 168).
 ///
 /// # Arguments
 ///
@@ -289,9 +292,9 @@ const GREEN_BOOK_READING: &str =
 ///
 /// # Errors
 ///
-/// Always Unsupported, naming the Green Book's reading or the issue,
-/// and, for a telemetry entry's IncludeCondition, the setting that reads
-/// it as Yamcs does.
+/// Always Unsupported, naming the Green Book's reading and, for a
+/// telemetry entry's IncludeCondition, the setting that reads it as
+/// Yamcs does.
 pub fn outside_packet<T>(
     of: &CondOf,
     where_: &str,
@@ -305,31 +308,28 @@ pub fn outside_packet<T>(
         CondOf::Entry { entry } => unsupported(format!(
             "{where_}: {entry}: its IncludeCondition tests parameter {name}, \
              which this packet doesn't carry: {nowhere}. That is not yet \
-             supported: {GREEN_BOOK_READING}. Change the document, or give \
-             \u{1}--match-implementation {OUTSIDE}:yamcs to take the \
-             comparison as false and leave the entry out, with a warning, \
-             as Yamcs does"
+             supported, though {GREEN_BOOK_READING}. Change the document, or \
+             give \u{1}--match-implementation {INCLUDE_OUTSIDE}:yamcs to take \
+             the comparison as false and leave the entry out, with a \
+             warning, as Yamcs does"
         )),
         CondOf::Restriction => unsupported(format!(
             "{where_}: its RestrictionCriteria test parameter {name}, which \
              this packet doesn't carry: {nowhere}. That is not yet \
-             supported: {GREEN_BOOK_READING}. Change the document"
+             supported, though {GREEN_BOOK_READING}. Change the document"
         )),
-        CondOf::Packet => crate::resolve::rejected_only(
-            OUTSIDE,
-            where_,
-            &format!(
-                "the condition tests parameter {name}, which this packet \
-                 doesn't carry: {nowhere}, so the condition can never be \
-                 evaluated (undefined 161)"
-            ),
-        ),
+        CondOf::Named { what } => unsupported(format!(
+            "{where_}: {what} tests parameter {name}, which is not decoded \
+             before it in this packet. Where no entry of the packet holds \
+             it, that is not yet supported, though {GREEN_BOOK_READING}. \
+             Change the document"
+        )),
     }
 }
 
 /// What leaving out the comparisons of a condition on parameters its
 /// packet doesn't carry leaves of it, as `--match-implementation
-/// condition-outside-packet:yamcs` reads a telemetry entry's
+/// include-condition-outside-packet:yamcs` reads a telemetry entry's
 /// IncludeCondition: each such comparison false, as Yamcs finds it
 /// undefined and includes an entry only where its condition holds.
 #[derive(Debug, Clone, PartialEq)]
@@ -409,10 +409,9 @@ fn prune_and(
     match (never, changed) {
         (true, _) => Pruned::Never,
         (false, false) => Pruned::Kept,
-        (false, true) => Pruned::Rest(x::ANDedConditionsType {
-            at: a.at.clone(),
-            items,
-        }),
+        (false, true) => {
+            Pruned::Rest(x::ANDedConditionsType { at: a.at, items })
+        }
     }
 }
 
@@ -456,10 +455,9 @@ fn prune_or(
     match (items.is_empty(), changed) {
         (true, _) => Pruned::Never,
         (false, false) => Pruned::Kept,
-        (false, true) => Pruned::Rest(x::ORedConditionsType {
-            at: o.at.clone(),
-            items,
-        }),
+        (false, true) => {
+            Pruned::Rest(x::ORedConditionsType { at: o.at, items })
+        }
     }
 }
 
@@ -3733,7 +3731,7 @@ impl Compiler<'_> {
                 );
             }
             // A condition's comparison on a parameter the packet doesn't
-            // carry at all (undefined 161).
+            // carry before it (undefined 168).
             if let Some(of) = self
                 .condition
                 .as_ref()
@@ -3889,7 +3887,7 @@ impl Compiler<'_> {
 
     /// Says whether a telemetry packet carries a parameter a condition
     /// names: an entry before the condition, or one after it, which
-    /// `--resolve-open forward-condition` settles (undefined 161).
+    /// `--resolve-open forward-condition` settles (undefined 168).
     ///
     /// # Arguments
     ///
@@ -3911,10 +3909,11 @@ impl Compiler<'_> {
     }
 
     /// Leaves out of a telemetry entry's IncludeCondition each comparison
-    /// on a parameter its packet doesn't carry, as `--match-implementation
-    /// condition-outside-packet:yamcs` reads it (undefined 161): such a
-    /// comparison is false, so a ComparisonList or ANDedConditions that
-    /// has one is false, and ORedConditions keep their other terms.
+    /// on a parameter its packet doesn't carry, as
+    /// `--match-implementation include-condition-outside-packet:yamcs`
+    /// reads it (undefined 168): such a comparison is false, so a
+    /// ComparisonList or ANDedConditions that has one is false, and
+    /// ORedConditions keep their other terms.
     ///
     /// # Arguments
     ///
@@ -3987,9 +3986,9 @@ impl Compiler<'_> {
             _ => unreachable!("only a BooleanExpression is rebuilt"),
         };
         Pruned::Rest(x::MatchCriteriaType {
-            at: m.at.clone(),
+            at: m.at,
             choice: M::BooleanExpression(x::BooleanExpressionType {
-                at: b.at.clone(),
+                at: b.at,
                 choice,
             }),
         })

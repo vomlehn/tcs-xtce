@@ -15,7 +15,8 @@ use super::checks::edc_items;
 use super::commands::{and_text, asserted};
 use super::container_segments::Planned;
 use super::criteria::{
-    entry_text, set_inputs, ArgKey, CondOf, CritRef, Pruned, XRef, OUTSIDE,
+    entry_text, set_inputs, ArgKey, CondOf, CritRef, Pruned, XRef,
+    INCLUDE_OUTSIDE,
 };
 use super::layout::{
     check_aligned, copy_alignment, fixed_bits, max_bits, measure,
@@ -949,8 +950,8 @@ impl<'a> Compiler<'a> {
     /// Compiles a telemetry container's RestrictionCriteria. One that
     /// tests a parameter the packet doesn't carry is refused as not
     /// supported yet, as the Green Book reads it as the parameter's last
-    /// received value, which needs values kept across packets (undefined
-    /// 161).
+    /// recorded value, which needs values kept across packets (undefined
+    /// 168).
     ///
     /// # Arguments
     ///
@@ -982,15 +983,15 @@ impl<'a> Compiler<'a> {
 
     /// Compiles a telemetry entry's IncludeCondition. One that tests a
     /// parameter the packet doesn't carry is refused as not supported yet,
-    /// as the Green Book reads it as the parameter's last received value,
-    /// which needs values kept across packets (undefined 161); under
-    /// `--match-implementation condition-outside-packet:yamcs` it is read
-    /// as Yamcs reads it, each comparison on such a parameter false, with
-    /// a warning for each such parameter naming the container, the entry
-    /// and the parameter, where Yamcs says nothing. An entry so left out
-    /// carries nothing: its parameters are no longer laid out later, so
-    /// that a later condition on one is read the same way, as Yamcs finds
-    /// it undefined too.
+    /// as the Green Book reads it as the parameter's last recorded value,
+    /// which needs values kept across packets (undefined 168); under
+    /// `--match-implementation include-condition-outside-packet:yamcs` it
+    /// is read as Yamcs reads it, each comparison on such a parameter
+    /// false, with a warning for each such parameter naming the container,
+    /// the entry and the parameter, where Yamcs says nothing. An entry so
+    /// left out carries nothing: its parameters are no longer laid out
+    /// later, so that a later condition on one is read the same way, as
+    /// Yamcs finds it undefined too.
     ///
     /// # Arguments
     ///
@@ -1020,7 +1021,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<Option<Vec<Term>>> {
         use x::EntryListChoice as E;
         let mut rest = None;
-        if self.resolve.departs(OUTSIDE).is_some() {
+        if self.resolve.departs(INCLUDE_OUTSIDE).is_some() {
             let mut missing = Vec::new();
             let pruned = self.prune_outside(c, path, scope, &mut missing);
             let never = pruned == Pruned::Never;
@@ -1033,11 +1034,11 @@ impl<'a> Compiler<'a> {
             if never && segment {
                 return unsupported(format!(
                     "{where_}: {entry}: its IncludeCondition tests parameter \
-                     {}, which this packet doesn't carry (undefined 161), so \
-                     \u{2}--match-implementation {OUTSIDE}:yamcs would leave \
-                     the entry out; leaving out a segment entry, one part of \
-                     a value or container laid out in segments, is not \
-                     built: change the document",
+                     {}, which this packet doesn't carry (undefined 168), \
+                     so \u{2}--match-implementation {INCLUDE_OUTSIDE}:yamcs \
+                     would leave the entry out; leaving out a segment entry, \
+                     one part of a value or container laid out in segments, \
+                     is not built: change the document",
                     missing.join(", ")
                 ));
             }
@@ -1051,8 +1052,9 @@ impl<'a> Compiler<'a> {
                 self.warn(format!(
                     "{where_}: {entry}: its IncludeCondition tests parameter \
                      {name}, which this packet doesn't carry (undefined \
-                     161); under \u{2}--match-implementation {OUTSIDE}:yamcs \
-                     a comparison on it is false, as Yamcs takes it, {then}"
+                     168); under \u{2}--match-implementation \
+                     {INCLUDE_OUTSIDE}:yamcs a comparison on it is false, as \
+                     Yamcs takes it, {then}"
                 ));
             }
             match pruned {
@@ -1162,13 +1164,14 @@ impl<'a> Compiler<'a> {
             let entry_fills = self.tail_fills.len();
             let cond = match en.cond {
                 Some(c) => {
-                    let text = entry_text(n + 1, en.kind, en.name.as_deref());
+                    let text = entry_text(n + 1, en.kind, en.name);
                     match self
                         .include_condition(c, ch, &text, path, scope, &where_)?
                     {
                         Some(terms) => Some(terms),
                         // Left out under --match-implementation
-                        // condition-outside-packet:yamcs (undefined 161).
+                        // include-condition-outside-packet:yamcs
+                        // (undefined 168).
                         None => continue,
                     }
                 }

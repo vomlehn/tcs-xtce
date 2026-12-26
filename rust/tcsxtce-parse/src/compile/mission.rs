@@ -3520,9 +3520,11 @@ impl<'a> Compiler<'a> {
         // Node::record_raws): it equals the value the check computes, or
         // decoding fails with BadChecksum.
         self.received = true;
-        // One on a parameter the packet doesn't carry is refused
-        // (undefined 161).
-        self.condition = Some(CondOf::Packet);
+        // One on a parameter the packet doesn't carry is refused as not
+        // yet supported (undefined 168).
+        self.condition = Some(CondOf::Named {
+            what: "the condition".to_string(),
+        });
         let ts = self.match_(mc, path, scope, where_, None);
         self.condition = None;
         self.received = false;

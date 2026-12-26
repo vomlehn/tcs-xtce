@@ -642,12 +642,13 @@ fn change_per_second_alarms_on_a_time_without_seconds_are_refused() {
 }
 
 /// What says an alarm of A's condition tests B, which isn't in the
-/// packet (undefined 161).
+/// packet (undefined 168).
 const B_OUTSIDE: &str = "alarm of A: the condition tests parameter B \
-                         (/Sat/B), which this packet doesn't carry";
+                         (/Sat/B), which is not decoded before it in \
+                         this packet";
 
 /// What says a custom alarm of A reads B, which isn't in the packet: an
-/// algorithm's input, not a condition's comparison, so not undefined 161.
+/// algorithm's input, not a condition's comparison, so not undefined 168.
 const INPUT_OUTSIDE: &str =
     "alarm of A: criterion on /Sat/B, which is not decoded before it";
 
@@ -677,7 +678,7 @@ fn alarm_conditions_that_cannot_be_evaluated_are_refused() {
         <Comparison parameterRef="B" value="1"/></WarningAlarm>
         </AlarmConditions></DefaultAlarm>"#;
     assert_alarm_dropped(alarm, B_OUTSIDE);
-    assert_reject_only(&unsupported(&alarm_mission(alarm, "A")), OUTSIDE_TAG);
+    assert_not_yet_supported(&unsupported(&alarm_mission(alarm, "A")));
 }
 
 #[test]
@@ -849,20 +850,37 @@ fn errors_in_validity_conditions_fail_whatever_the_options() {
 }
 
 /// What says an alarm context of A tests B, which isn't in the packet
-/// (undefined 161).
+/// (undefined 168).
 const OUTSIDE: &str = "alarm of A: context 1: the condition tests \
-                       parameter B (/Sat/B), which this packet doesn't \
-                       carry";
+                       parameter B (/Sat/B), which is not decoded before \
+                       it in this packet";
 
-/// The tag of `--resolve-open` for a condition on a parameter the packet
-/// doesn't carry (undefined 161).
-const OUTSIDE_TAG: &str = "condition-outside-packet";
+/// Checks that a refusal of a condition on a parameter the packet
+/// doesn't carry says that the document is valid, and that reading the
+/// parameter's last recorded value, as the Green Book does, is not yet
+/// supported, with no `--resolve-open` point (undefined 168).
+///
+/// # Arguments
+///
+/// * `got` - The refusal.
+fn assert_not_yet_supported(got: &str) {
+    for part in [
+        "not yet supported",
+        "the document is valid",
+        "CCSDS 660.1-G-2, 3.4.4",
+        "last recorded value",
+        "(undefined 168;",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+    assert!(!got.contains("--resolve-open"), "{got}");
+}
 
 #[test]
 fn alarm_contexts_that_cannot_be_evaluated_are_refused() {
     let e = unsupported(&alarm_mission(&format!("{RANGES}{CONTEXT}"), "A"));
     assert!(e.contains(OUTSIDE), "{e}");
-    assert_reject_only(&e, OUTSIDE_TAG);
+    assert_not_yet_supported(&e);
 }
 
 #[test]
@@ -1002,9 +1020,13 @@ fn validity_conditions_that_cannot_be_evaluated_are_refused() {
     // B isn't in the packet, so A's validity can't be told from it.
     let e = unsupported(&validity_mission("A"));
     assert!(
-        e.contains("validity condition of A") && e.contains("/Sat/B"),
+        e.contains(
+            "validity condition of A: the condition tests parameter \
+                    B (/Sat/B), which is not decoded before it"
+        ),
         "{e}"
     );
+    assert_not_yet_supported(&e);
 }
 
 #[test]
