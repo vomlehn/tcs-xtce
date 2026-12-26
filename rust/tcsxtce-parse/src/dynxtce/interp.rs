@@ -1154,8 +1154,12 @@ pub(crate) fn apply(
             // spline-outside:clamp (undefined 96), a value outside the
             // points takes the nearer end point's value.
             let x = s.clamp_range().map_or(x, |(lo, hi)| x.clamp(lo, hi));
-            if s.orders.is_empty() {
-                pk::spline(x, &s.points, s.order as u32, s.extrapolate, F)?
+            let order = s.order as u32;
+            if s.earlier_at_shared {
+                // spline-point-order:step-above (undefined 118).
+                pk::spline_step_above(x, &s.points, order, s.extrapolate, F)?
+            } else if s.orders.is_empty() {
+                pk::spline(x, &s.points, order, s.extrapolate, F)?
             } else {
                 spline_orders(s, x)?
             }

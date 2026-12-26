@@ -4179,11 +4179,13 @@ impl Mission {
         (!n.abstract_).then_some(n.max_bytes as usize)
     }
 
-    /// Gives a meta-command's significances, as data: its own
-    /// DefaultSignificance and ContextSignificances, then each base's in
-    /// turn, each marked with the meta-command that gives it. Which holds
-    /// is the application's to decide; [`Mission::default_significance`]
-    /// gives the Green Book's reading of the default.
+    /// Gives a meta-command's significances in force, as data, as the
+    /// Element Description's Table 4-20 gives them: first its
+    /// DefaultSignificance, else its nearest base's (a base's that its
+    /// own overrides isn't given), then every ContextSignificance, its
+    /// own and then each base's in turn; each is marked with the
+    /// meta-command that gives it. Which holds is the application's to
+    /// decide; [`Mission::default_significance`] gives the default.
     ///
     /// # Arguments
     ///
@@ -4204,8 +4206,8 @@ impl Mission {
     /// Gives the significance a meta-command has when no context's holds:
     /// its own DefaultSignificance, else its nearest base's, as the
     /// Element Description's Table 4-20 says (incomplete 27);
-    /// [`Mission::significance`] gives every significance, its contexts'
-    /// too.
+    /// [`Mission::significance`] gives every significance in force, its
+    /// contexts' too.
     ///
     /// # Arguments
     ///

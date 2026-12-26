@@ -15,7 +15,7 @@
 # XTCE version the editor holds documents to, by fixed address, since the
 # editor has rules for exactly those versions and no others:
 #
-#   xtce-<version>.xsd, XTCE-<version>.pdf   for 1.1, 1.2 and 1.3
+#   xtce-<version>.xsd, XTCE-<version>.pdf   for 1.2 and 1.3
 #
 # `make ccsds`, which `make` also does, fetches once, by fixed address,
 # the CCSDS books on XTCE that docs/xtce-issues.rst cites, and the Space
@@ -42,9 +42,8 @@ CATALOG_NS    := urn:oasis:names:tc:entity:xmlns:xml:catalog
 all: fetch ccsds
 
 # The versions the editor knows, and where OMG publishes each one's schema.
-# XTCE 1.0's schema was published only inside its specification.
-EDITOR_VERSIONS := 1.1 1.2 1.3
-XSD_URL_1.1     := https://www.omg.org/spec/XTCE/20061101/06-11-06.xsd
+# tcs-xtce reads neither XTCE 1.0 nor 1.1.
+EDITOR_VERSIONS := 1.2 1.3
 XSD_URL_1.2     := https://www.omg.org/spec/XTCE/20180204/SpaceSystem.xsd
 XSD_URL_1.3     := https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd
 EDITOR_FILES    := $(foreach v,$(EDITOR_VERSIONS),xtce-$(v).xsd XTCE-$(v).pdf)

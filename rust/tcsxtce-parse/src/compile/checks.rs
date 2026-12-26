@@ -524,8 +524,8 @@ impl<'a> Compiler<'a> {
                     &format!(
                         "{has}; to have it made and checked, add a \
                          parameterRef naming the field that holds the \
-                         value (XTCE 1.1 and 1.2 had no parameterRef, so a \
-                         document converted from them needs one added)"
+                         value (XTCE 1.2 had no parameterRef, so a \
+                         document converted from it needs one added)"
                     ),
                 );
             }

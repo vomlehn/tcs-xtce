@@ -87,9 +87,9 @@ VERSIONS = """\
 Differences
 ===========
 
-1. .. _v1112-001:
+1. .. _v1213-001:
 
-   **1112-001** Related issue: `undefined 1
+   **1213-001** Related issue: `undefined 1
    <xtce-issues.html#undefined-1>`__.
 """
 
@@ -220,8 +220,8 @@ class XrefCheckTest(unittest.TestCase):
         with one whose issues link back, nothing is reported."""
         back = ISSUES.replace("<tcs-xtce.html#reading-undefined-1>`__.",
                               "<tcs-xtce.html#reading-undefined-1>`__. Version "
-                              "difference: `1112-001 "
-                              "<xtce-version-differences.html#v1112-001>`__.")
+                              "difference: `1213-001 "
+                              "<xtce-version-differences.html#v1213-001>`__.")
         self.assertEqual(
             self.tree(**{"docs/xtce-issues.rst": back,
                          "docs/xtce-version-differences.rst": VERSIONS}), [])
@@ -230,7 +230,7 @@ class XrefCheckTest(unittest.TestCase):
         """An issue a version difference names that doesn't link back
         is reported."""
         f = self.tree(**{"docs/xtce-version-differences.rst": VERSIONS})
-        self.only(f, "docs/xtce-issues.rst:4:", "v1112-001",
+        self.only(f, "docs/xtce-issues.rst:4:", "v1213-001",
                   "doesn't link back to the version difference")
 
     def test_a_version_difference_naming_no_issue(self):

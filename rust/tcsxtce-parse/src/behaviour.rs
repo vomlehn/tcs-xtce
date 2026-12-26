@@ -298,6 +298,9 @@ pub fn find(text: &[u8]) -> Vec<Found> {
     let Ok(mut r) = Reader::new(&text) else {
         return out;
     };
+    // An earlier version's document read by name has its behaviour found
+    // too; reading it refuses one not read so.
+    r.allow_earlier();
     if r.root().is_err() {
         return out;
     }

@@ -675,11 +675,16 @@ impl<'a> Compiler<'a> {
     /// it is, which tcs-xtce follows with no option, and so a parameter
     /// to set is never refused here. `release`, which no verifier checks,
     /// and `failed`, which isn't a step in the order of stages, are never
-    /// refused here either; nor is anything of a meta-command with no
-    /// verifiers at all, its bases' included: the Element Description
-    /// starts its alarm suspensions at its release (660.1-G-2 4.4.5.3.8),
-    /// and its Interlock is released at once, every stage it could wait
-    /// for being reached at release.
+    /// refused here either; nor is an alarm suspension of a meta-command
+    /// with no verifiers at all, its bases' included, which the Element
+    /// Description takes to have been released (660.1-G-2 4.4.5.3.8), and
+    /// so starts at its release. The Interlock of such a meta-command is
+    /// refused like any other (the user, 2026-12-25, Q478): the Element
+    /// Description says nothing of an Interlock waiting for a stage with
+    /// no verifier, and has the Interlock "tied to a verifier"
+    /// (4.4.5.3.5.5); under `stage-without-verifier:assumed` it is
+    /// released when the command is, each stage being reached in turn
+    /// from release.
     ///
     /// A stage is reached as a restricted verifier says where every
     /// verifier of it has an ArgumentRestrictionList; under
@@ -702,14 +707,13 @@ impl<'a> Compiler<'a> {
         verifiers: &[Verifier],
         sending: &Sending,
     ) -> Result<()> {
-        // A meta-command with no verifiers at all starts its suspensions
-        // at release, as the Element Description settles, and releases
-        // its Interlock at once.
-        if verifiers.is_empty() {
-            return Ok(());
-        }
         let missing_refused =
             self.resolve.is("stage-without-verifier", "reject");
+        // A meta-command with no verifiers at all is taken to have been
+        // released, as the Element Description settles for its alarm
+        // suspensions (4.4.5.3.8), which so start at release. Its
+        // Interlock is still looked at below.
+        let unverified = verifiers.is_empty();
         let mut waiting: Vec<(String, &str, &str)> = Vec::new();
         if let Some(il) = &sending.interlock {
             waiting.push((
@@ -718,7 +722,12 @@ impl<'a> Compiler<'a> {
                 &il.wait_for,
             ));
         }
-        for s in &sending.suspensions {
+        let suspensions: &[AlarmSuspension] = if unverified {
+            &[]
+        } else {
+            &sending.suspensions
+        };
+        for s in suspensions {
             waiting.push((
                 format!(
                     "its ParameterToSuspendAlarmsOn {} (given by {})",
@@ -782,6 +791,25 @@ impl<'a> Compiler<'a> {
                              the stage a verifier with no \
                              ArgumentRestrictionList",
                             of[0].by
+                        ),
+                    );
+                }
+                if missing_refused && unverified {
+                    return rejected(
+                        "stage-without-verifier",
+                        &format!("meta-command {}", qname(key)),
+                        &format!(
+                            "{what} waits for the stage \
+                             {attribute}=\"{stage}\", but neither the \
+                             meta-command nor any base it extends gives a \
+                             VerifierSet with any verifier, so nothing \
+                             tells when that stage is reached; the Element \
+                             Description takes a command with no verifiers \
+                             to have been released, but says nothing of an \
+                             Interlock waiting for a later stage \
+                             (incomplete 12). Give the meta-command a \
+                             {element}, or have its Interlock wait for \
+                             release"
                         ),
                     );
                 }

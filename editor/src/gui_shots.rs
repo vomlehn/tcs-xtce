@@ -598,18 +598,27 @@ fn problems(dir: &Path) {
     snap(win, "problems-3", 0, HEIGHT);
 }
 
-/// The picture of converting a document to another version.
+/// The picture of converting a document to another version.  The
+/// document is given a systemType, which XTCE 1.2 has no place for, so
+/// that the conversion to 1.2 has a loss to show.
 ///
 /// # Arguments
 ///
 /// * `dir` - The directory to open it in.
 fn converting(dir: &Path) {
-    let (app, w) = open(dir, "simple-string/simple_string.xtce", &[]);
+    let (app, w) = open(
+        dir,
+        "simple-string/simple_string.xtce",
+        &[(
+            r#"name="SimpleString">"#,
+            r#"name="SimpleString" systemType="asset">"#,
+        )],
+    );
     let win = w.window();
     click(win, at(&w, "Version", 0.0));
     snap(win, "convert-1", 0, 130);
     key(win, Key::Escape.into(), false);
-    w.invoke_convert("1.1".into());
+    w.invoke_convert("1.2".into());
     let dialog = app
         .borrow()
         .converting

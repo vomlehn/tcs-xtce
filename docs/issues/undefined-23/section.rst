@@ -40,6 +40,3 @@ other escapes "etc." covers is still open.
 
 tcs-xtce's reading: `undefined 23 in the manual
 <tcs-xtce.html#reading-undefined-23>`__.
-
-Differences between XTCE versions that bear on it: `1112-585
-<xtce-version-differences.html#v1112-585>`__.

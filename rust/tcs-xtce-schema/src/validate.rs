@@ -899,18 +899,18 @@ mod tests {
 
     #[test]
     fn holds_a_document_to_its_own_version() {
-        // A 1.3 element in a 1.1 document: 1.1 has no such thing.
+        // A 1.2 document is checked against the 1.2 schema, not 1.3's.
         let doc = Document::parse(&format!(
             "<SpaceSystem xmlns=\"{}\" name=\"S\"><TelemetryMetaData>\
              <ParameterTypeSet><BinaryParameterType name=\"b\">\
              <BinaryDataEncoding><SizeInBits><FixedValue>8</FixedValue>\
              </SizeInBits></BinaryDataEncoding></BinaryParameterType>\
              </ParameterTypeSet></TelemetryMetaData></SpaceSystem>",
-            Version::V1_1.namespace()
+            Version::V1_2.namespace()
         ))
         .unwrap();
         let r = check(&doc);
-        assert_eq!(r.version, Some(Version::V1_1));
+        assert_eq!(r.version, Some(Version::V1_2));
     }
 
     #[test]
