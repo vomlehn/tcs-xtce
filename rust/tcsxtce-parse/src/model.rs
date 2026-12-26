@@ -5565,9 +5565,11 @@ pub struct Node {
     pub algorithms: Vec<Algorithm>,
     /// The hooks decoding or encoding it calls.
     pub hooks: Vec<Shared<Hook>>,
-    /// A meta-command's significances: its own, then each base's in
-    /// turn, each marked with the meta-command that gives it. Not part
-    /// of the canonical text.
+    /// A meta-command's significances in force (Table 4-20 of the
+    /// Element Description): its DefaultSignificance, else its nearest
+    /// base's, then each ContextSignificance, its own and then each
+    /// base's in turn, each marked with the meta-command that gives it.
+    /// Not part of the canonical text.
     pub significance: Vec<Significance>,
     /// A meta-command's verifiers, its bases' combined with its own as
     /// `--resolve-open verifier-inheritance` reads them. Not part of the

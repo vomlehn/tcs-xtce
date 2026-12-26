@@ -4896,9 +4896,12 @@ Verifiers and significance
    `reading-contradictory-66`_); a ``CheckWindow`` without
    ``timeToStartChecking`` is read as ``--resolve-open
    check-window-start`` says (see `reading-undefined-144`_).
-   ``Mission::significance`` gives each
-   significance along the chain of base meta-commands, its own first,
-   with its context's condition, ``reasonForWarning`` (``None`` when
+   ``Mission::significance`` gives each significance in force, as the
+   Element Description's Table 4-20 says: the meta-command's own
+   ``DefaultSignificance``, else its nearest base's (a base's that its
+   own overrides isn't given), then each ``ContextSignificance`` along
+   the chain of base meta-commands, its own first; each with its
+   context's condition, ``reasonForWarning`` (``None`` when
    not given, which the schemas give no default, told from one given
    empty), ``consequenceLevel`` (see `reading-contradictory-63`_), the
    SpaceSystem at risk (see `reading-undefined-54`_) and whether sending

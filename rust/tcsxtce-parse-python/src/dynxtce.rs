@@ -2575,10 +2575,12 @@ impl Mission {
             .collect()
     }
 
-    /// Gives a meta-command's significances, as data: its own
-    /// DefaultSignificance and ContextSignificances, then each base's in
-    /// turn, each marked with the meta-command that gives it. Which holds
-    /// is the application's to decide.
+    /// Gives a meta-command's significances in force, as data, as the
+    /// Element Description's Table 4-20 gives them: its
+    /// DefaultSignificance, else its nearest base's, then each
+    /// ContextSignificance, its own and then each base's in turn, each
+    /// marked with the meta-command that gives it. Which holds is the
+    /// application's to decide.
     ///
     /// # Arguments
     ///

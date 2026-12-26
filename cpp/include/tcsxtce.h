@@ -15500,8 +15500,10 @@ xtce_dyn_result xtce_dyn_verifier_window_input_text(
 	xtce_dyn_verifier_window_input_text((m), (h), (i), (check), (j),   \
 		(which), XTCE_MUTN_(buf, cap), (len))
 
-/** Gives how many significances a meta-command has: its own
- * DefaultSignificance and ContextSignificances, then each base's in turn.
+/** Gives how many significances a meta-command has in force, as the
+ * Element Description's Table 4-20 gives them: its DefaultSignificance,
+ * else its nearest base's, then each ContextSignificance, its own and then
+ * each base's in turn.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -15662,7 +15664,7 @@ size_t xtce_dyn_default_significance_count(const xtce_dyn_mission* m,
 
 /** Gives one of the significances a meta-command has when no context's
  * holds, as xtce_dyn_default_significance_count counts them, by its place
- * among xtce_dyn_significance's, its own first.
+ * among xtce_dyn_significance's.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -19426,8 +19428,10 @@ public:
 			[&](std::size_t i) { return verifier_at(h, i); });
 	}
 
-	/** Gives a meta-command's significances, as data: its own, then
-	 * each base's in turn.
+	/** Gives a meta-command's significances in force, as data, as the
+	 * Element Description's Table 4-20 gives them: its
+	 * DefaultSignificance, else its nearest base's, then each
+	 * ContextSignificance, its own and then each base's in turn.
 	 *
 	 * @param h  The meta-command.
 	 * @return   The significances, none for a container, or why they

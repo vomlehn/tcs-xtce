@@ -5170,9 +5170,12 @@ verifier's <tt class="docutils literal">ReturnParmRef</tt> and an execution veri
 <a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>); a <tt class="docutils literal">CheckWindow</tt> without
 <tt class="docutils literal">timeToStartChecking</tt> is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">check-window-start</span></tt> says (see <a class="reference internal" href="#reading-undefined-144">reading-undefined-144</a>).
-<tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each
-significance along the chain of base meta-commands, its own first,
-with its context's condition, <tt class="docutils literal">reasonForWarning</tt> (<tt class="docutils literal">None</tt> when
+<tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each significance in force, as the
+Element Description's Table 4-20 says: the meta-command's own
+<tt class="docutils literal">DefaultSignificance</tt>, else its nearest base's (a base's that its
+own overrides isn't given), then each <tt class="docutils literal">ContextSignificance</tt> along
+the chain of base meta-commands, its own first; each with its
+context's condition, <tt class="docutils literal">reasonForWarning</tt> (<tt class="docutils literal">None</tt> when
 not given, which the schemas give no default, told from one given
 empty), <tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>), the
 SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>) and whether sending
@@ -8897,7 +8900,12 @@ point, which the default refuses when they come.</p>
 from a base meta-command in another SpaceSystem is rejected;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">space-system-at-risk:defining</span></tt> takes the base's
 SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-command's. A base in
-the same SpaceSystem needs neither.</p>
+the same SpaceSystem needs neither. Only a significance in force is
+inherited, as the Element Description's Table 4-20 gives them: a
+base's <tt class="docutils literal">DefaultSignificance</tt> that the derived meta-command's own
+overrides puts no SpaceSystem at risk, and is never refused here;
+an inherited <tt class="docutils literal">DefaultSignificance</tt> that is in force, and every
+inherited <tt class="docutils literal">ContextSignificance</tt>, can be.</p>
 </li>
 </ol>
 <ol class="arabic" start="57">
@@ -16690,7 +16698,10 @@ it is a whole number from 0 to the size's largest.</td>
 <td>A meta-command that inherits a <tt class="docutils literal">Significance</tt> without
 <tt class="docutils literal">spaceSystemAtRisk</tt> from a base meta-command in another
 SpaceSystem is rejected, as which SpaceSystem is &quot;the current
-SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xtce-issues.html#undefined-54">undefined 54</a>).</td>
+SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xtce-issues.html#undefined-54">undefined 54</a>). Only a
+significance in force is inherited (Table 4-20 of the Element
+Description): a base's <tt class="docutils literal">DefaultSignificance</tt> that the meta-command's
+own overrides is not, and is never rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">defining</tt></td>
