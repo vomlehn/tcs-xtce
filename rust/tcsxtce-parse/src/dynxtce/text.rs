@@ -28,7 +28,7 @@ use crate::compile::json::column_order;
 use crate::model::{Count, Encoding, Lit, Step, VType};
 use crate::pyfmt::repr;
 
-use crate::dynxtce::api::{kind_name, Datum, SetError, Store};
+use crate::dynxtce::api::{value_kind_name, Datum, SetError, Store};
 use crate::dynxtce::wide::{self, WideInt};
 use crate::dynxtce::{LookupError, Mission, NodeId, SlotId, Slots, Type};
 
@@ -84,6 +84,14 @@ pub enum ValueError {
         /// The field, as the documents name it.
         field: String,
     },
+    /// The field's raw value was asked for, and it has none yet: it holds
+    /// an engineering value, given by the program or by its initialValue,
+    /// whose raw value only encoding works out (see
+    /// [`crate::dynxtce::RawValue::NotYetEncoded`]). Not a fault.
+    NotYetEncoded {
+        /// The field, as the documents name it.
+        field: String,
+    },
 }
 
 impl fmt::Display for ValueError {
@@ -107,6 +115,13 @@ impl fmt::Display for ValueError {
                  type is known; give or get each of its members or \
                  elements by name instead, such as {field}.member or \
                  {field}[0]"
+            ),
+            ValueError::NotYetEncoded { field } => write!(
+                f,
+                "{field} has no raw value yet: it holds an engineering value, \
+                 calibrated or a time, whose raw value is what encoding \
+                 works out from it; pack a packet holding it and unpack \
+                 that, or give it a raw value, to have one"
             ),
         }
     }
@@ -147,7 +162,8 @@ fn datum_kind(d: Datum<'_>) -> &'static str {
 /// # Returns
 ///
 /// The literal, or `None` if the value is of another kind than the
-/// type's.
+/// type's, or, under `--resolve-open boolean-value:string`, a boolean's
+/// text that is neither of its type's strings.
 fn datum_lit(vt: &VType, d: Datum<'_>) -> Option<Lit> {
     let time = crate::dynxtce::time_kind(vt).is_some();
     Some(match (vt.kind.as_str(), d) {
@@ -158,7 +174,15 @@ fn datum_lit(vt: &VType, d: Datum<'_>) -> Option<Lit> {
         ("float", Datum::Time(x)) if time => Lit::Float(x),
         ("float", Datum::Int(i)) => Lit::Float(i as f64),
         ("enum", Datum::Enum(i)) => Lit::Int(i.into()),
-        ("bool", Datum::Bool(b)) => Lit::Bool(b),
+        ("bool", Datum::Bool(b)) if !vt.bool_text => Lit::Bool(b),
+        // Under boolean-value:string a boolean's value is one of its
+        // type's two strings, as a slot of the type holds it.
+        ("bool", Datum::Str(s)) if vt.bool_text && s == vt.one_string => {
+            Lit::Bool(true)
+        }
+        ("bool", Datum::Str(s)) if vt.bool_text && s == vt.zero_string => {
+            Lit::Bool(false)
+        }
         ("string", Datum::Str(s)) => Lit::Str(s.to_string()),
         ("binary", Datum::Binary(b)) => Lit::Bytes(b.to_vec()),
         _ => return None,
@@ -167,8 +191,10 @@ fn datum_lit(vt: &VType, d: Datum<'_>) -> Option<Lit> {
 
 /// Converts a literal the reader of a document's values gives for a
 /// scalar type to the value a slot of the type holds: an enumeration's as
-/// its value, a time's as a time, and an integer too wide for 128 bits as
-/// a wide one.
+/// its value, a time's as a time, an integer too wide for 128 bits as a
+/// wide one, and a boolean, under `--resolve-open boolean-value:string`
+/// (ambiguous 22), as the text of its oneStringValue or zeroStringValue,
+/// as [`crate::dynxtce::api::typed_datum`] gives a slot's value.
 ///
 /// # Arguments
 ///
@@ -181,7 +207,7 @@ fn datum_lit(vt: &VType, d: Datum<'_>) -> Option<Lit> {
 /// The value, or `None` for an array's or aggregate's literal, or an
 /// integer too wide for any slot.
 pub(crate) fn lit_datum<'l>(
-    vt: &VType,
+    vt: &'l VType,
     lit: &'l Lit,
     wide: &'l mut Option<WideInt>,
 ) -> Option<Datum<'l>> {
@@ -203,6 +229,11 @@ pub(crate) fn lit_datum<'l>(
             Datum::Time(*x)
         }
         Lit::Float(x) => Datum::Float(*x),
+        // The reader reads a boolean's literal, whichever of the type's
+        // strings it is written as, as true or false; under
+        // boolean-value:string a slot of the type holds the string.
+        Lit::Bool(true) if vt.bool_text => Datum::Str(&vt.one_string),
+        Lit::Bool(false) if vt.bool_text => Datum::Str(&vt.zero_string),
         Lit::Bool(b) => Datum::Bool(*b),
         Lit::Str(s) => Datum::Str(s),
         Lit::Bytes(b) => Datum::Binary(b),
@@ -558,6 +589,8 @@ fn json(
             Ok(())
         }
         (Encoding::Array(a), Lit::Array(items)) => {
+            // The error names a setting with a mark; `write_lit` words it
+            // in the caller's terms.
             json_array(a, items, vx, out)
         }
         (_, Lit::Int(x)) if vt.kind == "enum" => {
@@ -645,7 +678,7 @@ fn json_array(
         return Err(format!(
             "it is an array of {} dimensions, which XTCE doesn't say whether \
              to write as arrays inside arrays or as one array of every \
-             element (ambiguous 18); --resolve-open json-dimensions:nested \
+             element (ambiguous 18); \x02--resolve-open json-dimensions:nested \
              writes arrays inside arrays",
             shape.len()
         ));
@@ -749,9 +782,10 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `vt`   - The type.
-    /// * `lit`  - The value.
-    /// * `here` - Names the value, for error messages.
+    /// * `vt`       - The type.
+    /// * `lit`      - The value.
+    /// * `here`     - Names the value, for error messages.
+    /// * `spelling` - The terms an error names a setting in.
     ///
     /// # Returns
     ///
@@ -766,11 +800,14 @@ impl Mission {
         vt: &VType,
         lit: &Lit,
         here: &str,
+        spelling: crate::setting::Spelling,
     ) -> Result<String, ValueError> {
         let vx = self.value_rules();
+        // The reasons name a setting with a mark; each is worded in the
+        // caller's terms here, the one place they leave.
         let fail = |why: String| ValueError::Write {
             field: here.to_string(),
-            why,
+            why: crate::setting::render(&why, spelling),
         };
         let forms = if vt.kind == "array" || vt.kind == "aggregate" {
             let mut s = String::new();
@@ -844,6 +881,34 @@ impl Mission {
         values: &[Option<Datum<'_>>],
         out: &mut dyn fmt::Write,
     ) -> Result<(), ValueError> {
+        self.value_text_as(ty, values, out, crate::setting::Spelling::Library)
+    }
+
+    /// Writes a value of a type as text, as [`Mission::value_text`]
+    /// does, with an error naming any setting the way the caller's front
+    /// end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ty`       - The type, which must be this mission's.
+    /// * `values`   - Its scalars, as [`Mission::value_text`] takes them.
+    /// * `out`      - Where the text goes.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::value_text`]'s.
+    ///
+    /// # Panics
+    ///
+    /// If the type is another mission's.
+    pub fn value_text_as(
+        &self,
+        ty: &Type,
+        values: &[Option<Datum<'_>>],
+        out: &mut dyn fmt::Write,
+        spelling: crate::setting::Spelling,
+    ) -> Result<(), ValueError> {
         assert_eq!(ty.id.mission, self.id, "a Type of another mission");
         let here = format!("a value of type {}", ty.vt.key);
         let mut leaves = Vec::new();
@@ -860,11 +925,18 @@ impl Mission {
             at += 1;
             match d {
                 None => Ok(None),
-                Some(d) => match datum_lit(vt, d) {
-                    Some(l) => Ok(Some(l)),
-                    None => Err(ValueError::Kind {
+                Some(d) => match (datum_lit(vt, d), d) {
+                    (Some(l), _) => Ok(Some(l)),
+                    // A boolean's text that is neither of its strings.
+                    (None, Datum::Str(_)) if vt.bool_text => {
+                        Err(ValueError::Set {
+                            field: here.clone(),
+                            error: SetError::OutOfRange,
+                        })
+                    }
+                    (None, _) => Err(ValueError::Kind {
                         field: here.clone(),
-                        want: kind_name(&vt.kind),
+                        want: value_kind_name(vt),
                         given: datum_kind(d),
                     }),
                 },
@@ -877,7 +949,7 @@ impl Mission {
                 why: "it has no value".into(),
             });
         };
-        let text = self.write_lit(&ty.vt, &lit, &here)?;
+        let text = self.write_lit(&ty.vt, &lit, &here, spelling)?;
         out.write_str(&text).map_err(|_| ValueError::Write {
             field: here,
             why: "writing its text where it was to go failed".into(),
@@ -1142,21 +1214,33 @@ impl Mission {
     /// * `slot`  - The field's slot.
     /// * `form`  - Which of its values.
     ///
+    /// * `field` - The field, as the documents name it, for the error.
+    ///
     /// # Returns
     ///
     /// The value, or `None` if it has none.
+    ///
+    /// # Errors
+    ///
+    /// NotYetEncoded, for a raw value that encoding hasn't worked out yet.
     fn slot_value<'a>(
         &'a self,
         store: &'a Store,
         node: NodeId,
         slot: SlotId,
         form: Form,
-    ) -> Option<Datum<'a>> {
+        field: &dyn Fn() -> String,
+    ) -> Result<Option<Datum<'a>>, ValueError> {
         match form {
             Form::Engineering => {
-                store.get(slot).or_else(|| self.required(node, slot))
+                Ok(store.get(slot).or_else(|| self.required(node, slot)))
             }
-            Form::Raw => store.get_raw(slot),
+            Form::Raw => match store.get_raw(slot) {
+                crate::dynxtce::RawValue::NotYetEncoded => {
+                    Err(ValueError::NotYetEncoded { field: field() })
+                }
+                r => Ok(r.value()),
+            },
         }
     }
 
@@ -1179,7 +1263,9 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Lookup, if the node has no such scalar field.
+    /// Lookup, if the node has no such scalar field; NotYetEncoded, for a
+    /// raw value encoding hasn't worked out yet (see
+    /// [`Store::get_raw`]).
     pub fn get_field<'a>(
         &'a self,
         store: &'a Store,
@@ -1188,7 +1274,8 @@ impl Mission {
         form: Form,
     ) -> Result<Option<Datum<'a>>, ValueError> {
         let slot = self.entry(node, name).map_err(ValueError::Lookup)?;
-        Ok(self.slot_value(store, node, slot, form))
+        let field = || self.field_label(node, name);
+        self.slot_value(store, node, slot, form, &field)
     }
 
     /// Gives a field of a container or meta-command a value from its text,
@@ -1296,7 +1383,9 @@ impl Mission {
     /// # Errors
     ///
     /// Lookup, if the node has no such field; Whole, for the raw value of
-    /// an aggregate or array; Write, as [`Mission::value_text`] gives it.
+    /// an aggregate or array; NotYetEncoded, for a raw value encoding hasn't
+    /// worked out yet (see [`Store::get_raw`]); Write, as
+    /// [`Mission::value_text`] gives it.
     pub fn get_field_text(
         &self,
         store: &Store,
@@ -1305,20 +1394,60 @@ impl Mission {
         form: Form,
         out: &mut dyn fmt::Write,
     ) -> Result<bool, ValueError> {
+        self.get_field_text_as(
+            store,
+            node,
+            name,
+            form,
+            out,
+            crate::setting::Spelling::Library,
+        )
+    }
+
+    /// Gets a field's value as text, as [`Mission::get_field_text`]
+    /// does, with an error naming any setting the way the caller's front
+    /// end writes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `store`    - The store.
+    /// * `node`     - The container or meta-command.
+    /// * `name`     - The field's name.
+    /// * `form`     - Whether the value is an engineering or a raw one.
+    /// * `out`      - Where the text goes.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// Whether the field has a value; nothing is written if it hasn't.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::get_field_text`]'s.
+    pub fn get_field_text_as(
+        &self,
+        store: &Store,
+        node: NodeId,
+        name: &str,
+        form: Form,
+        out: &mut dyn fmt::Write,
+        spelling: crate::setting::Spelling,
+    ) -> Result<bool, ValueError> {
         let (slots, vt) = self.field_slots(node, name, form)?;
         let field = self.field_label(node, name);
         let mut at = 0;
         let mut next = |leaf: &VType| {
             let slot = slots.get(at).expect("a slot for each scalar");
             at += 1;
+            let label = || field.clone();
             Ok(self
-                .slot_value(store, node, slot, form)
+                .slot_value(store, node, slot, form, &label)?
                 .and_then(|d| datum_lit(leaf, d)))
         };
         let Some(lit) = gather(&vt, &field, &mut next)? else {
             return Ok(false);
         };
-        let text = self.write_lit(&vt, &lit, &field)?;
+        let text = self.write_lit(&vt, &lit, &field, spelling)?;
         out.write_str(&text).map_err(|_| ValueError::Write {
             field,
             why: "writing its text where it was to go failed".into(),

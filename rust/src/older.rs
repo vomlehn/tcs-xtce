@@ -94,6 +94,9 @@ pub fn read(
             })
             .unwrap_or_default()
     };
+    // Pending replacement: libxml2 validation, being built in a PR of its
+    // own, replaces this check by tcs-xtce-schema's own validator (the
+    // user, 2026-12-19: no Rust validator). Don't extend it or add uses.
     let report = check(&tree);
     let errors: Vec<String> = report
         .problems

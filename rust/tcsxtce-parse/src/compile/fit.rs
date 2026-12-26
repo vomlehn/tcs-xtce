@@ -42,6 +42,9 @@ pub const ARRAY_ISSUE: &str = "initial-array-count";
 /// The tag of the issue of a repeated value's initialValue.
 pub const REPEAT_ISSUE: &str = "repeat-initial";
 
+/// The tag of the issue of encoding the copies of a repeated value.
+pub const ENCODE_ISSUE: &str = "repeat-encode";
+
 /// The tag of the issue of the initialValue of an entry that holds part
 /// of an array.
 pub const SUBSET_ISSUE: &str = "subset-initial";
@@ -105,9 +108,9 @@ impl Sources for InType {
         unsupported(format!(
             "{here}: it is fitted to a size or count that {} gives, outside \
              the aggregate it is in, whose value is known only in a packet \
-             (--resolve-open {issue}:current); give the initialValue to the \
-             parameter or argument instead, which each packet fits, or take \
-             the size from an earlier member of the aggregate",
+             (\x02--resolve-open {issue}:current); give the initialValue to \
+             the parameter or argument instead, which each packet fits, or \
+             take the size from an earlier member of the aggregate",
             repr(&d.name)
         ))
     }
@@ -167,7 +170,7 @@ impl InPacket<'_> {
                 return unsupported(format!(
                     "{here}: it is fitted to a size or count that {name} \
                      gives, from {}, which encoding computes from the length \
-                     of {} (--resolve-open {issue}:current): give the \
+                     of {} (\x02--resolve-open {issue}:current): give the \
                      initialValue only to {}, or leave this one out",
                     src.get(self.recs).name,
                     c.get(self.recs).name,
@@ -180,7 +183,7 @@ impl InPacket<'_> {
             return invalid(format!(
                 "{here}: it is fitted to the size or count that {name} \
                  gives, from {}, which has no initialValue, and so no value \
-                 when the initial values are set (--resolve-open \
+                 when the initial values are set (\x02--resolve-open \
                  {issue}:current): give {} an initialValue, or leave this \
                  one out",
                 l.name, l.name
@@ -193,7 +196,7 @@ impl InPacket<'_> {
                      gives, from {}, whose initialValue the packet's \
                      restriction criteria or argument assignments fix at \
                      another value, and tcs-xtce doesn't choose between them \
-                     (--resolve-open {issue}:current): give {} the \
+                     (\x02--resolve-open {issue}:current): give {} the \
                      initialValue the packet fixes it at",
                     l.name, l.name
                 ));
@@ -241,7 +244,7 @@ impl InPacket<'_> {
                 return unsupported(format!(
                     "{here}: it is fitted to the size or count that {name} \
                      gives, one of whose comparisons {what}, which initial \
-                     values can't be compared with (--resolve-open \
+                     values can't be compared with (\x02--resolve-open \
                      {issue}:current): give the size as a FixedValue or a \
                      DynamicValue, or leave out the initialValue"
                 ));
@@ -267,8 +270,8 @@ impl InPacket<'_> {
                             "{here}: it is fitted to the size or count that \
                              {name} gives, one of whose comparisons reads an \
                              element that the initial value it reads doesn't \
-                             have (--resolve-open {issue}:current): give that \
-                             value an initialValue that has it"
+                             have (\x02--resolve-open {issue}:current): give \
+                             that value an initialValue that has it"
                         )
                         .into(),
                     )
@@ -283,7 +286,7 @@ impl InPacket<'_> {
             }
         }
         // "In the event that no lookup condition evaluates to true, then
-        // this value will be used."
+        // this value will be used" (XTCE 1.3 schema, line 1481).
         Ok(default as f64)
     }
 }
@@ -388,15 +391,15 @@ impl Sources for InPacket<'_> {
                 "{here}: it is fitted to the size or count that {name} \
                  gives, an element of an array whose size varies in a \
                  dimension after the first, which tcs-xtce doesn't find in \
-                 an initial value (--resolve-open {issue}:current): take the \
-                 size from a value outside such an array, or leave this \
+                 an initial value (\x02--resolve-open {issue}:current): take \
+                 the size from a value outside such an array, or leave this \
                  initialValue out"
             ));
         }
         let Some(v) = at_path(l.vt(), start, &d.path) else {
             return invalid(format!(
                 "{here}: it is fitted to the size or count that {name} \
-                 gives, which has no initial value there (--resolve-open \
+                 gives, which has no initial value there (\x02--resolve-open \
                  {issue}:current): give {} an initialValue that has it",
                 l.name
             ));
@@ -506,8 +509,11 @@ pub fn starting(vt: &VType) -> Option<Lit> {
         return Some(v.clone());
     }
     match &vt.enc {
+        // The one value of copies that encoding writes one value into,
+        // under `--resolve-open repeat-encode:same-value`, is the
+        // program's to give.
         Encoding::Array(a) => match a.count {
-            Count::Int(n) if n > 0 => {
+            Count::Int(n) if n > 0 && !a.same => {
                 let e = starting(&a.elem)?;
                 Some(Lit::Array(vec![e; n as usize]))
             }
@@ -652,9 +658,9 @@ fn fit_in(
             }
             let n = size(d, inner, src, BINARY_ISSUE, here)? as usize;
             short(b.len(), n, &vt.key, src.pad(), here)?;
-            // "Extra bits are truncated from the MSB (leftmost)", and a
-            // shorter value is padded with zeros there, as a fixed size's
-            // is under initial-binary-short:pad.
+            // "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3
+            // schema, line 3351), and a shorter value is padded with zeros
+            // there, as a fixed size's is under initial-binary-short:pad.
             Ok(Lit::Bytes(if b.len() < n {
                 let mut out = vec![0; n - b.len()];
                 out.extend_from_slice(b);
@@ -665,6 +671,9 @@ fn fit_in(
         }
         (Encoding::Array(a), Lit::Array(items)) => {
             let items = match &a.count {
+                // One value for every copy, under `--resolve-open
+                // repeat-encode:same-value`, whatever the count.
+                Count::Dyn(_) if a.same => items.clone(),
                 Count::Dyn(d) => {
                     let factor = d.factor.max(0);
                     let had = if factor > 0 {
@@ -696,7 +705,7 @@ fn fit_in(
                         return invalid(format!(
                             "{here}: the part of the array the entry holds \
                              starts with {want} elements, as the initial \
-                             value of {} gives (--resolve-open \
+                             value of {} gives (\x02--resolve-open \
                              {SUBSET_ISSUE}:indices), more than the {had} \
                              from its first index to the array's end: give \
                              {} an initialValue within the array",
@@ -773,7 +782,7 @@ fn resize(
         let Some(e) = own else {
             return invalid(format!(
                 "{here}: an array of {had} where its size is now {want} \
-                 (--resolve-open {ARRAY_ISSUE}:current), and its element \
+                 (\x02--resolve-open {ARRAY_ISSUE}:current), and its element \
                  type {} has no initialValue to fill out the rest with: \
                  give the element type an initialValue, or give as many \
                  elements as the size",
@@ -869,7 +878,7 @@ fn size(
                 return invalid(format!(
                     "{here}: it is fitted to the size or count that member \
                      {mname} gives, which has no initial value \
-                     (--resolve-open {issue}:current): give member {mname} \
+                     (\x02--resolve-open {issue}:current): give member {mname} \
                      an initialValue, or leave this one out"
                 ));
             };
@@ -898,13 +907,13 @@ fn size(
     );
     if !y.is_finite() || y < 0.0 {
         return invalid(format!(
-            "{here}: {from}, a negative size (--resolve-open \
+            "{here}: {from}, a negative size (\x02--resolve-open \
              {issue}:current): {fix}"
         ));
     }
     if y.fract() != 0.0 {
         return invalid(format!(
-            "{here}: {from}, which isn't a whole number (--resolve-open \
+            "{here}: {from}, which isn't a whole number (\x02--resolve-open \
              {issue}:current): {fix}"
         ));
     }
@@ -912,14 +921,14 @@ fn size(
         return invalid(format!(
             "{here}: {from}, which isn't a whole number of bytes, as \
              tcs-xtce holds a binary value whose size varies \
-             (--resolve-open {issue}:current): {fix}"
+             (\x02--resolve-open {issue}:current): {fix}"
         ));
     }
     let n = y / unit;
     if n > d.max as f64 {
         return invalid(format!(
             "{here}: {from}, more than the {} {} the value can have \
-             (--resolve-open {issue}:current): {fix}",
+             (\x02--resolve-open {issue}:current): {fix}",
             d.max,
             if d.unit == 8 { "bytes" } else { "elements" }
         ));
@@ -927,7 +936,7 @@ fn size(
     if d.positive && n == 0.0 {
         return invalid(format!(
             "{here}: {from}, a count of 0 where XTCE says it must be \
-             positive (--resolve-open {issue}:current): {fix}"
+             positive (\x02--resolve-open {issue}:current): {fix}"
         ));
     }
     Ok(n as i64)

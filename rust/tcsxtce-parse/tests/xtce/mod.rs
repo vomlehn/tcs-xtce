@@ -18,6 +18,7 @@ use tcsxtce_parse::model::{
     Mission, Node, Term, VType,
 };
 use tcsxtce_parse::resolve::{Resolutions, ISSUES};
+use tcsxtce_parse::setting::Spelling;
 use tcsxtce_parse::Document;
 
 /// The namespace of XTCE 1.3.
@@ -42,6 +43,20 @@ pub struct Options {
 /// The `--resolve-open` value that the tests start from unless
 /// [`Options::current`] is set: tcs-xtce 0's defaults.
 pub const TCSXTCE_0: &str = "all:tcsxtce-0";
+
+/// Leaves out the `--resolve-open` values left empty, each standing for
+/// none, as `--resolve-open` refuses an empty value.
+///
+/// # Arguments
+///
+/// * `values` - The values.
+///
+/// # Returns
+///
+/// Those that aren't empty, in order.
+pub fn given<const N: usize>(values: [&str; N]) -> impl Iterator<Item = &str> {
+    values.into_iter().filter(|v| !v.is_empty())
+}
 
 /// Makes a document whose root SpaceSystem is `name`.
 ///
@@ -242,7 +257,7 @@ pub fn compile_with(texts: &[&str], opts: &Options) -> Mission {
 pub fn unsupported(text: &str) -> String {
     match try_compile(text) {
         Ok(_) => panic!("compiled, but should be unsupported"),
-        Err(Error::Unsupported(m)) => m.into(),
+        Err(Error::Unsupported(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
     }
 }
@@ -265,7 +280,7 @@ pub fn invalid(text: &str) -> String {
     let mut said = String::new();
     for opts in [Options::default(), Options::skipping()] {
         match try_compile_with(&[text], &opts) {
-            Err(Error::Invalid(m)) => said = m.into(),
+            Err(Error::Invalid(m)) => said = m.render(Spelling::CommandLine),
             Err(e) => {
                 panic!("skip {}: {}, not Invalid: {e}", opts.skip, e.class())
             }
@@ -353,10 +368,13 @@ pub fn assert_loop(text: &str, message: &str) {
             ..Options::default()
         };
         match try_compile_with(&[text], &opts) {
-            Err(Error::Cycle(m)) => assert!(
-                m.contains(message),
-                "skip {skip}: {m:?} does not say {message:?}"
-            ),
+            Err(Error::Cycle(m)) => {
+                let m = m.render(Spelling::CommandLine);
+                assert!(
+                    m.contains(message),
+                    "skip {skip}: {m:?} does not say {message:?}"
+                )
+            }
             Err(e) => panic!("skip {skip}: {}: {e}", e.class()),
             Ok(_) => panic!("skip {skip}: compiled, but has a loop"),
         }
@@ -394,11 +412,14 @@ pub fn assert_invalid(text: &str, want: &str) {
 pub fn assert_invalid_all(texts: &[&str], want: &str) {
     for opts in [Options::default(), Options::skipping()] {
         match try_compile_with(texts, &opts) {
-            Err(Error::Invalid(m)) => assert!(
-                m.contains(want),
-                "skip {}: {m:?} does not say {want:?}",
-                opts.skip
-            ),
+            Err(Error::Invalid(m)) => {
+                let m = m.render(Spelling::CommandLine);
+                assert!(
+                    m.contains(want),
+                    "skip {}: {m:?} does not say {want:?}",
+                    opts.skip
+                )
+            }
             Err(e) => {
                 panic!("skip {}: {}, not Invalid: {e}", opts.skip, e.class())
             }
@@ -455,6 +476,7 @@ pub fn compile_all(texts: &[&str]) -> Mission {
 pub fn assert_refused(texts: &[&str], want: &str) {
     match try_compile_with(texts, &Options::default()) {
         Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
             assert!(m.contains(want), "{m:?} does not say {want:?}")
         }
         Err(e) => panic!("{want}: {}: {e}", e.class()),
@@ -540,10 +562,11 @@ impl Options {
     /// invalid, as it is the test that is wrong.
     pub fn resolutions(&self) -> Resolutions {
         let start = (!self.current).then_some(TCSXTCE_0);
-        let mut resolve = Resolutions::parse(
-            start.into_iter().chain(self.resolve.iter().copied()),
-        )
-        .expect("valid --resolve-open");
+        // A value left empty, for none, is no value at all, as
+        // --resolve-open refuses an empty one.
+        let given = self.resolve.iter().copied().filter(|f| !f.is_empty());
+        let mut resolve = Resolutions::parse(start.into_iter().chain(given))
+            .expect("valid --resolve-open");
         resolve
             .match_implementations(self.matching.iter().copied())
             .expect("valid --match-implementation");
@@ -600,7 +623,7 @@ impl Options {
 pub fn resolved(text: &str, resolve: &'static str) -> Result<(), String> {
     try_compile_with(&[text], &Options::resolving(resolve))
         .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Asserts that an issue's `reject` rejects a document, naming the issue,
@@ -681,6 +704,7 @@ pub fn assert_default_rejects(text: &str, tag: &'static str) {
     let want = format!("{tag}:reject rejects it");
     match try_compile_with(&[text], &Options::current("")) {
         Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
             assert!(m.contains(":reject rejects it"), "{tag}: {m:?}")
         }
         Err(e) => panic!("{tag}: {}, not Unsupported: {e}", e.class()),
@@ -689,6 +713,7 @@ pub fn assert_default_rejects(text: &str, tag: &'static str) {
     let reject: &'static str = Box::leak(format!("{tag}:reject").into());
     match try_compile_with(&[text], &Options::resolving(reject)) {
         Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
             assert!(m.contains(&want), "{m:?} does not say {want:?}");
             let pins = format!("{tag}:tcsxtce-0 or all:tcsxtce-0");
             assert!(m.contains(&pins), "{m:?} does not say {pins:?}");
@@ -698,7 +723,7 @@ pub fn assert_default_rejects(text: &str, tag: &'static str) {
     }
     let one: &'static str = Box::leak(format!("{tag}:tcsxtce-0").into());
     if let Err(e) = try_compile_with(&[text], &Options::current(one)) {
-        let m = e.to_string();
+        let m = e.render(Spelling::CommandLine);
         assert!(!m.contains(&want), "{one}: {m}");
     }
     for pins in ["", one] {
@@ -1365,7 +1390,11 @@ pub const COUNT_THEN_ARRAY: &str = concat!(
 ///
 /// If it can't be read, or has something the codec can't run.
 pub fn runtime(text: &str, flags: &str) -> dynxtce::Mission {
-    let resolve = Resolutions::parse([TCSXTCE_0, flags]).unwrap();
+    // An empty value is refused, as --resolve-open refuses one: nothing
+    // for none is no value at all.
+    let given = Some(flags).filter(|f| !f.is_empty());
+    let resolve =
+        Resolutions::parse([TCSXTCE_0].into_iter().chain(given)).unwrap();
     let m =
         dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
             .unwrap_or_else(|e| panic!("{flags}: {e}"));
@@ -1411,4 +1440,32 @@ pub fn round_trip(
     m.pack(got, &store, &mut out)
         .map(|b| b.to_vec())
         .map_err(|e| e.to_string())
+}
+
+/// Maps the XTCE names the run-time codec reports algorithm outputs and
+/// fields' validity by to the identifiers generated code gives them, for
+/// tests that compare the two.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// Each output parameter's and field's XTCE name, and its identifier.
+pub fn generated_idents(
+    m: &dynxtce::Mission,
+) -> std::collections::HashMap<String, String> {
+    let model = m.model();
+    let mut idents = std::collections::HashMap::new();
+    for n in &model.nodes {
+        let n = n.get(&model.recs);
+        for a in &n.algorithms {
+            idents.insert(a.output_name().to_string(), a.name.clone());
+        }
+        for (ident, l, _) in &n.validity {
+            idents.insert(l.get(&model.recs).name.clone(), ident.clone());
+        }
+    }
+    idents
 }

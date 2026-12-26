@@ -636,7 +636,7 @@ fn included(
                     &shown,
                     &format!(
                         "an XInclude, which tcs-xtce reads only under \
-                         --resolve-open xinclude:xml, as {WHY}"
+                         \x02--resolve-open xinclude:xml, as {WHY}"
                     ),
                 ),
             ));
@@ -646,8 +646,8 @@ fn included(
             return Err(fail(format!(
                 "an XInclude, which tcs-xtce 0 didn't read, refusing it as \
                  an element the XTCE schema doesn't allow in <{inside}>, \
-                 as --resolve-open xinclude:tcsxtce-0 (or all:tcsxtce-0) \
-                 still does, as {WHY}: give --resolve-open xinclude:xml \
+                 as \x02--resolve-open xinclude:tcsxtce-0 (or all:tcsxtce-0) \
+                 still does, as {WHY}: give \x01--resolve-open xinclude:xml \
                  to read what it includes"
             )));
         }

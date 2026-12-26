@@ -358,7 +358,7 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
         ],
         Some(
             "unlisted-enum:runtime-error,valid-range:runtime-error,\
-             boolean-value:boolean",
+             boolean-value:boolean,absolute-path:root-named",
         ),
     ),
     (
@@ -369,7 +369,8 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
         &["examples/variable-array/variable_array.xtce"],
         Some(
             "repeat-count:count-all,valid-range:runtime-error,\
-             size-tag-unit:bytes,string-size-includes:counted-in",
+             repeat-encode:each-copy,size-tag-unit:bytes,\
+             string-size-includes:counted-in",
         ),
     ),
 ];

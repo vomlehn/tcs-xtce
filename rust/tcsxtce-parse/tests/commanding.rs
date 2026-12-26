@@ -4,10 +4,11 @@
 
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{
-    AlgorithmInput, Condition, Mission, NodeId, Operand, Options, ParamRef,
-    Percent, Postfix, SetValue, Window,
+    AlgorithmInput, Condition, Duration, FailedWhen, Mission, NodeId, Operand,
+    Options, ParamRef, Percent, Postfix, SetValue, Window,
 };
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 
 /// Makes a document: SpaceSystem `Sat`, with telemetry parameters `T`
 /// (an integer), `F` (a float), `On` (a boolean) and `Mode` (an
@@ -168,7 +169,7 @@ fn read(text: &str, resolve: &[&str]) -> Result<(Mission, NodeId), String> {
         ..Options::default()
     };
     let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.render(Spelling::CommandLine))?;
     let cmd = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
     Ok((m, cmd))
 }
@@ -267,13 +268,27 @@ fn each_kind_of_verifier_is_reported_as_data() {
     );
     assert!(v.iter().all(|v| v.by == "/Sat/Sub/Cmd"));
     assert_eq!(v[0].condition, Condition::Container("/Sat/Ack".into()));
+    let Window::Times {
+        start,
+        stop,
+        relative_to,
+    } = &v[0].window
+    else {
+        panic!("{:?}", v[0].window);
+    };
     assert_eq!(
-        v[0].window,
-        Window::Times {
-            start: Some("PT1S".into()),
-            stop: "PT5S".into(),
-            relative_to: "timeLastVerifierPassed".into(),
-        }
+        (
+            start.as_ref().and_then(Duration::fixed_nanoseconds),
+            stop.fixed_nanoseconds(),
+            stop.text.as_str(),
+            relative_to.as_str()
+        ),
+        (
+            Some(1_000_000_000),
+            Some(5_000_000_000),
+            "PT5S",
+            "timeLastVerifierPassed"
+        )
     );
     assert_eq!(
         v[1].condition,
@@ -351,9 +366,10 @@ fn each_kind_of_verifier_is_reported_as_data() {
 
 #[test]
 fn a_verifiers_past_instance_follows_instance_past() {
-    // Undefined 90: a verifier's condition on instance -1 of T is
-    // reported as written under in-packet, as tcs-xtce 0 did, and
-    // refused under reject.
+    // Undefined 90: a verifier's condition on instance -1 of T, outside
+    // any packet, is reported as written under from-latest, as tcs-xtce 0
+    // did, and where instance-zero:last makes the readings agree; else
+    // refused, as nothing says where instance 0 is outside a packet.
     let text = doc(
         "",
         &set(r#"
@@ -361,11 +377,29 @@ fn a_verifiers_past_instance_follows_instance_past() {
           instance="-1" value="9"/>
         <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>"#),
     );
-    let (m, cmd) = read(&text, &["instance-past:in-packet"]).unwrap();
-    assert_eq!(names(&m, cmd), ["Complete:Done"]);
+    for flags in [
+        ["instance-past:from-latest", "instance-zero:first-in-packet"],
+        ["instance-past:reject", "instance-zero:last"],
+        ["instance-past:from-instance-zero", "instance-zero:last"],
+    ] {
+        let (m, cmd) = read(&text, &flags).unwrap();
+        assert_eq!(names(&m, cmd), ["Complete:Done"], "{flags:?}");
+    }
     let got = read(&text, &["instance-past:reject"]).unwrap_err();
     assert!(got.contains("instance-past:reject rejects it"), "{got}");
     assert!(got.contains("(undefined 90)"), "{got}");
+    let got = read(
+        &text,
+        &[
+            "instance-past:from-instance-zero",
+            "instance-zero:first-in-packet",
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        got.contains("give --resolve-open instance-zero:last"),
+        "{got}"
+    );
 }
 
 #[test]
@@ -562,7 +596,7 @@ fn yamcs_verifiers_and_a_reading_of_them_are_not_both_given() {
     let e = resolve
         .match_implementations(["verifier-inheritance:yamcs"])
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(e.contains("given to --resolve-open too"), "{e}");
 }
 
@@ -578,13 +612,13 @@ fn significances_are_listed_along_the_chain_its_own_first() {
       </ContextSignificance></ContextSignificanceList>"#;
     let (m, c) = read(&doc(base, cmd), &[]).unwrap();
     let s = m.significance(c);
-    let seen: Vec<(&str, &str, &str, &str, bool)> = s
+    let seen: Vec<(&str, &str, Option<&str>, &str, bool)> = s
         .iter()
         .map(|s| {
             (
                 s.by.as_str(),
                 s.level.as_str(),
-                s.reason.as_str(),
+                s.reason.as_deref(),
                 s.at_risk.as_str(),
                 s.context.is_some(),
             )
@@ -593,9 +627,9 @@ fn significances_are_listed_along_the_chain_its_own_first() {
     assert_eq!(
         seen,
         [
-            ("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub", false),
-            ("/Sat/Sub/Cmd", "critical", "", "/Sat/Sub", true),
-            ("/Sat/Base", "vital", "base", "/Sat", false),
+            ("/Sat/Sub/Cmd", "normal", Some("own"), "/Sat/Sub", false),
+            ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub", true),
+            ("/Sat/Base", "vital", Some("base"), "/Sat", false),
         ]
     );
     assert_eq!(
@@ -606,10 +640,32 @@ fn significances_are_listed_along_the_chain_its_own_first() {
             right: Operand::Value("4".into()),
         })
     );
-    assert_eq!(m.default_significance(c).unwrap().reason, "own");
+    assert_eq!(
+        m.default_significance(c).unwrap().reason.as_deref(),
+        Some("own")
+    );
     // Without its own, the nearest base's is the default.
     let (m, c) = read(&doc(base, ""), &[]).unwrap();
-    assert_eq!(m.default_significance(c).unwrap().reason, "base");
+    assert_eq!(
+        m.default_significance(c).unwrap().reason.as_deref(),
+        Some("base")
+    );
+}
+
+/// A reasonForWarning left out, which the schemas give no default, is
+/// reported as not given, and one given empty as given and empty, so a
+/// program can tell the two apart.
+#[test]
+fn a_reason_left_out_is_told_from_one_given_empty() {
+    let absent = r#"<DefaultSignificance consequenceLevel="vital"/>"#;
+    let empty = r#"<DefaultSignificance reasonForWarning=""/>"#;
+    let (m, c) = read(&doc("", absent), &[]).unwrap();
+    assert_eq!(m.default_significance(c).unwrap().reason, None);
+    let (m, c) = read(&doc("", empty), &[]).unwrap();
+    assert_eq!(
+        m.default_significance(c).unwrap().reason.as_deref(),
+        Some("")
+    );
 }
 
 /// Gives the reasons of the significances a meta-command has when no
@@ -617,47 +673,61 @@ fn significances_are_listed_along_the_chain_its_own_first() {
 ///
 /// # Arguments
 ///
-/// * `text`    - The document.
-/// * `reading` - The significance-inheritance reading.
+/// * `text` - The document.
 ///
 /// # Returns
 ///
-/// Each one's reasonForWarning.
-fn defaults(text: &str, reading: &str) -> Vec<String> {
-    let (m, c) = read(text, &[reading]).unwrap();
+/// Each one's reasonForWarning, `None` where it isn't given.
+fn defaults(text: &str) -> Vec<Option<String>> {
+    let (m, c) = read(text, &[]).unwrap();
     m.default_significances(c)
         .map(|s| s.reason.clone())
         .collect()
 }
 
+/// Gives a reasonForWarning that is given, as `defaults` reports it.
+///
+/// # Arguments
+///
+/// * `reason` - The reason.
+///
+/// # Returns
+///
+/// The reason, given.
+fn given(reason: &str) -> Option<String> {
+    Some(reason.to_string())
+}
+
 #[test]
-fn default_significances_follow_significance_inheritance() {
-    // Contradictory 74: a base's DefaultSignificance overrides or adds.
+fn the_nearest_default_significance_overrides_the_others() {
+    // Incomplete 27: the specification and schema don't say what a
+    // derived meta-command's own DefaultSignificance does to its base's,
+    // and the Element Description's Table 4-20 settles it: the child's
+    // overrides the parent's. So no reading refuses a meta-command with
+    // both.
     let base = r#"<DefaultSignificance consequenceLevel="vital"
         reasonForWarning="base" spaceSystemAtRisk="/Sat"/>"#;
     let own = r#"<DefaultSignificance reasonForWarning="own"/>"#;
     let both = doc(base, own);
-    let reject = "significance-inheritance:reject";
-    let got = read(&both, &[reject]).map(|_| ()).unwrap_err();
-    assert!(got.contains("meta-command /Sat/Sub/Cmd"), "{got}");
-    assert!(got.contains("from its base /Sat/Base"), "{got}");
-    assert!(got.contains("(contradictory 74)"), "{got}");
-    assert!(got.contains("override, additive"), "{got}");
-    // One along the chain is read the same either way.
-    assert_eq!(defaults(&doc(base, ""), reject), ["base"]);
-    assert_eq!(defaults(&doc("", own), reject), ["own"]);
-    assert!(defaults(&doc("", ""), reject).is_empty());
-    // override: the nearest; additive: each, its own first.
-    let over = "significance-inheritance:override";
-    assert_eq!(defaults(&both, over), ["own"]);
-    let add = "significance-inheritance:additive";
-    assert_eq!(defaults(&both, add), ["own", "base"]);
-    // Every significance is reported under each, and the default alone is
-    // the nearest's.
-    for reading in [over, add] {
-        let (m, c) = read(&both, &[reading]).unwrap();
-        assert_eq!(m.significance(c).len(), 2, "{reading}");
-        assert_eq!(m.default_significance(c).unwrap().reason, "own");
+    assert_eq!(defaults(&both), [given("own")]);
+    assert_eq!(defaults(&doc(base, "")), [given("base")]);
+    assert_eq!(defaults(&doc("", own)), [given("own")]);
+    assert!(defaults(&doc("", "")).is_empty());
+    // Every significance is still reported, and the default alone is the
+    // nearest's.
+    let (m, c) = read(&both, &[]).unwrap();
+    assert_eq!(m.significance(c).len(), 2);
+    assert_eq!(
+        m.default_significance(c).unwrap().reason.as_deref(),
+        Some("own")
+    );
+    // significance-inheritance is no issue of --resolve-open's now.
+    for gone in [
+        "significance-inheritance:reject",
+        "significance-inheritance:additive",
+        "significance-inheritance:override",
+    ] {
+        assert!(Resolutions::parse([gone]).is_err(), "{gone}");
     }
 }
 
@@ -863,13 +933,29 @@ fn the_bridges_fixture_reads_as_they_expect() {
     assert_eq!(v[4].returns, Some(p("F")));
     assert_eq!(v[2].percent, Some(Percent::Fixed(50.0)));
     assert_eq!(m.significance(cmd).len(), 3);
-    assert_eq!(m.default_significance(cmd).unwrap().reason, "own");
+    assert_eq!(
+        m.default_significance(cmd).unwrap().reason.as_deref(),
+        Some("own")
+    );
+    // Its ContextSignificance gives no reasonForWarning; Ping's
+    // DefaultSignificance gives one empty.
+    assert_eq!(m.significance(cmd)[1].reason, None);
+    let ping = m.meta_command(m.top(), "/Sat/Ping").unwrap();
+    assert_eq!(
+        m.default_significance(ping).unwrap().reason.as_deref(),
+        Some("")
+    );
     // Its own constraint, then its base's.
     let c = m.constraints(cmd);
     assert_eq!(c.len(), 2);
     assert_eq!(
-        (c[0].by.as_str(), c[0].time_out.as_deref(), c[0].suspendable),
-        ("/Sat/Sub/Cmd", Some("PT3S"), true)
+        (
+            c[0].by.as_str(),
+            c[0].time_out.as_ref().map(|d| d.text.as_str()),
+            c[0].suspendable,
+            c[0].send_when_true
+        ),
+        ("/Sat/Sub/Cmd", Some("PT3S"), true, true)
     );
     assert_eq!(c[0].arguments, [("Op".to_string(), "7".to_string())]);
     let Condition::All(both) = &c[0].condition else {
@@ -877,7 +963,11 @@ fn the_bridges_fixture_reads_as_they_expect() {
     };
     assert_eq!(both.len(), 2);
     assert_eq!(
-        (c[1].by.as_str(), c[1].time_out.as_deref(), c[1].suspendable),
+        (
+            c[1].by.as_str(),
+            c[1].time_out.as_ref().map(|d| d.text.as_str()),
+            c[1].suspendable
+        ),
         ("/Sat/Base", None, false)
     );
     let il = m.interlock(cmd).unwrap();
@@ -913,11 +1003,17 @@ fn the_bridges_fixture_reads_as_they_expect() {
     let got: Vec<_> = m
         .alarm_suspensions(cmd)
         .iter()
-        .map(|a| (a.parameter.clone(), a.time.as_str(), a.trigger_on.as_str()))
+        .map(|a| {
+            (
+                a.parameter.clone(),
+                a.time.text.as_str(),
+                a.trigger_on.as_str(),
+            )
+        })
         .collect();
     assert_eq!(
         got,
-        [(p("T"), "PT10S", "complete"), (p("F"), "PT1S", "release")]
+        [(p("T"), "PT10S", "executing"), (p("F"), "PT1S", "release")]
     );
     // Sat/Sub imports Sat/Ping with a MetaCommandRef, and its block Seq
     // sends Cmd, Ping by that name, and Cmd again.
@@ -1000,7 +1096,7 @@ fn transmission_constraints_are_listed_its_own_first() {
         .map(|k| {
             (
                 k.by.as_str(),
-                k.time_out.as_deref(),
+                k.time_out.as_ref().map(|d| d.text.as_str()),
                 k.suspendable,
                 k.arguments.clone(),
             )
@@ -1019,6 +1115,36 @@ fn transmission_constraints_are_listed_its_own_first() {
     let bad = base.replace("PT5S", "5 seconds");
     let e = read(&doc(&bad, ""), &[]).err().unwrap();
     assert!(e.contains("5 seconds"), "{e}");
+}
+
+#[test]
+fn constraint_sense_says_which_way_a_constraint_works() {
+    // Contradictory 64: the readings file gives send-when-true; reject
+    // refuses any constraint, own or inherited, and block-when-true and
+    // the pin of tcs-xtce 0 give each constraint their sense.
+    let base = r#"<TransmissionConstraintList>
+        <TransmissionConstraint>
+          <Comparison parameterRef="/Sat/T" value="1"/>
+        </TransmissionConstraint></TransmissionConstraintList>"#;
+    for (own, inherited) in [(base, ""), ("", base)] {
+        let e = read(&doc(inherited, own), &["constraint-sense:reject"])
+            .err()
+            .unwrap();
+        assert!(e.contains("constraint-sense:reject rejects it"), "{e}");
+        assert!(e.contains("contradictory 64"), "{e}");
+    }
+    for (reading, send) in [
+        ("constraint-sense:send-when-true", true),
+        ("constraint-sense:block-when-true", false),
+        ("constraint-sense:tcsxtce-0", true),
+    ] {
+        let (m, c) = read(&doc(base, base), &[reading]).unwrap();
+        let got: Vec<_> =
+            m.constraints(c).iter().map(|k| k.send_when_true).collect();
+        assert_eq!(got, [send, send], "{reading}");
+    }
+    // Without a constraint, no reading is needed.
+    assert!(read(&doc("", ""), &["constraint-sense:reject"]).is_ok());
 }
 
 #[test]
@@ -1059,6 +1185,412 @@ fn a_percentage_for_another_stage_is_warned_of() {
 }
 
 #[test]
+fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
+    let reject = "stage-without-verifier:reject";
+    let assumed = "stage-without-verifier:assumed";
+    // A parameter to set at a stage no verifier checks: the Element
+    // Description settles it, so no setting refuses it.
+    let to_set = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="queued">
+          <NewValue>5</NewValue></ParameterToSet>
+        <ParameterToSet parameterRef="/Sat/F"><NewValue>1.5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let (m, c) = read(&doc("", to_set), &[reject]).unwrap();
+    let stages: Vec<_> = m
+        .parameters_to_set(c)
+        .iter()
+        .map(|s| s.set_on.as_str())
+        .collect();
+    assert_eq!(stages, ["queued", "complete"]);
+    // An Interlock waiting for a stage no verifier checks, by default
+    // complete, in a meta-command with a verifier of another stage, is
+    // refused, naming the stage, the missing verifier and the setting
+    // that relaxes it.
+    let other = set(&simple("Accepted", "", 1));
+    for (il, stage, element) in [
+        ("<Interlock/>", "complete", "CompleteVerifier"),
+        (
+            r#"<Interlock verificationToWaitFor="executing"/>"#,
+            "executing",
+            "ExecutionVerifier",
+        ),
+    ] {
+        let e = read(&doc(&other, il), &[reject]).err().unwrap();
+        for says in [
+            "stage-without-verifier:reject rejects it",
+            "other resolution, assumed",
+            &format!("verificationToWaitFor=\"{stage}\""),
+            element,
+            "incomplete 12",
+        ] {
+            assert!(e.contains(says), "{il}: {says}: {e}");
+        }
+        let (m, c) = read(&doc(&other, il), &[assumed]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, stage);
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+        // A meta-command with no verifiers at all releases its Interlock
+        // at once, so none is refused.
+        let (m, c) = read(&doc("", il), &[reject]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, stage);
+    }
+    // A verifier of the stage, here the base's, lets it be read.
+    let base = set(&simple("Queued", "", 1));
+    let il = r#"<Interlock verificationToWaitFor="queued"/>"#;
+    let (m, c) = read(&doc(&base, il), &[reject]).unwrap();
+    assert_eq!(m.interlock(c).unwrap().wait_for, "queued");
+    // A verifier of another stage doesn't.
+    let e = read(&doc(&other, il), &[reject]).err().unwrap();
+    assert!(e.contains("QueuedVerifier"), "{e}");
+    // An alarm suspension starting at a stage no verifier checks, in a
+    // meta-command with some verifiers, is refused; one at release, the
+    // default, which no verifier checks, is not, and nor is one at
+    // failed or an Interlock waiting for it.
+    let suspend = |at: &str| {
+        format!(
+            r#"<ParametersToSuspendAlarmsOnSet>
+            <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+              suspenseTime="PT1S" {at}/>
+            </ParametersToSuspendAlarmsOnSet>"#
+        )
+    };
+    let received = suspend(r#"verifierToTriggerOn="received""#);
+    let e = read(&doc(&other, &received), &[reject]).err().unwrap();
+    assert!(e.contains("ReceivedVerifier"), "{e}");
+    assert!(e.contains("ParameterToSuspendAlarmsOn /Sat/T"), "{e}");
+    let (m, c) = read(&doc(&other, &received), &[assumed]).unwrap();
+    assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
+    for at in ["", r#"verifierToTriggerOn="failed""#] {
+        assert!(read(&doc(&other, &suspend(at)), &[reject]).is_ok(), "{at}");
+    }
+    // A meta-command with no verifiers at all starts its suspensions at
+    // release, as 660.1-G-2 4.4.5.3.8 settles, so none is refused.
+    let (m, c) = read(&doc("", &received), &[reject]).unwrap();
+    assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
+    let failed = r#"<Interlock verificationToWaitFor="failed"/>"#;
+    assert!(read(&doc(&other, failed), &[reject]).is_ok());
+}
+
+/// Gives when each of `Cmd`'s parameters to set is made, for one at
+/// `failed`.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `cmd` - `Cmd`'s handle.
+///
+/// # Returns
+///
+/// Each one's `failed_when`, in order.
+fn failed_whens(m: &Mission, cmd: NodeId) -> Vec<Option<FailedWhen>> {
+    m.parameters_to_set(cmd)
+        .iter()
+        .map(|s| s.failed_when)
+        .collect()
+}
+
+#[test]
+fn set_on_failed_says_when_a_failed_parameter_to_set_is_made() {
+    // Undefined 153: reject, the default, refuses any parameter to set at
+    // failed, own or inherited, with or without a FailedVerifier; under
+    // failed-verifier one on a command with a FailedVerifier, its own or
+    // a base's, is made when that verifier passes. A parameter to set at
+    // another stage has no failed_when.
+    let at_failed = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="failed">
+          <NewValue>4</NewValue></ParameterToSet>
+        <ParameterToSet parameterRef="/Sat/F"><NewValue>1.5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let failed = set(&simple("Failed", "", 9));
+    let both = format!("{failed}{at_failed}");
+    // (Base's, Cmd's): the FailedVerifier Cmd's own, then the base's, then
+    // the base's with the parameter to set inherited too, then none.
+    let cases = [
+        ("", both.as_str()),
+        (failed.as_str(), at_failed),
+        (both.as_str(), ""),
+        ("", at_failed),
+    ];
+    for (base, cmd) in cases {
+        let e = read(&doc(base, cmd), &[]).err().unwrap();
+        for says in [
+            "set-on-failed:reject rejects it",
+            "other resolution, failed-verifier",
+            "ParameterToSet /Sat/T",
+            "setOnVerification=\"failed\"",
+            "undefined 154",
+        ] {
+            assert!(e.contains(says), "{base}{cmd}: {says}: {e}");
+        }
+    }
+    let reading = "set-on-failed:failed-verifier";
+    for (base, cmd) in &cases[..3] {
+        let (m, c) = read(&doc(base, cmd), &[reading]).unwrap();
+        assert_eq!(
+            failed_whens(&m, c),
+            [Some(FailedWhen::FailedVerifier), None],
+            "{base}{cmd}"
+        );
+    }
+    // Without a parameter to set at failed, no reading is needed, and
+    // none has a failed_when.
+    let complete = at_failed.replace(r#" setOnVerification="failed""#, "");
+    let (m, c) = read(&doc("", &complete), &[]).unwrap();
+    assert_eq!(failed_whens(&m, c), [None, None]);
+}
+
+#[test]
+fn set_on_failed_unverified_reads_a_command_without_a_failed_verifier() {
+    // Undefined 154: a parameter to set at failed on a command with no
+    // FailedVerifier, its bases' included, under
+    // set-on-failed:failed-verifier: refused under reject, the default;
+    // never made under never; made at release under assumed. A command
+    // with a FailedVerifier, or a parameter to set at another stage,
+    // doesn't reach it.
+    let at_failed = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="failed">
+          <NewValue>4</NewValue></ParameterToSet>
+        <ParameterToSet parameterRef="/Sat/F"><NewValue>1.5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let on = "set-on-failed:failed-verifier";
+    let other = set(&simple("Complete", "", 1));
+    for base in ["", other.as_str()] {
+        let e = read(&doc(base, at_failed), &[on]).err().unwrap();
+        for says in [
+            "set-on-failed-unverified:reject rejects it",
+            "other resolutions, never, assumed",
+            "ParameterToSet /Sat/T",
+            "FailedVerifier",
+            "undefined 155",
+        ] {
+            assert!(e.contains(says), "{base}: {says}: {e}");
+        }
+        for (reading, when) in [
+            ("set-on-failed-unverified:never", FailedWhen::Never),
+            ("set-on-failed-unverified:assumed", FailedWhen::AtRelease),
+        ] {
+            let (m, c) = read(&doc(base, at_failed), &[on, reading]).unwrap();
+            assert_eq!(
+                failed_whens(&m, c),
+                [Some(when), None],
+                "{base}: {reading}"
+            );
+        }
+    }
+    // set-on-failed:reject refuses first, naming set-on-failed.
+    let e = read(&doc("", at_failed), &["set-on-failed-unverified:assumed"])
+        .err()
+        .unwrap();
+    assert!(e.contains("set-on-failed:reject rejects it"), "{e}");
+    // A FailedVerifier, here the base's, keeps the point from being
+    // reached.
+    let failed = set(&simple("Failed", "", 9));
+    let (m, c) = read(&doc(&failed, at_failed), &[on]).unwrap();
+    assert_eq!(
+        failed_whens(&m, c),
+        [Some(FailedWhen::FailedVerifier), None]
+    );
+}
+
+/// Makes a verifier of a stage, as [`simple`] does, that applies only
+/// when `Op` is 3: it has an ArgumentRestrictionList.
+///
+/// # Arguments
+///
+/// * `stage` - The element's name without `Verifier`.
+/// * `value` - The value of `T` that passes it.
+///
+/// # Returns
+///
+/// The XML.
+fn restricted(stage: &str, value: u8) -> String {
+    simple(stage, "", value).replace(
+        &format!("</{stage}Verifier>"),
+        &format!(
+            r#"<ArgumentRestrictionList>
+              <ArgumentAssignment argumentName="Op" argumentValue="3"/>
+              </ArgumentRestrictionList></{stage}Verifier>"#
+        ),
+    )
+}
+
+#[test]
+fn a_restricted_verifier_of_a_waited_stage_is_read_as_undefined_156_says() {
+    // Undefined 156 for stage-without-verifier: an Interlock or alarm
+    // suspension waiting for a stage whose only verifier has an
+    // ArgumentRestrictionList is refused under verifier-restricted:reject,
+    // the default, naming the verifier, the setting and the issue; under
+    // present-always the verifier counts, and the wait reaches undefined
+    // 157, refused by restricted-stage-empty:reject (see
+    // a_wait_for_a_restricted_only_stage_is_read_as_undefined_157_says).
+    let reject = "verifier-restricted:reject";
+    let present = "verifier-restricted:present-always";
+    let complete = set(&restricted("Complete", 1));
+    for missing in [
+        "stage-without-verifier:reject",
+        "stage-without-verifier:assumed",
+    ] {
+        let e = read(&doc(&complete, "<Interlock/>"), &[missing, reject])
+            .err()
+            .unwrap();
+        for says in [
+            "verifier-restricted:reject rejects it",
+            "other resolution, present-always",
+            "verificationToWaitFor=\"complete\"",
+            "its CompleteVerifier (given by /Sat/Base)",
+            "ArgumentRestrictionList",
+            "undefined 156",
+        ] {
+            assert!(e.contains(says), "{missing}: {says}: {e}");
+        }
+        let e = read(&doc(&complete, "<Interlock/>"), &[missing, present])
+            .err()
+            .unwrap();
+        assert!(e.contains("restricted-stage-empty:reject"), "{e}");
+    }
+    // So for an alarm suspension.
+    let suspend = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+          suspenseTime="PT1S" verifierToTriggerOn="complete"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    let e = read(&doc(&complete, suspend), &[reject]).err().unwrap();
+    assert!(e.contains("ParameterToSuspendAlarmsOn /Sat/T"), "{e}");
+    assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
+    let e = read(&doc(&complete, suspend), &[present]).err().unwrap();
+    assert!(e.contains("restricted-stage-empty:reject"), "{e}");
+    // An unrestricted verifier of the stage beside the restricted one, or
+    // a restricted verifier only of another stage, decides nothing.
+    let mixed = set(&format!(
+        "{}{}",
+        restricted("Accepted", 2),
+        simple("Complete", "", 1)
+    ));
+    assert!(read(&doc(&mixed, "<Interlock/>"), &[reject]).is_ok());
+    // Under stage-without-verifier:assumed a stage with no verifier is
+    // reached when the one before it is, so a restricted verifier of an
+    // earlier stage decides it too; under stage-without-verifier:reject
+    // the missing verifier is refused first, naming that setting.
+    let queued = set(&restricted("Queued", 1));
+    let il = r#"<Interlock verificationToWaitFor="executing"/>"#;
+    let assumed = "stage-without-verifier:assumed";
+    let e = read(&doc(&queued, il), &[assumed, reject]).err().unwrap();
+    assert!(e.contains("its QueuedVerifier"), "{e}");
+    assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
+    let e = read(&doc(&queued, il), &[assumed, present]).err().unwrap();
+    assert!(e.contains("restricted-stage-empty:reject"), "{e}");
+    let e = read(&doc(&queued, il), &["stage-without-verifier:reject"])
+        .err()
+        .unwrap();
+    assert!(
+        e.contains("stage-without-verifier:reject rejects it"),
+        "{e}"
+    );
+    // A stage with no verifier, and none before it, is reached at
+    // release, which no restriction decides.
+    let later = set(&restricted("Complete", 1));
+    let il = r#"<Interlock verificationToWaitFor="received"/>"#;
+    assert!(read(&doc(&later, il), &[assumed, reject]).is_ok());
+}
+
+#[test]
+fn a_wait_for_a_restricted_only_stage_is_read_as_undefined_157_says() {
+    // Undefined 157: under verifier-restricted:present-always, an
+    // Interlock or alarm suspension waiting for a stage whose every
+    // verifier has an ArgumentRestrictionList is refused under
+    // restricted-stage-empty:reject, the default and the only reading
+    // built, naming the wait, the verifier, the setting and the issue.
+    let present = "verifier-restricted:present-always";
+    let complete = set(&restricted("Complete", 1));
+    let e = read(&doc(&complete, "<Interlock/>"), &[present])
+        .err()
+        .unwrap();
+    for says in [
+        "restricted-stage-empty:reject rejects it",
+        "its Interlock",
+        "verificationToWaitFor=\"complete\"",
+        "its CompleteVerifier (given by /Sat/Base)",
+        "undefined 157",
+        "never-reached and released-at-timeout aren't built yet",
+    ] {
+        assert!(e.contains(says), "{says}: {e}");
+    }
+    let suspend = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+          suspenseTime="PT1S" verifierToTriggerOn="complete"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    let e = read(&doc(&complete, suspend), &[present]).err().unwrap();
+    assert!(e.contains("ParameterToSuspendAlarmsOn /Sat/T"), "{e}");
+    assert!(
+        e.contains("restricted-stage-empty:reject rejects it"),
+        "{e}"
+    );
+    // A stage with an unrestricted verifier as well is still read.
+    let both = set(&format!(
+        "{}{}",
+        restricted("Complete", 2),
+        simple("Complete", "", 1)
+    ));
+    let (m, c) = read(&doc(&both, "<Interlock/>"), &[present]).unwrap();
+    assert_eq!(m.interlock(c).unwrap().wait_for, "complete");
+    // Its other readings aren't built yet.
+    for r in ["never-reached", "released-at-timeout"] {
+        let e =
+            Resolutions::parse(
+                [format!("restricted-stage-empty:{r}").as_str()],
+            )
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(e.contains("is not implemented yet"), "{e}");
+    }
+}
+
+#[test]
+fn a_restricted_failed_verifier_is_read_as_undefined_156_says() {
+    // Undefined 156 for set-on-failed: a parameter to set at failed on a
+    // command whose only FailedVerifier has an ArgumentRestrictionList,
+    // under set-on-failed:failed-verifier, is refused under
+    // verifier-restricted:reject, the default, and made when that
+    // verifier passes under present-always.
+    let at_failed = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" setOnVerification="failed">
+          <NewValue>4</NewValue></ParameterToSet></ParameterToSetList>"#;
+    let on = "set-on-failed:failed-verifier";
+    let reject = "verifier-restricted:reject";
+    let failed = set(&restricted("Failed", 9));
+    for unverified in ["never", "assumed"] {
+        let unverified = format!("set-on-failed-unverified:{unverified}");
+        let given = [on, unverified.as_str(), reject];
+        let e = read(&doc(&failed, at_failed), &given).err().unwrap();
+        for says in [
+            "verifier-restricted:reject rejects it",
+            "other resolution, present-always",
+            "ParameterToSet /Sat/T",
+            "its FailedVerifier (given by /Sat/Base)",
+            "undefined 156",
+        ] {
+            assert!(e.contains(says), "{unverified}: {says}: {e}");
+        }
+        let given = [
+            on,
+            unverified.as_str(),
+            "verifier-restricted:present-always",
+        ];
+        let (m, c) = read(&doc(&failed, at_failed), &given).unwrap();
+        assert_eq!(failed_whens(&m, c), [Some(FailedWhen::FailedVerifier)]);
+    }
+    // set-on-failed:reject refuses first, naming set-on-failed.
+    let e = read(&doc(&failed, at_failed), &[reject]).err().unwrap();
+    assert!(e.contains("set-on-failed:reject rejects it"), "{e}");
+    // An unrestricted FailedVerifier decides nothing, and nor does a
+    // restricted one where no parameter to set is at failed.
+    let plain = set(&simple("Failed", "", 9));
+    let (m, c) = read(&doc(&plain, at_failed), &[on, reject]).unwrap();
+    assert_eq!(failed_whens(&m, c), [Some(FailedWhen::FailedVerifier)]);
+    let complete = at_failed.replace(r#" setOnVerification="failed""#, "");
+    assert!(read(&doc(&failed, &complete), &[reject]).is_ok());
+}
+
+#[test]
 fn parameters_to_set_follow_the_reading() {
     let base = r#"<ParameterToSetList>
         <ParameterToSet parameterRef="/Sat/T"><NewValue>5</NewValue>
@@ -1082,17 +1614,26 @@ fn parameters_to_set_follow_the_reading() {
             .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
             .collect::<Vec<_>>()
     };
+    // Cmd's T overrides Base's under every reading (Table 4-20).
     assert_eq!(
-        order("base-first-all"),
-        [
-            "/Sat/Base:/Sat/T",
-            "/Sat/Sub/Cmd:/Sat/T",
-            "/Sat/Sub/Cmd:/Sat/F"
-        ]
+        order("base-first-in-place"),
+        ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
+    );
+    assert_eq!(
+        order("base-first-moved"),
+        ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
     );
     assert_eq!(
         order("own-first-replace"),
         ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
+    );
+    // base-first-all, which kept the overridden entry, is gone.
+    let e = Resolutions::parse(["parameter-to-set-inheritance:base-first-all"])
+        .err()
+        .unwrap();
+    assert!(
+        e.to_string().contains("no resolution 'base-first-all'"),
+        "{e}"
     );
     // One alone needs no reading.
     let (m, c) = read(&doc("", cmd), &[]).unwrap();
@@ -1127,7 +1668,7 @@ fn parameters_to_set_are_checked() {
         (
             "<Derivation><ValueOperand>1</ValueOperand>\
              <ValueOperand>2</ValueOperand></Derivation>",
-            "not one",
+            "leaves 2 values on its stack",
         ),
     ] {
         let e = read(&doc("", &one(inner)), &[]).err().unwrap();
@@ -1149,7 +1690,13 @@ fn alarm_suspensions_replace_the_bases_for_a_parameter() {
     let got: Vec<_> = m
         .alarm_suspensions(c)
         .iter()
-        .map(|a| (a.parameter.clone(), a.time.as_str(), a.trigger_on.as_str()))
+        .map(|a| {
+            (
+                a.parameter.clone(),
+                a.time.text.as_str(),
+                a.trigger_on.as_str(),
+            )
+        })
         .collect();
     assert_eq!(
         got,
@@ -1248,4 +1795,344 @@ fn verifier_algorithm_inputs_are_checked() {
     .err()
     .unwrap();
     assert!(e.contains("a value yet to come"), "{e}");
+}
+
+#[test]
+fn verifier_algorithm_inputs_have_names_of_their_own() {
+    // Parameter T, and a Constant named T.
+    let same = r#"<InputSet><InputParameterInstanceRef parameterRef="/Sat/T"/>
+        <Constant constantName="T" value="1"/></InputSet>"#;
+    let named = r#"<InputSet><InputParameterInstanceRef parameterRef="/Sat/T"
+        inputName="t"/><Constant constantName="T" value="1"/></InputSet>"#;
+    let said = "has two inputs named T: input 1 of its InputSet, \
+                InputParameterInstanceRef /Sat/T, and input 2, Constant T \
+                (value 1)";
+    let condition = |inputs: &str| {
+        set(&format!(
+            r#"<AcceptedVerifier><CustomAlgorithm name="C">{inputs}
+              </CustomAlgorithm>
+              <CheckWindow timeToStopChecking="PT1S"/></AcceptedVerifier>"#
+        ))
+    };
+    let window = |inputs: &str| {
+        set(&format!(
+            r#"<CompleteVerifier><Comparison parameterRef="/Sat/T"
+              value="1"/><CheckWindowAlgorithms>
+              <StartCheck name="When">{inputs}</StartCheck>
+              <StopTime name="Until"/></CheckWindowAlgorithms>
+              </CompleteVerifier>"#
+        ))
+    };
+    for (build, what) in [
+        (&condition as &dyn Fn(&str) -> String, "CustomAlgorithm C"),
+        (&window, "CustomAlgorithm When"),
+    ] {
+        let e = read(&doc("", &build(same)), &[]).err().unwrap();
+        assert!(e.contains(&format!("{what} {said}")), "{e}");
+        assert!(e.contains("Give one of them a name of its own"), "{e}");
+        read(&doc("", &build(named)), &[]).unwrap();
+    }
+}
+
+/// Reads a document whose `Cmd` gives a verifier's CheckWindow, a
+/// transmission constraint's timeOut and an alarm suspension's
+/// suspenseTime, each as given.
+///
+/// # Arguments
+///
+/// * `start`    - The CheckWindow's timeToStartChecking.
+/// * `stop`     - Its timeToStopChecking.
+/// * `time_out` - The constraint's timeOut.
+/// * `suspend`  - The suspension's suspenseTime.
+///
+/// # Returns
+///
+/// The CheckWindow's start and stop, the timeOut and the suspenseTime.
+///
+/// # Errors
+///
+/// The error's text, if the document is refused.
+fn durations(
+    start: &str,
+    stop: &str,
+    time_out: &str,
+    suspend: &str,
+) -> Result<[Duration; 4], String> {
+    let cmd = format!(
+        r#"<TransmissionConstraintList>
+          <TransmissionConstraint timeOut="{time_out}">
+            <Comparison parameterRef="/Sat/On" value="true"/>
+          </TransmissionConstraint></TransmissionConstraintList>
+        <VerifierSet><AcceptedVerifier>
+          <Comparison parameterRef="/Sat/T" value="1"/>
+          <CheckWindow timeToStartChecking="{start}"
+              timeToStopChecking="{stop}"/>
+        </AcceptedVerifier></VerifierSet>
+        <ParametersToSuspendAlarmsOnSet>
+          <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+              suspenseTime="{suspend}"/>
+        </ParametersToSuspendAlarmsOnSet>"#
+    );
+    let (m, c) = read(&doc("", &cmd), &[])?;
+    let Window::Times { start, stop, .. } = &m.verifiers(c)[0].window else {
+        panic!("not a CheckWindow");
+    };
+    Ok([
+        start.clone().unwrap(),
+        stop.clone(),
+        m.constraints(c)[0].time_out.clone().unwrap(),
+        m.alarm_suspensions(c)[0].time.clone(),
+    ])
+}
+
+/// A CheckWindow's times, a timeOut and a suspenseTime are read into
+/// their parts, exactly, and give their length where it is fixed.
+#[test]
+fn durations_are_read() {
+    let [start, stop, time_out, suspend] =
+        durations("PT1.5S", "-PT2H3M4.000000005S", "P1Y2M3DT4S", "PT10S")
+            .unwrap();
+    assert_eq!(start.fixed_nanoseconds(), Some(1_500_000_000));
+    assert_eq!(
+        (stop.negative, stop.hours, stop.minutes, stop.seconds),
+        (true, 2, 3, 4)
+    );
+    assert_eq!(stop.nanoseconds, 5);
+    assert_eq!(
+        stop.fixed_nanoseconds(),
+        Some(-((2 * 3600 + 3 * 60 + 4) * 1_000_000_000 + 5))
+    );
+    assert_eq!(
+        (
+            time_out.years,
+            time_out.months,
+            time_out.days,
+            time_out.seconds
+        ),
+        (1, 2, 3, 4)
+    );
+    // Years, months and days have no fixed length (incomplete 4).
+    assert_eq!(time_out.fixed_nanoseconds(), None);
+    assert_eq!(time_out.text, "P1Y2M3DT4S");
+    assert_eq!(suspend.fixed_nanoseconds(), Some(10_000_000_000));
+    // Zeros past the ninth decimal place lose nothing.
+    let [start, ..] =
+        durations("PT0.1000000000S", "PT1S", "PT1S", "PT1S").unwrap();
+    assert_eq!(start.nanoseconds, 100_000_000);
+}
+
+/// A duration not in xs:duration's form is refused, naming the attribute
+/// that gives it: a timeOut and a suspenseTime were once called a
+/// CheckWindow time.
+#[test]
+fn durations_not_in_form_are_refused() {
+    for (args, attr) in [
+        (["1S", "PT1S", "PT1S", "PT1S"], "timeToStartChecking"),
+        (["PT1S", "PT", "PT1S", "PT1S"], "timeToStopChecking"),
+        (["PT1S", "PT1S", "PT1H2D", "PT1S"], "timeOut"),
+        (["PT1S", "PT1S", "PT1S", "P1S"], "suspenseTime"),
+    ] {
+        let e = durations(args[0], args[1], args[2], args[3]).unwrap_err();
+        assert!(e.contains(&format!("{attr} ")), "{e}");
+        assert!(e.contains("is not an xs:duration"), "{e}");
+        assert!(!e.contains("CheckWindow time"), "{e}");
+    }
+}
+
+/// A duration beyond what tcs-xtce counts is refused, not rounded.
+#[test]
+fn durations_beyond_limits_are_refused() {
+    let e = durations("PT0.0000000001S", "PT1S", "PT1S", "PT1S").unwrap_err();
+    assert!(e.contains("more than nine decimal places"), "{e}");
+    let e = durations("PT1S", "P18446744073709551616D", "PT1S", "PT1S")
+        .unwrap_err();
+    assert!(e.contains("18446744073709551616 days"), "{e}");
+    let e =
+        durations("PT1S", "PT1S", "PT2562047788015216H", "PT1S").unwrap_err();
+    assert!(e.contains("below 2^63 seconds"), "{e}");
+}
+
+/// Makes a ParameterToSetList that sets each parameter of `Sat` named to
+/// a NewValue: `On` for `Mode`, 1 for the others.
+///
+/// # Arguments
+///
+/// * `names` - The parameters, in order.
+///
+/// # Returns
+///
+/// The XML.
+fn to_set(names: &[&str]) -> String {
+    let each: String = names
+        .iter()
+        .map(|n| {
+            let v = if *n == "Mode" { "On" } else { "1" };
+            format!(
+                r#"<ParameterToSet parameterRef="/Sat/{n}">
+                <NewValue>{v}</NewValue></ParameterToSet>"#
+            )
+        })
+        .collect();
+    format!("<ParameterToSetList>{each}</ParameterToSetList>")
+}
+
+#[test]
+fn an_overriding_parameter_to_set_takes_its_place_as_the_reading_says() {
+    // Contradictory 75: Base sets T, then F; Cmd sets F, then Mode. Cmd's
+    // F overrides Base's under every reading; where it goes differs.
+    let text = doc(&to_set(&["T", "F"]), &to_set(&["F", "Mode"]));
+    let order = |how: &str| {
+        let opt = format!("parameter-to-set-inheritance:{how}");
+        let (m, c) = read(&text, &[&opt]).unwrap();
+        m.parameters_to_set(c)
+            .iter()
+            .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        order("base-first-in-place"),
+        [
+            "/Sat/Base:/Sat/T",
+            "/Sat/Sub/Cmd:/Sat/F",
+            "/Sat/Sub/Cmd:/Sat/Mode"
+        ]
+    );
+    assert_eq!(
+        order("base-first-moved"),
+        [
+            "/Sat/Base:/Sat/T",
+            "/Sat/Sub/Cmd:/Sat/F",
+            "/Sat/Sub/Cmd:/Sat/Mode"
+        ]
+    );
+    assert_eq!(
+        order("own-first-replace"),
+        [
+            "/Sat/Sub/Cmd:/Sat/F",
+            "/Sat/Sub/Cmd:/Sat/Mode",
+            "/Sat/Base:/Sat/T"
+        ]
+    );
+    // Where the base's overridden entry isn't its last, in place and
+    // moved differ: Base sets F, then T; Cmd sets F.
+    let text = doc(&to_set(&["F", "T"]), &to_set(&["F"]));
+    let order = |how: &str| {
+        let opt = format!("parameter-to-set-inheritance:{how}");
+        let (m, c) = read(&text, &[&opt]).unwrap();
+        m.parameters_to_set(c)
+            .iter()
+            .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        order("base-first-in-place"),
+        ["/Sat/Sub/Cmd:/Sat/F", "/Sat/Base:/Sat/T"]
+    );
+    assert_eq!(
+        order("base-first-moved"),
+        ["/Sat/Base:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
+    );
+    let e = read(&text, &[]).err().unwrap();
+    assert!(e.contains("parameter-to-set-inheritance:reject"), "{e}");
+}
+
+#[test]
+fn a_read_only_parameter_to_set_is_refused() {
+    // Incomplete 28: T made readOnly.
+    let text = doc("", &to_set(&["T"])).replace(
+        r#"<Parameter name="T" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="T" parameterTypeRef="U8">
+          <ParameterProperties readOnly="true"/></Parameter>"#,
+    );
+    let e = read(&text, &[]).err().unwrap();
+    assert!(e.contains("readOnly is true"), "{e}");
+    assert!(e.contains("read-only-set:reject"), "{e}");
+    // A base's is refused too.
+    let base = doc(&to_set(&["T"]), "").replace(
+        r#"<Parameter name="T" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="T" parameterTypeRef="U8">
+          <ParameterProperties readOnly="true"/></Parameter>"#,
+    );
+    assert!(read(&base, &[]).is_err());
+    // readOnly="false", or another parameter, is taken.
+    let text_false = text.replace(r#"readOnly="true""#, r#"readOnly="false""#);
+    let (m, c) = read(&text_false, &[]).unwrap();
+    assert_eq!(m.parameters_to_set(c).len(), 1);
+    read(&doc("", &to_set(&["F"])), &[]).unwrap();
+    // reject, the only reading, may be named; the readings once listed
+    // and dropped (the user, 2026-12-25, Q473) are refused, the message
+    // saying what was given and naming the reading there is.
+    Resolutions::parse(["read-only-set:reject"]).unwrap();
+    let e = read(&text, &["read-only-set:reject"]).err().unwrap();
+    assert!(e.contains("readOnly is true"), "{e}");
+    for r in ["refuse-set", "before-reception-only"] {
+        let e = Resolutions::parse([format!("read-only-set:{r}").as_str()])
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(
+            e.contains(&format!("read-only-set has no resolution '{r}'")),
+            "{e}"
+        );
+        assert!(e.contains("its resolutions are reject,"), "{e}");
+    }
+}
+
+#[test]
+fn a_check_window_without_a_start_follows_the_reading() {
+    // Undefined 144.
+    let cmd = set(r#"<CompleteVerifier name="Done">
+          <ContainerRef containerRef="/Sat/Ack"/>
+          <CheckWindow timeToStopChecking="PT10S"/></CompleteVerifier>"#);
+    let text = doc("", &cmd);
+    let e = read(&text, &["check-window-start:reject"]).err().unwrap();
+    assert!(e.contains("no timeToStartChecking"), "{e}");
+    assert!(e.contains("check-window-start:reject"), "{e}");
+    let (m, c) = read(&text, &["check-window-start:window-origin"]).unwrap();
+    let Window::Times { start, .. } = &m.verifiers(c)[0].window else {
+        panic!("not a CheckWindow");
+    };
+    let start = start.as_ref().unwrap();
+    assert_eq!(start.text, "PT0S");
+    assert_eq!(start.fixed_nanoseconds(), Some(0));
+    // A written start is kept, under either reading.
+    let given = text.replace(
+        r#"<CheckWindow timeToStopChecking"#,
+        r#"<CheckWindow timeToStartChecking="PT1S" timeToStopChecking"#,
+    );
+    let (m, c) = read(&given, &["check-window-start:reject"]).unwrap();
+    let Window::Times { start, .. } = &m.verifiers(c)[0].window else {
+        panic!("not a CheckWindow");
+    };
+    assert_eq!(start.as_ref().unwrap().text, "PT1S");
+}
+
+#[test]
+fn a_significance_must_be_confirmed_as_the_reading_says() {
+    // Contradictory 91: a default significance, of the base's, and a
+    // context's of Cmd's own.
+    let base = r#"<DefaultSignificance consequenceLevel="normal"
+        spaceSystemAtRisk="/Sat"/>"#;
+    let cmd = r#"<ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="1"/>
+        </ContextMatch><Significance consequenceLevel="critical"/>
+        </ContextSignificance></ContextSignificanceList>"#;
+    for (b, c) in [(base, ""), ("", cmd)] {
+        let e = read(&doc(b, c), &["significance-confirm:reject"])
+            .err()
+            .unwrap();
+        assert!(e.contains("significance-confirm:reject"), "{e}");
+    }
+    let confirm = |how: &str| {
+        let opt = format!("significance-confirm:{how}");
+        let (m, c) = read(&doc(base, cmd), &[&opt]).unwrap();
+        m.significance(c)
+            .iter()
+            .map(|s| s.confirm_required)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(confirm("confirm-required"), [true, true]);
+    assert_eq!(confirm("confirm-optional"), [false, false]);
+    // A meta-command with none is taken under reject.
+    read(&doc("", ""), &["significance-confirm:reject"]).unwrap();
 }

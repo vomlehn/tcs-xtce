@@ -371,6 +371,33 @@ fn checks_and_transforms_in_a_commands_bases_are_rejected() {
     }
 }
 
+#[test]
+fn a_check_in_a_base_meta_commands_container_is_rejected() {
+    // Undefined 81: B's container, with a check, is the one K's extends,
+    // and XTCE doesn't say whether the check covers K's entries too.
+    let flag = "command-base-check-transform:reject";
+    let doc = with_parameters(&commands(&format!(
+        r#"{}<MetaCommand name="K"><BaseMetaCommand metaCommandRef="B"/>
+          <ArgumentList><Argument name="KA" argumentTypeRef="U8"/>
+          </ArgumentList>
+          <CommandContainer name="KC"><EntryList>
+          <ArgumentRefEntry argumentRef="KA"/>
+          <ParameterRefEntry parameterRef="S"/></EntryList>
+          <BaseContainer containerRef="BC"/></CommandContainer>
+          </MetaCommand>"#,
+        abstract_command("B", &sum8("S"))
+    )));
+    let got = resolved(&doc, "").unwrap_err();
+    assert!(got.contains(&format!("{flag} rejects it")), "{got}");
+    assert!(got.contains("(undefined 81)"), "{got}");
+    // The check in K's own container covers the packet, as before.
+    let own = doc.replace(&sum8("S"), "").replace(
+        r#"<CommandContainer name="KC">"#,
+        &format!(r#"<CommandContainer name="KC">{}"#, sum8("S")),
+    );
+    assert!(resolved(&own, "").is_ok(), "{:?}", resolved(&own, ""));
+}
+
 /// Adds to a document of commands the telemetry a command's containers
 /// may hold: the 8-bit parameters A, S and K.
 ///

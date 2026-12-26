@@ -1,6 +1,9 @@
 //! `packet_tool` for the codecs generated with `--dynamic-allocations
 //! false`: prints exactly what `packet_tool` prints, and panics if
-//! decoding, encoding or describing a packet allocates heap memory.
+//! decoding, encoding, describing or parsing a packet allocates heap
+//! memory. Like `packet_tool`, it fails unless each decoded packet reads
+//! back from its description with `FromStr` as a packet with the same
+//! description.
 //!
 //! Usage: `packet_tool_fixed VECTORS`
 
@@ -9,9 +12,10 @@ mod demo;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::fmt::{Display, Write as _};
+use std::str::FromStr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tcsxtce::fixed::{FixedBytes, FixedString};
-use tcsxtce::packet::{Alarms, Codec, Outputs, Packet, Validities};
+use tcsxtce::packet::{Alarms, Codec, Outputs, Packet, ScanError, Validities};
 
 /// The system allocator, counting the allocations made through it.
 struct Counting;
@@ -127,7 +131,7 @@ fn derived_text<const N: usize>(o: &Outputs<N>, t: &mut Text) {
 ///
 /// If decoding, encoding or describing the packet allocates heap
 /// memory, or the description or encoding doesn't fit.
-fn run<P: Packet + Display>(
+fn run<P: Packet + Display + FromStr<Err = ScanError<'static>>>(
     codec: &mut Codec,
     data: &[u8],
     alarms: impl FnOnce(&P, &mut Text),
@@ -140,6 +144,17 @@ fn run<P: Packet + Display>(
     let again = packet.as_ref().map(|p| {
         write!(text, "{p}").expect("description too long");
         alarms(p, &mut alarmed);
+        // Read back from its description, which must describe it again.
+        let mut back = Text::new();
+        match text.as_str().parse::<P>() {
+            Ok(q) => write!(back, "{q}").expect("description too long"),
+            Err(e) => write!(back, "error: {e}").expect("error too long"),
+        }
+        assert_eq!(
+            back.as_str(),
+            text.as_str(),
+            "the packet does not read back from its description"
+        );
         codec
             .encode(p)
             .map(|out| bytes.extend_from_slice(out).expect("packet too long"))
@@ -378,7 +393,8 @@ fn main() {
                 let mut a = Alarms::<{ demo::CCSDSPacketKind::ALARMS }>::new();
                 let mut m = a;
                 p.alarms(&mut a);
-                p.monitor(&mut mon, time, &mut m);
+                p.monitor(&mut mon, time, &mut m)
+                    .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m, t);
                 validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)
@@ -387,7 +403,8 @@ fn main() {
                 let mut a = Alarms::<{ demo::CCSDSCommandKind::ALARMS }>::new();
                 let mut m = a;
                 p.alarms(&mut a);
-                p.monitor(&mut mon, time, &mut m);
+                p.monitor(&mut mon, time, &mut m)
+                    .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m, t);
                 validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)
@@ -396,7 +413,8 @@ fn main() {
                 let mut a = Alarms::<{ demo::Housekeeping::ALARMS }>::new();
                 let mut m = a;
                 p.alarms(&mut a);
-                p.monitor(&mut mon, time, &mut m);
+                p.monitor(&mut mon, time, &mut m)
+                    .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m, t);
                 validity_text(&p.validity(), t);
                 derived_text(&p.algorithms(), t)

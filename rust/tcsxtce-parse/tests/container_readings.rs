@@ -7,9 +7,12 @@ mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::Datum;
+use tcsxtce_parse::resolve::ISSUES;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_rejected, assert_rejects,
-    dim, fixed, mission, resolved, round_trip, runtime, U8_ARG,
+    dim, fixed, mission, resolved, round_trip, runtime, try_compile_with,
+    Options, U8_ARG,
 };
 
 /// The telemetry of the tests: 8-bit parameters N, A, S and C, a 16-bit
@@ -428,15 +431,17 @@ fn a_chosen_indirect_entry_without_its_copies_is_refused() {
     assert!(m.pack(got, &store, &mut out).is_err());
 }
 
-/// A mission whose parameter X is an array of 8-bit elements, held by
-/// abstract container P, from which R and Q derive: R needs one of X's
-/// elements to be 4, Q the same element to be 2.
+/// A mission whose parameter Xa is an array of 8-bit elements, held by
+/// abstract container P, from which R and Q derive: R needs one of Xa's
+/// elements to be 4, Q the same element to be 2. Its name has two
+/// characters, so that a reference to an element of it is one every
+/// reading of contradictory 89 takes.
 ///
 /// # Arguments
 ///
 /// * `dims`  - The array type's Dimension elements.
 /// * `index` - The indices of the element Q's criterion compares.
-/// * `init`  - X's initialValue, or nothing for none.
+/// * `init`  - Xa's initialValue, or nothing for none.
 ///
 /// # Returns
 ///
@@ -449,17 +454,17 @@ fn grid(dims: &str, index: &str, init: &str) -> String {
                </IntegerParameterType><ArrayParameterType name="A"
                  arrayTypeRef="U8"><DimensionList>{dims}</DimensionList>
                </ArrayParameterType></ParameterTypeSet>
-               <ParameterSet><Parameter name="X" parameterTypeRef="A"
+               <ParameterSet><Parameter name="Xa" parameterTypeRef="A"
                  {init}/></ParameterSet>
                <ContainerSet><SequenceContainer name="P" abstract="true">
-                 <EntryList><ParameterRefEntry parameterRef="X"/></EntryList>
+                 <EntryList><ParameterRefEntry parameterRef="Xa"/></EntryList>
                </SequenceContainer><SequenceContainer name="R"><EntryList/>
                  <BaseContainer containerRef="P"><RestrictionCriteria>
-                 <Comparison parameterRef="X{index}" value="4"/>
+                 <Comparison parameterRef="Xa{index}" value="4"/>
                  </RestrictionCriteria></BaseContainer></SequenceContainer>
                <SequenceContainer name="Q"><EntryList/>
                  <BaseContainer containerRef="P"><RestrictionCriteria>
-                 <Comparison parameterRef="X{index}" value="2"/>
+                 <Comparison parameterRef="Xa{index}" value="2"/>
                  </RestrictionCriteria></BaseContainer></SequenceContainer>
                </ContainerSet>"#
         ),
@@ -469,7 +474,7 @@ fn grid(dims: &str, index: &str, init: &str) -> String {
 
 #[test]
 fn a_multi_dimensional_array_follows_array_order() {
-    // Contradictory 50: X is 2 by 3, its elements 1 to 6 in the packet.
+    // Contradictory 50: Xa is 2 by 3, its elements 1 to 6 in the packet.
     let two = dim(&fixed(0), &fixed(1)) + &dim(&fixed(0), &fixed(2));
     let text = grid(&two, "[1][0]", "");
     let flat = grid(&dim(&fixed(0), &fixed(5)), "[1]", "");
@@ -493,12 +498,12 @@ fn a_multi_dimensional_array_follows_array_order() {
         store.commit(&scratch).unwrap();
         let slot = |n: &str| m.parameter(top, n).unwrap();
         assert_eq!(
-            store.get(slot("/Sat/X[1][0]")),
+            store.get(slot("/Sat/Xa[1][0]")),
             Some(Datum::Int(at10)),
             "{reading}"
         );
         assert_eq!(
-            store.get(slot("/Sat/X[0][1]")),
+            store.get(slot("/Sat/Xa[0][1]")),
             Some(Datum::Int(at01)),
             "{reading}"
         );
@@ -625,7 +630,11 @@ fn a_value_for_an_entry_left_out_is_refused_or_dropped() {
         let got = got.unwrap_err();
         assert!(got.starts_with("A has a value"), "{r}: {got}");
         assert!(got.contains("/Sat/N == 1"), "{r}: {got}");
-        assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
+        // A codec read at run time names the library's setting.
+        assert!(
+            got.contains(r#"Resolutions::parse(["excluded-value:ignore"])"#),
+            "{r}: {got}"
+        );
         let set = [("N", 1), ("A", 1), ("S", 0xcc), ("C", 2)];
         let got = pack_excluded(&m, &set).unwrap_err();
         assert!(got.starts_with("S has a value"), "{r}: {got}");
@@ -918,4 +927,164 @@ fn a_value_another_entry_writes_is_not_refused() {
     let got = pack_not_chosen(&m, "U", &set).unwrap_err();
     assert!(got.starts_with("S has a value"), "{got}");
     assert!(got.contains("include condition /Sat/W == 1"), "{got}");
+}
+
+/// A mission whose packet P holds N, then A only where N is 1, then a
+/// container Q only where N is 2, holding S; A and S of types that may
+/// have initialValues.
+///
+/// # Arguments
+///
+/// * `a` - A's attributes after its type.
+/// * `s` - The attributes of S's type, after its name.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn left_out(a: &str, s: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+              <IntegerParameterType name="S8" signed="false" {s}>
+                <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+              </ParameterTypeSet>
+            <ParameterSet><Parameter name="N" parameterTypeRef="U8"/>
+              <Parameter name="A" parameterTypeRef="U8" {a}/>
+              <Parameter name="S" parameterTypeRef="S8"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="Q"><EntryList>
+              <ParameterRefEntry parameterRef="S"/></EntryList>
+              </SequenceContainer>
+            <SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="N"/>
+              <ParameterRefEntry parameterRef="A"><IncludeCondition>
+                <Comparison parameterRef="N" value="1"/>
+              </IncludeCondition></ParameterRefEntry>
+              <ContainerRefEntry containerRef="Q"><IncludeCondition>
+                <Comparison parameterRef="N" value="2"/>
+              </IncludeCondition></ContainerRefEntry>
+            </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn an_initial_value_left_out_follows_absent_initial() {
+    // Undefined 37: nothing says whether a packet that leaves A out gives
+    // it no value or its initialValue.
+    let own = left_out(r#"initialValue="5""#, "");
+    assert_rejects(&own, &left_out("", ""), "absent-initial:reject");
+    let got = resolved(&own, "absent-initial:reject").unwrap_err();
+    assert!(got.contains("container /Sat/P"), "{got}");
+    assert!(
+        got.contains("parameter /Sat/A, which has an initialValue"),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 37)"), "{got}");
+    // So is the type's initialValue of one in a container a condition
+    // includes.
+    let typed = left_out("", r#"initialValue="6""#);
+    assert_rejected(&typed, "absent-initial:reject");
+    // absent: a packet that leaves A out gives it no value; the store of
+    // current values keeps the one it had, A's initialValue until a packet
+    // gives one.
+    let m = runtime(&own, "absent-initial:absent");
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let a = m.parameter(m.top(), "/Sat/A").unwrap();
+    let mut store = m.store();
+    let mut scratch = m.scratch();
+    m.unpack(p, &[0], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(a), Some(Datum::Int(5)));
+    m.unpack(p, &[1, 9], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    m.unpack(p, &[0], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(a), Some(Datum::Int(9)));
+}
+
+// --- NextContainer in telemetry --------------------------------------------
+
+/// Hdr, a packet of its own with A; Kid, derived from it where A is 1,
+/// with C; and Fol, derived from it where A is 2, with S, and naming Kid
+/// as its NextContainer when `next` is true.
+///
+/// # Arguments
+///
+/// * `next` - Whether Fol's RestrictionCriteria has the NextContainer.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn followed(next: bool) -> String {
+    let nc = if next {
+        r#"<NextContainer containerRef="Kid"/>"#
+    } else {
+        ""
+    };
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Hdr"><EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="Kid"><EntryList>
+              <ParameterRefEntry parameterRef="C"/></EntryList>
+              <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                <Comparison parameterRef="A" value="1"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="Fol"><EntryList>
+              <ParameterRefEntry parameterRef="S"/></EntryList>
+              <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                <Comparison parameterRef="A" value="2"/>{nc}
+              </RestrictionCriteria></BaseContainer></SequenceContainer>"#
+        ),
+    )
+}
+
+#[test]
+fn next_container_readings_are_listed() {
+    let is = ISSUES
+        .iter()
+        .find(|i| i.tag == "next-container")
+        .expect("next-container is an issue");
+    assert_eq!(is.resolutions, ["reject", "direct-only"]);
+    // tcs-xtce 0 read it as direct-only, with no choice.
+    assert_eq!(is.versions, ["direct-only"]);
+}
+
+#[test]
+fn a_telemetry_next_container_is_rejected_by_default() {
+    // Contradictory 18: which packet must follow, and what happens when
+    // another does, are unsaid.
+    assert_rejects(&followed(true), &followed(false), "next-container:reject");
+    // This version's defaults name next-container itself; Hdr's packet
+    // of its own is another issue's, read as tcs-xtce 0 read it.
+    let opts = Options::current("non-abstract-base:derived");
+    let Err(e) = try_compile_with(&[&followed(true)], &opts) else {
+        panic!("a NextContainer was taken by default");
+    };
+    let got = e.render(Spelling::CommandLine);
+    assert!(got.contains("next-container:reject rejects it"), "{got}");
+    assert!(got.contains("container /Sat/Fol"), "{got}");
+    assert!(got.contains("a NextContainer"), "{got}");
+    assert!(got.contains("naming Kid"), "{got}");
+    assert!(got.contains("(contradictory 18)"), "{got}");
+    assert!(got.contains("leave the NextContainer out"), "{got}");
+    assert!(got.contains("its other resolution, direct-only"), "{got}");
+}
+
+#[test]
+fn a_telemetry_next_container_under_direct_only() {
+    let m = runtime(&followed(true), "next-container:direct-only");
+    let hdr = m.container(m.top(), "/Sat/Hdr").unwrap();
+    let kid = m.container(m.top(), "/Sat/Kid").unwrap();
+    let mut scratch = m.scratch();
+    // Through the base, A of 1 is Kid, but A of 2 is Hdr, not Fol.
+    assert_eq!(m.classify(hdr, &[1, 7], &mut scratch).unwrap(), kid);
+    assert_eq!(m.classify(hdr, &[2], &mut scratch).unwrap(), hdr);
+    // Fol is decoded when asked for by name.
+    assert_eq!(round_trip(&m, "/Sat/Fol", false, &[2, 9]).unwrap(), [2, 9]);
 }

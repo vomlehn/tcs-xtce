@@ -469,6 +469,25 @@ static void print_outputs(size_t n) {
 	printf(" | derived: %s", text);
 }
 
+/* Set once a packet doesn't read back from its description. */
+static bool unparsed;
+
+/** Checks that a packet read back from its description, in `text`, has
+ * the same description, now in `other`; prints both on standard error and
+ * records the failure if not.
+ *
+ * @param code  What _parse returned.
+ * @param e     The error _parse gave, if `code` isn't 0.
+ * @param n     The length of the description of the packet read back. */
+static void check_parse(int code, const xtce_pk_scan_error* e, size_t n) {
+	static char why[512];
+	if (code == 0 && n < sizeof other && strcmp(text, other) == 0) return;
+	if (code) xtce_pk_scan_error_message(e, why, sizeof why);
+	fprintf(stderr, "parse: %s\n  %s%s\n", text,
+		code ? "" : "reads back as: ", code ? why : other);
+	unparsed = true;
+}
+
 static void print_hex(const uint8_t* b, size_t n) {
 	size_t i;
 	for (i = 0; i < n; ++i) printf("%02x", b[i]);
@@ -479,8 +498,11 @@ static void print_hex(const uint8_t* b, size_t n) {
 #define RUN(type, len)                                                      \
 	do {                                                                \
 		type packet;                                                \
+		static type again_;                                         \
+		xtce_pk_scan_error scan_err;                                \
 		xtce_pk_error err;                                          \
 		size_t out_len;                                             \
+		size_t n_monitored = 0;                                     \
 		size_t before = ALLOCATIONS();                              \
 		int failed;                                                 \
 		type##_init(&packet);                                       \
@@ -497,6 +519,14 @@ static void print_hex(const uint8_t* b, size_t n) {
 			exit(1);                                            \
 		}                                                           \
 		no_allocation(before, "describing");                        \
+		before = ALLOCATIONS();                                     \
+		/* Parsed first: a call's arguments may be made in any      \
+		 * order. */                                                \
+		failed = type##_parse(&again_, text, strlen(text),          \
+				      &scan_err);                           \
+		check_parse(failed, &scan_err,                              \
+			    type##_describe(&again_, other, sizeof other)); \
+		no_allocation(before, "parsing");                           \
 		printf("%s | ", text);                                      \
 		before = ALLOCATIONS();                                     \
 		failed = type##_encode(&packet, output, sizeof output,      \
@@ -507,8 +537,14 @@ static void print_hex(const uint8_t* b, size_t n) {
 		} else {                                                    \
 			print_hex(output, out_len);                         \
 		}                                                           \
+		if (type##_monitor(&packet, &mon, now, monitored,          \
+				   &n_monitored, &err)) {                   \
+			fprintf(stderr, "monitoring failed: %s\n",          \
+				xtce_pk_error_kind(err.code));              \
+			exit(1);                                            \
+		}                                                           \
 		print_alarms(alarms, type##_alarms(&packet, alarms),        \
-			     type##_monitor(&packet, &mon, now, monitored)); \
+			     n_monitored);                                  \
 		print_validity(type##_validity(&packet, validity));         \
 		print_outputs(type##_algorithms(&packet, outputs));         \
 		printf("\n");                                               \
@@ -574,5 +610,5 @@ int main(int argc, char** argv) {
 		}
 	}
 	fclose(in);
-	return 0;
+	return unparsed ? 1 : 0;
 }

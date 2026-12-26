@@ -411,7 +411,44 @@ GitHub Pages. <code>make</code> (or <code>make hooks</code>) sets up a
 pre-commit hook, from tcs-helpers, that remakes the page of each
 document a commit changes and adds it to the commit, and
 <code>make html-check</code> fails where a committed page is behind its
-source.</p>
+source. <code>make xref-check</code> (part of <code>make test</code>)
+fails where a link between the documents leads nowhere or runs one way
+only: each issue in <code>docs/xtce-issues.rst</code> and its reading in
+<code>docs/tcs-xtce.rst</code> (an anchor
+<code>reading-&lt;kind&gt;-&lt;n&gt;</code>), or its plan under “Not
+implemented” (an anchor <code>planned-&lt;kind&gt;-&lt;n&gt;</code>),
+link to each other, every <code>--resolve-open</code> name is named in a
+reading, and a message that names a section of the manual or an issue
+names one that exists. <code>tests/xref_check.py</code> lists every
+check.</p>
+<p><strong>Say things in your own words.</strong> Documents and comments
+in code say things in the project’s own words, never a source’s, nor in
+a close derivation of a source’s words. <code>make copy-check</code>
+(part of <code>make test</code>, and run by the pre-commit hook on what
+a commit stages) fails where a document or comment shares 8 or more
+words in a row with the XTCE schemas and specifications or the CCSDS
+books in <code>references/</code>. A short quotation that is itself the
+point may stay, in quotation marks, with its source and a section, page
+or line named in the same paragraph, at most 40 words. The check is
+tcs-helpers’ copy check, whose README, “The copy check”, says what it
+reads and how.</p>
+<p><strong>Add an issue in files of its own.</strong>
+<code>docs/xtce-issues.rst</code> and <code>docs/tcs-xtce.rst</code>
+don’t hold the issues: each issue has a directory,
+<code>docs/issues/&lt;kind&gt;-&lt;n&gt;/</code> (such as
+<code>docs/issues/ambiguous-108/</code>), with its row of the table in
+<code>table-row.rst</code>, its section in <code>section.rst</code>, its
+reading in <code>reading.rst</code> and, if its section or reading
+doesn’t belong after the others under its area’s heading,
+<code>place.txt</code>. A new <code>--resolve-open</code> name’s rows
+are <code>docs/issues/resolve-open/&lt;name&gt;.rst</code>.
+<code>docs/issue_includes.py</code> (its head says what each file holds)
+makes the lists the two documents include from these files, which
+<code>make</code> in <code>docs</code> runs, so a branch that adds an
+issue adds files and edits no line the branches of other issues edit.
+Copy the files of a neighbouring issue to start. (The committed HTML
+pages of the two documents are still made from all of them, so each
+branch’s pages differ: remake them after a merge.)</p>
 <p><strong>Match the code around you.</strong> Rust is formatted with
 <code>rustfmt</code> (<code>make fmt</code>, checked by
 <code>make rust</code>), C and C++ with <code>clang-format</code>, and

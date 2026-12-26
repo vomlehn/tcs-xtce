@@ -123,6 +123,76 @@ fn frames<'py>(
     }
 }
 
+/// Where a FixedFrameStream's synchronizer stands between the bytes
+/// pushed to it: the runtime's `SyncStatus`.
+#[pyclass(frozen, module = "tcsxtce._native", name = "SyncStatus")]
+pub(crate) struct SyncStatus {
+    /// The status.
+    s: pk::SyncStatus,
+}
+
+#[pymethods]
+impl SyncStatus {
+    /// Gives the state it is in, as XTCE's `SyncStrategyType` names it.
+    ///
+    /// # Returns
+    ///
+    /// `"Search"`, `"Verify"`, `"Lock"` or `"Check"`.
+    #[getter]
+    fn state(&self) -> &'static str {
+        self.s.state.name()
+    }
+
+    /// Gives, in Verify or Check, the good patterns in a row found so
+    /// far, the one that started Verify counting.
+    ///
+    /// # Returns
+    ///
+    /// The count; 0 in Search and Lock.
+    #[getter]
+    fn good(&self) -> u32 {
+        self.s.good
+    }
+
+    /// Gives whether AutoInvert has inverted the stream.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has.
+    #[getter]
+    fn inverted(&self) -> bool {
+        self.s.inverted
+    }
+
+    /// Gives how many times it has entered each state; starting in
+    /// Search isn't counted.
+    ///
+    /// # Returns
+    ///
+    /// The counts for Search, Verify, Lock and Check, in that order.
+    #[getter]
+    fn entered(&self) -> (u64, u64, u64, u64) {
+        let [a, b, c, d] = self.s.entered;
+        (a, b, c, d)
+    }
+
+    /// Gives the status as text.
+    ///
+    /// # Returns
+    ///
+    /// Its fields, as a constructor's call would give them.
+    fn __repr__(&self) -> String {
+        let s = &self.s;
+        format!(
+            "SyncStatus(state='{}', good={}, inverted={}, entered={:?})",
+            s.state.name(),
+            s.good,
+            if s.inverted { "True" } else { "False" },
+            self.entered()
+        )
+    }
+}
+
 /// Finds the frames of a FixedFrameStream in a stream of bytes: the
 /// runtime's `FrameSync`, which `tcsxtce.packet.FrameSync` holds.
 #[pyclass(module = "tcsxtce._native", name = "FrameSync")]
@@ -137,21 +207,26 @@ impl FrameSync {
     ///
     /// # Arguments
     ///
-    /// * `frame_bits`   - The frame's length in bits.
-    /// * `pattern`      - The sync pattern.
-    /// * `mask`         - The pattern's bits that must match, as set bits.
-    /// * `pattern_bits` - The pattern's length in bits.
-    /// * `location`     - Where the pattern is, in bits from the frame's
-    ///                    start.
-    /// * `max_errors`   - The most bits of the pattern that may be wrong.
-    /// * `aperture`     - How many bits a pattern may be from where it
-    ///                    should.
-    /// * `verify`       - The patterns in a row that lock from Search.
-    /// * `check`        - The patterns in a row that lock again from Check.
-    /// * `invert_after` - The bits searched without a pattern that invert
-    ///                    the stream, or 0 never to invert it.
-    /// * `pcm`          - The stream's PCM type.
-    /// * `inverted`     - Whether its levels are inverted.
+    /// * `frame_bits`    - The frame's length in bits.
+    /// * `pattern`       - The sync pattern.
+    /// * `mask`          - The pattern's bits that must match, as set bits.
+    /// * `pattern_bits`  - The pattern's length in bits.
+    /// * `location`      - Where the pattern is, in bits from the frame's
+    ///                     start.
+    /// * `max_errors`    - The most bits of the pattern that may be wrong.
+    /// * `aperture`      - How many bits a pattern may be from where it
+    ///                     should.
+    /// * `verify`        - The patterns in a row that lock from Search.
+    /// * `check`         - The patterns in a row that lock again from
+    ///                     Check.
+    /// * `invert_after`  - The bits searched without a pattern that invert
+    ///                     the stream, or 0 never to invert it so.
+    /// * `pcm`           - The stream's PCM type.
+    /// * `inverted`      - Whether its levels are inverted.
+    /// * `invert_fails`  - The times Verify fails, since the stream was
+    ///                     last locked or inverted, that invert it, or 0
+    ///                     never to invert it so.
+    /// * `invert_revert` - Whether losing the lock undoes the inversion.
     ///
     /// # Returns
     ///
@@ -164,7 +239,8 @@ impl FrameSync {
     #[new]
     #[pyo3(signature = (frame_bits, pattern, mask, pattern_bits, location,
                         max_errors, aperture, verify, check, invert_after,
-                        pcm = "NRZL", inverted = false))]
+                        pcm = "NRZL", inverted = false, invert_fails = 0,
+                        invert_revert = false))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         frame_bits: usize,
@@ -179,6 +255,8 @@ impl FrameSync {
         invert_after: u64,
         pcm: &str,
         inverted: bool,
+        invert_fails: u32,
+        invert_revert: bool,
     ) -> PyResult<Self> {
         let spec = pk::FrameSpec {
             frame_bits,
@@ -191,6 +269,8 @@ impl FrameSync {
             verify,
             check,
             invert_after,
+            invert_fails,
+            invert_revert,
             pcm: pcm_of(pcm)?,
             inverted,
         };
@@ -228,6 +308,17 @@ impl FrameSync {
             Some(inv) => self.s.push_inverting(&d, Some(&inv), add),
             None => self.s.push_inverting(&d, None::<&pk::BitInvert>, add),
         })
+    }
+
+    /// Gives where the synchronizer stands: its state, how far Verify or
+    /// Check has got, whether AutoInvert has inverted the stream, and how
+    /// many times it has entered each state.
+    ///
+    /// # Returns
+    ///
+    /// Its status.
+    fn status(&self) -> SyncStatus {
+        SyncStatus { s: self.s.status() }
     }
 }
 
@@ -318,6 +409,7 @@ impl FlagSync {
 ///
 /// Fails if one can't be added.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<SyncStatus>()?;
     m.add_class::<FrameSync>()?;
     m.add_class::<FlagSync>()?;
     Ok(())

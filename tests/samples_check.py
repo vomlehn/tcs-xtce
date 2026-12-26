@@ -183,6 +183,30 @@ def run(cmd: list[str]) -> str:
 
 
 @functools.cache
+def analysis_args(compiler: str) -> tuple[str, ...]:
+    """Gives the arguments that make a C or C++ compiler warn of everything
+    in a generated header's functions, without linking.
+
+    GCC warns of a value used uninitialized (-Wuninitialized) only from its
+    optimizer, which -fsyntax-only never runs, and only in the functions it
+    keeps, which leaves out every static inline function nothing calls: so
+    GCC compiles at -O1, as the conformance suite does, keeping them.
+    Clang gives these warnings while it parses, and has no
+    -fkeep-inline-functions, so it checks the syntax alone.
+
+    Args:
+        compiler: The compiler's command.
+
+    Returns:
+        The arguments.
+    """
+    r = subprocess.run([compiler, "--version"], capture_output=True, text=True)
+    if "Free Software Foundation" in r.stdout and "clang" not in r.stdout:
+        return ("-O1", "-fkeep-inline-functions", "-c", "-o", os.devnull)
+    return ("-fsyntax-only",)
+
+
+@functools.cache
 def runtime_externs() -> tuple[str, ...]:
     """Builds the packet runtime, the one crate generated Rust uses, and
     gives the rustc arguments that compile a module against it.
@@ -276,10 +300,10 @@ def build(tcs_xtce_cmd: list[str], stem: str, out: Path) -> list[str]:
     if files["c"]:
         for lang, compiler in (("c", "cc"), ("c++", "c++")):
             std = "-std=c11" if lang == "c" else "-std=c++20"
-            cmd = [os.environ.get("CC" if lang == "c" else "CXX", compiler),
-                   std, "-Wall", "-Wextra", "-Werror"]
-            cmd += [f"-I{TOP / 'cpp' / 'include'}", "-fsyntax-only", "-x", lang,
-                    str(files["c"])]
+            cc = os.environ.get("CC" if lang == "c" else "CXX", compiler)
+            cmd = [cc, std, "-Wall", "-Wextra", "-Werror"]
+            cmd += list(analysis_args(cc))
+            cmd += [f"-I{TOP / 'cpp' / 'include'}", "-x", lang, str(files["c"])]
             err = run(cmd)
             if err:
                 bad.append(f"C header as {lang}: {err}")
@@ -404,11 +428,11 @@ def bases(name: str) -> list[str]:
 
 # Yamcs's readings of the points XTCE leaves open, as the manual lists
 # them under "Documents written for other implementations".
-YAMCS_READINGS = [
-    "alarm-bounds:bound-normal", "base-type-merge:replace-or-merge",
-    "utf-byte-order:always-big-endian", "command-container-base:extend",
-    "fixed-value-short:reject", "negative-size:rest-of-packet",
-    "calibrated-rounding:half-up", "path-scope:upward"]
+YAMCS_READINGS = ["base-type-merge:replace-or-merge",
+                  "utf-byte-order:always-big-endian",
+                  "command-container-base:extend", "fixed-value-short:reject",
+                  "negative-size:rest-of-packet", "calibrated-rounding:half-up",
+                  "path-scope:upward", "check-window-start:window-origin"]
 
 
 def local(msg: str, paths: list[Path]) -> str:
@@ -446,16 +470,17 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
         and each build failure; or only that it wasn't compiled.
     """
     # The documents are Yamcs's: it reads elements by their names alone,
-    # has system parameters under /yamcs/, and keeps the first verifier
-    # of each stage it finds from the root of a command's inheritance
-    # down (its code; its documentation says otherwise). Where XTCE
+    # has system parameters under /yamcs/, keeps the first verifier of
+    # each stage it finds from the root of a command's inheritance down
+    # (its code; its documentation says otherwise), and puts an outside
+    # alarm range's inclusive bounds in the normal range. Where XTCE
     # leaves a point open, they are read as Yamcs reads it, as the manual
     # lists its readings, and as tcs-xtce read it by default before 1.0
     # where Yamcs has no reading.
     cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
            + ["--skip-unsupported", "--match-implementation",
               "element-namespace:yamcs,system-parameters:yamcs,"
-              "verifier-inheritance:yamcs",
+              "verifier-inheritance:yamcs,alarm-bounds:yamcs",
               "--resolve-open",
               ",".join(["all:tcsxtce-0", *YAMCS_READINGS])])
     try:

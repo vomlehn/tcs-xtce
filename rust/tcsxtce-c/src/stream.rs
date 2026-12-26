@@ -6,7 +6,7 @@ use core::ffi::{c_int, c_uint, c_void};
 use safer_ffi::prelude::*;
 use tcsxtce::flat::stream::{
     kept_bit, pattern_at, pcm_of, FlagState, Flags, FrameState, Frames, Invert,
-    Line,
+    Line, SyncStatus,
 };
 use tcsxtce::packet::{FlagSpec, FrameSpec};
 
@@ -124,6 +124,11 @@ pub struct xtce_pk_frame_spec<'a> {
     pub pcm: c_int,
     /// Whether the levels are inverted first.
     pub inverted: bool,
+    /// How many times Verify fails, since the stream was last locked or
+    /// inverted, before AutoInvert inverts it; 0 never.
+    pub invert_fails: c_uint,
+    /// Whether losing the lock undoes AutoInvert's inversion.
+    pub invert_revert: bool,
 }
 
 /// Finds the frames of a FixedFrameStream; see
@@ -164,8 +169,15 @@ pub struct xtce_pk_frame_sync<'a> {
     pub good: c_uint,
     /// How many bits Search has passed since it inverted the stream.
     pub searched: u64,
+    /// How many times Verify has failed since the stream was last locked
+    /// or inverted.
+    pub fails: c_uint,
     /// 1 if AutoInvert has inverted the stream, else 0.
     pub flip: u8,
+    /// How many times it has entered each state, indexed by
+    /// `XTCE_PK_SEARCH` to `XTCE_PK_CHECK`; starting in Search isn't
+    /// counted.
+    pub entered: [u64; 4],
     /// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
     /// stream, in place of its complement (NULL for that).
     pub invert: xtce_pk_invert_fn,
@@ -192,6 +204,8 @@ impl<'a> xtce_pk_frame_sync<'a> {
             verify: sp.verify,
             check: sp.check,
             invert_after: sp.invert_after,
+            invert_fails: sp.invert_fails,
+            invert_revert: sp.invert_revert,
             pcm: pcm_of(sp.pcm),
             inverted: sp.inverted,
         }
@@ -215,7 +229,9 @@ impl<'a> xtce_pk_frame_sync<'a> {
             last: self.last,
             good: self.good,
             searched: self.searched,
+            fails: self.fails,
             flip: self.flip,
+            entered: self.entered,
         }
     }
 
@@ -236,7 +252,9 @@ impl<'a> xtce_pk_frame_sync<'a> {
         self.last = st.last;
         self.good = st.good;
         self.searched = st.searched;
+        self.fails = st.fails;
         self.flip = st.flip;
+        self.entered = st.entered;
     }
 
     /// Runs a function of the Rust synchronizer on this one, keeping the
@@ -275,6 +293,56 @@ impl<'a> xtce_pk_frame_sync<'a> {
         });
         self.keep(&st);
     }
+}
+
+/// Where a FixedFrameStream's synchronizer stands between the bytes
+/// pushed to it; see [`tcsxtce::flat::stream::SyncStatus`].
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct xtce_pk_sync_status {
+    /// `XTCE_PK_SEARCH`, `XTCE_PK_VERIFY`, `XTCE_PK_LOCK` or
+    /// `XTCE_PK_CHECK`.
+    pub state: c_int,
+    /// In Verify or Check, the good patterns in a row found so far, the
+    /// one that started Verify counting; 0 in Search and Lock.
+    pub good: c_uint,
+    /// Whether AutoInvert has inverted the stream.
+    pub inverted: bool,
+    /// How many times it has entered each state, indexed by
+    /// `XTCE_PK_SEARCH` to `XTCE_PK_CHECK`; starting in Search isn't
+    /// counted.
+    pub entered: [u64; 4],
+}
+
+impl From<SyncStatus> for xtce_pk_sync_status {
+    fn from(s: SyncStatus) -> Self {
+        Self {
+            state: s.state.code(),
+            good: s.good,
+            inverted: s.inverted,
+            entered: s.entered,
+        }
+    }
+}
+
+/// Gives where a FixedFrameStream's synchronizer stands: its state, how
+/// far Verify or Check has got, whether AutoInvert has inverted the
+/// stream, and how many times it has entered each state.  It allocates
+/// nothing.
+///
+/// # Arguments
+///
+/// * `s` - The synchronizer.
+///
+/// # Returns
+///
+/// Its status.
+#[ffi_export]
+pub fn xtce_pk_frame_sync_status<'a>(
+    s: &'a xtce_pk_frame_sync<'a>,
+) -> xtce_pk_sync_status {
+    s.rust_state().status().into()
 }
 
 /// Decodes one level of a PCM stream: a bi-phase bit takes two levels,
@@ -333,7 +401,9 @@ pub fn xtce_pk_frame_sync_init<'a>(
         last: 0,
         good: 0,
         searched: 0,
+        fails: 0,
         flip: 0,
+        entered: [0; 4],
         invert: None,
         frame,
     };

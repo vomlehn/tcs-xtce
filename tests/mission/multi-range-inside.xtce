@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An AlarmMultiRanges with a range of the outside form, for the readings
+     of whether the values between its bounds are normal or in no range
+     (ambiguous 26, resolved by multi-range-inside). The Makefile
+     generates its Rust and C with multi-range-inside:normal-inside;
+     rust/tests/multi_range_inside.rs tests
+     the Rust, generates its Python and reads it into the run-time codec
+     itself, and cpp/tests/multi_range_inside_test.c tests the C.
+
+     Container P holds X, an 8-bit unsigned integer, whose alarm has a
+     range outside 20 to 80 at warning, its inclusive bounds in alarm, and
+     a range inside 40 to 50 at critical. 21 to 39 and 51 to 79 are in
+     neither: normal under normal-inside, and at the level
+     multi-range-outside chooses under unspecified-inside. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Mri">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="LevelType" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <AlarmMultiRanges>
+            <Range minInclusive="20" maxInclusive="80" level="warning"
+                   rangeForm="outside"/>
+            <Range minInclusive="40" maxInclusive="50" level="critical"
+                   rangeForm="inside"/>
+          </AlarmMultiRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="X" parameterTypeRef="LevelType"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

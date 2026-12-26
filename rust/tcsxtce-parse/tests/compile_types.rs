@@ -11,6 +11,7 @@ use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::leap::LeapTable;
 use tcsxtce_parse::model::{Count, Fixed, Int, Item, Lit, Mission};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 use tcsxtce_parse::Document;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_loop, assert_reject_only,
@@ -124,7 +125,8 @@ fn parameter_and_argument_types_with_one_name_stay_apart() {
 
 #[test]
 fn two_minimums_or_maximums_are_refused() {
-    // XTCE: "It would not make sense to set two mins or maxes."
+    // XTCE: "It would not make sense to set two mins or maxes" (XTCE 1.3
+    // schema, line 6108).
     let float_type = |inner: &str| {
         one_param(
             &format!(
@@ -257,7 +259,7 @@ fn malformed_fixed_value() {
 #[test]
 fn fixed_values() {
     // XTCE: "If the value is larger, the most significant unnecessary
-    // bits are dropped."
+    // bits are dropped" (XTCE 1.3 schema, line 346).
     for (value, bits, expect) in [
         ("A5", 8, 0xA5),
         ("3", 2, 3),
@@ -520,7 +522,8 @@ fn binary_data_not_whole_bytes() {
 
 #[test]
 fn duplicate_enumeration_values_are_refused() {
-    // XTCE: "label/value pairs where values cannot be duplicated".
+    // XTCE: "label/value pairs where values cannot be duplicated" (XTCE 1.3
+    // schema, line 3482).
     let enum_type = |labels: &str| {
         one_param(
             &format!(
@@ -578,7 +581,7 @@ fn label_alarm(label: &str) -> String {
 #[test]
 fn an_alarm_on_an_unknown_label_is_refused() {
     // XTCE: "ensure that the enumeration values in the alarms are valid
-    // enumeration values for the Parameter".
+    // enumeration values for the Parameter" (XTCE 1.3 schema, line 6080).
     let alarmed = |alarms: &str| {
         one_param(
             &format!(
@@ -727,7 +730,7 @@ fn a_size_range_in_characters_that_allows_nothing_is_refused() {
             &Options::resolving("size-range:characters"),
         )
         .expect_err("refused")
-        .to_string();
+        .render(Spelling::CommandLine);
         assert!(got.contains(want), "{range}: {got}");
     }
 }
@@ -743,7 +746,7 @@ fn an_initial_value_outside_the_size_range_is_refused() {
         &Options::resolving("size-range:characters"),
     )
     .expect_err("refused")
-    .to_string();
+    .render(Spelling::CommandLine);
     assert!(
         got.contains("has 1 character, outside the 2 to 3 characters"),
         "{got}"
@@ -819,7 +822,7 @@ fn values_in_xtces_forms() {
     // A Comparison's or ArgumentAssignment's value is "a string compliant
     // with the XML schema (xs) type specified for each XTCE type ...
     // Supplied value must be within the ValidRange specified for the
-    // type."
+    // type" (XTCE 1.3 schema, line 1364). (XTCE 1.3 schema, line 1364)
     let text = mission(FORMS, "");
     let doc = Document::from_bytes(text.as_bytes()).unwrap();
     let mut c = Compiler::new(vec![&doc.root], false).unwrap();
@@ -960,8 +963,10 @@ fn values_in_xtces_forms() {
     match value("Tai", "2020-01-01T00:00:00", false) {
         Ok(got) => panic!("gave {got:?}"),
         Err(e) => assert!(
-            e.message().contains("--resolve-open time-zone:reject")
-                && e.message().contains("its other resolution, utc"),
+            e.render(Spelling::CommandLine)
+                .contains("--resolve-open time-zone:reject")
+                && e.render(Spelling::CommandLine)
+                    .contains("its other resolution, utc"),
             "{e}"
         ),
     }
@@ -970,7 +975,7 @@ fn values_in_xtces_forms() {
         match value(t, v, raw) {
             Ok(got) => panic!("{t} {v}: gave {got:?}"),
             Err(e) => assert!(
-                e.message().contains(&want),
+                e.render(Spelling::CommandLine).contains(&want),
                 "{t} {v}: {e} does not say {want:?}"
             ),
         }
@@ -1043,7 +1048,8 @@ fn times_too_large_say_so() {
         match value(t, &v) {
             Ok(got) => panic!("{v}: gave {got:?}"),
             Err(e) => assert!(
-                e.message().starts_with(&want) && e.message().contains(limit),
+                e.render(Spelling::CommandLine).starts_with(&want)
+                    && e.render(Spelling::CommandLine).contains(limit),
                 "{v}: {e} does not say {want:?} and {limit:?}"
             ),
         }
@@ -1083,10 +1089,12 @@ fn prefixed_integers_follow_integer_prefix() {
         ] {
             match value(t, v, raw) {
                 Err(e) if refused => assert!(
-                    e.message().contains(&format!(
+                    e.render(Spelling::CommandLine).contains(&format!(
                         "here: integer '{v}' has a {} prefix",
                         &v[..2]
-                    )) && e.message().contains("integer-prefix:reject"),
+                    )) && e
+                        .render(Spelling::CommandLine)
+                        .contains("integer-prefix:reject"),
                     "{flags} {t} {v}: {e}"
                 ),
                 Err(e) => panic!("{flags} {t} {v}: {e}"),
@@ -1315,7 +1323,8 @@ fn initial_values() {
         initial(&with(STRING_T, r#" initialValue="a\tb""#), ""),
         Some(Lit::Str("a\tb".into()))
     );
-    // "Extra bits are truncated from the MSB (leftmost)."
+    // "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3 schema,
+    // line 3351).
     assert_eq!(
         initial(&with(BINARY_T, r#" initialValue="ABCDEF""#), ""),
         Some(Lit::Bytes(vec![0xcd, 0xef]))
@@ -1486,16 +1495,26 @@ fn issues_in_what_nothing_uses_are_refused() {
         "unresolved parameter reference 'Nope'",
         "an algorithm",
     );
-    // What can't be done in an unused type, a 1-bit signed integer, is
-    // no matter.
-    compile(&one_param(
+    // What tcs-xtce refuses in a type, a 1-bit signed integer that the
+    // readings of undefined 21 hold differently, is refused in an unused
+    // type too, as in a used one.
+    let wide = one_param(
         &format!(
             "{u8}<IntegerParameterType name='Wide' signed='true'>\
              <IntegerDataEncoding sizeInBits='1' \
              encoding='twosComplement'/></IntegerParameterType>"
         ),
         "U8",
-    ));
+    );
+    let got = unsupported(&wide);
+    assert!(got.contains("type /Sat/Wide: a 1-bit"), "{got}");
+    // --skip-unsupported leaves it out, listing it with what it skipped.
+    let m = compile_skipping(&wide);
+    assert!(
+        m.skipped.iter().any(|s| s.contains("/Sat/Wide")),
+        "{:?}",
+        m.skipped
+    );
 }
 
 #[test]
@@ -1645,14 +1664,25 @@ fn an_expired_leap_seconds_list_is_warned_of() {
         leap_list(2_840_140_800, &[(2_272_060_800, 10), (2_698_012_800, 23)]);
     let m = with_leap(&tai_initial("1986-01-01T00:00:00Z"), &list).unwrap();
     assert_eq!(t_initial(&m), Lit::Float(883612823.0));
+    let said = |spelling| {
+        m.warnings
+            .iter()
+            .map(|w| tcsxtce_parse::setting::render(w, spelling))
+            .collect::<Vec<_>>()
+    };
+    let text = "the leap-second table expired on 1990-01-01, so a leap \
+                second announced since may be missing from the times \
+                converted with it; give a newer leap-seconds.list, from the \
+                IERS, NIST or IANA, with ";
+    // The warning names the setting that gives a newer list in each front
+    // end's terms.
     assert_eq!(
-        m.warnings,
-        [
-            "the leap-second table expired on 1990-01-01, so a leap second \
-          announced since may be missing from the times converted with it; \
-          give a newer leap-seconds.list, from the IERS, NIST or IANA, with \
-          --leap-seconds"
-        ]
+        said(tcsxtce_parse::setting::Spelling::CommandLine),
+        [format!("{text}--leap-seconds")]
+    );
+    assert_eq!(
+        said(tcsxtce_parse::setting::Spelling::Library),
+        [format!("{text}Options::leap_seconds")]
     );
     // Unused, it isn't.
     let m = with_leap(
@@ -1759,7 +1789,7 @@ fn more_than_one_string_size_is_refused_on_request() {
     compile(&fixed);
     let got = try_compile_with(&[&fixed], &refuse)
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(
         got.contains("both a LeadingSize and a TerminationChar"),
         "{got}"
@@ -1775,7 +1805,7 @@ fn more_than_one_string_size_is_refused_on_request() {
     );
     let got = try_compile_with(&[&variable], &refuse)
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(got.contains("and a TerminationChar"), "{got}");
 }
 
@@ -1802,7 +1832,8 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
             leap: &c.leap,
             resolve: &resolve,
         };
-        literal(&vt, v, false, "here", vx).map_err(|e| e.to_string())
+        literal(&vt, v, false, "here", vx)
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
     let int = |i: i64| Ok(Lit::Int(Int::from(i)));
     assert_eq!(read("enum-number:label-first", "1"), int(5));
@@ -1814,26 +1845,54 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
     assert!(got.contains("is not a label of type"), "{got}");
 }
 
+/// Reads the initialValue of a string argument type of 64 bits, a
+/// terminating zero among them.
+///
+/// # Arguments
+///
+/// * `value`   - The initialValue, as written in the document.
+/// * `charset` - The type's character set, such as UTF-8.
+/// * `resolve` - The `--resolve-open` readings, comma-separated, or "".
+///
+/// # Returns
+///
+/// The value read.
+///
+/// # Errors
+///
+/// The message of the error reading the document or its value.
+fn string_value(
+    value: &str,
+    charset: &str,
+    resolve: &'static str,
+) -> Result<Option<Lit>, String> {
+    let t = STRING_T
+        .replace(
+            "<StringDataEncoding>",
+            &format!(r#"<StringDataEncoding encoding="{charset}">"#),
+        )
+        .replace("32<", "64<");
+    let text = go(&with(&t, &format!(r#" initialValue="{value}""#)), "");
+    let opts = if resolve.is_empty() {
+        Options::default()
+    } else {
+        Options::resolving(resolve)
+    };
+    try_compile_with(&[&text], &opts)
+        .map(|m| {
+            let n = m.nodes[0].get(&m.recs);
+            n.fields[0].1.get(&m.recs).initial.clone()
+        })
+        .map_err(|e| e.render(Spelling::CommandLine))
+}
+
 #[test]
 fn all_of_cs_escapes_are_read_on_request() {
     // XTCE's "etc." leaves open which escapes a string value may have
     // (undefined 23); string-escapes:full-escapes reads all of C's, an octal or
     // hexadecimal one a code unit of the string's character set.
-    let opts = Options::resolving("string-escapes:full-escapes");
     let got = |value: &str, charset: &str| {
-        let t = STRING_T
-            .replace(
-                "<StringDataEncoding>",
-                &format!(r#"<StringDataEncoding encoding="{charset}">"#),
-            )
-            .replace("32<", "64<");
-        let text = go(&with(&t, &format!(r#" initialValue="{value}""#)), "");
-        try_compile_with(&[&text], &opts)
-            .map(|m| {
-                let n = m.nodes[0].get(&m.recs);
-                n.fields[0].1.get(&m.recs).initial.clone()
-            })
-            .map_err(|e| e.to_string())
+        string_value(value, charset, "string-escapes:full-escapes")
     };
     let s = |v: &str| Ok(Some(Lit::Str(v.into())));
     // Code units: UTF-8 bytes C3 A9 are é; in ISO-8859-1 each is a
@@ -1848,6 +1907,134 @@ fn all_of_cs_escapes_are_read_on_request() {
     assert!(e.contains("aren't UTF-8 text"), "{e}");
     let e = got(r"\x141", "UTF-8").unwrap_err();
     assert!(e.contains("isn't one 8-bit UTF-8 code unit"), "{e}");
+}
+
+#[test]
+fn a_u_escape_is_read_as_cs_universal_character_name() {
+    // The Green Book says \u gives a Unicode character in a string's
+    // initialValue (undefined 23, contradictory 41); its form is C's
+    // universal character name (ISO/IEC 9899:2024, 6.4.3): exactly four
+    // hexadecimal digits, of either case, naming any code point but a
+    // surrogate. Inside a string literal C allows control characters and
+    // the basic character set too. It is read with no option, and under
+    // string-escapes:full-escapes the same.
+    let s = |v: &str| Ok(Some(Lit::Str(v.into())));
+    for resolve in ["", "string-escapes:reject", "string-escapes:full-escapes"]
+    {
+        let got = |value: &str| string_value(value, "UTF-8", resolve);
+        assert_eq!(got(r"\u00e9"), s("é"), "{resolve}");
+        assert_eq!(got(r"\u00E9"), s("é"), "{resolve}");
+        assert_eq!(got(r"a\u0041\u0024"), s("aA$"), "{resolve}");
+        assert_eq!(got(r"\u000a"), s("\n"), "{resolve}");
+        // Exactly four digits: a fifth is a character of its own.
+        assert_eq!(got(r"\u00e9f"), s("éf"), "{resolve}");
+        // Each side of the surrogates, and the last of the 16-bit ones.
+        assert_eq!(got(r"\uD7FF"), s("\u{d7ff}"), "{resolve}");
+        assert_eq!(got(r"\uE000"), s("\u{e000}"), "{resolve}");
+        assert_eq!(got(r"\uFFFF"), s("\u{ffff}"), "{resolve}");
+        // With the other escapes read by default.
+        assert_eq!(got(r"\t\u00e9\n"), s("\té\n"), "{resolve}");
+    }
+    // In a character set that has the character.
+    assert_eq!(string_value(r"\u00e9", "ISO-8859-1", ""), s("é"));
+    assert_eq!(string_value(r"\u00e9", "UTF-16", ""), s("é"));
+}
+
+#[test]
+fn a_u_escape_c_refuses_is_refused() {
+    // Each refusal says what was found and what C allows; one invalid
+    // escape a case.
+    for resolve in ["", "string-escapes:full-escapes"] {
+        let bad = |value: &str, want: &str| {
+            let e = string_value(value, "UTF-8", resolve).unwrap_err();
+            assert!(e.contains(want), "{value} under {resolve:?}: {e}");
+            assert!(e.contains("ISO/IEC 9899:2024, 6.4.3"), "{e}");
+        };
+        // Too few digits: at the end, before something not a digit, and
+        // none at all.
+        bad(
+            r"\u12",
+            concat!(
+                r"\u12, with 2 hexadecimal digits at the end of the value, ",
+                r"where \u takes exactly four"
+            ),
+        );
+        bad(r"\u12g4", r"\u12, with 2 hexadecimal digits before 'g'");
+        bad(r"\u", r"\u, with 0 hexadecimal digits at the end");
+        bad(r"\u0", r"\u0, with 1 hexadecimal digit at the end");
+        bad(r"\u00 e9", r"\u00, with 2 hexadecimal digits before ' '");
+        // A sign isn't a digit, though Rust's number parser takes one.
+        bad(r"\u+0e9", r"\u, with 0 hexadecimal digits before '+'");
+        // Surrogates, each end of their range.
+        bad(r"\uD800", r"\uD800, naming D800, a surrogate code point");
+        bad(r"\udfff", r"\udfff, naming DFFF, a surrogate code point");
+    }
+    // Under reject the message offers \U through full-escapes.
+    let e = string_value(r"\uD83D\uDE00", "UTF-8", "").unwrap_err();
+    assert!(
+        e.contains(
+            "--resolve-open string-escapes:full-escapes, its \\U escape"
+        ),
+        "{e}"
+    );
+    // A character the string's set can't hold is refused, naming it.
+    let e = string_value(r"\u00e9", "US-ASCII", "").unwrap_err();
+    assert!(
+        e.contains(
+            "has a character, 'é' (U+00E9), that type /Sat/T's character \
+             set, US-ASCII, can't hold"
+        ),
+        "{e}"
+    );
+    // \U is still refused by default, naming the option that reads it.
+    let e = string_value(r"\U0001F600", "UTF-8", "").unwrap_err();
+    assert!(
+        e.contains(
+            "has an escape, \\U, that tcs-xtce doesn't read; --resolve-open \
+             string-escapes:full-escapes reads"
+        ),
+        "{e}"
+    );
+    // So are octal and hexadecimal escapes.
+    for value in [r"\101", r"\x41"] {
+        let e = string_value(value, "UTF-8", "").unwrap_err();
+        assert!(e.contains("that tcs-xtce doesn't read"), "{value}: {e}");
+    }
+}
+
+#[test]
+fn a_big_u_escape_is_read_as_cs_universal_character_name() {
+    // Under string-escapes:full-escapes, \U takes exactly eight
+    // hexadecimal digits naming a code point up to 10FFFF but a surrogate
+    // (ISO/IEC 9899:2024, 6.4.3).
+    let full = "string-escapes:full-escapes";
+    let got = |value: &str| string_value(value, "UTF-8", full);
+    let s = |v: &str| Ok(Some(Lit::Str(v.into())));
+    assert_eq!(got(r"\U0010FFFF"), s("\u{10ffff}"));
+    assert_eq!(got(r"\U000000e9"), s("é"));
+    assert_eq!(got(r"\U0001F600a"), s("😀a"));
+    let bad = |value: &str, want: &str| {
+        let e = got(value).unwrap_err();
+        assert!(e.contains(want), "{value}: {e}");
+        assert!(e.contains("ISO/IEC 9899:2024, 6.4.3"), "{e}");
+    };
+    bad(
+        r"\U1F600",
+        concat!(
+            r"\U1F600, with 5 hexadecimal digits at the end of the value, ",
+            r"where \U takes exactly eight"
+        ),
+    );
+    bad(
+        r"\U0001F60g",
+        r"\U0001F60, with 7 hexadecimal digits before 'g'",
+    );
+    bad(
+        r"\U0000D800",
+        r"\U0000D800, naming D800, a surrogate code point",
+    );
+    bad(r"\U00110000", r"\U00110000, naming 110000, above 10FFFF");
+    bad(r"\UFFFFFFFF", r"\UFFFFFFFF, naming FFFFFFFF, above 10FFFF");
 }
 
 /// Argument types for JSON initialValues: an 8-bit unsigned E, a float
@@ -2049,7 +2236,7 @@ fn json_is_read_strictly() {
 #[test]
 fn a_json_array_has_one_value_for_each_element() {
     // XTCE: values "must not exceed the characteristics for the data
-    // type" (undefined 53).
+    // type" (XTCE 1.3 schema, line 1106; undefined 53).
     for json in ["[1, 2]", "[1, 2, 3, 4]"] {
         let text = go(
             &json_array("E", &[2], ""),
@@ -2088,13 +2275,21 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
     // label its digits spell, and an array of any length; a strict reading
     // of "JSON syntax" refuses each (undefined 53).
     // An enumeration's 8 bits hold values no label lists; booleans are
-    // true or false (ambiguous 22).
-    const LABELS: &str = "unlisted-enum:accept,boolean-value:boolean";
+    // true or false (ambiguous 22); and the types no argument has, a
+    // string with a fixed size and a terminator and a time held as an
+    // integer, are read as tcs-xtce 0 read them, as they are checked too.
+    const LABELS: &str = "unlisted-enum:accept,boolean-value:boolean,\
+                          string-size-includes:counted-in,\
+                          calibrated-rounding:half-up";
     // The strict JSON reading and tcs-xtce 0's, with the same.
-    const STRICT: &str =
-        "json-initial:strict,unlisted-enum:accept,boolean-value:boolean";
-    const TCSXTCE_0: &str =
-        "json-initial:tcsxtce-0,unlisted-enum:accept,boolean-value:boolean";
+    const STRICT: &str = "json-initial:strict,unlisted-enum:accept,\
+                          boolean-value:boolean,\
+                          string-size-includes:counted-in,\
+                          calibrated-rounding:half-up";
+    const TCSXTCE_0: &str = "json-initial:tcsxtce-0,unlisted-enum:accept,\
+                             boolean-value:boolean,\
+                             string-size-includes:counted-in,\
+                             calibrated-rounding:half-up";
     let seven = JSON_TYPES.replace(r#"label="On""#, r#"label="7""#);
     let types = |t: &str, elem: &str, dims: &[i64]| {
         json_array(elem, dims, "").replace(JSON_TYPES, t)
@@ -2144,7 +2339,7 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
         let text = go(&t, &format!(" initialValue='{json}'"));
         match try_compile_with(&[&text], &Options::current(LABELS)) {
             Err(e @ tcsxtce_parse::model::Error::Unsupported(_)) => {
-                let m = e.to_string();
+                let m = e.render(Spelling::CommandLine);
                 for want in [
                     "json-initial:reject rejects it",
                     "(undefined 53)",
@@ -2163,7 +2358,7 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
         ] {
             match try_compile_with(&[&text], &opts) {
                 Err(e @ tcsxtce_parse::model::Error::Invalid(_)) => {
-                    let m = e.to_string();
+                    let m = e.render(Spelling::CommandLine);
                     assert!(m.contains(strict), "{json}: {m:?}");
                 }
                 other => panic!("{json}: {opts:?}: {other:?}"),
@@ -2232,8 +2427,8 @@ fn yamcs_json_forms_are_refused_or_read_on_request() {
 #[test]
 fn a_json_array_of_several_dimensions_is_read_on_request() {
     // XTCE: "the sequence matches the sequence of the Dimension
-    // elements", which doesn't say whether as arrays inside arrays or as
-    // one array (ambiguous 18).
+    // elements" (XTCE 1.3 schema, line 3197), which doesn't say whether as
+    // arrays inside arrays or as one array (ambiguous 18).
     let types = json_array("E", &[1, 2], "");
     let nested = " initialValue='[[1, 2, 3], [4, 5, 6]]'";
     let got = unsupported(&go(&types, nested));
@@ -2287,7 +2482,7 @@ fn a_json_array_of_several_dimensions_is_read_on_request() {
             &Options::resolving("json-dimensions:nested"),
         )
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
         assert!(got.contains(why), "{json}: {got:?} does not say {why:?}");
     }
 }
@@ -2415,4 +2610,78 @@ fn calendar_units_rejects_days_months_and_years() {
         got.contains("a day of a leap second, 86,401 seconds"),
         "{got}"
     );
+}
+
+#[test]
+fn a_types_initial_value_issue_is_listed_once() {
+    // The type, the parameter of that type and the entry that holds it
+    // each meet the type's initialValue, which strict JSON refuses: one
+    // issue, listed once, where the type is.
+    let text = mission(
+        r#"<ParameterTypeSet>
+          <BooleanParameterType name="Flag">
+            <IntegerDataEncoding sizeInBits="8"/></BooleanParameterType>
+          <AggregateParameterType name="Switch"
+              initialValue='{"on": "True"}'><MemberList>
+            <Member name="on" typeRef="Flag"/></MemberList>
+          </AggregateParameterType></ParameterTypeSet>
+        <ParameterSet><Parameter name="S" parameterTypeRef="Switch"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="S"/></EntryList>
+        </SequenceContainer></ContainerSet>"#,
+        "",
+    );
+    let r = Resolutions::parse([
+        "all:tcsxtce-0",
+        "json-initial:strict,boolean-value:boolean,unlisted-enum:accept",
+    ])
+    .unwrap();
+    let Err(e) = tcsxtce_parse::dynxtce::Mission::read_from_with(
+        numbered([text.as_bytes()]),
+        &r,
+    ) else {
+        panic!("read, where it should be refused");
+    };
+    let m = e.to_string();
+    let want = "found a string where bool type /Sat/Flag takes true or false";
+    assert_eq!(m.matches(want).count(), 1, "{m}");
+    assert!(m.contains("also at"), "{m}");
+}
+
+/// The integer encodings' other spellings, which the Green Book or the
+/// XTCE specification's text give and the XTCE 1.3 schema refuses, are
+/// refused, saying where each comes from and what the schema calls it
+/// (contradictory 47): refusal is the only choice, as reading one would
+/// accept a document every XTCE schema refuses.
+#[test]
+fn integer_encoding_spellings_the_schema_refuses_say_where_from() {
+    for (spelling, from, schema) in [
+        (
+            "signedMagnitude",
+            "Tables 4-6 and 4-15",
+            "\"signMagnitude\"",
+        ),
+        ("signed", "Table 4-18", "\"twosComplement\""),
+        ("twosCompliment", "XTCE 1.1 schema", "\"twosComplement\""),
+        ("onesCompliment", "XTCE 1.1 schema", "\"onesComplement\""),
+    ] {
+        let text = xtce::typed(
+            &format!(
+                r#"<IntegerParameterType name="I" signed="true">
+                <IntegerDataEncoding sizeInBits="8" encoding="{spelling}"/>
+                </IntegerParameterType>"#
+            ),
+            "I",
+        );
+        let resolve = Options::default().resolutions();
+        let got = match Document::read_at(text.as_bytes(), None, &resolve) {
+            Ok(_) => panic!("{spelling}: read, but the schema refuses it"),
+            Err(e) => e.to_string(),
+        };
+        assert!(got.contains(&format!("\"{spelling}\" is not one")), "{got}");
+        assert!(got.contains(from), "{got}");
+        assert!(got.contains(schema), "{got}");
+        assert!(got.contains("(contradictory 47 in xtce-issues)"), "{got}");
+    }
 }

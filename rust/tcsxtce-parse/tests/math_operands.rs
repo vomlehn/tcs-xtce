@@ -6,6 +6,7 @@ mod xtce;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 use tcsxtce_parse::model::Error;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_invalid, assert_rejects, assert_unsupported, compile, mission,
     resolved, try_compile_with, Options,
@@ -237,7 +238,7 @@ fn a_checksum_field_is_an_operand_as_received() {
     let m = Mission::read_from_with(
         numbered([checksum_operand_doc().as_bytes()]),
         &Resolutions::parse(["calibrator-this:raw,check-span:to-field,\
-             calibrated-rounding:half-up"])
+             calibrated-rounding:half-up,checksum-sum:octets"])
         .unwrap(),
     )
     .unwrap();
@@ -294,6 +295,12 @@ fn calibrated_y(operand: &str) -> String {
     )
 }
 
+/// The readings the tests that pack Y read it with: a float held as an
+/// integer needs one for how it is rounded, and the calibrators are
+/// inverted where they can be (undefined 158), so that only the
+/// MathOperationCalibrator, which never is, refuses.
+const INVERTING: &str = "calibrated-rounding:half-up,calibrator-inverse:invert";
+
 /// Y's own raw value as an operand.
 const RAW_Y: &str = r#"<ParameterInstanceRefOperand parameterRef="Y"
     useCalibratedValue="false"/>"#;
@@ -305,7 +312,7 @@ fn an_operand_naming_its_own_raw_value_is_the_value_calibrated() {
     // the raw value is named.
     let m = Mission::read_from_with(
         numbered([calibrated_y(RAW_Y).as_bytes()]),
-        &Resolutions::parse(["calibrated-rounding:half-up"]).unwrap(),
+        &Resolutions::parse([INVERTING]).unwrap(),
     )
     .unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
@@ -320,15 +327,13 @@ fn an_operand_naming_its_own_raw_value_is_the_value_calibrated() {
     // operand names the raw value.
     let this = Mission::read_from_with(
         numbered([calibrated_y("<ThisParameterOperand/>").as_bytes()]),
-        &Resolutions::parse([
-            "calibrated-rounding:half-up,calibrator-this:raw",
-        ])
-        .unwrap(),
+        &Resolutions::parse([INVERTING, "calibrator-this:raw"]).unwrap(),
     )
     .unwrap();
     let got = xtce::round_trip(&m, "/Sat/P", false, &[9, 3, 7]);
     assert_eq!(got, xtce::round_trip(&this, "/Sat/P", false, &[9, 3, 7]));
-    assert!(got.unwrap_err().contains("cannot be inverted for encoding"));
+    let why = got.unwrap_err();
+    assert!(why.contains("never a MathOperationCalibrator"), "{why}");
 }
 
 #[test]
@@ -352,7 +357,8 @@ fn an_operand_naming_its_own_calibrated_value_is_an_issue() {
             &Options::resolving("calibrated-self:circular"),
         ) {
             Err(Error::Cycle(m)) => {
-                let m: String = m.into();
+                let m = m.render(Spelling::CommandLine);
+                let m: String = m.to_string();
                 assert!(
                     m.contains(
                         "a loop: the MathOperationCalibrator of type /Sat/F \

@@ -4,8 +4,10 @@
 mod xtce;
 
 use tcsxtce_parse::dynxtce::numbered;
-use tcsxtce_parse::dynxtce::{Mission, Options};
+use tcsxtce_parse::dynxtce::{Form, Mission, Options, RunError};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
+use tcsxtce_parse::Buffer;
 use xtce::{assert_reject_only, assert_rejects, resolved, TCSXTCE_0};
 
 /// Makes a document: SpaceSystem `Sat`, with meta-commands `Valve` (an
@@ -150,7 +152,7 @@ fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
         ..Options::default()
     };
     Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Reads a document that must be refused.
@@ -228,6 +230,58 @@ fn a_blocks_steps_are_reported_in_order() {
     assert_eq!(m.block_step_command(b, 2), noop);
 }
 
+/// Packs a block of a document read under a reading of
+/// `--resolve-open block-packets`.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `path`    - The block's path.
+/// * `reading` - The reading, as `block-packets:<reading>`.
+///
+/// # Returns
+///
+/// The packets, in the order they are sent.
+fn block_packets(text: &str, path: &str, reading: &str) -> Vec<Vec<u8>> {
+    let m = read(text, &[reading]).unwrap();
+    let b = m.block(m.top(), path).unwrap();
+    let mut packets = Vec::new();
+    m.pack_block(b, |p| packets.push(p.to_vec())).unwrap();
+    packets
+}
+
+#[test]
+fn a_blocks_packets_follow_block_packets() {
+    // Ambiguous 110: XTCE doesn't say whether a block is one packet or one
+    // for each step. Set's Op is assigned 7, and its Level is 3 unless
+    // the step gives it.
+    let steps = [
+        step("/Sat/Sub/Valve", &[("State", "1")]),
+        step("/Sat/Noop", &[]),
+        step("/Sat/Set", &[("Level", "9")]),
+        step("/Sat/Set", &[]),
+    ]
+    .concat();
+    let text = doc("", &block("Timed", &steps));
+    let one = doc("", &block("One", &step("/Sat/Noop", &[])));
+    assert_rejects(&text, &one, "block-packets:reject");
+    let got = resolved(&text, "block-packets:reject").unwrap_err();
+    assert!(got.contains("BlockMetaCommand /Sat/Sub/Timed"), "{got}");
+    assert!(got.contains("it has 4 steps"), "{got}");
+    assert!(got.contains("(ambiguous 110)"), "{got}");
+    assert!(got.contains("per-step, joined"), "{got}");
+    let path = "/Sat/Sub/Timed";
+    let per_step = block_packets(&text, path, "block-packets:per-step");
+    assert_eq!(per_step, [vec![1], vec![0], vec![7, 9], vec![7, 3]]);
+    let joined = block_packets(&text, path, "block-packets:joined");
+    assert_eq!(joined, [vec![1, 0, 7, 9, 7, 3]]);
+    // A block of one step is its step's packet under each.
+    for reading in ["block-packets:per-step", "block-packets:joined"] {
+        let got = block_packets(&one, "/Sat/Sub/One", reading);
+        assert_eq!(got, [vec![0]], "{reading}");
+    }
+}
+
 #[test]
 fn a_meta_command_ref_names_the_meta_command_it_imports() {
     // Sub's own meta-command extends Valve by the name Sub imports it as.
@@ -297,12 +351,13 @@ fn a_loop_of_meta_command_refs_across_documents_names_its_place() {
         )
     };
     let (a, b) = (space("A", "B", 4), space("B", "A", 0));
+    // Each names the other's root by an absolute path (undefined 101).
     let e = Mission::read_from_with(
         numbered([a.as_bytes(), b.as_bytes()]),
-        &Resolutions::default(),
+        &Resolutions::parse(["absolute-path:root-named"]).unwrap(),
     )
     .expect_err("the loop is refused")
-    .to_string();
+    .render(Spelling::CommandLine);
     assert!(e.contains("MetaCommandRef loop"), "{e}");
     assert!(e.contains("document 2: 3:"), "{e}");
 }
@@ -363,6 +418,23 @@ fn under_step_a_step_value_takes_an_assignments_place() {
     let m = read(&bad, &["block-step-override:step"]).unwrap();
     let b = m.block(m.top(), "/Sat/B").unwrap();
     assert_eq!(m.block_steps(b)[0].arguments, [("Op".into(), "1".into())]);
+    // pack_block sends the step's value, 1, in the assignment's place,
+    // with Level's initialValue, 3.
+    let mut packets = Vec::new();
+    m.pack_block(b, |p| packets.push(p.to_vec())).unwrap();
+    assert_eq!(packets, [vec![1, 3]]);
+    // pack, of the meta-command alone, still writes what the assignment
+    // fixes, and refuses another value set in its place.
+    let node = m.block_step_command(b, 0);
+    let mut store = m.store();
+    m.set_field_text(&mut store, node, "Level", Form::Engineering, "2")
+        .unwrap();
+    let mut out = Buffer::with_capacity(64);
+    assert_eq!(m.pack(node, &store, &mut out).unwrap(), [7, 2]);
+    m.set_field_text(&mut store, node, "Op", Form::Engineering, "1")
+        .unwrap();
+    let e = m.pack(node, &store, &mut out).unwrap_err();
+    assert!(matches!(e, RunError::Requires { .. }), "{e:?}");
     // The value is checked against the argument's type all the same.
     let wide = doc(&block("B", &step("Set", &[("Op", "300")])), "");
     let e = refused_under(&wide, &["block-step-override:step"]);
@@ -591,7 +663,10 @@ fn an_import_whose_references_move_is_rejected_by_default() {
     // name-scope:local, A8 isn't looked for in Sat.
     let local = "meta-command-ref:reject,name-scope:local";
     let e = resolved(&doc("", ""), local).unwrap_err();
-    assert!(e.contains("it names nothing, or is refused,"), "{e}");
+    assert!(
+        e.contains("it names nothing, or is refused, so that"),
+        "{e}"
+    );
 }
 
 #[test]

@@ -1,8 +1,10 @@
 //! Tests of the messages for common issues in a document's structure,
-//! which the XML binding finds as it reads it: an empty set, XTCE 1.1's
+//! which the XML binding finds as it reads it: an empty set, a set
+//! holding an element XTCE doesn't allow in it, XTCE 1.1's
 //! string size, a section given twice, and a variable string with no way
-//! to find its end, and attributes with a namespace prefix the XTCE
-//! schema doesn't allow.
+//! to find its end, attributes with a namespace prefix the XTCE schema
+//! doesn't allow and a block's step in the form of the
+//! Element Description's example.
 
 use tcsxtce_parse::Document;
 
@@ -64,6 +66,52 @@ fn an_empty_set_says_so() {
             "{e}"
         );
     }
+}
+
+#[test]
+fn an_unexpected_child_is_named_not_called_empty() {
+    let e = refused("<ParameterSet><Bogus/></ParameterSet>");
+    assert!(
+        e.contains(
+            "unexpected element <Bogus> in <ParameterSet>, where XTCE \
+             requires <Parameter> or <ParameterRef>: give one there, or \
+             remove <Bogus> if it doesn't belong in <ParameterSet>"
+        ),
+        "{e}"
+    );
+    assert!(!e.contains("is empty"), "{e}");
+}
+
+#[test]
+fn an_unexpected_child_is_named_as_written() {
+    // The element is in XTCE's namespace, through a prefix.
+    let e = refused(
+        r#"<ParameterTypeSet><x:Bogus
+             xmlns:x="http://www.omg.org/spec/XTCE/20250214"/>
+           </ParameterTypeSet>"#,
+    );
+    assert!(
+        e.contains("unexpected element <x:Bogus> in <ParameterTypeSet>"),
+        "{e}"
+    );
+    // Every element XTCE allows there is named, however many.
+    assert!(
+        e.contains(
+            "where XTCE requires <StringParameterType>, \
+             <EnumeratedParameterType>, <IntegerParameterType>, \
+             <BinaryParameterType>, <FloatParameterType>, \
+             <BooleanParameterType>, <RelativeTimeParameterType>, \
+             <AbsoluteTimeParameterType>, <ArrayParameterType> or \
+             <AggregateParameterType>: give one there"
+        ),
+        "{e}"
+    );
+}
+
+#[test]
+fn an_unexpected_child_is_placed_at_its_start_tag() {
+    let e = refused("<ParameterSet>\n   <Bogus/></ParameterSet>");
+    assert!(e.starts_with("3:4: unexpected element <Bogus>"), "{e}");
 }
 
 #[test]
@@ -188,4 +236,30 @@ fn only_the_allowed_prefixed_attributes_are_read() {
     // A prefix bound to no namespace at all.
     let got = with_attrs("", r#" u:schemaLocation="a""#).expect_err("u");
     assert!(got.contains("no xmlns:u attribute"), "{got}");
+}
+
+/// A block's step that gives its values as the Element Description's
+/// example does, an `ArgumentList` of `Argument` elements, is refused
+/// with a message that says it is that example's form and what to
+/// write instead (contradictory 76).
+#[test]
+fn a_step_argument_list_is_the_examples_form() {
+    let text = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+        name="S"><CommandMetaData><MetaCommandSet>
+        <MetaCommand name="M"/>
+        <BlockMetaCommand name="B"><MetaCommandStepList>
+        <MetaCommandStep metaCommandRef="M"><ArgumentList>
+        <Argument name="a" value="1"/></ArgumentList></MetaCommandStep>
+        </MetaCommandStepList></BlockMetaCommand>
+        </MetaCommandSet></CommandMetaData></SpaceSystem>"#;
+    let e = match Document::from_bytes(text.as_bytes()) {
+        Ok(_) => panic!("read, but should be refused"),
+        Err(e) => e.to_string(),
+    };
+    assert!(e.contains("unexpected element <ArgumentList>"), "{e}");
+    assert!(
+        e.contains("the form of the Element Description's example"),
+        "{e}"
+    );
+    assert!(e.contains("<ArgumentAssignmentList> instead"), "{e}");
 }

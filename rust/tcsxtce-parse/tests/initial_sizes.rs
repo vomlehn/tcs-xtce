@@ -8,6 +8,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{Error, Int, Lit, Mission};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{dim, dynamic_with, fixed, mission, try_compile_with, Options};
 
 /// An 8-bit unsigned type U8 and one E with an initialValue of 9.
@@ -104,7 +105,8 @@ fn compiled(text: &str, resolve: &'static str) -> Result<Mission, String> {
     } else {
         Options::resolving(resolve)
     };
-    try_compile_with(&[text], &opts).map_err(|e| e.to_string())
+    try_compile_with(&[text], &opts)
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Gives the initial value of the parameter D of packet P.
@@ -194,8 +196,8 @@ fn a_binary_initial_value_whose_size_varies_is_rejected_by_default() {
 
 #[test]
 fn a_binary_initial_value_is_fitted_to_its_size_fields_initial_value() {
-    // "Extra bits are truncated from the MSB (leftmost)": the last N
-    // bytes are kept.
+    // "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3 schema, line
+    // 3351): the last N bytes are kept.
     let n2 = r#" initialValue="2""#;
     for (d, want) in [("ABCDEF", vec![0xcd, 0xef]), ("ABCD", vec![0xab, 0xcd])]
     {
@@ -245,8 +247,8 @@ fn a_binary_initial_value_is_fitted_to_a_lookups_first_match() {
         assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(want)), "{n}");
     }
     // No entry matches N's initial value 3: "In the event that no
-    // lookup condition evaluates to true, then this value will be used",
-    // the defaultValue, 1 byte.
+    // lookup condition evaluates to true, then this value will be used" (XTCE
+    // 1.3 schema, line 1481), the defaultValue, 1 byte.
     let text = sized(&looked_up(), r#" initialValue="3""#, d, true);
     assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(vec![0x01])));
     // N has no initial value to compare.
@@ -517,7 +519,7 @@ fn an_unfitted_value_is_never_left_in_the_model() {
     let text = sized(&types, r#" initialValue="1""#, "", true);
     match try_compile_with(&[&text], &Options::resolving(BIN)) {
         Err(Error::Unsupported(m)) => {
-            let m: String = m.into();
+            let m: String = m.render(Spelling::CommandLine);
             assert!(m.contains("give the initialValue to the"), "{m}");
         }
         other => panic!("not refused as unsupported: {other:?}"),

@@ -16,8 +16,8 @@ use tcsxtce_parse::dynxtce::{
     Algorithm, Datum, Mission, Resolutions, RunError,
 };
 use xtce::{
-    assert_reject_only, assert_rejected, assert_unsupported, command, compile,
-    mission, resolved,
+    assert_invalid, assert_reject_only, assert_rejected, assert_unsupported,
+    command, compile, mission, resolved,
 };
 
 /// An InputSet with one input, parameter A's value.
@@ -94,26 +94,38 @@ fn taken(doc: &dyn Fn(&str) -> String, inputs: &str) {
     compile(&doc(inputs));
 }
 
+/// Builds telemetry whose container P holds A, checksum field B and C,
+/// B checked by custom checksum Sum, given `inputs`.
+///
+/// # Arguments
+///
+/// * `inputs` - What goes in Sum.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn checksummed(inputs: &str) -> String {
+    tm(
+        "",
+        r#"<Parameter name="B" parameterTypeRef="U8"/>
+        <Parameter name="C" parameterTypeRef="U8"/>"#,
+        &format!(
+            r#"<BinaryEncoding><ErrorDetectCorrect><Checksum
+            name="custom" parameterRef="B"><InputAlgorithm
+            name="Sum">{inputs}</InputAlgorithm></Checksum>
+            </ErrorDetectCorrect></BinaryEncoding>"#
+        ),
+        r#"<ParameterRefEntry parameterRef="B"/>
+        <ParameterRefEntry parameterRef="C"/>"#,
+        "",
+    )
+}
+
 #[test]
 fn on_a_checksum() {
     // The check is made once the packet is decoded, so A, before the
     // field, and C, after it, are both decoded by then.
-    let doc = |inputs: &str| {
-        tm(
-            "",
-            r#"<Parameter name="B" parameterTypeRef="U8"/>
-            <Parameter name="C" parameterTypeRef="U8"/>"#,
-            &format!(
-                r#"<BinaryEncoding><ErrorDetectCorrect><Checksum
-                name="custom" parameterRef="B"><InputAlgorithm
-                name="Sum">{inputs}</InputAlgorithm></Checksum>
-                </ErrorDetectCorrect></BinaryEncoding>"#
-            ),
-            r#"<ParameterRefEntry parameterRef="B"/>
-            <ParameterRefEntry parameterRef="C"/>"#,
-            "",
-        )
-    };
+    let doc = checksummed;
     taken(&doc, INPUTS);
     taken(&doc, CONSTANT);
     compile(&doc(
@@ -483,4 +495,67 @@ fn on_a_streams_algorithms() {
         assert!(got.contains("(undefined 85)"), "{got}");
         assert_reject_only(&got, "hook-input-order");
     }
+}
+
+/// Two Constants named k.
+const TWO_K: &str = r#"<InputSet><Constant constantName="k" value="1"/>
+    <Constant constantName="k" value="2"/></InputSet>"#;
+
+/// What the refusal of [`TWO_K`] says, in part.
+const TWO_K_SAID: &str = "has two inputs named k: input 1 of its InputSet, \
+                          Constant k (value 1), and input 2, Constant k \
+                          (value 2)";
+
+/// Two inputs named A: parameter A, and a Constant named A.
+const A_TWICE: &str = r#"<InputSet>
+    <InputParameterInstanceRef parameterRef="A"/>
+    <Constant constantName="A" value="1"/></InputSet>"#;
+
+#[test]
+fn a_checksums_inputs_have_names_of_their_own() {
+    assert_invalid(
+        &checksummed(A_TWICE),
+        "custom algorithm Sum has two inputs named A: input 1 of its \
+         InputSet, InputParameterInstanceRef A, and input 2, Constant A \
+         (value 1)",
+    );
+    compile(&checksummed(
+        r#"<InputSet><InputParameterInstanceRef parameterRef="A"
+        inputName="a"/><Constant constantName="A" value="1"/></InputSet>"#,
+    ));
+}
+
+#[test]
+fn a_streams_algorithms_inputs_have_names_of_their_own() {
+    assert_invalid(
+        &streams(TWO_K, ""),
+        &format!("InvertAlgorithm I {TWO_K_SAID}"),
+    );
+    assert_invalid(
+        &streams("", TWO_K),
+        &format!("DecodingAlgorithm D {TWO_K_SAID}"),
+    );
+    compile(&streams(
+        r#"<InputSet><Constant constantName="k" value="1"/>
+        <Constant constantName="j" value="2"/></InputSet>"#,
+        "",
+    ));
+}
+
+#[test]
+fn a_commands_algorithms_inputs_have_names_of_their_own() {
+    // Argument R and a Constant named R.
+    assert_invalid(
+        &transformed_argument(
+            r#"<InputSet><InputArgumentInstanceRef argumentRef="R"/>
+            <Constant constantName="R" value="1"/></InputSet>"#,
+        ),
+        "custom algorithm T has two inputs named R: input 1 of its \
+         InputSet, InputArgumentInstanceRef R, and input 2, Constant R \
+         (value 1)",
+    );
+    compile(&transformed_argument(
+        r#"<InputSet><InputArgumentInstanceRef argumentRef="R"/>
+        <Constant constantName="k" value="1"/></InputSet>"#,
+    ));
 }

@@ -23,11 +23,12 @@ tc 112cc00100010900  # unknown opcode
 tc 112dc00100040200000000  # patch apid with reboot opcode
 tm 08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a  # samples
 tm 00fac02a0010030001fffe7fff8a0ad0d200000005bd5a  # samples without the optional grid
-tm 08fac02a0006001234568a0000  # samples, all empty
-tm 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a  # samples, label fills its size
+tm 08fac02a0007001234568a020000  # samples, all empty, the label its terminator alone
+tm 08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a  # samples, label fills its size, no terminator within it: refused
+tm 08fac02a0006001234568a0000  # samples, a label size of 0, with no room for a terminator: refused
 tm 08fac02a001b0700010001000100010001000100011234568a0ad0d200000005bd5a  # samples, count beyond its ValidRange
 tm 08fac02a001a030001fffe7fff1234568a0ad0d200000012000000000000000000  # samples, payload size beyond its ValidRange
-tm 08fac02a0011030001fffe7fff1234568a06d1fed205bd5a  # samples, label not UTF-8
+tm 08fac02a0011030001fffe7fff1234568a06d1fe0005bd5a  # samples, label not UTF-8, its terminator within its size
 tm 08fac02a000d030001fffe7fff1234568a0ad0d2  # samples truncated in the label
 tc 112ec005000e04021234abcd000a00190403616263  # upload
 tc 112ec005000a0400000a00190403616263  # upload, no words: a RepeatEntry count of 0
@@ -123,25 +124,25 @@ tm 098bc02a0008fd02940a7d8c838f00  # derived: gain 7, mix 37, curve 25 (extrapol
 tm 098bc02a0008040014018782ff8f00  # derived: gain 14, mix 9, curve 225, steps 5 (flat), scaled 755, angle sin(3) + 4 = 4.141120008059867
 tm 098bc02a0008000100000007800000  # derived: steps 25 (linear), mix 4
 tm 098bc02a0008000100000014800000  # derived, steps beyond its last point without extrapolation
-tm 0990c02a000a0712345a00a7a57b5586b8  # checked: fletcher8 90, parity 0, sum8 167, xor 165, crc 31573, bsd sum 34488
-tm 0990c02a000affffff00555281fd2064b9  # checked, other values: (0, 0, 82, 129, 64800, 25785)
-tm 0990c02a000a0712355a00a7a57b5586b8  # checked, a bit flipped in BlockData
-tm 0990c02a000a0712345b00a7a57b5586b8  # checked, a bit flipped in BlockCheck
+tm 0990c02a000a071234f180be971b9c9edb  # checked: CRC-8 241, parity 1, sum8 190, xor 151, crc 7068, bsd sum 40667
+tm 0990c02a000affffff24557681cabd8542  # checked, other values: (36, 0, 118, 129, 51901, 34114)
+tm 0990c02a000a071235f180be971b9c9edb  # checked, a bit flipped in BlockData
+tm 0990c02a000a071234f080be971b9c9edb  # checked, a bit flipped in BlockCheck
 tm 0990c02a000a0712345a01a7a57b5586b8  # checked, a bit flipped in the parity byte
 tm 0990c02a000a0712345a00a6a57b5586b8  # checked, a bit flipped in Sum
 tm 0990c02a000a0712345a00a7a47b5586b8  # checked, a bit flipped in Xor
 tm 0990c02a000a0712345a00a7a57b5486b8  # checked, a bit flipped in Crc
 tm 0990c02a000a0712345a00a7a57b5586b9  # checked, a bit flipped in Tail
 tm 0990c02a000a0612345a00a7a57b5586b8  # checked, a bit flipped in Counter
-tc 112ec00500050c7992739820  # send, Luhn check digit 2
-tc 112ec00500050c7992739830  # send, a wrong check digit
+tc 112ec00500050c7992739830  # send, CRC-4 3
+tc 112ec00500050c7992739820  # send, a wrong check digit
 tm 099ac02a002a0012d68700030200324282309ce5400000323032362d31302d32355431323a30303a30305a0102030405ff  # times: 1234.567, 259200, 5259492, 660, 2.5 s, text, bytes
 tm 099ac02a002a00000000ffffff03e8bff00000000000000000000000000000000000000000000000000000000000000000  # times, the largest days and months, and a negative time
 tm 099ac02a002a0000000000000003e900000000000000007800000000000000000000000000000000000000000000000000  # times, beyond the calibrated time's spline
 tm 099ac02a002a0000000000000000000000000000000000e900000000000000000000000000000000000000000000000000  # times, text that is not US-ASCII
-tm 09a4c02a000e12345623789157804c200c4c600000  # nested: rows, two extra rows 3 bits apart, words of 2 bytes
+tm 09a4c02a000e12345623789157804c200c40000000  # nested: rows, two extra rows 3 bits apart, words of 2 bytes, each with its terminator
 tm 09a4c02a0004000fff0000  # nested: no extra rows, empty words
-tm 09a4c02a00191112223f33300006660000ccc1185898d91e0000001e5e800000  # nested: three extra rows 15 bits apart, words of 4 bytes
+tm 09a4c02a00191112223f33300006660000ccc1185898c01e0000001e5e800000  # nested: three extra rows 15 bits apart, words of 4 bytes, each with its terminator
 tm 09a4c02a00131112220005000000000000000000000000000000  # nested, a word size beyond its ValidRange
 tm 09aec02a000e25ab68690000000010110022000033  # framed: section 2, note "hi" in 48 bits, a 16-bit bag, a tray
 tm 09aec02a000d200000000000000008ff000000ff  # framed: an empty note, an 8-bit bag
@@ -169,16 +170,16 @@ tm 09dbc02a000c094477656c6c54656d70fffe55  # dwell by name: temperature -2
 tm 09dbc02a00110f2f44656d6f2f4477656c6c566f6c743355  # dwell by name: volts 0x33, by full path
 tm 09dbc02a0008074e6f7468696e6755  # dwell by name: a name of no parameter, which fails
 tm 09dbc02a0005045265737455  # dwell by name: a parameter that can't be read there
-tm 09e0c02a00070112345a12345a77  # guarded: both blocks, each with fletcher8 90
+tm 09e0c02a0007011234f11234f177  # guarded: both blocks, each with CRC-8 241
 tm 09e0c02a00010077  # guarded: no blocks
-tm 09e0c02a00070112345b12345a77  # guarded, a bit flipped in the first block's check
-tm 09e0c02a00070112345a12355a77  # guarded, a bit flipped in the second block's data
-tm 0aa9c02a0008011234470555778c13  # gated: GuardOn true, every checksum field there: GatedSum 71, GatedCheck 85, GatedCrc 35859
+tm 09e0c02a0007011234f01234f177  # guarded, a bit flipped in the first block's check
+tm 09e0c02a0007011234f11235f177  # guarded, a bit flipped in the second block's data
+tm 0aa9c02a000801123447051b77a2d0  # gated: GuardOn true, every checksum field there: GatedSum 71, GatedCheck 27, GatedCrc 41680
 tm 0aa9c02a000300123477  # gated: GuardOn false, no checksum fields, and nothing checked
 tm 0aa9c02a0007011234470077728e  # gated: GatedData 0, and so no GatedCheck
-tm 0aa9c02a0008011234480555778c13  # gated, a GatedSum that isn't the sum, which fails
-tm 0aa9c02a0008011234470556778c13  # gated, a GatedCheck that isn't the checksum, which fails
-tm 0aa9c02a0008011234470555778c14  # gated, a GatedCrc that isn't the CRC, which fails
+tm 0aa9c02a000801123448051b77a2d0  # gated, a GatedSum that isn't the sum, which fails
+tm 0aa9c02a000801123447051c77a2d0  # gated, a GatedCheck that isn't the checksum, which fails
+tm 0aa9c02a000801123447051b77a2d1  # gated, a GatedCrc that isn't the CRC, which fails
 tc 112ec00500071002010203040506  # pairs: (1, 0x0203) and (4, 0x0506)
 tc 112ec005000110050102030405060708090a0b0c0d0e0f  # pairs, a count beyond its range
 tm 09eac02a00070502770102030405  # history: 5 then 2, so HistPrev, and 5 bytes
@@ -194,7 +195,7 @@ tm 0a08c02a000641200000006496  # trend: no history yet; one sample over 100
 tm 0a08c02a000641400000006496  # trend: a change of 2; two samples over 100
 tm 0a08c02a000641a00000012c32  # trend: a change of 8; 100% a second; one sample in range
 tm 0a08c02a000641a00000012c32  # trend: no change; 100% a second; two samples in range
-tm 0a08c02a0006bf8000000000c8  # trend: a change of -21; -50% a second; one sample over 100
+tm 0a08c02a0006bf8000000001c8  # trend: a change of -21; -50% a second; TrPct 1, so TrSticky, over 100, isn't valid
 tm 0a12c02a0008412000000100060004  # derive: 10 m/s; 6 / 4
 tm 0a12c02a000640200000000007  # derive: 2.5 m/s; no DrB
 tm 0a12c02a00083f8000000100030000  # derive: 1 m/s; 3 / 0
@@ -283,9 +284,9 @@ tm 0a96c02a000311112222  # tailed zip: ZipLast would start before ZipA's end, wh
 tm 0a97c02a0005041199994477  # boxed end: a 4-byte box with BoxLast in its last byte, after a gap, then BoxAfter
 tm 0a97c02a000302114477  # boxed end: a 2-byte box, BoxLast right after BoxFirst
 tm 0a97c02a0002011177  # boxed end: a 1-byte box, where BoxLast would overlap BoxFirst, which fails
-tm 0a98c02a001202ab000000000001020401cd00007702686900  # vary end: two 4-bit segments 4 bits apart end VaryBlock, a byte ends the 4-byte VaryBox, and "hi" ends a byte before the end
+tm 0a98c02a001202ab000000000001020401cd00007702680000  # vary end: two 4-bit segments 4 bits apart end VaryBlock, a byte ends the 4-byte VaryBox, and "h" and its terminator end a byte before the end
 tm 0a98c02a000d00ab000000000000000100cd0000  # vary end: no segments, no bytes and no text
-tm 0a98c02a001204ab000000123456780401cd00007702686900  # vary end: four segments, the most VaryBlock's 64 bits hold after VaryHead
+tm 0a98c02a001204ab000000123456780401cd00007702680000  # vary end: four segments, the most VaryBlock's 64 bits hold after VaryHead
 tm 0a98c02a000f02ab000000000001020101cd02686900  # vary end: a 1-byte VaryBox, where VaryBytes would overlap VaryBoxHead, which fails
 tm 0a98c02a000f02ab000000000001020100cd03686900  # vary end: a 3-byte VaryText in a packet too short for it, which fails
 tm 0a99c02a0004123402abcd  # ordered: OrdWord's parts 3 and 4, then part 1, its high byte; two raw OrdRaw segments
@@ -367,7 +368,7 @@ tm 0ab2c02a001008403fc00000646e646e01040202030405  # raw compared: raw RawGain 1
 tm 0ab2c02a000e08093f0000007570646e0204000102  # raw compared: raw RawFlag 2, not 0 or 1, refused
 tm 0a52c02a000902346162000a510007e0  # placed: two copies, PlBoth overlapping PlLen and PlGap, PlText "ab", PlTail after PlGap bits; the second copy starts mid-byte
 tm 0a52c02a000000  # placed: a PlCount of 0, which a count can't be
-tm 0a52c02a000301080055  # placed: an empty PlText, PlTail a byte after it
+tm 0a52c02a000301080055  # placed: a PlText of 0 bytes, with no room for its terminator: refused
 tm 0a52c02a0002013f61  # placed: PlText longer than the packet
 tm 0a53c02a000701211100abcd4242  # placed more: PmBox of 2 bytes, PmWord 0xAC in halves around PmMid, PmZip of 1 byte doubled on the wire
 tm 0a53c02a000e02211100abcd424211225a3c0707  # placed more: two copies, the second with a PmBox of 1 byte

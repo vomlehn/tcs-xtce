@@ -16,12 +16,14 @@ pub mod commands;
 pub mod container_segments;
 pub mod containers;
 pub mod criteria;
+mod exclusive;
 pub mod fit;
 mod imports;
 pub mod inherit;
 pub mod json;
 pub mod layout;
 pub mod mission;
+pub mod number_format;
 mod sending;
 pub mod streams;
 pub mod types;
@@ -248,18 +250,25 @@ fn own_ancillary_text(name: &str, within: &[String]) -> String {
 }
 
 /// Lists the keys a reference may name, in the order they are tried:
-/// an absolute path names one; an unqualified name is looked for in the
-/// SpaceSystem it is written in, then, if `upward_names`, in each one that
-/// encloses it; a relative path is taken from that SpaceSystem, then, if
-/// `upward_paths` and it doesn't start with `.` or `..`, from each one
-/// that encloses it, up to the top.
+/// an absolute path names one under each reading of `absolute-path`
+/// (undefined 101), the first name after `/` a root's under `root-named`
+/// and a SpaceSystem's within the root of `cur`'s tree under
+/// `root-implied`, and both, in that order, under `reject`; an
+/// unqualified name is looked for in the SpaceSystem it is written in,
+/// then, if `upward_names`, in each one that encloses it; a relative path
+/// is taken from that SpaceSystem, then, if `upward_paths` and it doesn't
+/// start with `.` or `..`, from each one that encloses it, up to the top.
 ///
 /// # Arguments
 ///
 /// * `r`            - The reference, trimmed.
-/// * `cur`          - The key of the SpaceSystem it is written in.
+/// * `cur`          - The key of the SpaceSystem it is written in; empty
+///                    for the top of the tree, where an absolute path is
+///                    read as `root-named` reads it.
 /// * `upward_names` - Whether unqualified names are looked for upward.
 /// * `upward_paths` - Whether relative paths are looked for upward.
+/// * `absolute`     - The reading of `absolute-path`: `reject`,
+///                    `root-named` or `root-implied`.
 ///
 /// # Returns
 ///
@@ -269,17 +278,29 @@ pub fn candidates_with(
     cur: &[String],
     upward_names: bool,
     upward_paths: bool,
+    absolute: &str,
 ) -> Vec<Key> {
     let parts: Vec<&str> = r.split('/').collect();
     let mut out = Vec::new();
     if r.starts_with('/') {
-        out.push(
-            parts[1..]
-                .iter()
-                .filter(|p| !p.is_empty())
-                .map(|p| p.to_string())
-                .collect(),
-        );
+        let named: Key = parts[1..]
+            .iter()
+            .filter(|p| !p.is_empty())
+            .map(|p| p.to_string())
+            .collect();
+        let implied = cur.first().map(|root| {
+            let mut k = vec![root.clone()];
+            k.extend(named.iter().cloned());
+            k
+        });
+        match (absolute, implied) {
+            ("root-implied", Some(implied)) => out.push(implied),
+            ("reject", Some(implied)) => {
+                out.push(named);
+                out.push(implied);
+            }
+            _ => out.push(named),
+        }
     } else if parts.len() == 1 {
         let top = if upward_names { 1 } else { cur.len().max(1) };
         for i in (top..=cur.len()).rev() {
@@ -309,20 +330,25 @@ pub fn candidates_with(
 }
 
 /// What looking a reference up under `--resolve-open name-scope`
-/// (contradictory 29) and `path-scope` (undefined 91) finds.
+/// (contradictory 29), `path-scope` (undefined 91) and `absolute-path`
+/// (undefined 101) finds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scoped<T> {
     /// It names this, as the readings resolve it.
     Found(T),
     /// It names this only from a SpaceSystem enclosing the one it is
-    /// written in, which the issue's `reject` reading refuses, since the
-    /// readings differ on it.
+    /// written in, or is an absolute path that names something under one
+    /// reading of where it starts, which the issue's `reject` reading
+    /// refuses, since the readings differ on it.
     Refused {
         /// The issue that refuses it: `name-scope` for an unqualified
-        /// name, `path-scope` for a relative path.
+        /// name, `path-scope` for a relative path, `absolute-path` for an
+        /// absolute one.
         tag: &'static str,
-        /// The keys tried, the last the one it was found at: one SpaceSystem
-        /// up from the reference's for each before it.
+        /// The keys tried: for `name-scope` and `path-scope`, the last
+        /// the one it was found at, one SpaceSystem up from the
+        /// reference's for each before it; for `absolute-path`, the key
+        /// under `root-named`, then the key under `root-implied`.
         tried: Vec<Key>,
         /// What it names there.
         value: T,
@@ -335,14 +361,17 @@ pub enum Scoped<T> {
 }
 
 /// Looks a reference up as the parser does, under the readings of
-/// `--resolve-open name-scope` (contradictory 29) and `path-scope`
-/// (undefined 91): an unqualified name is looked for in each SpaceSystem
-/// enclosing the one it is written in too, unless `name-scope` is
-/// `local`, and a relative path not starting with `.` or `..` from each
-/// enclosing SpaceSystem, unless `path-scope` is `exact`; under `reject`,
-/// either found only so is refused.  The parser's references, its
-/// run-time lookups and the editor's all look up through this, so that
-/// they agree.
+/// `--resolve-open name-scope` (contradictory 29), `path-scope`
+/// (undefined 91) and `absolute-path` (undefined 101): an unqualified
+/// name is looked for in each SpaceSystem enclosing the one it is written
+/// in too, unless `name-scope` is `local`, and a relative path not
+/// starting with `.` or `..` from each enclosing SpaceSystem, unless
+/// `path-scope` is `exact`; under `reject`, either found only so is
+/// refused. An absolute path starts at a root named by its first name
+/// under `absolute-path:root-named`, and within the root of `cur`'s tree
+/// under `root-implied`; under `reject`, one that names something under
+/// either is refused. The parser's references, its run-time lookups and
+/// the editor's all look up through this, so that they agree.
 ///
 /// # Arguments
 ///
@@ -352,6 +381,8 @@ pub enum Scoped<T> {
 ///                  `local`.
 /// * `path_scope` - The reading of `path-scope`: `reject`, `exact` or
 ///                  `upward`.
+/// * `absolute`   - The reading of `absolute-path`: `reject`,
+///                  `root-named` or `root-implied`.
 /// * `found`      - Gives what a key names, if anything.
 ///
 /// # Returns
@@ -363,12 +394,31 @@ pub fn scoped<T>(
     cur: &[String],
     name_scope: &str,
     path_scope: &str,
+    absolute: &str,
     mut found: impl FnMut(&Key) -> Option<T>,
 ) -> Scoped<T> {
     let upward_names = name_scope != "local";
     let upward_paths = path_scope != "exact";
     let unqualified = !r.contains('/');
-    let tries = candidates_with(r, cur, upward_names, upward_paths);
+    let tries = candidates_with(r, cur, upward_names, upward_paths, absolute);
+    if r.starts_with('/') && tries.len() == 2 {
+        // absolute-path:reject: what either reading names, the readings
+        // differ on, as the two keys differ.
+        let mut first = None;
+        for key in &tries {
+            if let Some(v) = found(key) {
+                first.get_or_insert(v);
+            }
+        }
+        return match first {
+            Some(value) => Scoped::Refused {
+                tag: "absolute-path",
+                tried: tries,
+                value,
+            },
+            None => Scoped::Missing(tries),
+        };
+    }
     for (i, key) in tries.iter().enumerate() {
         let Some(value) = found(key) else {
             continue;
@@ -400,19 +450,23 @@ pub fn scoped<T>(
 /// * `what`  - What it names, such as `parameter`, for the message.
 /// * `r`     - The reference.
 /// * `cur`   - The key of the SpaceSystem it is written in.
-/// * `tried` - The keys tried, as [`Scoped::Refused`] gives them: one
-///             SpaceSystem up from `cur` for each before the last; used
-///             only for `path-scope`.
+/// * `tried` - The keys tried, as [`Scoped::Refused`] gives them: for
+///             `path-scope`, one SpaceSystem up from `cur` for each before
+///             the last; for `absolute-path`, the key under each reading;
+///             unused for `name-scope`.
 /// * `key`   - The key of what it names.
 ///
 /// # Returns
 ///
-/// The message, naming the flag that relaxes it.
+/// The message, naming the setting that relaxes it, marked as
+/// [`crate::setting`] describes: [`crate::setting::render`] names it in a
+/// front end's terms.
 ///
 /// # Panics
 ///
-/// If `tag` isn't `name-scope` or `path-scope`, or is `path-scope` and
-/// `tried` is empty.
+/// If `tag` isn't `name-scope`, `path-scope` or `absolute-path`, or is
+/// `path-scope` and `tried` is empty, or `absolute-path` and `tried`
+/// doesn't hold two keys.
 pub fn scope_refusal(
     tag: &str,
     what: &str,
@@ -451,6 +505,27 @@ pub fn scope_refusal(
                      another doesn't (undefined 91)",
                     qname(cur),
                     qname(key)
+                ),
+            )
+        }
+        "absolute-path" => {
+            let [named, implied] = tried else {
+                panic!("absolute-path tries two keys, not {}", tried.len());
+            };
+            crate::resolve::rejection(
+                tag,
+                &where_,
+                &format!(
+                    "it is an absolute path, and XTCE doesn't say whether \
+                     the first name after / is a root SpaceSystem's or one \
+                     within the root (undefined 101): read the first way \
+                     it is {}, read the second way, from {}, the root of \
+                     its own document, it is {}, and the two don't name \
+                     the same thing; name it by a relative path, with .. \
+                     to go up, instead",
+                    qname(named),
+                    qname(&cur[..1]),
+                    qname(implied)
                 ),
             )
         }
@@ -609,7 +684,10 @@ pub(crate) fn plain_digits(s: &str, radix: u32) -> Option<num_bigint::BigInt> {
 
 /// Checks a name against the schema's `NameType`, whose pattern
 /// `[^.\[\]:/ \t]+`, on a `normalizedString`, allows every character
-/// but `.`, `[`, `]`, `:`, `/` and white space, and at least one.
+/// but `.`, `[`, `]`, `:`, `/`, space and tab, and at least one. A
+/// carriage return and a line feed are refused too, as the
+/// `normalizedString` turns them into spaces before the pattern applies.
+/// Other white space, such as U+00A0 and U+2003, is allowed.
 ///
 /// # Arguments
 ///
@@ -620,11 +698,11 @@ pub(crate) fn plain_digits(s: &str, radix: u32) -> Option<num_bigint::BigInt> {
 ///
 /// Invalid, if the schema doesn't allow the name.
 pub fn check_name(name: &str, where_: &str) -> Result<()> {
-    let bad = |c: char| ".[]:/".contains(c) || c.is_whitespace();
+    let bad = |c: char| ".[]:/ \t\r\n".contains(c);
     if name.is_empty() || name.chars().any(bad) {
         return invalid(format!(
             "{where_}: name {} is not an XTCE name, which has no '.', '[', \
-             ']', ':', '/' or white space",
+             ']', ':', '/', space, tab or line break",
             repr(name)
         ));
     }
@@ -654,8 +732,8 @@ pub fn check_name_characters(
         return Ok(());
     }
     // The text allows "numeric, a-z letters, underscores, hyphens, or
-    // backslashes". Letters of either case are taken as its: read
-    // literally, "a-z" would refuse nearly every document.
+    // backslashes" (XTCE 1.2 specification, p. 5). Letters of either case are
+    // taken as its: read literally, "a-z" would refuse nearly every document.
     let narrow = |c: &char| c.is_ascii_alphanumeric() || "_-\\".contains(*c);
     let Some(c) = name.chars().find(|c| !narrow(c)) else {
         return Ok(());
@@ -899,6 +977,41 @@ pub enum TypeTable {
     Arg,
 }
 
+/// What kind of definition compiling the packets may reach, so that a
+/// refusal in one that none reaches is reported as its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Checked {
+    /// A parameter type or argument type, of the table it is in.
+    Type(TypeTable),
+    /// A parameter.
+    Param,
+    /// A MathAlgorithm or CustomAlgorithm of an AlgorithmSet.
+    Algorithm,
+    /// A container another includes or extends, of telemetry or of a
+    /// CommandContainerSet.
+    Container,
+    /// A service of a ServiceSet.
+    Service,
+}
+
+impl Compiler<'_> {
+    /// Records that compiling a packet reached a definition, so that a
+    /// refusal in it is reported by the packet; checking reaches nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `kind` - What kind of definition it is.
+    /// * `key`  - Its key.
+    pub fn reach(&mut self, kind: Checked, key: &[String]) {
+        if self.checking
+            || self.reached.get(&kind).is_some_and(|s| s.contains(key))
+        {
+            return;
+        }
+        self.reached.entry(kind).or_default().insert(key.to_vec());
+    }
+}
+
 /// A container's BinaryEncoding, if it has one: all that the checks,
 /// sizes and transforms of a container, of telemetry or a command, need.
 pub type Bin<'b> = Option<&'b x::ContainerBinaryDataEncodingType>;
@@ -981,9 +1094,10 @@ pub struct Compiler<'a> {
     /// The ParameterRefs of ParameterSets, in the order found, each with
     /// its SpaceSystem's key.
     pub param_set_refs: Vec<(Key, &'a x::ParameterRefType)>,
-    /// Under `--resolve-open parameter-set-ref:alias`, the name each
-    /// ParameterRef gives the parameter it includes in its SpaceSystem, as
-    /// a key -> the key of that parameter, chains of them followed.
+    /// Under `--resolve-open parameter-set-ref:also-here` or `reject`, the
+    /// name each ParameterRef gives the parameter it includes in its
+    /// SpaceSystem, as a key -> the key of that parameter, chains of them
+    /// followed; `reject` refuses a reference that finds one.
     pub param_imports: HashMap<Key, Key>,
     /// Each BlockMetaCommand with the name of a meta-command in its
     /// SpaceSystem, its own or one a MetaCommandRef gives: its key and
@@ -1014,14 +1128,34 @@ pub struct Compiler<'a> {
     pub tc_containers: Table<(Key, &'a x::SequenceContainerType)>,
     /// The types compiled so far.
     pub vtypes: HashMap<(TypeTable, Key), Arc<VType>>,
+    /// The types without a data encoding compiled so far for values only
+    /// read or set, never laid out (see `value_vtype`), kept apart from
+    /// `vtypes`, whose types packets lay out.
+    pub unencoded: HashMap<(TypeTable, Key), Arc<VType>>,
+    /// Whether the type being compiled is for a value only read or set,
+    /// never laid out, which needs no data encoding (see `value_vtype`).
+    pub value_only: bool,
     /// The last number given to a Local.
     pub ids: i64,
     /// The aggregates being compiled, to find cycles.
     pub aggregating: HashSet<(TypeTable, Key)>,
-    /// Whether every type is being checked, used or not, so that what is
-    /// an issue only in a type a packet lays out, such as a time type
-    /// without an `Encoding`, is left for where a packet uses it.
+    /// Whether every type, parameter and algorithm is being checked, used
+    /// or not, by `check_all`, rather than compiled for a packet.
     pub checking: bool,
+    /// Whether, while checking, a type was refused only because a packet
+    /// would lay it out, which nothing does while checking: a type
+    /// without an encoding.
+    pub unlaid: bool,
+    /// What `check_all` refuses as unsupported, each with what it refused,
+    /// for `compile` to refuse where no packet reached it.
+    pub unused_refusals: Vec<(Checked, Key, Reason)>,
+    /// What compiling the packets reached, so that a refusal `check_all`
+    /// found in it is reported by the packet and not again.
+    pub reached: HashMap<Checked, HashSet<Key>>,
+    /// The nodes, by index, refused for the layout of their own entries
+    /// (see `reject_layout`): what they hold, not where they
+    /// are included, so refused even where nothing includes them.
+    pub layout_refused: HashSet<usize>,
     /// Each document's name and lines, in the order of `roots`, for
     /// saying where in it something is; none, to say nothing of where.
     pub sources: Vec<SourceDocument>,
@@ -1060,6 +1194,11 @@ pub struct Compiler<'a> {
     /// which read a checksum field as received: its raw value, which
     /// decoding keeps beside the record's fields.
     pub received: bool,
+    /// The keys of the values of each concrete packet, for
+    /// `--resolve-open alarm-reevaluation` (incomplete 17), which asks
+    /// whether a parameter comes in a packet without another; filled in
+    /// before the packets' alarms are bound.
+    pub packet_values: Vec<HashSet<String>>,
     /// The Mark placed before each segment of a checksum field split into
     /// segments, by the segment's record.
     pub seg_marks: HashMap<usize, i64>,
@@ -1078,6 +1217,10 @@ pub struct Compiler<'a> {
     /// The ErrorDetectCorrect of the containers each node includes, by
     /// the node's address.
     pub node_included: HashMap<usize, Vec<Included<'a>>>,
+    /// The nodes of the containers with an idlePattern other than 0, by
+    /// the node's address, which `--resolve-open idle-pattern:reject`
+    /// refuses where they may have bits no entry occupies.
+    pub idle: HashSet<usize>,
     /// The argument assignments of each meta-command compiled, by the
     /// node's address.
     pub node_assign: HashMap<usize, commands::Assign>,
@@ -1104,6 +1247,14 @@ pub struct Compiler<'a> {
     /// forward-condition:reject` refuses it, which `decode-then-test`
     /// reads.
     pub restricting: bool,
+    /// While a command entry's IncludeCondition is compiled, the keys of
+    /// the arguments whose entries come after it in the same entry list,
+    /// each with, under `--resolve-open forward-condition:given-value`,
+    /// the Local its first such entry encodes, made ahead so that the
+    /// condition compares the value the program gives (contradictory
+    /// 79); `None` under the other readings, or for an entry that is
+    /// repeated or holds part of an array. Empty at any other time.
+    pub later_args: HashMap<String, Option<Shared<crate::model::Local>>>,
     /// The values an `IndirectParameterRefEntry` may choose, by their
     /// locals' places, which may not be checksum fields (undefined 76).
     pub chosen: HashSet<usize>,
@@ -1244,9 +1395,15 @@ impl<'a> Compiler<'a> {
             given_names: Vec::new(),
             tc_containers: Table::default(),
             vtypes: HashMap::new(),
+            unencoded: HashMap::new(),
+            value_only: false,
             ids: 0,
             aggregating: HashSet::new(),
             checking: false,
+            unlaid: false,
+            unused_refusals: Vec::new(),
+            reached: HashMap::new(),
+            layout_refused: HashSet::new(),
             sources,
             node_at: HashMap::new(),
             nodes: Table::default(),
@@ -1258,17 +1415,20 @@ impl<'a> Compiler<'a> {
             included_checks: Vec::new(),
             tc_conditional: false,
             received: false,
+            packet_values: Vec::new(),
             seg_marks: HashMap::new(),
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
             ahead: HashSet::new(),
             tc_family: false,
             restricting: false,
+            later_args: HashMap::new(),
             chosen: HashSet::new(),
             claims: HashMap::new(),
             derived: None,
             candidates: None,
             node_included: HashMap::new(),
+            idle: HashSet::new(),
             node_assign: HashMap::new(),
             node_pos: HashMap::new(),
             fitted: HashMap::new(),
@@ -1399,7 +1559,10 @@ impl<'a> Compiler<'a> {
             .enumerate()
             .filter_map(|(i, s)| {
                 let f = s.foreign.as_ref()?;
-                Some(Issue::at(Some(s.location(i, f.offset)), f.message()))
+                Some(Issue::at(
+                    Some(s.location(i, f.offset)),
+                    f.marked_message(),
+                ))
             })
             .collect();
         if found.is_empty() {
@@ -1496,7 +1659,7 @@ impl<'a> Compiler<'a> {
         match e {
             Error::Invalid(m) => {
                 let place = self.node_place(node);
-                let text = m.as_str().to_string();
+                let text = m.marked();
                 self.invalid.extend(
                     m.into_issues()
                         .into_iter()
@@ -1504,7 +1667,7 @@ impl<'a> Compiler<'a> {
                 );
                 Ok(text)
             }
-            e => self.caught(e).map(|r| r.as_str().to_string()),
+            e => self.caught(e).map(|r| r.marked()),
         }
     }
 
@@ -2036,7 +2199,7 @@ impl<'a> Compiler<'a> {
             if !self.skip_unsupported {
                 return Err(Error::Unsupported(m.into()));
             }
-            self.warn(format!("{m}; it is left out"));
+            self.warn(format!("{}; it is left out", m.marked()));
         }
         Ok(())
     }
@@ -2097,27 +2260,32 @@ impl<'a> Compiler<'a> {
 
     /// Reads each ParameterRef of a ParameterSet, which XTCE says
     /// includes "a Parameter defined in another sub-system in this
-    /// sub-system" without saying how a name finds it there (undefined
-    /// 69). `--resolve-open parameter-set-ref:reject`, the default,
-    /// refuses one; under `alias` it gives the parameter it names its own
-    /// name in the ParameterRef's SpaceSystem too, in `param_imports`, so
-    /// that a reference finds it there as it would one declared there.
-    /// The parameter stays one parameter, compiled where it is defined.
+    /// sub-system" (XTCE 1.3 schema, line 5505) without saying how a name finds
+    /// it there (undefined 69). Under `--resolve-open
+    /// parameter-set-ref:also-here` it gives the parameter it names its own
+    /// name in the ParameterRef's SpaceSystem too, in `param_imports`, so that
+    /// a reference finds it there as it would one declared there; the parameter
+    /// stays one parameter, compiled where it is defined. Under `ignore` it has
+    /// no effect on names, its reference only having to name a parameter. Under
+    /// `reject`, the default, the names are recorded as under `also-here`, and
+    /// a name that would find a parameter only by way of one is refused, here
+    /// or in [`Compiler::resolve_param`], as are what `also-here` alone
+    /// refuses.
     ///
     /// # Errors
     ///
-    /// Invalid, under `reject`, for the first ParameterRef; under
-    /// `alias`, for a name that is no XTCE name, a name a parameter
-    /// declared in the SpaceSystem or another ParameterRef there has
-    /// already, or a reference that names no parameter. Unsupported, for
-    /// a reference through an alias's namespace, which gives no name
-    /// until it is resolved. Cycle, naming each link, if ParameterRefs
-    /// naming each other loop.
+    /// Under `also-here`: Invalid, for a name that is no XTCE name, a
+    /// name a parameter declared in the SpaceSystem or another
+    /// ParameterRef there has already, or a reference that names no
+    /// parameter; Unsupported, for a reference through an alias's
+    /// namespace, which gives no name until it is resolved; Cycle, naming
+    /// each link, if ParameterRefs naming each other loop. Under
+    /// `reject`, the same, but Unsupported, naming the flag, for a name
+    /// already had and for a reference found by way of another
+    /// ParameterRef, which `ignore` reads otherwise. Under `ignore`,
+    /// Invalid for a reference that names no parameter.
     pub(super) fn import_parameters(&mut self) -> Result<()> {
         let refs = self.param_set_refs.clone();
-        let Some((path, r)) = refs.first() else {
-            return Ok(());
-        };
         let place = |path: &Key, r: &x::ParameterRefType| {
             format!(
                 "ParameterRef {} in SpaceSystem {}",
@@ -2125,15 +2293,13 @@ impl<'a> Compiler<'a> {
                 qname(path)
             )
         };
-        if self.resolve.is("parameter-set-ref", "reject") {
-            return crate::resolve::rejected(
-                "parameter-set-ref",
-                &place(path, r),
-                "it includes a parameter defined in another SpaceSystem, \
-                 and XTCE doesn't say how a name finds the parameter there \
-                 (undefined 69)",
-            )
-            .map_err(|e| self.locate(e, path, r.at));
+        let reject = self.resolve.is("parameter-set-ref", "reject");
+        if self.resolve.is("parameter-set-ref", "ignore") {
+            for (path, r) in &refs {
+                self.resolve_param(&r.parameter_ref, path)
+                    .map_err(|e| self.locate(e, path, r.at))?;
+            }
+            return Ok(());
         }
         // The name each gives -> its SpaceSystem, reference and place.
         let mut named: Table<(Key, &'a str, Pos)> = Table::default();
@@ -2166,6 +2332,23 @@ impl<'a> Compiler<'a> {
                 (None, None) => None,
             };
             if let Some((at, what)) = first {
+                if reject {
+                    return crate::resolve::rejected(
+                        "parameter-set-ref",
+                        &where_,
+                        &format!(
+                            "it would include a parameter named {} in \
+                             SpaceSystem {}, where {what}; XTCE doesn't say \
+                             whether a ParameterRef gives the parameter a \
+                             name there (undefined 69), and one reading \
+                             finds the names clash while another gives the \
+                             ParameterRef no effect on names",
+                            repr(name),
+                            qname(path)
+                        ),
+                    )
+                    .map_err(|e| self.locate(e, path, r.at));
+                }
                 let doc = self.doc_of(path);
                 return Err(self.duplicate(
                     (doc, at),
@@ -2182,6 +2365,36 @@ impl<'a> Compiler<'a> {
             named.insert(key, (path.clone(), r.parameter_ref.as_str(), r.at));
         }
         let has = |k: &[String]| self.params.contains(k) || named.contains(k);
+        if reject {
+            // A ParameterRef whose own reference finds what another
+            // ParameterRef includes finds it only by way of that one.
+            for (path, r, at) in named.iter().map(|(_, v)| v) {
+                let found = self
+                    .resolve(r, path, &has, "parameter")
+                    .map_err(|e| self.locate(e, path, *at))?;
+                if named.contains(&found) {
+                    let (by, _, _) = named.get(&found).unwrap();
+                    return crate::resolve::rejected(
+                        "parameter-set-ref",
+                        &format!(
+                            "ParameterRef {} in SpaceSystem {}",
+                            repr(r),
+                            qname(path)
+                        ),
+                        &format!(
+                            "it names {}, which is a parameter only by way \
+                             of the ParameterRef in SpaceSystem {}; XTCE \
+                             doesn't say whether a ParameterRef gives a \
+                             parameter a name there (undefined 69): name \
+                             the parameter by its own path instead",
+                            qname(&found),
+                            qname(by)
+                        ),
+                    )
+                    .map_err(|e| self.locate(e, path, *at));
+                }
+            }
+        }
         let mut imports = Vec::new();
         for key in named.keys() {
             let (_, target) = self.follow_refs(
@@ -2229,8 +2442,10 @@ impl<'a> Compiler<'a> {
 
     /// Resolves an XTCE name reference relative to a SpaceSystem.
     ///
-    /// Absolute paths start with `/` and the name of a document's root.
-    /// Relative paths may use `.` and `..`. An unqualified name is looked
+    /// Absolute paths start with `/`, and then the name of a document's
+    /// root or of a SpaceSystem within the root of `cur`'s tree, as
+    /// `--resolve-open absolute-path` says (undefined 101). Relative paths
+    /// may use `.` and `..`. An unqualified name is looked
     /// up from `cur` and then from each enclosing SpaceSystem, as
     /// `--resolve-open name-scope` says (contradictory 29); a relative path
     /// that doesn't start with `.` or `..` is too, as `--resolve-open
@@ -2302,7 +2517,55 @@ impl<'a> Compiler<'a> {
         };
         let name_scope = self.resolve.get("name-scope");
         let path_scope = self.resolve.get("path-scope");
-        match scoped(r, cur, name_scope, path_scope, found) {
+        let absolute = self.resolve.get("absolute-path");
+        if let Some(own) = self.own_first_step(r, cur) {
+            // A relative path whose first step names no SpaceSystem in
+            // the one it is written in, but is that SpaceSystem's own
+            // name (undefined 86): under includes-self that SpaceSystem
+            // counts itself, after its own items, so the path is taken
+            // from it without its first step. From a SpaceSystem that
+            // encloses it, the same path names the same key, so only the
+            // one it is written in needs counting.
+            let first = &candidates_with(r, cur, false, false, absolute)[0];
+            if found(first).is_none() {
+                if let Some(key) = found(&own) {
+                    let key = key?;
+                    if self.resolve.is("self-name", "includes-self") {
+                        return Ok(key);
+                    }
+                    // reject: refused unless the search without it finds
+                    // the same, as path-scope:upward does from the
+                    // SpaceSystem above.
+                    if let Scoped::Found(Ok(k)) =
+                        scoped(r, cur, name_scope, path_scope, absolute, &found)
+                    {
+                        if k == key {
+                            return Ok(k);
+                        }
+                    }
+                    return crate::resolve::rejected(
+                        "self-name",
+                        &format!(
+                            "{what} reference {} in {}",
+                            repr(r),
+                            qname(cur)
+                        ),
+                        &format!(
+                            "its first step {} names no SpaceSystem in {}, \
+                             but {} is named so itself, and XTCE doesn't \
+                             say whether a SpaceSystem is a node of the \
+                             tree its references search (undefined 86): \
+                             name it by its path, {}",
+                            repr(cur.last().expect("a SpaceSystem's key")),
+                            qname(cur),
+                            qname(cur),
+                            qname(&key)
+                        ),
+                    );
+                }
+            }
+        }
+        match scoped(r, cur, name_scope, path_scope, absolute, found) {
             Scoped::Found(k) => return k,
             Scoped::Refused { tag, tried, value } => {
                 return crate::model::unsupported(scope_refusal(
@@ -2365,7 +2628,7 @@ impl<'a> Compiler<'a> {
         self.refuse_system_alias_step(r, cur, upward_names || reject, what)?;
         let hint = if r.contains(':') && !aliased {
             "; XTCE names have no ':', which XTCE 1.3 reserves for naming \
-             through an alias's namespace: give --resolve-open \
+             through an alias's namespace: give \x01--resolve-open \
              alias-refs:namespace to read it as namespace:alias"
         } else {
             ""
@@ -2375,6 +2638,35 @@ impl<'a> Compiler<'a> {
             repr(r),
             qname(cur)
         ))
+    }
+
+    /// Gives the key a relative path names with its first step taken as
+    /// the SpaceSystem it is written in, where that step is that
+    /// SpaceSystem's own name (undefined 86), unless `--resolve-open
+    /// self-name` is pinned to tcs-xtce 0, which didn't read it so.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`   - The reference, trimmed.
+    /// * `cur` - The key of the SpaceSystem it is written in.
+    ///
+    /// # Returns
+    ///
+    /// The key of the rest of the path from `cur`, or `None` if `r` isn't
+    /// a relative path of more than one step whose first is `cur`'s name.
+    fn own_first_step(&self, r: &str, cur: &[String]) -> Option<Key> {
+        let (first, rest) = r.split_once('/')?;
+        let own = cur.last()?;
+        if first != own
+            || rest.is_empty()
+            || self.resolve.pinned("self-name") == Some(0)
+        {
+            return None;
+        }
+        let absolute = self.resolve.get("absolute-path");
+        candidates_with(rest, cur, false, false, absolute)
+            .into_iter()
+            .next()
     }
 
     /// Refuses a reference that names nothing, if a step of its path
@@ -2412,7 +2704,9 @@ impl<'a> Compiler<'a> {
             return Ok(());
         }
         let upward_paths = self.upward_paths();
-        for key in candidates_with(r, cur, upward_names, upward_paths) {
+        let absolute = self.resolve.get("absolute-path");
+        for key in candidates_with(r, cur, upward_names, upward_paths, absolute)
+        {
             // The steps that should be SpaceSystems: all but the last,
             // and the last too where a SpaceSystem is what is named.
             let n = if what == "SpaceSystem" {
@@ -2500,7 +2794,9 @@ impl<'a> Compiler<'a> {
 
     /// Resolves a reference to a parameter, finding a parameter that a
     /// ParameterRef includes in a SpaceSystem as though it were declared
-    /// there, as `--resolve-open parameter-set-ref:alias` has it do.
+    /// there, as `--resolve-open parameter-set-ref:also-here` has it do;
+    /// under `reject`, refusing one found so, as `ignore` would find
+    /// another parameter or none (undefined 69).
     ///
     /// # Arguments
     ///
@@ -2514,13 +2810,36 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names no parameter, or what [`Compiler::resolve`]
-    /// refuses.
+    /// refuses; Unsupported, under `parameter-set-ref:reject`, if it
+    /// names a parameter only by way of a ParameterRef.
     pub fn resolve_param(&self, ref_: &str, cur: &[String]) -> Result<Key> {
         let has = |k: &[String]| {
             self.params.contains(k) || self.param_imports.contains_key(k)
         };
         let key = self.resolve(ref_, cur, &has, "parameter")?;
-        Ok(self.param_imports.get(&key).cloned().unwrap_or(key))
+        let Some(target) = self.param_imports.get(&key) else {
+            return Ok(key);
+        };
+        if self.resolve.is("parameter-set-ref", "reject") {
+            return crate::resolve::rejected(
+                "parameter-set-ref",
+                &format!(
+                    "parameter reference {} in {}",
+                    repr(ref_),
+                    qname(cur)
+                ),
+                &format!(
+                    "it finds {} only by way of the ParameterRef that \
+                     includes it in SpaceSystem {}; XTCE doesn't say whether \
+                     a ParameterRef gives a parameter a name there \
+                     (undefined 69): name the parameter by its own path, {}",
+                    qname(target),
+                    qname(&key[..key.len() - 1]),
+                    qname(target)
+                ),
+            );
+        }
+        Ok(target.clone())
     }
 
     /// Resolves a reference to a parameter, or to a member or element of
@@ -3003,7 +3322,9 @@ pub const ISSUES_HEADING: &str = "issues in the XTCE documents:";
 pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 
 /// Makes the error that refuses issues in the documents, listing each
-/// once, in the order found.
+/// once, in the order found. An issue met at several places, such as a
+/// type's met again where each value of that type is, is listed at the
+/// first, with the others after it.
 ///
 /// # Arguments
 ///
@@ -3013,13 +3334,49 @@ pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 ///
 /// The error.
 pub fn issues_found(errors: &[Issue]) -> Error {
-    let mut seen = HashSet::new();
-    let errors: Vec<Issue> = errors
-        .iter()
-        .filter(|e| seen.insert(e.to_string()))
-        .cloned()
-        .collect();
-    Error::Invalid(Reason::list(ISSUES_HEADING, errors))
+    Error::Invalid(Reason::list(ISSUES_HEADING, merged(errors)))
+}
+
+/// Lists each of some issues once, in the order found: one met at several
+/// places, such as a type's met again where each value of that type is,
+/// is listed at the first, with the others after it.
+///
+/// # Arguments
+///
+/// * `errors` - The issues.
+///
+/// # Returns
+///
+/// The issues, each once.
+pub fn merged(errors: &[Issue]) -> Vec<Issue> {
+    // Each message, with where it was met, in the order first met.
+    let mut order: Vec<(&str, Vec<&Option<Location>>)> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    for e in errors {
+        let i = *index.entry(&e.message).or_insert_with(|| {
+            order.push((&e.message, Vec::new()));
+            order.len() - 1
+        });
+        let places = &mut order[i].1;
+        if !places.contains(&&e.location) {
+            places.push(&e.location);
+        }
+    }
+    order
+        .into_iter()
+        .map(|(message, places)| {
+            let others: Vec<String> = places[1..]
+                .iter()
+                .filter_map(|l| l.as_ref().map(Location::to_string))
+                .collect();
+            let message = if others.is_empty() {
+                message.to_string()
+            } else {
+                format!("{message} (also at {})", others.join(", "))
+            };
+            Issue::at(places[0].clone(), message)
+        })
+        .collect()
 }
 
 /// Puts text, such as what an issue is in, before what an issue or a

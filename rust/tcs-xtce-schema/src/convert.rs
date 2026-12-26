@@ -1411,19 +1411,19 @@ impl Ctx<'_> {
 }
 
 impl Ctx<'_> {
-    /// The readings of `name-scope` and `path-scope`, by which a
-    /// reference is looked up as the reader looks it up; `reject`, the
-    /// most restrictive, where neither is given.
+    /// The readings of `name-scope`, `path-scope` and `absolute-path`, by
+    /// which a reference is looked up as the reader looks it up; `reject`,
+    /// the most restrictive, where one isn't given.
     ///
     /// # Returns
     ///
-    /// The two readings.
-    fn scopes(&self) -> (&str, &str) {
+    /// The three readings.
+    fn scopes(&self) -> (&str, &str, &str) {
         let get = |tag: &str| match self.readings.reading(tag) {
             Reading::Chosen(r) => r,
             Reading::Refuse | Reading::Ask => "reject",
         };
-        (get("name-scope"), get("path-scope"))
+        (get("name-scope"), get("path-scope"), get("absolute-path"))
     }
 
     /// Refuses a construct met at a place where an open point has no
@@ -2438,7 +2438,7 @@ fn key_of(e: &Element, path: &[String]) -> Key {
 ///
 /// * `r`      - The reference.
 /// * `space`  - The key of the SpaceSystem it is written in.
-/// * `scopes` - The readings of name-scope and path-scope.
+/// * `scopes` - The readings of name-scope, path-scope and absolute-path.
 /// * `has`    - Says whether a key names a definition of the kind it
 ///              names.
 /// * `what`   - What it names, such as `parameter`, for the message.
@@ -2454,14 +2454,14 @@ fn key_of(e: &Element, path: &[String]) -> Key {
 fn find_key(
     r: &str,
     space: &[String],
-    scopes: (&str, &str),
+    scopes: (&str, &str, &str),
     has: &dyn Fn(&Key) -> bool,
     what: &str,
 ) -> Result<Option<Key>, String> {
     use tcsxtce_parse::compile::{scope_refusal, scoped, Scoped};
     let r = r.trim();
     let found = |k: &Key| has(k).then(|| k.clone());
-    match scoped(r, space, scopes.0, scopes.1, found) {
+    match scoped(r, space, scopes.0, scopes.1, scopes.2, found) {
         Scoped::Found(k) => Ok(Some(k)),
         Scoped::Refused { tag, tried, value } => {
             Err(scope_refusal(tag, what, r, space, &tried, &value))
@@ -2521,7 +2521,7 @@ fn entry_sizes(entry: &Element) -> Option<Vec<i64>> {
 /// # Returns
 ///
 /// What they need.
-fn facts_11(doc: &mut Document, scopes: (&str, &str)) -> Facts11 {
+fn facts_11(doc: &mut Document, scopes: (&str, &str, &str)) -> Facts11 {
     let mut facts = Facts11::default();
     // Each parameter, by key, with its type's reference and the key of
     // the SpaceSystem it is written in.

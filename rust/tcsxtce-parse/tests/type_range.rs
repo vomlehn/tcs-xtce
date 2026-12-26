@@ -34,7 +34,10 @@ fn shifted(attrs: &str) -> String {
     )
 }
 
-/// Reads a document under each rounding a calibrated integer may have.
+/// Reads a document under each rounding a calibrated integer may have,
+/// with `calibrator-inverse:invert`, as the tests pack values from their
+/// engineering values, through their calibrators inverted (undefined
+/// 158).
 ///
 /// # Arguments
 ///
@@ -51,7 +54,10 @@ fn roundings(text: &str) -> Vec<(&'static str, Mission)> {
         "calibrated-rounding:toward-zero",
     ]
     .into_iter()
-    .map(|r| (r, runtime(text, r)))
+    .map(|r| {
+        let flags = format!("{r},calibrator-inverse:invert");
+        (r, runtime(text, &flags))
+    })
     .collect()
 }
 
@@ -203,15 +209,12 @@ fn a_decoded_value_past_the_type_size_is_refused() {
     // An unsigned 4-bit type holds 0 to 15.
     let text = shifted(r#"sizeInBits="4" signed="false""#);
     for (r, m) in roundings(&text) {
-        assert_eq!(decoded(&m, &[26]), Err("OutOfRange"), "{r}");
-        // half-up makes a negative value of an unsigned integer 0, as
-        // Java's Math.round does (see undefined 14 in the manual).
-        let below = if r.ends_with("half-up") {
-            Ok("Int(0)".into())
-        } else {
-            Err("OutOfRange")
-        };
-        assert_eq!(decoded(&m, &[9]), below, "{r}");
+        // Below 0 is refused under every rounding, half-up too, where
+        // Java's Math.round would make it 0 (see undefined 14 in the
+        // manual).
+        for raw in [9u8, 26] {
+            assert_eq!(decoded(&m, &[raw]), Err("OutOfRange"), "{r} {raw}");
+        }
         assert_eq!(decoded(&m, &[25]), Ok("Int(15)".into()), "{r}");
     }
 }
@@ -253,7 +256,7 @@ fn a_raw_value_its_encoding_does_not_hold_is_refused_when_set() {
             assert!(said.starts_with(&format!("/Sat/X: {v} is ")), "{said}");
             assert!(said.contains(says), "{encoding}: {said}");
             // The slot is left as it was.
-            assert_eq!(store.get_raw(x), None, "{encoding}");
+            assert_eq!(store.get_raw(x).value(), None, "{encoding}");
         }
         for v in [lo, hi] {
             store.set_raw(x, Datum::Int(v)).unwrap();

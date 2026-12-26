@@ -7,9 +7,15 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Algorithm, Mission, Resolutions, RunError};
+use tcsxtce_parse::setting::Spelling;
+
+/// The reading of `sum8` to `sum32` the tests' sums are worked out under:
+/// the sum of the octets (incomplete 24).
+const OCTETS: &str = "checksum-sum:octets";
 
 /// Reads a mission into the run-time codec, its Unxor and Xor transforms
-/// XORing each byte with 0x5A.
+/// XORing each byte with 0x5A, its sums read as [`OCTETS`] unless
+/// `resolve` says otherwise.
 ///
 /// # Arguments
 ///
@@ -20,7 +26,8 @@ use tcsxtce_parse::dynxtce::{Algorithm, Mission, Resolutions, RunError};
 ///
 /// The mission.
 fn run_time(text: &str, resolve: &[&str]) -> Mission {
-    let r = Resolutions::parse(resolve.iter().copied()).unwrap();
+    let all = std::iter::once(OCTETS).chain(resolve.iter().copied());
+    let r = Resolutions::parse(all).unwrap();
     let mut m =
         Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
@@ -383,6 +390,50 @@ fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
     assert!(got.contains("check-size:tcsxtce-0 rejects it"), "{got}");
 }
 
+#[test]
+fn a_check_narrower_than_its_field_needs_zeros_above_it() {
+    // Undefined 26: check-size:low-bits holds a sum8 in the low 8 bits of
+    // a 16-bit field, zeros above, and decoding needs those bits zero
+    // (zero-above): only the low bits compared would take 01 10 too.
+    let text = wide_sum().replace(
+        r#"<Checksum name="sum16" parameterRef="K"/>"#,
+        r#"<Checksum name="sum8" parameterRef="K"/>"#,
+    );
+    let text = text.replace(
+        r#"<Parameter name="K" parameterTypeRef="U8"/>"#,
+        r#"<Parameter name="K" parameterTypeRef="U16"/>"#,
+    );
+    let text = text.replace(
+        "</ParameterTypeSet>",
+        r#"<IntegerParameterType name="U16" signed="false">
+          <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+        </ParameterTypeSet>"#,
+    );
+    let m = run_time(&text, &[xtce::TCSXTCE_0, "check-size:low-bits"]);
+    // 0xF0 + 0x20 is 0x110: its low 8 bits, 0x10, with zeros above.
+    let p = [0xF0, 0x20, 0x00, 0x10];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[0xF0, 0x20, 0x01, 0x10])));
+    assert!(bad_checksum(round_trip(&m, &[0xF0, 0x20, 0x00, 0x11])));
+}
+
+#[test]
+fn direction_wins_reflects_with_reflect_data_alone() {
+    // Undefined 51: under crc-direction:direction-wins only a direction
+    // written decides, so reflectData alone reflects the data: 01 00 is
+    // taken as 80 00, whose CRC-8 (polynomial 07) is 0xB6; unreflected it
+    // would be 0x15.
+    let text = wide_sum().replace(
+        r#"<Checksum name="sum16" parameterRef="K"/>"#,
+        r#"<CRC width="8" parameterRef="K" reflectData="true">
+             <Polynomial>07</Polynomial></CRC>"#,
+    );
+    let m = run_time(&text, &[xtce::TCSXTCE_0, "crc-direction:direction-wins"]);
+    let p = [0x01, 0x00, 0xB6];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[0x01, 0x00, 0x15])));
+}
+
 /// A mission whose packet P holds A, a checksum field S and B, in the
 /// order given, with a sum8 over P.
 ///
@@ -468,7 +519,8 @@ fn check_span_rejects_bits_after_a_checks_field() {
 }
 
 /// A mission whose packet P holds N, of `bits` bits, and then S, an
-/// 8-bit field holding P's sum8, last.
+/// 8-bit field holding P's CRC-8, last. A CRC, as the named checksums
+/// refuse bits that aren't whole octets (undefined 142).
 ///
 /// # Arguments
 ///
@@ -490,9 +542,9 @@ fn short(bits: u32, reference: &str) -> String {
             <ParameterSet><Parameter name="N" parameterTypeRef="N"/>
               <Parameter name="S" parameterTypeRef="U8"/></ParameterSet>
             <ContainerSet><SequenceContainer name="P"><BinaryEncoding>
-              <ErrorDetectCorrect><Checksum name="sum8"
-              parameterRef="S" {reference}/></ErrorDetectCorrect>
-              </BinaryEncoding><EntryList>
+              <ErrorDetectCorrect><CRC width="8" parameterRef="S"
+              {reference}><Polynomial>07</Polynomial></CRC>
+              </ErrorDetectCorrect></BinaryEncoding><EntryList>
               <ParameterRefEntry parameterRef="N"/>
               <ParameterRefEntry parameterRef="S"/></EntryList>
             </SequenceContainer></ContainerSet>"#
@@ -643,11 +695,17 @@ fn two_sums(s: &str) -> String {
 
 #[test]
 fn exclude_field_refuses_what_it_cant_leave_out() {
+    // Two checks here hold each other's fields; field-order, tcs-xtce 0's
+    // reading of undefined 140, lets the refusal checked here be reached.
     let refused = |text: &str, flags: &[&'static str]| {
-        let r = Resolutions::parse(flags.iter().copied()).unwrap();
+        let all = flags
+            .iter()
+            .copied()
+            .chain(["check-order:field-order", OCTETS]);
+        let r = Resolutions::parse(all).unwrap();
         match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
             Ok(_) => panic!("{flags:?}: read"),
-            Err(e) => e.to_string(),
+            Err(e) => e.render(Spelling::CommandLine),
         }
     };
     let x = "check-span:exclude-field";

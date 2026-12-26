@@ -19,6 +19,9 @@
 //! - [`dynxtce`] is the run-time codec: it reads a mission's documents
 //!   while a program runs and packs and unpacks their packets with values
 //!   held dynamically.
+//! - [`setting`] gives the settings an error names, such as the one
+//!   that would relax a refusal, as structured values, and words them in
+//!   each front end's terms.
 //! - [`digest`] is the SHA-256 digest of what a document means, which two
 //!   programs compare to check that they were built from the same XTCE.
 //!
@@ -61,9 +64,11 @@ pub mod leap;
 pub mod model;
 pub mod names;
 pub mod namespace;
+pub mod path_reference;
 pub mod pyfmt;
 pub mod regex;
 pub mod resolve;
+pub mod setting;
 pub mod stages;
 pub mod text;
 pub mod xinclude;

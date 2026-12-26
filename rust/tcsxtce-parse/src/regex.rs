@@ -99,7 +99,7 @@ impl Attr {
                 ),
             ),
             Attr::Restriction(reading) => unsupported(format!(
-                "{where_}: it has {what}, but --resolve-open \
+                "{where_}: it has {what}, but \x02--resolve-open \
                  restriction-pattern:{reading} reads only the regular \
                  expressions of string alarms' matchPattern: {SUBSET}; \
                  write the pattern with those"

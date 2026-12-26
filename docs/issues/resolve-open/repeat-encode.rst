@@ -1,0 +1,18 @@
+* - ``repeat-encode``
+  - ``reject``
+  - An entry with a ``RepeatEntry`` whose count can be above 1, a fixed
+    count above 1 or one another value gives, is rejected, as XTCE
+    doesn't say whether encoding takes a value for each copy or one
+    value for them all (`ambiguous 107`_). A fixed count of 1 is
+    accepted. Decoding is the same under every reading.
+* -
+  - ``each-copy``
+  - Encoding takes a list with a value for each copy; where another
+    value gives the count, encoding works it out from the list's
+    length. It was the default before 1.0; ``tcsxtce-0`` takes it.
+    Source: tcs-xtce's own.
+* -
+  - ``same-value``
+  - Encoding takes a list of one value, written into every copy; where
+    another value gives the count, the program gives that value (see
+    `reading-ambiguous-107`_). Source: tcs-xtce's own.

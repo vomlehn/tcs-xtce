@@ -818,12 +818,122 @@ fn padded(vt: &VType) -> bool {
     }
 }
 
+/// Says whether a type holds a string whose size another value gives
+/// (a `Variable` size with a `DynamicValue` or `DiscreteLookupList`) and
+/// whose content a terminator or size tag ends within it, where that
+/// size may be more than the content and its terminator or tag take:
+/// space no entry occupies (undefined 6). A size that can't exceed the
+/// terminator or tag alone leaves none.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// Whether it does.
+fn leftover(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::String(e) if e.dyn_.is_some() => {
+            let ends = match (&e.terminator, e.size_tag_bits) {
+                (Some(t), _) => 8 * t.len() as i64,
+                (None, Some(tag)) => tag,
+                (None, None) => return false,
+            };
+            e.max_bits > ends
+        }
+        Encoding::Array(e) => leftover(&e.elem),
+        Encoding::Aggregate(e) => e.members.iter().any(|m| leftover(&m.vtype)),
+        _ => false,
+    }
+}
+
+/// Says whether every bit of a packet up to its last whole byte belongs
+/// to an entry, where the positions and sizes of its entries don't
+/// depend on the data, whatever the order the entries are listed in: a
+/// location may skip bits that a later entry, placed back over them,
+/// occupies.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Whether it is so; false where it depends on the data, or the packet
+/// has padding.
+fn fully_occupied(items: &[Item], recs: &Records) -> bool {
+    let mut pos = 0i64;
+    let mut marks: HashMap<i64, i64> = HashMap::from([(0, 0)]);
+    let mut spans: Vec<(i64, i64)> = Vec::new();
+    for it in items {
+        let bits = match it {
+            Item::Mark(m) => {
+                marks.insert(m.id, pos);
+                continue;
+            }
+            Item::Seek(s) => {
+                let Count::Int(off) = s.offset else {
+                    return false;
+                };
+                if s.varies() {
+                    return false;
+                }
+                let base = match s.from_start {
+                    Some(m) => match marks.get(&m) {
+                        Some(b) => *b,
+                        None => return false,
+                    },
+                    None => pos,
+                };
+                pos = base + off - s.back;
+                continue;
+            }
+            Item::Value(v) if v.assembled != 0 => 0,
+            // A value with padding of its own leaves bits no entry
+            // occupies.
+            Item::Value(v)
+                if v.local.get(recs).vtype.as_deref().is_some_and(padded) =>
+            {
+                return false;
+            }
+            Item::Value(v) => match fixed_bits(&v.local.get(recs).vt().clone())
+            {
+                Some(b) => b,
+                None => return false,
+            },
+            Item::Fixed(f) if !f.varies() && matches!(f.gap, Count::Int(0)) => {
+                f.max_bits()
+            }
+            Item::Require(_) | Item::Verify(_) => 0,
+            // Padding, data-dependent layouts, transforms and the rest.
+            _ => return false,
+        };
+        if pos < 0 {
+            return false;
+        }
+        spans.push((pos, pos + bits));
+        pos += bits;
+    }
+    spans.sort_unstable();
+    let mut reach = 0;
+    for (a, b) in spans {
+        if a > reach {
+            return false;
+        }
+        reach = reach.max(b);
+    }
+    reach % 8 == 0
+}
+
 /// Finds bits in a packet that may belong to no entry, which decoding
 /// ignores under one reading of undefined 6 and checks are zero under
 /// another: padding, the padding after binary data that isn't whole
-/// bytes under `binary-span:whole-bytes`, gaps a location may leave, and
-/// the bits after the last entry in its byte. Data a transform algorithm
-/// makes is outside it.
+/// bytes under `binary-span:whole-bytes`, gaps a location may leave, the
+/// space left after a string within the size another value gives it
+/// (see `leftover`), and the bits after the last entry in its byte.
+/// Data a transform algorithm makes is outside it.
 ///
 /// # Arguments
 ///
@@ -834,6 +944,54 @@ fn padded(vt: &VType) -> bool {
 ///
 /// What such bits are, or `None` if there are none.
 pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
+    // Before the walk, which takes any location that may skip bits as a
+    // gap, though a later entry may fill it.
+    if fully_occupied(items, recs) {
+        return None;
+    }
+    if let Some(w) = unused_inside(items, recs) {
+        return Some(w);
+    }
+    match packet_end(items, recs) {
+        Some(Some(0)) => None,
+        _ => Some(TAIL_BITS),
+    }
+}
+
+/// What [`unused_bits`] calls the bits after a packet's last entry in its
+/// byte.
+pub const TAIL_BITS: &str = "bits after the last entry in its byte";
+
+/// Finds where a packet's items end, in bits after a byte boundary.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// Where they end, `None` inside when unknown; `None` if the walk fails,
+/// as [`check_aligned`] refuses.
+fn packet_end(items: &[Item], recs: &Records) -> Option<Option<i64>> {
+    let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
+    let mut mix = Mix::default();
+    walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix).ok()
+}
+
+/// Finds bits in a packet that may belong to no entry other than those
+/// after its last entry in its byte: those of [`unused_bits`] but the
+/// last.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// What such bits are, or `None` if there are none.
+fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
     /// Finds padding or a gap in a list of items.
     ///
     /// # Arguments
@@ -859,6 +1017,18 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
                 {
                     Some("padding after binary data that isn't whole bytes")
                 }
+                Item::Value(v)
+                    if v.local
+                        .get(recs)
+                        .vtype
+                        .as_deref()
+                        .is_some_and(leftover) =>
+                {
+                    Some(
+                        "space left after a string within the size another \
+                         value gives it",
+                    )
+                }
                 // Only a move back from the previous entry's end, or
                 // none, leaves no gap.
                 Item::Seek(s) => match (&s.from_start, &s.offset) {
@@ -881,14 +1051,49 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
         }
         None
     }
-    if let Some(w) = walk(items, recs) {
-        return Some(w);
-    }
+    walk(items, recs)
+}
+
+/// Says how the bits after a packet's last entry in its byte are laid
+/// out: whether that byte holds a value that fills octets from their
+/// least significant bit, as `--resolve-open
+/// partial-byte-order:lsb-first-fill` reads undefined 3 and
+/// `--match-implementation partial-byte-order:yamcs` copies Yamcs, so
+/// that the bits after it are the byte's most significant ones, or bits
+/// placed from the byte's most significant bit, so that they are its
+/// least significant ones. [`fill_clash`] refuses a byte that may hold
+/// both.
+///
+/// # Arguments
+///
+/// * `items` - The packet's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// `Some(true)` if the byte holds such a value; `Some(false)` if it holds
+/// none, or the packet ends on a byte boundary; `None` if it may hold
+/// either, or if the walk fails, as [`check_aligned`] refuses.
+pub fn tail_fill(items: &[Item], recs: &Records) -> Option<bool> {
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
-    let mut mix = Mix::default();
-    match walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix) {
-        Ok(Some(0)) => None,
-        _ => Some("bits after the last entry in its byte"),
+    let mut mix = Mix {
+        fills: true,
+        ..Mix::default()
+    };
+    let end =
+        walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix).ok()?;
+    if end == Some(0) {
+        return Some(false);
+    }
+    let fill = mix.open[FILL].is_some();
+    let other = mix
+        .open
+        .iter()
+        .enumerate()
+        .any(|(k, o)| k != FILL && o.is_some());
+    match (fill, other) {
+        (true, true) => None,
+        (f, _) => Some(f),
     }
 }
 
@@ -1263,7 +1468,11 @@ fn walk_aligned(
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
             Item::Fixed(f) if f.varies() => {
                 mix.field(pos, None, None, false, "");
-                pos = None;
+                // Repeats of whole bytes, whole bytes apart, keep the
+                // alignment however many there are.
+                let whole = f.bits % 8 == 0
+                    && matches!(f.gap, Count::Int(g) if g % 8 == 0);
+                pos = if whole { pos } else { None };
             }
             Item::Transform(t) => {
                 let t = t.get(recs);
@@ -1458,8 +1667,11 @@ impl super::Compiler<'_> {
     /// of different bit order in one byte, as `mixed-bit-order:reject`
     /// asks (see [`mixed_bit_order`]), whose binary data that isn't whole
     /// bytes may be laid out two ways, as `binary-span:reject` asks (see
-    /// [`binary_span_differs`]), or that may have bits no entry
-    /// occupies, as `unused-bits:reject` asks (see [`unused_bits`]); and
+    /// [`binary_span_differs`]), that may have bits no entry occupies
+    /// where its container or a base has an idlePattern other than 0, as
+    /// `idle-pattern:reject` asks (contradictory 21), or that may have
+    /// such bits at all, as `unused-bits:reject` asks (see
+    /// [`unused_bits`]); and
     /// checks that binary data that takes the rest of the packet is its
     /// last entry (see [`check_rest_last`]).
     ///
@@ -1479,6 +1691,27 @@ impl super::Compiler<'_> {
         if node.get(&self.recs).abstract_ {
             return Ok(());
         }
+        self.layout_refusals(node, where_)
+    }
+
+    /// Makes the checks of [`Compiler::reject_layout`] of a packet, or of
+    /// an abstract container or meta-command that nothing derives from or
+    /// includes, laid out as a packet of its own so that what it holds is
+    /// refused as a packet's is.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `where_` - What it is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::reject_layout`]'s.
+    pub(super) fn layout_refusals(
+        &self,
+        node: &crate::dump::Shared<crate::model::Node>,
+        where_: &str,
+    ) -> Result<()> {
         let items = node.packet_items(&self.recs);
         check_rest_last(&items, where_, &self.recs)?;
         let yamcs = self.resolve.departs("partial-byte-order").is_some();
@@ -1525,6 +1758,29 @@ impl super::Compiler<'_> {
                 );
             }
         }
+        if self.resolve.is("idle-pattern", "reject") {
+            let idle = node
+                .chain(&self.recs)
+                .into_iter()
+                .find(|n| self.idle.contains(&n.index()));
+            if let (Some(n), Some(what)) =
+                (idle, unused_bits(&items, &self.recs))
+            {
+                return crate::resolve::rejected(
+                    "idle-pattern",
+                    where_,
+                    &format!(
+                        "container {} has an idlePattern other than 0, and \
+                         the packet may have {what}, bits no entry occupies; \
+                         the XTCE schema puts the idle pattern in such bits, \
+                         while the Element Description makes it the pattern \
+                         of a whole container sent when there is no \
+                         telemetry, leaving them zero (contradictory 21)",
+                        n.get(&self.recs).key
+                    ),
+                );
+            }
+        }
         if !self.resolve.is("unused-bits", "reject") {
             return Ok(());
         }
@@ -1549,11 +1805,15 @@ impl super::Compiler<'_> {
     /// reads undefined 3 or `--match-implementation partial-byte-order:yamcs`
     /// copies Yamcs, may share an octet with anything not laid out so (see
     /// [`fill_clash`]), or, under `unused-bits:must-be-zero`, a packet with
-    /// such a value and bits no entry occupies, which would be checked where
-    /// the stream places them, where such a value's bits may be. Yamcs may
-    /// take such a packet under the departure, but either thing's bits may
-    /// then overwrite the other's, and tcs-xtce never copies behaviour that
-    /// silently loses data.
+    /// such a value and bits no entry occupies other than those after its
+    /// last entry in its byte, such as padding or a gap a location leaves,
+    /// which would be checked where the stream places them, where such a
+    /// value's bits may be. The bits after the last entry are checked
+    /// where the layout leaves them (see [`tail_fill`]), unless the byte
+    /// may hold either kind of bits. Yamcs may take such a packet under
+    /// the departure, but either thing's bits may then overwrite the
+    /// other's, and tcs-xtce never copies behaviour that silently loses
+    /// data.
     ///
     /// # Arguments
     ///
@@ -1577,7 +1837,7 @@ impl super::Compiler<'_> {
         if let Some(b) = b {
             return unsupported(if yamcs {
                 format!(
-                    "{where_}: under --match-implementation \
+                    "{where_}: under \x02--match-implementation \
                      partial-byte-order:yamcs, {a} and {b} may share an \
                      octet, laid out from opposite ends of it (little-endian \
                      values from its least significant bit, as Yamcs lays \
@@ -1591,8 +1851,8 @@ impl super::Compiler<'_> {
             } else {
                 format!(
                     "{where_}: {a} and {b} may share an octet, but \
-                     --resolve-open partial-byte-order:lsb-first-fill fills \
-                     each octet from its least significant bit, while \
+                     \x02--resolve-open partial-byte-order:lsb-first-fill \
+                     fills each octet from its least significant bit, while \
                      anything else is placed from the octet's most \
                      significant bit, so either may overwrite the other's \
                      bits; such values may share octets only with each \
@@ -1607,15 +1867,21 @@ impl super::Compiler<'_> {
         let Some(what) = unused_bits(items, &self.recs) else {
             return Ok(());
         };
+        // The bits after the last entry in its byte are checked where the
+        // layout leaves them: the byte's most significant bits after such
+        // a value, its least significant ones after anything else.
+        if what == TAIL_BITS && tail_fill(items, &self.recs).is_some() {
+            return Ok(());
+        }
         let (how, fix) = if yamcs {
             (
-                "under --match-implementation partial-byte-order:yamcs \
+                "under \x02--match-implementation partial-byte-order:yamcs \
                  little-endian values fill",
                 "leave the departure off",
             )
         } else {
             (
-                "--resolve-open partial-byte-order:lsb-first-fill fills",
+                "\x02--resolve-open partial-byte-order:lsb-first-fill fills",
                 "partial-byte-order another reading",
             )
         };
@@ -1718,7 +1984,7 @@ pub fn check_rest_last(
     fn follows(name: &str, where_: &str) -> Result<Option<String>> {
         invalid(format!(
             "{where_}: {name} is binary data of size -1, which \
-             --resolve-open negative-size:rest-of-packet reads as the rest \
+             \x02--resolve-open negative-size:rest-of-packet reads as the rest \
              of the packet, but an entry follows it: make it the packet's \
              last entry, or give it a size"
         ))

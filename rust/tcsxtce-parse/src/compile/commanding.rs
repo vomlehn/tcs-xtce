@@ -8,14 +8,15 @@ use crate::generated as x;
 use crate::pyfmt::repr;
 
 use super::criteria::{
-    input_name, inputs_of, literal, raw_form, raw_is_value, raw_literal,
-    walk_members, xs_duration, CritRef, InputRef, ValueRules,
+    distinct_input_names, input_name, inputs_of, literal, raw_form,
+    raw_is_value, raw_literal, walk_members, xs_duration, CritRef, InputRef,
+    ValueRules,
 };
 use super::types::member_path;
 use super::{prefixed, qname, AlgorithmDef, Compiler, TypeTable};
 use crate::model::{
-    invalid, unsupported, AlgorithmInput, Condition, Key, Operand, ParamRef,
-    Percent, Result, Significance, VType, Verifier, Window,
+    invalid, unsupported, AlgorithmInput, Condition, Duration, Key, Operand,
+    ParamRef, Percent, Result, Significance, VType, Verifier, Window,
 };
 
 /// What a verifier's condition is, whatever its stage's element.
@@ -263,8 +264,10 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
     /// type; Rejected, where `--resolve-open verifier-inheritance`,
-    /// `space-system-at-risk` or `significance-inheritance` is left to
-    /// refuse what the document gives.
+    /// `space-system-at-risk`, `significance-confirm`,
+    /// `stage-without-verifier`, `set-on-failed` or
+    /// `set-on-failed-unverified` is left to refuse what the document
+    /// gives.
     pub(super) fn commanding(
         &mut self,
         key: &Key,
@@ -297,7 +300,28 @@ impl<'a> Compiler<'a> {
                 significance.push(s);
             }
         }
-        self.reject_significances(key, &significance)?;
+        // Whether sending a command with a significance waits for someone
+        // to confirm it (contradictory 91): a context's stands in for the
+        // default when its context holds, so each raises the question.
+        if !significance.is_empty()
+            && self.resolve.is("significance-confirm", "reject")
+        {
+            let mut by: Vec<&str> =
+                significance.iter().map(|s| s.by.as_str()).collect();
+            by.dedup();
+            return crate::resolve::rejected(
+                "significance-confirm",
+                &format!("meta-command {}", qname(key)),
+                &format!(
+                    "it has a significance, given by {}: the Element \
+                     Description has every command with a \
+                     DefaultSignificance wait for someone to confirm it \
+                     before it goes out, while the specification leaves \
+                     that to each commanding system (contradictory 91)",
+                    by.join(", ")
+                ),
+            );
+        }
         let mut verifiers: Vec<Verifier> = Vec::new();
         let first_found =
             self.resolve.departs("verifier-inheritance").is_some();
@@ -309,49 +333,10 @@ impl<'a> Compiler<'a> {
                 self.inherit_verifiers(key, verifiers, own)?
             };
         }
-        let sending = self.sending(&chain)?;
+        let mut sending = self.sending(&chain)?;
+        self.stages_without_verifiers(key, &verifiers, &sending)?;
+        self.failed_sets(key, &verifiers, &mut sending)?;
         Ok((significance, verifiers, sending))
-    }
-
-    /// Refuses, under `--resolve-open significance-inheritance:reject`, a
-    /// meta-command with more than one DefaultSignificance on its chain of
-    /// bases, its own included, where the readings of contradictory 74
-    /// differ: the nearest overrides the others, or they all hold.
-    ///
-    /// # Arguments
-    ///
-    /// * `key`          - The meta-command.
-    /// * `significance` - Its significances, its own first and then each
-    ///                    base's in turn.
-    ///
-    /// # Errors
-    ///
-    /// Rejected, where it has more than one, naming the first two.
-    fn reject_significances(
-        &self,
-        key: &Key,
-        significance: &[Significance],
-    ) -> Result<()> {
-        if !self.resolve.is("significance-inheritance", "reject") {
-            return Ok(());
-        }
-        let mut defaults = significance.iter().filter(|s| s.context.is_none());
-        let (Some(first), Some(second)) = (defaults.next(), defaults.next())
-        else {
-            return Ok(());
-        };
-        crate::resolve::rejected(
-            "significance-inheritance",
-            &format!("meta-command {}", qname(key)),
-            &format!(
-                "it has a DefaultSignificance from meta-command {} and \
-                 another from its base {}, and XTCE's documents disagree \
-                 on whether the nearest overrides the other, as the \
-                 Element Description says, or both hold, as the \
-                 specification's text may mean (contradictory 74)",
-                first.by, second.by
-            ),
-        )
     }
 
     /// Gives the SpaceSystem an inherited Significance without
@@ -487,13 +472,16 @@ impl<'a> Compiler<'a> {
             Significance {
                 by: qname(key),
                 context,
-                reason: s.reason_for_warning.clone().unwrap_or_default(),
+                reason: s.reason_for_warning.clone(),
                 level: s
                     .consequence_level
                     .unwrap_or_default()
                     .as_str()
                     .to_string(),
                 at_risk,
+                confirm_required: self
+                    .resolve
+                    .is("significance-confirm", "confirm-required"),
             },
             s.space_system_at_risk.is_some(),
         ))
@@ -564,13 +552,35 @@ impl<'a> Compiler<'a> {
             };
             let window = match v.window {
                 WindowView::Times(w) => {
-                    let start = w.time_to_start_checking.clone();
-                    for d in start.iter().chain([&w.time_to_stop_checking]) {
-                        duration(d, &where_)?;
-                    }
+                    let start = match &w.time_to_start_checking {
+                        Some(d) => duration(d, "timeToStartChecking", &where_)?,
+                        // The schema gives timeToStartChecking no default
+                        // (undefined 144).
+                        None if self
+                            .resolve
+                            .is("check-window-start", "window-origin") =>
+                        {
+                            duration("PT0S", "timeToStartChecking", &where_)?
+                        }
+                        None => {
+                            return crate::resolve::rejected(
+                                "check-window-start",
+                                &where_,
+                                "its CheckWindow has no \
+                                 timeToStartChecking, which the schema \
+                                 makes optional without saying when \
+                                 checking starts then (undefined 144); \
+                                 give timeToStartChecking, such as PT0S",
+                            );
+                        }
+                    };
                     Window::Times {
-                        start,
-                        stop: w.time_to_stop_checking.clone(),
+                        start: Some(start),
+                        stop: duration(
+                            &w.time_to_stop_checking,
+                            "timeToStopChecking",
+                            &where_,
+                        )?,
                         relative_to: w
                             .time_window_is_relative_to
                             .unwrap_or_default()
@@ -889,9 +899,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if an input names no parameter, or under `reject` its
-    /// external algorithms differ from another definition's;
-    /// Unsupported, for an input of an instance yet to come.
+    /// Invalid, if an input names no parameter, two inputs have one name,
+    /// or under `reject` its external algorithms differ from another
+    /// definition's; Unsupported, for an input of an instance yet to
+    /// come.
     fn algorithm_data(
         &mut self,
         a: &x::InputAlgorithmType,
@@ -907,8 +918,14 @@ impl<'a> Compiler<'a> {
             external: a.external_algorithm_set.as_ref(),
             where_,
         })?;
+        let refs = inputs_of(a);
+        distinct_input_names(
+            &refs,
+            &format!("CustomAlgorithm {}", a.name),
+            where_,
+        )?;
         let mut inputs = Vec::new();
-        for i in inputs_of(a) {
+        for i in refs {
             inputs.push(match i {
                 InputRef::Const(c) => AlgorithmInput::Constant {
                     name: c.constant_name.clone(),
@@ -1080,7 +1097,7 @@ impl<'a> Compiler<'a> {
                 let here =
                     format!("{where_}: comparison with {}", lref.parameter);
                 if let Some(lvt) = &lvt {
-                    check_value(lvt, calibrated, v, &lref, &here, self)?;
+                    check_value(lvt, lref.calibrated, v, &lref, &here, self)?;
                 }
                 Operand::Value(v.clone())
             }
@@ -1168,8 +1185,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names nothing, or its instance is positive, a value
-    /// yet to come; unsupported if it is negative, under
-    /// `instance-past:reject`.
+    /// yet to come; unsupported if it is negative, where `instance-past`'s
+    /// readings may differ (see [`super::criteria::check_past`]).
     pub(super) fn param_data(
         &mut self,
         r: &str,
@@ -1205,8 +1222,34 @@ impl<'a> Compiler<'a> {
         let (pkey, members) = self
             .param_ref(r, path)
             .map_err(|e| prefixed(e, &format!("{where_}: ")))?;
-        let (vt, _) = self.param_parts(&pkey)?;
+        // A value read needs no encoding where no packet lays the
+        // parameter out.
+        let (vt, _) = self.param_value_parts(&pkey)?;
         let (_, at) = walk_members(&vt, &members, where_)?;
+        // A raw value is what an encoding holds, and XTCE doesn't say what
+        // one without an encoding has (incomplete 31): under
+        // raw-no-encoding:calibrated-as-raw nothing converts it, and so
+        // its raw value is its calibrated value.
+        let unencoded = !calibrated && self.unencoded_value(&at);
+        if unencoded && !self.resolve.is("raw-no-encoding", "calibrated-as-raw")
+        {
+            return crate::resolve::rejected(
+                "raw-no-encoding",
+                where_,
+                &format!(
+                    "a raw comparison (useCalibratedValue=\"false\") of \
+                     {}, whose type {} has no data encoding, and so no raw \
+                     value: XTCE makes a raw value what an encoding holds, \
+                     and doesn't say what a value without an encoding has \
+                     (incomplete 31); compare its calibrated value (leave \
+                     useCalibratedValue out, or make it \"true\"), or give \
+                     the type a data encoding",
+                    r.trim(),
+                    at.key
+                ),
+            );
+        }
+        let calibrated = calibrated || unencoded;
         let (base, _) = member_path(r)?;
         let rest = r.trim()[base.trim().len()..].to_string();
         Ok((
@@ -1229,25 +1272,103 @@ enum Right<'b> {
     Param(&'b x::ParameterInstanceRefType),
 }
 
-/// Checks that a duration is an xs:duration.
+/// Reads an `xs:duration` that an XTCE document gives as a length of
+/// time: a CheckWindow's times, a timeOut or a suspenseTime.
+///
+/// Its parts are read exactly: each must be below 2^64, its seconds'
+/// fraction must end within nine digits (nanoseconds), and its hours,
+/// minutes and seconds together must come to less than 2^63 seconds.
+/// These are limitations of tcs-xtce, not of XML Schema, which sets no
+/// bound on them; a duration beyond them is refused rather than rounded.
 ///
 /// # Arguments
 ///
 /// * `d`      - The duration, as written.
+/// * `attr`   - The attribute that gives it, such as `timeOut`.
 /// * `where_` - Where it is, for error messages.
+///
+/// # Returns
+///
+/// The duration.
 ///
 /// # Errors
 ///
-/// Invalid, if it isn't one.
-pub(super) fn duration(d: &str, where_: &str) -> Result<()> {
-    if xs_duration(d).is_none() {
+/// Invalid, if it isn't an `xs:duration`; unsupported, if it is one
+/// beyond the limits above.
+pub(super) fn duration(d: &str, attr: &str, where_: &str) -> Result<Duration> {
+    let Some((negative, parts, secs)) = xs_duration(d) else {
         return invalid(format!(
-            "{where_}: CheckWindow time {} is not an xs:duration, such as \
-             PT10S or PT1M30.5S",
+            "{where_}: {attr} {} is not an xs:duration, a length of time \
+             such as PT10S or PT1M30.5S: write P, then any of years (Y), \
+             months (M) and days (D), then T and any of hours (H), \
+             minutes (M) and seconds (S), each after its number",
             repr(d)
         ));
+    };
+    let too_large = |what: &str, limit: &str| {
+        unsupported(format!(
+            "{where_}: {attr} {} has {what}, which is too large: tcs-xtce \
+             takes {limit}, a limitation of its own; write a shorter \
+             duration",
+            repr(d)
+        ))
+    };
+    let mut n = [0u64; 6];
+    let names = ["years", "months", "days", "hours", "minutes"];
+    for ((p, v), name) in parts.iter().zip(n.iter_mut()).zip(names) {
+        if let Some(p) = p {
+            let Ok(x) = p.parse::<u64>() else {
+                return too_large(
+                    &format!("{p} {name}"),
+                    "each part of a duration only below 2^64",
+                );
+            };
+            *v = x;
+        }
     }
-    Ok(())
+    let mut nanoseconds = 0u32;
+    if let Some(s) = secs {
+        let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+        if !whole.is_empty() {
+            let Ok(x) = whole.parse::<u64>() else {
+                return too_large(
+                    &format!("{whole} seconds"),
+                    "each part of a duration only below 2^64",
+                );
+            };
+            n[5] = x;
+        }
+        let (ns, rest) = frac.split_at(frac.len().min(9));
+        if rest.bytes().any(|c| c != b'0') {
+            return unsupported(format!(
+                "{where_}: {attr} {} gives its seconds to more than nine \
+                 decimal places: tcs-xtce takes a duration only to the \
+                 nanosecond, a limitation of its own, and doesn't round \
+                 it; give the seconds to nine places or fewer",
+                repr(d)
+            ));
+        }
+        nanoseconds = format!("{ns:0<9}").parse().expect("nine digits");
+    }
+    let fixed =
+        i128::from(n[3]) * 3600 + i128::from(n[4]) * 60 + i128::from(n[5]);
+    if fixed >= 1i128 << 63 {
+        return too_large(
+            &format!("hours, minutes and seconds of {fixed} seconds"),
+            "them only below 2^63 seconds, about 292 billion years",
+        );
+    }
+    Ok(Duration {
+        text: d.to_string(),
+        negative,
+        years: n[0],
+        months: n[1],
+        days: n[2],
+        hours: n[3],
+        minutes: n[4],
+        seconds: n[5],
+        nanoseconds,
+    })
 }
 
 /// Checks that a parameter's value is a number, as a change in it or a

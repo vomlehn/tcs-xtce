@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../../error-text.h"
 
 #define MAX_BYTES probe_StatusKind_MAX_BYTES
 
@@ -66,7 +67,7 @@ static size_t encode(const probe_StatusKind* k, uint8_t* out) {
 	size_t len;
 	probe_StatusKind_describe(k, t, sizeof t);
 	if (probe_StatusKind_encode(k, out, MAX_BYTES, &len, &err)) {
-		xtce_pk_error_message(&err, msg, sizeof msg);
+		example_error_text(&err, msg, sizeof msg);
 		fail("encoding %s: %s", t, msg);
 	}
 	printf("encode %s -> %s\n", t, hex(out, len, h, sizeof h));
@@ -84,7 +85,7 @@ static void decode(const uint8_t* data, size_t len, probe_StatusKind* k) {
 	xtce_pk_alarm alarms[probe_StatusKind_ALARMS];
 	xtce_pk_error err;
 	if (probe_StatusKind_decode(k, data, len, &err)) {
-		xtce_pk_error_message(&err, msg, sizeof msg);
+		example_error_text(&err, msg, sizeof msg);
 		fail("decoding %s: %s", hex(data, len, h, sizeof h), msg);
 	}
 	probe_StatusKind_describe(k, t, sizeof t);
@@ -181,7 +182,7 @@ int main(void) {
 	n = from_hex("2850", data);
 	if (probe_StatusKind_decode(&k, data, n, &err) == 0)
 		fail("2850 decoded");
-	xtce_pk_error_message(&err, msg, sizeof msg);
+	example_error_text(&err, msg, sizeof msg);
 	printf("decode 2850 -> error:%s (%s)\n", xtce_pk_error_kind(err.code),
 	       msg);
 
@@ -192,7 +193,7 @@ int main(void) {
 	probe_Status_describe(&s, t, sizeof t);
 	if (probe_Status_encode(&s, data, sizeof data, &len, &err) == 0)
 		fail("encoding %s gave %s", t, hex(data, len, h, sizeof h));
-	xtce_pk_error_message(&err, msg, sizeof msg);
+	example_error_text(&err, msg, sizeof msg);
 	printf("encode %s -> error:%s (%s)\n", t, xtce_pk_error_kind(err.code),
 	       msg);
 	return 0;

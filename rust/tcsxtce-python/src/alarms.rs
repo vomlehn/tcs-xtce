@@ -6,6 +6,7 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyFloat, PyInt, PyString};
 
+use tcsxtce::flat::algorithm;
 use tcsxtce::packet as pk;
 
 use crate::numbers::{number, rounding};
@@ -264,26 +265,22 @@ impl AlarmState {
     ///
     /// # Arguments
     ///
-    /// * `x`          - The sample's value.
-    /// * `t`          - Its time, in seconds.
-    /// * `k`          - How many samples before it to compare with.
-    /// * `per_second` - Whether to give the change per second.
-    /// * `percent`    - Whether to give it as a percentage of the earlier
-    ///                  value.
+    /// * `x`     - The sample's value.
+    /// * `t`     - Its time, in seconds.
+    /// * `k`     - How many samples before it to compare with.
+    /// * `flags` - `CHANGE_*` flags, or'ed: per second, a percentage of
+    ///             the earlier sample, how a span is used, and what a
+    ///             percentage of an earlier sample of 0 or below is.
     ///
     /// # Returns
     ///
-    /// The change, or None when there is no such sample, or no change can
-    /// be worked out.
-    fn change(
-        &self,
-        x: f64,
-        t: f64,
-        k: usize,
-        per_second: bool,
-        percent: bool,
-    ) -> Option<f64> {
-        self.s.change(x, t, k, per_second, percent)
+    /// `(DELTA_CHANGE, change)`, or why there is none, with 0.0:
+    /// `DELTA_UNKNOWN`, no time between the samples; `DELTA_WAIT`, not
+    /// enough earlier samples yet; `DELTA_PERCENT_OF_ZERO`, a percentage
+    /// of a sample of 0; `DELTA_SKIP`, a sample between those judged.
+    fn change(&self, x: f64, t: f64, k: usize, flags: u32) -> (i32, f64) {
+        let rule = pk::ChangeRule::from_flags(k, flags);
+        self.s.change(x, t, rule).code()
     }
 
     /// Remembers a sample, for change ranges, forgetting the oldest
@@ -446,17 +443,8 @@ fn derived_of<'a>(v: &'a Bound<'_, PyAny>) -> PyResult<pk::Derived<'a>> {
         return Ok(pk::Derived::Enum(0, s.to_str()?));
     }
     if let Ok(k) = v.getattr("kind") {
-        match k.extract::<&str>()? {
-            "OutOfRange" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::OutOfRange))
-            }
-            "InvalidValue" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::InvalidValue))
-            }
-            "Calibration" => {
-                return Ok(pk::Derived::Failed(pk::OutputError::Calibration))
-            }
-            _ => {}
+        if let Some(e) = pk::OutputError::from_kind(k.extract::<&str>()?) {
+            return Ok(pk::Derived::Failed(e));
         }
     }
     Err(PyTypeError::new_err(format!(
@@ -616,8 +604,9 @@ fn derive_bool<'py>(
 /// # Returns
 ///
 /// What `then` makes of the calibrated value; `then(None)` when `x` is
-/// None; or the `PacketError` `Calibration`, returned, not raised, when
-/// `cal` raises a `PacketError`.
+/// None; the `PacketError` `Undefined` `cal` raised, returned, not
+/// raised; or the `PacketError` `Calibration`, returned, when `cal` raises
+/// another `PacketError`.
 ///
 /// # Errors
 ///
@@ -637,7 +626,14 @@ fn derive_calibrated<'py>(
         Ok(y) => then.call1((y,)),
         Err(e) => {
             let class = py.import("tcsxtce.packet")?.getattr("PacketError")?;
-            if e.value(py).is_instance(&class)? {
+            let v = e.value(py);
+            // An operation XTCE leaves undefined (undefined 47) fails the
+            // output with the error it raised, which names it.
+            if v.is_instance(&class)?
+                && v.getattr("kind")?.extract::<String>()? == "Undefined"
+            {
+                Ok(v.clone().into_any())
+            } else if v.is_instance(&class)? {
                 let failed = pk::Derived::Failed(pk::OutputError::Calibration);
                 derived_py(py, failed, name)
             } else {
@@ -717,22 +713,19 @@ fn find_label<'py>(
 ///
 /// # Returns
 ///
-/// Its label, or its number if it has none.
+/// Its label; its label and the value in parentheses where the label
+/// names several values; or its number if it has none.
 ///
 /// # Errors
 ///
 /// `TypeError` if the labels are malformed or `v` isn't an integer.
 #[pyfunction]
-fn describe_enum<'py>(
-    v: &Bound<'py, PyAny>,
-    labels: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let py = v.py();
-    let v = py.get_type::<PyInt>().call1((v,))?;
-    match find_label(&v, labels)? {
-        Some(l) => Ok(l.into_any()),
-        None => Ok(v.str()?.into_any()),
-    }
+fn describe_enum(
+    v: &Bound<'_, PyAny>,
+    labels: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    let v = v.py().get_type::<PyInt>().call1((v,))?;
+    crate::scan::describe_enum(&v, labels)
 }
 
 /// Adds the functions and classes to the module.
@@ -746,6 +739,18 @@ fn describe_enum<'py>(
 /// Fails if one can't be added.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<AlarmState>()?;
+    m.add("CHANGE_PER_SECOND", algorithm::CHANGE_PER_SECOND)?;
+    m.add("CHANGE_PERCENT", algorithm::CHANGE_PERCENT)?;
+    m.add("CHANGE_PER_SAMPLE", algorithm::CHANGE_PER_SAMPLE)?;
+    m.add("CHANGE_DECIMATE", algorithm::CHANGE_DECIMATE)?;
+    m.add("CHANGE_ZERO_NO_ALARM", algorithm::CHANGE_ZERO_NO_ALARM)?;
+    m.add("CHANGE_ZERO_INFINITE", algorithm::CHANGE_ZERO_INFINITE)?;
+    m.add("CHANGE_NEGATIVE_SIGNED", algorithm::CHANGE_NEGATIVE_SIGNED)?;
+    m.add("DELTA_CHANGE", algorithm::DELTA_CHANGE)?;
+    m.add("DELTA_UNKNOWN", algorithm::DELTA_UNKNOWN)?;
+    m.add("DELTA_WAIT", algorithm::DELTA_WAIT)?;
+    m.add("DELTA_SKIP", algorithm::DELTA_SKIP)?;
+    m.add("DELTA_PERCENT_OF_ZERO", algorithm::DELTA_PERCENT_OF_ZERO)?;
     m.add_function(wrap_pyfunction!(in_band, m)?)?;
     m.add_function(wrap_pyfunction!(enum_alarm, m)?)?;
     m.add_function(wrap_pyfunction!(dfa_match, m)?)?;

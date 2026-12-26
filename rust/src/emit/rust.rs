@@ -14,8 +14,9 @@ use tcsxtce_parse::model::{
     HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member, MemberFill,
     Mission, Node, Num, Order, OutForm, PathStep, RawInput, Records, Require,
     Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType, Watched,
-    NARROW_MAX_BYTES,
+    WholeArgument, NARROW_MAX_BYTES,
 };
+use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
     context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
@@ -27,23 +28,25 @@ use super::codec_plan::{
     WriteSegment, WriteSource, WriteValue,
 };
 use super::common::{
-    alarms_summary, algorithms_summary, binary_cap, bound_call, bound_check,
-    bytes_inputs, check_fields, check_fixed, check_unused, checks_hooks,
-    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
-    field_range, fixed_array, flt, has_inputs, header_lines, hex_items,
-    hook_doc, ident, inputs, inputs_type, int_bytes, int_enc, int_encoding,
-    int_role, int_width, inverter_inputs, invertible, items_hooks,
-    late_requires, lit_f64, lit_int, lit_repr, lit_truth, lsb_bytes, mark,
-    mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
-    num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
-    pick_words, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
-    site_state, size_args, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
-    unscaled_time, validity_inputs, validity_of, wire_region, Doc, IntRole,
-    IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
-    RegionSyntax, Rounding, ALARMS_RETURN, MONITOR_PARAMS,
+    alarms_return, alarms_summary, algorithms_summary, binary_cap, bound_call,
+    bound_check, bytes_inputs, check_fields, check_fixed, check_unused,
+    checks_hooks, checks_range, checksum_mask, copy_struct, doc_header, empty,
+    eng_bounds, field_comment, field_range, fixed_array, flt, format_fields,
+    has_inputs, header_lines, hex_items, hook_doc, ident, ignores_trailing,
+    inputs, inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
+    inverter_inputs, invertible, items_hooks, late_requires, lit_f64, lit_int,
+    lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
+    monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
+    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, single, site_alarm_summary, site_level_summary, site_state,
+    size_args, skipped_by, starts_full, str_cap, stream_algorithm, stream_doc,
+    stream_fn, stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
+    unscaled_time, used_checked_name, validity_inputs, validity_of,
+    wire_region, withholds, Doc, FormatValue, IntRole, IntWidth, Lang, Place,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    MONITOR_FAILS, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -83,8 +86,8 @@ fn derive(alg: &Algorithm, x: &str) -> String {
         OutForm::Double => format!("pk::Derived::float({x})"),
         OutForm::Int { lo, hi, rounding } => format!(
             "pk::derive_int({x}, {}, {}, {})",
-            flt(*lo),
-            flt(*hi),
+            flt(Lang::Rust, *lo),
+            flt(Lang::Rust, *hi),
             mode(rounding)
         ),
         OutForm::Enum { labels, rounding } => {
@@ -243,7 +246,7 @@ fn byte_slice(v: &BigInt, bits: i64) -> String {
     format!("&[{}]", hex_items(&b))
 }
 
-/// Writes an f64 literal, infinities included.
+/// Writes an f64 literal, infinities and NaN included.
 ///
 /// # Arguments
 ///
@@ -251,17 +254,14 @@ fn byte_slice(v: &BigInt, bits: i64) -> String {
 ///
 /// # Returns
 ///
-/// The literal.
+/// The literal, typed `_f64`, or the f64 constant naming an infinity or
+/// NaN.
 fn rflt(x: f64) -> String {
-    if x.is_infinite() {
-        return if x > 0.0 {
-            "f64::INFINITY"
-        } else {
-            "f64::NEG_INFINITY"
-        }
-        .into();
+    if x.is_finite() {
+        flt(Lang::Rust, x) + "_f64"
+    } else {
+        flt(Lang::Rust, x)
     }
-    flt(x) + "_f64"
 }
 
 /// Names the Rust type of a hook's function.
@@ -488,7 +488,7 @@ fn literal(vt: &VType, v: &Lit) -> String {
             Lit::Bool(b) => if *b { "True" } else { "False" }.into(),
             _ => lit_int(v).to_string(),
         },
-        "float" => flt(lit_f64(v)) + "_f64",
+        "float" => rflt(lit_f64(v)),
         "enum" => {
             let i = lit_int(v);
             let x = if vt.wide() {
@@ -548,18 +548,23 @@ fn initial_expr(vt: &VType, v: &Lit, alloc: bool) -> String {
 /// * `vt`    - The field's type.
 /// * `v`     - The value, as the model holds it, if it has one.
 /// * `alloc` - Whether the code may allocate.
+/// * `zero`  - Whether it is, or is part of, an argument that
+///             `--resolve-open argument-no-value:zero` sends as zero where
+///             the program sets nothing, whose fixed-size arrays start
+///             full.
 ///
 /// # Returns
 ///
 /// The expression, of the field's type.
-fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
+fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool, zero: bool) -> String {
     match (&vt.enc, v) {
         // A fixed-size array whose elements have starting values starts full,
         // each element with its type's starting value; any other starts
-        // empty.
+        // empty, but under zero, any of a fixed size starts full.
         (Encoding::Array(a), None) => match a.count {
-            Count::Int(n) if fixed_array(vt) => {
-                let elem = start_expr(&a.elem, a.elem.initial.as_ref(), alloc);
+            Count::Int(n) if starts_full(vt, zero) => {
+                let elem =
+                    start_expr(&a.elem, a.elem.initial.as_ref(), alloc, zero);
                 if alloc {
                     format!("vec![{elem}; {n}]")
                 } else {
@@ -568,6 +573,13 @@ fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
             }
             _ => "Default::default()".into(),
         },
+        // Under zero, an aggregate's member arrays start full too.
+        (Encoding::Aggregate(e), None) if zero && vt.kind == "aggregate" => {
+            let own = Lit::Aggregate(
+                e.members.iter().map(|m| m.initial.clone()).collect(),
+            );
+            start_expr(vt, Some(&own), alloc, zero)
+        }
         (_, None) => "Default::default()".into(),
         // An array of another size than its fixed one, which
         // --match-implementation json-initial:yamcs starts empty.
@@ -577,7 +589,7 @@ fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
         (Encoding::Array(a), Some(Lit::Array(items))) => {
             let items: Vec<String> = items
                 .iter()
-                .map(|x| start_expr(&a.elem, Some(x), alloc))
+                .map(|x| start_expr(&a.elem, Some(x), alloc, zero))
                 .collect();
             if alloc {
                 format!("vec![{}]", items.join(", "))
@@ -600,7 +612,7 @@ fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
                     let x = if m.optional {
                         "None".into()
                     } else {
-                        start_expr(&m.vtype, x.as_ref(), alloc)
+                        start_expr(&m.vtype, x.as_ref(), alloc, zero)
                     };
                     format!("{}: {x}", m.ident)
                 })
@@ -611,23 +623,76 @@ fn start_expr(vt: &VType, v: Option<&Lit>, alloc: bool) -> String {
     }
 }
 
-/// A field of a generated struct, for its Default: its type, its
-/// initialValue and whether it is optional.
-type InitField<'a> = (&'a VType, Option<&'a Lit>, bool);
-
-/// Says whether any of a struct's fields starts with an initialValue.
+/// Writes a list of indexes into an array as a Rust array expression.
 ///
 /// # Arguments
 ///
-/// * `fields` - Each field's type, initialValue and whether it is optional.
+/// * `at` - The indexes.
+///
+/// # Returns
+///
+/// The expression, whose elements Rust infers to be `usize`.
+fn index_list(at: &[usize]) -> String {
+    let items: Vec<String> = at.iter().map(usize::to_string).collect();
+    format!("[{}]", items.join(", "))
+}
+
+/// Writes the expression that puts the part of an argument a packet
+/// holds into the whole argument its field holds (see
+/// [`tcsxtce_parse::model::WholeArgument`]): the elements the packet
+/// doesn't hold are those the field starts with, or each element type's
+/// default where the argument has no starting value.
+///
+/// # Arguments
+///
+/// * `w`     - The whole argument.
+/// * `part`  - The expression for the part decoded.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The expression, of the field's type.
+fn scatter(w: &WholeArgument, part: &str, alloc: bool) -> String {
+    let start = if fixed_array(&w.vtype) || w.initial.is_some() {
+        start_expr(&w.vtype, w.initial.as_ref(), alloc, false)
+    } else if alloc {
+        format!("vec![Default::default(); {}]", w.count())
+    } else {
+        "pk::FixedVec::filled(Default::default())".into()
+    };
+    format!(
+        "{{ let mut whole = {start}; \
+         for (&i, e) in {}.iter().zip({part}.iter().cloned()) {{ \
+         whole[i] = e; }} whole }}",
+        index_list(&w.at)
+    )
+}
+
+/// A field of a generated struct, for its Default: its name, its type,
+/// its initialValue, whether it is optional, and whether it is an
+/// argument that `--resolve-open argument-no-value:zero` sends as zero
+/// where the program sets nothing (see `Local::zero_fill`), whose
+/// fixed-size arrays start full.
+type InitField<'a> = (String, &'a VType, Option<&'a Lit>, bool, bool);
+
+/// Says whether any of a struct's fields starts with other than its
+/// type's Default: an initialValue, or a fixed-size array that starts
+/// full, or, under `--resolve-open argument-no-value:zero`, an aggregate
+/// whose arrays may.
+///
+/// # Arguments
+///
+/// * `fields` - The fields.
 ///
 /// # Returns
 ///
 /// Whether one does, which its Default must then give.
 fn has_initial(fields: &[InitField<'_>]) -> bool {
-    fields
-        .iter()
-        .any(|(vt, v, opt)| !opt && (v.is_some() || fixed_array(vt)))
+    fields.iter().any(|(_, vt, v, opt, zero)| {
+        !opt && (v.is_some()
+            || starts_full(vt, *zero)
+            || (*zero && vt.kind == "aggregate"))
+    })
 }
 
 /// Joins conditions with `&&`.
@@ -1255,6 +1320,79 @@ fn describe(vt: &VType, x: &str) -> String {
     }
 }
 
+/// What a packet's describe leaves out, which its `scan` gives their
+/// defaults: the raw values a decoded packet keeps.
+const LEFT_OUT: &str = "the raw values decoding keeps";
+
+/// Writes the expression reading a value from the canonical text its
+/// describe writes, with the scanner `s`.
+///
+/// # Arguments
+///
+/// * `vt`       - The value's type.
+/// * `alloc`    - Whether the code holds its arrays, strings and binary
+///                values in `Vec` and `String`.
+/// * `field`    - The field, member or element's name, for errors.
+/// * `optional` - Whether the value may be absent, `none`.
+///
+/// # Returns
+///
+/// The expression, of the field's type.
+fn scan(vt: &VType, alloc: bool, field: &str, optional: bool) -> String {
+    let f = rstr(field);
+    if optional {
+        return format!(
+            "if s.none() {{ None }} else {{ Some({}) }}",
+            scan(vt, alloc, field, false)
+        );
+    }
+    match vt.kind.as_str() {
+        "aggregate" => {
+            let Encoding::Aggregate(e) = &vt.enc else {
+                panic!("an aggregate without an AggregateEnc")
+            };
+            let fields = e.members.iter().filter(|m| m.fixed.is_none());
+            let mut parts = Vec::new();
+            for (i, m) in fields.enumerate() {
+                let sep = if i > 0 { ", " } else { "" };
+                parts.push(format!(
+                    "{}: {{ s.lit({}, {}); {} }},",
+                    m.ident,
+                    rstr(&format!("{sep}{}=", m.ident)),
+                    rstr(&m.ident),
+                    scan(&m.vtype, alloc, &m.ident, m.optional)
+                ));
+            }
+            format!(
+                "{{ s.lit(\"{{\", {f}); let a = {} {{ {} }}; \
+                 s.lit(\"}}\", {f}); a }}",
+                ident(vt),
+                parts.join(" ")
+            )
+        }
+        "array" => {
+            let el = scan(vt.elem(), alloc, field, false);
+            if alloc {
+                format!("s.list({f}, |s| {el})")
+            } else {
+                format!("s.fixed_list({f}, |s| {el})")
+            }
+        }
+        "int" => format!("s.int({f})"),
+        "float" => format!("s.float({f})"),
+        "bool" => format!("s.boolean({f})"),
+        "string" if alloc => format!("s.string({f})"),
+        "string" => format!("s.fixed_string({f})"),
+        "binary" if alloc => format!("s.bytes({f})"),
+        "binary" => format!("s.fixed_bytes({f})"),
+        _ => format!(
+            "{t}(s.enumerated({f}, {}, {t}::labels()))",
+            rstr(&vt.key),
+            t = ident(vt)
+        ),
+    }
+}
+
 /// Writes the runtime's Checksum for an ErrorDetectCorrect algorithm.
 ///
 /// # Arguments
@@ -1277,16 +1415,32 @@ fn checksum_spec(spec: &Spec, recs: &Records) -> String {
         "damm" => "Damm",
         "xor" => "Xor",
         "parity" => "Parity",
+        "sum_ones" => "SumOnes",
+        "unix_sum_sysv" => "UnixSumSysv",
+        "fletcher_a_first" => "FletcherAFirst",
+        "fletcher_le" => "FletcherLe",
         k => panic!("unknown checksum {k}"),
     };
     match spec {
-        Spec::Crc(width, poly, init, fin, ref_in, ref_out) => format!(
-            "pk::Checksum::Crc {{ width: {width}, poly: 0x{poly:x}, init: \
-             0x{init:x}, final_xor: 0x{fin:x}, reflect_data: {}, \
-             reflect_remainder: {} }}",
-            tf(*ref_in),
-            tf(*ref_out)
-        ),
+        Spec::Crc(width, poly, init, fin, ref_in, ref_out, swap, le) => {
+            let le = match le {
+                None => "None".to_string(),
+                Some(le) => format!(
+                    "Some(pk::LittleEndian {{ word: pk::DataWord::{:?}, \
+                     tail: pk::DataTail::{:?} }})",
+                    le.word, le.tail
+                ),
+            };
+            format!(
+                "pk::Checksum::Crc {{ width: {width}, poly: 0x{poly:x}, \
+                 init: 0x{init:x}, final_xor: 0x{fin:x}, reflect_data: {}, \
+                 reflect_remainder: {}, swap_remainder: {}, \
+                 little_endian: {le} }}",
+                tf(*ref_in),
+                tf(*ref_out),
+                tf(*swap)
+            )
+        }
         Spec::Custom(h) => {
             let i = &h.get(recs).ident;
             format!(
@@ -1348,6 +1502,13 @@ struct Cx<'m> {
     /// How many aggregates the expressions being written are members of,
     /// which numbers the locals each aggregate's members are reached by.
     aggs: usize,
+    /// Whether the criteria being written read a field marked
+    /// [`Local::withheld`] as absent when its ValidityCondition doesn't
+    /// hold (see [`Exprs::holding`]).
+    held: bool,
+    /// The field they read as it is all the same: the one whose own
+    /// condition they are.
+    except: Option<Shared<Local>>,
 }
 
 impl<'m> Cx<'m> {
@@ -1547,6 +1708,41 @@ impl<'m> Cx<'m> {
         lc.get(self.recs)
     }
 
+    /// Says whether the criteria being written may find a value absent:
+    /// one with an IncludeCondition, or one they read as withheld by its
+    /// ValidityCondition.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// Whether they may.
+    fn absent_able(&self, lc: &Shared<Local>) -> bool {
+        self.local(lc).optional || self.held_read(lc)
+    }
+
+    /// Gives a value that may be absent as an `Option` of a reference to
+    /// it.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The value, one [`Cx::absent_able`] says may be absent.
+    /// * `place` - Gives the expression for a Local: for one read as
+    ///             withheld, already such an `Option`.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn opt_ref(&self, lc: &Shared<Local>, place: Place<'_>) -> String {
+        if self.held_read(lc) {
+            place(lc)
+        } else {
+            format!("{}.as_ref()", place(lc))
+        }
+    }
+
     /// Gives a value's type.
     ///
     /// # Arguments
@@ -1600,7 +1796,7 @@ impl<'m> Cx<'m> {
             "StringSpec {{ fixed_bits: {fixed}, max_bits: {}, terminator: \
              {term}, size_tag_bits: {}, tag_little: {}, charset: \
              pk::Charset::{}, tag_unit: pk::TagUnit::{:?}, must_fill: {}, \
-             always_terminated: {} }}",
+             always_terminated: {}, sized: false }}",
             s.max,
             s.tag,
             tf(s.tag_little),
@@ -1643,6 +1839,9 @@ impl<'m> Cx<'m> {
             x = format!(
                 "{{ r.set_lsb(true); let v = {x}; r.set_lsb(false); v }}"
             );
+        }
+        if vt.single {
+            x = single(Lang::Rust, &x, f);
         }
         let check = self.value_check(vt, "v", f, false);
         if check.is_empty() {
@@ -1735,6 +1934,7 @@ impl<'m> Cx<'m> {
                 };
                 let x = if e.time {
                     scaled_time(
+                        Lang::Rust,
                         e,
                         &format!("r.time_from{with}({h}, {raw}, {f})?"),
                     )
@@ -1993,7 +2193,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(vt);
+                let (lo, lim) = eng_bounds(Lang::Rust, vt);
                 format!(
                     "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
                     self.round_mode(vt),
@@ -2227,7 +2427,7 @@ impl<'m> Cx<'m> {
             "let s{k}_{id}: {ty} = match {g}.{id} {{ Some(v) => v, None => \
              {ty}::try_from(pk::size_source({len}, {}, {f})?).map_err(|_| \
              PacketError::OutOfRange {{ field: {f} }})? }};",
-            size_args(&fl.size),
+            size_args(Lang::Rust, &fl.size),
             id = m.ident,
         )
     }
@@ -2246,6 +2446,14 @@ impl<'m> Cx<'m> {
     /// The statement; a value outside its type's valid ranges fails with
     /// OutOfRange.
     fn write_stmt(&self, vt: &VType, x: &str, f: &str, r: Ref<'_>) -> String {
+        if vt.single {
+            // Rounded to single precision first, and checked and written
+            // so.
+            let x = single(Lang::Rust, x, f);
+            let check = self.value_check(vt, "single", f, true);
+            let stmt = self.write_value_stmt(vt, "single", f, r);
+            return format!("{{ let single = {x}; {check} {stmt} }}");
+        }
         let stmt = self.write_value_stmt(vt, x, f, r);
         let check = self.value_check(vt, x, f, true);
         if check.is_empty() {
@@ -2454,10 +2662,17 @@ impl<'m> Cx<'m> {
                         self.amount(&Amount::count(&e.gap), r, f, true)
                     )
                 };
+                // Copies that encoding writes one value into
+                // (repeat-encode:same-value) are given that one.
+                let (want, each) = if e.same {
+                    ("1", ".cycle().take(n)")
+                } else {
+                    ("n", "")
+                };
                 format!(
-                    "{{ let n = {}; if {x}.len() != n {{ {bad} }} for (i, {}) \
-                     in \
-                     {x}.iter().enumerate() {{ {gap} {} }} }}",
+                    "{{ let n = {}; if {x}.len() != {want} {{ {bad} }} for \
+                     (i, {}) in \
+                     {x}.iter(){each}.enumerate() {{ {gap} {} }} }}",
                     self.count(e, r, f),
                     elem_pattern(&e.elem),
                     {
@@ -2493,7 +2708,7 @@ impl<'m> Cx<'m> {
                 };
                 let cap = e.bits() / 8;
                 let s = if e.time {
-                    let x = unscaled_time(e, x);
+                    let x = unscaled_time(Lang::Rust, e, x);
                     format!("w.time_to{with}({h}, {x}, {raw}, {cap}, {f})?;")
                 } else {
                     format!("w.binary_to{with}({h}, &{x}, {raw}, {cap}, {f})?;")
@@ -2542,6 +2757,7 @@ impl<'m> Cx<'m> {
                             &format!("{x} as f64"),
                             f,
                             r.place,
+                            vt.refuse_inverse,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         let write = self.f64_int_write(vt, &y, f);
@@ -2580,6 +2796,7 @@ impl<'m> Cx<'m> {
                             x,
                             f,
                             r.place,
+                            vt.refuse_inverse,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         return self.f64_int_write(vt, &y, f);
@@ -2597,7 +2814,13 @@ impl<'m> Cx<'m> {
                 if !invertible(vt) {
                     return not_inv();
                 }
-                let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
+                let y = self.invert_cal(
+                    vt.calibrator.as_ref(),
+                    x,
+                    f,
+                    r.place,
+                    vt.refuse_inverse,
+                );
                 let mut y = self.raw_checked(vt, &y, f, true);
                 if refuses_overflow(self.m, e) {
                     y = format!("pk::float_fit({y}, {}, {f})?", e.bits);
@@ -2829,6 +3052,15 @@ impl<'m> Cx<'m> {
             }
             None => input_borrow(vt, &reach(base, path, &f)),
         };
+        if self.held_read(lc) {
+            // Withheld by its ValidityCondition: absent, under
+            // withheld-input:absent, which makes the input optional.
+            return format!(
+                "match {} {{ Some(o) => Some({}), None => None }}",
+                self.opt_ref(lc, place),
+                one("(*o)")
+            );
+        }
         match (l.optional, hi.optional) {
             (true, true) => format!(
                 "match &{} {{ Some(o) => Some({}), None => None }}",
@@ -2896,8 +3128,8 @@ impl<'m> Cx<'m> {
         place: Place<'_>,
     ) -> String {
         let opt = |lc: &Shared<Local>| {
-            if self.local(lc).optional {
-                format!("{}.as_ref()", place(lc))
+            if self.absent_able(lc) {
+                self.opt_ref(lc, place)
             } else {
                 format!("Some(&{})", place(lc))
             }
@@ -3079,6 +3311,58 @@ impl Exprs for Cx<'_> {
         self.m
     }
 
+    fn holding(&self, on: bool, except: Option<Shared<Local>>) -> Self {
+        Cx {
+            held: on,
+            except,
+            ..*self
+        }
+    }
+
+    fn held_read(&self, lc: &Shared<Local>) -> bool {
+        self.held && self.local(lc).withheld && self.except != Some(*lc)
+    }
+
+    fn held_acc(
+        &self,
+        acc: String,
+        lc: &Shared<Local>,
+        invalid: Option<&str>,
+    ) -> String {
+        // An Option of a reference to the value.
+        let some = if self.local(lc).optional {
+            format!("{acc}.as_ref()")
+        } else {
+            format!("Some(&{acc})")
+        };
+        match invalid {
+            Some(i) => format!("(if {i} {{ None }} else {{ {some} }})"),
+            None => some,
+        }
+    }
+
+    fn invalid_expr(
+        &self,
+        lc: &Shared<Local>,
+        terms: &[Term],
+        place: Place<'_>,
+    ) -> String {
+        let mut parts = Vec::new();
+        let reads = std::iter::once(*lc)
+            .chain(terms.iter().flat_map(|t| t.locals(self.recs)));
+        let mut seen = Vec::new();
+        for x in reads {
+            if self.absent_able(&x) && !seen.contains(&x) {
+                seen.push(x);
+                parts.push(format!("{}.is_some()", self.opt_ref(&x, place)));
+            }
+        }
+        let t: Vec<String> =
+            terms.iter().map(|c| self.term(c, place)).collect();
+        parts.push(format!("!({})", conjunction(&t)));
+        format!("({})", parts.join(" && "))
+    }
+
     fn member(
         &self,
         lc: &Shared<Local>,
@@ -3086,6 +3370,15 @@ impl Exprs for Cx<'_> {
         path: &[PathStep],
     ) -> String {
         reach(acc, path, &self.name(lc))
+    }
+
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path, acc)
     }
 
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
@@ -3098,6 +3391,15 @@ impl Exprs for Cx<'_> {
             "math"
         };
         format!("pk::{f}(pk::MathOperator::{}, {a}, {b})", math_op(op))
+    }
+
+    fn math_call_defined(&self, op: &str, a: &str, b: &str, f: &str) -> String {
+        let g = if super::common::op_rounds_correctly(self.m, op) {
+            "correctly_rounded_defined"
+        } else {
+            "math_defined"
+        };
+        format!("pk::{g}(pk::MathOperator::{}, {a}, {b}, {f})?", math_op(op))
     }
 
     fn joiner(&self, any: bool) -> &'static str {
@@ -3130,11 +3432,11 @@ impl Exprs for Cx<'_> {
         };
         if let Some(o) = c
             .other
-            .filter(|o| self.local(&c.local).optional || self.local(o).optional)
+            .filter(|o| self.absent_able(&c.local) || self.absent_able(o))
         {
             return self.absent_pair(c, &o, place);
         }
-        if self.local(&c.local).optional {
+        if self.absent_able(&c.local) {
             // An absent value compares as --resolve-open absent-compare
             // says: false, or as std::optional's does, less than any.
             let (o, x) = if c.raw {
@@ -3143,8 +3445,8 @@ impl Exprs for Cx<'_> {
                 ("o", "(*o)".to_string())
             };
             return format!(
-                "{}.as_ref().map_or({}, |{o}| {})",
-                place(&c.local),
+                "{}.map_or({}, |{o}| {})",
+                self.opt_ref(&c.local, place),
                 tf(empty(self.m, &c.op)),
                 self.condition(c, &x, None)
             );
@@ -3391,6 +3693,9 @@ impl<'m> RustEmitter<'m> {
         for vt in &m.aggregates {
             self.aggregate_type(vt);
         }
+        for vt in &m.formats {
+            self.number_format(vt);
+        }
         self.hooks();
         self.alarm_monitor();
         for n in &m.nodes {
@@ -3609,6 +3914,8 @@ impl<'m> RustEmitter<'m> {
                     ("verify", st.verify.to_string()),
                     ("check", st.check.to_string()),
                     ("invert_after", st.invert_after.to_string()),
+                    ("invert_fails", st.invert_fails.to_string()),
+                    ("invert_revert", tf(st.invert_revert).into()),
                     ("pcm", format!("pk::Pcm::{pcm}")),
                     ("inverted", tf(st.inverted).into()),
                 ]
@@ -3794,6 +4101,44 @@ impl<'m> RustEmitter<'m> {
             self.line(&format!("self.feeder.push(data, |x| sync.{one});"), 2);
         }
         self.line("}", 1);
+        if st.fixed {
+            self.blank();
+            self.doc(
+                1,
+                Doc {
+                    summary: &format!(
+                        "Gives where the synchronizer of stream `{}` \
+                         stands: its state, how far Verify or Check has \
+                         got, whether AutoInvert has inverted the stream, \
+                         and how many times it has entered each state.",
+                        st.key
+                    ),
+                    returns: Some("Its status."),
+                    ..Doc::default()
+                },
+            );
+            self.line("pub fn status(&self) -> pk::SyncStatus {", 1);
+            self.line("self.sync.status()", 2);
+            self.line("}", 1);
+        }
+        if let Some(fd) = feeder {
+            self.blank();
+            self.doc(
+                1,
+                Doc {
+                    summary: &format!(
+                        "Gives stream `{}`, which this one's input comes \
+                         from, as this one holds it.",
+                        fd.key
+                    ),
+                    returns: Some("The stream."),
+                    ..Doc::default()
+                },
+            );
+            self.line(&format!("pub fn feeder(&self) -> &{} {{", fd.ident), 1);
+            self.line("&self.feeder", 2);
+            self.line("}", 1);
+        }
         self.line("}", 0);
     }
 
@@ -4086,6 +4431,34 @@ impl<'m> RustEmitter<'m> {
         self.line("_ => None,", 3);
         self.line("}", 2);
         self.line("}", 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Lists the labels of enumeration `{}`, in the order it \
+                     lists them, for describing and parsing its values.",
+                    vt.key
+                ),
+                returns: Some("Each label with the values it names."),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn labels() -> &'static [pk::Label] {", 1);
+        self.line("&[", 2);
+        for lab in &vt.labels {
+            self.line(
+                &format!(
+                    "pk::Label {{ name: {}, lo: {}, hi: {} }},",
+                    rstr(&lab.label),
+                    lab.value,
+                    lab.max_value
+                ),
+                3,
+            );
+        }
+        self.line("]", 2);
+        self.line("}", 1);
         self.line("}", 0);
         self.blank();
         self.line(&format!("impl fmt::Display for {id} {{"), 0);
@@ -4093,12 +4466,50 @@ impl<'m> RustEmitter<'m> {
             "fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {",
             1,
         );
-        self.line("match self.label() {", 2);
-        self.line("Some(l) => f.write_str(l),", 3);
-        self.line("None => write!(f, \"{}\", self.0),", 3);
-        self.line("}", 2);
+        self.line("pk::describe_enum(Self::labels(), self.0, f)", 2);
         self.line("}", 1);
         self.line("}", 0);
+    }
+
+    /// Writes the constant holding an integer or float type's
+    /// NumberFormat, which `pk::format_int`, `pk::format_uint` and
+    /// `pk::format_float` show its values with.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type, which has a format.
+    fn number_format(&mut self, vt: &VType) {
+        let Some(f) = &vt.format else { return };
+        self.blank();
+        self.line(
+            &format!(
+                "/// How values of type `{}` are shown as text: its \
+                 ToString's NumberFormat.",
+                vt.key
+            ),
+            0,
+        );
+        self.line(
+            &format!(
+                "pub const {}: pk::NumberFormat<'static> = pk::NumberFormat {{",
+                ident(vt)
+            ),
+            0,
+        );
+        for (field, v) in format_fields(f) {
+            let v = match v {
+                FormatValue::Named { rust, variant, .. } => {
+                    format!("pk::{rust}::{variant}")
+                }
+                FormatValue::Count(n) => n.to_string(),
+                FormatValue::Most(n) => format!("{n:?}"),
+                FormatValue::Text(t) => rstr(t),
+                FormatValue::Flag(b) => b.to_string(),
+                FormatValue::Bits(n) => n.to_string(),
+            };
+            self.line(&format!("{field}: {v},"), 1);
+        }
+        self.line("};", 0);
     }
 
     /// Writes an aggregate's struct.
@@ -4126,20 +4537,30 @@ impl<'m> RustEmitter<'m> {
             Some(Lit::Aggregate(v)) => v.get(i).and_then(Option::as_ref),
             _ => e.members[i].initial.as_ref(),
         };
-        let fields: Vec<(String, &VType, Option<&Lit>, bool)> = e
+        let fields: Vec<InitField<'_>> = e
             .members
             .iter()
             .enumerate()
             .filter(|(_, m)| m.fixed.is_none())
-            .map(|(i, m)| (m.ident.clone(), &*m.vtype, own(i), m.optional))
+            .map(|(i, m)| {
+                (m.ident.clone(), &*m.vtype, own(i), m.optional, false)
+            })
             .collect();
-        let init: Vec<InitField<'_>> =
-            fields.iter().map(|f| (f.1, f.2, f.3)).collect();
-        let derived = if has_initial(&init) { "" } else { ", Default" };
+        let derived = if has_initial(&fields) {
+            ""
+        } else {
+            ", Default"
+        };
         self.line(&format!("#[derive(Debug, Clone, PartialEq{derived})]"), 0);
         self.line(&format!("pub struct {} {{", ident(vt)), 0);
         for m in e.members.iter().filter(|m| m.fixed.is_none()) {
-            self.line(&format!("/// `{}` ({})", m.name, m.vtype.key), 1);
+            self.line(
+                &format!(
+                    "/// {}",
+                    field_comment(&m.name, "`", &m.vtype, m.optional)
+                ),
+                1,
+            );
             let ty = field_type(&m.vtype, alloc, false);
             // One a copy may lack, which an IncludeCondition holds.
             let ty = if m.optional {
@@ -4165,12 +4586,10 @@ impl<'m> RustEmitter<'m> {
     fn default_impl(
         &mut self,
         id: &str,
-        fields: &[(String, &VType, Option<&Lit>, bool)],
+        fields: &[InitField<'_>],
         extra: &[String],
     ) {
-        let init: Vec<InitField<'_>> =
-            fields.iter().map(|f| (f.1, f.2, f.3)).collect();
-        if !has_initial(&init) {
+        if !has_initial(fields) {
             return;
         }
         self.blank();
@@ -4186,11 +4605,11 @@ impl<'m> RustEmitter<'m> {
         }
         self.line("fn default() -> Self {", 1);
         self.line(&format!("{id} {{"), 2);
-        for (name, vt, v, opt) in fields {
+        for (name, vt, v, opt, zero) in fields {
             let init = if *opt {
                 "Default::default()".into()
             } else {
-                start_expr(vt, *v, self.cx.alloc)
+                start_expr(vt, *v, self.cx.alloc, *zero)
             };
             self.line(&format!("{name}: {init},"), 3);
         }
@@ -4468,10 +4887,12 @@ impl<'m> RustEmitter<'m> {
         early: bool,
         place: Place<'_>,
     ) {
-        if !patched_at(c, early) {
+        let lc = self.cx.local(&c.local);
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if !patched_at(c, early) || !lc.computed() {
             return;
         }
-        let lc = self.cx.local(&c.local);
         let e = lc.vt().enc.bits();
         let (start, end) = self.region(c, "w");
         // A field split into segments: each gets its bits of the value.
@@ -4542,6 +4963,10 @@ impl<'m> RustEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let recs = self.cx.recs;
         let lc = self.cx.local(&c.local);
+        if !lc.computed() {
+            // check-encode:caller-value: the program gives it.
+            return;
+        }
         let (start, end) = self.region(c, "w");
         let late = c.late.expect("a late check").get(recs);
         let t = late.start;
@@ -4632,7 +5057,20 @@ impl<'m> RustEmitter<'m> {
         let mut fields: Vec<String> = n
             .fields
             .iter()
-            .map(|(name, lc)| format!("{name}: {}", self.cx.v(lc)))
+            .map(|(name, lc)| {
+                let v = self.cx.v(lc);
+                let l = self.cx.local(lc);
+                match &l.whole {
+                    Some(w) if l.optional => format!(
+                        "{name}: {v}.map(|p| {})",
+                        scatter(w, "p", self.cx.alloc)
+                    ),
+                    Some(w) => {
+                        format!("{name}: {}", scatter(w, &v, self.cx.alloc))
+                    }
+                    None => format!("{name}: {v}"),
+                }
+            })
             .collect();
         if !raws.is_empty() {
             let kept: Vec<String> = raws
@@ -4769,11 +5207,7 @@ impl<'m> RustEmitter<'m> {
         };
         self.blank();
         self.line(&format!("/// {what} `{}`.", n.key), 0);
-        let fixed = n
-            .fixed
-            .0
-            .iter()
-            .map(|(lc, v)| (cx.local(lc).name.clone(), lit_repr(v)));
+        let fixed = n.fixed.0.iter().map(|(lc, v)| (cx.local(lc), v));
         if let Some(text) = super::common::fixed_by_inheritance(fixed, "`") {
             self.line("///", 0);
             self.line(&format!("/// {text}"), 0);
@@ -4790,44 +5224,45 @@ impl<'m> RustEmitter<'m> {
                 0,
             );
         }
-        for note in notes(n) {
+        for note in notes(n, recs) {
             self.line("///", 0);
             for text in tcs_xtce_format::textwrap::wrap(&note, 72, "", "") {
                 self.line(&format!("/// {text}"), 0);
             }
         }
-        let fields: Vec<(String, &VType, Option<&Lit>, bool)> = n
+        let fields: Vec<InitField<'_>> = n
             .fields
             .iter()
             .map(|(name, lc)| {
                 let l = cx.local(lc);
-                (name.clone(), &**l.vt(), l.initial.as_ref(), l.optional)
+                (
+                    name.clone(),
+                    &**l.field_vt(),
+                    l.field_initial(),
+                    l.optional,
+                    l.zero_fill,
+                )
             })
             .collect();
-        let init: Vec<InitField<'_>> =
-            fields.iter().map(|f| (f.1, f.2, f.3)).collect();
         let raws = record_raws(n, recs);
         let raws_name = raws_field(n);
         if !raws.is_empty() {
             self.raws_struct(n, &raws);
         }
-        let derived = if has_initial(&init) { "" } else { ", Default" };
+        let derived = if has_initial(&fields) {
+            ""
+        } else {
+            ", Default"
+        };
         self.line(&format!("#[derive(Debug, Clone, PartialEq{derived})]"), 0);
         self.line(&format!("pub struct {} {{", n.ident), 0);
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
-            let vt = l.vt();
-            let doc = if vt.doc.is_empty() {
-                String::new()
-            } else {
-                format!("; {}", vt.doc)
-            };
-            let cond = if l.optional {
-                "; present only when its include condition holds"
-            } else {
-                ""
-            };
-            self.line(&format!("/// `{}` ({}{doc}{cond})", l.key, vt.key), 1);
+            let vt = l.field_vt();
+            self.line(
+                &format!("/// {}", field_comment(&l.key, "`", vt, l.optional)),
+                1,
+            );
             self.line(
                 &format!("pub {name}: {},", field_type(vt, alloc, l.optional)),
                 1,
@@ -4858,6 +5293,9 @@ impl<'m> RustEmitter<'m> {
         self.line(&format!("impl Packet for {} {{", n.ident), 0);
         self.line(&format!("const NAME: &'static str = {};", rstr(&n.key)), 1);
         self.line(&format!("const MAX_BYTES: usize = {};", n.max_bytes), 1);
+        if ignores_trailing(cx.m) {
+            self.line("const IGNORE_TRAILING: bool = true;", 1);
+        }
         self.blank();
         self.line(
             "fn decode_prefix(data: &[u8]) -> Result<(Self, usize)> {",
@@ -4934,8 +5372,10 @@ impl<'m> RustEmitter<'m> {
             if d.positive {
                 sized = format!("pk::positive({sized}, {cname})?");
             }
-            let x =
-                format!("pk::size_source({sized}, {}, {cname})?", size_args(d));
+            let x = format!(
+                "pk::size_source({sized}, {}, {cname})?",
+                size_args(Lang::Rust, d)
+            );
             self.line(
                 &format!(
                     "let d{} = {}::try_from({x})",
@@ -5067,19 +5507,106 @@ impl<'m> RustEmitter<'m> {
             if l.optional {
                 self.line(&format!("match &self.{name} {{"), 2);
                 self.line(
-                    &format!("Some(v) => {},", describe(l.vt(), "*v")),
+                    &format!("Some(v) => {},", describe(l.field_vt(), "*v")),
                     3,
                 );
                 self.line("None => f.write_str(pk::DESCRIBE_NONE)?,", 3);
                 self.line("}", 2);
             } else {
                 self.line(
-                    &(describe(l.vt(), &format!("self.{name}")) + ";"),
+                    &(describe(l.field_vt(), &format!("self.{name}")) + ";"),
                     2,
                 );
             }
         }
         self.line("f.write_char('}')", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(&format!("impl {} {{", n.ident), 0);
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Reads a `{}` packet from the text its `Display` \
+                     writes, which `s` is at; the fields describe leaves out \
+                     ({}) are their defaults.",
+                    n.key, LEFT_OUT
+                ),
+                params: &[("s", "The scanner, which keeps the first error.")],
+                returns: Some("The packet; its defaults after an error."),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn scan(s: &mut pk::Scanner<'_, 'static>) -> Self {", 1);
+        self.line("let mut v = Self::default();", 2);
+        self.line(
+            &format!("s.lit({}, \"\");", rstr(&format!("{}{{", n.ident))),
+            2,
+        );
+        for (i, (name, lc)) in n.fields.iter().enumerate() {
+            let sep = if i > 0 { ", " } else { "" };
+            let l = cx.local(lc);
+            self.line(
+                &format!(
+                    "s.lit({}, {});",
+                    rstr(&format!("{sep}{name}=")),
+                    rstr(name)
+                ),
+                2,
+            );
+            self.line(
+                &format!(
+                    "v.{name} = {};",
+                    scan(l.field_vt(), self.cx.alloc, name, l.optional)
+                ),
+                2,
+            );
+        }
+        self.line("s.lit(\"}\", \"\");", 2);
+        self.line("v", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+        self.write_from_str(&n.ident);
+    }
+
+    /// Writes a packet's or a kind's `FromStr`, which reads the whole text
+    /// with its `scan`.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The type's name.
+    fn write_from_str(&mut self, id: &str) {
+        self.blank();
+        self.line(&format!("impl core::str::FromStr for {id} {{"), 0);
+        self.line("type Err = pk::ScanError<'static>;", 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: "Reads the text `Display` writes, all of it and \
+                          nothing else.",
+                params: &[("text", "The text.")],
+                returns: Some("The value."),
+                errors: Some(
+                    "Where the text is not exactly what `Display` writes: \
+                     what was expected, where, and what was found.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "fn from_str(text: &str) -> core::result::Result<Self, \
+             Self::Err> {",
+            1,
+        );
+        self.line(
+            "let mut s: pk::Scanner<'_, 'static> = \
+             pk::Scanner::new(text.as_bytes());",
+            2,
+        );
+        self.line("let v = Self::scan(&mut s);", 2);
+        self.line("s.finish().map(|()| v)", 2);
         self.line("}", 1);
         self.line("}", 0);
     }
@@ -5121,8 +5648,11 @@ impl<'m> RustEmitter<'m> {
             "Emptied, then given the alarms: room for at least `ALARMS`, \
              which compiling checks.",
         );
-        let summary =
-            format!("{} {ALARMS_RETURN}", alarms_summary(Lang::Rust, &n.key));
+        let summary = format!(
+            "{} {}",
+            alarms_summary(Lang::Rust, &n.key),
+            alarms_return(self.cx.m)
+        );
         self.doc(
             1,
             Doc {
@@ -5149,38 +5679,61 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: &params,
+                errors: Some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
         self.line(
             "pub fn monitor<const N: usize>(&self, m: &mut AlarmMonitor, t: \
-             f64, out: &mut pk::Alarms<N>) {",
+             f64, out: &mut pk::Alarms<N>) -> pk::Result<()> {",
             1,
         );
         self.line(&format!("let () = pk::Room::<N, {count}>::CHECK;"), 2);
         self.line("out.clear();", 2);
+        // A value that can't be judged doesn't stop the others: the first
+        // such error is returned once all are judged.
+        let live = n.alarms.iter().any(|a| site_state(cx.m, a).is_some());
+        if live {
+            self.line("let mut failed = Ok(());", 2);
+        }
         for a in &n.alarms {
             if site_state(cx.m, a).is_some() {
-                self.line(&format!("self.monitor_{}(m, t, out);", a.name), 2);
+                self.line(
+                    &format!(
+                        "failed = failed.and(self.monitor_{}(m, t, out));",
+                        a.name
+                    ),
+                    2,
+                );
             } else {
                 self.line(&format!("self.alarm_{}(out);", a.name), 2);
             }
         }
+        self.line(if live { "failed" } else { "Ok(())" }, 2);
         self.line("}", 1);
-        self.algorithms(n, &place);
+        // Under validity-effect:withhold (undefined 119) the algorithms,
+        // the alarms and the other fields' ValidityConditions read a field
+        // its condition withholds as absent.
+        let hx = cx.holding(withholds(n, cx.recs), None);
+        let invalid = |f: &str| format!("self.valid_{f}() == Some(false)");
+        let hplace =
+            |lc: &Shared<Local>| post_place(&hx, n, &place, lc, &invalid);
+        self.cx = hx;
+        self.algorithms(n, &place, &hplace, (raws, raws_name));
         self.validity(n, &place, raws, raws_name);
         for a in &n.alarms {
             let mut paths = Vec::new();
             a.raw_paths(cx.recs, &mut paths);
             let read = raws_read(raws, &paths);
             let kept = (&read[..], raws_name);
-            self.site_walk(n, a, &place, false);
-            self.site_level(a, &place, false, kept);
+            self.site_walk(n, a, &hplace, false);
+            self.site_level(a, &hplace, false, kept);
             if site_state(cx.m, a).is_some() {
-                self.site_walk(n, a, &place, true);
-                self.site_level(a, &place, true, kept);
+                self.site_walk(n, a, &hplace, true);
+                self.site_level(a, &hplace, true, kept);
             }
         }
+        self.cx = cx;
         self.line("}", 0);
     }
 
@@ -5213,6 +5766,7 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[2..] },
+                errors: live.then_some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
@@ -5220,7 +5774,8 @@ impl<'m> RustEmitter<'m> {
             self.line(
                 &format!(
                     "fn monitor_{}<const N: usize>(&self, m: &mut \
-                     AlarmMonitor, t: f64, out: &mut pk::Alarms<N>) {{",
+                     AlarmMonitor, t: f64, out: &mut pk::Alarms<N>) -> \
+                     pk::Result<()> {{",
                     a.name
                 ),
                 1,
@@ -5235,7 +5790,7 @@ impl<'m> RustEmitter<'m> {
                 1,
             );
         }
-        let valid = validity_of(n, &a.local);
+        let valid = validity_of(n, a);
         if let Some(v) = valid {
             self.line(
                 &format!("let valid = self.valid_{v}() != Some(false);"),
@@ -5248,11 +5803,10 @@ impl<'m> RustEmitter<'m> {
             } else {
                 format!("out.push({pat}, &[], None); ")
             };
+            let ret = if live { "return Ok(());" } else { "return;" };
             self.line(&format!("let f = &{};", place(&a.local)), 2);
             self.line(
-                &format!(
-                    "let Some(v0) = f.as_ref() else {{ {absent}return; }};"
-                ),
+                &format!("let Some(v0) = f.as_ref() else {{ {absent}{ret} }};"),
                 2,
             );
         } else {
@@ -5263,6 +5817,11 @@ impl<'m> RustEmitter<'m> {
         }
         if live && a.in_array() {
             self.line("let k0 = 0usize;", 2);
+        }
+        if live {
+            // The first error of an element that can't be judged, given
+            // once the others are judged.
+            self.line("let mut failed = Ok(());", 2);
         }
         let plan = site_plan(l.vt(), a);
         let mut depth = 2usize;
@@ -5328,10 +5887,12 @@ impl<'m> RustEmitter<'m> {
             }
         }
         let (vt, d, rank) = (plan.leaf, plan.last, plan.rank);
-        let x = if vt.kind == "string" {
-            format!("v{d}.as_str()")
-        } else {
-            format!("*v{d}")
+        // A string or binary value is lent, as `&str` or `&[u8]`, not
+        // moved out of the record.
+        let x = match vt.kind.as_str() {
+            "string" => format!("v{d}.as_str()"),
+            "binary" => format!("&*v{d}"),
+            _ => format!("*v{d}"),
         };
         let call = if live {
             let w = site_state(cx.m, a).expect("a monitored value");
@@ -5340,7 +5901,12 @@ impl<'m> RustEmitter<'m> {
             } else {
                 format!("&mut m.{}", w.ident)
             };
-            format!("self.watch_{}({x}, {s}, t)", a.name)
+            // One that can't be judged has no level.
+            format!(
+                "match self.watch_{}({x}, {s}, t) {{ Ok(lv) => lv, Err(e) => \
+                 {{ failed = failed.and(Err(e)); None }} }}",
+                a.name
+            )
         } else {
             format!("self.level_{}({x})", a.name)
         };
@@ -5361,10 +5927,14 @@ impl<'m> RustEmitter<'m> {
             ),
             depth,
         );
-        while depth > 1 {
+        while depth > 2 {
             self.line("}", depth - 1);
             depth -= 1;
         }
+        if live {
+            self.line("failed", 2);
+        }
+        self.line("}", 1);
     }
 
     /// Writes the method that gives the level one value's alarm gives
@@ -5387,10 +5957,10 @@ impl<'m> RustEmitter<'m> {
     ) {
         let cx = self.cx;
         let vt = site_plan(cx.vt(&a.local), a).leaf;
-        let ty = if vt.kind == "string" {
-            "&str".to_string()
-        } else {
-            field_type(vt, cx.alloc, false)
+        let ty = match vt.kind.as_str() {
+            "string" => "&str".to_string(),
+            "binary" => "&[u8]".to_string(),
+            _ => field_type(vt, cx.alloc, false),
         };
         let x = ("x", "The value.");
         let s = ("s", "Its state, read and updated.");
@@ -5403,10 +5973,18 @@ impl<'m> RustEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(
+                returns: Some(if live && a.alarm.waits() {
                     "The level, 0 (normal) to 5 (severe), or `None` when a \
-                     value it reads is absent.",
-                ),
+                     value it reads is absent, or when its change ranges \
+                     have too few samples before this one to judge it \
+                     (--resolve-open change-too-few:no-level) or it falls \
+                     between the samples they judge \
+                     (change-unjudged:no-level)."
+                } else {
+                    "The level, 0 (normal) to 5 (severe), or `None` when a \
+                     value it reads is absent."
+                }),
+                errors: live.then_some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
@@ -5415,7 +5993,7 @@ impl<'m> RustEmitter<'m> {
             self.line(
                 &format!(
                     "fn watch_{}(&self, x: {ty}, s: &mut pk::AlarmState<{}>, \
-                     t: f64) -> Option<u8> {{",
+                     t: f64) -> pk::Result<Option<u8>> {{",
                     a.name, w.history
                 ),
                 1,
@@ -5434,6 +6012,15 @@ impl<'m> RustEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 2);
         self.line("let mut lv = 0u8;", 2);
         let al = &a.alarm;
+        if live && al.changes() {
+            self.line("let mut zero = false;", 2);
+        }
+        if live && al.waits() {
+            self.line("let mut wait = false;", 2);
+        }
+        if live && al.carries() {
+            self.line("let mut carry = false;", 2);
+        }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
             let cond = |t: &[Term]| {
@@ -5490,6 +6077,12 @@ impl<'m> RustEmitter<'m> {
                 Step::Hit => self.line("hit = true;", depth),
                 Step::ResetPersist => self.line("(mv, mc) = (1, 1);", depth),
                 Step::Def(ad) => self.alarm_def(ad, vt, place, depth, live),
+                Step::Off => {
+                    self.line("// Disabled: no alarm is active.", depth);
+                    if live {
+                        self.line("(mv, mc) = (1, 1);", depth);
+                    }
+                }
             }
         }
         if live {
@@ -5499,7 +6092,33 @@ impl<'m> RustEmitter<'m> {
                     2,
                 );
             }
-            self.line("Some(s.update(lv, mv, mc))", 2);
+            if al.changes() {
+                // A change that can't be judged: recorded, but not
+                // counted.
+                self.line("if zero {", 2);
+                self.line(
+                    &format!(
+                        "return Err(pk::PacketError::PercentOfZero {{ field: \
+                         {} }});",
+                        rstr(&a.pattern)
+                    ),
+                    3,
+                );
+                self.line("}", 2);
+            }
+            if al.waits() {
+                // Recorded, but not counted.
+                self.line("if wait {", 2);
+                self.line("return Ok(None);", 3);
+                self.line("}", 2);
+            }
+            if al.carries() {
+                // Recorded, not counted, keeping the level last reported.
+                self.line("if carry {", 2);
+                self.line("return Ok(Some(s.level()));", 3);
+                self.line("}", 2);
+            }
+            self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
         } else {
             self.line("Some(lv)", 2);
         }
@@ -5574,8 +6193,14 @@ impl<'m> RustEmitter<'m> {
                 },
             );
             self.line(&format!("fn valid_{name}(&self) -> Option<bool> {{"), 1);
-            for x in validity_inputs(lc, terms, cx.recs) {
-                self.line(&format!("{}.as_ref()?;", place(&x)), 2);
+            // Under validity-effect:withhold it reads the other fields
+            // their conditions withhold as absent, and its own as it is.
+            let ex = cx.holding(cx.held, Some(*lc));
+            let invalid = |f: &str| format!("self.valid_{f}() == Some(false)");
+            let ep = |x: &Shared<Local>| post_place(&ex, n, place, x, &invalid);
+            for x in validity_inputs(lc, terms, cx.recs, &|x| ex.absent_able(x))
+            {
+                self.line(&format!("{}?;", ex.opt_ref(&x, &ep)), 2);
             }
             let mut paths = Vec::new();
             for t in terms {
@@ -5583,7 +6208,7 @@ impl<'m> RustEmitter<'m> {
             }
             self.bind_raws(&raws_read(raws, &paths), raws_name, 2);
             let t: Vec<String> =
-                terms.iter().map(|c| cx.term(c, place)).collect();
+                terms.iter().map(|c| ex.term(c, &ep)).collect();
             self.line(&format!("Some({})", conjunction(&t)), 2);
             self.line("}", 1);
         }
@@ -5595,9 +6220,33 @@ impl<'m> RustEmitter<'m> {
     /// # Arguments
     ///
     /// * `n`     - The packet.
-    /// * `place` - Gives the expression for a Local.
-    fn algorithms(&mut self, n: &Node, place: Place<'_>) {
-        let cx = self.cx;
+    /// * `base`  - Gives the expression for a Local.
+    /// * `held`  - Gives it as the algorithms read it under
+    ///             `--resolve-open validity-effect:withhold`: as absent
+    ///             when its ValidityCondition withholds it.
+    /// * `kept`  - The raw values the packet's record keeps (see
+    ///             [`record_raws`]) and the name of its field holding them,
+    ///             which an algorithm's input or operand with
+    ///             `useCalibratedValue` false reads.
+    fn algorithms(
+        &mut self,
+        n: &Node,
+        base: Place<'_>,
+        held: Place<'_>,
+        kept: (&[RecordRaw], &str),
+    ) {
+        // Under withheld-input:skip an algorithm given a withheld value
+        // doesn't run, and so reads the others as they are.
+        let (cx, place) = if n.skip_withheld {
+            (self.cx.holding(false, None), base)
+        } else {
+            (self.cx, held)
+        };
+        // The output's calibrator reads the values as they are, but for
+        // the matches of a context calibrator under
+        // validity-effect:withhold-calibration, which its own conditions
+        // give.
+        let plain = self.cx.holding(false, None);
         let recs = cx.recs;
         let count = n.algorithms.len();
         self.blank();
@@ -5628,9 +6277,39 @@ impl<'m> RustEmitter<'m> {
         self.line("let mut o = pk::Outputs::new();", 2);
         for alg in &n.algorithms {
             let name = rstr(&alg.name);
+            let skip: Vec<String> = skipped_by(n, alg, recs)
+                .iter()
+                .map(|f| format!("self.valid_{f}() == Some(false)"))
+                .collect();
+            let skip = (!skip.is_empty()).then(|| skip.join(" || "));
+            // The raw values it reads, which the record keeps only for a
+            // packet decoded: one the program builds has none, and the
+            // output is then absent.
+            let mut paths = Vec::new();
+            alg.raw_paths(recs, &mut paths);
+            let read = raws_read(kept.0, &paths);
+            for r in &read {
+                self.line(
+                    &format!(
+                        "let {} = self.{}.as_ref().map_or(Default::default(), \
+                         |r| r.{});",
+                        r.var, kept.1, r.field
+                    ),
+                    2,
+                );
+            }
+            let unkept = (!read.is_empty())
+                .then(|| format!("self.{}.is_none()", kept.1));
+            let skip = match (skip, unkept) {
+                (Some(g), Some(u)) => Some(format!("{g} || {u}")),
+                (g, u) => g.or(u),
+            };
             if let Some(h) = &alg.hook {
                 let h = h.get(recs);
                 self.line("let x = (|| -> Option<f64> {", 2);
+                if let Some(g) = &skip {
+                    self.line(&format!("if {g} {{ return None; }}"), 3);
+                }
                 self.line(
                     &format!(
                         "let f = hooks::{}.get()?;",
@@ -5651,30 +6330,62 @@ impl<'m> RustEmitter<'m> {
                     3,
                 );
                 self.line("})();", 2);
-                let v = output(&cx, alg, "x", place);
+                let v = output(&plain, alg, "x", base);
                 self.line(&format!("o.push({name}, {v});"), 2);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
             let opt: Vec<Shared<Local>> = inputs(expr, recs)
                 .into_iter()
-                .filter(|lc| cx.local(lc).optional)
+                .filter(|lc| cx.absent_able(lc))
                 .collect();
+            // A value read as withheld is an Option of a reference to it.
             let at = |lc: &Shared<Local>| {
-                if cx.local(lc).optional {
+                if cx.held_read(lc) {
+                    format!("(*i{})", cx.local(lc).id)
+                } else if cx.local(lc).optional {
                     format!("i{}", cx.local(lc).id)
                 } else {
                     place(lc)
                 }
             };
-            let value = cx.math_expr(expr, "x", &at);
-            if opt.is_empty() {
+            let value = cx.math_expr(expr, "x", &name, &at);
+            if cx.undefined_fails() {
+                // An operation XTCE leaves undefined fails the output
+                // (undefined 47).
+                self.line("let x = (|| -> pk::Result<Option<f64>> {", 2);
+                if let Some(g) = &skip {
+                    self.line(&format!("if {g} {{ return Ok(None); }}"), 3);
+                }
+                for lc in &opt {
+                    self.line(
+                        &format!(
+                            "let Some(i{}) = {} else {{ return Ok(None) }};",
+                            cx.local(lc).id,
+                            place(lc)
+                        ),
+                        3,
+                    );
+                }
+                self.line(&format!("Ok(Some({value}))"), 3);
+                self.line("})();", 2);
+                let v = output(&plain, alg, "x", base);
+                self.line(
+                    &format!("o.push({name}, pk::derive_defined(x, |x| {v}));"),
+                    2,
+                );
+                continue;
+            }
+            if opt.is_empty() && skip.is_none() {
                 self.line(&format!("let x = Some({value});"), 2);
-                let v = output(&cx, alg, "x", place);
+                let v = output(&plain, alg, "x", base);
                 self.line(&format!("o.push({name}, {v});"), 2);
                 continue;
             }
             self.line("let x = (|| -> Option<f64> {", 2);
+            if let Some(g) = &skip {
+                self.line(&format!("if {g} {{ return None; }}"), 3);
+            }
             for lc in &opt {
                 self.line(
                     &format!("let i{} = {}?;", cx.local(lc).id, place(lc)),
@@ -5683,7 +6394,7 @@ impl<'m> RustEmitter<'m> {
             }
             self.line(&format!("Some({value})"), 3);
             self.line("})();", 2);
-            let v = output(&cx, alg, "x", place);
+            let v = output(&plain, alg, "x", base);
             self.line(&format!("o.push({name}, {v});"), 2);
         }
         self.line("o", 2);
@@ -5695,13 +6406,14 @@ impl<'m> RustEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `ad`    - The alarm definition.
-    /// * `vt`    - The value's type (an array's element's).
-    /// * `place` - Gives the expression for a Local, for context criteria.
-    /// * `depth` - The indentation of the statements.
-    /// * `live`  - Whether to check its change ranges, on AlarmState `s` at
-    ///             time `t`, and set `mv` and `mc` to its minViolations and
-    ///             minConformance.
+    /// * `ad`      - The alarm definition.
+    /// * `vt`      - The value's type (an array's element's).
+    /// * `place`   - Gives the expression for a Local, for context
+    ///               criteria.
+    /// * `depth`   - The indentation of the statements.
+    /// * `live`    - Whether to check its change ranges, on AlarmState `s`
+    ///               at time `t`, and set `mv` and `mc` to its
+    ///               minViolations and minConformance.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -5713,22 +6425,71 @@ impl<'m> RustEmitter<'m> {
         for r in raises(ad, &vt.kind, live) {
             match r {
                 Raise::Change(c) => {
-                    // change-sign:absolute compares the change's size.
-                    let abs = if c.absolute { ".map(f64::abs)" } else { "" };
+                    let rule = c.rule();
+                    let span_use = match rule.span_use {
+                        SpanUse::PerSample => "PerSample",
+                        SpanUse::Decimate => "Decimate",
+                        _ => "Total",
+                    };
+                    let zero = match rule.percent_zero {
+                        PercentZero::NoAlarm => "NoAlarm",
+                        PercentZero::Infinite => "Infinite",
+                        _ => "Error",
+                    };
                     self.line(
                         &format!(
-                            "if let Some(d) = s.change({}, t, {}, {}, {}){abs} \
-                             {{",
+                            "match s.change({}, t, pk::ChangeRule {{ span: \
+                             {}, per_second: {}, percent: {}, span_use: \
+                             pk::SpanUse::{span_use}, percent_zero: \
+                             pk::PercentZero::{zero}, percent_signed: {} \
+                             }}) {{",
                             math_value(vt, "x", Lang::Rust),
-                            c.samples,
-                            tf(c.per_second),
-                            tf(c.percent)
+                            rule.span,
+                            tf(rule.per_second),
+                            tf(rule.percent),
+                            tf(rule.percent_signed),
                         ),
                         depth,
                     );
-                    for b in &c.bands {
-                        self.band(b, "d", None, depth + 1);
+                    if c.bands.is_empty() {
+                        self.line("pk::Delta::Change(_) => {}", depth + 1);
+                    } else {
+                        self.line("pk::Delta::Change(d) => {", depth + 1);
+                        if c.absolute {
+                            // change-sign:absolute compares the change's
+                            // size.
+                            self.line("let d = d.abs();", depth + 2);
+                        }
+                        for b in &c.bands {
+                            self.band(b, "d", None, depth + 2);
+                        }
+                        self.line("}", depth + 1);
                     }
+                    // Recorded, but not counted: the error comes after
+                    // the sample is recorded.
+                    self.line(
+                        "pk::Delta::PercentOfZero => zero = true,",
+                        depth + 1,
+                    );
+                    if c.no_level {
+                        // Too few samples before it: no level, under
+                        // change-too-few:no-level.
+                        self.line("pk::Delta::Wait => wait = true,", depth + 1);
+                    }
+                    // Between the samples judged: no level, or the last
+                    // one, as change-unjudged says.
+                    if c.unjudged_none {
+                        self.line("pk::Delta::Skip => wait = true,", depth + 1);
+                    } else if c.unjudged_carry {
+                        self.line(
+                            "pk::Delta::Skip => carry = true,",
+                            depth + 1,
+                        );
+                    }
+                    // No time between the samples, or too few of them
+                    // under change-too-few:normal: the range raises
+                    // nothing.
+                    self.line("_ => {}", depth + 1);
                     self.line("}", depth);
                 }
                 Raise::Persist(mv, mc) => {
@@ -5901,6 +6662,9 @@ impl<'m> RustEmitter<'m> {
             1,
         );
         self.line(&format!("const MAX_BYTES: usize = {};", k.max_bytes), 1);
+        if ignores_trailing(cx.m) {
+            self.line("const IGNORE_TRAILING: bool = true;", 1);
+        }
         self.blank();
         let doc =
             format!("Decodes the root's entries, then {}.", pick_words(cx.m));
@@ -5948,6 +6712,52 @@ impl<'m> RustEmitter<'m> {
         self.line("}", 2);
         self.line("}", 1);
         self.line("}", 0);
+        self.blank();
+        self.line(&format!("impl {} {{", k.ident), 0);
+        self.doc(
+            1,
+            Doc {
+                summary: &format!(
+                    "Reads a packet derived from `{}` from the text its \
+                     `Display` writes, which `s` is at: the member its name \
+                     before `{{` names.",
+                    root.key
+                ),
+                params: &[("s", "The scanner, which keeps the first error.")],
+                returns: Some(
+                    "The packet; the first member's default after \
+                               an error.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn scan(s: &mut pk::Scanner<'_, 'static>) -> Self {", 1);
+        let names: Vec<String> = members
+            .iter()
+            .map(|m| format!("{}.as_bytes()", rstr(&m.ident)))
+            .collect();
+        self.line(
+            &format!(
+                "match s.packet({}, [{}]) {{",
+                rstr(&k.ident),
+                names.join(", ")
+            ),
+            2,
+        );
+        for (i, m) in members.iter().enumerate() {
+            self.line(
+                &format!("Some({i}) => Self::{0}({0}::scan(s)),", m.ident),
+                3,
+            );
+        }
+        self.line(
+            &format!("_ => Self::{0}({0}::default()),", members[0].ident),
+            3,
+        );
+        self.line("}", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+        self.write_from_str(&k.ident);
         let most = members
             .iter()
             .map(|m| m.alarms.iter().map(|a| a.room).sum::<i64>())
@@ -6065,12 +6875,13 @@ impl<'m> RustEmitter<'m> {
                     root.key
                 ),
                 params: &params,
+                errors: Some(MONITOR_FAILS),
                 ..Doc::default()
             },
         );
         self.line(
             "pub fn monitor<const N: usize>(&self, m: &mut AlarmMonitor, t: \
-             f64, out: &mut pk::Alarms<N>) {",
+             f64, out: &mut pk::Alarms<N>) -> pk::Result<()> {",
             1,
         );
         self.line(&format!("let () = pk::Room::<N, {most}>::CHECK;"), 2);
@@ -6142,7 +6953,8 @@ impl<'m> RustEmitter<'m> {
     /// `--resolve-open unused-bits:must-be-zero`.
     fn used(&self, n: &Node) -> String {
         if check_unused(self.cx.m) {
-            return format!("r.used_checked({})?", rstr(&n.key));
+            let f = used_checked_name(n, self.cx.recs());
+            return format!("r.{f}({})?", rstr(&n.key));
         }
         "r.used()".into()
     }
@@ -6335,6 +7147,8 @@ pub fn emit(mission: &Mission, source: &str, alloc: bool) -> String {
             keep: None,
             keep_at: None,
             aggs: 0,
+            held: false,
+            except: None,
         },
         source,
         dfas: Vec::new(),
@@ -6508,10 +7322,21 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             self.line(&format!("let {} = r.position();", o.start), at.depth);
             self.line(&format!("let mut {} = {};", o.far, o.start), at.depth);
         }
-        let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
-            .into_iter()
-            .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
-            .collect();
+        let t: Vec<String> = match &c.undecodable {
+            // A condition on an argument decoding hasn't read yet
+            // (contradictory 79): an error, though not one the compiler
+            // sees always returns, which would leave the rest unreachable.
+            Some(text) => vec![format!(
+                "Err::<bool, PacketError>(PacketError::Undecodable {{ \
+                 container: {}, condition: {} }})?",
+                rstr(at.where_),
+                rstr(text)
+            )],
+            None => Alternative::untaken(a, |f| format!("!{f}"))
+                .into_iter()
+                .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
+                .collect(),
+        };
         self.line(&format!("if {} {{", conjunction(&t)), at.depth);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.line(&x, at.depth + 1);
@@ -6683,7 +7508,89 @@ impl<'m> RustWrite<'_, 'm> {
 
     /// Gives the expression for a value that encoding writes, first
     /// writing the statement that fails with Missing if it must be there
-    /// and isn't.
+    /// and isn't, and, for a field holding a whole argument of which the
+    /// packet holds part, those taking the part from it.
+    ///
+    /// # Arguments
+    ///
+    /// * `src`   - Where it comes from.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression: the field, unwrapped if it is optional, or the part
+    /// of it the packet holds; or what a conditional copy's value its
+    /// packet fixes is fixed at, as it is no field.
+    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+        let x = self.field_source(src, depth);
+        let lc = self.e.cx.local(src.local);
+        match (&lc.whole, src.source) {
+            (Some(w), Source::Field { .. }) => self.gather(lc, w, &x, depth),
+            _ => x,
+        }
+    }
+
+    /// Writes the statements that take the part of an argument a packet
+    /// holds from the field holding the whole argument (see
+    /// [`tcsxtce_parse::model::WholeArgument`]), failing with BadSize if
+    /// the field doesn't hold every element of the argument.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The value: the part.
+    /// * `w`     - The whole argument.
+    /// * `x`     - The expression for the field.
+    /// * `depth` - The indentation of the statements.
+    ///
+    /// # Returns
+    ///
+    /// The expression for the part, of the part's type.
+    fn gather(
+        &mut self,
+        lc: &Local,
+        w: &WholeArgument,
+        x: &str,
+        depth: usize,
+    ) -> String {
+        let alloc = self.e.cx.alloc;
+        let id = lc.id;
+        let f = rstr(&lc.name);
+        let at = index_list(&w.at);
+        let n = w.count();
+        let d = depth;
+        self.e.line(&format!("let whole{id} = &{x};"), d);
+        self.e.line(&format!("if whole{id}.len() != {n} {{"), d);
+        self.e.line(
+            &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
+            d + 1,
+        );
+        self.e.line("}", d);
+        let each = format!("{at}.iter().map(|&i| &whole{id}[i]).cloned()");
+        if alloc {
+            self.e
+                .line(&format!("let part{id}: Vec<_> = {each}.collect();"), d);
+        } else {
+            let ty = field_type(lc.vt(), alloc, false);
+            let new = format!("let mut part{id}: {ty} = pk::FixedVec::new();");
+            self.e.line(&new, d);
+            self.e.line(&format!("for e in {each} {{"), d);
+            self.e.line(
+                &format!(
+                    "part{id}.push(e).map_err(|_| PacketError::BadSize \
+                     {{ field: {f} }})?;"
+                ),
+                d + 1,
+            );
+            self.e.line("}", d);
+        }
+        format!("part{id}")
+    }
+
+    /// Gives the expression for a value that encoding writes, as the
+    /// field or the value fixed holds it, first writing the statement that
+    /// fails with Missing if it must be there and isn't: for a field
+    /// holding a whole argument of which the packet holds part, the whole
+    /// argument.
     ///
     /// # Arguments
     ///
@@ -6695,7 +7602,7 @@ impl<'m> RustWrite<'_, 'm> {
     /// The expression: the field, unwrapped if it is optional; or what a
     /// conditional copy's value its packet fixes is fixed at, as it is no
     /// field.
-    fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
+    fn field_source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
         let cx = self.e.cx;
         let lc = cx.local(src.local);
         let id = lc.id;
@@ -7071,15 +7978,22 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             (cx.count(e, r, &f), gap)
         });
         self.e.line("{", d);
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one.
+        let (want, each) = if e.same {
+            ("1", ".cycle().take(n)")
+        } else {
+            ("n", "")
+        };
         self.e.line(&format!("let n = {n};"), d + 1);
-        self.e.line(&format!("if {x}.len() != n {{"), d + 1);
+        self.e.line(&format!("if {x}.len() != {want} {{"), d + 1);
         self.e.line(
             &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
             d + 2,
         );
         self.e.line("}", d + 1);
         self.e.line(
-            &format!("for (i, c{id}) in {x}.iter().enumerate() {{"),
+            &format!("for (i, c{id}) in {x}.iter(){each}.enumerate() {{"),
             d + 1,
         );
         if let Some(g) = gap {

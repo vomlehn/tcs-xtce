@@ -408,6 +408,21 @@ values stay <tt class="docutils literal">Sync</tt>), and the API makes <tt class
 (<tt class="docutils literal">XTCE_DYN_ERROR_RAW_INPUT</tt> in C) of it, which names them. A value
 a node fixes, such as an ArgumentAssignment's, set raw, must be the
 raw value encoding the fixed value gives.</li>
+<li>A raw value set with <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> is checked against its type's
+valid ranges by default, as an engineering value is
+(<tt class="docutils literal"><span class="pre">interp::check_raw_valid</span></tt>): against the ranges <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">valid-range-domain:raw</span></tt> gives the raw value, or, for a type with no
+calibrator, its ranges, when it is set; against the ranges of a
+calibrated value, through the calibrator, as decoding the same bits
+would calibrate and round it, only when the packet is packed, since a
+calibrator may read the packet's other values. A store's
+<tt class="docutils literal">skip_raw_range_check(true)</tt> turns the check off, the only way to
+send a raw value outside its ranges; packing copies the setting into
+the workspace (<tt class="docutils literal"><span class="pre">Workspace::skip_raw_range</span></tt>) and the rules the values
+carry (<tt class="docutils literal"><span class="pre">Rules::skip_raw_range</span></tt>), since a raw value reaches
+<tt class="docutils literal">write_val</tt> without its slot. The check against the encoding is made
+whatever it says. C has <tt class="docutils literal">xtce_dyn_store_skip_raw_range_check</tt>, C++
+<tt class="docutils literal"><span class="pre">Store::skip_raw_range_check</span></tt> and Python <tt class="docutils literal">Store.skip_raw_range_check</tt>.</li>
 <li>Packing, unpacking, <tt class="docutils literal"><span class="pre">Store::set</span></tt> and <tt class="docutils literal"><span class="pre">Store::commit</span></tt> allocate
 nothing once the store and scratch are made, integers of more than 64
 bits included, unless the mission was read with dynamic allocations
@@ -460,13 +475,14 @@ an array up to its largest count, all made with the monitor, and
 <tt class="docutils literal"><span class="pre">Mission::monitor_alarms</span></tt> counts the earlier samples a <tt class="docutils literal">Monitor</tt>
 keeps, as <tt class="docutils literal">monitor()</tt> does; <tt class="docutils literal"><span class="pre">Mission::validity</span></tt> gives
 whether each field's <tt class="docutils literal">ValidityCondition</tt> holds, as <tt class="docutils literal">validity()</tt>
-does, and a field whose condition doesn't hold has no alarm level, its
+does but naming the field by its XTCE name, and a field whose condition doesn't hold has no alarm level, its
 sample neither counted nor recorded by the monitor (in C
 <tt class="docutils literal">xtce_dyn_validity</tt>, in C++ <tt class="docutils literal"><span class="pre">tcsxtce::validity</span></tt>, in Python
 <tt class="docutils literal">Mission.validity</tt>); <tt class="docutils literal"><span class="pre">Mission::derived</span></tt> gives
 the outputs of the MathAlgorithms and CustomAlgorithms the packet
 triggers, as <tt class="docutils literal">algorithms()</tt> does, each a <tt class="docutils literal">Derived</tt> (in C an
-<tt class="docutils literal">xtce_dyn_output</tt>). Each calls a function with every
+<tt class="docutils literal">xtce_dyn_output</tt>) named by its output parameter's XTCE name, where
+<tt class="docutils literal">algorithms()</tt> names it by generated code's identifier. Each calls a function with every
 result rather than returning a list, so that none of them allocates.</li>
 <li>A field with no slots -- the copies of a repeated container that has
 none, the raw field the parser makes of the segments of a value an
@@ -499,8 +515,8 @@ one held only in a repeated container's copies, as <tt class="docutils literal">
 is, has the copies' slots (<tt class="docutils literal"><span class="pre">Batches#Batch[0].BatchValues[1]</span></tt>).</li>
 <li>An entry whose value is of another shape than its parameter's or
 argument's -- a repeated entry, which holds several copies, or an
-ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
-of the array's elements -- has slots of its own, of the entry's shape:
+ArrayParameterRefEntry that holds only some of the array's elements
+-- has slots of its own, of the entry's shape:
 one for each copy a RepeatEntry's largest count allows, or one for each
 element of the subset its largest ending index allows, named with the
 array's own indices. <tt class="docutils literal"><span class="pre">Mission::entry</span></tt> and <tt class="docutils literal">entry_slots</tt> find them,
@@ -509,6 +525,17 @@ argument's own slots, which <tt class="docutils literal">parameter</tt> and <tt 
 apart from them. A value that only gives another's size or count, as
 an ending index does, is kept when unpacking as lengths and checksums
 are.</li>
+<li>An ArrayArgumentRefEntry with a <tt class="docutils literal">DimensionList</tt> that holds only
+some of its argument's elements has no slots of its own: the argument
+is what a program gives a command, and the entry only says which of
+its elements the packet holds. Packing reads them from the
+argument's slots, by the indexes of the argument's type, as the
+<tt class="docutils literal">DimensionList</tt> gives them, and unpacking writes them there,
+leaving the argument's other elements as they were;
+<tt class="docutils literal"><span class="pre">Mission::entry</span></tt> and <tt class="docutils literal">entry_slots</tt> find the argument's slots. An
+element the packet doesn't hold needn't be set. (The run-time codec
+once kept such an entry's elements apart from the argument's, and
+refused to pack a command whose argument was given whole.)</li>
 <li>The copies of a repeated ContainerRefEntry, in a meta-command or a
 telemetry container, have slots too, named by the container:
 <tt class="docutils literal"><span class="pre">Pair[1].PairB</span></tt> is the second copy's PairB. A node that refers to
@@ -591,7 +618,8 @@ the field's own criteria check it. Unpacking keeps such a value as it
 keeps a field's: once the scratch is committed, Housekeeping's APID
 gives 100 through <tt class="docutils literal"><span class="pre">Store::get</span></tt>, and the raw value the packet held
 through <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>, which for a calibrated value is the one
-before its calibrator.</li>
+before its calibrator, and for a time held in an integer or float
+encoding the count it held, before its units, scale and offset.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::required</span></tt> gives the value a node requires a slot to hold,
 whether packing writes it or checks it: SetMode's APID gives 300, each
 copy's LimitKind in SetManyLimits gives 7, and a slot nothing fixes
@@ -627,7 +655,11 @@ runtime's <tt class="docutils literal">FrameSync</tt> and <tt class="docutils li
 them, at the least of a few sizes that holds the stream. A
 CustomStream's DecodingAlgorithm and an InvertAlgorithm are set with
 <tt class="docutils literal">set_algorithm</tt> like any other function. <tt class="docutils literal"><span class="pre">Deframer::push</span></tt> gives
-each frame, whose container <tt class="docutils literal"><span class="pre">Mission::stream_container</span></tt> names.</li>
+each frame, whose container <tt class="docutils literal"><span class="pre">Mission::stream_container</span></tt> names.
+<tt class="docutils literal"><span class="pre">Deframer::sync_status</span></tt> gives where a fixed stream's synchronizer,
+or that of a stream feeding it, stands: its state, its progress in
+Verify or Check, whether AutoInvert has inverted the stream and how
+many times it has entered each state, as a value, without allocating.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::unbounded</span></tt> lists the string and binary slots whose
 documents give them no maximum size. Rather than room that grows, each
 gets the room the maximum field size gives, in every store and
@@ -749,7 +781,8 @@ meta-commands, messages, algorithms and streams.</li>
 a document root, unqualified names from the current SpaceSystem, or
 outwards too, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope</span></tt> says, <tt class="docutils literal">.</tt> and <tt class="docutils literal">..</tt>,
 and other relative paths from the current SpaceSystem, or from each
-ancestor too, as Yamcs does, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope</span></tt> says. Parameter and argument types stay
+ancestor too, as Yamcs does and as the default does, as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope</span></tt> says. Parameter and argument types stay
 separate namespaces.</li>
 <li><strong>Build types</strong>: encodings, byte orders, calibrators, enumerations,
 arrays and aggregates, and types that inherit from a base type.</li>
@@ -785,7 +818,7 @@ path starting with <tt class="docutils literal">.</tt> or <tt class="docutils li
 any other relative path is looked for as the <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">path-scope</span></tt> the mission was read with says: from the base only under
 <tt class="docutils literal">exact</tt>, then from each SpaceSystem that encloses it under
-<tt class="docutils literal">upward</tt>, and under <tt class="docutils literal">reject</tt>, the default, from the base, refusing
+<tt class="docutils literal">upward</tt>, the default, and under <tt class="docutils literal">reject</tt> from the base, refusing
 one found only from an enclosing SpaceSystem with a <tt class="docutils literal">LookupError</tt>
 saying why.</li>
 <li>A lookup that finds nothing returns a <tt class="docutils literal">LookupError</tt> naming the path
@@ -810,7 +843,8 @@ of that type; <tt class="docutils literal"><span class="pre">Type::id</span></tt
 <p>A program can also hold values of its own of a ParameterType, as
 expectb's script variables do. <tt class="docutils literal">parameter_type</tt> looks one up by its
 own path, as <tt class="docutils literal">parameter</tt> looks a parameter up, whether or not a
-parameter has it. A value of it is its scalars: one for a scalar type,
+parameter has it; <tt class="docutils literal">argument_type</tt> does the same for an ArgumentType,
+whose names are a namespace of their own. A value of it is its scalars: one for a scalar type,
 an aggregate's members depth-first and an array's elements, the last
 index fastest, as <tt class="docutils literal">value_types</tt> lists them with their paths within the
 value, such as <tt class="docutils literal">Att.x</tt> or <tt class="docutils literal"><span class="pre">[1].Gain0</span></tt>. <tt class="docutils literal">encode</tt> checks them as
@@ -927,7 +961,11 @@ program looks up what it needs then, and keeps the <tt class="docutils literal">
 <tt class="docutils literal">NodeId</tt> handles they give to use while it runs.</li>
 <li><tt class="docutils literal"><span class="pre">RunError::Unsupported</span></tt> carries the number of its reason, which
 <tt class="docutils literal"><span class="pre">Mission::reason</span></tt> gives the text of, numbered when the mission is
-read; <tt class="docutils literal"><span class="pre">RunError::Requires</span></tt> numbers its criterion the same way.</li>
+read, as a <tt class="docutils literal">ReasonText</tt>, which writes it with <tt class="docutils literal">Display</tt>, naming
+any setting in the caller's terms, and allocates nothing (<tt class="docutils literal">to_string</tt>
+makes a <tt class="docutils literal">String</tt> where one is wanted); <tt class="docutils literal"><span class="pre">Mission::reason_as</span></tt> takes
+the terms as a <tt class="docutils literal">Spelling</tt>. <tt class="docutils literal"><span class="pre">RunError::Requires</span></tt> numbers its
+criterion the same way.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::describe_into(&amp;e,</span> from, &amp;mut buf)</tt> writes an error's
 message into <tt class="docutils literal">buf</tt>, with <tt class="docutils literal">from</tt> the <tt class="docutils literal"><span class="pre">Source::Store</span></tt> packing read
 or the <tt class="docutils literal"><span class="pre">Source::Scratch</span></tt> unpacking filled, to give a string or
@@ -1006,6 +1044,8 @@ impl Mission {
     // Lone values of a type, outside any container
     pub fn parameter_type(&amp;self, base: SpaceSystemId, path: &amp;str)
                           -&gt; Result&lt;Type, LookupError&gt;;
+    pub fn argument_type(&amp;self, base: SpaceSystemId, path: &amp;str)
+                         -&gt; Result&lt;Type, LookupError&gt;;
     pub fn value_count(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
     pub fn value_types(&amp;self, ty: &amp;Type) -&gt; Option&lt;Vec&lt;(String, Type)&gt;&gt;;
     pub fn max_encoded_bytes(&amp;self, ty: &amp;Type) -&gt; Option&lt;usize&gt;;
@@ -1045,9 +1085,10 @@ impl Store {
     pub fn get(&amp;self, slot: SlotId) -&gt; Option&lt;Datum&lt;'_&gt;&gt;;
     pub fn set(&amp;mut self, slot: SlotId, value: Datum&lt;'_&gt;)
               -&gt; Result&lt;(), PacketError&gt;;
-    pub fn get_raw(&amp;self, slot: SlotId) -&gt; Option&lt;Datum&lt;'_&gt;&gt;;
+    pub fn get_raw(&amp;self, slot: SlotId) -&gt; RawValue&lt;'_&gt;;
     pub fn set_raw(&amp;mut self, slot: SlotId, value: Datum&lt;'_&gt;)
                   -&gt; Result&lt;(), PacketError&gt;;
+    pub fn skip_raw_range_check(&amp;mut self, skip: bool);
     pub fn commit(&amp;mut self, scratch: &amp;Scratch);
 }
 </pre>
@@ -1065,8 +1106,27 @@ the kind, the valid range, the enumeration labels, the maximum size
 and the calibrator, if any. expectb uses it to check a script's
 literals when it parses the script.</li>
 <li>Values are engineering values, after calibration. <tt class="docutils literal"><span class="pre">Store::get_raw</span></tt>
-and <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> give and take raw values. A comparison with
-<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads the raw value that unpacking
+and <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> give and take raw values: the encoded value,
+which for an uncalibrated value too can differ in kind from the
+engineering value. A boolean's raw value is the integer its integer
+encoding holds, 0 or 1 (or the other integer kept under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unlisted-enum:accept</span></tt>), or the text its string
+encoding holds, its <tt class="docutils literal">oneStringValue</tt> or <tt class="docutils literal">zeroStringValue</tt>; an
+enumeration's is its integer; and a float's, in an integer encoding,
+the integer. A float set with <tt class="docutils literal"><span class="pre">Store::set</span></tt> in an integer encoding
+without a calibrator has the integer that encoding holds for it,
+rounded as packing rounds it, as its raw value at once; <tt class="docutils literal">set</tt>
+refuses one the encoding can't hold, as it refuses such an integer.
+A calibrated value or a time set so, or holding its initialValue, has
+no raw value until a packet holding it is unpacked into the store, or
+<tt class="docutils literal">set_raw</tt> gives it one, since its calibrator may read other values:
+<tt class="docutils literal">get_raw</tt> gives <tt class="docutils literal"><span class="pre">RawValue::NotYetEncoded</span></tt>, which isn't a fault, rather
+than <tt class="docutils literal"><span class="pre">RawValue::Value</span></tt> or, for a slot nothing has set,
+<tt class="docutils literal"><span class="pre">RawValue::Unset</span></tt>. C's <tt class="docutils literal">xtce_dyn_store_get_raw</tt> says the same with
+<tt class="docutils literal">XTCE_DYN_RAW_NOT_YET_ENCODED</tt>, and Python's <tt class="docutils literal">Store.get_raw</tt> with
+<tt class="docutils literal">NOT_YET_ENCODED</tt>. <tt class="docutils literal"><span class="pre">Mission::get_field</span></tt> with <tt class="docutils literal"><span class="pre">Form::Raw</span></tt>
+refuses such a field with <tt class="docutils literal"><span class="pre">ValueError::NotYetEncoded</span></tt>. A comparison
+with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> reads the raw value that unpacking
 read or packing wrote, kept beside the slot (<tt class="docutils literal"><span class="pre">Values::kept</span></tt>, sized
 with the plan).</li>
 <li><tt class="docutils literal">digest</tt> is the digest <tt class="docutils literal"><span class="pre">xtce-digest</span></tt> computes for the same
@@ -1271,7 +1331,10 @@ them, <tt class="docutils literal">xtce_dyn_verifier</tt> and <tt class="docutil
 their numbers -- a stage, window kind, level or operator as an
 <tt class="docutils literal">XTCE_DYN_</tt> code -- and <tt class="docutils literal">xtce_dyn_verifier_text</tt> and
 <tt class="docutils literal">xtce_dyn_significance_text</tt> write the text an <tt class="docutils literal">XTCE_DYN_TEXT_</tt>
-code chooses, through <tt class="docutils literal">len</tt>. A condition, a tree, is given
+code chooses, through <tt class="docutils literal">len</tt>. A text that may be left out, such as a
+significance's <tt class="docutils literal">reasonForWarning</tt>, is written empty when it is, and
+a <tt class="docutils literal">has_</tt> member of the numbers, here <tt class="docutils literal">has_reason</tt>, tells that from
+one given empty. A condition, a tree, is given
 flattened in pre-order, each node with its number of children, by
 <tt class="docutils literal">xtce_dyn_verifier_condition</tt> and
 <tt class="docutils literal">xtce_dyn_significance_condition</tt> and their <tt class="docutils literal">_text</tt> partners;
@@ -1289,6 +1352,12 @@ given by index in the same way, by <tt class="docutils literal">xtce_dyn_constra
 their <tt class="docutils literal">_count</tt> and <tt class="docutils literal">_text</tt> partners; a constraint's condition and
 argument restrictions come through <tt class="docutils literal">xtce_dyn_constraint_condition</tt>
 and <tt class="docutils literal">xtce_dyn_constraint_argument</tt>, which share the verifiers' code.
+A container's checks, from <tt class="docutils literal"><span class="pre">Mission::container_checks</span></tt>, and the
+values its included containers' ArgumentAssignments assign, from
+<tt class="docutils literal"><span class="pre">Mission::included_assignments</span></tt>, are given by index in the same
+way, by <tt class="docutils literal">xtce_dyn_container_check</tt> and
+<tt class="docutils literal">xtce_dyn_included_assignment</tt>, with their <tt class="docutils literal">_count</tt> and <tt class="docutils literal">_text</tt>
+partners; a slot that may be absent comes with a <tt class="docutils literal">has_</tt> flag.
 <tt class="docutils literal">xtce_dyn_interlock</tt> fills an <tt class="docutils literal">xtce_dyn_interlock_info</tt> and says
 through <tt class="docutils literal">has</tt> whether there is one, as
 <tt class="docutils literal">xtce_dyn_default_significance</tt> does. A parameter to set's
@@ -1306,10 +1375,17 @@ A BlockMetaCommand is looked up by path, as a meta-command is, by
 <tt class="docutils literal">xtce_dyn_block_step</tt> gives each step's meta-command, as an
 <tt class="docutils literal">xtce_dyn_node</tt>, and how many argument values it gives, which
 <tt class="docutils literal">xtce_dyn_block_step_argument</tt> writes, through the verifiers' code.
-None of them allocates.
+None of them allocates. <tt class="docutils literal">xtce_dyn_pack_block</tt> packs a block's
+packets, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">block-packets</span></tt> reads a block, and gives
+each to a function; it allocates, and is for tools. A step's value
+that can't be given to its argument fails with
+<tt class="docutils literal">XTCE_DYN_ERROR_BLOCK_STEP_VALUE</tt>, naming the block, step and value
+in the result's numbers, and the step that failed goes into the
+caller's <tt class="docutils literal">size_t</tt>.
 <tt class="docutils literal">xtce_dyn_space</tt>, <tt class="docutils literal">xtce_dyn_node</tt>, <tt class="docutils literal">xtce_dyn_slot</tt>,
 <tt class="docutils literal">xtce_dyn_slots</tt> and <tt class="docutils literal">xtce_dyn_type</tt> are plain structs, the
-last given by <tt class="docutils literal">xtce_dyn_slot_type</tt> and <tt class="docutils literal">xtce_dyn_parameter_type</tt>
+last given by <tt class="docutils literal">xtce_dyn_slot_type</tt>, <tt class="docutils literal">xtce_dyn_parameter_type</tt>
+and <tt class="docutils literal">xtce_dyn_argument_type</tt>
 and described by the <tt class="docutils literal">xtce_dyn_type_</tt> functions; they are checked
 against the mission on every call, and every lookup takes a base
 SpaceSystem, as in Rust. A value is an <tt class="docutils literal">xtce_dyn_datum</tt>, made by
@@ -1356,9 +1432,9 @@ the stack for its message, so that success allocates nothing, and asks
 again only for a message longer than that. <tt class="docutils literal"><span class="pre">Mission::verifiers</span></tt>,
 <tt class="docutils literal">significance</tt>, <tt class="docutils literal">default_significance</tt>,
 <tt class="docutils literal">default_significances</tt>, <tt class="docutils literal">constraints</tt>,
-<tt class="docutils literal">interlock</tt>, <tt class="docutils literal">parameters_to_set</tt>, <tt class="docutils literal">alarm_suspensions</tt> and
-<tt class="docutils literal">block_steps</tt> rebuild the C calls' data as structs, each condition a
-tree again.
+<tt class="docutils literal">interlock</tt>, <tt class="docutils literal">parameters_to_set</tt>, <tt class="docutils literal">alarm_suspensions</tt>,
+<tt class="docutils literal">container_checks</tt>, <tt class="docutils literal">included_assignments</tt> and <tt class="docutils literal">block_steps</tt>
+rebuild the C calls' data as structs, each condition a tree again.
 <tt class="docutils literal">cpp/tests/dyn_test.cpp</tt>
 supplies the demo's algorithms as lambdas, one keeping a count
 through its context, and packs and unpacks every vector through
@@ -1395,8 +1471,9 @@ mission alive through <tt class="docutils literal"><span class="pre">Mission::ow
 <tt class="docutils literal">Mission.verifiers</tt>, <tt class="docutils literal">Mission.significance</tt>,
 <tt class="docutils literal">Mission.default_significance</tt>, <tt class="docutils literal">Mission.default_significances</tt>,
 <tt class="docutils literal">Mission.constraints</tt>, <tt class="docutils literal">Mission.interlock</tt>,
-<tt class="docutils literal">Mission.parameters_to_set</tt> and
-<tt class="docutils literal">Mission.alarm_suspensions</tt>, and <tt class="docutils literal">Mission.block_steps</tt> for a
+<tt class="docutils literal">Mission.parameters_to_set</tt>, <tt class="docutils literal">Mission.alarm_suspensions</tt>,
+<tt class="docutils literal">Mission.container_checks</tt> and <tt class="docutils literal">Mission.included_assignments</tt>,
+and <tt class="docutils literal">Mission.block_steps</tt> for a
 <tt class="docutils literal">Block</tt> from <tt class="docutils literal">Mission.block</tt>, give the Rust codec's data as
 <tt class="docutils literal">dict</tt> objects keyed by its field names, each enum's variant named by
 <tt class="docutils literal">&quot;kind&quot;</tt>. <tt class="docutils literal">python/tests/test_dynxtce.py</tt> supplies the demo's algorithms in
@@ -1414,6 +1491,13 @@ all three of them, with tests in each.</p>
 to. <tt class="docutils literal">ByteOrder</tt> and <tt class="docutils literal">StringSpec</tt> gaining a lifetime changes
 tcsxtce's API, so tcsxtce moves to 0.8.0 too, as any change to its API
 changes its minor version.</p>
+<p>Changes in 0.9.0, which break the API: <tt class="docutils literal"><span class="pre">Mission::reason</span></tt> and
+<tt class="docutils literal"><span class="pre">Mission::reason_as</span></tt> give a <tt class="docutils literal">ReasonText</tt> where they gave a
+<tt class="docutils literal">Cow&lt;str&gt;</tt>, so that giving the text of a reason allocates nothing;
+call <tt class="docutils literal">to_string()</tt> on it for a <tt class="docutils literal">String</tt>. <tt class="docutils literal"><span class="pre">Mission::value_text_as</span></tt>
+and <tt class="docutils literal"><span class="pre">Mission::get_field_text_as</span></tt> take the <tt class="docutils literal">Spelling</tt> an error names
+a setting in, which <tt class="docutils literal">value_text</tt> and <tt class="docutils literal">get_field_text</tt> always gave
+as the Rust library's.</p>
 </div>
 <div class="section" id="embedded-documentation">
 <h1><a class="toc-backref" href="#toc-entry-18">Embedded Documentation</a></h1>

@@ -5,7 +5,7 @@ use core::ffi::{c_int, c_void};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat;
-use tcsxtce::packet::{BitReader, ByteOrder, ReaderState, Result};
+use tcsxtce::packet::{BitReader, ByteOrder, ReaderState, Result, MAX_GAPS};
 
 use crate::checksum::{self, xtce_pk_checksum_spec};
 use crate::error::{give, xtce_pk_error, Name, FIELD};
@@ -32,6 +32,14 @@ pub struct xtce_pk_reader<'a> {
     pub lsb: bool,
     /// Whether bits no entry occupies must be zero.
     pub check_unused: bool,
+    /// Where the reads since the last move began.
+    pub mark: usize,
+    /// Gaps that moves skipped over, waiting to be checked once the
+    /// packet is read, as pairs of their first bit and the bit after their
+    /// last; the first `ngaps` pairs are used.
+    pub gaps: [usize; 2 * MAX_GAPS],
+    /// How many pairs of `gaps` are used.
+    pub ngaps: usize,
 }
 
 /// A FromBinaryTransformAlgorithm that makes bytes: puts what it makes of
@@ -106,12 +114,18 @@ impl<'a> xtce_pk_reader<'a> {
                 // C's reader keeps no record of what a read past the end
                 // wanted.
                 wanted: 0,
+                mark: self.mark,
+                gaps: self.gaps,
+                ngaps: self.ngaps,
             },
         );
         let got = op(&mut r);
         let state = r.state();
         self.pos = state.pos;
         self.end = state.end;
+        self.mark = state.mark;
+        self.gaps = state.gaps;
+        self.ngaps = state.ngaps;
         self.data = r.data().into();
         got.map_err(|e| crate::error::record(self.err.as_deref_mut(), &e, f))
     }
@@ -183,6 +197,9 @@ pub fn xtce_pk_reader_init<'a>(
         err,
         lsb: false,
         check_unused: false,
+        mark: 0,
+        gaps: [0; 2 * MAX_GAPS],
+        ngaps: 0,
     }
 }
 
@@ -196,6 +213,8 @@ pub fn xtce_pk_reader_init<'a>(
 pub fn xtce_pk_read_moved<'a>(r: &'a mut xtce_pk_reader<'a>) {
     let _ = r.with(None, |_| Ok(()));
     r.end = r.end.max(r.pos);
+    // A move, not a read: what follows is read from here.
+    r.mark = r.pos;
 }
 
 /// Checks the bits no entry occupies when `check`: padding, gaps that
@@ -1020,6 +1039,31 @@ pub fn xtce_pk_read_used_checked<'a>(
     used: &mut usize,
 ) -> c_int {
     r.get(f, used, |b| b.used_checked(FIELD))
+}
+
+/// Gives the bytes of the packet read so far, as
+/// [`xtce_pk_read_used_checked`] does, for a packet whose last byte, where
+/// it isn't whole, holds a value read by [`xtce_pk_read_le_yamcs`], which
+/// fills each byte from its least significant bit: the bits after the last
+/// entry in that byte are then its most significant ones, and they are the
+/// ones checked, when asked to, are zero.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `f`    - The packet, for the error.
+/// * `used` - Filled in with the bytes.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_used_checked_fill<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    f: Name,
+    used: &mut usize,
+) -> c_int {
+    r.get(f, used, |b| b.used_checked_fill(FIELD))
 }
 
 /// Reads strings and binary data, and their size tags, least significant

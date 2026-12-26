@@ -12,6 +12,7 @@
 #include <simple_string.h>
 #include <stdio.h>
 #include <string.h>
+#include "../../error-text.h"
 
 /* Writes `s` quoted and escaped, as the generated describe functions do. */
 static const char* quoted(const char* s, char* buf, size_t cap) {
@@ -58,7 +59,7 @@ int main(void) {
 		if (simple_string_SimpleString_encode(
 			    &value, output, sizeof output, &len, &err)) {
 			char msg[128];
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			printf("serialize %s -> error:%s (%s)\n",
 			       quoted(s, q, sizeof q),
 			       xtce_pk_error_kind(err.code), msg);

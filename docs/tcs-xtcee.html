@@ -587,7 +587,7 @@ beside it say what letting go will do.</p>
 3 are shown: the root is depth 0, so the types and the parameters.</p>
 </div>
 <div class="figure">
-<img alt="The outline with ParameterTypeSet closed, and under the name ParameterSet a box saying &quot;A list of Parameters for this Space System.&quot;" src="shots/tcs-xtcee-browse-1.png" />
+<img alt="The outline with ParameterTypeSet closed, and under the name ParameterSet a box saying &quot;A list of Parameters for this Space System&quot; (XTCE 1.3 schema, line 236)." src="shots/tcs-xtcee-browse-1.png" />
 <p class="caption"><strong>3.</strong> ParameterTypeSet closed with the triangle beside it, and the
 pointer resting on the name ParameterSet, which shows what the schema
 says of it.</p>
@@ -780,8 +780,13 @@ clicked: a Parameter may go before or after another, not in it.</p>
 <p>A move -- a cut and its paste, or a drag -- that changes how a
 reference finds what it named writes the reference again, in the same
 change, so that it names what it named: by the definition's name alone
-where that finds it, or else by its path from the root, an absolute
-reference staying absolute, as Edit &gt; Rename everywhere writes them.
+where that finds it, an absolute reference staying absolute; or else
+by its path from the root, as the readings of where an absolute path
+starts find it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absolute-path</span></tt>, see <a class="reference external" href="tcs-xtce.html#reading-undefined-101">undefined 101</a> in the tcs-xtce manual); or
+else, where they refuse every absolute path, as by default, by a path
+relative to the reference's own SpaceSystem, such as <tt class="docutils literal"><span class="pre">../Rover/uint16</span></tt>.
+An absolute reference the readings refuse names nothing for the editor,
+and so is not written again.
 This holds for references in every open document of the mission, and
 for those in what is moved.  The status line says how many were
 written again.</p>
@@ -1023,7 +1028,10 @@ relies on one of them unless it is told how to read it, with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> ISSUE:READING</tt>; it copies another implementation's
 departure from XTCE only when asked to, with <tt class="docutils literal"><span class="pre">--match-implementation</span>
 DEPARTURE:IMPLEMENTATION</tt> (<a class="reference external" href="tcs-xtce.html#resolving-open-issues-resolve-open">Resolving open issues</a>, <a class="reference external" href="tcs-xtce.html#matching-other-implementations-match-implementation">Matching other
-implementations</a>).
+implementations</a>);
+and which kinds of behaviour it reads without evaluating, as a build
+without its <tt class="docutils literal">behaviour</tt> feature needs, with <tt class="docutils literal"><span class="pre">--allow-behaviour</span> KIND</tt>
+(<a class="reference external" href="tcs-xtce.html#structure-and-behaviour-allow-behaviour">Structure and behaviour</a>).
 The editor gives the parser the readings Tools &gt; Readings shows,
 whenever it runs it: for Packet layout, and for Encode and decode.  A
 mission whose calibrated values are held as integers, for example, is
@@ -1033,31 +1041,41 @@ refused until the readings say how to round them, such as
 OK takes them if the parser would, and keeps them in the settings file
 (<a class="reference internal" href="#saving-autosave-and-recovery">Saving, autosave and recovery</a>), a line each, as
 <tt class="docutils literal"><span class="pre">resolve-open=calibrated-rounding:half-up</span></tt> or
-<tt class="docutils literal"><span class="pre">match-implementation=DEPARTURE:IMPLEMENTATION</span></tt>; if the parser would
+<tt class="docutils literal"><span class="pre">match-implementation=DEPARTURE:IMPLEMENTATION</span></tt> or
+<tt class="docutils literal"><span class="pre">allow-behaviour=KIND</span></tt>; if the parser would
 not, the dialog stays open and says why under the items, marked <strong>E</strong>
 and in orange, with the parser's own message: an item not written
 <tt class="docutils literal">ISSUE:READING</tt>, an issue or reading the parser does not know, or a
 departure given to both flags.  Cancel leaves the readings as they
-were.  With none, the default, every issue is read as <tt class="docutils literal">reject</tt>, as the
-parser reads it given no flags.</p>
+were.  With none, the default, every issue is read as its default
+reading, as the parser reads it given no flags.</p>
 <p>The readings decide what a reference names, too, as the parser resolves
 it.  Whether an unqualified name is looked for in each SpaceSystem that
 encloses the reference's, as well as in its own, is <tt class="docutils literal"><span class="pre">name-scope</span></tt>
 (<tt class="docutils literal">upward</tt> looks there, <tt class="docutils literal">local</tt> doesn't); whether a relative path is
-looked for from each of them is <tt class="docutils literal"><span class="pre">path-scope</span></tt> (<tt class="docutils literal">upward</tt> does,
-<tt class="docutils literal">exact</tt> doesn't).  Under <tt class="docutils literal">reject</tt>, the default for both, a
-reference that names something only from an enclosing SpaceSystem is
-an error, marked <strong>E</strong>, with the parser's message naming the flag that
-relaxes it, and Find usages does not count it.</p>
+looked for from each of them is <tt class="docutils literal"><span class="pre">path-scope</span></tt> (<tt class="docutils literal">upward</tt>, its
+default, does, <tt class="docutils literal">exact</tt> doesn't).  Under <tt class="docutils literal">reject</tt>, the default of
+<tt class="docutils literal"><span class="pre">name-scope</span></tt> and a reading of <tt class="docutils literal"><span class="pre">path-scope</span></tt>, a reference that names
+something only from an enclosing SpaceSystem is an error, marked
+<strong>E</strong>, with the parser's message naming the flag that relaxes it, and
+Find usages does not count it.</p>
 <p>The command line can give readings for one run, in place of the kept
 ones, in the parser's own syntax:</p>
 <pre class="code sh literal-block">
 tcs-xtcee<span class="whitespace"> </span>--resolve-open<span class="whitespace"> </span>calibrated-rounding:half-up<span class="whitespace"> </span>FILE...<span class="whitespace">
-</span>tcs-xtcee<span class="whitespace"> </span>--resolve-open<span class="operator">=</span>name-scope:upward,path-scope:exact<span class="whitespace"> </span>FILE...
+</span>tcs-xtcee<span class="whitespace"> </span>--resolve-open<span class="operator">=</span>name-scope:upward,path-scope:exact<span class="whitespace"> </span>FILE...<span class="whitespace">
+</span>tcs-xtcee<span class="whitespace"> </span>--allow-behaviour<span class="operator">=</span>alarms,verifiers<span class="whitespace"> </span>FILE...
 </pre>
 <p>Each flag may be given more than once, and its items, given on the
 command line, take the place of the kept items of that flag; the kept
-ones are not changed.  The editor does not start if the parser would
+ones are not changed.  The items of every <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> add up, in
+the order given, and when an issue appears more than once its last
+occurrence overrides every earlier one, as the parser reads them; an
+empty value or item (two commas in a row, or a comma first or last) of
+any flag is refused, as the parser refuses it, and so is white space other
+than the one space that may follow a comma, with a message that says which
+item and column.  In Tools &gt; Readings, blank lines are passed over, but an
+empty item within a line is refused.  The editor does not start if the parser would
 refuse them, and says why.  Kept readings the parser would refuse, as
 from a settings file edited by hand, are kept as they are, and the
 status line says what is wrong with them.</p>

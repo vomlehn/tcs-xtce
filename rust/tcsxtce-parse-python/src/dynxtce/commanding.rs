@@ -9,10 +9,65 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
 use tcsxtce_parse::dynxtce::{
-    AlarmSuspension, AlgorithmInput, Condition, Constraint, Interlock, Operand,
-    ParamRef, ParameterToSet, Percent, Postfix, SetValue, Significance,
-    Verifier, Window,
+    AlarmSuspension, AlgorithmInput, Condition, Constraint, Duration,
+    Interlock, Operand, ParamRef, ParameterToSet, Percent, Postfix, SetValue,
+    Significance, Verifier, Window,
 };
+
+/// Gives a duration, read from its `xs:duration`, as a `dict`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `d`  - The duration.
+///
+/// # Returns
+///
+/// Its `negative`, `years`, `months`, `days`, `hours`, `minutes`,
+/// `seconds` and `nanoseconds`, and `fixed_nanoseconds`, its length, or
+/// `None` where it has years, months or days, whose length XTCE leaves
+/// open.
+///
+/// # Errors
+///
+/// Fails if Python can't make the `dict`.
+fn duration<'py>(
+    py: Python<'py>,
+    d: &Duration,
+) -> PyResult<Bound<'py, PyDict>> {
+    let o = PyDict::new(py);
+    o.set_item("negative", d.negative)?;
+    o.set_item("years", d.years)?;
+    o.set_item("months", d.months)?;
+    o.set_item("days", d.days)?;
+    o.set_item("hours", d.hours)?;
+    o.set_item("minutes", d.minutes)?;
+    o.set_item("seconds", d.seconds)?;
+    o.set_item("nanoseconds", d.nanoseconds)?;
+    o.set_item("fixed_nanoseconds", d.fixed_nanoseconds())?;
+    Ok(o)
+}
+
+/// Gives a duration that may not be given, as a `dict` or `None`.
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+/// * `d`  - The duration, if given.
+///
+/// # Returns
+///
+/// Its `dict`, as [`duration`] gives it, or `None`.
+///
+/// # Errors
+///
+/// Fails if Python can't make the `dict`.
+fn maybe_duration<'py>(
+    py: Python<'py>,
+    d: Option<&Duration>,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    d.map(|d| duration(py, d)).transpose()
+}
 
 /// Gives a reference to a parameter as a `dict`.
 ///
@@ -181,7 +236,9 @@ fn condition<'py>(
 /// # Returns
 ///
 /// Its `kind`: `times`, with `start` (`None` if not given), `stop` and
-/// `relative_to`; or `algorithms`, with `start` and `stop`, the
+/// `relative_to`, the times as written, and `start_duration` (`None` if
+/// not given) and `stop_duration`, the times read, as [`duration`] gives
+/// them; or `algorithms`, with `start` and `stop`, the
 /// algorithms' names, and `start_inputs` and `stop_inputs`, their inputs
 /// as `algorithm_inputs` gives them.
 ///
@@ -197,9 +254,11 @@ fn window<'py>(py: Python<'py>, w: &Window) -> PyResult<Bound<'py, PyDict>> {
             relative_to,
         } => {
             d.set_item("kind", "times")?;
-            d.set_item("start", start)?;
-            d.set_item("stop", stop)?;
+            d.set_item("start", start.as_ref().map(|s| &s.text))?;
+            d.set_item("stop", &stop.text)?;
             d.set_item("relative_to", relative_to)?;
+            d.set_item("start_duration", maybe_duration(py, start.as_ref())?)?;
+            d.set_item("stop_duration", duration(py, stop)?)?;
         }
         Window::Algorithms {
             start,
@@ -296,7 +355,9 @@ pub fn verifier<'py>(
 /// # Returns
 ///
 /// Its `by`, `context` (its condition, or `None` for a default),
-/// `reason`, `level` and `at_risk`.
+/// `reason` (`None` when not given), `level`, `at_risk` and
+/// `confirm_required` (whether sending the command waits for someone to
+/// confirm it, as `--resolve-open significance-confirm` reads it).
 ///
 /// # Errors
 ///
@@ -309,9 +370,10 @@ pub fn significance<'py>(
     d.set_item("by", &s.by)?;
     let c = s.context.as_ref().map(|c| condition(py, c)).transpose()?;
     d.set_item("context", c)?;
-    d.set_item("reason", &s.reason)?;
+    d.set_item("reason", s.reason.as_deref())?;
     d.set_item("level", &s.level)?;
     d.set_item("at_risk", &s.at_risk)?;
+    d.set_item("confirm_required", s.confirm_required)?;
     Ok(d)
 }
 
@@ -325,7 +387,11 @@ pub fn significance<'py>(
 /// # Returns
 ///
 /// Its `by`, `condition`, `arguments` (a list of (argument, value)
-/// tuples), `time_out` (`None` if not given) and `suspendable`.
+/// tuples), `time_out` (`None` if not given), as written, `suspendable`,
+/// `time_out_duration`, the timeOut read, as [`duration`] gives it
+/// (`None` if not given), and `send_when_true`, whether the command is
+/// held until the condition is true rather than while it is
+/// (`--resolve-open constraint-sense`).
 ///
 /// # Errors
 ///
@@ -338,8 +404,13 @@ pub fn constraint<'py>(
     d.set_item("by", &c.by)?;
     d.set_item("condition", condition(py, &c.condition)?)?;
     d.set_item("arguments", c.arguments.clone())?;
-    d.set_item("time_out", &c.time_out)?;
+    d.set_item("time_out", c.time_out.as_ref().map(|t| &t.text))?;
     d.set_item("suspendable", c.suspendable)?;
+    d.set_item(
+        "time_out_duration",
+        maybe_duration(py, c.time_out.as_ref())?,
+    )?;
+    d.set_item("send_when_true", c.send_when_true)?;
     Ok(d)
 }
 
@@ -420,9 +491,13 @@ fn postfix<'py>(py: Python<'py>, p: &Postfix) -> PyResult<Bound<'py, PyDict>> {
 ///
 /// # Returns
 ///
-/// Its `by`, `parameter`, `value` and `set_on`; `value` is `{"kind":
-/// "value", "value": ...}` for a NewValue, or `{"kind": "derivation",
-/// "postfix": [...]}`, its items in postfix order.
+/// Its `by`, `parameter`, `value`, `set_on`, `failed_when` and
+/// `check_alarm`; `value` is `{"kind": "value", "value": ...}` for a
+/// NewValue, or `{"kind": "derivation", "postfix": [...]}`, its items in
+/// postfix order; `failed_when`, for a `set_on` of `failed`, is when it is
+/// made, as `--resolve-open set-on-failed` and `set-on-failed-unverified`
+/// read it: `"failed-verifier"`, `"any-failure"`, `"never"` or
+/// `"at-release"`, and `None` for any other `set_on`.
 ///
 /// # Errors
 ///
@@ -451,6 +526,8 @@ pub fn parameter_to_set<'py>(
     }
     d.set_item("value", v)?;
     d.set_item("set_on", &s.set_on)?;
+    d.set_item("failed_when", s.failed_when.map(|w| w.as_str()))?;
+    d.set_item("check_alarm", s.check_alarm)?;
     Ok(d)
 }
 
@@ -463,7 +540,8 @@ pub fn parameter_to_set<'py>(
 ///
 /// # Returns
 ///
-/// Its `by`, `parameter`, `time` and `trigger_on`.
+/// Its `by`, `parameter`, `time`, as written, `trigger_on`, and
+/// `time_duration`, the time read, as [`duration`] gives it.
 ///
 /// # Errors
 ///
@@ -475,7 +553,8 @@ pub fn alarm_suspension<'py>(
     let d = PyDict::new(py);
     d.set_item("by", &a.by)?;
     d.set_item("parameter", param(py, &a.parameter)?)?;
-    d.set_item("time", &a.time)?;
+    d.set_item("time", &a.time.text)?;
     d.set_item("trigger_on", &a.trigger_on)?;
+    d.set_item("time_duration", duration(py, &a.time)?)?;
     Ok(d)
 }

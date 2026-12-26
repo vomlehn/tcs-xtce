@@ -469,7 +469,7 @@
       <FloatParameterType name="Half">
         <FloatDataEncoding sizeInBits="16" encoding="IEEE754"/>
       </FloatParameterType>
-      <FloatParameterType name="Extended" sizeInBits="64">
+      <FloatParameterType name="Extended" sizeInBits="128">
         <FloatDataEncoding sizeInBits="80"/>
       </FloatParameterType>
       <FloatParameterType name="Quad" sizeInBits="128">
@@ -1983,14 +1983,16 @@
       <Parameter name="MaProbes" parameterTypeRef="MaProbesType"/>
       <Parameter name="TrRate" parameterTypeRef="TrRateType"/>
       <Parameter name="TrPct" parameterTypeRef="TrPctType"/>
-      <!-- Valid only when TrPct isn't 0: an invalid sample neither
-           raises nor clears its alarm. -->
+      <!-- Valid only when TrPct is over 1: an invalid sample neither
+           raises nor clears its alarm. TrPct's change alarm is a
+           percentage of its earlier sample, which is never 0 here: one of 0
+           fails the monitor with PercentOfZero. -->
       <Parameter name="TrSticky" parameterTypeRef="TrStickyType">
         <ParameterProperties>
           <ValidityCondition>
             <ComparisonList>
-              <Comparison parameterRef="TrPct" value="0"
-                          comparisonOperator="!="/>
+              <Comparison parameterRef="TrPct" value="1"
+                          comparisonOperator="&gt;"/>
             </ComparisonList>
           </ValidityCondition>
         </ParameterProperties>
@@ -2691,7 +2693,10 @@
       <SequenceContainer name="Block">
         <BinaryEncoding>
           <ErrorDetectCorrect>
-            <Checksum name="fletcher8" parameterRef="BlockCheck"/>
+            <!-- CRC-8/SMBUS: polynomial 07, no reflection, no XOR. -->
+            <CRC width="8" parameterRef="BlockCheck">
+              <Polynomial>07</Polynomial>
+            </CRC>
           </ErrorDetectCorrect>
         </BinaryEncoding>
         <EntryList>
@@ -3001,7 +3006,7 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
-      <!-- Block, with its Fletcher checksum, included only when GuardOn
+      <!-- Block, with its CRC-8, included only when GuardOn
            is true: directly, and inside BlockWrap. -->
       <SequenceContainer name="BlockWrap">
         <EntryList>
@@ -3038,7 +3043,10 @@
       <SequenceContainer name="GatedBlock">
         <BinaryEncoding>
           <ErrorDetectCorrect>
-            <Checksum name="fletcher8" parameterRef="GatedCheck"/>
+            <!-- CRC-8/SMBUS: polynomial 07, no reflection, no XOR. -->
+            <CRC width="8" parameterRef="GatedCheck">
+              <Polynomial>07</Polynomial>
+            </CRC>
           </ErrorDetectCorrect>
         </BinaryEncoding>
         <EntryList>
@@ -5574,7 +5582,8 @@
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>
       </MetaCommand>
-      <!-- A Luhn check digit over the command's eight digits. -->
+      <!-- A 4-bit CRC over the command's eight digits: CRC-4/INTERLAKEN,
+           polynomial 3, starting from F and XORed with F at the end. -->
       <MetaCommand name="Send">
         <BaseMetaCommand metaCommandRef="CCSDSCommand">
           <ArgumentAssignmentList>
@@ -5588,8 +5597,12 @@
         <CommandContainer name="SendContainer">
           <BinaryEncoding>
             <ErrorDetectCorrect>
-              <Checksum name="luhn" parameterRef="SendCheck"
-                bitsFromReference="56"/>
+              <CRC width="4" parameterRef="SendCheck"
+                bitsFromReference="56">
+                <Polynomial>03</Polynomial>
+                <InitRemainder>0F</InitRemainder>
+                <FinalXOR>0F</FinalXOR>
+              </CRC>
             </ErrorDetectCorrect>
           </BinaryEncoding>
           <EntryList>

@@ -7,6 +7,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{walk, Error, Item, Lit, Mission, Node};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     app_doc, assert_invalid, assert_invalid_all, assert_loop, command,
     command_with, compile, compile_all, compile_with, field_names, field_vt,
@@ -106,14 +107,15 @@ fn one_document_is_the_same_as_before() {
 }
 
 #[test]
-fn paths_name_exactly_what_they_point_to() {
+fn relative_paths_follow_path_scope() {
     // "a qualified NameReference refers to an item specifically pointed to
     // by the path" (Element Description, 3.3.1 b): from /app, hdr/Packet
     // is /app/hdr/Packet, not /hdr/Packet, under --resolve-open
     // path-scope:exact, which tcs-xtce 0's defaults give. Yamcs looks for
     // it from each enclosing SpaceSystem too, as yamcs-cfs's
     // cfs-ccsds/cfs-cmd is, and so finds /hdr/Packet, which
-    // path-scope:upward does too (undefined 91).
+    // path-scope:upward, the default by the user's decision, does too
+    // (undefined 91).
     let app = app_doc().replace(
         r#"containerRef="../hdr/Packet""#,
         r#"containerRef="hdr/Packet""#,
@@ -122,23 +124,30 @@ fn paths_name_exactly_what_they_point_to() {
         &[&types_doc(), &header_doc(), &app],
         "unresolved container reference 'hdr/Packet'",
     );
-    let m = compile_with(
-        &[&types_doc(), &header_doc(), &app],
-        &Options::resolving("path-scope:upward"),
-    );
-    let status = keyed(&m, "/app/Status");
-    assert_eq!(status.base.unwrap().get(&m.recs).key, "/hdr/Packet");
-    // The readings differ on it, so by default it is refused.
+    // The documents name types by absolute paths from a root, which
+    // absolute-path's default refuses (undefined 101).
+    for opts in [
+        Options::resolving("path-scope:upward"),
+        Options::current("absolute-path:root-named"),
+    ] {
+        let m = compile_with(&[&types_doc(), &header_doc(), &app], &opts);
+        let status = keyed(&m, "/app/Status");
+        assert_eq!(status.base.unwrap().get(&m.recs).key, "/hdr/Packet");
+    }
+    // The readings differ on it, so path-scope:reject refuses it.
     match try_compile_with(
         &[&types_doc(), &header_doc(), &app],
-        &Options::current(""),
+        &Options::current("path-scope:reject"),
     ) {
-        Err(Error::Unsupported(m)) => assert!(
-            m.contains("--resolve-open path-scope:reject rejects it")
-                && m.contains("from /app it names nothing"),
-            "{m}"
-        ),
-        other => panic!("by default: {other:?}"),
+        Err(Error::Unsupported(m)) => {
+            let m = m.render(Spelling::CommandLine);
+            assert!(
+                m.contains("--resolve-open path-scope:reject rejects it")
+                    && m.contains("from /app it names nothing"),
+                "{m}"
+            )
+        }
+        other => panic!("under path-scope:reject: {other:?}"),
     }
 }
 
@@ -153,6 +162,107 @@ fn dot_paths_are_not_searched_upward() {
         &[&types_doc(), &header_doc(), &app],
         "unresolved container reference './Packet'",
     );
+}
+
+/// A mission whose root Sat has X, and whose SpaceSystem Sub, in Sat, has
+/// Y, with a container P of one entry.
+///
+/// # Arguments
+///
+/// * `in_sub` - Whether P is in Sub, rather than in Sat.
+/// * `r`      - P's entry's parameterRef.
+///
+/// # Returns
+///
+/// The document.
+fn own_named(in_sub: bool, r: &str) -> String {
+    let p = format!(
+        r#"<ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="{r}"/></EntryList>
+           </SequenceContainer></ContainerSet>"#
+    );
+    let (root_p, sub_p) = if in_sub { ("", &*p) } else { (&*p, "") };
+    let sub = format!(
+        r#"<SpaceSystem name="Sub"><TelemetryMetaData><ParameterSet>
+             <Parameter name="Y" parameterTypeRef="/Sat/U8"/>
+           </ParameterSet>{sub_p}</TelemetryMetaData></SpaceSystem>"#
+    );
+    mission(
+        &format!(
+            r#"<ParameterTypeSet><IntegerParameterType name="U8"
+                 signed="false"><IntegerDataEncoding sizeInBits="8"/>
+               </IntegerParameterType></ParameterTypeSet>
+             <ParameterSet><Parameter name="X" parameterTypeRef="U8"/>
+             </ParameterSet>{root_p}"#
+        ),
+        "",
+    )
+    .replace("</SpaceSystem>", &format!("{sub}</SpaceSystem>"))
+}
+
+#[test]
+fn a_paths_first_step_may_name_its_own_space_system() {
+    // Undefined 86 on a path's first step: from inside the root Sat,
+    // Sat/X names /Sat/X if Sat counts itself as a node of the tree
+    // searched, and from inside Sub, Sub/Y names /Sat/Sub/Y. Under
+    // path-scope:upward the path names the same from the SpaceSystem
+    // above, so the self-name readings agree; under exact they differ.
+    let outcome = |text: &str, flags: &'static str| match try_compile_with(
+        &[text],
+        &Options::resolving(flags),
+    ) {
+        Ok(_) => "found".to_string(),
+        Err(Error::Unsupported(m)) => {
+            let m = m.to_string();
+            ["self-name:reject", "path-scope:reject"]
+                .iter()
+                .find(|t| m.contains(&format!("[\"{t}\"]) rejects it")))
+                .map_or(m.clone(), |t| t.to_string())
+        }
+        Err(e) => format!("{}: {e}", e.class()),
+    };
+    let unresolved = |r: &str| r.contains("unresolved parameter reference");
+    for text in [own_named(false, "Sat/X"), own_named(true, "Sub/Y")] {
+        for scope in ["reject", "exact", "upward"] {
+            let flags: &'static str =
+                format!("self-name:includes-self,path-scope:{scope}").leak();
+            assert_eq!(outcome(&text, flags), "found", "{flags}");
+        }
+        for (scope, want) in [
+            ("reject", "self-name:reject"),
+            ("exact", "self-name:reject"),
+            ("upward", "found"),
+        ] {
+            let flags: &'static str =
+                format!("self-name:reject,path-scope:{scope}").leak();
+            assert_eq!(outcome(&text, flags), want, "{flags}");
+        }
+        // tcs-xtce 0 didn't read it so, and its pin still doesn't.
+        let flags = "self-name:tcsxtce-0,path-scope:exact";
+        assert!(unresolved(&outcome(&text, flags)), "{flags}");
+        let flags = "self-name:tcsxtce-0,path-scope:reject";
+        assert_eq!(outcome(&text, flags), "path-scope:reject", "{flags}");
+    }
+    // The message names the path to write.
+    let got = try_compile_with(
+        &[&own_named(false, "Sat/X")],
+        &Options::resolving("self-name:reject,path-scope:exact"),
+    )
+    .map(|_| ())
+    .unwrap_err()
+    .to_string();
+    assert!(
+        got.contains("its first step 'Sat' names no SpaceSystem in /Sat")
+            && got.contains("(undefined 86): name it by its path, /Sat/X"),
+        "{got}"
+    );
+    // Only the SpaceSystem the path is written in counts itself where
+    // only it is searched: from Sub, Sat/X stays unresolved under exact.
+    let text = own_named(true, "Sat/X");
+    let flags = "self-name:includes-self,path-scope:exact";
+    assert!(unresolved(&outcome(&text, flags)), "{flags}");
+    let flags = "self-name:includes-self,path-scope:upward";
+    assert_eq!(outcome(&text, flags), "found", "{flags}");
 }
 
 // --- BaseTypeTests ------------------------------------------------------

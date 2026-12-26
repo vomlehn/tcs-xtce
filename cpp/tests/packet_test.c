@@ -11,6 +11,7 @@
 
 #define DEMO_HOOKS /* this file defines the hooks of the demo mission */
 #include "mission/demo.h"
+#include "../../examples/error-text.h"
 
 static int failures = 0;
 
@@ -212,30 +213,34 @@ static int run_orders(void) {
 
 /** Checks the runtime's four ways of rounding a value to an integer,
  * which --resolve-open calibrated-rounding chooses among: half away from zero;
- * half up, with negatives 0 for an unsigned integer, as Yamcs's calibrators
- * do; towards zero, as a Java or C cast does; and half to even, IEEE 754's
- * default. */
+ * half up; towards zero, as a Java or C cast does; and half to even, IEEE
+ * 754's default. Under each, a value that rounds below 0 is out of range for
+ * an unsigned integer, decoded or encoded, and one that rounds to 0 is 0. */
 static void test_rounding(void) {
 	double v = 0;
 	uint64_t raw = 0;
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_AWAY, false) == 3);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_AWAY, false) == -3);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_AWAY, false) == -1);
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_UP, false) == 3);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_UP, false) == -2);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_UP, false) == 0);
-	CHECK(xtce_pk_rounded(0.5, XTCE_PK_ROUND_HALF_UP, false) == 1);
-	CHECK(xtce_pk_rounded(-3.7, XTCE_PK_ROUND_HALF_UP, true) == 0);
-	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_TRUNC, false) == 2);
-	CHECK(xtce_pk_rounded(-2.7, XTCE_PK_ROUND_TRUNC, false) == -2);
-	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_TRUNC, false) == 0);
-	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_EVEN, false) == 2);
-	CHECK(xtce_pk_rounded(3.5, XTCE_PK_ROUND_HALF_EVEN, false) == 4);
-	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_EVEN, false) == -2);
-	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_HALF_EVEN, false) == 3);
-	/* A negative calibrated value of an unsigned type: 0 as Yamcs
-	 * makes it, or out of range. */
-	CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_AWAY) == 3);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_AWAY) == -3);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_AWAY) == -1);
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_UP) == 3);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_UP) == -2);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_HALF_UP) == 0);
+	CHECK(xtce_pk_rounded(0.5, XTCE_PK_ROUND_HALF_UP) == 1);
+	CHECK(xtce_pk_rounded(-3.7, XTCE_PK_ROUND_HALF_UP) == -4);
+	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_TRUNC) == 2);
+	CHECK(xtce_pk_rounded(-2.7, XTCE_PK_ROUND_TRUNC) == -2);
+	CHECK(xtce_pk_rounded(-0.5, XTCE_PK_ROUND_TRUNC) == 0);
+	CHECK(xtce_pk_rounded(2.5, XTCE_PK_ROUND_HALF_EVEN) == 2);
+	CHECK(xtce_pk_rounded(3.5, XTCE_PK_ROUND_HALF_EVEN) == 4);
+	CHECK(xtce_pk_rounded(-2.5, XTCE_PK_ROUND_HALF_EVEN) == -2);
+	CHECK(xtce_pk_rounded(2.7, XTCE_PK_ROUND_HALF_EVEN) == 3);
+	/* A calibrated value of an unsigned type that rounds below 0: out
+	 * of range half up too, never 0; 0 where it rounds to 0. */
+	CHECK(xtce_pk_round_to_int(-3.5, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+				   &err, &v) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_round_to_int(-0.6, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
+				   &err, &v) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_round_to_int(-0.3, 0, 256, XTCE_PK_ROUND_HALF_UP, "x",
 				   &err, &v) == 0 &&
 	      v == 0);
 	CHECK(xtce_pk_round_to_int(-3.7, 0, 256, XTCE_PK_ROUND_HALF_AWAY,
@@ -243,8 +248,15 @@ static void test_rounding(void) {
 	CHECK(xtce_pk_round_to_int(-2.5, -128, 128, XTCE_PK_ROUND_HALF_UP,
 				   "x", &err, &v) == 0 &&
 	      v == -2);
-	/* Into an unsigned encoding. */
+	/* Into an unsigned encoding: out of range half up too, never 0,
+	 * where it rounds below 0; 0 where it rounds to 0. */
 	CHECK(xtce_pk_double_to_int(-3.7, 8, XTCE_PK_UNSIGNED,
+				    XTCE_PK_ROUND_HALF_UP, "x", &err,
+				    &raw) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_double_to_int(-0.6, 16, XTCE_PK_UNSIGNED,
+				    XTCE_PK_ROUND_HALF_UP, "x", &err,
+				    &raw) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(xtce_pk_double_to_int(-0.3, 16, XTCE_PK_UNSIGNED,
 				    XTCE_PK_ROUND_HALF_UP, "x", &err,
 				    &raw) == 0 &&
 	      raw == 0);
@@ -330,6 +342,81 @@ static void test_raw_comparisons(void) {
 	CHECK(strcmp(ENCODE(demo_RawChosen, &e), "Missing") == 0);
 }
 
+/** Reads a packet of A at bit 0, B at bit 16 and C at bit 8, in that
+ * order, checking unused bits.
+ *
+ * @param data  The packet's three bytes.
+ * @return      What the last read or check returned. */
+static int read_placed(const uint8_t data[3]) {
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 3, &e);
+	uint64_t v;
+	size_t used;
+	int rc;
+
+	xtce_pk_read_set_check_unused(&r, true);
+	if ((rc = xtce_pk_read_be(&r, 8, "A", &v)) != 0 ||
+	    (rc = xtce_pk_read_seek(&r, 0, 16, "B")) != 0 ||
+	    (rc = xtce_pk_read_be(&r, 8, "B", &v)) != 0 ||
+	    (rc = xtce_pk_read_seek(&r, 0, 8, "C")) != 0 ||
+	    (rc = xtce_pk_read_be(&r, 8, "C", &v)) != 0)
+		return rc;
+	return xtce_pk_read_used_checked(&r, "P", &used);
+}
+
+/** Checks that bits a location skips over, which a later entry placed
+ * back over them occupies, aren't taken as unused (undefined 6): only
+ * bits no entry occupies once the packet is read are. */
+static void test_gap_filled_later(void) {
+	static const uint8_t data[3] = {0x11, 0x22, 0x33};
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 3, &e);
+	uint64_t v;
+	size_t used;
+
+	CHECK(read_placed(data) == 0);
+	/* A gap no entry fills is still checked: A, then B at bit 16. */
+	xtce_pk_read_set_check_unused(&r, true);
+	CHECK(xtce_pk_read_be(&r, 8, "A", &v) == 0);
+	CHECK(xtce_pk_read_seek(&r, 0, 16, "B") == 0);
+	CHECK(xtce_pk_read_be(&r, 8, "B", &v) == 0);
+	CHECK(xtce_pk_read_used_checked(&r, "P", &used) == XTCE_PK_UNUSED);
+}
+
+/** Reads a 12-bit value that fills bytes from their least significant
+ * bit, as --resolve-open partial-byte-order:lsb-first-fill lays it out,
+ * checking the bits after it.
+ *
+ * @param data  The packet's two bytes.
+ * @param fill  Whether to check them as the layout leaves them.
+ * @return      What the check returned. */
+static int read_filled(const uint8_t data[2], bool fill) {
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 2, &e);
+	uint64_t v;
+	size_t used;
+
+	xtce_pk_read_set_check_unused(&r, true);
+	CHECK(xtce_pk_read_le_yamcs(&r, 12, "V", &v) == 0);
+	CHECK(v == 0xabc);
+	if (fill)
+		return xtce_pk_read_used_checked_fill(&r, "P", &used);
+	return xtce_pk_read_used_checked(&r, "P", &used);
+}
+
+/** Checks that the bits after a value that fills bytes from their least
+ * significant bit are its last byte's most significant ones: 0xABC is
+ * BC 0A, whose four unused bits are the 0 of 0A. */
+static void test_unused_after_fill(void) {
+	static const uint8_t good[2] = {0xbc, 0x0a};
+	static const uint8_t bad[2] = {0xbc, 0x1a};
+
+	CHECK(read_filled(good, true) == 0);
+	CHECK(read_filled(bad, true) == XTCE_PK_UNUSED);
+	/* Checked most significant bit first, the value's own bits fail. */
+	CHECK(read_filled(good, false) == XTCE_PK_UNUSED);
+}
+
 /** Checks checksum fields with an include condition: GatedSum, GatedCheck
  * and GatedCrc, there only when GuardOn is true, and GatedCheck only when
  * GatedData isn't 0 too. An absent one is neither computed nor checked; a
@@ -337,7 +424,7 @@ static void test_raw_comparisons(void) {
 static void test_gated_checksums(void) {
 	static const uint8_t all[] = {
 		0x0a, 0xa9, 0xc0, 0x2a, 0x00, 0x08, 0x01, 0x12, 0x34, 0x47,
-		0x05, 0x55, 0x77, 0x8c, 0x13};
+		0x05, 0x1b, 0x77, 0xa2, 0xd0};
 	static const uint8_t none[] = {
 		0x0a, 0xa9, 0xc0, 0x2a, 0x00, 0x03, 0x00, 0x12, 0x34, 0x77};
 	static const uint8_t no_check[] = {
@@ -389,6 +476,49 @@ static void test_gated_checksums(void) {
 	}
 }
 
+/** Counts the frames a stream gives.
+ *
+ * @param ctx    The count, an int.
+ * @param frame  The frame's bytes, unused.
+ * @param len    How many there are, unused. */
+static void count_frame(void* ctx, const uint8_t* frame, size_t len) {
+	(void)frame;
+	(void)len;
+	++*(int*)ctx;
+}
+
+/** Checks that a generated stream's synchronizer gives its status: two
+ * Downlink frames and the next one's sync marker lock it
+ * (verifyToLockGoodFrames is 2), and three frames' worth of zeros, with no
+ * markers, send it through Check back to Search, where AutoInvert
+ * (badFramesToAutoInvert is 3) inverts it. */
+static void test_stream_status(void) {
+	static demo_DownlinkStream dl;
+	uint8_t lock[36], loss[48] = {0};
+	static const uint8_t marker[4] = {0x1a, 0xcf, 0xfc, 0x1d};
+	xtce_pk_sync_status st;
+	int frames = 0;
+
+	memcpy(lock, marker, 4);
+	memset(lock + 4, 0x11, 12);
+	memcpy(lock + 16, marker, 4);
+	memset(lock + 20, 0x22, 12);
+	memcpy(lock + 32, marker, 4);
+	demo_DownlinkStream_init(&dl);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_LOCK] == 0);
+	demo_DownlinkStream_push(&dl, lock, sizeof lock, count_frame, &frames);
+	CHECK(frames == 1);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_LOCK && st.entered[XTCE_PK_VERIFY] == 1
+	      && st.entered[XTCE_PK_LOCK] == 1
+	      && st.entered[XTCE_PK_CHECK] == 0);
+	demo_DownlinkStream_push(&dl, loss, sizeof loss, count_frame, &frames);
+	st = xtce_pk_frame_sync_status(&dl.sync);
+	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_SEARCH] == 1
+	      && st.entered[XTCE_PK_CHECK] == 1 && st.inverted);
+}
+
 /** Runs the tests.
  *
  * @return  EXIT_SUCCESS if every check passes, else EXIT_FAILURE. */
@@ -411,6 +541,9 @@ int main(void) {
 	test_member_alarms();
 	test_raw_comparisons();
 	test_gated_checksums();
+	test_gap_filled_later();
+	test_unused_after_fill();
+	test_stream_status();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
 	demo_Housekeeping_init(&hk2);
@@ -622,6 +755,30 @@ int main(void) {
 		xtce_pk_error_message(&err, msg, sizeof msg);
 		CHECK(strstr(msg, "excluded-value:ignore") != NULL);
 	}
+	/* The examples' error text, given a buffer too small for the
+	 * message: it says so and gives the whole message's length, as
+	 * xtce_pk_error_message does (examples/error-text.h). */
+	{
+		char whole[512], small[48], tiny[8], one[1];
+		int need = example_error_text(&err, whole, sizeof whole);
+		char want[64];
+
+		CHECK(need > 0 && (size_t)need < sizeof whole);
+		CHECK(strlen(whole) == (size_t)need);
+		CHECK(example_error_text(&err, small, sizeof small) == need);
+		snprintf(want, sizeof want, "[cut short: %d characters in all]",
+			 need);
+		CHECK(strlen(small) == sizeof small - 1);
+		CHECK(strstr(small, want) != NULL);
+		/* What is left of the message still starts it. */
+		CHECK(strncmp(small, whole, 8) == 0);
+		/* A buffer too small for the note holds its beginning. */
+		CHECK(example_error_text(&err, tiny, sizeof tiny) == need);
+		CHECK(strlen(tiny) == sizeof tiny - 1 &&
+		      strncmp(tiny, "...[cut", 7) == 0);
+		CHECK(example_error_text(&err, one, sizeof one) == need);
+		CHECK(one[0] == '\0');
+	}
 	untimed.has_coarse_time = false;
 	CHECK(strcmp(ENCODE(demo_Event, &untimed), "Excluded") == 0);
 	CHECK(err.field && strcmp(err.field, "FineTime") == 0);
@@ -637,6 +794,11 @@ int main(void) {
 	/* Arrays, repeated entries and sizes from other fields. */
 	{
 		demo_Samples s, s2;
+		static const uint8_t hello[] = {
+			0x08, 0xfa, 0xc0, 0x2a, 0x00, 0x13, 0x03, 0x00, 0x01,
+			0xff, 0xfe, 0x7f, 0xff, 0x12, 0x34, 0x56, 0x8a, 0x0a,
+			0xd0, 0xca, 0xd8, 0xd8, 0xde, 0x05, 0xbd, 0x5a,
+		};
 		size_t i;
 		char msg[128];
 		demo_Samples_init(&s);
@@ -690,10 +852,19 @@ int main(void) {
 		s.label_size = 4;
 		SET_STR(s.label_, "abcde");
 		CHECK(strcmp(ENCODE(demo_Samples, &s), "TooLong") == 0);
+		/* A label that fills its size leaves no room for its
+		 * terminator, which must lie within it, under --resolve-open
+		 * missing-terminator:runtime-error, the default; and a packet
+		 * whose label holds none within its size is refused. */
 		SET_STR(s.label_, "abcd");
-		CHECK(strcmp(ENCODE(demo_Samples, &s), "Ok") == 0);
-		CHECK(demo_Samples_decode(&s2, buf, len, &err) == 0 &&
-		      strcmp(s2.label_.data, "abcd") == 0);
+		CHECK(strcmp(ENCODE(demo_Samples, &s), "TooLong") == 0);
+		/* Its label is "hello" in a size of 5 bytes. */
+		CHECK(demo_Samples_decode(&s2, hello, sizeof hello, &err) ==
+		      XTCE_PK_UNTERMINATED);
+		CHECK(strcmp(err.field, "Label") == 0);
+		xtce_pk_error_message(&err, msg, sizeof msg);
+		CHECK(strstr(msg, "termination character") != NULL);
+		SET_STR(s.label_, "abc");
 		s.has_grid = false;
 		CHECK(strcmp(ENCODE(demo_Samples, &s), "Missing") == 0);
 	}
@@ -1399,7 +1570,8 @@ int main(void) {
 		static const uint8_t data[4] = {0x41, 0x42, 0x00, 0x43};
 		xtce_pk_string_spec spec = {true, 32, 32, false,
 					    NULL, 0,  0,  XTCE_PK_UTF8, false,
-					    XTCE_PK_TAG_BYTES, false, false};
+					    XTCE_PK_TAG_BYTES, false, false,
+					    false};
 		char out[8];
 		size_t n;
 		uint8_t o[4];
@@ -1425,13 +1597,13 @@ int main(void) {
 		static const uint8_t term[1] = {0};
 		xtce_pk_string_spec fill = {
 			true,  32,    32,   false, NULL, 0, 0, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BYTES, true, false};
+			false, XTCE_PK_TAG_BYTES, true, false, false};
 		xtce_pk_string_spec bits = {
 			false, 48,    48,   false, NULL, 0, 8, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BITS, false, false};
+			false, XTCE_PK_TAG_BITS, false, false, false};
 		xtce_pk_string_spec ends = {
 			true,  40,    40,   true,  term, 1, 0, XTCE_PK_UTF8,
-			false, XTCE_PK_TAG_BYTES, false, true};
+			false, XTCE_PK_TAG_BYTES, false, true, false};
 		char out[8];
 		size_t n;
 		uint8_t o[5];
@@ -1455,9 +1627,10 @@ int main(void) {
 		w = xtce_pk_writer_init(o, sizeof o, &err);
 		CHECK(xtce_pk_write_string(&w, &ends, "ABCDE", 5, "f") ==
 		      XTCE_PK_TOO_LONG);
+		/* No terminator where one must follow. */
 		r = xtce_pk_reader_init((const uint8_t *)"ABCDE", 5, &err);
 		CHECK(xtce_pk_read_string(&r, &ends, "f", out, sizeof out,
-					  &n) == XTCE_PK_TOO_LONG);
+					  &n) == XTCE_PK_UNTERMINATED);
 	}
 
 	{

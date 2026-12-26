@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Algorithm outputs and fields with a ValidityCondition whose names
+     generated code changes, because they are reserved there (w, r, value,
+     len) or aren't in snake case (seqCount, upTime, W): the run-time codec
+     reports each by its XTCE name, as rust/tcsxtce-parse/tests/
+     derived_names.rs, cpp/tests/dyn_test.c and python/tests/
+     test_dynxtce.py check.
+
+     Container P holds the bytes X, len and upTime, len and upTime valid
+     only when X is 1. MathAlgorithms give w = X + 1, r = X + 2,
+     seqCount = X + 3, value = X + 4, and Sub's W = X + 5. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+<TelemetryMetaData>
+  <ParameterTypeSet>
+    <IntegerParameterType name="U8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    <FloatParameterType name="F" sizeInBits="64"/>
+  </ParameterTypeSet>
+  <ParameterSet>
+    <Parameter name="X" parameterTypeRef="U8"/>
+    <Parameter name="len" parameterTypeRef="U8"><ParameterProperties>
+      <ValidityCondition><Comparison parameterRef="X" value="1"/>
+      </ValidityCondition></ParameterProperties></Parameter>
+    <Parameter name="upTime" parameterTypeRef="U8"><ParameterProperties>
+      <ValidityCondition><Comparison parameterRef="X" value="1"/>
+      </ValidityCondition></ParameterProperties></Parameter>
+    <Parameter name="w" parameterTypeRef="F"/>
+    <Parameter name="r" parameterTypeRef="F"/>
+    <Parameter name="seqCount" parameterTypeRef="F"/>
+    <Parameter name="value" parameterTypeRef="F"/>
+  </ParameterSet>
+  <ContainerSet><SequenceContainer name="P"><EntryList>
+    <ParameterRefEntry parameterRef="X"/>
+    <ParameterRefEntry parameterRef="len"/>
+    <ParameterRefEntry parameterRef="upTime"/>
+  </EntryList></SequenceContainer></ContainerSet>
+  <AlgorithmSet>
+    <MathAlgorithm name="MakeW"><MathOperation outputParameterRef="w">
+      <ParameterInstanceRefOperand parameterRef="X"/>
+      <ValueOperand>1</ValueOperand><Operator>+</Operator>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
+    </MathOperation></MathAlgorithm>
+    <MathAlgorithm name="MakeR"><MathOperation outputParameterRef="r">
+      <ParameterInstanceRefOperand parameterRef="X"/>
+      <ValueOperand>2</ValueOperand><Operator>+</Operator>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
+    </MathOperation></MathAlgorithm>
+    <MathAlgorithm name="MakeSeq">
+      <MathOperation outputParameterRef="seqCount">
+      <ParameterInstanceRefOperand parameterRef="X"/>
+      <ValueOperand>3</ValueOperand><Operator>+</Operator>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
+    </MathOperation></MathAlgorithm>
+    <MathAlgorithm name="MakeValue">
+      <MathOperation outputParameterRef="value">
+      <ParameterInstanceRefOperand parameterRef="X"/>
+      <ValueOperand>4</ValueOperand><Operator>+</Operator>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
+    </MathOperation></MathAlgorithm>
+    <MathAlgorithm name="MakeBigW">
+      <MathOperation outputParameterRef="Sub/W">
+      <ParameterInstanceRefOperand parameterRef="X"/>
+      <ValueOperand>5</ValueOperand><Operator>+</Operator>
+      <TriggerSet><OnContainerUpdateTrigger containerRef="P"/></TriggerSet>
+    </MathOperation></MathAlgorithm>
+  </AlgorithmSet>
+</TelemetryMetaData>
+<SpaceSystem name="Sub"><TelemetryMetaData>
+  <ParameterTypeSet><FloatParameterType name="F" sizeInBits="64"/>
+  </ParameterTypeSet>
+  <ParameterSet><Parameter name="W" parameterTypeRef="F"/></ParameterSet>
+</TelemetryMetaData></SpaceSystem>
+</SpaceSystem>

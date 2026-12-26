@@ -46,8 +46,9 @@ struct Bounds {
 
 /// Converts one alarm range to a band. Outside, an inclusive bound is on
 /// the side in alarm, as the Element Description's example
-/// (4.3.2.3.7.2.1) has it, unless `alarm-bounds:bound-normal` puts it on the
-/// normal side.
+/// (4.3.2.3.7.2.1, p. 4-58) has it, where the specification and the
+/// schema leave it open (ambiguous 13), unless `--match-implementation
+/// alarm-bounds:yamcs` puts it on the normal side, as Yamcs does.
 ///
 /// # Arguments
 ///
@@ -70,7 +71,7 @@ fn band(
     let lo = r.min_inclusive.or(r.min_exclusive);
     let hi = r.max_inclusive.or(r.max_exclusive);
     // The band's bounds are the normal values'.
-    let alarm_side = !inside && res.is("alarm-bounds", "bound-in-alarm");
+    let alarm_side = !inside && res.departs("alarm-bounds").is_none();
     Band {
         level,
         lo: lo.map(|v| Num::Float(v * unit)),
@@ -119,7 +120,7 @@ fn both_bounds(r: &Bounds, what: &str, where_: &str) -> Result<()> {
 /// Refuses an enumeration type whose alarms name a label it doesn't
 /// have. XTCE asks for the check: "An additional check needs to be
 /// performed to ensure that the enumeration values in the alarms are
-/// valid enumeration values for the Parameter."
+/// valid enumeration values for the Parameter" (XTCE 1.3 schema, line 6080).
 ///
 /// # Arguments
 ///
@@ -282,26 +283,22 @@ fn inside_form(form: Option<x::RangeFormType>, res: &Resolutions) -> bool {
     }
 }
 
-/// Rejects, as `range-form:reject` and `alarm-bounds:reject` ask, an
-/// alarm range whose reading those issues leave open: one without a
-/// `rangeForm` (contradictory 33), and one of the outside form with a
-/// bound, which side of which is in alarm the documents disagree on
-/// (ambiguous 13). An inside range's bounds are read alike.
+/// Rejects, as `range-form:reject` asks, an alarm range without a
+/// `rangeForm`, which the schema makes outside and the Element
+/// Description inside (contradictory 33).
 ///
 /// # Arguments
 ///
 /// * `form`   - The range's rangeForm, if it has one.
-/// * `bounds` - Whether it gives any bound.
 /// * `res`    - The resolutions of what XTCE leaves open.
 /// * `what`   - The ranges, for the message.
 /// * `where_` - What has them, for the message.
 ///
 /// # Errors
 ///
-/// Invalid, if either issue's `reject` rejects it.
+/// Invalid, if `range-form:reject` rejects it.
 fn reject_open_range(
     form: Option<x::RangeFormType>,
-    bounds: bool,
     res: &Resolutions,
     what: &str,
     where_: &str,
@@ -316,22 +313,11 @@ fn reject_open_range(
             ),
         );
     }
-    if bounds && !inside_form(form, res) && res.is("alarm-bounds", "reject") {
-        return rejected(
-            "alarm-bounds",
-            where_,
-            &format!(
-                "{what} is of the outside form and has a bound, and \
-             whether a value at an inclusive or exclusive bound is in \
-             alarm is read both ways (ambiguous 13)"
-            ),
-        );
-    }
     Ok(())
 }
 
-/// Rejects, as `range-form:reject` and `alarm-bounds:reject` ask, the
-/// ranges of an AlarmRanges whose reading those issues leave open.
+/// Rejects, as `range-form:reject` asks, the ranges of an AlarmRanges
+/// without a `rangeForm` (contradictory 33).
 ///
 /// # Arguments
 ///
@@ -342,20 +328,14 @@ fn reject_open_range(
 ///
 /// # Errors
 ///
-/// Invalid, if either issue's `reject` rejects them.
+/// Invalid, if `range-form:reject` rejects them.
 fn reject_open_ranges(
     ranges: RangesRef<'_>,
     res: &Resolutions,
     what: &str,
     where_: &str,
 ) -> Result<()> {
-    let bounds = ranges.levels().iter().flatten().any(|r| {
-        r.min_inclusive.is_some()
-            || r.min_exclusive.is_some()
-            || r.max_inclusive.is_some()
-            || r.max_exclusive.is_some()
-    });
-    reject_open_range(ranges.range_form(), bounds, res, what, where_)
+    reject_open_range(ranges.range_form(), res, what, where_)
 }
 
 /// Converts an AlarmRanges to bands.
@@ -517,31 +497,50 @@ impl Compiler<'_> {
         if da.is_none() && cl.is_none() {
             return None;
         }
+        // A CommandMetaData's type, whose alarm on a value set rather than
+        // decoded is undefined 153.
+        let command = self.command_ptypes.contains(key);
         let mut build = || -> Result<Alarm> {
             let mut default = match &da {
                 Some(a) => Some(self.alarm_def(key, a, vt, where_)?),
                 None => None,
             };
-            // A disabled context alarm disables the alarm when it is the
-            // one chosen, or whenever it is reached (ambiguous 14): then
-            // no context after it, nor the default, applies, as if the
-            // default were it.
+            // A disabled context alarm whose match holds ends the search
+            // with no alarm active, as the XTCE 1.3 schema's annotation
+            // of `disabled` says: the evaluators see to that. Whether one
+            // whose match doesn't hold disables the alarm too, when the
+            // search reaches it, is read both ways (ambiguous 14); under
+            // `reached`, no context after it, nor the default, applies,
+            // as if the default were it. Under most-severe the search
+            // reaches every context, so one disabled context disables
+            // the whole alarm.
             let reached = self.resolve.is("alarm-disabled", "reached");
+            let most_severe = self.resolve.is("context-alarms", "most-severe");
             let all: Vec<_> = cl.iter().flatten().collect();
+            let off = |ca: &&AlarmView<'_>| ca.disabled == Some(true);
             let followed = |i: usize| i + 1 < all.len() || da.is_some();
-            let disables = all
-                .iter()
-                .enumerate()
-                .any(|(i, ca)| ca.disabled == Some(true) && followed(i));
+            // Under most-severe, the readings differ wherever another
+            // definition gives a level the disabled one may take away;
+            // otherwise, only where one follows it.
+            let disables = if most_severe {
+                all.iter().any(off) && all.len() + usize::from(da.is_some()) > 1
+            } else {
+                all.iter().enumerate().any(|(i, ca)| off(ca) && followed(i))
+            };
             if disables && self.resolve.is("alarm-disabled", "reject") {
-                return rejected(
-                    "alarm-disabled",
-                    where_,
+                let why = if most_severe {
+                    "a disabled ContextAlarm is in a list whose levels are \
+                     compared (context-alarms:most-severe) with another \
+                     context alarm or a DefaultAlarm, and whether it \
+                     disables them when its own match doesn't hold is read \
+                     both ways (ambiguous 14)"
+                } else {
                     "a disabled ContextAlarm is followed by another context \
                      alarm or a DefaultAlarm, and whether it disables them \
                      when its own match doesn't hold is read both ways \
-                     (ambiguous 14)",
-                );
+                     (ambiguous 14)"
+                };
+                return rejected("alarm-disabled", where_, why);
             }
             // A run of samples counted towards minViolations or
             // minConformance may carry across a change of context or not
@@ -571,6 +570,10 @@ impl Compiler<'_> {
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
                     default = Some(self.alarm_def(key, ca, vt, where_)?);
+                    if most_severe {
+                        // Reached whatever the contexts before it give.
+                        contexts.clear();
+                    }
                     break;
                 }
                 let m = ca.context_match.expect("a context alarm's match");
@@ -588,6 +591,7 @@ impl Compiler<'_> {
                 contexts,
                 note: String::new(),
                 key: String::new(),
+                command,
             })
         };
         let note = match build() {
@@ -595,11 +599,11 @@ impl Compiler<'_> {
             // A loop is an error in the documents, not a gap.
             Err(Error::Cycle(m)) => {
                 self.invalid.extend(m.issues().iter().cloned());
-                m.into()
+                m.marked()
             }
             Err(Error::Invalid(m)) => {
                 let place = self.place(path, t.at());
-                let text = m.as_str().to_string();
+                let text = m.marked();
                 self.invalid.extend(
                     m.into_issues()
                         .into_iter()
@@ -607,7 +611,7 @@ impl Compiler<'_> {
                 );
                 text
             }
-            Err(Error::Unsupported(m)) => m.into(),
+            Err(Error::Unsupported(m)) => m.marked(),
         };
         Some(Alarm {
             path: path.clone(),
@@ -615,6 +619,7 @@ impl Compiler<'_> {
             contexts: Vec::new(),
             note,
             key: String::new(),
+            command,
         })
     }
 
@@ -730,11 +735,33 @@ impl Compiler<'_> {
                 .unwrap_or(conform),
             change: None,
             custom: None,
+            disabled: false,
         };
         if a.disabled == Some(true) {
-            return Ok(d);
+            // No alarm is active where it applies, so no run of samples
+            // keeps one raised either.
+            return Ok(AlarmDef {
+                min_violations: 1,
+                min_conformance: 1,
+                disabled: true,
+                ..d
+            });
         }
         if let Some(c) = a.custom {
+            // The schema's algorithm returns a boolean and gives no level
+            // (undefined 42); hook-level takes the level the hook returns.
+            if self.resolve.is("custom-alarm-level", "reject") {
+                return rejected(
+                    "custom-alarm-level",
+                    where_,
+                    &format!(
+                        "a CustomAlarm, whose algorithm {} the schema says \
+                         returns a boolean, true or false, without saying \
+                         which alarm level true raises (undefined 42)",
+                        crate::pyfmt::repr(&c.input_algorithm.name)
+                    ),
+                );
+            }
             let alg = &c.input_algorithm;
             let (def, origin) = self.custom_alarm_origin(key, c);
             let q = self.algorithm(AlgorithmDef {
@@ -786,15 +813,55 @@ impl Compiler<'_> {
                     vt.kind
                 ));
             }
-            if cr.span_of_interest_in_seconds.is_some_and(|s| s != 0.0) {
-                return unsupported(format!(
-                    "{where_}: ChangeAlarmRanges with a \
-                     spanOfInterestInSeconds"
-                ));
+            let given = RangesRef::Change(cr)
+                .levels()
+                .iter()
+                .filter(|r| r.is_some())
+                .count();
+            if given > 1
+                && inside_form(
+                    RangesRef::Change(cr).range_form(),
+                    &self.resolve,
+                )
+                && self.resolve.is("change-inside-order", "reject")
+            {
+                return crate::resolve::rejected(
+                    "change-inside-order",
+                    where_,
+                    &format!(
+                        "its ChangeAlarmRanges has {given} ranges of the \
+                         inside form, and the schema orders a change \
+                         alarm's ranges, each more severe one's \
+                         maxInclusive at least the last's, only as the \
+                         outside form nests them (incomplete 29)"
+                    ),
+                );
             }
             let per_second = cr
                 .change_type
                 .is_none_or(|c| c == x::ChangeSpanType::ChangePerSecond);
+            if cr.span_of_interest_in_seconds.is_some_and(|s| s != 0.0) {
+                if !per_second {
+                    return unsupported(format!(
+                        "{where_}: ChangeAlarmRanges of a change per sample \
+                         with a spanOfInterestInSeconds"
+                    ));
+                }
+                return crate::resolve::rejected_only(
+                    "change-seconds-span",
+                    where_,
+                    "its ChangeAlarmRanges of a change per second has a \
+                     spanOfInterestInSeconds other than 0, which the \
+                     schema says is used to calculate the change without \
+                     saying which earlier sample it is taken from, or \
+                     whether the change over the span is divided by it \
+                     (incomplete 30). The reading that accepts it, \
+                     change-seconds-span:per-second, isn't built, as it \
+                     needs every sample of the span kept, a number nothing \
+                     in the document bounds; leave spanOfInterestInSeconds \
+                     out, or 0",
+                );
+            }
             // A change per second waits for spanOfInterestInSamples under
             // the schema, and ignores it under the Element Description
             // (contradictory 71), whatever it is.
@@ -811,16 +878,44 @@ impl Compiler<'_> {
                 );
             }
             let absolute = change_sign(cr, &self.resolve, where_)?;
+            let percent =
+                cr.change_basis == Some(x::ChangeBasisType::PercentageChange);
+            let (zero_no_alarm, zero_infinite, negative_signed) = if percent {
+                percent_change_baseline(&self.resolve, where_)?
+            } else {
+                (false, false, false)
+            };
+            let no_level =
+                change_too_few(&self.resolve, where_, "ChangeAlarmRanges")?;
+            let samples = cr
+                .span_of_interest_in_samples
+                .filter(|n| *n != 0)
+                .unwrap_or(1);
+            // A change per second's span is contradictory 71's.
+            let (per_sample, decimate) = if !per_second && samples > 1 {
+                change_sample_span(&self.resolve, where_, samples)?
+            } else {
+                (false, false)
+            };
+            let (unjudged_none, unjudged_carry) = if decimate {
+                change_unjudged(&self.resolve, where_, samples)?
+            } else {
+                (false, false)
+            };
             d.change = Some(Change {
                 bands: range_bands(RangesRef::Change(cr), 1.0, &self.resolve),
                 per_second,
-                percent: cr.change_basis
-                    == Some(x::ChangeBasisType::PercentageChange),
-                samples: cr
-                    .span_of_interest_in_samples
-                    .filter(|n| *n != 0)
-                    .unwrap_or(1),
+                percent,
+                samples,
                 absolute,
+                no_level,
+                per_sample,
+                decimate,
+                unjudged_none,
+                unjudged_carry,
+                zero_no_alarm,
+                zero_infinite,
+                negative_signed,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -859,6 +954,11 @@ impl Compiler<'_> {
                 where_,
                 "a ChangePerSecondAlarmRanges's change per time",
             )?;
+            let no_level = change_too_few(
+                &self.resolve,
+                where_,
+                "ChangePerSecondAlarmRanges",
+            )?;
             d.change = Some(Change {
                 bands: range_bands(
                     RangesRef::Time(cr),
@@ -869,6 +969,14 @@ impl Compiler<'_> {
                 percent: false,
                 samples: 1,
                 absolute: false,
+                no_level,
+                per_sample: false,
+                decimate: false,
+                unjudged_none: false,
+                unjudged_carry: false,
+                zero_no_alarm: false,
+                zero_infinite: false,
+                negative_signed: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -895,13 +1003,8 @@ impl Compiler<'_> {
         let mut multi = Vec::new();
         for r in a.multi.iter().flat_map(|m| m.range.iter()) {
             let level = r.level.map(level_of).unwrap_or(0);
-            let bounds = r.min_inclusive.is_some()
-                || r.min_exclusive.is_some()
-                || r.max_inclusive.is_some()
-                || r.max_exclusive.is_some();
             reject_open_range(
                 r.range_form,
-                bounds,
                 &self.resolve,
                 "a range of an AlarmMultiRanges",
                 where_,
@@ -930,7 +1033,12 @@ impl Compiler<'_> {
             } else {
                 level_index(self.resolve.get("multi-range-outside"))
             };
-            let gaps = uncovered(&multi, lv);
+            // An outside range's middle, between its bounds, is normal
+            // under multi-range-inside:normal-inside, and otherwise in no
+            // range unless another range covers it (ambiguous 26).
+            let middles =
+                self.resolve.is("multi-range-inside", "normal-inside");
+            let gaps = uncovered(&multi, lv, middles);
             let reachable = |g: &Band| {
                 vt.kind != "int" || {
                     let b = int_band(g, vt);
@@ -940,6 +1048,25 @@ impl Compiler<'_> {
                     }
                 }
             };
+            let in_middle = |g: &Band| {
+                let x = inner_value(g);
+                multi.iter().any(|b| !b.inside && in_bounds(b, x))
+            };
+            if self.resolve.is("multi-range-inside", "reject")
+                && gaps.iter().any(|g| reachable(g) && in_middle(g))
+            {
+                return rejected(
+                    "multi-range-inside",
+                    where_,
+                    "a range of an AlarmMultiRanges of the outside form, \
+                     which is in alarm only beyond its minimum and maximum, \
+                     leaves values between them that no other range \
+                     covers, and the schema both draws the outside form \
+                     with normal values in the middle and calls values in \
+                     no range non-normal (ambiguous 26); a range at normal \
+                     over them says which is meant",
+                );
+            }
             if reject && gaps.iter().any(reachable) {
                 return rejected(
                     "multi-range-outside",
@@ -976,6 +1103,9 @@ impl Compiler<'_> {
                     level_of(ea.alarm_level),
                 ));
             }
+        }
+        if vt.kind == "enum" {
+            unlisted_alarm(&mut d, vt, &self.resolve, where_)?;
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
             let p = &sa.match_pattern;
@@ -1179,10 +1309,189 @@ fn symmetric(r: &x::FloatRangeType) -> bool {
     none || inclusive || exclusive
 }
 
+/// Reads what a change alarm gives a sample with fewer samples before it
+/// than it compares with, as `--resolve-open change-too-few` says
+/// (incomplete 18): the schema says only that the alarm waits for them
+/// before it triggers.
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+/// * `ranges` - The ranges' element, for the message.
+///
+/// # Returns
+///
+/// Whether such a sample has no level at all, rather than the ranges
+/// raising nothing.
+///
+/// # Errors
+///
+/// Unsupported, under `change-too-few:reject`.
+fn change_too_few(
+    res: &Resolutions,
+    where_: &str,
+    ranges: &str,
+) -> Result<bool> {
+    match res.get("change-too-few") {
+        "reject" => rejected(
+            "change-too-few",
+            where_,
+            &format!(
+                "its {ranges} can't judge a monitor's first samples, which \
+                 have too few samples before them to take a change from, \
+                 and XTCE doesn't say whether such a sample's level is \
+                 normal or it has none (incomplete 18)"
+            ),
+        ),
+        r => Ok(r == "no-level"),
+    }
+}
+
+/// Reads how a ChangeAlarmRanges of a change per sample uses a
+/// spanOfInterestInSamples above 1, as `--resolve-open
+/// change-sample-span` says (contradictory 88): the schema takes the
+/// change over that many samples, the Element Description uses only one
+/// sample in every that many.
+///
+/// # Arguments
+///
+/// * `res`     - The resolutions of what XTCE leaves open.
+/// * `where_`  - What has the ranges, for the message.
+/// * `samples` - The spanOfInterestInSamples.
+///
+/// # Returns
+///
+/// Whether the change over the span is divided by `samples`
+/// (`per-sample`), and whether only one sample in every `samples` is
+/// judged (`decimate`); neither under `total`, which judges each sample
+/// by its whole change over the span.
+///
+/// # Errors
+///
+/// Unsupported, under `change-sample-span:reject`.
+fn change_sample_span(
+    res: &Resolutions,
+    where_: &str,
+    samples: i64,
+) -> Result<(bool, bool)> {
+    match res.get("change-sample-span") {
+        "reject" => rejected(
+            "change-sample-span",
+            where_,
+            &format!(
+                "its ChangeAlarmRanges has a spanOfInterestInSamples of \
+                 {samples}, which the schema reads as taking each sample's \
+                 change over the {samples} samples before it and the \
+                 Element Description as judging only one sample in every \
+                 {samples} (contradictory 88)"
+            ),
+        ),
+        "per-sample" => Ok((true, false)),
+        "decimate" => Ok((false, true)),
+        _ => Ok((false, false)),
+    }
+}
+
+/// Reads what level a sample between those a ChangeAlarmRanges judges
+/// under `--resolve-open change-sample-span:decimate` has, as
+/// `--resolve-open change-unjudged` says (incomplete 19): the Element
+/// Description judges one sample in every spanOfInterestInSamples, and
+/// says nothing of the others.
+///
+/// # Arguments
+///
+/// * `res`     - The resolutions of what XTCE leaves open.
+/// * `where_`  - What has the ranges, for the message.
+/// * `samples` - The spanOfInterestInSamples.
+///
+/// # Returns
+///
+/// Whether such a sample has no level, and whether it keeps the level
+/// last reported; neither when the change ranges raise nothing for it.
+///
+/// # Errors
+///
+/// Unsupported, under `change-unjudged:reject`.
+fn change_unjudged(
+    res: &Resolutions,
+    where_: &str,
+    samples: i64,
+) -> Result<(bool, bool)> {
+    match res.get("change-unjudged") {
+        "reject" => rejected(
+            "change-unjudged",
+            where_,
+            &format!(
+                "its ChangeAlarmRanges judges only one sample in every \
+                 {samples}, as --resolve-open change-sample-span:decimate \
+                 reads its spanOfInterestInSamples, and XTCE doesn't say \
+                 what level the samples between those judged have \
+                 (incomplete 19)"
+            ),
+        ),
+        "no-level" => Ok((true, false)),
+        "carry-previous" => Ok((false, true)),
+        _ => Ok((false, false)),
+    }
+}
+
+/// Reads how a ChangeAlarmRanges with changeBasis="percentageChange"
+/// takes the percentage of an earlier sample of 0 or below, as
+/// `--resolve-open percent-change-baseline-zero` and
+/// `percent-change-baseline-negative` say (incomplete 22): XTCE says the
+/// change is a percentage, and not what it is of a sample of 0, nor
+/// whether a negative sample's sign is kept.
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What has the ranges, for the message.
+///
+/// # Returns
+///
+/// Whether an earlier sample of 0 lets the ranges raise nothing
+/// (`no-alarm`), whether it gives an infinite change (`infinite`),
+/// neither under `error`; and whether a negative earlier sample divides
+/// the change signed (`signed`) rather than as its absolute value.
+///
+/// # Errors
+///
+/// Unsupported, under `percent-change-baseline-zero:reject` or
+/// `percent-change-baseline-negative:reject`.
+fn percent_change_baseline(
+    res: &Resolutions,
+    where_: &str,
+) -> Result<(bool, bool, bool)> {
+    let zero = res.get("percent-change-baseline-zero");
+    if zero == "reject" {
+        return rejected(
+            "percent-change-baseline-zero",
+            where_,
+            "its ChangeAlarmRanges takes the change as a percentage of the \
+             earlier sample (changeBasis=\"percentageChange\"), and XTCE \
+             doesn't say what the change is when that sample is 0 \
+             (incomplete 22)",
+        );
+    }
+    let negative = res.get("percent-change-baseline-negative");
+    if negative == "reject" {
+        return rejected(
+            "percent-change-baseline-negative",
+            where_,
+            "its ChangeAlarmRanges takes the change as a percentage of the \
+             earlier sample (changeBasis=\"percentageChange\"), and XTCE \
+             doesn't say whether the change is divided by a negative \
+             sample or by its absolute value (incomplete 22)",
+        );
+    }
+    Ok((zero == "no-alarm", zero == "infinite", negative == "signed"))
+}
+
 /// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open
 /// change-sign` says (contradictory 27): the schema takes "the absolute
-/// value of each range and sampled value", the Element Description's
-/// examples compare the signed change.
+/// value of each range and sampled value" (XTCE 1.3 schema, line 5920), the
+/// Element Description's examples compare the signed change.
 ///
 /// # Arguments
 ///
@@ -1235,7 +1544,7 @@ fn change_sign(
                 return unsupported(format!(
                     "{where_}: a ChangeAlarmRanges range has a negative bound \
                      and isn't symmetric about zero, and under \
-                     --resolve-open change-sign:absolute nothing says what \
+                     \x02--resolve-open change-sign:absolute nothing says what \
                      the absolute value of such a range is (contradictory \
                      27): give the range bounds of 0 or more, or make it \
                      symmetric about zero, or give change-sign:signed"
@@ -1244,6 +1553,67 @@ fn change_sign(
             Ok(true)
         }
         _ => Ok(false),
+    }
+}
+
+/// Gives an enumeration's raw values that no label lists the level that
+/// `--resolve-open unlisted-enum-alarm` chooses (undefined 46), where
+/// `unlisted-enum:accept` lets a packet hold one: the schema makes such a
+/// value an alarm case without saying at which level, and
+/// `defaultAlarmLevel` is for values no EnumerationAlarm matches,
+/// without saying whether such a value is one. Under `default-level`
+/// they keep `defaultAlarmLevel`. Under a level's name they take that
+/// level: the labels that no EnumerationAlarm names are given the
+/// alarm's `defaultAlarmLevel` as alarms of their own, and the alarm's
+/// default becomes the level, which every value in no label then takes.
+///
+/// # Arguments
+///
+/// * `d`      - The alarm, its label alarms and default level compiled.
+/// * `vt`     - The enumerated type it watches.
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What the type is, for the message.
+///
+/// # Errors
+///
+/// Unsupported, under `unlisted-enum-alarm:reject`, the default, if the
+/// type's encoding can hold a raw value no label lists.
+fn unlisted_alarm(
+    d: &mut AlarmDef,
+    vt: &VType,
+    res: &Resolutions,
+    where_: &str,
+) -> Result<()> {
+    if !res.is("unlisted-enum", "accept")
+        || super::types::labels_cover(vt) == Some(true)
+    {
+        return Ok(());
+    }
+    match res.get("unlisted-enum-alarm") {
+        "reject" => rejected(
+            "unlisted-enum-alarm",
+            where_,
+            "it has an alarm, and its encoding can hold a raw value that \
+             no label lists, which --resolve-open unlisted-enum:accept \
+             keeps; the XTCE schema makes such a value an alarm case \
+             without saying at which level, and the alarm's \
+             defaultAlarmLevel may or may not be meant for it (undefined \
+             46)",
+        ),
+        "default-level" => Ok(()),
+        level => {
+            let alarmed = d.labels.clone();
+            for lab in &vt.labels {
+                let named = alarmed
+                    .iter()
+                    .any(|l| (l.0, l.1) == (lab.value, lab.max_value));
+                if !named {
+                    d.labels.push((lab.value, lab.max_value, d.default));
+                }
+            }
+            d.default = level_index(level);
+            Ok(())
+        }
     }
 }
 
@@ -1267,26 +1637,67 @@ fn level_index(name: &str) -> i64 {
         .expect("a level --resolve-open accepts") as i64
 }
 
-/// Makes the bands for the values that no range of an `AlarmMultiRanges`
-/// covers: those that none of its ranges' bands raises, at any level,
-/// normal included.
+/// Tells whether a value lies between a band's bounds, whatever its form.
 ///
 /// # Arguments
 ///
-/// * `bands` - The ranges' bands.
-/// * `level` - The level of a value in no range.
+/// * `b` - The band.
+/// * `x` - The value.
+///
+/// # Returns
+///
+/// Whether it lies between them, a missing bound being infinite.
+fn in_bounds(b: &Band, x: f64) -> bool {
+    let lo = b.lo.as_ref().map(Num::as_f64);
+    let hi = b.hi.as_ref().map(Num::as_f64);
+    in_band(x, lo, b.lo_incl, hi, b.hi_incl)
+}
+
+/// Gives a value inside a band of values no range covers, as
+/// [`uncovered`] makes them: its bound, for a single value, and otherwise
+/// a value between its bounds, or beyond the one it has.
+///
+/// # Arguments
+///
+/// * `g` - The band, whose `inside` is true.
+///
+/// # Returns
+///
+/// The value.
+fn inner_value(g: &Band) -> f64 {
+    let away = |p: f64| p.abs().max(1.0);
+    match (
+        g.lo.as_ref().map(Num::as_f64),
+        g.hi.as_ref().map(Num::as_f64),
+    ) {
+        (Some(l), Some(h)) => l + (h - l) / 2.0,
+        (Some(l), None) => l + away(l),
+        (None, Some(h)) => h - away(h),
+        (None, None) => 0.0,
+    }
+}
+
+/// Makes the bands for the values that no range of an `AlarmMultiRanges`
+/// covers: those that none of its ranges' bands raises, at any level,
+/// normal included, and, unless `middles` says they are covered, that lie
+/// between the bounds of an outside range (ambiguous 26).
+///
+/// # Arguments
+///
+/// * `bands`   - The ranges' bands.
+/// * `level`   - The level of a value in no range.
+/// * `middles` - Whether the values between an outside range's bounds,
+///               which it doesn't raise, are covered by it, as normal.
 ///
 /// # Returns
 ///
 /// One band, raising values inside it to `level`, for each stretch of
 /// values that no range covers, in order.
-fn uncovered(bands: &[Band], level: i64) -> Vec<Band> {
+fn uncovered(bands: &[Band], level: i64, middles: bool) -> Vec<Band> {
     let covered = |x: f64| {
-        bands.iter().any(|b| {
-            let lo = b.lo.as_ref().map(Num::as_f64);
-            let hi = b.hi.as_ref().map(Num::as_f64);
-            in_band(x, lo, b.lo_incl, hi, b.hi_incl) == b.inside
-        })
+        bands
+            .iter()
+            .any(|b| (middles && !b.inside) || in_bounds(b, x) == b.inside)
     };
     let mut points: Vec<f64> = bands
         .iter()

@@ -67,7 +67,8 @@ def main() -> None:
 CHECKSUMS = {"crc": None, "sum": (8, 16, 24, 32), "unix_sum": (16,),
              "fletcher": (4, 8, 16, 32), "adler32": (32,), "luhn": (4,),
              "verhoeff": (4,), "damm": (4,), "xor": (1, 4, 8, 16, 32, 64),
-             "parity": (1,)}
+             "parity": (1,), "sum_ones": (16,), "unix_sum_sysv": (16,),
+             "fletcher_a_first": (16, 32), "fletcher_le": (16, 32)}
 
 
 def checksum_case(rng) -> str:

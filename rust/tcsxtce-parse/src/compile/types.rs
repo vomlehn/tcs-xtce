@@ -681,28 +681,44 @@ fn reject_runtime_checks(
             }
         }
     }
-    if vt.kind == "enum" && res.is("unlisted-enum", "reject") {
-        if let Encoding::Int(e) = &vt.enc {
-            let (lo, hi) = int_range(e);
-            let ranges: Vec<_> = vt
-                .labels
-                .iter()
-                .map(|l| {
-                    let last = l.value.max(l.max_value);
-                    (Some(BigInt::from(l.value)), Some(BigInt::from(last)))
-                })
-                .collect();
-            if !int_ranges_cover(&ranges, &lo, &hi) {
-                return rejected(
-                    "unlisted-enum",
-                    where_,
-                    "its encoding can hold a value that no label lists, \
-                     which XTCE doesn't say what to make of (undefined 13)",
-                );
-            }
-        }
+    if vt.kind == "enum"
+        && res.is("unlisted-enum", "reject")
+        && labels_cover(vt) == Some(false)
+    {
+        return rejected(
+            "unlisted-enum",
+            where_,
+            "its encoding can hold a value that no label lists, which \
+             XTCE doesn't say what to make of (undefined 13)",
+        );
     }
     Ok(())
+}
+
+/// Tells whether an enumerated type's labels list every raw value its
+/// integer encoding can hold.
+///
+/// # Arguments
+///
+/// * `vt` - The compiled enumerated type.
+///
+/// # Returns
+///
+/// Whether they do, or `None` if its encoding isn't an integer's.
+pub(crate) fn labels_cover(vt: &VType) -> Option<bool> {
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    let (lo, hi) = int_range(e);
+    let ranges: Vec<_> = vt
+        .labels
+        .iter()
+        .map(|l| {
+            let last = l.value.max(l.max_value);
+            (Some(BigInt::from(l.value)), Some(BigInt::from(last)))
+        })
+        .collect();
+    Some(int_ranges_cover(&ranges, &lo, &hi))
 }
 
 /// Finds the smallest and largest value an integer encoding holds.
@@ -971,6 +987,148 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
     rejected("spline-order", where_, &what)
 }
 
+/// Reads a polynomial calibrator's terms by their exponents, as
+/// `polynomial-terms` says for two or more of one exponent (contradictory
+/// 86). Each term's power is its exponent, whatever its place in the
+/// list: terms may be missing, and come in any order.
+///
+/// # Arguments
+///
+/// * `terms`   - Each term's (coefficient, exponent), in the order the
+///               document gives them.
+/// * `reading` - The `polynomial-terms` reading.
+/// * `where_`  - What the calibrator belongs to, for the message.
+///
+/// # Returns
+///
+/// The terms: as given, under `accumulate`, where every term counts and
+/// so the coefficients of one exponent add; under `override`, only
+/// the last of those of one exponent, in its place.
+///
+/// # Errors
+///
+/// Unsupported, under `reject`, if two terms have one exponent.
+fn polynomial_terms(
+    terms: Vec<(f64, i64)>,
+    reading: &str,
+    where_: &str,
+) -> Result<Vec<(f64, i64)>> {
+    // The index of the last term of each exponent.
+    let mut last: std::collections::HashMap<i64, usize> =
+        std::collections::HashMap::new();
+    let mut repeat = None;
+    for (i, &(_, e)) in terms.iter().enumerate() {
+        if let Some(j) = last.insert(e, i) {
+            repeat.get_or_insert((j, i, e));
+        }
+    }
+    let Some((first, second, e)) = repeat else {
+        return Ok(terms);
+    };
+    match reading {
+        "accumulate" => Ok(terms),
+        "override" => Ok(terms
+            .iter()
+            .enumerate()
+            .filter(|&(i, t)| last[&t.1] == i)
+            .map(|(_, &t)| t)
+            .collect()),
+        _ => rejected(
+            "polynomial-terms",
+            where_,
+            &format!(
+                "a PolynomialCalibrator whose Terms {} and {} both have \
+                 exponent {e}, and XTCE doesn't say whether their \
+                 coefficients add or the later replaces the earlier \
+                 (contradictory 86)",
+                first + 1,
+                second + 1
+            ),
+        ),
+    }
+}
+
+/// Rejects, as `spline-point-order:reject` asks, a spline whose points
+/// aren't in increasing order of raw value as the document gives them:
+/// one out of order, or two at one raw value, where the readings of
+/// undefined 118 may differ.
+///
+/// # Arguments
+///
+/// * `pts`    - Each point's raw value, calibrated value and order, in
+///              the order the document gives them.
+/// * `where_` - What the spline belongs to, for the message.
+///
+/// # Errors
+///
+/// Unsupported, if it is rejected.
+fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
+    let Some(i) = pts.windows(2).position(|w| w[0].0 >= w[1].0) else {
+        return Ok(());
+    };
+    let (a, b) = (pts[i].0, pts[i + 1].0);
+    let what = if a == b {
+        format!(
+            "a SplineCalibrator whose SplinePoints {} and {} are both at \
+             raw value {}, and XTCE doesn't say which applies there \
+             (undefined 118)",
+            i + 1,
+            i + 2,
+            g(a)
+        )
+    } else {
+        format!(
+            "a SplineCalibrator whose SplinePoint {} (raw value {}) comes \
+             after SplinePoint {} (raw value {}), out of increasing raw \
+             order, and XTCE doesn't say whether the points are sorted or \
+             which segments their orders then cover (undefined 118)",
+            i + 2,
+            g(b),
+            i + 1,
+            g(a)
+        )
+    };
+    rejected("spline-point-order", where_, &what)
+}
+
+/// Checks that a spline with two points at one raw value, read under
+/// `spline-point-order:step`, is one whose curve that reading fully
+/// gives: of order 0 or 1 throughout, as interpolating through several
+/// points across a step has no meaning, and with no value outside its
+/// points taken from an end where two points share a raw value, as
+/// nothing says which of them that end is.
+///
+/// # Arguments
+///
+/// * `pts`     - The points, sorted stably by raw value.
+/// * `uniform` - Whether every segment has order 0, or every one order 1.
+/// * `outside` - Whether a raw value outside the points has a value,
+///               by extrapolation or clamping.
+///
+/// # Errors
+///
+/// Why the spline isn't read, for the message.
+fn step_limits(
+    pts: &[(f64, f64, i64)],
+    uniform: bool,
+    outside: bool,
+) -> std::result::Result<(), &'static str> {
+    if !uniform {
+        return Err("read under spline-point-order:step only in a spline \
+                    whose segments are all of order 0 or all of order 1, \
+                    as a curve through several points across the step has \
+                    no meaning");
+    }
+    let n = pts.len();
+    if outside && (pts[0].0 == pts[1].0 || pts[n - 2].0 == pts[n - 1].0) {
+        return Err("one of them at an end of the spline, which \
+                    spline-point-order:step doesn't read with a value \
+                    outside the points (extrapolate, or clamp), as nothing \
+                    says which of the two that end is");
+    }
+    Ok(())
+}
+
 /// Composes a calibrator with an affine function.
 ///
 /// # Arguments
@@ -1035,6 +1193,7 @@ pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
             bound: c.bound,
             refuse_unmatched: c.refuse_unmatched,
             no_default: c.no_default,
+            held: c.held,
         }),
         Some(Calibrator::Direct(_)) => unreachable!(
             "a time's direct calibrator, which command_calibrator refuses"
@@ -1116,6 +1275,7 @@ fn direct_curve(cal: Calibrator) -> Calibrator {
             bound: c.bound,
             refuse_unmatched: c.refuse_unmatched,
             no_default: c.no_default,
+            held: c.held,
         }),
         d @ Calibrator::Direct(_) => d,
         curve => Calibrator::Direct(Direct {
@@ -1197,10 +1357,33 @@ impl Compiler<'_> {
     /// Unsupported, if the type uses something not supported; Cycle, for a
     /// loop of base types or an aggregate that contains itself.
     pub fn vtype(&mut self, key: &Key, table: TypeTable) -> Result<Arc<VType>> {
+        self.reach(super::Checked::Type(table), key);
         let cache = (table, key.clone());
         if let Some(vt) = self.vtypes.get(&cache) {
             return Ok(vt.clone());
         }
+        let vt = Arc::new(self.vtype_built(key, table)?);
+        self.vtypes.insert(cache, vt.clone());
+        Ok(vt)
+    }
+
+    /// Compiles a parameter or argument type, as [`Self::vtype`] does,
+    /// without looking for it among those compiled already or keeping
+    /// it.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    ///
+    /// # Returns
+    ///
+    /// The compiled type, with a parameter type's alarm.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::vtype`]'s.
+    fn vtype_built(&mut self, key: &Key, table: TypeTable) -> Result<VType> {
         let mut vt = self.vtype_inner(key, table)?;
         if table == TypeTable::Param && vt.alarm.is_none() {
             let path = self.ptypes.get(key).expect("a type's key").0.clone();
@@ -1214,6 +1397,24 @@ impl Compiler<'_> {
             );
         }
         let t = self.inherited(key, table, &[])?;
+        // Under --match-implementation unit-inheritance:yamcs, a type has
+        // only the Units it gives itself, as Yamcs never inherits them.
+        let own = self.types(table).get(key).map(|(_, x)| x);
+        let units_of = match self.resolve.departs("unit-inheritance") {
+            Some(_) => own.and_then(|o| o.unit_set()),
+            None => t.unit_set(),
+        };
+        let trim = self.resolve.is("unit-text-space", "trim");
+        vt.units = units_of
+            .map(|s| {
+                s.unit
+                    .iter()
+                    .map(|u| crate::model::Unit::from_xtce(u, trim))
+                    .collect()
+            })
+            .unwrap_or_default();
+        vt.size_in_bits = t.integer_size_in_bits().map(|b| b.unwrap_or(32));
+        vt.character_width = t.character_width();
         if let Some(v) = t.initial_value() {
             // A type's own JSON gives the members it leaves out nothing:
             // they start with their own.
@@ -1257,9 +1458,299 @@ impl Compiler<'_> {
             }
             vt.initial = Some(lit);
         }
-        let vt = Arc::new(vt);
-        self.vtypes.insert(cache, vt.clone());
         Ok(vt)
+    }
+
+    /// Refuses a type without a data encoding where a packet lays it out
+    /// (incomplete 3), through [`Self::unlaid`].
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What the type is, for the message.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported, naming `no-encoding`.
+    fn no_encoding<T>(&mut self, where_: &str) -> Result<T> {
+        self.unlaid(
+            "no-encoding",
+            where_,
+            "a type without a data encoding, laid out in a packet; XTCE \
+             needs an encoding only for a value that is telemetered in \
+             some form, but doesn't say what bits one without it takes \
+             (incomplete 3): give the type a data encoding",
+        )
+    }
+
+    /// Compiles a parameter type as [`Self::vtype`] does, for a value that
+    /// is only read or set, never laid out in a packet: the value of a
+    /// ParameterToSet, or of a condition's or a verifier's parameter.
+    /// Such a value needs no data encoding (BaseDataType's annotation:
+    /// local values typically need none), and so a type without one, or
+    /// an array or aggregate type with a part without one, is compiled
+    /// with an encoding that holds just the values the type's own
+    /// attributes give (see `value_encoding`), kept apart from the
+    /// types packets lay out, which still refuse it (see `no_encoding`).
+    /// A type of whose parts every one has an encoding is compiled as
+    /// [`Self::vtype`] compiles it.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    ///
+    /// # Returns
+    ///
+    /// The compiled type.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::vtype`]'s; Unsupported, for a type without an encoding
+    /// whose own attributes don't bound its values, saying what to add.
+    pub fn value_vtype(
+        &mut self,
+        key: &Key,
+        table: TypeTable,
+    ) -> Result<Arc<VType>> {
+        if !self.unencoded_part(key, table, &mut Vec::new())? {
+            return self.vtype(key, table);
+        }
+        let cache = (table, key.clone());
+        if let Some(vt) = self.unencoded.get(&cache) {
+            return Ok(vt.clone());
+        }
+        self.reach(super::Checked::Type(table), key);
+        self.value_only = true;
+        let r = self.vtype_built(key, table);
+        // Cleared again, should compiling fail before it is taken.
+        self.value_only = false;
+        let vt = Arc::new(r?);
+        self.unencoded.insert(cache, vt.clone());
+        Ok(vt)
+    }
+
+    /// Says whether a type, or any type an array or aggregate type is made
+    /// of, has no data encoding, so that a value only read or set is
+    /// compiled by [`Self::value_vtype`] rather than [`Self::vtype`].
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    /// * `seen`  - The array and aggregate types it is inside, so that one
+    ///             that contains itself ends the search, left for
+    ///             compiling it to refuse.
+    ///
+    /// # Returns
+    ///
+    /// Whether it, or a part of it, has no encoding.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::inherited`]'s, or resolving an element's or a member's
+    /// type gives.
+    fn unencoded_part(
+        &mut self,
+        key: &Key,
+        table: TypeTable,
+        seen: &mut Vec<Key>,
+    ) -> Result<bool> {
+        if seen.contains(key) {
+            return Ok(false);
+        }
+        let t = self.inherited(key, table, &[])?;
+        let base = t
+            .kind()
+            .replace("ParameterType", "")
+            .replace("ArgumentType", "");
+        let parts: Vec<String> = match base.as_str() {
+            "AbsoluteTime" | "RelativeTime" => return Ok(t.time().0.is_none()),
+            "Array" => match t.array().expect("an array type") {
+                super::xtype::ArrayRef::P(a) => vec![a.array_type_ref.clone()],
+                super::xtype::ArrayRef::A(a) => vec![a.array_type_ref.clone()],
+            },
+            "Aggregate" => t
+                .member_list()
+                .expect("an aggregate type")
+                .member
+                .iter()
+                .map(|m| m.type_ref.clone())
+                .collect(),
+            _ => return Ok(t.data_encoding().is_none()),
+        };
+        let path = self.types(table).get(key).expect("a type's key").0.clone();
+        seen.push(key.clone());
+        for r in parts {
+            let part = self.resolve_type(&r, &path, table, "part type")?;
+            if self.unencoded_part(&part, table, seen)? {
+                seen.pop();
+                return Ok(true);
+            }
+        }
+        seen.pop();
+        Ok(false)
+    }
+
+    /// Says whether a compiled parameter type was compiled without a data
+    /// encoding of its own, or with a part without one, for a value only
+    /// read or set (see [`Self::value_vtype`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// Whether it was.
+    pub fn unencoded_value(&self, vt: &VType) -> bool {
+        self.unencoded.iter().any(|((table, _), u)| {
+            *table == TypeTable::Param && u.key == vt.key
+        })
+    }
+
+    /// Compiles a part of an array or aggregate type, its element type or
+    /// a member's type, as the whole is compiled.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`        - The part's type's key.
+    /// * `table`      - The table it is in.
+    /// * `value_only` - Whether the whole is compiled for a value only
+    ///                  read or set (see [`Self::value_vtype`]).
+    ///
+    /// # Returns
+    ///
+    /// The compiled type.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::vtype`]'s or [`Self::value_vtype`]'s.
+    fn part_vtype(
+        &mut self,
+        key: &Key,
+        table: TypeTable,
+        value_only: bool,
+    ) -> Result<Arc<VType>> {
+        if value_only {
+            self.value_vtype(key, table)
+        } else {
+            self.vtype(key, table)
+        }
+    }
+
+    /// Refuses a type without an encoding, as `--resolve-open` says,
+    /// where a packet lays it out: while every type is checked, used or
+    /// not, the refusal is marked as one that only laying it out makes,
+    /// for `check_all` to leave to where a packet does.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`    - The issue's tag, one of [`crate::resolve::ISSUES`].
+    /// * `where_` - What the type is, for the message.
+    /// * `what`   - What it lacks, and why the readings differ.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported, naming the issue.
+    fn unlaid<T>(&mut self, tag: &str, where_: &str, what: &str) -> Result<T> {
+        if self.checking {
+            self.unlaid = true;
+        }
+        rejected(tag, where_, what)
+    }
+
+    /// Settles, as `--resolve-open signed-encoding` says (contradictory
+    /// 54), what an uncalibrated integer type's `signed` does where it
+    /// disagrees with its raw encoding: `signed="false"` with a signed
+    /// encoding, or `signed="true"` (the schema's default) with an
+    /// unsigned or BCD one. `keep-raw`, the default, leaves the value the
+    /// encoding's; `wrap` reads the encoding's bits as the type's sign
+    /// says, as unsigned for an unsigned type and as two's complement for
+    /// a signed one, by making its encoding `unsigned` or
+    /// `twosComplement`; `reject` refuses the type. A calibrated type's
+    /// raw value is the encoding's under every reading, as its `signed` is
+    /// that of the value its calibrator gives.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE type.
+    /// * `vt`     - Its compiled type, on an integer encoding.
+    /// * `where_` - What the type is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `signed-encoding:reject`, for a type whose
+    /// `signed` disagrees with its encoding; under `signed-encoding:wrap`,
+    /// for a signed type on a BCD encoding, which has no two's complement
+    /// form, and for a 1-bit signed one where `--resolve-open
+    /// signed-one-bit:reject` refuses a 1-bit two's complement value.
+    fn signed_encoding(
+        &self,
+        t: &XType,
+        vt: &mut VType,
+        where_: &str,
+    ) -> Result<()> {
+        let Encoding::Int(e) = &mut vt.enc else {
+            return Ok(());
+        };
+        let signed = t.int_size().1 != Some(false);
+        let keep = self.resolve.is("signed-encoding", "keep-raw");
+        if signed == e.signed() || keep {
+            return Ok(());
+        }
+        let (enc, bits) = (e.encoding.clone(), e.bits);
+        let attr = if signed {
+            "signed=\"true\", the default,"
+        } else {
+            "signed=\"false\""
+        };
+        if self.resolve.is("signed-encoding", "reject") {
+            return crate::resolve::rejected(
+                "signed-encoding",
+                where_,
+                &format!(
+                    "an integer type with {attr} on a {enc} encoding: the \
+                     Element Description ties signed to the raw encoding, \
+                     and the schema to the value (contradictory 54), and so \
+                     XTCE doesn't say whether a value is read as the \
+                     encoding or as the type's sign says; make signed agree \
+                     with the encoding"
+                ),
+            );
+        }
+        if signed && e.bcd() {
+            return unsupported(format!(
+                "{where_}: an integer type with {attr} on a {enc} \
+                 encoding, whose digits have no two's complement form for \
+                 \x02--resolve-open signed-encoding:wrap to read them in: \
+                 give signed=\"false\", or \x01--resolve-open \
+                 signed-encoding:keep-raw to read the digits as they are"
+            ));
+        }
+        if signed && bits < 2 && self.resolve.is("signed-one-bit", "reject") {
+            return crate::resolve::rejected(
+                "signed-one-bit",
+                where_,
+                &format!(
+                    "an integer type with {attr} on a 1-bit {enc} encoding, \
+                     which \x02--resolve-open signed-encoding:wrap reads as \
+                     a 1-bit twosComplement integer, which XTCE doesn't \
+                     define (undefined 21): give signed=\"false\", or \
+                     \x01--resolve-open signed-one-bit:twos or \
+                     signed-one-bit:arithmetic to hold 0 and -1"
+                ),
+            );
+        }
+        e.encoding = if signed { "twosComplement" } else { "unsigned" }.into();
+        Ok(())
     }
 
     /// Settles which value a calibrated type's ValidRange (or an argument
@@ -1320,7 +1811,7 @@ impl Compiler<'_> {
                     return unsupported(format!(
                         "{where_}: its ValidRange (or ValidRangeSet) has \
                          validRangeAppliesToCalibrated=\"false\", so it \
-                         applies to the raw value, but --resolve-open \
+                         applies to the raw value, but \x02--resolve-open \
                          valid-range-domain:calibrated checks ranges only \
                          against the calibrated value and would never \
                          check this one; give valid-range-domain:raw, \
@@ -1358,6 +1849,99 @@ impl Compiler<'_> {
             );
         }
         Ok(())
+    }
+
+    /// Reads a float type's written sizeInBits (ambiguous 25), which the
+    /// schema calls a hint and the Element Description says should be at
+    /// least the encoding's size. One the document doesn't write never
+    /// counts, as its default of 32 is a hint. Under `--resolve-open
+    /// float-type-size:reject`, the default, a written size is refused
+    /// where the readings differ: narrower than a float encoding; with an
+    /// uncalibrated integer encoding whose largest magnitude is beyond the
+    /// integers the float holds exactly (2 to the 24th for 32 bits, the
+    /// 53rd for 64); or below 64 with a calibrator or held as text, which
+    /// can give a value beyond any narrower float. Under
+    /// `type-size` a written 32 holds the value at single precision;
+    /// under `encoding-size`, tcs-xtce 0's reading, the size is ignored.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The XTCE type, a float.
+    /// * `vt`     - The compiled type, with its encoding and calibrator;
+    ///              it gets [`VType::single`].
+    /// * `where_` - What it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `float-type-size:reject`, where the readings
+    /// differ, naming the readings that read it.
+    fn float_type_size(
+        &self,
+        t: &XType,
+        vt: &mut VType,
+        where_: &str,
+    ) -> Result<()> {
+        let Some(size) = t.float_size() else {
+            return Ok(());
+        };
+        match self.resolve.get("float-type-size") {
+            "reject" => {}
+            "type-size" => {
+                vt.single = size == 32;
+                return Ok(());
+            }
+            _ => return Ok(()),
+        }
+        // The significand's bits of a float of the size, which holds every
+        // integer of up to 2 to that power exactly.
+        let exact: u32 = match size {
+            32 => 24,
+            64 => 53,
+            _ => u32::MAX,
+        };
+        // Whether an integer encoding holds a value of larger magnitude.
+        let inexact = |e: &IntEnc| {
+            let (lo, hi) = int_range(e);
+            let most = lo.magnitude().max(hi.magnitude()).clone();
+            exact != u32::MAX && most > num_bigint::BigUint::from(1u8) << exact
+        };
+        let what = match (&vt.enc, vt.calibrator.is_some()) {
+            (_, true) if size < 64 => format!(
+                "a float type with sizeInBits=\"{size}\" and a calibrator, \
+                 which can give a value beyond a {size}-bit float's range \
+                 or precision"
+            ),
+            (Encoding::String(_), _) if size < 64 => format!(
+                "a float type with sizeInBits=\"{size}\" held as text, \
+                 which can give a value beyond a {size}-bit float's range \
+                 or precision"
+            ),
+            (Encoding::Float(e), _) if e.bits > size => format!(
+                "a float type with sizeInBits=\"{size}\" and a {}-bit \
+                 float encoding, whose values a {size}-bit float can't \
+                 all hold",
+                e.bits
+            ),
+            (Encoding::Int(e), false) if inexact(e) => format!(
+                "a float type with sizeInBits=\"{size}\" and a {}-bit {} \
+                 integer encoding, whose values a {size}-bit float can't \
+                 all hold exactly (it holds every integer up to 2 to the \
+                 {exact}th)",
+                e.bits, e.encoding
+            ),
+            _ => return Ok(()),
+        };
+        rejected(
+            "float-type-size",
+            where_,
+            &format!(
+                "{what}. The XTCE schema calls a float type's sizeInBits a \
+                 hint, so that the encoding decides, and the Element \
+                 Description says it should be at least the encoding's \
+                 size (ambiguous 25): give the type a sizeInBits large \
+                 enough, or leave it out"
+            ),
+        )
     }
 
     /// Lists an enumeration's labels, each with the values it names: under
@@ -1405,7 +1989,7 @@ impl Compiler<'_> {
                 if pieces.is_empty() {
                     return invalid(format!(
                         "{where_}: every value of label {}, {} to {}, is \
-                         an earlier label's, so with --resolve-open \
+                         an earlier label's, so with \x02--resolve-open \
                          enum-overlap:first it has none; remove it or \
                          change its range",
                         repr(&ev.label),
@@ -1526,12 +2110,12 @@ impl Compiler<'_> {
             "IntegerParameterType" | "EnumeratedParameterType" => {}
             _ => {
                 return unsupported(format!(
-                    "{where_}: {out}; --resolve-open algorithm-output:typed \
-                     makes the double an algorithm computes a value of a \
-                     float, integer, enumerated or boolean type only, as \
-                     nothing makes a number a value of this one: give the \
-                     parameter one of those types, or take the double as \
-                     it is with algorithm-output:double"
+                    "{where_}: {out}; \x02--resolve-open \
+                     algorithm-output:typed makes the double an algorithm \
+                     computes a value of a float, integer, enumerated or \
+                     boolean type only, as nothing makes a number a value of \
+                     this one: give the parameter one of those types, or \
+                     take the double as it is with algorithm-output:double"
                 ))
             }
         }
@@ -1548,10 +2132,10 @@ impl Compiler<'_> {
                 "calibrated-rounding",
                 where_,
                 &format!(
-                    "{out}, so --resolve-open algorithm-output:typed rounds \
-                     the double the algorithm computes, which the readings \
-                     round apart: 2.5 is 2 towards zero or half to even, \
-                     and 3 half away from zero (undefined 14)"
+                    "{out}, so \x02--resolve-open algorithm-output:typed \
+                     rounds the double the algorithm computes, which the \
+                     readings round apart: 2.5 is 2 towards zero or half to \
+                     even, and 3 half away from zero (undefined 14)"
                 ),
             );
         }
@@ -1573,7 +2157,7 @@ impl Compiler<'_> {
                  algorithm's integer output, a limitation of its own: give \
                  the type a range of its own (a ValidRange) inside -2^127 \
                  to 2^127 - 1, or take the double as it is with \
-                 --resolve-open algorithm-output:double"
+                 \x01--resolve-open algorithm-output:double"
             ));
         }
         Ok((
@@ -1647,11 +2231,11 @@ impl Compiler<'_> {
                 ),
             ),
             "engineering" if is_enum => unsupported(format!(
-                "{where_}: {out}; --resolve-open \
+                "{where_}: {out}; \u{2}--resolve-open \
                  algorithm-output-value:engineering takes the value an \
                  algorithm computes as the engineering value, and no number \
                  is a label: take it as the raw value, which a label lists, \
-                 with algorithm-output-value:raw"
+                 with \u{1}--resolve-open algorithm-output-value:raw"
             )),
             "raw" if !is_enum => {
                 let vt = self.vtype(tkey, TypeTable::Param)?;
@@ -1736,6 +2320,9 @@ impl Compiler<'_> {
     /// Unsupported, if the type uses something not supported, such as
     /// AncillaryData of a removed tcs-xtce extension; Cycle, for a loop.
     fn vtype_inner(&mut self, key: &Key, table: TypeTable) -> Result<VType> {
+        // Taken at once, so that a type compiled on the way, such as one a
+        // context alarm's condition reads, is compiled as one laid out.
+        let value_only = std::mem::take(&mut self.value_only);
         let (path, kind) = {
             let (p, t) = self.types(table).get(key).expect("a type's key");
             (p.clone(), t.kind())
@@ -1763,12 +2350,17 @@ impl Compiler<'_> {
             .replace("ArgumentType", "");
         match base.as_str() {
             "AbsoluteTime" | "RelativeTime" => {
-                return self
-                    .time_type(key, table, &base, &t, &path, xdefs, &where_)
+                return self.time_type(
+                    key, table, &base, &t, &path, xdefs, value_only, &where_,
+                )
             }
-            "Array" => return self.array_type(key, table, &path, &t, &where_),
+            "Array" => {
+                return self
+                    .array_type(key, table, &path, &t, value_only, &where_)
+            }
             "Aggregate" => {
-                return self.aggregate_type(key, table, &path, &t, &where_)
+                return self
+                    .aggregate_type(key, table, &path, &t, value_only, &where_)
             }
             "Integer" | "Float" | "Enumerated" | "Boolean" | "String"
             | "Binary" => {}
@@ -1778,23 +2370,25 @@ impl Compiler<'_> {
                 ))
             }
         }
-        let Some(e) = t.data_encoding() else {
+        let (enc_name, mut enc, cal) = match t.data_encoding() {
+            Some(e) => {
+                let (enc, cal) = self.encoding(e, &path, &where_)?;
+                (e.name(), enc, cal)
+            }
+            // A value only read or set, never laid out, such as a local
+            // parameter a ParameterToSet sets, needs no encoding: its
+            // type's own attributes say what values it holds.
+            None if value_only => {
+                let enc = value_encoding(&t, &base, chars, &where_)?;
+                ("no encoding", enc, None)
+            }
             // BaseDataType: "Encoding is only necessary when the type is
-            // telemetered in some form", without saying what a type
-            // without one is when it is (incomplete 3). One no packet lays
-            // out is never compiled but when every type is checked.
-            return crate::resolve::rejected(
-                "no-encoding",
-                &where_,
-                "a type without a data encoding, laid out in a \
-                 packet; XTCE needs an encoding only for a value that is \
-                 telemetered in some form, but doesn't say what bits one \
-                 without it takes (incomplete 3): give the type a data \
-                 encoding",
-            );
+            // telemetered in some form" (XTCE 1.3 schema, line 3205), without
+            // saying what a type without one is when it is (incomplete 3). One
+            // no packet lays out isn't refused.
+            None => return self.no_encoding(&where_),
         };
-        let enc_name = e.name();
-        let (mut enc, cal) = self.encoding(e, &path, &where_)?;
+        let refuse_inverse = self.refuses_inverse(key, table, cal.as_ref());
         let cal = if self.commanded(key, table) {
             let int = base == "Integer";
             self.command_calibrator(cal, &enc, int, false, &where_)?
@@ -1832,6 +2426,7 @@ impl Compiler<'_> {
         }
         let mut vt = VType::new(&qname(key), t.name(), "", enc);
         vt.calibrator = cal;
+        vt.refuse_inverse = refuse_inverse;
         let calibrated = vt.calibrator.is_some();
         match base.as_str() {
             "Float" => {
@@ -1844,6 +2439,7 @@ impl Compiler<'_> {
                     return unconverted("float", enc_name, &where_);
                 }
                 vt.kind = "float".into();
+                self.float_type_size(&t, &mut vt, &where_)?;
                 vt.valid = valid_bands(&t, &vt, calibrated);
                 self.valid_domain(&t, &mut vt, &where_)?;
             }
@@ -1954,6 +2550,9 @@ impl Compiler<'_> {
                         }
                         vt.eng = Some((bits, signed != Some(false)));
                     }
+                    if !calibrated && !text {
+                        self.signed_encoding(&t, &mut vt, &where_)?;
+                    }
                     vt.valid_range = integer_range(&t, calibrated);
                     vt.valid = valid_bands(&t, &vt, calibrated);
                     self.valid_domain(&t, &mut vt, &where_)?;
@@ -1968,7 +2567,7 @@ impl Compiler<'_> {
                         // with zeros above its bits, a start no text has.
                         return unsupported(format!(
                             "{where_}: a string held as binary data of {} \
-                             bits, not whole bytes; --resolve-open \
+                             bits, not whole bytes; \x02--resolve-open \
                              binary-partial:right-aligned holds such data \
                              in whole bytes, the first with zeros above \
                              its bits, but tcs-xtce reads a string only \
@@ -2050,7 +2649,14 @@ impl Compiler<'_> {
                 check_bool_strings(&vt, &where_)?;
             }
         }
-        reject_runtime_checks(&vt, &self.resolve, &where_)?;
+        if matches!(vt.kind.as_str(), "int" | "float") {
+            vt.format = self.number_format(&t, &vt, &where_)?;
+        }
+        // A value no packet holds is never decoded, and so never meets
+        // what these checks are about: a raw value an encoding holds.
+        if !value_only {
+            reject_runtime_checks(&vt, &self.resolve, &where_)?;
+        }
         Ok(vt)
     }
 
@@ -2104,12 +2710,27 @@ impl Compiler<'_> {
         seen2.push(key.clone());
         let base = self.inherited(&bkey, table, &seen2)?;
         let reject = self.resolve.is("base-type-merge", "reject");
+        use super::inherit::Derived;
+        // Under base-type-merge:reject the two readings are compared as
+        // tcs-xtce 0 read them, and refused where they differ.
+        let derived = match self.resolve.get("derived-encoding") {
+            _ if reject => Derived::Version0,
+            "keep-base"
+                if self.resolve.pinned("derived-encoding").is_some() =>
+            {
+                Derived::Version0
+            }
+            "keep-base" => Derived::KeepBase,
+            _ => Derived::Reject,
+        };
         let mut notes = super::inherit::Notes {
             where_: &where_,
             green_book: reject
                 || self.resolve.is("base-type-merge", "table-rules"),
             warnings: Vec::new(),
             no_base_encoding: false,
+            derived,
+            differs: false,
         };
         let out = super::inherit::inherit(&t, &base, &mut notes);
         if reject {
@@ -2119,6 +2740,8 @@ impl Compiler<'_> {
                 green_book: false,
                 warnings: Vec::new(),
                 no_base_encoding: false,
+                derived,
+                differs: false,
             };
             let other = super::inherit::inherit(&t, &base, &mut yamcs);
             let same = match (&out, &other) {
@@ -2160,6 +2783,44 @@ impl Compiler<'_> {
                         ),
                     );
                 }
+                // Contradictory 81 with 9: prepending ranges on raw values
+                // to ranges on calibrated ones, or bounding one by the
+                // other, means nothing, whichever base-type-merge reading
+                // gives the type's validRangeAppliesToCalibrated: the
+                // merged set applies to one kind of value only.
+                let domain = |x: &XType| {
+                    x.valid_ranges().and_then(|v| v.applies_to_calibrated())
+                };
+                let base_cal = domain(&base).unwrap_or(true);
+                let own_cal = domain(&t).or(domain(&out)).unwrap_or(true);
+                if own_cal != base_cal {
+                    let kind = |cal: bool| {
+                        if cal {
+                            "calibrated"
+                        } else {
+                            "raw"
+                        }
+                    };
+                    let what = if ranges == "intersect" {
+                        "bounds its ranges by its base type's"
+                    } else {
+                        "puts its ranges before its base type's in one set"
+                    };
+                    return unsupported(format!(
+                        "{where_}: its ValidRangeSet applies to {} values \
+                         and its baseType {}'s to {} values, so \
+                         --resolve-open valid-range-inheritance:{ranges}, \
+                         which {what}, would check ranges of one kind of \
+                         value against the other kind; give both \
+                         ValidRangeSets the same \
+                         validRangeAppliesToCalibrated, or give \
+                         valid-range-inheritance another resolution, such \
+                         as override",
+                        kind(own_cal),
+                        qname(&bkey),
+                        kind(base_cal)
+                    ));
+                }
                 if ranges == "intersect" {
                     merged = out.clone();
                     let left = super::inherit::intersect_valid_ranges(
@@ -2171,10 +2832,10 @@ impl Compiler<'_> {
                         return invalid(format!(
                             "{where_}: none of its ValidRangeSet's ranges \
                              overlaps any of its baseType {}'s, so under \
-                             --resolve-open valid-range-inheritance:intersect, \
-                             which bounds its ranges by its base type's, no \
-                             value would be valid; widen a range so that the \
-                             two overlap",
+                             \x02--resolve-open \
+                             valid-range-inheritance:intersect, which bounds \
+                             its ranges by its base type's, no value would be \
+                             valid; widen a range so that the two overlap",
                             qname(&bkey)
                         ));
                     }
@@ -2195,17 +2856,20 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `key`    - The type's key.
-    /// * `table`  - The table it is in: an argument type's calibrator, or
-    ///              a CommandMetaData parameter type's, is read as
-    ///              `--resolve-open command-calibrator` says.
-    /// * `base`   - `AbsoluteTime` or `RelativeTime`.
-    /// * `t`      - The XTCE type, with what it inherits.
-    /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `xdefs`  - The names of its transform algorithms' functions and
-    ///              their InputSets, as
-    ///              [`Compiler::transform_definitions`] gives them.
-    /// * `where_` - What it is, for error messages.
+    /// * `key`        - The type's key.
+    /// * `table`      - The table it is in: an argument type's calibrator, or
+    ///                  a CommandMetaData parameter type's, is read as
+    ///                  `--resolve-open command-calibrator` says.
+    /// * `base`       - `AbsoluteTime` or `RelativeTime`.
+    /// * `t`          - The XTCE type, with what it inherits.
+    /// * `path`       - The key of the SpaceSystem it is defined in.
+    /// * `xdefs`      - The names of its transform algorithms' functions and
+    ///                  their InputSets, as
+    ///                  [`Compiler::transform_definitions`] gives them.
+    /// * `value_only` - Whether it is compiled for a value only read or
+    ///                  set, never laid out (see [`Compiler::value_vtype`]),
+    ///                  which needs no Encoding.
+    /// * `where_`     - What it is, for error messages.
     ///
     /// # Returns
     ///
@@ -2229,10 +2893,16 @@ impl Compiler<'_> {
             Option<(Option<String>, Option<String>)>,
             (Option<InputSetDef>, Option<InputSetDef>),
         ),
+        value_only: bool,
         where_: &str,
     ) -> Result<VType> {
         let (xnames, xsets) = xdefs;
         let (enc, rt) = t.time();
+        let what = if base == "AbsoluteTime" {
+            "absolute"
+        } else {
+            "relative"
+        };
         let Some(enc) = enc else {
             // The schema says a time type "must have a data encoding set"
             // (contradictory 12): under time-no-encoding:invalid an issue
@@ -2243,14 +2913,26 @@ impl Compiler<'_> {
                 return invalid(format!(
                     "{where_}: a time type without an Encoding, which the \
                      schema's annotation says a time type must have even \
-                     when it \"is not telemetered\", as --resolve-open \
+                     when it \"is not telemetered\", as \x02--resolve-open \
                      time-no-encoding:invalid reads it (contradictory \
                      12): give the type an Encoding, or give \
                      time-no-encoding:reject to take it where no packet \
                      lays it out"
                 ));
             }
-            return crate::resolve::rejected(
+            if value_only {
+                // A value only read or set holds its seconds, which a
+                // double holds whatever they are: with no Encoding there
+                // are no units, scale or offset to apply.
+                let ref_ = reference_time(rt, where_)?;
+                let enc = float_encoding(64);
+                let mut vt = VType::new(&qname(key), t.name(), "float", enc);
+                vt.doc = format!("{what} time, seconds {ref_}");
+                vt.absolute_time = base == "AbsoluteTime";
+                vt.relative_time = base == "RelativeTime";
+                return Ok(vt);
+            }
+            return self.unlaid(
                 "time-no-encoding",
                 where_,
                 "a time type without an Encoding, laid out in a packet, \
@@ -2263,11 +2945,6 @@ impl Compiler<'_> {
         check_calendar_unit(&self.resolve, units, where_, "a time encoded")?;
         let scale = enc.scale.unwrap_or(1.0);
         let offset = enc.offset.unwrap_or(0.0);
-        let what = if base == "AbsoluteTime" {
-            "absolute"
-        } else {
-            "relative"
-        };
         let ref_ = reference_time(rt, where_)?;
         let e = match &enc.choice {
             x::EncodingChoice::BinaryDataEncoding(e) => EncRef::Bin(e),
@@ -2276,6 +2953,7 @@ impl Compiler<'_> {
             x::EncodingChoice::StringDataEncoding(e) => EncRef::Str(e),
         };
         let (mut enc_v, cal) = self.encoding(e, path, where_)?;
+        let refuse_inverse = self.refuses_inverse(key, table, cal.as_ref());
         let cal = if self.commanded(key, table) {
             self.command_calibrator(cal, &enc_v, false, true, where_)?
         } else {
@@ -2359,6 +3037,7 @@ impl Compiler<'_> {
                 let cal = affine(cal, a, offset * time_unit(units));
                 let mut vt = VType::new(&qname(key), name, "float", enc_v);
                 vt.calibrator = cal;
+                vt.refuse_inverse = refuse_inverse;
                 vt.doc = format!("{what} time, seconds {ref_}");
                 vt.absolute_time = base == "AbsoluteTime";
                 vt.relative_time = base == "RelativeTime";
@@ -2375,11 +3054,14 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `key`    - The type's key.
-    /// * `table`  - The table it is in.
-    /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `t`      - The XTCE type.
-    /// * `where_` - What it is, for error messages.
+    /// * `key`        - The type's key.
+    /// * `table`      - The table it is in.
+    /// * `path`       - The key of the SpaceSystem it is defined in.
+    /// * `t`          - The XTCE type.
+    /// * `value_only` - Whether it is compiled for a value only read or
+    ///                  set, never laid out (see [`Compiler::value_vtype`]),
+    ///                  whose element type needs no encoding.
+    /// * `where_`     - What it is, for error messages.
     ///
     /// # Returns
     ///
@@ -2394,6 +3076,7 @@ impl Compiler<'_> {
         table: TypeTable,
         path: &Key,
         t: &XType,
+        value_only: bool,
         where_: &str,
     ) -> Result<VType> {
         let a = t.array().expect("an array type");
@@ -2405,7 +3088,7 @@ impl Compiler<'_> {
             self.resolve_type(elem_ref, path, table, "array element type")?;
         // An element may itself be an array, and its size may come from
         // another value: each packet entry binds it.
-        let elem = self.vtype(&ekey, table)?;
+        let elem = self.part_vtype(&ekey, table, value_only)?;
         if elem.enc.takes_rest() {
             return unsupported(format!(
                 "{where_}: elements of type {}, binary data of size -1 that \
@@ -2593,6 +3276,7 @@ impl Compiler<'_> {
             sizes: all_sizes,
             irregular,
             column_major,
+            same: false,
         })
     }
 
@@ -2601,11 +3285,14 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `key`    - The type's key.
-    /// * `table`  - The table it is in.
-    /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `t`      - The XTCE type.
-    /// * `where_` - What it is, for error messages.
+    /// * `key`        - The type's key.
+    /// * `table`      - The table it is in.
+    /// * `path`       - The key of the SpaceSystem it is defined in.
+    /// * `t`          - The XTCE type.
+    /// * `value_only` - Whether it is compiled for a value only read or
+    ///                  set, never laid out (see [`Compiler::value_vtype`]),
+    ///                  whose members' types need no encoding.
+    /// * `where_`     - What it is, for error messages.
     ///
     /// # Returns
     ///
@@ -2622,6 +3309,7 @@ impl Compiler<'_> {
         table: TypeTable,
         path: &Key,
         t: &XType,
+        value_only: bool,
         where_: &str,
     ) -> Result<VType> {
         let cache = (table, key.clone());
@@ -2637,7 +3325,7 @@ impl Compiler<'_> {
             return invalid(format!("{where_}: aggregate without members"));
         }
         self.aggregating.insert(cache.clone());
-        let r = self.members(ml, table, path, key, where_);
+        let r = self.members(ml, table, path, key, value_only, where_);
         self.aggregating.remove(&cache);
         let members = r?;
         Ok(VType::new(
@@ -2867,11 +3555,13 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `ml`     - Its MemberList.
-    /// * `table`  - The table it is in.
-    /// * `path`   - The key of the SpaceSystem it is defined in.
-    /// * `key`    - The aggregate type's key.
-    /// * `where_` - What it is, for error messages.
+    /// * `ml`         - Its MemberList.
+    /// * `table`      - The table it is in.
+    /// * `path`       - The key of the SpaceSystem it is defined in.
+    /// * `key`        - The aggregate type's key.
+    /// * `value_only` - Whether it is compiled for a value only read or
+    ///                  set, never laid out (see [`Compiler::value_vtype`]).
+    /// * `where_`     - What it is, for error messages.
     ///
     /// # Returns
     ///
@@ -2886,6 +3576,7 @@ impl Compiler<'_> {
         table: TypeTable,
         path: &Key,
         key: &Key,
+        value_only: bool,
         where_: &str,
     ) -> Result<Vec<Member>> {
         let mut names = Namer::default();
@@ -2895,7 +3586,7 @@ impl Compiler<'_> {
             super::check_name_characters(&self.resolve, &m.name, where_)?;
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
-            let mt = self.vtype(&mkey, table)?;
+            let mt = self.part_vtype(&mkey, table, value_only)?;
             if mt.enc.takes_rest() {
                 return unsupported(format!(
                     "{where_}: member {} of type {}, binary data of size -1 \
@@ -2910,8 +3601,8 @@ impl Compiler<'_> {
                 && self.resolve.departs("aggregate-array").is_none()
             {
                 // XTCE's MemberType: "References to an array data type is
-                // currently not supported", though the schema allows one
-                // (contradictory 77).
+                // currently not supported" (XTCE 1.3 schema, line 3672), though
+                // the schema allows one (contradictory 77).
                 return crate::resolve::rejected(
                     "aggregate-array",
                     where_,
@@ -2919,8 +3610,8 @@ impl Compiler<'_> {
                         "member {} is of array type {}, which the schema \
                          allows but MemberType's documentation says is \
                          \"not supported\" (contradictory 77): make the \
-                         member not an array, or give --resolve-open \
-                         aggregate-array:allow or --match-implementation \
+                         member not an array, or give \x01--resolve-open \
+                         aggregate-array:allow or \x01--match-implementation \
                          aggregate-array:yamcs to lay it out packed, as \
                          Yamcs does",
                         m.name,
@@ -3108,14 +3799,9 @@ impl Compiler<'_> {
                  value yet to come"
             ));
         }
-        if let R::P(p) = &r {
-            super::criteria::check_past(
-                instance,
-                p.parameter_ref.trim(),
-                where_,
-                &self.resolve,
-            )?;
-        }
+        // A negative instance is checked when the size is bound to a
+        // value of the packet, where instance-past's readings can be told
+        // apart (see criteria::instance_of).
         let slope = adj.as_ref().and_then(|a| a.slope).unwrap_or(1.0);
         let intercept = adj.as_ref().and_then(|a| a.intercept).unwrap_or(0.0);
         if !(slope.is_finite() && intercept.is_finite()) {
@@ -3273,7 +3959,7 @@ impl Compiler<'_> {
                                 "{where_}: a {tag}-bit size tag with \
                                  bitOrder leastSignificantBitFirst, not \
                                  whole bytes or read as one value \
-                                 (--resolve-open bit-order-scope:\
+                                 (\x02--resolve-open bit-order-scope:\
                                  whole-value); tcs-xtce reads such a tag in \
                                  at most 128 bits, a limitation of its own \
                                  (see Limitations in the manual): make it \
@@ -3349,7 +4035,7 @@ impl Compiler<'_> {
             "most-significant-first" => Ok(false),
             "as-declared" if tag > 128 => unsupported(format!(
                 "{where_}: a {tag}-bit size tag laid out least significant \
-                 byte first, under --resolve-open \
+                 byte first, under \x02--resolve-open \
                  size-tag-byte-order:as-declared; tcs-xtce reads such a \
                  tag in at most 128 bits, a limitation of its own (see \
                  Limitations in the manual): make it 128 bits or fewer"
@@ -3357,7 +4043,7 @@ impl Compiler<'_> {
             "as-declared" if !lsb && tag % 8 != 0 => unsupported(format!(
                 "{where_}: a {tag}-bit size tag, more than a byte but not \
                  whole bytes, laid out least significant byte first, under \
-                 --resolve-open size-tag-byte-order:as-declared; tcs-xtce \
+                 \x02--resolve-open size-tag-byte-order:as-declared; tcs-xtce \
                  doesn't yet lay out such a tag, which XTCE gives no layout \
                  for as an integer either (undefined 3), a limitation of its \
                  own (see Limitations in the manual): make the tag whole \
@@ -3559,7 +4245,7 @@ impl Compiler<'_> {
                                  4-bit groups, so XTCE gives no digit a \
                                  place in {} of its bits (undefined 11); \
                                  make it a multiple of 8 bits, or of 4 with \
-                                 --resolve-open bcd-size:nibbles",
+                                 \x01--resolve-open bcd-size:nibbles",
                                 bits % 4
                             ),
                         );
@@ -3610,10 +4296,10 @@ impl Compiler<'_> {
                     && !one_bit
                 {
                     let how = if kind == "twosComplement" {
-                        "give --resolve-open signed-one-bit:twos or \
+                        "give \x01--resolve-open signed-one-bit:twos or \
                          signed-one-bit:arithmetic to hold 0 and -1"
                     } else {
-                        "give --resolve-open signed-one-bit:arithmetic to \
+                        "give \x01--resolve-open signed-one-bit:arithmetic to \
                          hold 0, as both of its bit patterns are (+0 and -0)"
                     };
                     let what = format!(
@@ -3637,13 +4323,11 @@ impl Compiler<'_> {
                     where_,
                 )?;
                 if let Some(c) = &cal {
-                    // An unsigned or BCD raw value is at least zero.
-                    let signed = matches!(
-                        kind,
-                        "twosComplement" | "signMagnitude" | "onesComplement"
-                    );
-                    let raw = if signed { Sign::Unknown } else { Sign::NonNeg };
-                    reject_open_operators_cal(c, raw, &self.resolve, where_)?;
+                    self.reject_open_operators_cal(
+                        c,
+                        raw_sign(Some(e)),
+                        where_,
+                    )?;
                 }
                 Ok((
                     Encoding::Int(IntEnc {
@@ -3715,10 +4399,9 @@ impl Compiler<'_> {
                     where_,
                 )?;
                 if let Some(c) = &cal {
-                    reject_open_operators_cal(
+                    self.reject_open_operators_cal(
                         c,
-                        Sign::Unknown,
-                        &self.resolve,
+                        raw_sign(Some(e)),
                         where_,
                     )?;
                 }
@@ -3990,6 +4673,27 @@ impl Compiler<'_> {
                         ..new(Some(bits), bits, None, None, None)
                     }),
                     "strip-nul" => {
+                        // In UTF-16 and UTF-32 the NUL the schema's
+                        // one-byte default stands for may be a zero byte
+                        // or a whole zero character (ambiguous 108).
+                        if code_unit(&cs) > 1
+                            && !self.resolve.is("nul-width", "whole-character")
+                        {
+                            return rejected(
+                                "nul-width",
+                                where_,
+                                &format!(
+                                    "a fixed-size {cs} string ends at its \
+                                     first NUL character under \
+                                     string-fixed-padding:strip-nul, and \
+                                     XTCE's NUL is the one byte 00, which in \
+                                     {cs} may be a single zero byte or a \
+                                     whole zero character of {} bytes \
+                                     (ambiguous 108)",
+                                    code_unit(&cs)
+                                ),
+                            );
+                        }
                         let t = term(None, &cs, where_)?;
                         Ok(new(Some(bits), bits, Some(t), None, None))
                     }
@@ -4084,8 +4788,9 @@ impl Compiler<'_> {
                     "a Variable string has both a size from a DynamicValue \
                  or DiscreteLookupList and a {other}, which the XTCE \
                  Element Description (4.3.2.2.5.5.7) calls an error and \
-                 the schema lets the {other} give the size within that \
-                 bound (contradictory 7); give only one"
+                 the schema lets the {other} end the string within the \
+                 allocation that the value gives (contradictory 7); give \
+                 only one"
                 ),
             );
         }
@@ -4125,6 +4830,26 @@ impl Compiler<'_> {
             "TerminationChar"
         };
         self.string_sizes_count(&cs, &sized, Some(ends), where_)?;
+        if apart && dyn_.is_some() {
+            // The size is the entry's whole allocation, which leaves no
+            // room outside it for what counted-apart puts there.
+            let what = if leading.is_some() {
+                "size tag"
+            } else {
+                "terminator"
+            };
+            return unsupported(format!(
+                "{where_}: a Variable string whose size a DynamicValue or \
+                 DiscreteLookupList gives, ended by a {ends}, under \
+                 \x02--resolve-open string-size-includes:counted-apart; \
+                 that value gives the entry's whole allocation in bits, as \
+                 the XTCE 1.3 schema's VariableStringType says, while \
+                 counted-apart puts the {what} outside the size, so the two \
+                 conflict and no reading fits both: give \x01--resolve-open \
+                 string-size-includes:counted-in, the reading that agrees \
+                 with an allocation"
+            ));
+        }
         if let Some(ls) = leading {
             let tag = ls
                 .size_in_bits_of_size_tag
@@ -4134,18 +4859,25 @@ impl Compiler<'_> {
             if !apart {
                 return Ok(new(None, mx, None, Some(tag), dyn_));
             }
-            let dyn_ = apart_size(dyn_, tag, where_)?;
-            return Ok(new(None, mx + tag, None, Some(tag), dyn_));
+            return Ok(new(None, mx + tag, None, Some(tag), None));
         }
         let t = term(term_char, &cs, where_)?;
         if !apart {
-            return Ok(new(None, mx, Some(t), None, dyn_));
+            // Under missing-terminator:runtime-error the terminator must
+            // lie within a size a DynamicValue or DiscreteLookupList
+            // gives, so the string never fills it (undefined 102); with
+            // maxSizeInBits alone, reading stops at the bound anyway.
+            let within = dyn_.is_some()
+                && self.resolve.is("missing-terminator", "runtime-error");
+            return Ok(StringEnc {
+                always_terminated: within,
+                ..new(None, mx, Some(t), None, dyn_)
+            });
         }
         let bits = 8 * t.len() as i64;
-        let dyn_ = apart_size(dyn_, bits, where_)?;
         Ok(StringEnc {
             always_terminated: true,
-            ..new(None, mx + bits, Some(t), None, dyn_)
+            ..new(None, mx + bits, Some(t), None, None)
         })
     }
 
@@ -4329,7 +5061,7 @@ impl Compiler<'_> {
                 "negative-size",
                 where_,
                 "a binary SizeInBits of -1, which XTCE gives no meaning \
-                 (undefined 52): give it a size, or give --resolve-open \
+                 (undefined 52): give it a size, or give \x01--resolve-open \
                  negative-size:rest-of-packet to read it as Yamcs does, as \
                  the rest of the packet, or what a decoding algorithm takes \
                  of it",
@@ -4421,6 +5153,7 @@ impl Compiler<'_> {
             bound: false,
             refuse_unmatched,
             no_default,
+            held: Vec::new(),
         })))
     }
 
@@ -4443,6 +5176,32 @@ impl Compiler<'_> {
             TypeTable::Arg => true,
             TypeTable::Param => self.command_ptypes.contains(key),
         }
+    }
+
+    /// Says whether encoding a type's engineering value refuses to take
+    /// it back through the calibrator the document gives it, as
+    /// `--resolve-open calibrator-inverse:reject` asks of a telemetry
+    /// type's (undefined 158). A command's type, whose calibrator
+    /// `command-calibrator` reads, never does.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`   - The type's key.
+    /// * `table` - The table it is in.
+    /// * `cal`   - Its calibrator, as the document gives it, if any.
+    ///
+    /// # Returns
+    ///
+    /// Whether it refuses.
+    fn refuses_inverse(
+        &self,
+        key: &Key,
+        table: TypeTable,
+        cal: Option<&Calibrator>,
+    ) -> bool {
+        cal.is_some()
+            && !self.commanded(key, table)
+            && self.resolve.is("calibrator-inverse", "reject")
     }
 
     /// Reads a command's type's calibrator, an argument type's or a
@@ -4504,7 +5263,7 @@ impl Compiler<'_> {
         if time {
             return unsupported(format!(
                 "{where_}: a command's time type with a calibrator, under \
-                 --resolve-open command-calibrator:direct: tcs-xtce can't \
+                 \x02--resolve-open command-calibrator:direct: tcs-xtce can't \
                  yet apply a time's units, scale and offset to a calibrator \
                  read from the engineering value to the raw value; give \
                  command-calibrator:invert, or remove the calibrator"
@@ -4527,11 +5286,16 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a spline has fewer than two points or two at the same
-    /// raw value, or a math operation is invalid; unsupported, under
-    /// `calibrator-this:reject`, if a math operation uses a
-    /// ThisParameterOperand, and under `spline-order:reject`, if a
-    /// spline's order is above 1 or its points' orders differ.
+    /// Invalid, if a spline has fewer than two points, or a math operation
+    /// is invalid; unsupported, under `polynomial-terms:reject`, if two of
+    /// a polynomial's terms have one exponent, under
+    /// `calibrator-this:reject`, if a math
+    /// operation uses a ThisParameterOperand, under `spline-order:reject`,
+    /// if a spline's order is above 1 or its points' orders differ, under
+    /// `spline-point-order:reject`, if its points aren't in increasing
+    /// order of raw value, under `spline-point-order:sort`, if two are at
+    /// one raw value, and under `spline-point-order:step`, if two at one
+    /// raw value are in a spline that reading doesn't read.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -4554,13 +5318,13 @@ impl Compiler<'_> {
                         ),
                     )?;
                 }
-                Ok(Calibrator::Poly(Polynomial {
-                    terms: p
-                        .term
-                        .iter()
-                        .map(|t| (t.coefficient, t.exponent))
-                        .collect(),
-                }))
+                let terms = p.term.iter().map(|t| (t.coefficient, t.exponent));
+                let terms = polynomial_terms(
+                    terms.collect(),
+                    self.resolve.get("polynomial-terms"),
+                    where_,
+                )?;
+                Ok(Calibrator::Poly(Polynomial { terms }))
             }
             x::CalibratorChoice::SplineCalibrator(s) => {
                 let order = s.order.unwrap_or(1);
@@ -4569,17 +5333,30 @@ impl Compiler<'_> {
                     .iter()
                     .map(|p| (p.raw, p.calibrated, p.order.unwrap_or(order)))
                     .collect();
-                pts.sort_by(|a, b| {
-                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
-                });
                 if pts.len() < 2 {
                     return invalid(format!(
                         "{where_}: spline with fewer than two points"
                     ));
                 }
-                if let Some(w) = pts.windows(2).find(|w| w[0].0 == w[1].0) {
-                    return invalid(format!(
-                        "{where_}: spline with two points at raw value {}",
+                let reading = self.resolve.get("spline-point-order");
+                if reading == "reject" {
+                    reject_spline_points(&pts, where_)?;
+                }
+                // Sorted stably, so that of two points at one raw value the
+                // later in the document stays the later (undefined 118).
+                pts.sort_by(|a, b| {
+                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+                });
+                let repeated = pts.windows(2).find(|w| w[0].0 == w[1].0);
+                if let (Some(w), "sort") = (repeated, reading) {
+                    return unsupported(format!(
+                        "{where_}: a SplineCalibrator with two SplinePoints \
+                         at raw value {}, which \x02--resolve-open \
+                         spline-point-order:sort doesn't read, as XTCE \
+                         doesn't say which applies there (undefined 118): \
+                         change the document, or give \x01--resolve-open \
+                         spline-point-order:step, under which the later \
+                         point applies from that raw value on",
                         g(w[0].0)
                     ));
                 }
@@ -4599,6 +5376,18 @@ impl Compiler<'_> {
                 // spline-outside:clamp.
                 let clamp = clamp
                     || (!written && self.resolve.is("spline-outside", "clamp"));
+                if let Some(w) = repeated {
+                    if let Err(why) =
+                        step_limits(&pts, uniform, extrapolate || clamp)
+                    {
+                        return unsupported(format!(
+                            "{where_}: a SplineCalibrator with two \
+                             SplinePoints at raw value {}, {why} (undefined \
+                             118): change the document",
+                            g(w[0].0)
+                        ));
+                    }
+                }
                 Ok(Calibrator::Spline(Spline {
                     points: pts.iter().map(|p| (p.0, p.1)).collect(),
                     order: orders[0],
@@ -4723,8 +5512,10 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if an operand isn't a number, an operator has too few
-    /// operands, or more or fewer than one value is left; and, under
+    /// Invalid, if an operand isn't a number, an operator has too few
+    /// operands, or no value is left; Unsupported, under `--resolve-open
+    /// stack-result:reject`, the default, if more than one is left (under
+    /// `stack-result:top` the top one is the result), and, under
     /// `--resolve-open double-overflow:reject`, the default, if a
     /// ValueOperand is a number too large for a double.
     pub fn math_operation(
@@ -4777,6 +5568,7 @@ impl Compiler<'_> {
                         local: None,
                         member: Vec::new(),
                         vtype: None,
+                        raw: false,
                     },
                 ))),
                 MItem::Op(op) => {
@@ -4842,12 +5634,25 @@ impl Compiler<'_> {
                 }
             }
         }
-        if stack.len() != 1 {
+        // None left is no result at all, which no reading gives one; more
+        // than one (undefined 131) may be read as giving the top.
+        if stack.is_empty() {
             return invalid(format!(
-                "{where_}: MathOperationCalibrator leaves {} values on its \
-                 stack, not one",
-                stack.len()
+                "{where_}: MathOperationCalibrator leaves no value on its \
+                 stack, where it must leave one, its result"
             ));
+        }
+        if stack.len() > 1 && self.resolve.is("stack-result", "reject") {
+            return crate::resolve::rejected(
+                "stack-result",
+                where_,
+                &format!(
+                    "its MathOperation leaves {} values on its stack, and \
+                     XTCE doesn't say whether that is wrong or the value on \
+                     top is the result (undefined 131)",
+                    stack.len()
+                ),
+            );
         }
         Ok(MathOp {
             expr: stack.pop().unwrap(),
@@ -4898,7 +5703,7 @@ impl Compiler<'_> {
 }
 
 /// What tcs-xtce knows of the sign of a value a MathOperation computes,
-/// for `--resolve-open modulo-sign:reject`.
+/// for `--resolve-open modulo-sign:reject` and `bitwise-signed:reject`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sign {
     /// Zero.
@@ -4996,33 +5801,58 @@ impl Sign {
     }
 }
 
-/// Works out what can be known, before any packet is read, of the sign
-/// of a MathOperation's value: a constant's, the raw value's where its
-/// encoding is unsigned, and what the operators keep of their operands'.
-/// A parameter's value may be of either sign.
+/// Gives what a data encoding says of the sign of the raw values it
+/// decodes: an IntegerDataEncoding that is unsigned, BCD or packedBCD
+/// gives none below zero; any other encoding may give either sign.
 ///
 /// # Arguments
 ///
-/// * `e`   - The expression tree.
-/// * `raw` - The sign of the raw value, which `Raw` stands for.
+/// * `e` - The encoding; `None` for a type that has none.
+///
+/// # Returns
+///
+/// [`Sign::NonNeg`] for such an integer encoding, else
+/// [`Sign::Unknown`].
+pub fn raw_sign(e: Option<EncRef<'_>>) -> Sign {
+    let Some(EncRef::Int(ie)) = e else {
+        return Sign::Unknown;
+    };
+    match ie.encoding.map(|k| k.as_str()).unwrap_or("unsigned") {
+        "unsigned" | "BCD" | "packedBCD" => Sign::NonNeg,
+        _ => Sign::Unknown,
+    }
+}
+
+/// Works out what can be known, before any packet is read, of the sign
+/// of a MathOperation's value: a constant's, the raw value's where its
+/// encoding is unsigned, a ParameterInstanceRefOperand's as `value`
+/// gives it, and what the operators keep of their operands'.
+///
+/// # Arguments
+///
+/// * `e`     - The expression tree.
+/// * `raw`   - The sign of the raw value, which `Raw` stands for.
+/// * `value` - Gives the sign of a ParameterInstanceRefOperand's value
+///             (see [`Compiler::operand_sign`]).
 ///
 /// # Returns
 ///
 /// The sign.
-pub fn sign_of(e: &Expr, raw: Sign) -> Sign {
-    let args = |a: &[Expr]| -> (Sign, Sign) {
-        let x = a.first().map_or(Sign::Unknown, |x| sign_of(x, raw));
-        let y = a.get(1).map_or(Sign::Unknown, |y| sign_of(y, raw));
-        (x, y)
-    };
+pub fn sign_of(
+    e: &Expr,
+    raw: Sign,
+    value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
+) -> Sign {
     match e {
         Expr::Const(c) if *c == 0.0 => Sign::Zero,
         Expr::Const(c) if *c > 0.0 => Sign::NonNeg,
         Expr::Const(c) if *c < 0.0 => Sign::NonPos,
-        Expr::Const(_) | Expr::Value(_) => Sign::Unknown,
+        Expr::Const(_) => Sign::Unknown,
+        Expr::Value(r) => value(r),
         Expr::Raw => raw,
         Expr::Op(op, a) => {
-            let (x, y) = args(a);
+            let x = a.first().map_or(Sign::Unknown, |x| sign_of(x, raw, value));
+            let y = a.get(1).map_or(Sign::Unknown, |y| sign_of(y, raw, value));
             match op.as_str() {
                 "+" => x.add(y),
                 "-" => x.add(y.neg()),
@@ -5043,6 +5873,14 @@ pub fn sign_of(e: &Expr, raw: Sign) -> Sign {
                 "max" if y.at_least_zero() && y != Sign::Zero => y,
                 "min" | "max" if x == Sign::Zero && y == Sign::Zero => x,
                 "min" if x.at_least_zero() && y.at_least_zero() => Sign::NonNeg,
+                // Bits of operands at least zero have the sign bit clear,
+                // and so does what &, |, xor and >> make of them; << may
+                // shift a bit into it.
+                "&" | "|" | "xor" | ">>"
+                    if x.at_least_zero() && y.at_least_zero() =>
+                {
+                    Sign::NonNeg
+                }
                 "max" if x.at_most_zero() && y.at_most_zero() => Sign::NonPos,
                 _ => Sign::Unknown,
             }
@@ -5058,36 +5896,105 @@ pub fn sign_of(e: &Expr, raw: Sign) -> Sign {
 ///
 /// * `e`      - The expression tree.
 /// * `raw`    - The sign of the raw value, which `Raw` stands for.
+/// * `value`  - Gives the sign of a ParameterInstanceRefOperand's value,
+///              as for [`sign_of`].
 /// * `where_` - What the expression is in, for the message.
 ///
 /// # Errors
 ///
 /// Unsupported, naming `modulo-sign`, for such a `%`.
-pub fn reject_modulo(e: &Expr, raw: Sign, where_: &str) -> Result<()> {
+pub fn reject_modulo(
+    e: &Expr,
+    raw: Sign,
+    value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
+    where_: &str,
+) -> Result<()> {
     let Expr::Op(op, a) = e else {
         return Ok(());
     };
     for x in a {
-        reject_modulo(x, raw, where_)?;
+        reject_modulo(x, raw, value, where_)?;
     }
     if op != "%" || a.len() != 2 {
         return Ok(());
     }
-    let (x, y) = (sign_of(&a[0], raw), sign_of(&a[1], raw));
+    let (x, y) = (sign_of(&a[0], raw, value), sign_of(&a[1], raw, value));
     if x.modulo_agrees(y) {
         return Ok(());
     }
     rejected(
         "modulo-sign",
         where_,
-        "MathOperation operator % whose operands may be of different \
-         signs, where the result takes the divisor's sign if % is floored \
-         and the dividend's if it is truncated, and the schema says only \
-         \"Implementations should verify modulo versus remainder \
-         behavior\" (contradictory 30). tcs-xtce knows an operand's sign \
-         before any packet is read only for a constant, a raw value whose \
-         encoding is unsigned, and what operators such as abs keep of \
-         their operands' signs; a parameter's value may be of either sign",
+        &format!(
+            "MathOperation operator % whose operands may be of different \
+             signs, where the result takes the divisor's sign if % is \
+             floored and the dividend's if it is truncated, and the schema \
+             says only \"Implementations should verify modulo versus \
+             remainder behavior\" (contradictory 30). tcs-xtce knows an \
+             operand's sign before any packet is read only for {KNOWN_SIGN}"
+        ),
+    )
+}
+
+/// The operands whose signs tcs-xtce knows before any packet is read, as
+/// [`sign_of`] and [`Compiler::operand_sign`] find them, for the messages
+/// of [`reject_modulo`] and [`reject_bitwise`].
+const KNOWN_SIGN: &str = "a constant; the raw value being calibrated, \
+     where its IntegerDataEncoding is unsigned, BCD or packedBCD; a \
+     ParameterInstanceRefOperand with useCalibratedValue=\"false\" that \
+     names a whole parameter whose IntegerDataEncoding is unsigned, BCD or \
+     packedBCD and which no algorithm gives values to; and what operators \
+     such as abs keep of their operands' signs. A calibrated value, a raw \
+     value of any other encoding and an algorithm's output may be of either \
+     sign";
+
+/// The bitwise operators, which the XTCE schema says to use "only on
+/// unsigned operands" (undefined 47).
+const BITWISE: [&str; 6] = ["<<", ">>", "&", "|", "xor", "~"];
+
+/// Refuses, under `--resolve-open bitwise-signed:reject`, a bitwise
+/// operator an operand of which may be negative, where the schema says to
+/// use them only on unsigned operands and doesn't say what one gives
+/// otherwise (undefined 47).
+///
+/// # Arguments
+///
+/// * `e`      - The expression tree.
+/// * `raw`    - The sign of the raw value, which `Raw` stands for.
+/// * `value`  - Gives the sign of a ParameterInstanceRefOperand's value,
+///              as for [`sign_of`].
+/// * `where_` - What the expression is in, for the message.
+///
+/// # Errors
+///
+/// Unsupported, naming `bitwise-signed`, for such an operator.
+pub fn reject_bitwise(
+    e: &Expr,
+    raw: Sign,
+    value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
+    where_: &str,
+) -> Result<()> {
+    let Expr::Op(op, a) = e else {
+        return Ok(());
+    };
+    for x in a {
+        reject_bitwise(x, raw, value, where_)?;
+    }
+    if !BITWISE.contains(&op.as_str())
+        || a.iter().all(|x| sign_of(x, raw, value).at_least_zero())
+    {
+        return Ok(());
+    }
+    rejected(
+        "bitwise-signed",
+        where_,
+        &format!(
+            "MathOperation operator {op} with an operand that may be \
+             negative, where the XTCE schema says \"Use bitwise operators \
+             only on unsigned operands\" and doesn't say what one gives on \
+             a negative number (undefined 47). tcs-xtce knows an operand is \
+             at least zero before any packet is read only for {KNOWN_SIGN}"
+        ),
     )
 }
 
@@ -5124,73 +6031,128 @@ pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
     )
 }
 
-/// Refuses, as [`reject_modulo`] and [`reject_complement`] do under
-/// `--resolve-open modulo-sign:reject` and `complement:reject`, the
-/// operators of a MathOperation whose readings differ.
-///
-/// # Arguments
-///
-/// * `e`       - The expression tree.
-/// * `raw`     - The sign of the raw value, which `Raw` stands for.
-/// * `resolve` - The resolutions of the issues XTCE leaves open.
-/// * `where_`  - What the expression is in, for the message.
-///
-/// # Errors
-///
-/// As [`reject_modulo`]'s and [`reject_complement`]'s.
-pub fn reject_open_operators(
-    e: &Expr,
-    raw: Sign,
-    resolve: &crate::resolve::Resolutions,
-    where_: &str,
-) -> Result<()> {
-    if resolve.is("modulo-sign", "reject") {
-        reject_modulo(e, raw, where_)?;
+impl Compiler<'_> {
+    /// Gives what can be known, before any packet is read, of the sign of
+    /// the value a MathOperation's ParameterInstanceRefOperand reads: at
+    /// least zero for the raw value (`useCalibratedValue="false"`) of a
+    /// whole parameter whose data encoding [`raw_sign`] says is, unless an
+    /// algorithm gives the parameter its values; of either sign otherwise.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The operand, bound or not.
+    ///
+    /// # Returns
+    ///
+    /// The sign. A reference this can't follow, which compiling refuses
+    /// or reads elsewhere, is of either sign.
+    pub fn operand_sign(&mut self, r: &Shared<ValueRef>) -> Sign {
+        let (pref, path) = {
+            let v = r.get(&self.recs);
+            if v.ref_.value.use_calibrated_value != Some(false) {
+                return Sign::Unknown;
+            }
+            (v.ref_.value.parameter_ref.clone(), v.path.clone())
+        };
+        let Ok(pkey) = self.resolve_param(&pref, &path) else {
+            return Sign::Unknown;
+        };
+        if self.is_algorithm_output(&pkey) {
+            return Sign::Unknown;
+        }
+        let Some((ppath, p)) = self.params.get(&pkey).cloned() else {
+            return Sign::Unknown;
+        };
+        let Ok(tkey) = self.resolve_type(
+            &p.parameter_type_ref,
+            &ppath,
+            TypeTable::Param,
+            "parameter type",
+        ) else {
+            return Sign::Unknown;
+        };
+        match self.inherited(&tkey, TypeTable::Param, &[]) {
+            Ok(t) => raw_sign(t.data_encoding()),
+            Err(_) => Sign::Unknown,
+        }
     }
-    if resolve.is("complement", "reject") {
-        reject_complement(e, where_)?;
-    }
-    Ok(())
-}
 
-/// Refuses, as [`reject_open_operators`] does, the operators in any
-/// MathOperation of a calibrator, a context calibrator's cases and
-/// default among them.
-///
-/// # Arguments
-///
-/// * `cal`     - The calibrator.
-/// * `raw`     - The sign of the raw value it calibrates.
-/// * `resolve` - The resolutions of the issues XTCE leaves open.
-/// * `where_`  - What it belongs to, for the message.
-///
-/// # Errors
-///
-/// As [`reject_open_operators`]'s.
-pub fn reject_open_operators_cal(
-    cal: &Calibrator,
-    raw: Sign,
-    resolve: &crate::resolve::Resolutions,
-    where_: &str,
-) -> Result<()> {
-    let again =
-        |k: &Calibrator| reject_open_operators_cal(k, raw, resolve, where_);
-    match cal {
-        Calibrator::Math(m) => {
-            reject_open_operators(&m.expr, raw, resolve, where_)
+    /// Refuses, as [`reject_modulo`], [`reject_complement`] and
+    /// [`reject_bitwise`] do under `--resolve-open modulo-sign:reject`,
+    /// `complement:reject` and `bitwise-signed:reject`, the operators of
+    /// a MathOperation whose readings differ.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The expression tree.
+    /// * `raw`    - The sign of the raw value, which `Raw` stands for.
+    /// * `where_` - What the expression is in, for the message.
+    ///
+    /// # Errors
+    ///
+    /// As [`reject_modulo`]'s, [`reject_complement`]'s and
+    /// [`reject_bitwise`]'s.
+    pub fn reject_open_operators(
+        &mut self,
+        e: &Expr,
+        raw: Sign,
+        where_: &str,
+    ) -> Result<()> {
+        let modulo = self.resolve.is("modulo-sign", "reject");
+        let complement = self.resolve.is("complement", "reject");
+        let bitwise = self.resolve.is("bitwise-signed", "reject");
+        let mut value = |r: &Shared<ValueRef>| self.operand_sign(r);
+        if modulo {
+            reject_modulo(e, raw, &mut value, where_)?;
         }
-        Calibrator::Context(c) => {
-            for case in &c.cases {
-                let (CalCase::Unbound(_, _, k) | CalCase::Bound(_, k)) = case;
-                again(k)?;
-            }
-            match &c.default {
-                Some(d) => again(d),
-                None => Ok(()),
-            }
+        if complement {
+            reject_complement(e, where_)?;
         }
-        Calibrator::Direct(d) => again(&d.curve),
-        _ => Ok(()),
+        if bitwise {
+            reject_bitwise(e, raw, &mut value, where_)?;
+        }
+        Ok(())
+    }
+
+    /// Refuses, as [`Compiler::reject_open_operators`] does, the
+    /// operators in any MathOperation of a calibrator, a context
+    /// calibrator's cases and default among them.
+    ///
+    /// # Arguments
+    ///
+    /// * `cal`    - The calibrator.
+    /// * `raw`    - The sign of the raw value it calibrates.
+    /// * `where_` - What it belongs to, for the message.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::reject_open_operators`]'s.
+    pub fn reject_open_operators_cal(
+        &mut self,
+        cal: &Calibrator,
+        raw: Sign,
+        where_: &str,
+    ) -> Result<()> {
+        match cal {
+            Calibrator::Math(m) => {
+                self.reject_open_operators(&m.expr, raw, where_)
+            }
+            Calibrator::Context(c) => {
+                for case in &c.cases {
+                    let (CalCase::Unbound(_, _, k) | CalCase::Bound(_, k)) =
+                        case;
+                    self.reject_open_operators_cal(k, raw, where_)?;
+                }
+                match &c.default {
+                    Some(d) => self.reject_open_operators_cal(d, raw, where_),
+                    None => Ok(()),
+                }
+            }
+            Calibrator::Direct(d) => {
+                self.reject_open_operators_cal(&d.curve, raw, where_)
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -5219,44 +6181,124 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
     }
 }
 
-/// Counts a string's size tag or terminator in the size another value
-/// gives it, which under `--resolve-open string-size-includes:counted-apart`
-/// counts the characters alone.
+/// Gives the encoding a type without a data encoding is compiled with
+/// where its value is only read or set, never laid out (see
+/// [`Compiler::value_vtype`]): one that holds just the values the type's
+/// own attributes give. An integer type's are its `sizeInBits` and
+/// `signed`, 32 and true by default; a float type's its `sizeInBits`,
+/// where given, else a 64-bit float, which holds every value of a
+/// smaller one; an enumeration's its labels' values, which a 64-bit
+/// integer holds; a boolean's 0 and 1; and a string type's the strings
+/// of at most its SizeRangeInCharacters' `maxInclusive` characters, held
+/// as UTF-8, up to 4 bytes each. A binary type has no attribute that
+/// bounds its size. No packet holds the encoding: the types packets lay
+/// out refuse a type without one.
 ///
 /// # Arguments
 ///
-/// * `dyn_`   - The size another value gives, if any.
-/// * `bits`   - The bits of the size tag or the terminator.
-/// * `where_` - What the string belongs to, for error messages.
+/// * `t`      - The type.
+/// * `base`   - Its kind without `ParameterType` or `ArgumentType`, such
+///              as `Integer`.
+/// * `chars`  - A string type's least and most characters, as its
+///              SizeRangeInCharacters gives them, if it has one.
+/// * `where_` - What the type is, for messages.
 ///
 /// # Returns
 ///
-/// The size, with `bits` added to its LinearAdjustment's intercept, so
-/// that it gives the whole field.
+/// The encoding.
 ///
 /// # Errors
 ///
-/// Unsupported, if `bits` isn't whole bytes, as a size another value
-/// gives is used in whole bytes.
-fn apart_size(
-    dyn_: Option<DynSize>,
-    bits: i64,
+/// Unsupported, for a string type without a `maxInclusive` and for a
+/// binary type, whose values nothing but an encoding bounds, saying what
+/// to give the type; for any other kind, which [`Compiler::vtype_inner`]
+/// doesn't compile here.
+fn value_encoding(
+    t: &XType,
+    base: &str,
+    chars: Option<(i64, i64)>,
     where_: &str,
-) -> Result<Option<DynSize>> {
-    let Some(mut d) = dyn_ else {
-        return Ok(None);
+) -> Result<Encoding> {
+    let int = |bits: i64, signed: bool| {
+        Encoding::Int(IntEnc {
+            bits,
+            encoding: if signed { "twosComplement" } else { "unsigned" }.into(),
+            order: Order::Be,
+            lsb: false,
+        })
     };
-    if bits % 8 != 0 {
-        return unsupported(format!(
-            "{where_}: a string whose size another value gives, with a \
-             {bits}-bit size tag, under --resolve-open \
-             string-size-includes:counted-apart; tcs-xtce lays out such a \
-             string only with a tag of whole bytes, a limitation of its own \
-             (see Limitations in the manual): make the tag whole bytes"
-        ));
+    // tcs-xtce gives every value its room before it runs, and so needs
+    // the most a value may hold.
+    let unbounded = |what: &str, add: &str| {
+        unsupported(format!(
+            "{where_}: a {what} type without a data encoding, whose values \
+             nothing bounds: a value that is only set or compared needs no \
+             encoding, but tcs-xtce gives every value its room before it \
+             runs, and so needs the most a value may hold; give the type \
+             {add}"
+        ))
+    };
+    match base {
+        "Integer" => {
+            let (size, signed) = t.int_size();
+            Ok(int(size.unwrap_or(32), signed != Some(false)))
+        }
+        "Float" => Ok(float_encoding(t.float_size().unwrap_or(64))),
+        "Enumerated" => Ok(int(64, true)),
+        "Boolean" => Ok(int(1, false)),
+        "String" => {
+            // At most 4 bytes of UTF-8 a character.
+            let most = chars
+                .map(|(_, hi)| hi)
+                .filter(|&hi| hi != i64::MAX)
+                .and_then(|hi| hi.checked_mul(32));
+            let Some(max_bits) = most else {
+                return unbounded(
+                    "string",
+                    "a SizeRangeInCharacters with a maxInclusive, or a data \
+                     encoding",
+                );
+            };
+            Ok(Encoding::String(StringEnc {
+                fixed_bits: None,
+                max_bits,
+                terminator: None,
+                size_tag_bits: None,
+                dyn_: None,
+                charset: "UTF-8".into(),
+                lsb: false,
+                tag_little: false,
+                tag_unit: TagUnit::Bytes,
+                must_fill: false,
+                always_terminated: false,
+            }))
+        }
+        "Binary" => unbounded(
+            "binary",
+            "a BinaryDataEncoding with a SizeInBits, as BinaryDataType \
+             has no size of its own",
+        ),
+        _ => unsupported(format!("{where_}: {base} is not supported")),
     }
-    d.intercept += bits as f64;
-    Ok(Some(d))
+}
+
+/// Gives an IEEE 754 float encoding, most significant byte first, which
+/// no packet holds: a value only read or set keeps its value in one.
+///
+/// # Arguments
+///
+/// * `bits` - Its size, 32 or 64 (or another size XTCE allows).
+///
+/// # Returns
+///
+/// The encoding.
+fn float_encoding(bits: i64) -> Encoding {
+    Encoding::Float(FloatEnc {
+        bits,
+        fmt: "IEEE754".into(),
+        order: Order::Be,
+        lsb: false,
+    })
 }
 
 /// Refuses a type held in an encoding that XTCE's BaseDataType allows it
@@ -5364,7 +6406,7 @@ fn lsb_first_fill(
     if msb {
         return unsupported(format!(
             "{where_}: a {bits}-bit little-endian value with bitOrder \
-             mostSignificantBitFirst under --resolve-open \
+             mostSignificantBitFirst under \x02--resolve-open \
              partial-byte-order:lsb-first-fill, which numbers the bits of \
              each octet from its least significant end, as C bit fields \
              are on a little-endian machine; an explicit \
@@ -5381,7 +6423,7 @@ fn lsb_first_fill(
         // the least significant end.
         return unsupported(format!(
             "{where_}: a {bits}-bit little-endian value with bitOrder \
-             leastSignificantBitFirst, which both --resolve-open \
+             leastSignificantBitFirst, which both \x02--resolve-open \
              partial-byte-order:lsb-first-fill and partial-bit-order:{other} \
              read, and lay out differently: lsb-first-fill numbers the bits \
              of each octet from its least significant end, while \
@@ -5392,9 +6434,9 @@ fn lsb_first_fill(
     }
     if bits > 64 {
         return unsupported(format!(
-            "{where_}: a {bits}-bit little-endian value under --resolve-open \
-             partial-byte-order:lsb-first-fill, which takes at most 64 \
-             bits: make the value 64 bits or fewer, or give \
+            "{where_}: a {bits}-bit little-endian value under \
+             \x02--resolve-open partial-byte-order:lsb-first-fill, which takes \
+             at most 64 bits: make the value 64 bits or fewer, or give \
              partial-byte-order another of its readings, reject or \
              padded-bytes-reversed"
         ));
@@ -5426,8 +6468,10 @@ fn lsb_first_fill(
 /// leaves undefined, unless `--resolve-open
 /// partial-byte-order:padded-bytes-reversed` (for most significant bit
 /// first), `partial-byte-order:lsb-first-fill` (for little endian with no
-/// bitOrder or least significant bit first) or `partial-bit-order` (for
-/// least significant bit first) reads it; also where
+/// bitOrder or least significant bit first),
+/// `partial-byte-order:octet-groups` (for little endian, most significant
+/// bit first) or `partial-bit-order` (for least significant bit first)
+/// reads it; also where
 /// `partial-byte-order:lsb-first-fill` meets a value it can't read: one
 /// whose bitOrder is mostSignificantBitFirst, which the layout
 /// contradicts; one whose bitOrder is leastSignificantBitFirst where
@@ -5452,7 +6496,7 @@ pub fn byte_order(
         if bits > 64 {
             return unsupported(format!(
                 "{where_}: a {bits}-bit little-endian value with \
-                 --match-implementation partial-byte-order:yamcs, which \
+                 \x02--match-implementation partial-byte-order:yamcs, which \
                  takes at most 64 bits"
             ));
         }
@@ -5473,10 +6517,10 @@ pub fn byte_order(
         if lsb {
             return unsupported(format!(
                 "{where_}: a {bits}-bit little-endian value with bitOrder \
-                 leastSignificantBitFirst under --resolve-open \
+                 leastSignificantBitFirst under \x02--resolve-open \
                  partial-byte-order:padded-bytes-reversed, whose layout is \
                  space_packet_parser's, which ignores bitOrder: give \
-                 --match-implementation bit-order:spp too to ignore it \
+                 \x01--match-implementation bit-order:spp too to ignore it \
                  as space_packet_parser does, or make the value whole \
                  bytes"
             ));
@@ -5507,6 +6551,13 @@ pub fn byte_order(
         }
     }
     // (A byte order list must be whole bytes, which is checked below.)
+    if open && le && resolve.is("partial-byte-order", "octet-groups") {
+        // Groups of 8 bits from the value's start, the last shorter, each
+        // most significant bit first, the least significant group first,
+        // as partial-bit-order:octet-groups lays out a value least
+        // significant bit first.
+        return Ok((false, Order::Le));
+    }
     if open && le {
         // XTCE says how byte order lays out whole bytes, but not where
         // the shorter group of such a value goes (undefined 3).

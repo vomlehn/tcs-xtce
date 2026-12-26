@@ -18,6 +18,7 @@
 --resolve-open size-absent:runtime-error
 --resolve-open check-field:raw-bits
 --resolve-open check-size:low-bits
+--resolve-open crc-direction:direction-wins
 --resolve-open check-span:to-field
 --resolve-open message-container:with-base
 --resolve-open segment-repeat-order:count-up
@@ -33,12 +34,12 @@
 --resolve-open segmented-check:first-segment
 --resolve-open calibrator-this:raw
 --resolve-open command-calibrator:direct
---resolve-open alarm-bounds:bound-in-alarm
 --resolve-open algorithm-names:share
---resolve-open argument-calibrated:as-parameter
+--resolve-open argument-calibrated:as-telemetry
 --resolve-open string-fixed-padding:keep-padding
 --resolve-open range-form:outside
 --resolve-open repeat-count:count-all
+--resolve-open repeat-encode:each-copy
 --resolve-open unused-bits:unchecked
 --resolve-open valid-range:runtime-error
 --resolve-open unlisted-enum:runtime-error
@@ -57,3 +58,7 @@
 --match-implementation member-reference:yamcs
 --resolve-open calibrated-rounding:half-up
 --resolve-open non-abstract-base:derived
+--resolve-open validity-effect:no-alarm
+--resolve-open checksum-sum:octets
+--resolve-open custom-alarm-level:hook-level
+--resolve-open data-reflect:reflect-bits

@@ -6,6 +6,7 @@
 use tcsxtce::packet::{self as pk, MathOperator};
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 
 /// A mission whose one parameter, X, is an 8-bit raw value calibrated by
 /// asinh.
@@ -45,13 +46,12 @@ const DOC: &str = r#"<SpaceSystem
 fn read(flags: &str) -> Result<Mission, String> {
     // X's calibrated value is rounded half up, as tcs-xtce 0 rounded it
     // (undefined 14).
-    let r = Resolutions::parse([
-        flags,
-        "calibrator-this:raw,calibrated-rounding:half-up",
-    ])
-    .unwrap();
+    // An empty value is refused: "" here stands for none.
+    let given = [flags, "calibrator-this:raw,calibrated-rounding:half-up"];
+    let r = Resolutions::parse(given.into_iter().filter(|v| !v.is_empty()))
+        .unwrap();
     Mission::read_from_with(numbered([DOC.as_bytes()]), &r)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Decodes X from each raw value.

@@ -26,25 +26,32 @@ use std::process::Command;
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Resolutions};
+use tcsxtce_parse::setting::Spelling;
 
 /// The values of X each test decodes.
 const XS: [u8; 4] = [1, 5, 10, 255];
 
 /// The readings `algorithm-output:typed` with `raw`.
-const TYPED_RAW: &str = "calibrated-rounding:half-away,algorithm-output:typed,\
+const TYPED_RAW: &str = "unlisted-enum:runtime-error,\
+                         calibrated-rounding:half-away,\
+                         algorithm-output:typed,\
                          algorithm-output-value:raw";
 
 /// The readings `algorithm-output:typed` with `engineering`.
-const TYPED_ENG: &str = "calibrated-rounding:half-away,algorithm-output:typed,\
+const TYPED_ENG: &str = "unlisted-enum:runtime-error,\
+                         calibrated-rounding:half-away,\
+                         algorithm-output:typed,\
                          algorithm-output-value:engineering";
 
 /// The readings `algorithm-output:double` with `raw`.
-const DOUBLE_RAW: &str = "calibrated-rounding:half-away,\
+const DOUBLE_RAW: &str = "unlisted-enum:runtime-error,\
+                          calibrated-rounding:half-away,\
                           algorithm-output:double,\
                           algorithm-output-value:raw";
 
 /// The readings `algorithm-output:double` with `engineering`.
-const DOUBLE_ENG: &str = "calibrated-rounding:half-away,\
+const DOUBLE_ENG: &str = "unlisted-enum:runtime-error,\
+                          calibrated-rounding:half-away,\
                           algorithm-output:double,\
                           algorithm-output-value:engineering";
 
@@ -158,7 +165,9 @@ fn generate(doc: &str, lang: &str, readings: &str) -> String {
 ///
 /// # Returns
 ///
-/// Each packet's outputs, as `name=value` joined by commas.
+/// Each packet's outputs, as `name=value` joined by commas, each named
+/// by the identifier generated code gives it, as the generated code's
+/// are, rather than by the XTCE name the codec reports.
 ///
 /// # Panics
 ///
@@ -169,11 +178,12 @@ fn runtime(doc: &str, readings: &str) -> Vec<String> {
         .unwrap_or_else(|e| panic!("{readings}: {e}"));
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let mut scratch = m.scratch();
+    let idents = xtce::generated_idents(&m);
     XS.iter()
         .map(|x| {
             m.unpack(p, &[*x], &mut scratch).unwrap();
             let mut got = Vec::new();
-            m.derived(&scratch, |n, d| got.push(format!("{n}={d}")))
+            m.derived(&scratch, |n, d| got.push(format!("{}={d}", idents[n])))
                 .unwrap();
             got.join(", ")
         })
@@ -234,7 +244,11 @@ fn refused(text: &str, readings: &str) -> String {
     match dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(_) => panic!("{readings}: read"),
         Err(e) => {
-            let m = e.to_string();
+            // A library caller is told of the library's settings, and the
+            // tcs-xtce program of its options.
+            let lib = e.to_string();
+            assert!(!lib.contains("--resolve-open"), "{readings}: {lib}");
+            let m = e.render(Spelling::CommandLine);
             assert!(m.contains("unsupported"), "{readings}: {m}");
             m
         }
@@ -314,8 +328,10 @@ fn the_generated_c_calibrates_under_raw_and_compiles() {
 fn outputs_whose_raw_and_engineering_values_differ_are_refused() {
     let doc = document();
     for readings in [
-        "calibrated-rounding:half-away,algorithm-output:typed",
-        "calibrated-rounding:half-away,algorithm-output:double",
+        "unlisted-enum:runtime-error,\
+         calibrated-rounding:half-away,algorithm-output:typed",
+        "unlisted-enum:runtime-error,\
+         calibrated-rounding:half-away,algorithm-output:double",
     ] {
         let why = refused(&doc, readings);
         assert!(
@@ -332,7 +348,8 @@ fn outputs_whose_raw_and_engineering_values_differ_are_refused() {
         assert_eq!(why.contains("MakeMode"), typed, "{readings}: {why}");
         assert!(!why.contains("MakePlain"), "{why}");
     }
-    let readings = "calibrated-rounding:half-away,algorithm-output:typed";
+    let readings = "unlisted-enum:runtime-error,\
+                    calibrated-rounding:half-away,algorithm-output:typed";
     let why = refused(&doc, readings);
     assert!(
         why.contains("/Sat/AoCal is of type /Sat/Cal, whose calibrator"),
@@ -345,7 +362,8 @@ fn outputs_whose_raw_and_engineering_values_differ_are_refused() {
     match xtce::try_compile_with(
         &[&doc],
         &xtce::Options::resolving(
-            "calibrated-rounding:half-away,algorithm-output:double,\
+            "unlisted-enum:runtime-error,\
+             calibrated-rounding:half-away,algorithm-output:double,\
              algorithm-output-value:tcsxtce-0",
         ),
     ) {
@@ -380,6 +398,9 @@ fn an_enumeration_output_is_refused_under_engineering() {
         why.contains("/Sat/AoMode is of type /Sat/Mode, an enumeration"),
         "{why}"
     );
-    assert!(why.contains("algorithm-output-value:raw"), "{why}");
+    assert!(
+        why.contains("with --resolve-open algorithm-output-value:raw"),
+        "{why}"
+    );
     assert!(!why.contains("MakeCal"), "{why}");
 }

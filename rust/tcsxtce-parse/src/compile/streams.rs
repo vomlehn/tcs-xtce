@@ -77,7 +77,100 @@ fn low(v: &BigInt, n: i64) -> BigInt {
     v & ((BigInt::from(1) << (n as usize)) - 1)
 }
 
+/// Refuses, under `--resolve-open sync-pattern-length:reject`, a sync
+/// pattern that holds more than its patternLengthInBits (contradictory
+/// 43): the schema says to truncate it from the left, while the Element
+/// Description's stream example gives the 32-bit marker 1ACFFC1D a length
+/// of 8 and surely means the whole marker. A pattern holds more where a
+/// one bit is at or above bit `n`, or where it has more octets than `n`
+/// bits need, as xs:hexBinary writes whole octets, zeros on the left
+/// padding the last.
+///
+/// # Arguments
+///
+/// * `text`    - The pattern as written, trimmed.
+/// * `pattern` - Its value.
+/// * `n`       - Its patternLengthInBits, at least 1.
+/// * `where_`  - The stream, for the message.
+///
+/// # Errors
+///
+/// Unsupported, naming `sync-pattern-length`, for such a pattern.
+fn longer_pattern(
+    text: &str,
+    pattern: &BigInt,
+    n: i64,
+    where_: &str,
+) -> Result<()> {
+    let body = text
+        .strip_prefix("0x")
+        .or_else(|| text.strip_prefix("0X"))
+        .unwrap_or(text);
+    let written = 4 * body.len() as u64;
+    let octets = (n as u64).div_ceil(8) * 8;
+    if pattern.bits() <= n as u64 && written <= octets {
+        return Ok(());
+    }
+    crate::resolve::rejected(
+        "sync-pattern-length",
+        where_,
+        &format!(
+            "a SyncPattern whose pattern {} is written in {written} bits, \
+             more than its patternLengthInBits of {n}, and the schema says \
+             to truncate the pattern from the left, keeping {:X}, while the \
+             Element Description's example gives the 32-bit marker 1ACFFC1D \
+             a length of 8 and surely means all of it (contradictory 43): \
+             give patternLengthInBits the length of the whole pattern, or \
+             write only the bits wanted",
+            crate::pyfmt::repr(text),
+            low(pattern, n)
+        ),
+    )
+}
+
 impl Compiler<'_> {
+    /// Resolves the containers a service names, directly or through its
+    /// messages.
+    ///
+    /// # Arguments
+    ///
+    /// * `skey` - The service's key.
+    ///
+    /// # Returns
+    ///
+    /// The qualified name of each container, in the order the service
+    /// gives them.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, for a reference that names nothing.
+    pub fn service_containers(&self, skey: &Key) -> Result<Vec<String>> {
+        let (spath, sv) = self.services.get(skey).unwrap().clone();
+        let mut refs: Vec<(Key, String)> = Vec::new();
+        match &sv.choice {
+            x::ServiceChoice::ContainerRefSet(s) => {
+                for c in &s.container_ref {
+                    refs.push((spath.clone(), c.container_ref.clone()));
+                }
+            }
+            x::ServiceChoice::MessageRefSet(s) => {
+                let has = |k: &[String]| self.messages.contains(k);
+                for m in &s.message_ref {
+                    let mkey =
+                        self.resolve(&m.message_ref, &spath, &has, "message")?;
+                    let (mpath, msg) =
+                        self.messages.get(&mkey).unwrap().clone();
+                    refs.push((mpath, msg.container_ref.container_ref.clone()));
+                }
+            }
+        }
+        let mut service = Vec::new();
+        for (rpath, r) in refs {
+            service.push(qname(&self.container_key(&r, &rpath)?));
+        }
+        Ok(service)
+    }
+
     /// Compiles a FixedFrameStream, VariableFrameStream or CustomStream;
     /// the streams it refers to are linked later, by `link_streams`.
     ///
@@ -111,7 +204,8 @@ impl Compiler<'_> {
             // application's DecodingAlgorithm decodes; it has no frames.
             let alg = &s.decoding_algorithm;
             // Its outputs "may be used to set decoding quality
-            // parameters", the work of the system processing the data.
+            // parameters" (XTCE 1.3 schema, line 2952), the work of the
+            // system processing the data.
             if alg.output_set.is_some() {
                 return unsupported(format!(
                     "{where_}: its DecodingAlgorithm {} has an OutputSet, \
@@ -178,35 +272,8 @@ impl Compiler<'_> {
         let ckey = if let Some(sref) = choice_service {
             let has = |k: &[String]| self.services.contains(k);
             let skey = self.resolve(sref, &path, &has, "service")?;
-            let (spath, sv) = self.services.get(&skey).unwrap().clone();
-            let mut refs: Vec<(Key, String)> = Vec::new();
-            match &sv.choice {
-                x::ServiceChoice::ContainerRefSet(s) => {
-                    for c in &s.container_ref {
-                        refs.push((spath.clone(), c.container_ref.clone()));
-                    }
-                }
-                x::ServiceChoice::MessageRefSet(s) => {
-                    let has = |k: &[String]| self.messages.contains(k);
-                    for m in &s.message_ref {
-                        let mkey = self.resolve(
-                            &m.message_ref,
-                            &spath,
-                            &has,
-                            "message",
-                        )?;
-                        let (mpath, msg) =
-                            self.messages.get(&mkey).unwrap().clone();
-                        refs.push((
-                            mpath,
-                            msg.container_ref.container_ref.clone(),
-                        ));
-                    }
-                }
-            }
-            for (rpath, r) in refs {
-                service.push(qname(&self.container_key(&r, &rpath)?));
-            }
+            self.reach(super::Checked::Service, &skey);
+            service = self.service_containers(&skey)?;
             qname(&skey)
         } else {
             qname(&self.container_key(choice_container.unwrap(), &path)?)
@@ -310,6 +377,9 @@ impl Compiler<'_> {
             ));
         }
         let pattern = hex(text, "pattern", &where_)?;
+        if self.resolve.is("sync-pattern-length", "reject") {
+            longer_pattern(text, &pattern, n, &where_)?;
+        }
         out.pattern = low(&pattern, n);
         let full = low(&BigInt::from(-1), n);
         let mut mask = full.clone();
@@ -374,13 +444,73 @@ impl Compiler<'_> {
             );
         }
         if let Some(a) = auto_invert {
-            out.invert_after = a
-                .bad_frames_to_auto_invert
-                .filter(|b| *b != 0)
-                .unwrap_or(1024)
-                * out.frame_bits;
+            let bad = a.bad_frames_to_auto_invert.filter(|b| *b != 0);
+            let n = bad.unwrap_or(1024);
+            self.auto_invert(&mut out, n, &where_)?;
         }
         Ok((Mut::new(&mut self.recs, out), refs))
+    }
+
+    /// Reads a fixed stream's AutoInvert as `--resolve-open
+    /// auto-invert-count` and `auto-invert-lock-loss` say (undefined
+    /// 139): what `badFramesToAutoInvert` counts, frames' worth of bits
+    /// searched without finding the pattern (`bits-searched`) or failed
+    /// attempts to verify a pattern found (`failed-verify`); and whether
+    /// losing the lock undoes the inversion (`revert`) or not (`keep`).
+    /// Their `reject` refuses every AutoInvert, as the readings differ
+    /// wherever one can invert the stream.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The stream, its frame size set.
+    /// * `n`      - Its `badFramesToAutoInvert`, 1024 when not given.
+    /// * `where_` - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under either `reject`.
+    fn auto_invert(
+        &self,
+        out: &mut Stream,
+        n: i64,
+        where_: &str,
+    ) -> Result<()> {
+        match self.resolve.get("auto-invert-count") {
+            "bits-searched" => out.invert_after = n * out.frame_bits,
+            "failed-verify" => out.invert_fails = n,
+            _ => {
+                return crate::resolve::rejected(
+                    "auto-invert-count",
+                    where_,
+                    &format!(
+                        "an AutoInvert with badFramesToAutoInvert=\"{n}\" \
+                         (1024 when not given), and XTCE doesn't say what it \
+                         counts (ambiguous 114): frames' worth of bits \
+                         searched without finding the sync pattern, as the \
+                         schema's note on searching \"for some number of \
+                         bits\" suggests, or attempts to verify a pattern \
+                         found that failed, which invert the stream after \
+                         different stretches of data"
+                    ),
+                );
+            }
+        }
+        match self.resolve.get("auto-invert-lock-loss") {
+            "keep" => out.invert_revert = false,
+            "revert" => out.invert_revert = true,
+            _ => {
+                return crate::resolve::rejected(
+                    "auto-invert-lock-loss",
+                    where_,
+                    "an AutoInvert, and XTCE doesn't say whether losing the \
+                     lock on a stream it has inverted undoes the inversion \
+                     (ambiguous 114): kept, the next search goes on with \
+                     the bits inverted; undone, it starts with them as they \
+                     come",
+                );
+            }
+        }
+        Ok(())
     }
 
     /// Finds a compiled stream by reference.
@@ -647,7 +777,8 @@ pub fn stream_defaults() -> Stream {
 ///
 /// Unsupported, for an InputParameterInstanceRef, which has no value
 /// yet when the algorithm runs (undefined 85, `--resolve-open
-/// hook-input-order:reject`).
+/// hook-input-order:reject`); Invalid, if two Constants have one
+/// `constantName`.
 fn stream_inputs(
     set: Option<&x::InputSetType>,
     element: &str,
@@ -683,6 +814,11 @@ fn stream_inputs(
             }
         }
     }
+    super::criteria::distinct_input_names(
+        &super::criteria::set_inputs(set),
+        &format!("{element} {name}"),
+        where_,
+    )?;
     super::criteria::name_inputs(&mut shape);
     Ok((shape, values))
 }

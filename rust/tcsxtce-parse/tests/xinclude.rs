@@ -4,6 +4,7 @@
 //! an included file and its line.
 
 mod includes;
+mod xtce;
 
 use includes::{
     at, inc, part, refusals, top, Files, COLUMN, FIRST, PART_FIRST,
@@ -13,6 +14,7 @@ use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Options};
 use tcsxtce_parse::model::{Error, Mission, Position};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 use tcsxtce_parse::Document;
 
 /// Gives resolutions.
@@ -25,7 +27,7 @@ use tcsxtce_parse::Document;
 ///
 /// The resolutions.
 fn resolve(items: &str) -> Resolutions {
-    Resolutions::parse([items]).expect("valid resolutions")
+    Resolutions::parse(xtce::given([items])).expect("valid resolutions")
 }
 
 /// Reads a file as [`Document::read_at`] does.
@@ -47,7 +49,7 @@ fn read(f: &Files, name: &str, items: &str) -> Result<Document, String> {
     let p = f.path(name);
     let bytes = std::fs::read(&p).expect("the file");
     Document::read_at(&bytes, Some(&p), &resolve(items))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Reads a file under `xinclude:xml`, which must fail.
@@ -83,7 +85,7 @@ fn refused(f: &Files, name: &str) -> String {
 /// The message of why it can't be read or compiled.
 fn compiled(f: &Files, name: &str) -> Result<Mission, String> {
     let doc = read(f, name, "xinclude:xml")?;
-    compile(f, name, &doc).map_err(|e| e.to_string())
+    compile(f, name, &doc).map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Compiles a document read with its includes put in place, named by its
@@ -105,7 +107,9 @@ fn compiled(f: &Files, name: &str) -> Result<Mission, String> {
 fn compile(f: &Files, name: &str, doc: &Document) -> Result<Mission, Error> {
     let sources = vec![SourceDocument::of(f.name(name).into(), doc)];
     let mut c = Compiler::with_sources(vec![&doc.root], false, sources)?;
-    c.resolve = resolve("xinclude:xml");
+    // The parts name the top's types by absolute paths starting with its
+    // root's name (undefined 101).
+    c.resolve = resolve("xinclude:xml,absolute-path:root-named");
     c.compile()
 }
 
@@ -160,7 +164,9 @@ fn reject_is_the_default() {
         assert!(e.contains("(incomplete 5)"), "{e}");
     }
     let bytes = std::fs::read(f.path("top.xtce")).unwrap();
-    let e = Document::from_bytes(&bytes).unwrap_err().to_string();
+    let e = Document::from_bytes(&bytes)
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(e.contains("xinclude:reject rejects it"), "{e}");
 }
 
@@ -209,8 +215,11 @@ fn the_run_time_codec_reads_it_and_digests_it_in_place() {
         ("inline.xtce", &inline),
     ]);
     let doc = read(&f, "top.xtce", "xinclude:xml").unwrap();
+    // B's parameter Y, which no packet holds, names its type by an
+    // absolute path, read as tcs-xtce 0 read it, as unused parameters are
+    // checked too.
     let opts = Options {
-        resolve: resolve("xinclude:xml"),
+        resolve: resolve("xinclude:xml,absolute-path:root-named"),
         ..Options::default()
     };
     let m = dynxtce::Mission::from_documents_opts(
@@ -436,7 +445,7 @@ fn bytes_have_no_directory_to_include_from() {
     let bytes = std::fs::read(f.path("top.xtce")).unwrap();
     let e = Document::read_at(&bytes, None, &resolve("xinclude:xml"))
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(e.contains("given as its bytes"), "{e}");
     let opts = Options {
         resolve: resolve("xinclude:xml"),
@@ -444,7 +453,7 @@ fn bytes_have_no_directory_to_include_from() {
     };
     let e = dynxtce::Mission::read_from_opts(numbered([&bytes[..]]), &opts)
         .unwrap_err()
-        .to_string();
+        .render(Spelling::CommandLine);
     assert!(e.contains("given as its bytes"), "{e}");
 }
 
@@ -452,9 +461,15 @@ fn bytes_have_no_directory_to_include_from() {
 fn the_digest_refuses_an_include() {
     let text = top("", &[&inc("b.xtce")]);
     let e = tcsxtce_parse::digest::digest(text.as_bytes()).unwrap_err();
-    assert!(e.to_string().contains("is XInclude's"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine).contains("is XInclude's"),
+        "{e}"
+    );
     let e = tcsxtce_parse::digest::checked_digest(text.as_bytes()).unwrap_err();
-    assert!(e.to_string().contains("is XInclude's"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine).contains("is XInclude's"),
+        "{e}"
+    );
     // A namespace declared and not used is no include.
     tcsxtce_parse::digest::checked_digest(top("", &[]).as_bytes()).unwrap();
 }

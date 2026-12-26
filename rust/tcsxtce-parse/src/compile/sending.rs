@@ -2,18 +2,19 @@
 //! to set and parameters whose alarms it suspends, as data: resolved and
 //! checked, but never acted on, which is a commanding system's work.
 //!
-//! How each combines with a base meta-command's: transmission constraints
-//! and alarm suspensions as the Element Description's Table 4-20 says
-//! (undefined 57) under `--resolve-open sending-inheritance:inherit`, the
-//! derived command's first, a suspension replacing a base's for the same
-//! parameter; the Interlock the nearest one's; and
-//! parameters to set as `--resolve-open parameter-to-set-inheritance`
-//! reads them (contradictory 75).
+//! How each combines with a base meta-command's: the Interlock and alarm
+//! suspensions as the Element Description's Table 4-20 settles it where
+//! the specification and schema leave it open (undefined 57), the
+//! Interlock the nearest one's and the derived command's suspensions
+//! first, one replacing a base's for the same parameter; transmission
+//! constraints in the order `--resolve-open sending-inheritance` reads
+//! (contradictory 90); and parameters to set as `--resolve-open
+//! parameter-to-set-inheritance` reads them (contradictory 75).
 
 use crate::generated as x;
 use crate::model::{
-    AlarmSuspension, Constraint, Interlock, ParamRef, ParameterToSet, Postfix,
-    SetValue,
+    AlarmSuspension, Constraint, Encoding, FailedWhen, Interlock, ParamRef,
+    ParameterToSet, Postfix, SetValue, VType, Verifier,
 };
 use crate::resolve::rejected;
 
@@ -25,7 +26,8 @@ use super::{prefixed, qname, Compiler, Key, Result};
 /// What a meta-command gives about sending it, with its bases'.
 #[derive(Debug, Default)]
 pub(super) struct Sending {
-    /// Its transmission constraints, its own first.
+    /// Its transmission constraints, in the order `--resolve-open
+    /// sending-inheritance` reads (contradictory 90).
     pub constraints: Vec<Constraint>,
     /// Its Interlock, its own or its nearest base's.
     pub interlock: Option<Interlock>,
@@ -57,16 +59,16 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type; Rejected, where `--resolve-open interlock-scope` or
-    /// `parameter-to-set-inheritance` is left to refuse what the document
-    /// gives.
+    /// type; Rejected, where `--resolve-open interlock-scope`,
+    /// `sending-inheritance` or `parameter-to-set-inheritance` is left to
+    /// refuse what the document gives.
     pub(super) fn sending(&mut self, chain: &[Key]) -> Result<Sending> {
         if self.resolve.is("sending-inheritance", "reject") {
             self.reject_sending_inheritance(chain)?;
         }
         let mut out = Sending::default();
         // The Element Description's Table 4-20 puts a meta-command's own
-        // first; the schema appends them to its base's (undefined 57).
+        // first; the schema appends them to its base's (contradictory 90).
         let base_first = self.resolve.is("sending-inheritance", "base-first");
         for i in 0..chain.len() {
             let k = if base_first {
@@ -97,10 +99,12 @@ impl<'a> Compiler<'a> {
     }
 
     /// Rejects, as `--resolve-open sending-inheritance:reject` asks, a
-    /// meta-command with a base that gives transmission constraints, which
-    /// the schema appends its own to and the Element Description's Table
-    /// 4-20 puts its own before, or an Interlock or alarm suspensions,
-    /// which only the Element Description says it inherits (undefined 57).
+    /// meta-command along whose chain more than one meta-command gives
+    /// transmission constraints, whose order the schema and the Element
+    /// Description's Table 4-20 give differently (contradictory 90): the
+    /// schema appends a derived meta-command's constraints to its base's,
+    /// and the Element Description puts them before its base's. Where one
+    /// meta-command alone gives them, both orders are the same.
     ///
     /// # Arguments
     ///
@@ -110,44 +114,31 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if it is rejected.
     fn reject_sending_inheritance(&self, chain: &[Key]) -> Result<()> {
-        for k in &chain[1..] {
-            let mc = &self.mcs.get(k).unwrap().1;
-            let (what, how) = if mc.transmission_constraint_list.is_some() {
-                (
-                    "a TransmissionConstraintList",
-                    "the schema appends a derived meta-command's constraints \
-                     to its base's, and the Element Description's Table 4-20 \
-                     puts them before its base's; the specification says \
-                     nothing",
-                )
-            } else if mc.interlock.is_some() {
-                (
-                    "an Interlock",
-                    "only the Element Description's Table 4-20 says how a \
-                     derived meta-command inherits it; the specification \
-                     and the schema don't",
-                )
-            } else if mc.parameters_to_suspend_alarms_on_set.is_some() {
-                (
-                    "a ParametersToSuspendAlarmsOnSet",
-                    "only the Element Description's Table 4-20 says how a \
-                     derived meta-command inherits it; the specification \
-                     and the schema don't",
-                )
-            } else {
-                continue;
-            };
-            return rejected(
-                "sending-inheritance",
-                &format!("meta-command {}", qname(&chain[0])),
-                &format!(
-                    "its base meta-command {} gives {what}, and {how} \
-                     (undefined 57)",
-                    qname(k)
-                ),
-            );
-        }
-        Ok(())
+        let giving: Vec<&Key> = chain
+            .iter()
+            .filter(|k| {
+                let mc = &self.mcs.get(k).unwrap().1;
+                mc.transmission_constraint_list
+                    .as_ref()
+                    .is_some_and(|l| !l.transmission_constraint.is_empty())
+            })
+            .collect();
+        let [nearer, further, ..] = giving.as_slice() else {
+            return Ok(());
+        };
+        rejected(
+            "sending-inheritance",
+            &format!("meta-command {}", qname(&chain[0])),
+            &format!(
+                "meta-commands {} and {}, along its chain of base \
+                 meta-commands, each give a TransmissionConstraintList, and \
+                 the schema appends a derived meta-command's constraints to \
+                 its base's, where the Element Description's Table 4-20 \
+                 puts them before its base's (contradictory 90)",
+                qname(nearer),
+                qname(further)
+            ),
+        )
     }
 
     /// Reads a meta-command's own transmission constraints.
@@ -163,12 +154,25 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve, a value doesn't fit its type,
-    /// or a timeOut isn't a duration.
+    /// or a timeOut isn't a duration; Unsupported, for any constraint,
+    /// under `--resolve-open constraint-sense:reject`, the default.
     fn constraints(&mut self, key: &Key) -> Result<Vec<Constraint>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.transmission_constraint_list else {
             return Ok(Vec::new());
         };
+        if self.resolve.is("constraint-sense", "reject") {
+            return rejected(
+                "constraint-sense",
+                &format!("meta-command {}", qname(key)),
+                "a TransmissionConstraint, which the specification and the \
+                 schema say holds the command while its condition is true, \
+                 and the Element Description until it is true \
+                 (contradictory 64)",
+            );
+        }
+        let send_when_true =
+            self.resolve.is("constraint-sense", "send-when-true");
         let scope = self.arg_scope(key, &[])?;
         let mut out = Vec::new();
         for (i, c) in list.transmission_constraint.iter().enumerate() {
@@ -179,9 +183,10 @@ impl<'a> Compiler<'a> {
             );
             let condition =
                 self.condition(CritRef::transmission(c), &path, &where_)?;
-            if let Some(d) = &c.time_out {
-                duration(d, &where_)?;
-            }
+            let time_out = match &c.time_out {
+                Some(d) => Some(duration(d, "timeOut", &where_)?),
+                None => None,
+            };
             let mut arguments = Vec::new();
             for a in c
                 .argument_restriction_list
@@ -201,8 +206,9 @@ impl<'a> Compiler<'a> {
                 by: qname(key),
                 condition,
                 arguments,
-                time_out: c.time_out.clone(),
+                time_out,
                 suspendable: c.suspendable.unwrap_or(false),
+                send_when_true,
             });
         }
         Ok(out)
@@ -325,7 +331,10 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if a name doesn't resolve, a NewValue doesn't fit its
     /// parameter's type, or a Derivation is malformed or uses a value
-    /// that isn't a number.
+    /// that isn't a number; Unsupported, under `--resolve-open
+    /// command-alarm-check:reject`, the default, for one that sets a
+    /// value whose type, one a CommandMetaData defines, has an alarm
+    /// (undefined 153).
     fn own_to_set(&mut self, key: &Key) -> Result<Vec<ParameterToSet>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.parameter_to_set_list else {
@@ -341,6 +350,20 @@ impl<'a> Compiler<'a> {
             );
             let (parameter, vt) =
                 self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
+            self.check_read_only(&parameter, &where_)?;
+            let alarmed = vt.as_deref().is_some_and(command_alarm);
+            if alarmed && self.resolve.is("command-alarm-check", "reject") {
+                return rejected(
+                    "command-alarm-check",
+                    &where_,
+                    "it sets a value whose type is a parameter type of \
+                     CommandMetaData with an alarm, and XTCE doesn't say \
+                     whether the alarm of a value set rather than decoded \
+                     is checked (undefined 153)",
+                );
+            }
+            let check_alarm =
+                alarmed && self.resolve.is("command-alarm-check", "on-set");
             let value = match &p.choice {
                 x::ParameterToSetChoice::NewValue(v) => {
                     if let Some(vt) = &vt {
@@ -369,9 +392,57 @@ impl<'a> Compiler<'a> {
                     .unwrap_or(x::VerifierEnumerationType::Complete)
                     .as_str()
                     .to_string(),
+                // Filled in by failed_sets, once the meta-command's
+                // verifiers are known.
+                failed_when: None,
+                check_alarm,
             });
         }
         Ok(out)
+    }
+
+    /// Refuses a ParameterToSet of a parameter whose `readOnly` is true,
+    /// under `--resolve-open read-only-set:reject`, the only reading
+    /// (incomplete 28): the schema says such a parameter is not settable
+    /// by anything that doesn't represent its data source, and the user
+    /// decided (2026-12-25, Q473) that a meta-command's ParameterToSet
+    /// doesn't, so that no reading accepting it is reasonable.
+    ///
+    /// # Arguments
+    ///
+    /// * `parameter` - The parameter set.
+    /// * `where_`    - The ParameterToSet, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the parameter's `readOnly` is true.
+    fn check_read_only(
+        &self,
+        parameter: &ParamRef,
+        where_: &str,
+    ) -> Result<()> {
+        let key = super::unqname(&parameter.parameter);
+        let read_only = self.params.get(&key).is_some_and(|(_, p)| {
+            p.parameter_properties
+                .as_ref()
+                .and_then(|pp| pp.read_only)
+                .unwrap_or(false)
+        });
+        if !read_only {
+            return Ok(());
+        }
+        crate::resolve::rejected_only(
+            "read-only-set",
+            where_,
+            &format!(
+                "it sets parameter {}, whose readOnly is true; the XTCE \
+                 schema says such a parameter can't be set by anything \
+                 that doesn't represent its data source, and a command's \
+                 ParameterToSet doesn't (incomplete 28); remove the \
+                 ParameterToSet, or make the parameter's readOnly false",
+                parameter.parameter
+            ),
+        )
     }
 
     /// Reads a ParameterToSet's Derivation, checking its shape as a
@@ -488,18 +559,36 @@ impl<'a> Compiler<'a> {
         if givers.len() < 2 {
             return Ok(lists.into_iter().flatten().collect());
         }
-        if self
-            .resolve
-            .is("parameter-to-set-inheritance", "base-first-all")
-        {
+        let how = self.resolve.get("parameter-to-set-inheritance");
+        if how == "base-first-in-place" || how == "base-first-moved" {
             // "New Parameters to Set are appended to the Base Command
-            // list": the root's first.
-            return Ok(lists.into_iter().rev().flatten().collect());
+            // list" (XTCE 1.2 specification, 6.1.3.2.9, p. 15): the root's
+            // first. A derived command's entry for a parameter a base sets
+            // overrides the base's, as Table 4-20 says under every reading:
+            // it takes the base's place, or goes after the base's entries,
+            // the base's dropped.
+            let mut out: Vec<ParameterToSet> = Vec::new();
+            for level in lists.into_iter().rev() {
+                // The bases' entries, which this level's may override.
+                let mut before = out.len();
+                for p in level {
+                    let at = out[..before]
+                        .iter()
+                        .position(|o| same(&o.parameter, &p.parameter));
+                    match at {
+                        Some(i) if how == "base-first-in-place" => out[i] = p,
+                        Some(i) => {
+                            out.remove(i);
+                            before -= 1;
+                            out.push(p);
+                        }
+                        None => out.push(p),
+                    }
+                }
+            }
+            return Ok(out);
         }
-        if self
-            .resolve
-            .is("parameter-to-set-inheritance", "own-first-replace")
-        {
+        if how == "own-first-replace" {
             // The derived command's first, each replacing a base's for
             // the same parameter.
             let mut out: Vec<ParameterToSet> = Vec::new();
@@ -555,11 +644,11 @@ impl<'a> Compiler<'a> {
             );
             let (parameter, _) =
                 self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
-            duration(&p.suspense_time, &where_)?;
+            let time = duration(&p.suspense_time, "suspenseTime", &where_)?;
             out.push(AlarmSuspension {
                 by: qname(key),
                 parameter,
-                time: p.suspense_time.clone(),
+                time,
                 trigger_on: p
                     .verifier_to_trigger_on
                     .unwrap_or_default()
@@ -568,6 +657,296 @@ impl<'a> Compiler<'a> {
             });
         }
         Ok(out)
+    }
+
+    /// Rejects, as `--resolve-open stage-without-verifier:reject` asks,
+    /// an Interlock or an alarm suspension that waits for a stage which
+    /// none of the meta-command's verifiers, with its bases', checks
+    /// (incomplete 12), and, as `verifier-restricted:reject` asks, one
+    /// whose stage is reached as a verifier with an
+    /// ArgumentRestrictionList says (undefined 156), and, under
+    /// `verifier-restricted:present-always`, as
+    /// `restricted-stage-empty:reject` asks, the same one, as nothing
+    /// says what the wait does when the command is sent with argument
+    /// values every such verifier's list leaves out (undefined 157). The
+    /// Element
+    /// Description settles the first case only for a parameter to set
+    /// (660.1-G-2 4.4.5.3.7): the stage is reached when the stage before
+    /// it is, which tcs-xtce follows with no option, and so a parameter
+    /// to set is never refused here. `release`, which no verifier checks,
+    /// and `failed`, which isn't a step in the order of stages, are never
+    /// refused here either; nor is anything of a meta-command with no
+    /// verifiers at all, its bases' included: the Element Description
+    /// starts its alarm suspensions at its release (660.1-G-2 4.4.5.3.8),
+    /// and its Interlock is released at once, every stage it could wait
+    /// for being reached at release.
+    ///
+    /// A stage is reached as a restricted verifier says where every
+    /// verifier of it has an ArgumentRestrictionList; under
+    /// `stage-without-verifier:assumed` a stage with no verifier is
+    /// reached when the stage before it is, and so the stages before it
+    /// are looked at in turn, back to the first that has a verifier.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`       - The meta-command's key.
+    /// * `verifiers` - Its verifiers, its bases' combined with its own.
+    /// * `sending`   - What it gives about sending it, with its bases'.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if one is rejected.
+    pub(super) fn stages_without_verifiers(
+        &self,
+        key: &Key,
+        verifiers: &[Verifier],
+        sending: &Sending,
+    ) -> Result<()> {
+        // A meta-command with no verifiers at all starts its suspensions
+        // at release, as the Element Description settles, and releases
+        // its Interlock at once.
+        if verifiers.is_empty() {
+            return Ok(());
+        }
+        let missing_refused =
+            self.resolve.is("stage-without-verifier", "reject");
+        let mut waiting: Vec<(String, &str, &str)> = Vec::new();
+        if let Some(il) = &sending.interlock {
+            waiting.push((
+                format!("its Interlock (given by {})", il.by),
+                "verificationToWaitFor",
+                &il.wait_for,
+            ));
+        }
+        for s in &sending.suspensions {
+            waiting.push((
+                format!(
+                    "its ParameterToSuspendAlarmsOn {} (given by {})",
+                    s.parameter.parameter, s.by
+                ),
+                "verifierToTriggerOn",
+                &s.trigger_on,
+            ));
+        }
+        for (what, attribute, stage) in waiting {
+            let Some(mut at) = STAGES.iter().position(|(s, _)| *s == stage)
+            else {
+                continue;
+            };
+            loop {
+                let element = STAGES[at].1;
+                let stage_of = &element[..element.len() - "Verifier".len()];
+                let of: Vec<&Verifier> =
+                    verifiers.iter().filter(|v| v.stage == stage_of).collect();
+                if of.iter().any(|v| v.arguments.is_empty()) {
+                    break;
+                }
+                if !of.is_empty() {
+                    if self.resolve.is("verifier-restricted", "reject") {
+                        return rejected(
+                            "verifier-restricted",
+                            &format!("meta-command {}", qname(key)),
+                            &format!(
+                                "{what} waits for the stage \
+                                 {attribute}=\"{stage}\", which is reached \
+                                 as its {element} (given by {}) says, but \
+                                 that verifier has an \
+                                 ArgumentRestrictionList, and XTCE doesn't \
+                                 say whether the command has the verifier \
+                                 when it is sent with argument values the \
+                                 list leaves out (undefined 156)",
+                                of[0].by
+                            ),
+                        );
+                    }
+                    // Under present-always the verifiers count as present,
+                    // and undefined 157 is reached: what the wait does
+                    // when the values sent leave every one of them out.
+                    // never-reached and released-at-timeout aren't built
+                    // yet, so reject, the only one taken, refuses it.
+                    return rejected(
+                        "restricted-stage-empty",
+                        &format!("meta-command {}", qname(key)),
+                        &format!(
+                            "{what} waits for the stage \
+                             {attribute}=\"{stage}\", which is reached as \
+                             its {element} (given by {}) says, and every \
+                             verifier of that stage has an \
+                             ArgumentRestrictionList; under \
+                             verifier-restricted:present-always each still \
+                             counts, but XTCE doesn't say what the wait does \
+                             when the command is sent with argument values \
+                             every such list leaves out (undefined 157). Its \
+                             readings never-reached and released-at-timeout \
+                             aren't built yet; to read the document, give \
+                             the stage a verifier with no \
+                             ArgumentRestrictionList",
+                            of[0].by
+                        ),
+                    );
+                }
+                if missing_refused {
+                    return rejected(
+                        "stage-without-verifier",
+                        &format!("meta-command {}", qname(key)),
+                        &format!(
+                            "{what} waits for the stage \
+                             {attribute}=\"{stage}\", but neither the \
+                             meta-command nor any base it extends gives a \
+                             {element}, so nothing tells when that stage \
+                             is reached; XTCE says when such a stage is \
+                             reached only for a parameter to set \
+                             (incomplete 12)"
+                        ),
+                    );
+                }
+                // Under stage-without-verifier:assumed, the stage is
+                // reached when the one before it is; the first is reached
+                // when release is.
+                if at == 0 {
+                    break;
+                }
+                at -= 1;
+            }
+        }
+        Ok(())
+    }
+
+    /// Says when each of a meta-command's parameters to set whose
+    /// setOnVerification is `failed` is made, as `--resolve-open
+    /// set-on-failed` (undefined 154) and `set-on-failed-unverified`
+    /// (undefined 155) read it, refusing it where either is left to
+    /// refuse it. set-on-failed is reached by every such parameter to
+    /// set; set-on-failed-unverified by one on a meta-command that has no
+    /// FailedVerifier, its bases' included. Where every FailedVerifier
+    /// has an ArgumentRestrictionList, `verifier-restricted` (undefined
+    /// 156) is reached too: refused under its reject, and under
+    /// present-always the FailedVerifier counts whatever its list, as a
+    /// verifier of a stage does for `stage-without-verifier`.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`       - The meta-command's key.
+    /// * `verifiers` - Its verifiers, its bases' combined with its own.
+    /// * `sending`   - What it gives about sending it, with its bases',
+    ///                 whose parameters to set get their `failed_when`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `set-on-failed:reject`, the default, for any
+    /// parameter to set at `failed`, and under
+    /// `set-on-failed-unverified:reject`, the default, for one on a
+    /// meta-command without a FailedVerifier, and under
+    /// `verifier-restricted:reject`, the default, for one on a
+    /// meta-command whose every FailedVerifier has an
+    /// ArgumentRestrictionList.
+    pub(super) fn failed_sets(
+        &self,
+        key: &Key,
+        verifiers: &[Verifier],
+        sending: &mut Sending,
+    ) -> Result<()> {
+        let failed: Vec<&Verifier> =
+            verifiers.iter().filter(|v| v.stage == "Failed").collect();
+        let has_failed = !failed.is_empty();
+        let restricted =
+            has_failed && failed.iter().all(|v| !v.arguments.is_empty());
+        for s in sending.to_set.iter_mut().filter(|s| s.set_on == "failed") {
+            let what = format!(
+                "its ParameterToSet {} (given by {}) has \
+                 setOnVerification=\"failed\"",
+                s.parameter.parameter, s.by
+            );
+            if self.resolve.is("set-on-failed", "reject") {
+                return rejected(
+                    "set-on-failed",
+                    &format!("meta-command {}", qname(key)),
+                    &format!(
+                        "{what}, and XTCE doesn't say whether the failed \
+                         stage is reached only when the command's \
+                         FailedVerifier passes or whenever its \
+                         verification ends failed (undefined 154)"
+                    ),
+                );
+            }
+            if restricted && self.resolve.is("verifier-restricted", "reject") {
+                return rejected(
+                    "verifier-restricted",
+                    &format!("meta-command {}", qname(key)),
+                    &format!(
+                        "{what}, and its FailedVerifier (given by {}) has an \
+                         ArgumentRestrictionList, and XTCE doesn't say \
+                         whether the command has that verifier when it is \
+                         sent with argument values the list leaves out \
+                         (undefined 156)",
+                        failed[0].by
+                    ),
+                );
+            }
+            // Only set-on-failed:failed-verifier is built besides reject.
+            // Its any-failure reading, to come with end-on-timeout's fails
+            // reading, would give FailedWhen::AnyFailure here, where the
+            // command has a FailedVerifier, and under
+            // set-on-failed-unverified:never where it hasn't.
+            s.failed_when = Some(if has_failed {
+                FailedWhen::FailedVerifier
+            } else if self.resolve.is("set-on-failed-unverified", "never") {
+                FailedWhen::Never
+            } else if self.resolve.is("set-on-failed-unverified", "assumed") {
+                FailedWhen::AtRelease
+            } else {
+                return rejected(
+                    "set-on-failed-unverified",
+                    &format!("meta-command {}", qname(key)),
+                    &format!(
+                        "{what}, but neither the meta-command nor any base \
+                         it extends gives a FailedVerifier, and the Element \
+                         Description takes the stage of a missing verifier \
+                         to be reached, which would set it on a command \
+                         that is also taken to complete (undefined 155)"
+                    ),
+                );
+            });
+        }
+        Ok(())
+    }
+}
+
+/// The stages a verifier checks, in the order the schema's
+/// VerifierSetType gives them and a command reaches them: each as a
+/// VerifierEnumerationType value names it, with the element of the
+/// verifier that checks it. `release`, which comes before them and no
+/// verifier checks, and `failed`, which isn't a step in this order, are
+/// left out.
+const STAGES: [(&str, &str); 7] = [
+    ("transferredToRange", "TransferredToRangeVerifier"),
+    ("sentFromRange", "SentFromRangeVerifier"),
+    ("received", "ReceivedVerifier"),
+    ("accepted", "AcceptedVerifier"),
+    ("queued", "QueuedVerifier"),
+    ("executing", "ExecutionVerifier"),
+    ("complete", "CompleteVerifier"),
+];
+
+/// Says whether a value has an alarm of a parameter type a CommandMetaData
+/// defines, its own or a member's or element's: one whose alarm on a value
+/// set rather than decoded `--resolve-open command-alarm-check` reads
+/// (undefined 153).
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+///
+/// # Returns
+///
+/// Whether it has.
+fn command_alarm(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Array(e) => command_alarm(&e.elem),
+        Encoding::Aggregate(e) => {
+            e.members.iter().any(|m| command_alarm(&m.vtype))
+        }
+        _ => vt.alarm.as_ref().is_some_and(|a| a.command),
     }
 }
 

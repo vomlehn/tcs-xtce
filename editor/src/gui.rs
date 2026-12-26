@@ -315,12 +315,16 @@ fn start(
     let readings = opening.readings(&kept.readings)?;
     // Kept readings the parser would refuse are kept as they are, and
     // said to be wrong, so that the person sees what to put right.
-    let wrong = readings.resolutions().err().map(|e| {
-        format!(
-            "The readings kept in the settings are not ones tcs-xtce \
+    let wrong = readings
+        .resolutions()
+        .err()
+        .or_else(|| readings.allowed().err())
+        .map(|e| {
+            format!(
+                "The readings kept in the settings are not ones tcs-xtce \
              takes: {e}.  Correct them in Tools > Readings."
-        )
-    });
+            )
+        });
     // References are resolved by the readings, or, where the parser would
     // refuse them, by its defaults, every issue reject.
     let mut session = Session::new();
@@ -1786,7 +1790,10 @@ fn keep(
     let (kept, err) = match settings::update(a.settings_file.as_deref(), change)
     {
         Ok(s) => (s, None),
-        Err((s, e)) => (s, Some(e)),
+        Err(failed) => {
+            let (s, e) = *failed;
+            (s, Some(e))
+        }
     };
     a.recent = kept.recent;
     err.map_or(Ok(()), Err)
@@ -3609,6 +3616,7 @@ fn show_readings(app: &Shared, key: u64) {
         d.set_match_implementation(
             a.readings.match_implementation.join("\n").into(),
         );
+        d.set_allow_behaviour(a.readings.allow_behaviour.join("\n").into());
     }
     let a2 = app.clone();
     let weak = d.as_weak();
@@ -3619,9 +3627,11 @@ fn show_readings(app: &Shared, key: u64) {
         if ok {
             let resolve = d.get_resolve_open();
             let matched = d.get_match_implementation();
-            match settings::Readings::parse(
-                [resolve.as_str()],
-                [matched.as_str()],
+            let allowed = d.get_allow_behaviour();
+            match settings::Readings::parse_lines(
+                resolve.as_str(),
+                matched.as_str(),
+                allowed.as_str(),
             ) {
                 Ok(r) => {
                     let msg = set_readings(&a2, r);
@@ -3657,7 +3667,9 @@ fn set_readings(app: &Shared, readings: settings::Readings) -> String {
     // Taken only once the parser takes them, so they resolve.
     a.session
         .set_resolutions(readings.resolutions().unwrap_or_default());
-    let n = readings.resolve_open.len() + readings.match_implementation.len();
+    let n = readings.resolve_open.len()
+        + readings.match_implementation.len()
+        + readings.allow_behaviour.len();
     let msg = match keep(&mut a, |s| s.readings = readings) {
         Ok(()) if n == 0 => {
             "No readings: tcs-xtce refuses what XTCE leaves open".to_string()
@@ -4084,6 +4096,10 @@ mod tests {
     use super::*;
     use slint::Model;
 
+    /// The reading the shipped missions' absolute paths need: their first
+    /// name is a root's (undefined 101).
+    const ROOT_NAMED: &str = "absolute-path:root-named";
+
     /// Copies shipped documents into a directory of their own and opens
     /// the editor on them, its windows drawn by Slint's testing backend.
     ///
@@ -4095,6 +4111,25 @@ mod tests {
     ///
     /// The editor, and the directory, which is removed when it is dropped.
     fn editor(files: &[&str]) -> (Shared, tempfile::TempDir) {
+        editor_reading(files, None)
+    }
+
+    /// Starts the editor on copies of documents, as [`editor`] does,
+    /// with `--resolve-open` values.
+    ///
+    /// # Arguments
+    ///
+    /// * `files`    - The documents' paths from the top of the repository.
+    /// * `readings` - The `--resolve-open` values, or `None` for none.
+    ///
+    /// # Returns
+    ///
+    /// The editor, and the directory, which is removed when it is
+    /// dropped.
+    fn editor_reading(
+        files: &[&str],
+        readings: Option<&str>,
+    ) -> (Shared, tempfile::TempDir) {
         i_slint_backend_testing::init_no_event_loop();
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Vec::new();
@@ -4110,6 +4145,7 @@ mod tests {
         // the person's.
         let opening = crate::cli::Opening {
             files: paths,
+            resolve_open: readings.map(|r| vec![r.to_string()]),
             ..Default::default()
         };
         let app = start(&opening, Some(dir.path().join("settings"))).unwrap();
@@ -4489,11 +4525,16 @@ mod tests {
 
     #[test]
     fn a_move_to_another_document_keeps_references_whole() {
-        let (app, _dir) = editor(&[
-            "examples/split-mission/dt.xtce",
-            "examples/split-mission/pus.xtce",
-            "examples/split-mission/rover.xtce",
-        ]);
+        // The mission's absolute paths start with a root's name
+        // (undefined 101).
+        let (app, _dir) = editor_reading(
+            &[
+                "examples/split-mission/dt.xtce",
+                "examples/split-mission/pus.xtce",
+                "examples/split-mission/rover.xtce",
+            ],
+            Some(ROOT_NAMED),
+        );
         let (dt, pus, rover) = (win(&app, 0), win(&app, 1), win(&app, 2));
         open_all(&app, 0);
         open_all(&app, 2);
@@ -4631,11 +4672,16 @@ mod tests {
 
     #[test]
     fn a_pasted_copy_keeps_its_references_naming_what_they_named() {
-        let (app, _dir) = editor(&[
-            "examples/split-mission/dt.xtce",
-            "examples/split-mission/pus.xtce",
-            "examples/split-mission/rover.xtce",
-        ]);
+        // The mission's absolute paths start with a root's name
+        // (undefined 101).
+        let (app, _dir) = editor_reading(
+            &[
+                "examples/split-mission/dt.xtce",
+                "examples/split-mission/pus.xtce",
+                "examples/split-mission/rover.xtce",
+            ],
+            Some(ROOT_NAMED),
+        );
         let (pus, rover) = (win(&app, 1), win(&app, 2));
         open_all(&app, 1);
         open_all(&app, 2);

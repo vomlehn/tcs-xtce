@@ -11,6 +11,7 @@ use tcsxtce_parse::model::{
     VType,
 };
 use tcsxtce_parse::regex::compile_pattern;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_loop, assert_reject_only,
     assert_rejected, compile, compile_skipping, compile_with, dim, fixed,
@@ -412,7 +413,7 @@ fn alarms_are_bound() {
         "context",
     );
     // As Yamcs reads it, an inclusive bound is normal.
-    let opts = Options::resolving("alarm-bounds:bound-normal");
+    let opts = Options::matching("alarm-bounds:yamcs");
     let m = compile_with(&[&text], &opts);
     let n = m.nodes[0].get(&m.recs);
     let a = &n.alarms[0].alarm;
@@ -460,9 +461,9 @@ const MULTI: &str = r#"<DefaultAlarm><AlarmMultiRanges>
 #[test]
 fn values_in_no_multi_range_are_not_normal() {
     // The schema: "Ranges within the value spectrum non-specified are
-    // non-normal" (undefined 43). 10 to 50 and 60 to 200 are in no
-    // range, so at watch; a range at normal covers its values. A's
-    // type is an integer, so each band's bounds are whole numbers.
+    // non-normal" (XTCE 1.3 schema, line 5837) (undefined 43). 10 to 50 and 60
+    // to 200 are in no range, so at watch; a range at normal covers its values.
+    // A's type is an integer, so each band's bounds are whole numbers.
     let bands = default_bands(MULTI, "");
     let ranges = &bands[..3];
     let gaps = &bands[3..];
@@ -494,6 +495,10 @@ fn an_outside_multi_range_covers_what_is_outside_it() {
         &[band(1, Some(21.0), true, Some(29.0), true, true)],
         "gap",
     );
+    // multi-range-inside:normal-inside makes them normal (ambiguous 26):
+    // no band raises them.
+    let bands = default_bands(alarm, "multi-range-inside:normal-inside");
+    assert_eq!(bands.len(), 1, "{bands:?}");
 }
 
 #[test]
@@ -524,14 +529,25 @@ fn change_alarms_are_monitored() {
 
 #[test]
 fn change_alarms_over_seconds_are_refused() {
-    // A span in seconds needs times the packets don't give.
+    // A change per second over a span in seconds is incomplete 30's
+    // reject; one per sample waits for a time tcs-xtce doesn't implement.
+    // Either drops only that alarm under --skip-unsupported.
     let change = r#"<DefaultAlarm><ChangeAlarmRanges
         spanOfInterestInSeconds="10"><WarningRange maxInclusive="3"/>
         </ChangeAlarmRanges></DefaultAlarm>"#;
     assert_alarm_dropped(
         change,
-        "alarm of A: type /Sat/AT: ChangeAlarmRanges with a \
-         spanOfInterestInSeconds",
+        "alarm of A: type /Sat/AT: its ChangeAlarmRanges of a change per \
+         second has a spanOfInterestInSeconds other than 0",
+    );
+    let per_sample = change.replace(
+        "<ChangeAlarmRanges",
+        r#"<ChangeAlarmRanges changeType="changePerSample""#,
+    );
+    assert_alarm_dropped(
+        &per_sample,
+        "alarm of A: type /Sat/AT: ChangeAlarmRanges of a change per \
+         sample with a spanOfInterestInSeconds",
     );
 }
 
@@ -1279,7 +1295,7 @@ fn ranges_that_dont_nest_are_refused_on_request() {
         let opts = Options::resolving("alarm-nesting:reject");
         try_compile_with(&[&text], &opts)
             .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
     // Outside: the warning range within the critical one.
     let w = r#"minInclusive="10" maxInclusive="90""#;
@@ -1375,10 +1391,10 @@ fn reject_rejects_alarm_ranges_only_where_the_readings_differ() {
     let outside = form(r#"<StaticAlarmRanges rangeForm="outside">"#);
     let inside = form(r#"<StaticAlarmRanges rangeForm="inside">"#);
     assert_eq!(alarm_resolved(&outside, "range-form:reject"), Ok(()));
-    // An outside range's bounds are read both ways (ambiguous 13); an
-    // inside one's alike.
-    assert_alarm_rejected(&outside, "alarm-bounds:reject");
-    assert_eq!(alarm_resolved(&inside, "alarm-bounds:reject"), Ok(()));
+    // Which side of an outside range's bounds is in alarm the Element
+    // Description settles (ambiguous 13), so no reading refuses either
+    // form.
+    assert_eq!(alarm_resolved(&inside, "range-form:reject"), Ok(()));
     let multi = r#"<DefaultAlarm><AlarmMultiRanges>
         <Range minInclusive="20" maxInclusive="30" level="warning"/>
         </AlarmMultiRanges></DefaultAlarm>"#;
@@ -1420,6 +1436,82 @@ fn reject_rejects_values_in_no_multi_range_only_if_reachable() {
     let reaching =
         all.replace(r#"minInclusive="10" level"#, r#"minInclusive="11" level"#);
     assert_alarm_rejected(&reaching, "multi-range-outside:reject");
+}
+
+/// A range outside 20 to 30 at warning, its inclusive bounds in alarm,
+/// and an inside range from `lo` to `hi` at normal.
+///
+/// # Arguments
+///
+/// * `lo` - The inside range's minInclusive.
+/// * `hi` - The inside range's maxInclusive.
+///
+/// # Returns
+///
+/// The DefaultAlarm.
+fn outside_and_normal(lo: u32, hi: u32) -> String {
+    format!(
+        r#"<DefaultAlarm><AlarmMultiRanges>
+        <Range minInclusive="20" maxInclusive="30" level="warning"
+          rangeForm="outside"/>
+        <Range minInclusive="{lo}" maxInclusive="{hi}" level="normal"
+          rangeForm="inside"/>
+        </AlarmMultiRanges></DefaultAlarm>"#
+    )
+}
+
+#[test]
+fn reject_rejects_an_outside_multi_range_middle_only_if_reachable() {
+    // 21 to 29, between an outside range's bounds, is normal as the
+    // schema draws the outside form, or in no range (ambiguous 26).
+    let middle = outside_and_normal(100, 110);
+    assert_alarm_rejected(&middle, "multi-range-inside:reject");
+    // The refusal names multi-range-inside, not multi-range-outside, even
+    // when both refuse.
+    let both = "multi-range-inside:reject,multi-range-outside:reject";
+    let got = alarm_resolved(&middle, both).unwrap_err();
+    assert!(
+        got.contains("multi-range-inside:reject rejects it"),
+        "{got}"
+    );
+    assert!(got.contains("(ambiguous 26)"), "{got}");
+    assert!(!got.contains("multi-range-outside"), "{got}");
+    // Read as in no range, multi-range-outside's own refusal is left.
+    let got = alarm_resolved(
+        &middle,
+        "multi-range-inside:unspecified-inside,multi-range-outside:reject",
+    )
+    .unwrap_err();
+    assert!(
+        got.contains("multi-range-outside:reject rejects it"),
+        "{got}"
+    );
+    // Read as normal, nothing is in no range.
+    let normal = "multi-range-inside:normal-inside,multi-range-outside:reject";
+    assert_eq!(alarm_resolved(&middle, normal), Ok(()));
+    // A range at normal over the middle's integers leaves none to read;
+    // one that misses 29 doesn't.
+    let covered = outside_and_normal(21, 29);
+    assert_eq!(alarm_resolved(&covered, both), Ok(()));
+    assert_alarm_rejected(
+        &outside_and_normal(21, 28),
+        "multi-range-inside:reject",
+    );
+    // A middle that holds no integer, between bounds in alarm at 20 and
+    // 21, is refused by neither.
+    let narrow = r#"<DefaultAlarm><AlarmMultiRanges>
+        <Range minInclusive="20" maxInclusive="21" level="warning"
+          rangeForm="outside"/>
+        </AlarmMultiRanges></DefaultAlarm>"#;
+    assert_eq!(alarm_resolved(narrow, both), Ok(()));
+    // Values in no range but in no outside range's middle are left to
+    // multi-range-outside.
+    assert_eq!(alarm_resolved(MULTI, "multi-range-inside:reject"), Ok(()));
+    let got = alarm_resolved(MULTI, both).unwrap_err();
+    assert!(
+        got.contains("multi-range-outside:reject rejects it"),
+        "{got}"
+    );
 }
 
 #[test]

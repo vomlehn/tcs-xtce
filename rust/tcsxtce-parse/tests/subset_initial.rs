@@ -9,6 +9,7 @@
 mod xtce;
 
 use tcsxtce_parse::model::{Encoding, Int, Lit, Mission};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{command, mission, try_compile_with, Options};
 
 /// Builds a packet P of a count N, starting at 2, and the elements from
@@ -103,7 +104,8 @@ fn compiled(text: &str, resolve: &'static str) -> Result<Mission, String> {
         resolve: resolve.split(',').filter(|r| !r.is_empty()).collect(),
         ..Options::default()
     };
-    try_compile_with(&[text], &opts).map_err(|e| e.to_string())
+    try_compile_with(&[text], &opts)
+        .map_err(|e| e.render(Spelling::CommandLine))
 }
 
 /// Gives the error a document draws.
@@ -221,7 +223,7 @@ fn a_subset_with_no_initial_value_compiles_as_before() {
 
 #[test]
 fn a_dimension_list_of_the_whole_array_keeps_its_initial_value() {
-    // "It's not a subset if its the same size."
+    // "It's not a subset if its the same size" (XTCE 1.3 schema, line 281).
     let text = subset(OWN, "", 0, "<FixedValue>3</FixedValue>", "");
     assert_eq!(x_initial(&text, ""), Some(ints(&[1, 2, 3, 4])));
 }

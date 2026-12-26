@@ -582,28 +582,21 @@ fn bcd_encode<'py>(
 ///
 /// # Arguments
 ///
-/// * `py`       - The Python interpreter.
-/// * `x`        - The value, finite.
-/// * `mode`     - How: `ROUND_HALF_AWAY`, `ROUND_HALF_UP`, `ROUND_TRUNC`
-///                or `ROUND_HALF_EVEN`.
-/// * `unsigned` - Whether the integer is unsigned, which makes a negative
-///                value 0 with `ROUND_HALF_UP`.
+/// * `py`   - The Python interpreter.
+/// * `x`    - The value, finite.
+/// * `mode` - How: `ROUND_HALF_AWAY`, `ROUND_HALF_UP`, `ROUND_TRUNC` or
+///            `ROUND_HALF_EVEN`.
 ///
 /// # Returns
 ///
-/// The integer.
+/// The integer; one that rounds below 0 stays below 0.
 ///
 /// # Errors
 ///
 /// `OverflowError` or `ValueError` for a value that isn't finite.
 #[pyfunction]
-fn rounded(
-    py: Python<'_>,
-    x: f64,
-    mode: u8,
-    unsigned: bool,
-) -> PyResult<Bound<'_, PyAny>> {
-    whole(py, pk::rounded(x, rounding(mode)?, unsigned))
+fn rounded(py: Python<'_>, x: f64, mode: u8) -> PyResult<Bound<'_, PyAny>> {
+    whole(py, pk::rounded(x, rounding(mode)?))
 }
 
 /// Rounds an engineering value to a raw integer field of at most 64
@@ -623,7 +616,8 @@ fn rounded(
 ///
 /// # Errors
 ///
-/// `PacketError` `OutOfRange` unless the field holds the value rounded.
+/// `PacketError` `OutOfRange` unless the field holds the value rounded;
+/// for an unsigned field, under every rounding, if it rounds below 0.
 #[pyfunction]
 #[pyo3(signature = (x, bits, enc, field, mode = 0))]
 fn float_to_int(
@@ -886,7 +880,8 @@ fn float_to_text(x: f64) -> String {
 ///
 /// # Errors
 ///
-/// `PacketError` `InvalidValue` for a DEC reserved operand.
+/// `PacketError` `InvalidValue` for a DEC reserved operand; `OutOfRange`
+/// for a finite 80- or 128-bit IEEE value beyond a double's range.
 #[pyfunction]
 fn float_decode(
     fmt: &str,

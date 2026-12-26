@@ -1,6 +1,6 @@
 [package]
 name = "tcs-xtce"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 description = """\
     A software tool: the tcs-xtce parser, which reads a mission's OMG XTCE \
@@ -41,7 +41,7 @@ tcs-xtce-schema = { path = "tcs-xtce-schema", version = "=0.8.1" }
 # evaluates behaviour.
 [dependencies.tcsxtce-parse]
 path = "tcsxtce-parse"
-version = "=0.8.1"
+version = "=0.8.2"
 default-features = false
 
 [features]

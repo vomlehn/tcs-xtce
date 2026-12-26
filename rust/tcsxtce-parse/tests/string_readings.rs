@@ -9,10 +9,11 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, RunError};
+use tcsxtce_parse::dynxtce::{numbered, Datum, Mission, Resolutions, RunError};
+use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_rejected, command, decoded, encoded, mission, resolved, runtime,
-    typed,
+    try_compile_with, typed, Options, TCSXTCE_0,
 };
 
 /// A mission whose parameter X is a US-ASCII string with the encoding's
@@ -185,7 +186,8 @@ fn a_size_counts_the_terminator_in_or_apart() {
     assert!(encoded(&m, Datum::Str("ABCDE")).is_err());
     assert_eq!(decoded(&m, b"ABCD\0"), text("ABCD"));
     assert_eq!(decoded(&m, b"AB\0\0\0"), text("AB"));
-    assert_eq!(decoded(&m, b"ABCDE"), Err("TooLong"));
+    // No terminator where one must follow.
+    assert_eq!(decoded(&m, b"ABCDE"), Err("Unterminated"));
     // A variable string: at most 32 bits of characters, then the
     // terminator.
     let variable = ascii(
@@ -273,10 +275,10 @@ fn fixed_in(charset: &str, bits: u32) -> String {
 
 #[test]
 fn strip_nul_ends_at_the_first_zero_code_unit() {
-    // A zero byte that is half of a UTF-16 code unit, or a quarter of a
-    // UTF-32 one, ends nothing: a rule that stopped at the first zero
-    // byte would give both strings empty.
-    let r = "string-fixed-padding:strip-nul";
+    // Under nul-width:whole-character a zero byte that is half of a UTF-16
+    // code unit, or a quarter of a UTF-32 one, ends nothing: a rule that
+    // stopped at the first zero byte would give both strings empty.
+    let r = "string-fixed-padding:strip-nul,nul-width:whole-character";
     let m = runtime(&fixed_in("UTF-16BE", 48), r);
     let packet = b"\x00\x41\x20\xac\x00\x00";
     assert_eq!(decoded(&m, packet), text("A\u{20ac}"));
@@ -285,6 +287,58 @@ fn strip_nul_ends_at_the_first_zero_code_unit() {
     let packet = b"\x00\x00\x03\xa9\x00\x00\x00\x00";
     assert_eq!(decoded(&m, packet), text("\u{3a9}"));
     assert_eq!(encoded(&m, Datum::Str("\u{3a9}")), Ok(packet.to_vec()));
+}
+
+#[test]
+fn strip_nul_in_utf16_and_utf32_is_rejected_by_default() {
+    // XTCE's NUL is the one byte 00, which in UTF-16 and UTF-32 may be a
+    // zero byte or a whole zero character (ambiguous 108).
+    let r = "string-fixed-padding:strip-nul,nul-width:reject";
+    for (charset, bits) in [
+        ("UTF-16", 48),
+        ("UTF-16LE", 48),
+        ("UTF-16BE", 48),
+        ("UTF-32", 64),
+        ("UTF-32LE", 64),
+        ("UTF-32BE", 64),
+    ] {
+        let text = fixed_in(charset, bits);
+        let got = resolved(&text, r).unwrap_err();
+        assert!(got.contains("nul-width:reject rejects it"), "{got}");
+        assert!(got.contains("whole-character"), "{got}");
+        assert!(got.contains("ambiguous 108"), "{got}");
+        assert!(got.contains(charset), "{got}");
+        assert_strip_nul_refused_now(&text);
+    }
+    // Where a zero byte is the NUL character the readings agree, and
+    // nothing is refused.
+    for charset in ["US-ASCII", "ISO-8859-1", "Windows-1252", "UTF-8"] {
+        assert_eq!(resolved(&fixed_in(charset, 64), r), Ok(()), "{charset}");
+    }
+    // Nor is a string kept whole, which strips no NUL.
+    let r = "string-fixed-padding:keep-padding,nul-width:reject";
+    assert_eq!(resolved(&fixed_in("UTF-16BE", 48), r), Ok(()));
+}
+
+/// Asserts that this version's defaults, with
+/// `string-fixed-padding:strip-nul`, refuse a document as `nul-width`'s
+/// `reject` does.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Panics
+///
+/// If the document is taken, or refused for another reason.
+fn assert_strip_nul_refused_now(text: &str) {
+    // UTF-16LE and UTF-32LE have no byteOrder, whose default contradicts
+    // them; that issue is settled here so as to reach this one.
+    let o = Options::current(
+        "string-fixed-padding:strip-nul,charset-byte-order:charset-wins",
+    );
+    let got = try_compile_with(&[text], &o).unwrap_err().to_string();
+    assert!(got.contains(r#"["nul-width:reject"]) rejects it"#), "{got}");
 }
 
 /// A mission with a meta-command C whose arguments are N, an 8-bit
@@ -382,11 +436,55 @@ fn received(m: &Mission, data: &[u8]) -> Result<String, &'static str> {
     ))
 }
 
+/// Checks that a document is refused under
+/// `string-size-includes:counted-apart`, with a size another value gives
+/// a string as its whole allocation, by the parser and by the run-time
+/// codec, whatever else is chosen, and that the refusal says why and
+/// names `counted-in`.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Panics
+///
+/// If either takes it, or says something else.
+fn assert_apart_refused(text: &str) {
+    let flags = "string-size-includes:counted-apart";
+    let parsed = resolved(text, flags).unwrap_err();
+    let read = Resolutions::parse([TCSXTCE_0, flags]).unwrap();
+    let err = match Mission::read_from_with(numbered([text.as_bytes()]), &read)
+    {
+        Ok(_) => panic!("the run-time codec took it"),
+        Err(e) => e,
+    };
+    // A library caller is told of the library's settings, and the
+    // tcs-xtce program of its options, which name the reading in force
+    // and the one that relaxes the refusal.
+    let codec = err.to_string();
+    assert!(!codec.contains("--resolve-open"), "{codec}");
+    let line = err.render(Spelling::CommandLine);
+    assert!(
+        line.contains("--resolve-open string-size-includes:counted-apart"),
+        "{line}"
+    );
+    assert!(
+        line.contains("give --resolve-open string-size-includes:counted-in"),
+        "{line}"
+    );
+    for got in [parsed, codec] {
+        assert!(got.contains("whole allocation"), "{got}");
+        assert!(got.contains("counted-apart puts the"), "{got}");
+        assert!(got.contains("string-size-includes:counted-in"), "{got}");
+    }
+}
+
 #[test]
-fn an_argument_size_another_value_gives_counts_the_end_in_or_apart() {
+fn an_argument_size_another_value_gives_counts_the_end_in() {
     // string-size-includes covers a size an ArgumentInstanceRef gives
-    // as it does a parameter's: the terminator or the size tag inside
-    // N bytes, or beyond them.
+    // as it does a parameter's. That size is the string's whole
+    // allocation: the terminator or the size tag lies inside N bytes, and
+    // counted-apart, which would put it beyond them, is refused.
     let ended = sized_argument("<TerminationChar>00</TerminationChar>");
     assert_rejected(&ended, "string-size-includes:reject");
     let m = runtime(&ended, "string-size-includes:counted-in");
@@ -394,20 +492,12 @@ fn an_argument_size_another_value_gives_counts_the_end_in_or_apart() {
     assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04ABCD".to_vec()));
     assert_eq!(received(&m, b"\x04AB\0\0"), text("AB"));
     assert_eq!(received(&m, b"\x04ABCD"), text("ABCD"));
-    let m = runtime(&ended, "string-size-includes:counted-apart");
-    assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04AB\0\0\0".to_vec()));
-    assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04ABCD\0".to_vec()));
-    assert!(sent(&m, 4, "ABCDE").is_err());
-    assert_eq!(received(&m, b"\x04AB\0\0\0"), text("AB"));
-    assert_eq!(received(&m, b"\x04ABCD\0"), text("ABCD"));
+    assert_apart_refused(&ended);
     let tagged = sized_argument(r#"<LeadingSize sizeInBitsOfSizeTag="8"/>"#);
     assert_rejected(&tagged, "string-size-includes:reject");
     let m = runtime(&tagged, "string-size-includes:counted-in");
     assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04\x02AB\0".to_vec()));
     assert!(sent(&m, 4, "ABCD").is_err());
     assert_eq!(received(&m, b"\x04\x02AB\0"), text("AB"));
-    let m = runtime(&tagged, "string-size-includes:counted-apart");
-    assert_eq!(sent(&m, 4, "ABCD"), Ok(b"\x04\x04ABCD".to_vec()));
-    assert_eq!(sent(&m, 4, "AB"), Ok(b"\x04\x02AB\0\0".to_vec()));
-    assert_eq!(received(&m, b"\x04\x04ABCD"), text("ABCD"));
+    assert_apart_refused(&tagged);
 }

@@ -35,13 +35,15 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # Its RepeatEntry's Count, and a type whose encoding can hold values
 # outside its ValidRange, are points XTCE leaves open (contradictory 15
 # and 34): the Count is the number of entries, and decoding refuses such
-# a value. So are what its UTF-8 string's size tag counts, and whether the
-# string's maxSizeInBits counts the tag (undefined 12): bytes, and it
-# does. Each is read as tcs-xtce 0 read it by default.
+# a value. So are whether encoding its repeated container takes a value for
+# each copy (ambiguous 107): it does; and what its UTF-8 string's size tag
+# counts, and whether the string's maxSizeInBits counts the tag (undefined
+# 12): bytes, and it does. Each is read as tcs-xtce 0 read it by default.
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/variable-array/$(XML) \
            --source-name examples/variable-array/$(XML) \
            --resolve-open repeat-count:count-all,valid-range:runtime-error \
+           --resolve-open repeat-encode:each-copy \
            --resolve-open size-tag-unit:bytes,string-size-includes:counted-in
 
 .PHONY: all
@@ -78,6 +80,9 @@ $(BUILD)/variable_array_cxx: c/main.c cxx/variable_array.h $(PKT_H) \
 		$(RT_LIB) | $(BUILD)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Icxx -x c++ \
 		$< -x none -pthread $(RT_LIBS) -o $@
+
+# Both builds include the one error-text helper the examples share.
+$(BUILD)/variable_array_c $(BUILD)/variable_array_cxx: ../error-text.h
 
 # Built, when missing, by cpp/Makefile; `make examples` at the top
 # rebuilds it first.

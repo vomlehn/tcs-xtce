@@ -11,6 +11,7 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Options, RunError};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::Spelling;
 use xtce::mission;
 
 /// Gives a mission whose packet P holds `entries`, with parameters N, A,
@@ -170,11 +171,12 @@ fn container_before_next(name: &str) -> String {
 fn read(text: &str, resolve: &str) -> Result<Mission, String> {
     let opts = Options {
         // tcs-xtce 0's defaults, which these tests were written for.
-        resolve: Resolutions::parse(["all:tcsxtce-0", resolve]).unwrap(),
+        resolve: Resolutions::parse(xtce::given(["all:tcsxtce-0", resolve]))
+            .unwrap(),
         ..Options::default()
     };
     let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.render(Spelling::CommandLine))?;
     match m.unsupported() {
         u if u.is_empty() => Ok(m),
         u => Err(u.join("; ")),
@@ -283,7 +285,7 @@ fn an_entry_from_the_packets_end_in_a_repeated_container_is_refused() {
     else {
         panic!("read, where it should be refused as invalid");
     };
-    let e = e.to_string();
+    let e = e.render(Spelling::CommandLine);
     assert!(
         e.contains("every copy would place it on the same bits"),
         "{e}"
@@ -324,6 +326,27 @@ fn a_self_sized_entry_before_the_next_is_read_on_request() {
     let late = [1, b'h', b'i', b'y', b'a', 0, 0x33];
     let e = round_trip(&m, &late, "Text").unwrap_err();
     assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+}
+
+#[test]
+fn a_self_sized_entry_before_one_that_follows_it_is_read_alike() {
+    // B follows Text, so nothing places B but Text's end, and Text starts
+    // after N under every reading of next-self-sized (undefined 55): the
+    // 8 bits are the gap between them, whatever Text's size, and
+    // next-self-sized:reject has nothing to refuse.
+    let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+        + &located("Text", "nextEntry", 8)
+        + r#"<ParameterRefEntry parameterRef="B"/>"#));
+    let data = [1, b'h', b'i', 0, 0, 0x33];
+    for reading in ["next-self-sized:reject", "next-self-sized:after-previous"]
+    {
+        let m = read(&text, reading).unwrap();
+        let (got, packed) = round_trip(&m, &data, "Text").unwrap();
+        assert_eq!(got.as_deref(), Some("hi"), "{reading}");
+        assert_eq!(packed, data, "{reading}");
+        let (got, _) = round_trip(&m, &data, "B").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(51)"), "{reading}");
+    }
 }
 
 #[test]

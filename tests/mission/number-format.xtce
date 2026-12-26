@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Types with a ToString's NumberFormat, for showing values as text
+     (incomplete 11). The Makefile generates its Rust and C with the
+     resolve-open readings number-format-rounding:half-even and
+     calibrated-rounding:half-even;
+     rust/tests/number_format.rs tests the Rust, generates its Python and
+     reads it into the run-time codec itself, and
+     cpp/tests/number_format_test.c tests the C.
+
+     Count, an unsigned integer, shows at least five digits: 42 is 00042.
+     Temp, a signed integer, shows a negative value in parentheses: -5 is
+     (5), and 7 is 7. Volts, a float, shows no fraction digits, so its
+     values are rounded as number-format-rounding says: 2.5 is 2 under
+     half-even, and 3.5 is 4. Gain shows a plus sign before its value;
+     its calibrator adds 1 to the raw value, so it is never zero, where
+     XTCE leaves the prefix open: 12 is +12. Arg, a command's argument,
+     shows exactly three integer digits: 12 is 012. Plain has no ToString.
+
+     The rest need the other readings, with which the Makefile generates
+     the code too: number-format-symbols:period-comma-lower,
+     number-format-exponent:e-notation, number-format-unbounded:shortest,
+     number-format-zero:by-sign, number-format-overflow:value-error,
+     number-format-no-integer:bare-fraction,
+     number-format-negative:twos-complement,
+     number-format-twos-affixes:digits-only and
+     number-format-twos-size:type-size. Big groups its digits: 1234567 is
+     1,234,567. Ratio shows one to three fraction digits: 2.5 is 2.5, 1 is
+     1.0 and 2.0625 is 2.062. Sci, in scientific notation, shows the fewest
+     digits: 12300 is 1.23E4 and 0.1 is 1E-1. Eng, in engineering
+     notation: 12345 is 12.345E3. Exact has no maximumFractionDigits: 0.1
+     is 0.1, and NaN is NaN. Hex is hexadecimal: 48879 is beef. Twos, a
+     signed hexadecimal, shows a negative value as its two's complement at
+     its encoding's 8 bits: -1 is ff. CalHex, calibrated, takes its two's
+     complement at its type's 16 bits: -1 is ffff. Zeroed shows zero with
+     its positive prefix: 0 is +0, and 5 is +5. Short allows two integer
+     digits: 99 is 99, and 123 is refused. Frac shows no integer digit
+     where its integer part is zero: 0.5 is .5, and 0 is 0. Single, a
+     32-bit float, shows the fewest digits of a 32-bit float: 0.1 is 0.1.
+     Padded groups the zeros it adds too: 42 is 00,042. SciGroup groups
+     the digits before its point in scientific notation: 12345678 is
+     1,234.5678E4. Framed shows NaN and the infinities without its
+     prefixes and suffixes: NaN is NaN, and minus infinity -INF. TwosPlus,
+     a signed hexadecimal with a positive prefix, shows it before a
+     positive value and none before a two's complement: 5 is +5, and -1
+     is ff. HexPlus, unsigned, has no negative value, so its positive
+     prefix shows under every reading of number-format-twos-affixes: 5
+     is +5. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Nf">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Count" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+        <ToString>
+          <NumberFormat minimumIntegerDigits="5"/>
+        </ToString>
+      </IntegerParameterType>
+      <IntegerParameterType name="Temp" signed="true">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+        <ToString>
+          <NumberFormat negativePrefix="(" negativeSuffix=")"/>
+        </ToString>
+      </IntegerParameterType>
+      <FloatParameterType name="Volts" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="32"/>
+        <ToString>
+          <NumberFormat maximumFractionDigits="0"/>
+        </ToString>
+      </FloatParameterType>
+      <IntegerParameterType name="Gain" signed="false">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="1" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+        <ToString>
+          <NumberFormat positivePrefix="+"/>
+        </ToString>
+      </IntegerParameterType>
+      <IntegerParameterType name="Plain" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="Big" signed="false">
+        <IntegerDataEncoding sizeInBits="32"/>
+        <ToString>
+          <NumberFormat showThousandsGrouping="true"/>
+        </ToString>
+      </IntegerParameterType>
+      <FloatParameterType name="Ratio" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+        <ToString>
+          <NumberFormat minimumFractionDigits="1" maximumFractionDigits="3"/>
+        </ToString>
+      </FloatParameterType>
+      <FloatParameterType name="Sci" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+        <ToString>
+          <NumberFormat notation="scientific"/>
+        </ToString>
+      </FloatParameterType>
+      <IntegerParameterType name="Eng" signed="false">
+        <IntegerDataEncoding sizeInBits="32"/>
+        <ToString>
+          <NumberFormat notation="engineering"/>
+        </ToString>
+      </IntegerParameterType>
+      <FloatParameterType name="Exact" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+        <ToString>
+          <NumberFormat/>
+        </ToString>
+      </FloatParameterType>
+      <IntegerParameterType name="Hex" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+        <ToString>
+          <NumberFormat numberBase="Hexadecimal"/>
+        </ToString>
+      </IntegerParameterType>
+      <IntegerParameterType name="Twos" signed="true">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+        <ToString>
+          <NumberFormat numberBase="Hexadecimal"/>
+        </ToString>
+      </IntegerParameterType>
+      <IntegerParameterType name="CalHex" signed="true" sizeInBits="16">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="0" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+        <ToString>
+          <NumberFormat numberBase="Hexadecimal"/>
+        </ToString>
+      </IntegerParameterType>
+      <IntegerParameterType name="Zeroed" signed="true">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+        <ToString>
+          <NumberFormat positivePrefix="+"/>
+        </ToString>
+      </IntegerParameterType>
+      <IntegerParameterType name="Short" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ToString>
+          <NumberFormat maximumIntegerDigits="2"/>
+        </ToString>
+      </IntegerParameterType>
+      <FloatParameterType name="Frac" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+        <ToString>
+          <NumberFormat minimumIntegerDigits="0" maximumFractionDigits="2"/>
+        </ToString>
+      </FloatParameterType>
+      <FloatParameterType name="Single" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="32"/>
+        <ToString>
+          <NumberFormat/>
+        </ToString>
+      </FloatParameterType>
+      <IntegerParameterType name="Padded" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+        <ToString>
+          <NumberFormat minimumIntegerDigits="5"
+              showThousandsGrouping="true"/>
+        </ToString>
+      </IntegerParameterType>
+      <FloatParameterType name="SciGroup" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+        <ToString>
+          <NumberFormat notation="scientific" minimumIntegerDigits="4"
+              showThousandsGrouping="true"/>
+        </ToString>
+      </FloatParameterType>
+      <FloatParameterType name="Framed" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+        <ToString>
+          <NumberFormat maximumFractionDigits="1" positivePrefix="+"
+              negativePrefix="(" negativeSuffix=")"/>
+        </ToString>
+      </FloatParameterType>
+      <IntegerParameterType name="TwosPlus" signed="true">
+        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
+        <ToString>
+          <NumberFormat numberBase="Hexadecimal" positivePrefix="+"
+              negativePrefix=""/>
+        </ToString>
+      </IntegerParameterType>
+      <IntegerParameterType name="HexPlus" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ToString>
+          <NumberFormat numberBase="Hexadecimal" positivePrefix="+"/>
+        </ToString>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="N" parameterTypeRef="Count"/>
+      <Parameter name="T" parameterTypeRef="Temp"/>
+      <Parameter name="V" parameterTypeRef="Volts"/>
+      <Parameter name="G" parameterTypeRef="Gain"/>
+      <Parameter name="P" parameterTypeRef="Plain"/>
+      <Parameter name="Big_" parameterTypeRef="Big"/>
+      <Parameter name="Ratio_" parameterTypeRef="Ratio"/>
+      <Parameter name="Sci_" parameterTypeRef="Sci"/>
+      <Parameter name="Eng_" parameterTypeRef="Eng"/>
+      <Parameter name="Exact_" parameterTypeRef="Exact"/>
+      <Parameter name="Hex_" parameterTypeRef="Hex"/>
+      <Parameter name="Twos_" parameterTypeRef="Twos"/>
+      <Parameter name="CalHex_" parameterTypeRef="CalHex"/>
+      <Parameter name="Zeroed_" parameterTypeRef="Zeroed"/>
+      <Parameter name="Short_" parameterTypeRef="Short"/>
+      <Parameter name="Frac_" parameterTypeRef="Frac"/>
+      <Parameter name="Single_" parameterTypeRef="Single"/>
+      <Parameter name="Padded_" parameterTypeRef="Padded"/>
+      <Parameter name="SciGroup_" parameterTypeRef="SciGroup"/>
+      <Parameter name="Framed_" parameterTypeRef="Framed"/>
+      <Parameter name="TwosPlus_" parameterTypeRef="TwosPlus"/>
+      <Parameter name="HexPlus_" parameterTypeRef="HexPlus"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Status">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="V"/>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="P"/>
+          <ParameterRefEntry parameterRef="Big_"/>
+          <ParameterRefEntry parameterRef="Ratio_"/>
+          <ParameterRefEntry parameterRef="Sci_"/>
+          <ParameterRefEntry parameterRef="Eng_"/>
+          <ParameterRefEntry parameterRef="Exact_"/>
+          <ParameterRefEntry parameterRef="Hex_"/>
+          <ParameterRefEntry parameterRef="Twos_"/>
+          <ParameterRefEntry parameterRef="CalHex_"/>
+          <ParameterRefEntry parameterRef="Zeroed_"/>
+          <ParameterRefEntry parameterRef="Short_"/>
+          <ParameterRefEntry parameterRef="Frac_"/>
+          <ParameterRefEntry parameterRef="Single_"/>
+          <ParameterRefEntry parameterRef="Padded_"/>
+          <ParameterRefEntry parameterRef="SciGroup_"/>
+          <ParameterRefEntry parameterRef="Framed_"/>
+          <ParameterRefEntry parameterRef="TwosPlus_"/>
+          <ParameterRefEntry parameterRef="HexPlus_"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="Level" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ToString>
+          <NumberFormat minimumIntegerDigits="3" maximumIntegerDigits="3"/>
+        </ToString>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Set">
+        <ArgumentList>
+          <Argument name="Arg" argumentTypeRef="Level" initialValue="1"/>
+        </ArgumentList>
+        <CommandContainer name="SetC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Arg"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

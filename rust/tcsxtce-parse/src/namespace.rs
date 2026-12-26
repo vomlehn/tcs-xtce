@@ -25,14 +25,30 @@ pub struct Foreign {
 }
 
 impl Foreign {
-    /// Says what is wrong and how to put it right.
+    /// Says what is wrong and how to put it right, naming the setting
+    /// that relaxes it in this crate's terms.
     ///
     /// # Returns
     ///
     /// The text, without where the element is.
     pub fn message(&self) -> String {
-        let yamcs = "or give --match-implementation element-namespace:yamcs \
-                     to read elements by their names alone, as Yamcs does";
+        crate::setting::render(
+            &self.marked_message(),
+            crate::setting::Spelling::Library,
+        )
+    }
+
+    /// Says what is wrong and how to put it right, as
+    /// [`Foreign::message`] does, with the setting that relaxes it marked,
+    /// as an [`Issue`](crate::model::Issue)'s message holds it.
+    ///
+    /// # Returns
+    ///
+    /// The text, without where the element is.
+    pub(crate) fn marked_message(&self) -> String {
+        let yamcs = "or give \x01--match-implementation \
+                     element-namespace:yamcs to read elements by their \
+                     names alone, as Yamcs does";
         let el = &self.element;
         let ns = &self.namespace;
         if let Some((_, v)) = EARLIER.iter().find(|(n, _)| *n == ns) {

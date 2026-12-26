@@ -225,6 +225,21 @@ pub struct Range {
 }
 
 impl ValidRanges<'_> {
+    /// Gives the validRangeAppliesToCalibrated written on a ValidRange or
+    /// a ValidRangeSet.
+    ///
+    /// # Returns
+    ///
+    /// It, if written; left out, the schema's default, true, applies.
+    pub fn applies_to_calibrated(&self) -> Option<bool> {
+        match self {
+            ValidRanges::Int(r) => r.valid_range_applies_to_calibrated,
+            ValidRanges::Float(r) => r.valid_range_applies_to_calibrated,
+            ValidRanges::IntSet(s) => s.valid_range_applies_to_calibrated,
+            ValidRanges::FloatSet(s) => s.valid_range_applies_to_calibrated,
+        }
+    }
+
     /// Lists the ranges.
     ///
     /// # Returns
@@ -817,6 +832,45 @@ impl XType {
         }
     }
 
+    /// Gives a float type's sizeInBits, where the document writes it (or
+    /// its base type does): its schema default, 32, isn't given, as the
+    /// schema calls it a hint (ambiguous 25).
+    ///
+    /// # Returns
+    ///
+    /// The size, if written; `None` for other kinds.
+    pub fn float_size(&self) -> Option<i64> {
+        let size = match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::FloatParameterType(t)) => {
+                t.size_in_bits
+            }
+            XRef::A(x::ArgumentTypeSetChoice::FloatArgumentType(t)) => {
+                t.size_in_bits
+            }
+            _ => None,
+        };
+        size.map(|s| s.as_str().parse().expect("a size"))
+    }
+
+    /// Gives the NumberFormat of an integer or float type's ToString,
+    /// its own or the one it inherits.
+    ///
+    /// # Returns
+    ///
+    /// It, if the type has a ToString; `None` for other kinds.
+    pub fn number_format(&self) -> Option<&x::NumberFormatType> {
+        use x::ArgumentTypeSetChoice as A;
+        use x::ParameterTypeSetChoice as P;
+        match self.view() {
+            XRef::P(P::IntegerParameterType(t)) => t.to_string.as_ref(),
+            XRef::P(P::FloatParameterType(t)) => t.to_string.as_ref(),
+            XRef::A(A::IntegerArgumentType(t)) => t.to_string.as_ref(),
+            XRef::A(A::FloatArgumentType(t)) => t.to_string.as_ref(),
+            _ => None,
+        }
+        .map(|s| &s.number_format)
+    }
+
     /// Gives the type's ValidRange or ValidRangeSet.
     ///
     /// # Returns
@@ -875,6 +929,80 @@ impl XType {
                 t.zero_string_value.as_deref(),
             ),
             _ => (None, None),
+        }
+    }
+
+    /// Gives the type's UnitSet, for the kinds that have one.
+    ///
+    /// # Returns
+    ///
+    /// The UnitSet, or `None` if it gives none or its kind has none (a
+    /// time, array or aggregate).
+    pub fn unit_set(&self) -> Option<&x::UnitSetType> {
+        use x::ArgumentTypeSetChoice as A;
+        use x::ParameterTypeSetChoice as P;
+        match self.view() {
+            XRef::P(p) => match p {
+                P::StringParameterType(t) => t.unit_set.as_ref(),
+                P::EnumeratedParameterType(t) => t.unit_set.as_ref(),
+                P::IntegerParameterType(t) => t.unit_set.as_ref(),
+                P::BinaryParameterType(t) => t.unit_set.as_ref(),
+                P::FloatParameterType(t) => t.unit_set.as_ref(),
+                P::BooleanParameterType(t) => t.unit_set.as_ref(),
+                _ => None,
+            },
+            XRef::A(a) => match a {
+                A::StringArgumentType(t) => t.unit_set.as_ref(),
+                A::EnumeratedArgumentType(t) => t.unit_set.as_ref(),
+                A::IntegerArgumentType(t) => t.unit_set.as_ref(),
+                A::BinaryArgumentType(t) => t.unit_set.as_ref(),
+                A::FloatArgumentType(t) => t.unit_set.as_ref(),
+                A::BooleanArgumentType(t) => t.unit_set.as_ref(),
+                _ => None,
+            },
+        }
+    }
+
+    /// Gives an integer type's own `sizeInBits` (not its encoding's).
+    ///
+    /// # Returns
+    ///
+    /// `Some` of the size given, or of `None` where it gives none, for an
+    /// integer type; `None` for the other kinds.
+    pub fn integer_size_in_bits(&self) -> Option<Option<i64>> {
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::IntegerParameterType(t)) => {
+                Some(t.size_in_bits)
+            }
+            XRef::A(x::ArgumentTypeSetChoice::IntegerArgumentType(t)) => {
+                Some(t.size_in_bits)
+            }
+            _ => None,
+        }
+    }
+
+    /// Gives a string type's `characterWidth`.
+    ///
+    /// # Returns
+    ///
+    /// `Some` of the width in bits, or of `None` where it gives none,
+    /// for a string type; `None` for the other kinds.
+    pub fn character_width(&self) -> Option<Option<u32>> {
+        let bits = |w: &Option<x::CharacterWidthType>| {
+            w.map(|w| match w {
+                x::CharacterWidthType::V8 => 8,
+                x::CharacterWidthType::V16 => 16,
+                x::CharacterWidthType::V32 => 32,
+            })
+        };
+        match self.view() {
+            XRef::P(x::ParameterTypeSetChoice::StringParameterType(t)) => {
+                Some(bits(&t.character_width))
+            }
+            XRef::A(x::ArgumentTypeSetChoice::StringArgumentType(t)) => {
+                Some(bits(&t.character_width))
+            }
+            _ => None,
         }
     }
 

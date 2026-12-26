@@ -12,7 +12,7 @@ use num_bigint::BigInt;
 use super::criteria::{
     instance_of, walk_members, ArgKey, CritRef, ValueRules, XRef,
 };
-use super::fit::{REPEAT_ISSUE, SUBSET_ISSUE};
+use super::fit::{ENCODE_ISSUE, REPEAT_ISSUE, SUBSET_ISSUE};
 use super::layout::{span_of, static_end};
 use super::types::{dyn_units, int_bounds, value_range, IntValue, IntValueRef};
 use super::{qname, Compiler, TypeTable};
@@ -21,10 +21,10 @@ use crate::model::InitialFill;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, Count,
-    Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
+    invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, CopyField,
+    Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
     InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek,
-    Order, Result, Seek, Span, Term, VType, ValueRef,
+    Order, PathStep, Result, Seek, Span, Term, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -257,11 +257,15 @@ impl Compiler<'_> {
                 vtype: Some(vt),
                 optional: false,
                 checksum: false,
+                caller_value: false,
                 initial: None,
                 fill: InitialFill::Element,
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
+                whole: None,
+                withheld: false,
+                zero_fill: false,
             },
         )
     }
@@ -529,13 +533,76 @@ impl Compiler<'_> {
     /// Unsupported, if it is a checksum field, or its Count isn't positive
     /// or its Offset negative; Invalid, if it has an initialValue and
     /// `repeat-initial:reject`, or a count another value gives and
-    /// `initial-array-count:reject`, refuses it.
+    /// `initial-array-count:reject`, refuses it; Unsupported, if its count
+    /// can be above 1 and `repeat-encode:reject` refuses it.
     pub fn repeat(
         &mut self,
         local: Shared<Local>,
         rp: Option<RepeatRef<'_>>,
         path: &Key,
         where_: &str,
+    ) -> Result<Shared<Local>> {
+        self.repeat_as(local, rp, path, where_, true)
+    }
+
+    /// Turns the raw field of a segment entry with a RepeatEntry into an
+    /// array, as [`Compiler::repeat`] does a value's. Its repeats are
+    /// parts of one value, as `--resolve-open segment-repeat-order` reads
+    /// them, not copies each given a value, so `repeat-encode` doesn't
+    /// apply to them.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The raw field; its type is replaced.
+    /// * `rp`     - The entry's RepeatEntry.
+    /// * `path`   - The key of the SpaceSystem the entry is in.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// `local`, its type now an array of the repeats if the count isn't 1.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::repeat`]'s, but for `repeat-encode`.
+    pub fn repeat_segment(
+        &mut self,
+        local: Shared<Local>,
+        rp: RepeatRef<'_>,
+        path: &Key,
+        where_: &str,
+    ) -> Result<Shared<Local>> {
+        self.repeat_as(local, Some(rp), path, where_, false)
+    }
+
+    /// Turns the value of an entry with a RepeatEntry into an array, as
+    /// [`Compiler::repeat`] says.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The entry's value; its type and initial value are
+    ///              replaced.
+    /// * `rp`     - The entry's RepeatEntry, if it has one.
+    /// * `path`   - The key of the SpaceSystem the entry is in.
+    /// * `where_` - What it is in, for error messages.
+    /// * `copies` - Whether the repeats are copies a program gives values
+    ///              for, as `--resolve-open repeat-encode` reads them,
+    ///              rather than parts of one value.
+    ///
+    /// # Returns
+    ///
+    /// `local`, its type now an array of the repeats if the count isn't 1.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::repeat`]'s.
+    fn repeat_as(
+        &mut self,
+        local: Shared<Local>,
+        rp: Option<RepeatRef<'_>>,
+        path: &Key,
+        where_: &str,
+        copies: bool,
     ) -> Result<Shared<Local>> {
         let Some(rp) = rp else {
             return Ok(local);
@@ -566,7 +633,12 @@ impl Compiler<'_> {
                 ..*d
             })),
         };
-        let (start, fill) = self.repeat_initial(&local, &count, where_)?;
+        let same = copies && self.repeat_encode(&local, &count, where_)?;
+        let (start, fill) = if same {
+            self.same_initial(&local)
+        } else {
+            self.repeat_initial(&local, &count, where_)?
+        };
         let (shape, size) = match &count {
             Count::Int(c) => (vec![*c], Some(*c)),
             Count::Dyn(_) => (Vec::new(), None),
@@ -585,6 +657,7 @@ impl Compiler<'_> {
                 sizes: vec![size],
                 irregular: false,
                 column_major: false,
+                same,
             })),
         );
         nvt.doc = vt.doc.clone();
@@ -593,6 +666,94 @@ impl Compiler<'_> {
         l.initial = start;
         l.fill = fill;
         Ok(local)
+    }
+
+    /// Refuses, under `--resolve-open repeat-encode:reject`, the copies of
+    /// an entry with a RepeatEntry whose count can be above 1, where XTCE
+    /// doesn't say whether encoding takes a value for each copy or one
+    /// value written into every copy (ambiguous 107), and says whether
+    /// `repeat-encode:same-value` writes one value into every copy. A
+    /// count another value gives is taken as able to be above 1, as the
+    /// readings give the encoder another interface whatever that value
+    /// turns out to be.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The entry's value, of one copy's type.
+    /// * `count`  - How many copies there are, other than a fixed 1.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether encoding writes one value into every copy.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `repeat-encode:reject`.
+    fn repeat_encode(
+        &self,
+        local: &Shared<Local>,
+        count: &Count,
+        where_: &str,
+    ) -> Result<bool> {
+        if self.resolve.is(ENCODE_ISSUE, "reject") {
+            let l = local.get(&self.recs);
+            let what = if l.key.contains('#') {
+                "argument"
+            } else if matches!(
+                &l.vt().enc,
+                Encoding::Aggregate(a) if a.body.is_some()
+            ) {
+                "container"
+            } else {
+                "parameter"
+            };
+            let times = match count {
+                Count::Int(c) => format!("{c} times"),
+                Count::Dyn(d) => {
+                    format!("as many times as {} gives", repr(&d.name))
+                }
+            };
+            return crate::resolve::rejected(
+                ENCODE_ISSUE,
+                where_,
+                &format!(
+                    "a RepeatEntry repeats {what} {} {times}, and XTCE \
+                     doesn't say whether encoding takes a value for each \
+                     copy or one value written into every copy \
+                     (ambiguous 107)",
+                    l.key
+                ),
+            );
+        }
+        Ok(self.resolve.is(ENCODE_ISSUE, "same-value"))
+    }
+
+    /// Gives the initial value of the copies of a repeated value that
+    /// encoding writes one value into, as `--resolve-open
+    /// repeat-encode:same-value` reads them: the one copy's initialValue
+    /// (its own or its type's), which `repeat-initial` doesn't concern,
+    /// as there is one value to start, whatever the count.
+    ///
+    /// # Arguments
+    ///
+    /// * `local` - The value, its initial value still one copy's.
+    ///
+    /// # Returns
+    ///
+    /// The initial value, a list of the one copy's, or `None` for a value
+    /// with no initialValue; and what fitting fills out with, which it
+    /// never does, as the list's length isn't the count.
+    fn same_initial(
+        &self,
+        local: &Shared<Local>,
+    ) -> (Option<Lit>, InitialFill) {
+        let start = local
+            .get(&self.recs)
+            .initial
+            .clone()
+            .map(|v| Lit::Array(vec![v]));
+        (start, InitialFill::Element)
     }
 
     /// Gives the initial value of a repeated value, as `--resolve-open
@@ -627,32 +788,51 @@ impl Compiler<'_> {
         let Some(v) = &l.initial else {
             return Ok((None, InitialFill::Element));
         };
-        let what = if l.key.contains('#') {
-            "argument"
+        let mut starting = Vec::new();
+        let copy = self.copy_initial(l.vt(), &mut starting).is_some();
+        // What the RepeatEntry is on, for messages: a meta-command's
+        // container is known by the meta-command's key.
+        let what = if !copy {
+            let kind = if l.key.contains('#') {
+                "argument"
+            } else {
+                "parameter"
+            };
+            format!("{kind} {}", l.key)
+        } else if l.key.ends_with(&format!("/{}", l.name)) {
+            format!("the ContainerRefEntry to container {}", l.key)
         } else {
-            "parameter"
+            format!(
+                "the ContainerRefEntry to container {} of meta-command {}",
+                l.name, l.key
+            )
         };
         if self.resolve.is(REPEAT_ISSUE, "reject") {
-            return crate::resolve::rejected(
-                REPEAT_ISSUE,
-                where_,
-                &format!(
-                    "a RepeatEntry on {what} {}, which has an initialValue \
-                     (its own or its type's), where XTCE doesn't say what \
-                     the copies start with (undefined 64)",
-                    l.key
-                ),
-            );
+            let why = if copy {
+                format!(
+                    "a RepeatEntry on {what}, each copy of which holds \
+                     values with an initialValue, their own or their type's \
+                     ({}), where XTCE doesn't say what the copies start with \
+                     (undefined 64)",
+                    starting.join(", ")
+                )
+            } else {
+                format!(
+                    "a RepeatEntry on {what}, which has an initialValue (its \
+                     own or its type's), where XTCE doesn't say what the \
+                     copies start with (undefined 64)"
+                )
+            };
+            return crate::resolve::rejected(REPEAT_ISSUE, where_, &why);
         }
         if l.fill == InitialFill::Within {
             return unsupported(format!(
-                "{where_}: a RepeatEntry on {what} {}, whose DimensionList \
+                "{where_}: a RepeatEntry on {what}, whose DimensionList \
                  holds part of the array, as many elements as another value \
                  gives, and which has an initialValue: tcs-xtce doesn't fit \
                  the initial values of such parts inside repeated copies; \
                  give the DimensionList a FixedValue EndingIndex, or leave \
-                 out the initialValue",
-                l.key
+                 out the initialValue"
             ));
         }
         let each = InitialFill::Copy(v.clone());
@@ -666,12 +846,11 @@ impl Compiler<'_> {
                         super::fit::ARRAY_ISSUE,
                         where_,
                         &format!(
-                            "a RepeatEntry on {what} {}, which has an \
-                             initialValue that each copy starts with \
-                             (--resolve-open {REPEAT_ISSUE}:each), and a \
-                             count {} gives, where XTCE doesn't say what \
-                             count to fit the copies to (undefined 62)",
-                            l.key,
+                            "a RepeatEntry on {what}, whose copies start \
+                             with an initialValue (\x02--resolve-open \
+                             {REPEAT_ISSUE}:each), and a count {} gives, \
+                             where XTCE doesn't say what count to fit the \
+                             copies to (undefined 62)",
                             repr(&d.name)
                         ),
                     );
@@ -680,6 +859,53 @@ impl Compiler<'_> {
                 Ok((Some(Lit::Array(Vec::new())), each))
             }
         }
+    }
+
+    /// Gives the value each copy of a repeated container starts with, as
+    /// `--resolve-open repeat-initial:each` reads it (undefined 64): each
+    /// member the initial value of the parameter or argument it holds,
+    /// none for one an IncludeCondition makes optional or an assignment
+    /// fixes, and an included container's members alike.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`       - The type of one copy: the aggregate of a repeated
+    ///                container's entries.
+    /// * `starting` - Gets the key of each parameter or argument of the
+    ///                copy that has an initial value, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The copy's initial value, an aggregate of its members'; `None` if
+    /// `vt` isn't a copy of a container, or none of its members has an
+    /// initial value.
+    pub fn copy_initial(
+        &self,
+        vt: &VType,
+        starting: &mut Vec<String>,
+    ) -> Option<Lit> {
+        let Encoding::Aggregate(a) = &vt.enc else {
+            return None;
+        };
+        let body = a.body.as_ref()?;
+        let mut any = false;
+        let mut vals = Vec::with_capacity(a.members.len());
+        for (m, f) in a.members.iter().zip(&body.fields) {
+            let v = match f {
+                _ if m.fixed.is_some() || m.optional => None,
+                CopyField::Value(l) => {
+                    let l = l.get(&self.recs);
+                    if l.initial.is_some() {
+                        starting.push(l.key.clone());
+                    }
+                    l.initial.clone()
+                }
+                CopyField::Members(_) => self.copy_initial(&m.vtype, starting),
+            };
+            any |= v.is_some();
+            vals.push(v);
+        }
+        any.then_some(Lit::Aggregate(vals))
     }
 
     /// Turns the value of an array entry with a DimensionList into the
@@ -748,8 +974,9 @@ impl Compiler<'_> {
                 ));
             }
         }
-        // "It's not a subset if its the same size": a DimensionList that
-        // gives the whole array keeps the whole array's initial value.
+        // "It's not a subset if its the same size" (XTCE 1.3 schema, line 281):
+        // a DimensionList that gives the whole array keeps the whole array's
+        // initial value.
         let whole = !full.shape.is_empty()
             && enc.shape == full.shape
             && enc.starts == full.starts;
@@ -776,6 +1003,71 @@ impl Compiler<'_> {
         l.initial = start;
         l.fill = fill;
         Ok(local)
+    }
+
+    /// Notes the whole argument of an ArrayArgumentRefEntry whose
+    /// DimensionList gives part of it, so that the generated command's
+    /// field holds the whole argument, which the program gives, and
+    /// encoding and decoding gather and scatter the part the packet holds
+    /// (see [`crate::model::WholeArgument`]). Only an argument and a part
+    /// both of a fixed size are noted, as the run-time codec reads only
+    /// those from the argument's own slots; the field of any other holds
+    /// the part, as before.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`   - The entry's value, its type already the part's (see
+    ///               [`Self::subset`]).
+    /// * `full`    - The argument's own type.
+    /// * `initial` - The value the argument starts with.
+    pub fn whole_argument(
+        &mut self,
+        local: Shared<Local>,
+        full: &Arc<VType>,
+        initial: Option<Lit>,
+    ) {
+        let part = local.get(&self.recs).vt().clone();
+        if Arc::ptr_eq(&part, full) {
+            return;
+        }
+        let (Encoding::Array(w), Encoding::Array(p)) = (&full.enc, &part.enc)
+        else {
+            return;
+        };
+        let fixed = |a: &ArrayEnc| {
+            !a.irregular
+                && matches!(a.count, Count::Int(_))
+                && !a.shape.is_empty()
+        };
+        if !fixed(w) || !fixed(p) || w.shape.len() != p.shape.len() {
+            return;
+        }
+        if p.shape == w.shape && p.starts == w.starts {
+            return;
+        }
+        // Both list their dimensions in the order the elements are laid
+        // out, the last fastest, so the part's elements are taken in
+        // that order and each is placed by its indexes in the whole's.
+        let total: i64 = p.shape.iter().product();
+        let mut at = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
+        for place in 0..total {
+            let mut rest = place;
+            let mut flat = 0;
+            let mut stride = 1;
+            for k in (0..p.shape.len()).rev() {
+                let i = p.starts[k] + rest % p.shape[k] - w.starts[k];
+                rest /= p.shape[k];
+                flat += i * stride;
+                stride *= w.shape[k];
+            }
+            at.push(usize::try_from(flat).expect("an index inside the array"));
+        }
+        local.get_mut(&mut self.recs).whole =
+            Some(Arc::new(crate::model::WholeArgument {
+                vtype: full.clone(),
+                initial,
+                at,
+            }));
     }
 
     /// Gives the initial value of an array entry that holds part of the
@@ -844,7 +1136,7 @@ impl Compiler<'_> {
             return unsupported(format!(
                 "{where_}: a DimensionList on {what} {}, whose array type's \
                  size another value gives, and which has an initialValue \
-                 (--resolve-open {SUBSET_ISSUE}:indices): tcs-xtce doesn't \
+                 (\x02--resolve-open {SUBSET_ISSUE}:indices): tcs-xtce doesn't \
                  take part of the initial value of such an array; give the \
                  array type FixedValue dimensions, or leave out the \
                  initialValue",
@@ -859,7 +1151,7 @@ impl Compiler<'_> {
                     &format!(
                         "a DimensionList on {what} {}, which has an \
                          initialValue whose elements the entry's part of the \
-                         array starts with (--resolve-open \
+                         array starts with (\x02--resolve-open \
                          {SUBSET_ISSUE}:indices), and a size {} gives, where \
                          XTCE doesn't say what size to fit the part to \
                          (undefined 62)",
@@ -1338,12 +1630,24 @@ impl Compiler<'_> {
                          by == and by !=",
                     );
                 }
+                // Under validity-effect:withhold-calibration (undefined
+                // 119) the cases see a value withheld by its
+                // ValidityCondition as absent.
+                let read: Vec<Term> = cases
+                    .iter()
+                    .flat_map(|c| match c {
+                        CalCase::Bound(t, _) => t.clone(),
+                        CalCase::Unbound(..) => Vec::new(),
+                    })
+                    .collect();
+                let held = self.held_validity(&read, scope, where_, arg_key)?;
                 Ok(Calibrator::Context(ContextCal {
                     cases,
                     default,
                     bound: true,
                     refuse_unmatched: c.refuse_unmatched,
                     no_default: c.no_default,
+                    held,
                 }))
             }
             Calibrator::Math(m) => Ok(Calibrator::Math(MathOp {
@@ -1378,9 +1682,8 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a value used is optional, isn't a number, or is
-    /// raw but calibrated, or is the calibrated value of the parameter
-    /// calibrated.
+    /// Unsupported, if a value used is optional or isn't a number, or is
+    /// the calibrated value of the parameter calibrated.
     pub fn bind_expr(
         &mut self,
         e: &Expr,
@@ -1432,17 +1735,14 @@ impl Compiler<'_> {
                     &name,
                     &format!("{where_}: MathOperationCalibrator"),
                 )?;
-                // A checksum field is read as received: decoding fails
-                // with BadChecksum unless it equals the check's value, and
-                // a MathOperationCalibrator isn't inverted for encoding.
-                if rf.value.use_calibrated_value == Some(false)
-                    && vt.calibrator.is_some()
-                {
-                    return unsupported(format!(
-                        "{where_}: MathOperationCalibrator uses the raw value \
-                         of calibrated {name}"
-                    ));
-                }
+                let (vt, raw) = self.raw_operand(
+                    rf.value.use_calibrated_value,
+                    vt,
+                    &local,
+                    &member,
+                    &name,
+                    &format!("{where_}: MathOperationCalibrator"),
+                )?;
                 Ok(Expr::Value(Shared::new(
                     &mut self.recs,
                     ValueRef {
@@ -1451,9 +1751,59 @@ impl Compiler<'_> {
                         local: Some(local),
                         member,
                         vtype: Some(vt),
+                        raw,
                     },
                 )))
             }
+        }
+    }
+
+    /// Reads which value a MathOperation's ParameterInstanceRefOperand
+    /// names, in a MathOperationCalibrator or a MathAlgorithm alike:
+    /// `useCalibratedValue` false names the raw value, which differs from
+    /// the value where a calibrator gives it (XTCE 1.3 schema,
+    /// MathOperationCalibratorType: "If the raw value is needed, specify
+    /// it explicitly using ParameterInstanceRefOperand"; the Green Book,
+    /// 3.4.4), and decoding and encoding then keep it beside the value, as
+    /// for a comparison of it. Another raw value is the value's own (see
+    /// [`Compiler::math_operand`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `use_calibrated` - The operand's `useCalibratedValue`, if given.
+    /// * `vt`             - The type of the value it names.
+    /// * `local`          - The value.
+    /// * `member`         - The member and element steps into it; empty
+    ///                      for the whole value.
+    /// * `name`           - The value's name, for messages.
+    /// * `what`           - What the operand is in, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The type of the value the operand reads, and whether it is the raw
+    /// value kept beside the value (see [`ValueRef::raw`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`super::criteria::raw_form`] and [`Compiler::keep_raw`].
+    pub(super) fn raw_operand(
+        &mut self,
+        use_calibrated: Option<bool>,
+        vt: Arc<VType>,
+        local: &Shared<Local>,
+        member: &[PathStep],
+        name: &str,
+        what: &str,
+    ) -> Result<(Arc<VType>, bool)> {
+        if use_calibrated != Some(false) || vt.calibrator.is_none() {
+            return Ok((vt, false));
+        }
+        match super::criteria::raw_form(&vt, name, what)? {
+            super::criteria::RawForm::Kept(t) => {
+                self.keep_raw(local, member, &t, name, what)?;
+                Ok((t, true))
+            }
+            _ => Ok((vt, false)),
         }
     }
 
@@ -1463,11 +1813,11 @@ impl Compiler<'_> {
     /// `useCalibratedValue="false"` it names the raw value, the value
     /// being calibrated: the schema's MathOperationCalibratorType says
     /// "If the raw value is needed, specify it explicitly using
-    /// ParameterInstanceRefOperand". Its calibrated value, which
-    /// useCalibratedValue's default asks for, is either the value the
-    /// calibrator computes or the one it computed before (ambiguous 23):
-    /// refused under `--resolve-open calibrated-self:reject`, and as a
-    /// loop under `calibrated-self:circular`.
+    /// ParameterInstanceRefOperand" (XTCE 1.3 schema, line 2866). Its
+    /// calibrated value, which useCalibratedValue's default asks for, is either
+    /// the value the calibrator computes or the one it computed before
+    /// (ambiguous 23): refused under `--resolve-open calibrated-self:reject`,
+    /// and as a loop under `calibrated-self:circular`.
     ///
     /// # Arguments
     ///
@@ -1744,7 +2094,7 @@ impl Compiler<'_> {
                              absent. XTCE doesn't say what size an absent \
                              value gives (undefined 72), and tcs-xtce \
                              doesn't check for one in a lookup's criteria \
-                             under either reading of --resolve-open \
+                             under either reading of \x02--resolve-open \
                              size-absent (see Limitations in the manual): \
                              compare a value without an IncludeCondition",
                             lc.get(&self.recs).name
@@ -1784,7 +2134,7 @@ impl Compiler<'_> {
                          by ArgumentInstanceRef {}, which names no argument \
                          of the command but a member of an aggregate around \
                          the array. XTCE's ArgumentInstanceRef names an \
-                         argument; give --match-implementation \
+                         argument; give \x01--match-implementation \
                          member-reference:yamcs to read it as the member, as \
                          Yamcs does",
                         d.names_member,
@@ -1965,6 +2315,54 @@ impl Compiler<'_> {
         &mut self,
         pkey: &Key,
     ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
+        self.param_parts_as(pkey, true)
+    }
+
+    /// Compiles what a parameter is apart from where it is, as
+    /// [`Self::param_parts`] does, for a value only read or set, never
+    /// laid out in a packet, whose type needs no data encoding (see
+    /// [`Self::value_vtype`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `pkey` - The parameter's key.
+    ///
+    /// # Returns
+    ///
+    /// The type and the initial value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::param_parts`]'s.
+    pub fn param_value_parts(
+        &mut self,
+        pkey: &Key,
+    ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
+        self.param_parts_as(pkey, false)
+    }
+
+    /// Compiles what a parameter is apart from where it is, for
+    /// [`Self::param_parts`] and [`Self::param_value_parts`].
+    ///
+    /// # Arguments
+    ///
+    /// * `pkey` - The parameter's key.
+    /// * `laid` - Whether a packet may lay its value out, which needs its
+    ///            type to have a data encoding.
+    ///
+    /// # Returns
+    ///
+    /// The type and the initial value.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::param_parts`]'s.
+    fn param_parts_as(
+        &mut self,
+        pkey: &Key,
+        laid: bool,
+    ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
+        self.reach(super::Checked::Param, pkey);
         let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
         let tkey = self.resolve_type(
             &p.parameter_type_ref,
@@ -1972,7 +2370,11 @@ impl Compiler<'_> {
             TypeTable::Param,
             "parameter type",
         )?;
-        let vt = self.vtype(&tkey, TypeTable::Param)?;
+        let vt = if laid {
+            self.vtype(&tkey, TypeTable::Param)?
+        } else {
+            self.value_vtype(&tkey, TypeTable::Param)?
+        };
         super::refuse_own_ancillary(
             &|w| p.write_xml(w, "Parameter"),
             &format!("parameter {}", qname(pkey)),
@@ -2186,7 +2588,7 @@ impl Compiler<'_> {
                 return unsupported(format!(
                     "{where_}: an entry located from the next entry for \
                      {name}, whose size only decoding it tells, so that its \
-                     start can't be found from its end (--resolve-open \
+                     start can't be found from its end (\x02--resolve-open \
                      next-self-sized:after-previous reads it after the entry \
                      before it)"
                 ));

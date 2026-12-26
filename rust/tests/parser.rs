@@ -242,6 +242,9 @@ fn several_documents() {
     let d = tempfile::tempdir().unwrap();
     let names = split_mission(d.path());
     let mut args: Vec<&str> = names.iter().map(String::as_str).collect();
+    // Its documents name each other's items by absolute paths starting
+    // with a root's name (undefined 101).
+    args.extend(["--resolve-open", "absolute-path:root-named"]);
     args.extend(["-", "--lang", "rust"]);
     let (status, out, err) = tcs_xtce(&args);
     assert_eq!((status, err.as_str()), (0, ""));
@@ -295,6 +298,21 @@ fn resolve_open() {
         assert_eq!(status, 2);
         assert!(err.contains("is not issue:resolution"), "{err}");
     }
+    // An empty value, and an empty item anywhere in one, are refused.
+    for (bad, says) in [
+        (
+            "--resolve-open=overlap:overwrite,,unused-bits:unchecked",
+            "item 2",
+        ),
+        ("--resolve-open=,overlap:overwrite", "item 1"),
+        ("--resolve-open=overlap:overwrite,", "item 2"),
+        ("--resolve-open=", "a value is empty"),
+    ] {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", bad]);
+        assert_eq!(status, 2, "{bad}");
+        assert!(err.contains("--resolve-open"), "{bad}: {err}");
+        assert!(err.contains(says), "{bad}: {err}");
+    }
 }
 
 #[test]
@@ -311,12 +329,82 @@ fn allow_behaviour() {
         let (status, _, err) = tcs_xtce(&args);
         assert_eq!(status, 0, "{err}");
     }
-    for bad in ["alarm", "alarms,", "alarms, verifiers"] {
-        let arg = format!("--allow-behaviour={bad}");
-        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", &arg]);
-        assert_eq!(status, 2);
-        assert!(err.contains("is not a kind of behaviour"), "{err}");
-        assert!(err.contains("alarms, algorithms, calibrators"), "{err}");
+    let arg = "--allow-behaviour=alarm";
+    let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", arg]);
+    assert_eq!(status, 2);
+    assert!(err.contains("is not a kind of behaviour"), "{err}");
+    assert!(err.contains("alarms, algorithms, calibrators"), "{err}");
+    // Items separated by a comma and one space are accepted.
+    let arg = "--allow-behaviour=alarms, verifiers";
+    let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", arg]);
+    assert_eq!(status, 0, "{err}");
+    // An empty value, and an empty item anywhere in one, are refused.
+    for (bad, says) in [
+        ("--allow-behaviour=alarms,,verifiers", "item 2"),
+        ("--allow-behaviour=,alarms", "item 1"),
+        ("--allow-behaviour=alarms,", "item 2"),
+        ("--allow-behaviour=", "a value is empty"),
+    ] {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", bad]);
+        assert_eq!(status, 2, "{bad}");
+        assert!(err.contains("--allow-behaviour"), "{bad}: {err}");
+        assert!(err.contains(says), "{bad}: {err}");
+    }
+}
+
+#[test]
+fn match_implementation_refuses_empty_values_and_items() {
+    let demo = demo();
+    for (bad, says) in [
+        (
+            "--match-implementation=aggregate-array:yamcs,,json-initial:yamcs",
+            "item 2",
+        ),
+        ("--match-implementation=,aggregate-array:yamcs", "item 1"),
+        ("--match-implementation=aggregate-array:yamcs,", "item 2"),
+        ("--match-implementation=", "a value is empty"),
+    ] {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", bad]);
+        assert_eq!(status, 2, "{bad}");
+        assert!(err.contains("--match-implementation"), "{bad}: {err}");
+        assert!(err.contains(says), "{bad}: {err}");
+    }
+}
+
+#[test]
+fn refusals_name_the_option_that_relaxes_them() {
+    // The library names its own settings; the command line names its
+    // options instead, for a refusal of the documents and of a value
+    // given to an option.
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("none.xtce");
+    std::fs::write(
+        &path,
+        "<SpaceSystem name=\"S\"><TelemetryMetaData/></SpaceSystem>",
+    )
+    .unwrap();
+    let doc = path.to_string_lossy().into_owned();
+    let (status, _, err) = tcs_xtce(&[&doc, "-", "--lang", "rust"]);
+    assert_eq!(status, 1, "{err}");
+    assert!(
+        err.contains("or give --match-implementation element-namespace:yamcs"),
+        "{err}"
+    );
+    assert!(!err.contains("Resolutions::"), "{err}");
+    let demo = demo();
+    let bad = [
+        ("--allow-behaviour=alarm", "--allow-behaviour: 'alarm'"),
+        ("--resolve-open=nothing:x", "--resolve-open: "),
+        (
+            "--match-implementation=nothing:x",
+            "--match-implementation: ",
+        ),
+    ];
+    for (arg, want) in bad {
+        let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", arg]);
+        assert_eq!(status, 2, "{arg}: {err}");
+        assert!(err.contains(want), "{arg}: {err}");
+        assert!(!err.contains("::"), "{arg}: {err}");
     }
 }
 
@@ -375,15 +463,24 @@ fn size_report_refuses_what_generating_code_refuses() {
     );
     std::fs::write(&file, doc).unwrap();
     let f = file.to_string_lossy();
+    // The sum is read as octets (incomplete 24), so that check-size's
+    // refusal is the one reached.
+    let octets = ["--resolve-open", "checksum-sum:octets"];
     for args in [vec!["-", "--lang", "c"], vec!["--size-report"]] {
         let mut all = vec![f.as_ref()];
         all.extend(args);
+        all.extend(octets);
         let (status, _, err) = tcs_xtce(&all);
         assert_eq!(status, 1, "{all:?}: {err}");
         assert!(err.contains("check-size:reject rejects it"), "{err}");
     }
-    let (status, out, err) =
-        tcs_xtce(&[&f, "--size-report", "--skip-unsupported"]);
+    let (status, out, err) = tcs_xtce(&[
+        &f,
+        "--size-report",
+        "--skip-unsupported",
+        octets[0],
+        octets[1],
+    ]);
     assert_eq!(status, 0, "{err}");
     assert!(out.contains("check-size:reject rejects it"), "{out}");
 }
@@ -459,6 +556,7 @@ fn fatal_warnings_without_warnings() {
     let d = tempfile::tempdir().unwrap();
     let names = split_mission(d.path());
     let mut args: Vec<&str> = names.iter().map(String::as_str).collect();
+    args.extend(["--resolve-open", "absolute-path:root-named"]);
     args.extend(["-", "--lang", "rust", "--fatal-warnings"]);
     let (status, out, err) = tcs_xtce(&args);
     assert_eq!((status, err.as_str()), (0, ""));
@@ -970,8 +1068,9 @@ fn issues_and_refusals_say_where_they_are() {
                 "</SequenceContainer></ContainerSet></TelemetryMetaData>",
                 "</SpaceSystem>",
             ],
-            "11:3: /Sat/P: alarm of A: type /Sat/AT: ChangeAlarmRanges \
-             with a spanOfInterestInSeconds",
+            "11:3: /Sat/P: alarm of A: type /Sat/AT: its \
+             ChangeAlarmRanges of a change per second has a \
+             spanOfInterestInSeconds other than 0",
         ),
     ];
     let d = tempfile::tempdir().unwrap();

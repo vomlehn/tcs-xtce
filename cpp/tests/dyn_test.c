@@ -7,6 +7,7 @@
  * Usage: dyn_test MISSION_DIR */
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,6 +45,24 @@ static int ok(xtce_dyn_result r, const xtce_dyn_mission *m, const char *what)
 	fprintf(stderr, "FAIL: %s: %s\n", what, msg);
 	failures++;
 	return 0;
+}
+
+/** Gets a slot's raw value, recording a failed call as ok() does.
+ *
+ * @param m     The mission.
+ * @param s     The store.
+ * @param h     The slot.
+ * @param d     Where the value goes.
+ * @param what  What is got, for a failure's message.
+ * @return      Whether the call succeeded and the slot has a raw value
+ *              (XTCE_DYN_RAW_VALUE). */
+static int has_raw(const xtce_dyn_mission *m, xtce_dyn_store *s,
+		   xtce_dyn_slot h, xtce_dyn_datum *d, const char *what)
+{
+	xtce_dyn_raw_state state = XTCE_DYN_RAW_UNSET;
+
+	return ok(xtce_dyn_store_get_raw(m, s, h, d, &state), m, what)
+	       && state == XTCE_DYN_RAW_VALUE;
 }
 
 /** Says whether the whole message of a read error holds some text, and
@@ -866,7 +885,12 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	size_t n = unhex(hex, data, sizeof data);
 	int i;
 
-	snprintf(accept, sizeof accept, "%s,unlisted-enum:accept", readings);
+	/* The mission's alarms on enumerations whose encodings hold values
+	 * no label lists take defaultAlarmLevel, as tcs-xtce 0 read them
+	 * (undefined 46). */
+	snprintf(accept, sizeof accept,
+		"%s,unlisted-enum:accept,unlisted-enum-alarm:default-level",
+		readings);
 	flags[0] = readings;
 	flags[1] = accept;
 
@@ -899,11 +923,977 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	}
 }
 
+/** Shows values as their types' NumberFormats ask (incomplete 11): Volts,
+ * a float shown with no fraction digits, under
+ * --resolve-open number-format-rounding:half-even, so 2.5 is 2 and 3.5
+ * is 4; Count, shown with five digits, so 42 is 00042; and Plain, with
+ * no ToString.  NaN and too small a buffer are refused. */
+static void run_number_format(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Nf\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<FloatParameterType name=\"Volts\" sizeInBits=\"64\">"
+		"<FloatDataEncoding sizeInBits=\"64\"/><ToString>"
+		"<NumberFormat maximumFractionDigits=\"0\"/></ToString>"
+		"</FloatParameterType>\n"
+		"<IntegerParameterType name=\"Count\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/><ToString>"
+		"<NumberFormat minimumIntegerDigits=\"5\"/></ToString>"
+		"</IntegerParameterType>\n"
+		"<IntegerParameterType name=\"Plain\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet>\n<ParameterSet>"
+		"<Parameter name=\"V\" parameterTypeRef=\"Volts\"/>"
+		"<Parameter name=\"N\" parameterTypeRef=\"Count\"/>"
+		"<Parameter name=\"P\" parameterTypeRef=\"Plain\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_type volts, count, plain;
+	xtce_dyn_datum v;
+	xtce_dyn_result r;
+	char text[16];
+	size_t len = 0;
+
+	docs[0] = XTCE_DYN_DOC("nf.xtce", doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(
+			docs, 1, "number-format-rounding:half-even", &m, NULL),
+		NULL, "read the NumberFormat mission"))
+		return;
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Volts", &volts,
+				   NULL, 0, NULL),
+	   m, "Volts");
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Count", &count,
+				   NULL, 0, NULL),
+	   m, "Count");
+	ok(xtce_dyn_parameter_type(m, xtce_dyn_top(m), "/Nf/Plain", &plain,
+				   NULL, 0, NULL),
+	   m, "Plain");
+	memset(&v, 0, sizeof v);
+	v.kind = XTCE_DYN_KIND_FLOAT;
+	v.f = 2.5;
+	ok(xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len), m,
+	   "format 2.5");
+	check(len == 1 && strcmp(text, "2") == 0, "2.5 is shown as 2");
+	v.f = 3.5;
+	ok(xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len), m,
+	   "format 3.5");
+	check(strcmp(text, "4") == 0, "3.5 is shown as 4");
+	v.f = NAN;
+	r = xtce_dyn_type_format(m, volts, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_FORMAT
+	      && r.packet == XTCE_PK_UNFORMATTABLE && text[0] == 0,
+	      "NaN is refused");
+	{
+		char msg[256];
+
+		xtce_dyn_describe(&r, m, msg, sizeof msg);
+		check(strstr(msg, "NaN") != NULL, "the message names NaN");
+	}
+	v.kind = XTCE_DYN_KIND_INT;
+	v.i = 42;
+	ok(xtce_dyn_type_format(m, count, &v, text, sizeof text, &len), m,
+	   "format 42");
+	check(strcmp(text, "00042") == 0, "42 is shown as 00042");
+	r = xtce_dyn_type_format(m, count, &v, text, 5, &len);
+	check(r.error == XTCE_DYN_ERROR_FORMAT
+	      && r.packet == XTCE_PK_NO_SPACE, "too small a buffer");
+	r = xtce_dyn_type_format(m, plain, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_NO_FORMAT, "Plain has no format");
+	v.kind = XTCE_DYN_KIND_BOOL;
+	r = xtce_dyn_type_format(m, count, &v, text, sizeof text, &len);
+	check(r.error == XTCE_DYN_ERROR_NO_FORMAT, "a bool isn't a number");
+	xtce_dyn_mission_free(m);
+}
+
+/** Gives the Units of a slot's type (xtce_dyn_unit_count, xtce_dyn_unit
+ * and xtce_dyn_unit_text): Plain's Unit gives no attributes, so it has
+ * the schema's defaults, power 1, factor "1" and form calibrated, and no
+ * description; Given's gives them all; Accel's three keep their order;
+ * Derived inherits its base type's; None has none.  A place past the
+ * last Unit, a text that isn't a Unit's and too small a buffer are
+ * refused or cut short as the other texts are. */
+static void run_units(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"U\"><TelemetryMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Plain\">"
+		"<UnitSet><Unit>m</Unit></UnitSet>"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"<FloatParameterType name=\"Given\"><UnitSet>"
+		"<Unit power=\"-2\" factor=\"1E3\" description=\"per area\""
+		" form=\"raw\">m</Unit></UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<FloatParameterType name=\"Accel\"><UnitSet>"
+		"<Unit>m</Unit><Unit power=\"-2\" form=\"uncalibrated\">s"
+		"</Unit><Unit factor=\"0.5\" description=\"\">kg</Unit>"
+		"</UnitSet>"
+		"<FloatDataEncoding sizeInBits=\"32\"/></FloatParameterType>\n"
+		"<IntegerParameterType name=\"Derived\" baseType=\"Plain\"/>\n"
+		"<IntegerParameterType name=\"None\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType>\n"
+		"</ParameterTypeSet>\n<ParameterSet>"
+		"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\"/>"
+		"<Parameter name=\"GivenP\" parameterTypeRef=\"Given\"/>"
+		"<Parameter name=\"AccelP\" parameterTypeRef=\"Accel\"/>"
+		"<Parameter name=\"DerivedP\" parameterTypeRef=\"Derived\"/>"
+		"<Parameter name=\"NoneP\" parameterTypeRef=\"None\"/>"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_slot plain, given, accel, derived, none;
+	xtce_dyn_unit_info u;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	docs[0] = XTCE_DYN_DOC("units.xtce", doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, NULL, &m, NULL), NULL,
+		"read the units mission"))
+		return;
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/PlainP", &plain, NULL,
+			      0, NULL),
+	   m, "PlainP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/GivenP", &given, NULL,
+			      0, NULL),
+	   m, "GivenP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/AccelP", &accel, NULL,
+			      0, NULL),
+	   m, "AccelP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/DerivedP", &derived,
+			      NULL, 0, NULL),
+	   m, "DerivedP");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/U/NoneP", &none, NULL, 0,
+			      NULL),
+	   m, "NoneP");
+
+	check(xtce_dyn_unit_count(m, plain) == 1, "Plain has one Unit");
+	check(ok(xtce_dyn_unit(m, plain, 0, &u), m, "Plain's Unit")
+	      && u.power == 1.0 && u.form == XTCE_DYN_UNIT_FORM_CALIBRATED
+	      && !u.has_description,
+	      "Plain's Unit has the schema's defaults");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len),
+		 m, "Plain's Unit's text")
+	      && len == 1 && strcmp(text, "m") == 0, "Plain is in m");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_FACTOR, text,
+				    sizeof text, &len),
+		 m, "Plain's factor")
+	      && strcmp(text, "1") == 0, "Plain's factor is 1");
+	check(ok(xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, sizeof text, &len),
+		 m, "Plain's description")
+	      && len == 0 && text[0] == 0, "Plain has no description");
+
+	check(ok(xtce_dyn_unit(m, given, 0, &u), m, "Given's Unit")
+	      && u.power == -2.0 && u.form == XTCE_DYN_UNIT_FORM_RAW
+	      && u.has_description,
+	      "Given's Unit keeps its power and form");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_FACTOR, text,
+				    sizeof text, &len),
+		 m, "Given's factor")
+	      && strcmp(text, "1E3") == 0, "Given's factor is 1E3 as written");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, sizeof text, &len),
+		 m, "Given's description")
+	      && strcmp(text, "per area") == 0, "Given's description");
+
+	check(xtce_dyn_unit_count(m, accel) == 3, "Accel has three Units");
+	check(ok(xtce_dyn_unit_text(m, accel, 1, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len),
+		 m, "Accel's second Unit")
+	      && strcmp(text, "s") == 0, "Accel's Units keep their order");
+	check(ok(xtce_dyn_unit(m, accel, 1, &u), m, "Accel's s")
+	      && u.form == XTCE_DYN_UNIT_FORM_UNCALIBRATED,
+	      "Accel's s is uncalibrated");
+	check(ok(xtce_dyn_unit(m, accel, 2, &u), m, "Accel's kg")
+	      && u.has_description,
+	      "an empty description is told from none");
+
+	check(xtce_dyn_unit_count(m, derived) == 1
+	      && ok(xtce_dyn_unit_text(m, derived, 0, XTCE_DYN_TEXT_UNIT,
+				       text, sizeof text, &len),
+		    m, "Derived's Unit")
+	      && strcmp(text, "m") == 0,
+	      "Derived inherits its base type's Unit");
+	check(xtce_dyn_unit_count(m, none) == 0, "None has no Units");
+
+	r = xtce_dyn_unit(m, plain, 1, &u);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_UNIT,
+	      "a place past the last Unit is refused");
+	r = xtce_dyn_unit_text(m, plain, 0, XTCE_DYN_TEXT_TIME, text,
+			       sizeof text, &len);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_TEXT,
+	      "a text that isn't a Unit's is refused");
+	check(ok(xtce_dyn_unit_text(m, given, 0, XTCE_DYN_TEXT_DESCRIPTION,
+				    text, 4, &len),
+		 m, "a short buffer")
+	      && len == 8 && strcmp(text, "per") == 0,
+	      "a text is cut short to fit, its whole length given");
+	xtce_dyn_mission_free(m);
+}
+
+/* A mission with an item of each kind the metadata covers, for
+ * run_metadata: each attribute left out in one place and given in
+ * another. */
+static const char metadata_doc[] =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"M\" systemType=\"assetGroup\" assetType=\"fleet\">"
+	"<AncillaryDataSet><AncillaryData name=\"owner\">ops"
+	"</AncillaryData></AncillaryDataSet>"
+	"<Header validationStatus=\"Working\"/>"
+	"<TelemetryMetaData><ParameterTypeSet>\n"
+	"<IntegerParameterType name=\"Plain\"><AncillaryDataSet>"
+	"<AncillaryData name=\"a\"> x </AncillaryData>"
+	"<AncillaryData name=\"b\" mimeType=\"text/html\" href=\"\">y"
+	"</AncillaryData></AncillaryDataSet>"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\n"
+	"<IntegerParameterType name=\"Wide\" sizeInBits=\"64\">"
+	"<IntegerDataEncoding sizeInBits=\"16\"/></IntegerParameterType>\n"
+	"<StringParameterType name=\"Narrow\" characterWidth=\"8\">"
+	"<StringDataEncoding encoding=\"UTF-8\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"<StringParameterType name=\"Open\">"
+	"<StringDataEncoding encoding=\"UTF-8\"><Variable"
+	" maxSizeInBits=\"64\"><TerminationChar>00</TerminationChar>"
+	"</Variable></StringDataEncoding></StringParameterType>\n"
+	"</ParameterTypeSet>\n<ParameterSet>"
+	"<Parameter name=\"PlainP\" parameterTypeRef=\"Plain\">"
+	"<ParameterProperties/></Parameter>"
+	"<Parameter name=\"WideP\" parameterTypeRef=\"Wide\">"
+	"<ParameterProperties dataSource=\"ground\" readOnly=\"true\""
+	" persistence=\"false\"/></Parameter>"
+	"<Parameter name=\"NarrowP\" parameterTypeRef=\"Narrow\"/>"
+	"<Parameter name=\"OpenP\" parameterTypeRef=\"Open\"/>"
+	"</ParameterSet>\n<ContainerSet><SequenceContainer name=\"P\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet>"
+	"<EntryList><ParameterRefEntry parameterRef=\"PlainP\"/>"
+	"<ParameterRefEntry parameterRef=\"WideP\"/>"
+	"<ParameterRefEntry parameterRef=\"NarrowP\"/>"
+	"<ParameterRefEntry parameterRef=\"OpenP\"/>"
+	"</EntryList></SequenceContainer>\n"
+	"<SequenceContainer name=\"D\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">own"
+	"</AncillaryData></AncillaryDataSet><EntryList/>"
+	"<BaseContainer containerRef=\"P\"/></SequenceContainer>"
+	"</ContainerSet>\n"
+	"<AlgorithmSet><CustomAlgorithm name=\"Plain\">"
+	"<AlgorithmText>x</AlgorithmText></CustomAlgorithm>"
+	"<CustomAlgorithm name=\"Given\" thread=\"true\">"
+	"<AlgorithmText language=\"lua\">y</AlgorithmText>"
+	"</CustomAlgorithm><CustomAlgorithm name=\"Bare\"/>"
+	"</AlgorithmSet></TelemetryMetaData>\n"
+	"<CommandMetaData><MetaCommandSet>"
+	"<MetaCommand name=\"BaseC\" abstract=\"true\">"
+	"<AncillaryDataSet><AncillaryData name=\"k\">base"
+	"</AncillaryData></AncillaryDataSet></MetaCommand>"
+	"<MetaCommand name=\"C\"><AncillaryDataSet>"
+	"<AncillaryData name=\"k\">own</AncillaryData></AncillaryDataSet>"
+	"<BaseMetaCommand metaCommandRef=\"BaseC\"/></MetaCommand>"
+	"</MetaCommandSet></CommandMetaData>\n"
+	"<SpaceSystem name=\"Sub\"/></SpaceSystem>\n";
+
+/** Reads metadata_doc with tcs-xtce 0's resolutions and then one more.
+ *
+ * @param extra  The further resolution, or "" for none.
+ * @return       The mission, or NULL if it can't be read. */
+static xtce_dyn_mission *metadata_mission(const char *extra)
+{
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	char resolve[128];
+
+	snprintf(resolve, sizeof resolve, "all:tcsxtce-0%s%s",
+		 *extra ? "," : "", extra);
+	docs[0] = XTCE_DYN_DOC("metadata.xtce", metadata_doc,
+			       sizeof metadata_doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL),
+		NULL, "read the metadata mission"))
+		return NULL;
+	return m;
+}
+
+/** Gives a parameter's slot in metadata_doc.
+ *
+ * @param m     The mission.
+ * @param path  The parameter's path.
+ * @return      Its slot. */
+static xtce_dyn_slot metadata_slot(const xtce_dyn_mission *m,
+				   const char *path)
+{
+	xtce_dyn_slot s = { 0, 0 };
+
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), path, &s, NULL, 0, NULL), m,
+	   path);
+	return s;
+}
+
+/** Gives a named item of metadata_doc.
+ *
+ * @param m     The mission.
+ * @param kind  Its kind.
+ * @param path  Its path.
+ * @return      Its handle. */
+static xtce_dyn_item metadata_item(const xtce_dyn_mission *m,
+				   xtce_dyn_item_kind kind, const char *path)
+{
+	xtce_dyn_item i = { 0, 0 };
+
+	ok(xtce_dyn_find_item(m, xtce_dyn_top(m), kind, path, &i, NULL, 0,
+			      NULL),
+	   m, path);
+	return i;
+}
+
+/** Checks what a SpaceSystem says of itself
+ * (xtce_dyn_space_system_details and _text): M gives its systemType and
+ * assetType and a Header without a classification, so it is
+ * NotClassified; Sub gives none of them, so it has the defaults and no
+ * classification; the top has none.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_space_system_info(const xtce_dyn_mission *m)
+{
+	xtce_dyn_space ss, sub;
+	xtce_dyn_space_system_info v;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	ok(xtce_dyn_space_system(m, xtce_dyn_top(m), "/M", &ss, NULL, 0,
+				 NULL),
+	   m, "/M");
+	ok(xtce_dyn_space_system(m, xtce_dyn_top(m), "/M/Sub", &sub, NULL, 0,
+				 NULL),
+	   m, "/M/Sub");
+	check(ok(xtce_dyn_space_system_details(m, ss, &v), m, "M's info")
+	      && v.system_type == XTCE_DYN_SYSTEM_TYPE_ASSET_GROUP
+	      && v.has_classification,
+	      "M keeps its systemType and has a Header");
+	check(ok(xtce_dyn_space_system_text(m, ss,
+					    XTCE_DYN_TEXT_CLASSIFICATION, text,
+					    sizeof text, &len),
+		 m, "M's classification")
+	      && strcmp(text, "NotClassified") == 0,
+	      "a Header without a classification is NotClassified");
+	check(ok(xtce_dyn_space_system_text(m, ss, XTCE_DYN_TEXT_ASSET_TYPE,
+					    text, sizeof text, &len),
+		 m, "M's assetType")
+	      && strcmp(text, "fleet") == 0, "M keeps its assetType");
+	check(ok(xtce_dyn_space_system_details(m, sub, &v), m, "Sub's info")
+	      && v.system_type == XTCE_DYN_SYSTEM_TYPE_UNKNOWN
+	      && !v.has_classification,
+	      "Sub has the default systemType and no classification");
+	check(ok(xtce_dyn_space_system_text(m, sub, XTCE_DYN_TEXT_ASSET_TYPE,
+					    text, sizeof text, &len),
+		 m, "Sub's assetType")
+	      && strcmp(text, "unknown") == 0, "Sub's assetType is unknown");
+	r = xtce_dyn_space_system_details(m, xtce_dyn_top(m), &v);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_TOP,
+	      "the top says nothing of itself");
+}
+
+/** Checks the AncillaryData of items (xtce_dyn_find_item,
+ * xtce_dyn_ancillary and _text): Plain's two keep their order, the first
+ * taking the default mimeType and no href, the second an empty href told
+ * from none; M's is its own; a parameter without any has none.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_ancillary(const xtce_dyn_mission *m)
+{
+	xtce_dyn_item plain, space, wide, bad;
+	xtce_dyn_ancillary_info a;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+
+	plain = metadata_item(m, XTCE_DYN_ITEM_PARAMETER_TYPE, "/M/Plain");
+	space = metadata_item(m, XTCE_DYN_ITEM_SPACE_SYSTEM, "/M");
+	wide = metadata_item(m, XTCE_DYN_ITEM_PARAMETER, "/M/WideP");
+	check(xtce_dyn_ancillary_count(m, plain) == 2, "Plain has two");
+	check(ok(xtce_dyn_ancillary(m, plain, 0, &a), m, "Plain's first")
+	      && !a.has_href, "Plain's first has no href");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 0,
+					 XTCE_DYN_TEXT_ANCILLARY_VALUE, text,
+					 sizeof text, &len),
+		 m, "Plain's first value")
+	      && strcmp(text, " x ") == 0, "a value is kept as written");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 0, XTCE_DYN_TEXT_MIME_TYPE,
+					 text, sizeof text, &len),
+		 m, "Plain's first mimeType")
+	      && strcmp(text, "text/plain") == 0, "the default mimeType");
+	check(ok(xtce_dyn_ancillary(m, plain, 1, &a), m, "Plain's second")
+	      && a.has_href, "an empty href is told from none");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 1,
+					 XTCE_DYN_TEXT_ANCILLARY_NAME, text,
+					 sizeof text, &len),
+		 m, "Plain's second name")
+	      && strcmp(text, "b") == 0, "the AncillaryData keep their order");
+	check(ok(xtce_dyn_ancillary_text(m, plain, 1, XTCE_DYN_TEXT_MIME_TYPE,
+					 text, sizeof text, &len),
+		 m, "Plain's second mimeType")
+	      && strcmp(text, "text/html") == 0, "a given mimeType is kept");
+	check(xtce_dyn_ancillary_count(m, space) == 1
+	      && ok(xtce_dyn_ancillary_text(m, space, 0,
+					    XTCE_DYN_TEXT_ANCILLARY_VALUE,
+					    text, sizeof text, &len),
+		    m, "M's")
+	      && strcmp(text, "ops") == 0, "a SpaceSystem has its own");
+	check(xtce_dyn_ancillary_count(m, wide) == 0, "WideP has none");
+	r = xtce_dyn_ancillary(m, plain, 2, &a);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_ANCILLARY,
+	      "a place past the last is refused");
+	r = xtce_dyn_ancillary_text(m, plain, 0, XTCE_DYN_TEXT_UNIT, text,
+				    sizeof text, &len);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_TEXT,
+	      "a text that isn't an AncillaryData's is refused");
+	r = xtce_dyn_find_item(m, xtce_dyn_top(m), 99, "/M/Plain", &bad, NULL,
+			       0, NULL);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_ITEM_KIND,
+	      "a kind that isn't one is refused");
+	r = xtce_dyn_find_item(m, xtce_dyn_top(m), XTCE_DYN_ITEM_PARAMETER,
+			       "/M/Plain", &bad, NULL, 0, NULL);
+	check(r.status == XTCE_DYN_STATUS_LOOKUP,
+	      "a parameter type isn't found as a parameter");
+}
+
+/** Checks that a derived container and a derived meta-command have their
+ * own AncillaryData and then their base's, as the Green Book's Tables 4-19
+ * and 4-20 have them (incomplete 33), the same name kept twice.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_inherited_ancillary(const xtce_dyn_mission *m)
+{
+	static const char *const paths[] = { "/M/D", "/M/C" };
+	static const xtce_dyn_item_kind kinds[] = {
+		XTCE_DYN_ITEM_CONTAINER, XTCE_DYN_ITEM_META_COMMAND
+	};
+	static const char *const want[] = { "own", "base" };
+	size_t k, i;
+
+	for (k = 0; k < 2; k++) {
+		xtce_dyn_item h = metadata_item(m, kinds[k], paths[k]);
+
+		check(xtce_dyn_ancillary_count(m, h) == 2,
+		      "its own AncillaryData and its base's");
+		for (i = 0; i < 2; i++) {
+			char text[16];
+			size_t len = 0;
+
+			check(ok(xtce_dyn_ancillary_text(
+					 m, h, i, XTCE_DYN_TEXT_ANCILLARY_VALUE,
+					 text, sizeof text, &len),
+				 m, paths[k])
+			      && strcmp(text, want[i]) == 0,
+			      "its own first, then its base's");
+		}
+	}
+}
+
+/** Checks ParameterProperties and algorithms' information: PlainP's
+ * properties give nothing, so take the defaults; WideP's give all;
+ * NarrowP has none; algorithm Plain takes the defaults, Given keeps its
+ * own, and Bare has no AlgorithmText; and each refuses an item of
+ * another kind.
+ *
+ * @param m The mission metadata_mission read.
+ */
+static void run_properties_and_algorithms(const xtce_dyn_mission *m)
+{
+	xtce_dyn_parameter_properties_info p;
+	xtce_dyn_algorithm_info a;
+	xtce_dyn_result r;
+	char text[32];
+	size_t len = 0;
+	xtce_dyn_item plain = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					    "/M/PlainP");
+	xtce_dyn_item wide = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					   "/M/WideP");
+	xtce_dyn_item narrow = metadata_item(m, XTCE_DYN_ITEM_PARAMETER,
+					     "/M/NarrowP");
+	xtce_dyn_item alg = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					  "/M/Plain");
+	xtce_dyn_item given = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					    "/M/Given");
+	xtce_dyn_item bare = metadata_item(m, XTCE_DYN_ITEM_ALGORITHM,
+					   "/M/Bare");
+
+	check(ok(xtce_dyn_parameter_properties(m, plain, &p), m, "PlainP's")
+	      && p.present && !p.has_data_source && !p.read_only
+	      && p.persistence,
+	      "ParameterProperties left out take the defaults");
+	check(ok(xtce_dyn_parameter_properties(m, wide, &p), m, "WideP's")
+	      && p.present && p.has_data_source
+	      && p.data_source == XTCE_DYN_DATA_SOURCE_GROUND && p.read_only
+	      && !p.persistence,
+	      "ParameterProperties given are kept");
+	check(ok(xtce_dyn_parameter_properties(m, narrow, &p), m, "NarrowP's")
+	      && !p.present, "a parameter without them has none");
+	r = xtce_dyn_parameter_properties(m, alg, &p);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NOT_PARAMETER,
+	      "an algorithm has no ParameterProperties");
+
+	check(ok(xtce_dyn_algorithm_details(m, alg, &a), m, "Plain's info")
+	      && a.has_thread && !a.thread && a.has_text,
+	      "an algorithm's thread is false by default");
+	check(ok(xtce_dyn_algorithm_text(m, alg, XTCE_DYN_TEXT_LANGUAGE, text,
+					 sizeof text, &len),
+		 m, "Plain's language")
+	      && strcmp(text, "pseudo") == 0, "the default language");
+	check(ok(xtce_dyn_algorithm_details(m, given, &a), m, "Given's info")
+	      && a.thread, "a given thread is kept");
+	check(ok(xtce_dyn_algorithm_text(m, given, XTCE_DYN_TEXT_LANGUAGE,
+					 text, sizeof text, &len),
+		 m, "Given's language")
+	      && strcmp(text, "lua") == 0, "a given language is kept");
+	check(ok(xtce_dyn_algorithm_text(m, given,
+					 XTCE_DYN_TEXT_ALGORITHM_TEXT, text,
+					 sizeof text, &len),
+		 m, "Given's text")
+	      && strcmp(text, "y") == 0, "an AlgorithmText's text");
+	check(ok(xtce_dyn_algorithm_details(m, bare, &a), m, "Bare's info")
+	      && !a.has_text, "Bare has no AlgorithmText");
+	r = xtce_dyn_algorithm_details(m, plain, &a);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NOT_ALGORITHM,
+	      "a parameter is no algorithm");
+}
+
+/** Checks an integer type's own sizeInBits and a string type's
+ * characterWidth: Narrow's given width is given, and Open, which gives
+ * none, holds all of Unicode, as the Green Book says. */
+static void run_type_metadata(void)
+{
+	xtce_dyn_mission *m = metadata_mission("");
+	xtce_dyn_character_width_info w;
+	xtce_dyn_result r;
+	int64_t bits = 0;
+
+	if (m == NULL)
+		return;
+	check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/PlainP"),
+				       &bits),
+		 m, "PlainP's size")
+	      && bits == 32, "an integer type's size is 32 by default");
+	check(ok(xtce_dyn_integer_size(m, metadata_slot(m, "/M/WideP"),
+				       &bits),
+		 m, "WideP's size")
+	      && bits == 64, "an integer type's own size, not its encoding's");
+	r = xtce_dyn_integer_size(m, metadata_slot(m, "/M/NarrowP"), &bits);
+	check(r.error == XTCE_DYN_ERROR_NOT_INTEGER,
+	      "a string has no integer size");
+	check(ok(xtce_dyn_character_width(m, metadata_slot(m, "/M/NarrowP"),
+					  &w),
+		 m, "Narrow's width")
+	      && w.kind == XTCE_DYN_CHARACTER_WIDTH_BITS && w.bits == 8,
+	      "a given width is given");
+	r = xtce_dyn_character_width(m, metadata_slot(m, "/M/PlainP"), &w);
+	check(r.error == XTCE_DYN_ERROR_NOT_STRING,
+	      "an integer has no character width");
+	check(ok(xtce_dyn_character_width(m, metadata_slot(m, "/M/OpenP"),
+					  &w),
+		 m, "Open's width")
+	      && w.kind == XTCE_DYN_CHARACTER_WIDTH_UNICODE && w.bits == 0,
+	      "an absent width is all of Unicode");
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks the metadata beyond units: what SpaceSystems say of
+ * themselves, AncillaryData, ParameterProperties, algorithms, and types'
+ * sizes and widths. */
+static void run_metadata(void)
+{
+	xtce_dyn_mission *m = metadata_mission("");
+
+	if (m != NULL) {
+		run_space_system_info(m);
+		run_ancillary(m);
+		run_inherited_ancillary(m);
+		run_properties_and_algorithms(m);
+		xtce_dyn_mission_free(m);
+	}
+	run_type_metadata();
+}
+
+/* Containers whose checks name no field: Crc's CRC, all its attributes
+ * left out, and Par's Parity, counted from the end, and CRC, reflecting
+ * both ways; and Placed, whose sum8 Checksum and XOR name theirs. */
+static const char checks_doc[] =
+	"<SpaceSystem name=\"Demo\" "
+	"xmlns=\"http://www.omg.org/spec/XTCE/20250214\"><TelemetryMetaData>"
+	"<ParameterTypeSet>"
+	"<IntegerParameterType name=\"U32\" signed=\"false\" sizeInBits=\"32\">"
+	"<IntegerDataEncoding sizeInBits=\"32\"/></IntegerParameterType>"
+	"<IntegerParameterType name=\"U8\" signed=\"false\" sizeInBits=\"8\">"
+	"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>"
+	"</ParameterTypeSet><ParameterSet>"
+	"<Parameter name=\"d\" parameterTypeRef=\"U32\"/>"
+	"<Parameter name=\"s\" parameterTypeRef=\"U8\"/>"
+	"<Parameter name=\"t\" parameterTypeRef=\"U8\"/>"
+	"</ParameterSet><ContainerSet>"
+	"<SequenceContainer name=\"Crc\"><BinaryEncoding><ErrorDetectCorrect>"
+	"<CRC width=\"8\"><Polynomial>07</Polynomial></CRC>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/></EntryList>"
+	"</SequenceContainer>"
+	"<SequenceContainer name=\"Par\"><BinaryEncoding><ErrorDetectCorrect>"
+	"<Parity type=\"Even\" reference=\"end\"/>"
+	"<CRC width=\"8\" reflectData=\"true\" reflectRemainder=\"true\">"
+	"<Polynomial>07</Polynomial></CRC>"
+	"</ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/></EntryList>"
+	"</SequenceContainer>"
+	"<SequenceContainer name=\"Placed\"><BinaryEncoding>"
+	"<ErrorDetectCorrect><Checksum name=\"sum8\" parameterRef=\"s\"/>"
+	"<XOR parameterRef=\"t\"/></ErrorDetectCorrect></BinaryEncoding>"
+	"<EntryList><ParameterRefEntry parameterRef=\"d\"/>"
+	"<ParameterRefEntry parameterRef=\"s\"/>"
+	"<ParameterRefEntry parameterRef=\"t\"/></EntryList>"
+	"</SequenceContainer>"
+	"</ContainerSet></TelemetryMetaData></SpaceSystem>\n";
+
+/** Reads one document with --resolve-open readings.
+ *
+ * @param name     The document's name, for messages.
+ * @param doc      The document.
+ * @param len      Its length.
+ * @param resolve  The readings.
+ * @param m        Where the mission goes.
+ * @return         What reading it gave. */
+static xtce_dyn_result read_one(const char *name, const char *doc,
+				size_t len, const char *resolve,
+				xtce_dyn_mission **m)
+{
+	xtce_dyn_document docs[1];
+
+	docs[0] = XTCE_DYN_DOC(name, doc, len);
+	return xtce_dyn_mission_read_resolved(docs, 1, resolve, m, NULL);
+}
+
+/** Checks a container's checks (xtce_dyn_container_check and _text):
+ * under check-location:ignore, Crc's and Par's, which name no field, are
+ * given as written with the schema's defaults filled in; Placed's give
+ * their fields' slots and the Checksum's name; past the last is an
+ * error; and under check-location:reject the document is refused. */
+static void run_container_checks(void)
+{
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_node crc, par, placed;
+	xtce_dyn_container_check_info c;
+	xtce_dyn_slot s;
+	xtce_dyn_result r;
+	char text[16];
+	size_t len = 0;
+
+	r = read_one("checks.xtce", checks_doc, sizeof checks_doc - 1,
+		     "check-location:reject,checksum-sum:octets,"
+		     "check-span:to-field",
+		     &m);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "an unplaced check is refused under check-location:reject");
+	xtce_dyn_mission_free(m);
+	m = NULL;
+	if (!ok(read_one("checks.xtce", checks_doc, sizeof checks_doc - 1,
+			 "check-location:ignore,checksum-sum:octets,"
+			 "check-span:to-field",
+			 &m),
+		NULL, "read the checks"))
+		return;
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Demo/Crc", &crc, NULL, 0,
+			      NULL),
+	   m, "/Demo/Crc");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Demo/Par", &par, NULL, 0,
+			      NULL),
+	   m, "/Demo/Par");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Demo/Placed", &placed,
+			      NULL, 0, NULL),
+	   m, "/Demo/Placed");
+	check(xtce_dyn_container_check_count(m, crc) == 1, "Crc has one");
+	check(ok(xtce_dyn_container_check(m, crc, 0, &c), m, "Crc's check")
+	      && c.algorithm == XTCE_DYN_EDC_CRC
+	      && c.reference == XTCE_DYN_REFERENCE_START && c.has_reflect
+	      && !c.reflect_data && !c.reflect_remainder && !c.has_parameter,
+	      "Crc's CRC has the defaults and no field");
+	check(ok(xtce_dyn_container_check_text(m, crc, 0, XTCE_DYN_TEXT_NAME,
+					       text, sizeof text, &len),
+		 m, "Crc's name")
+	      && len == 0, "a CRC has no Checksum name");
+	check(xtce_dyn_container_check_count(m, par) == 2, "Par has two");
+	check(ok(xtce_dyn_container_check(m, par, 0, &c), m, "Par's first")
+	      && c.algorithm == XTCE_DYN_EDC_PARITY
+	      && c.reference == XTCE_DYN_REFERENCE_END && !c.has_reflect,
+	      "Par's Parity counts from the end and has no reflection");
+	check(ok(xtce_dyn_container_check(m, par, 1, &c), m, "Par's second")
+	      && c.algorithm == XTCE_DYN_EDC_CRC && c.has_reflect
+	      && c.reflect_data && c.reflect_remainder,
+	      "Par's CRC reflects both ways");
+	r = xtce_dyn_container_check(m, par, 2, &c);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_CHECK, "past the last check");
+	r = xtce_dyn_container_check_text(m, par, 0, XTCE_DYN_TEXT_BY, text,
+					  sizeof text, &len);
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT
+	      && r.error == XTCE_DYN_ERROR_NO_TEXT, "a check has no BY");
+	check(ok(xtce_dyn_container_check(m, placed, 0, &c), m,
+		 "Placed's first")
+	      && c.algorithm == XTCE_DYN_EDC_CHECKSUM && c.has_parameter
+	      && ok(xtce_dyn_entry(m, placed, "s", &s, NULL, 0, NULL), m, "s")
+	      && c.parameter.index == s.index,
+	      "Placed's Checksum is in s");
+	check(ok(xtce_dyn_container_check_text(m, placed, 0,
+					       XTCE_DYN_TEXT_NAME, text,
+					       sizeof text, &len),
+		 m, "Placed's Checksum's name")
+	      && strcmp(text, "sum8") == 0, "the Checksum is sum8");
+	check(ok(xtce_dyn_container_check(m, placed, 1, &c), m,
+		 "Placed's second")
+	      && c.algorithm == XTCE_DYN_EDC_XOR && c.has_parameter
+	      && ok(xtce_dyn_entry(m, placed, "t", &s, NULL, 0, NULL), m, "t")
+	      && c.parameter.index == s.index,
+	      "Placed's XOR is in t");
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks the values included containers' ArgumentAssignments assign
+ * (xtce_dyn_included_assignment and _text), in the demo mission:
+ * SetLimits holds Limits' container plainly, whose LimitKind the codec
+ * writes under every reading, then where Both holds, whose LimitKind the
+ * application sets under included-assignment:checked and the codec
+ * writes under fixed.
+ *
+ * @param docs      The demo mission's document.
+ * @param readings  Its --resolve-open readings, which say checked. */
+static void run_included_assignments(const xtce_dyn_document *docs,
+				     const char *readings)
+{
+	static const char *const reading[2] = { "checked", "fixed" };
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_node sl, mode;
+	xtce_dyn_included_assignment_info a;
+	xtce_dyn_slot s;
+	xtce_dyn_result r;
+	char resolve[4096], text[64];
+	size_t len = 0;
+	int k;
+
+	for (k = 0; k < 2; k++) {
+		int fixed = k == 1;
+
+		snprintf(resolve, sizeof resolve,
+			 "%s,included-assignment:%s", readings, reading[k]);
+		m = NULL;
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m,
+						       NULL),
+			NULL, reading[k]))
+			continue;
+		ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Demo/SetLimits",
+					 &sl, NULL, 0, NULL),
+		   m, "/Demo/SetLimits");
+		check(xtce_dyn_included_assignment_count(m, sl) == 2,
+		      "SetLimits has two");
+		check(ok(xtce_dyn_included_assignment(m, sl, 0, &a), m,
+			 "the plain copy's")
+		      && a.set_by == XTCE_DYN_SET_BY_CODEC && !a.has_slot,
+		      "the plain copy's LimitKind is the codec's");
+		check(ok(xtce_dyn_included_assignment_text(
+				 m, sl, 0, XTCE_DYN_TEXT_ARGUMENT, text,
+				 sizeof text, &len),
+			 m, "its argument")
+		      && strcmp(text, "LimitsContainer[0].LimitKind") == 0,
+		      "the plain copy's is named through the includes");
+		check(ok(xtce_dyn_included_assignment_text(
+				 m, sl, 0, XTCE_DYN_TEXT_BY, text,
+				 sizeof text, &len),
+			 m, "its meta-command")
+		      && strcmp(text, "/Demo/Limits") == 0,
+		      "Limits assigns it");
+		check(ok(xtce_dyn_included_assignment_text(
+				 m, sl, 0, XTCE_DYN_TEXT_VALUE, text,
+				 sizeof text, &len),
+			 m, "its value")
+		      && strcmp(text, "7") == 0, "it is assigned 7");
+		check(ok(xtce_dyn_included_assignment(m, sl, 1, &a), m,
+			 "the conditional copy's")
+		      && a.set_by == (fixed ? XTCE_DYN_SET_BY_CODEC
+					    : XTCE_DYN_SET_BY_APPLICATION)
+		      && a.has_slot == !fixed,
+		      fixed ? "under fixed the codec writes it"
+			    : "under checked the application sets it");
+		if (!fixed)
+			check(ok(xtce_dyn_entry(m, sl,
+						"LimitsContainer[1].LimitKind",
+						&s, NULL, 0, NULL),
+				 m, "its slot")
+			      && a.slot.index == s.index,
+			      "the slot is the copy's");
+		r = xtce_dyn_included_assignment(m, sl, 2, &a);
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT,
+		      "past the last included assignment");
+		r = xtce_dyn_included_assignment_text(
+			m, sl, 0, XTCE_DYN_TEXT_NAME, text, sizeof text, &len);
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_NO_TEXT,
+		      "an included assignment has no NAME");
+		ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Demo/Limits",
+					 &mode, NULL, 0, NULL),
+		   m, "/Demo/Limits");
+		check(xtce_dyn_included_assignment_count(m, mode) == 0,
+		      "Limits includes none");
+		xtce_dyn_mission_free(m);
+	}
+}
+
+/** One reading of a mission tried by run_readings_batch2: the mission's
+ * file, the --resolve-open readings it is read with, and what reading it
+ * gives. */
+typedef struct batch2_case {
+	/* The file, in the missions' directory. */
+	const char *file;
+	/* The readings it is read with. */
+	const char *readings;
+	/* NULL if it is read, else text the refusal holds. */
+	const char *refusal;
+} batch2_case;
+
+/** Reads the missions of the --resolve-open readings check-order
+ * (undefined 140), auto-invert-count and auto-invert-lock-loss
+ * (ambiguous 114) and message-match-layout (incomplete 21) through the C
+ * interface, under each reading: each reading that accepts a mission
+ * reads it, and each that refuses it refuses it as unsupported, naming
+ * the issue or the reading. Under message-match-layout:each-candidate,
+ * messages whose containers lay out the value compared each themselves
+ * are told apart.
+ *
+ * @param dir  The directory of the missions' files. */
+static void run_readings_batch2(const char *dir)
+{
+	/* The crc-init reading the check-order missions are read with, as
+	 * their CRCs start from FFFF (ambiguous 21). */
+#define CRC_INIT "crc-init:direct-register"
+	static const batch2_case cases[] = {
+		{"check-order.xtce", "check-span:to-field," CRC_INIT,
+		 "undefined 140"},
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
+		 "check-order:document-order", "check-order:document-order"},
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
+		 "check-order:field-order", NULL},
+		{"check-order.xtce", "check-span:to-field," CRC_INIT ","
+		 "check-order:as-received", NULL},
+		{"check-order-tail.xtce",
+		 "check-span:exclude-field," CRC_INIT ","
+		 "check-order:document-order", NULL},
+		{"check-order-tail.xtce",
+		 "check-span:exclude-field," CRC_INIT ","
+		 "check-order:field-order", "check-span:exclude-field"},
+		{"auto-invert.xtce", "sync-check:consecutive,"
+		 "auto-invert-lock-loss:keep", "ambiguous 114"},
+		{"auto-invert.xtce", "sync-check:consecutive,"
+		 "auto-invert-count:failed-verify", "ambiguous 114"},
+		{"auto-invert.xtce", "sync-check:consecutive,"
+		 "auto-invert-count:bits-searched,auto-invert-lock-loss:keep",
+		 NULL},
+		{"auto-invert.xtce", "sync-check:consecutive,"
+		 "auto-invert-count:failed-verify,"
+		 "auto-invert-lock-loss:revert", NULL},
+		{"message-match-layout.xtce", "message-container:with-base",
+		 "incomplete 21"},
+		{"message-match-layout.xtce", "message-container:with-base,"
+		 "message-match-layout:shared-base",
+		 "message-match-layout:each-candidate"},
+		{"message-match-layout.xtce", "message-container:with-base,"
+		 "message-match-layout:each-candidate", NULL},
+	};
+#undef CRC_INIT
+	static const uint8_t ox[2] = {1, 7}, sb[2] = {2, 9};
+	size_t i;
+
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		const batch2_case *c = &cases[i];
+		char path[4096], what[4096];
+		unsigned char *doc;
+		size_t len;
+		xtce_dyn_document docs[1];
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_scratch *scratch = NULL;
+		xtce_dyn_node from, got;
+		xtce_dyn_result r;
+
+		snprintf(path, sizeof path, "%s/%s", dir, c->file);
+		snprintf(what, sizeof what, "%s under %s", c->file,
+			 c->readings);
+		doc = slurp(path, &len);
+		check(doc != NULL, path);
+		if (doc == NULL)
+			continue;
+		docs[0] = XTCE_DYN_DOC(c->file, doc, len);
+		r = xtce_dyn_mission_read_resolved(docs, 1, c->readings, &m,
+						   &why);
+		if (c->refusal != NULL) {
+			check(r.error == XTCE_DYN_ERROR_MODEL_UNSUPPORTED
+			      && m == NULL
+			      && read_error_says(why, c->refusal), what);
+			free(doc);
+			continue;
+		}
+		if (!ok(r, NULL, what)) {
+			xtce_dyn_read_error_free(why);
+			free(doc);
+			continue;
+		}
+		if (strcmp(c->file, "message-match-layout.xtce") == 0) {
+			char name[64];
+
+			ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+			ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Msg/Own/CX",
+					      &from, NULL, 0, NULL),
+			   m, "CX");
+			ok(xtce_dyn_classify(m, from, ox, sizeof ox, scratch,
+					     &got),
+			   m, "classifying 01 07 from CX");
+			xtce_dyn_path_of_node(m, got, name, sizeof name);
+			check(strcmp(name, "/Msg/Own/OX") == 0, name);
+			ok(xtce_dyn_container(m, xtce_dyn_top(m),
+					      "/Msg/Shared/Hdr", &from, NULL, 0,
+					      NULL),
+			   m, "Hdr");
+			ok(xtce_dyn_classify(m, from, sb, sizeof sb, scratch,
+					     &got),
+			   m, "classifying 02 09 from Hdr");
+			xtce_dyn_path_of_node(m, got, name, sizeof name);
+			check(strcmp(name, "/Msg/Shared/SB") == 0, name);
+			xtce_dyn_scratch_free(scratch);
+		}
+		xtce_dyn_mission_free(m);
+		free(doc);
+	}
+}
+
 /** Recognises a packet from a container that isn't abstract (ambiguous
  * 24): Header, holding an 8-bit kind, and Body, derived from it where
  * kind is 1, adding an 8-bit x. Under non-abstract-base:both, 01 aa is
  * Body to xtce_dyn_classify, and Header too; xtce_dyn_unpack decodes it
- * as Header, the container it is given. */
+ * as Header, the container it is given, where trailing-data:ignore-trailing
+ * leaves the byte after it; without it, the default refuses that byte
+ * (undefined 92), naming the settings as a C program writes them. */
 static void run_non_abstract_base(void)
 {
 	static const char doc[] =
@@ -932,9 +1922,12 @@ static void run_non_abstract_base(void)
 	xtce_dyn_node header, body, got, also;
 
 	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, sizeof doc - 1);
+	/* The byte after Header's is Body's x, which unpacking as Header
+	 * leaves (undefined 92). */
 	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
-					       "non-abstract-base:both", &m,
-					       NULL),
+					       "non-abstract-base:both,"
+					       "trailing-data:ignore-trailing",
+					       &m, NULL),
 		NULL, "a base that isn't abstract, read as both"))
 		return;
 	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
@@ -957,6 +1950,170 @@ static void run_non_abstract_base(void)
 	check(also.index == SIZE_MAX, "past the end is no node");
 	check(xtce_dyn_also_count(m, header) == 0, "Header is no other");
 	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+	m = NULL;
+	scratch = NULL;
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "non-abstract-base:both", &m,
+					       NULL),
+		NULL, "a base that isn't abstract, trailing bytes refused"))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Header", &header,
+			      NULL, 0, NULL),
+	   m, "Header");
+	{
+		char msg[1024];
+		xtce_dyn_result r = xtce_dyn_unpack(m, header, data,
+						    sizeof data, scratch,
+						    &got);
+
+		xtce_dyn_describe(&r, m, msg, sizeof msg);
+		check(r.status == XTCE_DYN_STATUS_PACKET
+		      && r.packet == XTCE_PK_TRAILING
+		      && strstr(msg, "the resolve argument "
+				"\"trailing-data:ignore-trailing\"") != NULL
+		      && strstr(msg, "--resolve-open") == NULL
+		      && strstr(msg, "Resolutions::parse") == NULL,
+		      msg);
+	}
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
+/** The parts of a document run_string_escapes reads: command Go sends a
+ * 64-bit UTF-8 string argument S, whose type T's initialValue goes
+ * between the two. */
+static const char escapes_head[] =
+	"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+	" name=\"Sat\"><CommandMetaData><ArgumentTypeSet>"
+	"<StringArgumentType name=\"T\" initialValue=\"";
+static const char escapes_tail[] =
+	"\"><StringDataEncoding encoding=\"UTF-8\"><SizeInBits><Fixed>"
+	"<FixedValue>64</FixedValue></Fixed><TerminationChar>00"
+	"</TerminationChar></SizeInBits></StringDataEncoding>"
+	"</StringArgumentType></ArgumentTypeSet><MetaCommandSet>"
+	"<MetaCommand name=\"Go\"><ArgumentList>"
+	"<Argument name=\"S\" argumentTypeRef=\"T\"/></ArgumentList>"
+	"<CommandContainer name=\"GoC\"><EntryList>"
+	"<ArgumentRefEntry argumentRef=\"S\"/></EntryList>"
+	"</CommandContainer></MetaCommand></MetaCommandSet>"
+	"</CommandMetaData></SpaceSystem>";
+
+/** Reads the document of run_string_escapes with an initialValue, T's
+ * size counting its terminator (string-size-includes:counted-in, since
+ * undefined 12 is refused by default).
+ *
+ * @param value    The initialValue, as written in the document.
+ * @param resolve  Further --resolve-open readings, or NULL.
+ * @param m        Where the mission goes, NULL if refused.
+ * @param why      Where the read error goes, NULL if read.
+ * @return         What reading it gave. */
+static xtce_dyn_result read_escapes(const char *value, const char *resolve,
+				    xtce_dyn_mission **m,
+				    xtce_dyn_read_error **why)
+{
+	static char doc[2048];
+	char all[256];
+	xtce_dyn_document docs[1];
+
+	snprintf(doc, sizeof doc, "%s%s%s", escapes_head, value, escapes_tail);
+	snprintf(all, sizeof all, "string-size-includes:counted-in%s%s",
+		resolve ? "," : "", resolve ? resolve : "");
+	docs[0] = XTCE_DYN_DOC("sat.xtce", doc, strlen(doc));
+	*m = NULL;
+	*why = NULL;
+	return xtce_dyn_mission_read_resolved(docs, 1, all, m, why);
+}
+
+/** Reads a string initialValue's \u escape as C reads a universal
+ * character name (ISO/IEC 9899:2024, 6.4.3), with no option, the Element
+ * Description settling that \u is an escape (undefined 23, contradictory
+ * 41): Go packs "a\u00e9\u0041" as aéA in UTF-8. Escapes C refuses, too
+ * few digits and a surrogate, are refused, saying so, and \U is refused
+ * unless string-escapes:full-escapes is given, naming that argument. */
+static void run_string_escapes(void)
+{
+	static const uint8_t want[8] = {'a', 0xc3, 0xa9, 'A', 0, 0, 0, 0};
+	static const char *const resolves[] = {
+		NULL, "string-escapes:full-escapes"};
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *why = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node go;
+	xtce_bytes_ref out;
+	size_t i;
+
+	for (i = 0; i < sizeof resolves / sizeof resolves[0]; i++) {
+		if (!ok(read_escapes("a\\u00e9\\u0041", resolves[i], &m, &why),
+			NULL, "a \\u escape"))
+			continue;
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Go", &go,
+					 NULL, 0, NULL),
+		   m, "Go");
+		check(ok(xtce_dyn_pack(m, go, store, &out), m, "pack Go")
+		      && out.len == sizeof want
+		      && memcmp(out.ptr, want, sizeof want) == 0,
+		      "\\u00e9 is packed as e acute in UTF-8");
+		xtce_dyn_store_free(store);
+		store = NULL;
+		xtce_dyn_mission_free(m);
+	}
+	read_escapes("\\u0e9", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "\\u0e9, with 3 hexadecimal digits at "
+				 "the end of the value, where \\u takes "
+				 "exactly four"),
+	      "too few digits are refused");
+	read_escapes("\\uD800", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "\\uD800, naming D800, a surrogate "
+				 "code point"),
+	      "a surrogate is refused");
+	read_escapes("\\U0001F600", NULL, &m, &why);
+	check(m == NULL
+	      && read_error_says(why, "the resolve argument "
+				 "\"string-escapes:full-escapes\""),
+	      "\\U is refused, naming the argument that reads it");
+	xtce_dyn_mission_free(m);
+}
+
+/** Packs an abstract container, which is refused, and checks that the
+ * message names the setting that packs it as a C program writes it. */
+static void run_abstract_packing(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ContainerSet>"
+		"<SequenceContainer name=\"A\" abstract=\"true\"><EntryList/>"
+		"</SequenceContainer></ContainerSet></TelemetryMetaData>"
+		"</SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node a;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+	char msg[1024];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, NULL, &m, NULL), NULL,
+		"an abstract container"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/A", &a, NULL, 0,
+			      NULL),
+	   m, "/Sat/A");
+	r = xtce_dyn_pack(m, a, store, &out);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.error == XTCE_DYN_ERROR_UNSUPPORTED
+	      && strstr(msg, "the resolve argument "
+			"\"abstract-packet:pack\"") != NULL
+	      && strstr(msg, "--resolve-open") == NULL
+	      && strstr(msg, "Resolutions::parse") == NULL,
+	      msg);
+	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
 }
 
@@ -1015,6 +2172,36 @@ static void run_issue(void)
 	      "the whole message says where the first container is");
 }
 
+/** Reads a document in no namespace, which is refused unless Yamcs's
+ * reading is copied: the refusal names the argument of this library that
+ * relaxes it, not the tcs-xtce program's option. */
+static void run_setting_named_as_argument(void)
+{
+	static const char doc[] =
+		"<SpaceSystem name=\"S\"><TelemetryMetaData/></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *why = NULL;
+	char text[1024];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	xtce_dyn_mission_read(docs, 1, &m, &why);
+	check(m == NULL && why != NULL, "a document in no namespace");
+	if (why == NULL)
+		return;
+	check(ok(xtce_dyn_read_error_message(why, 0, text, sizeof text,
+					     NULL),
+		 NULL, "the issue's message")
+	      && strstr(text, "the matched argument "
+			      "\"element-namespace:yamcs\"") != NULL
+	      && strstr(text, "--match-implementation") == NULL,
+	      text);
+	check(read_error_says(why, "the matched argument "
+				   "\"element-namespace:yamcs\""),
+	      "the whole message names the argument too");
+	xtce_dyn_mission_free(m);
+}
+
 /** Looks a name up from a SpaceSystem below the one that has it, as each
  * --resolve-open name-scope reading says (contradictory 29): upward finds
  * it, reject, the default, refuses it, saying why, and local doesn't find
@@ -1061,8 +2248,10 @@ static void run_name_scope(void)
 		else if (i == 1)
 			check(r.status == XTCE_DYN_STATUS_LOOKUP
 			      && r.error == XTCE_DYN_ERROR_UNUSABLE
-			      && strstr(why, "--resolve-open name-scope:reject "
-					"rejects it") != NULL
+			      && strstr(why, "the resolve argument "
+					"\"name-scope:reject\" rejects it")
+				 != NULL
+			      && strstr(why, "--resolve-open") == NULL
 			      && strstr(why, "contradictory 29") != NULL,
 			      why);
 		else
@@ -1159,6 +2348,568 @@ static void run_range(void)
 	d = xtce_dyn_int_datum(255);
 	ok(xtce_dyn_store_set(m, store, slot, &d), m, "255 is in range");
 	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Sets a float type held in an 8-bit unsigned IntegerDataEncoding
+ * without a calibrator: its raw value is the integer the encoding holds,
+ * XTCE_DYN_KIND_INT, as the Rust store gives it, and a value the encoding
+ * can't hold is refused with XTCE_DYN_ERROR_SET_RANGE when it is set. */
+static void run_float_int_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<FloatParameterType name=\"F\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</FloatParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"F\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_node p;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	/* How a float is rounded to the integer is open (undefined 14). */
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						"calibrated-rounding:half-up",
+						&m, NULL),
+		NULL, "a float in an integer encoding"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	d = xtce_dyn_float_datum(42.0);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "42.0 is set");
+	check(has_raw(m, store, slot, &d, "its raw value")
+	      && d.kind == XTCE_DYN_KIND_INT && d.i == 42,
+	      "the raw value of 42.0 is the integer 42");
+	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack 42.0")
+	      && out.len == 1 && out.ptr[0] == 42,
+	      "42.0 is packed as 42");
+	d = xtce_dyn_float_datum(256.0);
+	r = xtce_dyn_store_set(m, store, slot, &d);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_RANGE,
+	      "256.0 is more than the encoding holds");
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Sets a float type with a calibrator, 2x + 1, held in an 8-bit unsigned
+ * IntegerDataEncoding: until a packet holding it is unpacked, its raw
+ * value is XTCE_DYN_RAW_NOT_YET_ENCODED, as the Rust store's is
+ * RawValue::NotYetEncoded, not its engineering value; once one is, it is
+ * the integer the packet held. Packing it from its engineering value
+ * inverts the calibrator, under calibrator-inverse:invert (undefined
+ * 158). */
+static void run_not_yet_encoded_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<FloatParameterType name=\"F\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"><DefaultCalibrator>"
+		"<PolynomialCalibrator>"
+		"<Term coefficient=\"1\" exponent=\"0\"/>"
+		"<Term coefficient=\"2\" exponent=\"1\"/>"
+		"</PolynomialCalibrator></DefaultCalibrator>"
+		"</IntegerDataEncoding></FloatParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"F\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_node p, got;
+	xtce_dyn_datum d;
+	xtce_dyn_raw_state state = XTCE_DYN_RAW_VALUE;
+	xtce_bytes_ref out;
+	uint8_t packet[1];
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+					       "all:tcsxtce-0,"
+					       "calibrator-inverse:invert",
+					       &m, NULL),
+		NULL, "a calibrated float"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	check(ok(xtce_dyn_store_get_raw(m, store, slot, &d, &state), m,
+		 "an unset raw value")
+	      && state == XTCE_DYN_RAW_UNSET,
+	      "an unset slot has no raw value");
+	d = xtce_dyn_float_datum(7.0);
+	ok(xtce_dyn_store_set(m, store, slot, &d), m, "7.0 is set");
+	check(ok(xtce_dyn_store_get_raw(m, store, slot, &d, &state), m,
+		 "a raw value not yet encoded")
+	      && state == XTCE_DYN_RAW_NOT_YET_ENCODED,
+	      "a calibrated value set has no raw value until unpacked");
+	/* out holds bytes only if packing succeeded: without them there is
+	 * nothing to unpack, and reading out.ptr would read no packet. */
+	if (!ok(xtce_dyn_pack(m, p, store, &out), m, "pack 7.0")
+	    || out.len != 1) {
+		check(0, "7.0 is packed into the one byte that the rest of "
+			 "this case unpacks; it is skipped");
+		goto done;
+	}
+	check(out.ptr[0] == 3, "7.0 is packed as 3");
+	packet[0] = out.ptr[0];
+	ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got), m,
+	   "unpack P");
+	ok(xtce_dyn_commit(store, scratch), m, "commit P");
+	check(has_raw(m, store, slot, &d, "an unpacked raw value")
+	      && d.kind == XTCE_DYN_KIND_INT && d.i == 3,
+	      "the unpacked raw value is 3");
+done:
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Reads a raw comparison (useCalibratedValue="false") of a local
+ * parameter whose type has no data encoding under each reading of
+ * --resolve-open raw-no-encoding (incomplete 31): refused by default;
+ * under calibrated-as-raw, the comparison reads the calibrated value, as
+ * the Rust and Python codecs give it. */
+static void run_raw_no_encoding(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"C\" signed=\"false\""
+		" sizeInBits=\"8\"/></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"N\" parameterTypeRef=\"C\">"
+		"<ParameterProperties dataSource=\"local\"/></Parameter>"
+		"</ParameterSet></TelemetryMetaData><CommandMetaData>"
+		"<MetaCommandSet><MetaCommand name=\"Cmd\">"
+		"<CommandContainer name=\"CmdC\"><EntryList/>"
+		"</CommandContainer><VerifierSet>"
+		"<CompleteVerifier name=\"Done\">"
+		"<Comparison parameterRef=\"N\" value=\"6\""
+		" useCalibratedValue=\"false\"/>"
+		"<CheckWindow timeToStartChecking=\"PT0S\""
+		" timeToStopChecking=\"PT10S\"/>"
+		"</CompleteVerifier></VerifierSet></MetaCommand>"
+		"</MetaCommandSet></CommandMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *why = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_condition_info c;
+	xtce_dyn_result r;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	r = xtce_dyn_mission_read_resolved(docs, 1, NULL, &m, &why);
+	check(r.error == XTCE_DYN_ERROR_MODEL_UNSUPPORTED && m == NULL
+	      && read_error_says(why, "raw-no-encoding:reject"),
+	      "a raw comparison of a value without an encoding is refused");
+	if (!ok(xtce_dyn_mission_read_resolved(
+			docs, 1, "raw-no-encoding:calibrated-as-raw", &m, NULL),
+		NULL, "raw-no-encoding:calibrated-as-raw"))
+		return;
+	ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Cmd", &cmd, NULL,
+				 0, NULL),
+	   m, "/Sat/Cmd");
+	check(ok(xtce_dyn_verifier_condition(m, cmd, 0, 0, &c), m,
+		 "the comparison")
+	      && c.kind == XTCE_DYN_CONDITION_COMPARE
+	      && c.op == XTCE_DYN_OP_EQ && c.left.calibrated,
+	      "calibrated-as-raw compares the calibrated value");
+	xtce_dyn_mission_free(m);
+}
+
+/** Sets a raw value outside its type's ValidRange, 0 to 100: refused
+ * with XTCE_DYN_ERROR_SET_OUT_OF_RANGE by default; taken and packed as it
+ * is once xtce_dyn_store_skip_raw_range_check() skips the check, and
+ * refused when packed once the check is made again. A raw value its 8-bit
+ * encoding doesn't hold is refused whether or not the check is skipped. */
+static void run_raw_range(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"I\" signed=\"true\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"<ValidRange minInclusive=\"0\" maxInclusive=\"100\"/>"
+		"</IntegerParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"X\" parameterTypeRef=\"I\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"X\"/>"
+		"</EntryList></SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot slot;
+	xtce_dyn_node p;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
+	int skip;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						"valid-range:runtime-error",
+						&m, NULL),
+		NULL, "a ranged type"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/X", &slot, NULL, 0,
+			      NULL),
+	   m, "/Sat/X");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	check(!xtce_dyn_store_skips_raw_range_check(store),
+	      "the range check is made by default");
+	d = xtce_dyn_int_datum(101);
+	r = xtce_dyn_store_set_raw(m, store, slot, &d);
+	check(r.status == XTCE_DYN_STATUS_SET
+	      && r.error == XTCE_DYN_ERROR_SET_OUT_OF_RANGE,
+	      "raw 101 is outside the range");
+	d = xtce_dyn_int_datum(100);
+	ok(xtce_dyn_store_set_raw(m, store, slot, &d), m, "raw 100 is in it");
+	xtce_dyn_store_skip_raw_range_check(store, true);
+	check(xtce_dyn_store_skips_raw_range_check(store), "the check skipped");
+	d = xtce_dyn_int_datum(127);
+	ok(xtce_dyn_store_set_raw(m, store, slot, &d), m,
+	   "raw 127 taken with the check skipped");
+	check(ok(xtce_dyn_pack(m, p, store, &out), m, "pack raw 127")
+	      && out.len == 1 && out.ptr[0] == 127,
+	      "raw 127 packed as it is");
+	xtce_dyn_store_skip_raw_range_check(store, false);
+	r = xtce_dyn_pack(m, p, store, &out);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.packet == XTCE_PK_OUT_OF_RANGE,
+	      "raw 127 refused when packed with the check made");
+	for (skip = 0; skip < 2; skip++) {
+		xtce_dyn_store_skip_raw_range_check(store, skip != 0);
+		d = xtce_dyn_int_datum(256);
+		r = xtce_dyn_store_set_raw(m, store, slot, &d);
+		check(r.status == XTCE_DYN_STATUS_SET
+		      && r.error == XTCE_DYN_ERROR_SET_RANGE,
+		      "raw 256 is more than the encoding holds");
+	}
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+}
+
+/** Packs a container whose base's RestrictionCriteria fixes Apid at 5,
+ * with Apid left unset, under each reading of --resolve-open
+ * restriction-encode (incomplete 7): fill-missing packs 5, and reject,
+ * the default, and must-give refuse it with XTCE_DYN_ERROR_NOT_GIVEN.
+ * Apid set to 5 packs under every reading. */
+static void run_restriction_encode(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"U8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"Apid\" parameterTypeRef=\"U8\"/>"
+		"<Parameter name=\"V\" parameterTypeRef=\"U8\"/>"
+		"</ParameterSet><ContainerSet>"
+		"<SequenceContainer name=\"Header\" abstract=\"true\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"Apid\"/>"
+		"</EntryList></SequenceContainer>"
+		"<SequenceContainer name=\"Hk\"><EntryList>"
+		"<ParameterRefEntry parameterRef=\"V\"/></EntryList>"
+		"<BaseContainer containerRef=\"Header\"><RestrictionCriteria>"
+		"<Comparison parameterRef=\"Apid\" value=\"5\"/>"
+		"</RestrictionCriteria></BaseContainer></SequenceContainer>"
+		"</ContainerSet></TelemetryMetaData></SpaceSystem>";
+	/* Each reading, and whether it packs Apid unset. */
+	static const struct {
+		/* The --resolve-open value. */
+		const char *resolve;
+		/* Whether Apid left unset is packed as 5. */
+		bool fills;
+	} cases[] = {
+		{"", false},
+		{"restriction-encode:fill-missing", true},
+		{"restriction-encode:must-give", false},
+		{"restriction-encode:reject", false},
+	};
+	xtce_dyn_document docs[1];
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_slot apid, v;
+		xtce_dyn_node hk;
+		xtce_dyn_datum d;
+		xtce_dyn_result r;
+		xtce_bytes_ref out;
+		char msg[1024];
+
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						       cases[i].resolve[0]
+						       ? cases[i].resolve
+						       : NULL, &m, NULL),
+			NULL, cases[i].resolve))
+			continue;
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Apid", &apid,
+				      NULL, 0, NULL),
+		   m, "/Sat/Apid");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/V", &v, NULL,
+				      0, NULL),
+		   m, "/Sat/V");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Hk", &hk,
+				      NULL, 0, NULL),
+		   m, "/Sat/Hk");
+		d = xtce_dyn_int_datum(9);
+		ok(xtce_dyn_store_set(m, store, v, &d), m, "V");
+		r = xtce_dyn_pack(m, hk, store, &out);
+		if (cases[i].fills) {
+			check(ok(r, m, cases[i].resolve) && out.len == 2
+			      && out.ptr[0] == 5 && out.ptr[1] == 9,
+			      "fill-missing packs Apid unset as 5");
+		} else {
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(r.status == XTCE_DYN_STATUS_PACKET
+			      && r.error == XTCE_DYN_ERROR_NOT_GIVEN
+			      && strstr(msg, "/Sat/Apid isn't set") == msg
+			      && strstr(msg, "/Sat/Hk requires") != NULL
+			      /* Settings as a C program writes them. */
+			      && strstr(msg, "the resolve argument "
+					"\"restriction-encode:fill-missing\"")
+				 != NULL
+			      && strstr(msg, "--resolve-open") == NULL
+			      && strstr(msg, "Resolutions::parse") == NULL,
+			      msg);
+		}
+		d = xtce_dyn_int_datum(5);
+		ok(xtce_dyn_store_set(m, store, apid, &d), m, "Apid");
+		r = xtce_dyn_pack(m, hk, store, &out);
+		check(ok(r, m, cases[i].resolve) && out.len == 2
+		      && out.ptr[0] == 5 && out.ptr[1] == 9,
+		      "Apid set to 5 packs under every reading");
+		xtce_dyn_store_free(store);
+		xtce_dyn_mission_free(m);
+	}
+}
+
+/** Packs a container whose CRC's field is K under each reading of
+ * --resolve-open check-encode (undefined 93), with K unset and set:
+ * reject, the default, computes K unset and refuses K set with
+ * XTCE_DYN_ERROR_CHECK_GIVEN; compute computes it and takes K set to the
+ * value computed; caller-value writes K as set. */
+static void run_check_encode(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<IntegerParameterType name=\"U8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/>"
+		"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"A\" parameterTypeRef=\"U8\"/>"
+		"<Parameter name=\"K\" parameterTypeRef=\"U8\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<BinaryEncoding><ErrorDetectCorrect>"
+		"<XOR parameterRef=\"K\"/></ErrorDetectCorrect>"
+		"</BinaryEncoding><EntryList>"
+		"<ParameterRefEntry parameterRef=\"A\"/>"
+		"<ParameterRefEntry parameterRef=\"K\"/></EntryList>"
+		"</SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	/* Each reading: what K unset and K set to 0x5a give. */
+	static const struct {
+		/* The --resolve-open value. */
+		const char *resolve;
+		/* The second byte packed with K unset, or -1 for a refusal. */
+		int unset;
+		/* The second byte packed with K 0x5a, or -1 for a refusal. */
+		int set;
+		/* The error a refusal of K set gives. */
+		int set_error;
+	} cases[] = {
+		{"", 0x5a, -1, XTCE_DYN_ERROR_CHECK_GIVEN},
+		{"check-encode:caller-value", -1, 0x5a, 0},
+		{"check-encode:compute", 0x5a, 0x5a, 0},
+		{"check-encode:reject", 0x5a, -1, XTCE_DYN_ERROR_CHECK_GIVEN},
+	};
+	xtce_dyn_document docs[1];
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_slot a, k;
+		xtce_dyn_node p;
+		xtce_dyn_datum d;
+		xtce_dyn_result r;
+		xtce_bytes_ref out;
+		char msg[1024];
+
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
+						       cases[i].resolve[0]
+						       ? cases[i].resolve
+						       : NULL, &m, NULL),
+			NULL, cases[i].resolve))
+			continue;
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/A", &a, NULL,
+				      0, NULL),
+		   m, "/Sat/A");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/K", &k, NULL,
+				      0, NULL),
+		   m, "/Sat/K");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL),
+		   m, "/Sat/P");
+		d = xtce_dyn_int_datum(0x5a);
+		ok(xtce_dyn_store_set(m, store, a, &d), m, "A");
+		r = xtce_dyn_pack(m, p, store, &out);
+		if (cases[i].unset >= 0)
+			check(ok(r, m, cases[i].resolve) && out.len == 2
+			      && out.ptr[1] == cases[i].unset,
+			      "K unset is computed");
+		else
+			check(r.status != XTCE_DYN_STATUS_OK,
+			      "caller-value refuses K unset");
+		ok(xtce_dyn_store_set(m, store, k, &d), m, "K");
+		r = xtce_dyn_pack(m, p, store, &out);
+		if (cases[i].set >= 0) {
+			check(ok(r, m, cases[i].resolve) && out.len == 2
+			      && out.ptr[1] == cases[i].set,
+			      "K set is packed");
+		} else {
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(r.status == XTCE_DYN_STATUS_PACKET
+			      && r.error == cases[i].set_error
+			      && strstr(msg, "/Sat/K is set") == msg
+			      && strstr(msg, "(undefined 93)") != NULL
+			      /* Settings as a C program writes them. */
+			      && strstr(msg, "the resolve argument "
+					"\"check-encode:compute\"") != NULL
+			      && strstr(msg, "the resolve argument "
+					"\"check-encode:caller-value\"")
+				 != NULL
+			      && strstr(msg, "--resolve-open") == NULL
+			      && strstr(msg, "Resolutions::parse") == NULL,
+			      msg);
+		}
+		xtce_dyn_store_free(store);
+		xtce_dyn_mission_free(m);
+	}
+}
+
+/** Unpacks a packet of two times held as integers, one scaled and
+ * offset and one in plain seconds, and checks that each one's raw value
+ * is the count the packet held, not its seconds; then sets those counts
+ * raw and packs them again. */
+static void run_time_raw(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
+		"<AbsoluteTimeParameterType name=\"Stamp\">"
+		"<Encoding scale=\"0.5\" offset=\"10\">"
+		"<IntegerDataEncoding sizeInBits=\"16\"/></Encoding>"
+		"<ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>"
+		"</AbsoluteTimeParameterType>"
+		"<RelativeTimeParameterType name=\"Span\"><Encoding>"
+		"<IntegerDataEncoding sizeInBits=\"16\"/></Encoding>"
+		"</RelativeTimeParameterType>"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"At\" parameterTypeRef=\"Stamp\"/>"
+		"<Parameter name=\"For\" parameterTypeRef=\"Span\"/>"
+		"</ParameterSet><ContainerSet><SequenceContainer name=\"P\">"
+		"<EntryList><ParameterRefEntry parameterRef=\"At\"/>"
+		"<ParameterRefEntry parameterRef=\"For\"/></EntryList>"
+		"</SequenceContainer></ContainerSet>"
+		"</TelemetryMetaData></SpaceSystem>";
+	static const uint8_t data[4] = {0, 4, 0, 7};
+	static const char *const names[2] = {"At", "For"};
+	static const int64_t counts[2] = {4, 7};
+	static const double seconds[2] = {12.0, 7.0};
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_node node, got;
+	xtce_dyn_slots slots;
+	xtce_dyn_slot slot[2];
+	xtce_dyn_datum d;
+	xtce_bytes_ref out;
+	bool has;
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, "all:tcsxtce-0", &m,
+					       NULL),
+		NULL, "times held as integers"))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &node, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	for (i = 0; i < 2; i++) {
+		ok(xtce_dyn_entry_slots(m, node, names[i], &slots, NULL, 0,
+					NULL),
+		   m, names[i]);
+		slot[i] = xtce_dyn_slots_get(slots, 0);
+	}
+	ok(xtce_dyn_unpack(m, node, data, sizeof data, scratch, &got), m,
+	   "unpacking the times");
+	ok(xtce_dyn_commit(store, scratch), m, "committing the times");
+	for (i = 0; i < 2; i++) {
+		check(has_raw(m, store, slot[i], &d, "a time's raw value")
+		      && d.kind == XTCE_DYN_KIND_INT && d.i == counts[i],
+		      "a time's raw value is the count the packet held");
+		ok(xtce_dyn_store_get(m, store, slot[i], &d, &has), m,
+		   "a time's value");
+		check(has && d.kind == XTCE_DYN_KIND_TIME
+			      && d.f == seconds[i],
+		      "a time's value is its seconds");
+	}
+	xtce_dyn_store_free(store);
+	store = NULL;
+	ok(xtce_dyn_store_new(m, &store), m, "another store");
+	for (i = 0; i < 2; i++) {
+		d = xtce_dyn_int_datum(counts[i]);
+		ok(xtce_dyn_store_set_raw(m, store, slot[i], &d), m,
+		   "a time's count set raw");
+	}
+	if (ok(xtce_dyn_pack(m, node, store, &out), m, "packing the counts"))
+		check(out.len == sizeof data
+			      && memcmp(out.ptr, data, sizeof data) == 0,
+		      "the counts set raw are packed as they are");
+	xtce_dyn_store_free(store);
+	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_mission_free(m);
 }
 
@@ -1283,13 +3034,13 @@ static void count_level(void *ctx, const char *pattern, size_t len,
 struct outputs {
 	/* How many outputs were given. */
 	int count;
-	/* Whether hk_min has a value. */
+	/* Whether HkMin has a value. */
 	bool has_min;
-	/* hk_min's value. */
+	/* HkMin's value. */
 	double min;
-	/* Whether hk_max has a value. */
+	/* Whether HkMax has a value. */
 	bool has_max;
-	/* hk_max's value. */
+	/* HkMax's value. */
 	double max;
 };
 
@@ -1306,10 +3057,10 @@ static void keep_output(void *ctx, const char *name, size_t len,
 	bool present = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 
 	o->count++;
-	if (len == 6 && memcmp(name, "hk_min", 6) == 0) {
+	if (len == 5 && memcmp(name, "HkMin", 5) == 0) {
 		o->has_min = present;
 		o->min = v->value;
-	} else if (len == 6 && memcmp(name, "hk_max", 6) == 0) {
+	} else if (len == 5 && memcmp(name, "HkMax", 5) == 0) {
 		o->has_max = present;
 		o->max = v->value;
 	}
@@ -1327,7 +3078,7 @@ static void keep_total(void *ctx, const char *name, size_t len,
 	struct outputs *o = ctx;
 
 	o->count++;
-	if (len == 8 && memcmp(name, "ty_total", 8) == 0) {
+	if (len == 7 && memcmp(name, "TyTotal", 7) == 0) {
 		o->has_min = v->present && v->form == XTCE_PK_OUTPUT_FLOAT;
 		o->min = v->value;
 	}
@@ -1390,6 +3141,126 @@ static void keep_level(void *ctx, const char *pattern, size_t len,
 	if (xtce_pk_alarm_text(&al, name, sizeof name) < sizeof name
 	    && strcmp(name, a->name) == 0)
 		a->level = level;
+}
+
+/** Reads the mission of run_command_alarm_check under a reading of
+ * --resolve-open command-alarm-check (undefined 153).
+ *
+ * @param doc      The document.
+ * @param len      Its bytes.
+ * @param reading  The reading, such as "command-alarm-check:on-set", or
+ *                 NULL for the default.
+ * @param m        Where the mission goes.
+ * @return         The result of reading it. */
+static xtce_dyn_result read_command_alarm(const char *doc, size_t len,
+					  const char *reading,
+					  xtce_dyn_mission **m)
+{
+	xtce_dyn_document docs[1];
+
+	docs[0] = XTCE_DYN_DOC("cac.xtce", doc, len);
+	return xtce_dyn_mission_read_resolved(docs, 1, reading, m, NULL);
+}
+
+/** Checks --resolve-open command-alarm-check (undefined 153) through the
+ * C bridge: Lvl, of a CommandMetaData's parameter type with a warning
+ * outside 0 to 10, is set by Cmd's ParameterToSet and packed by Cmd.
+ * The default, reject, refuses the document; on-set says the
+ * ParameterToSet's alarm is checked (check_alarm) and
+ * xtce_dyn_set_alarms gives Lvl's level as set; decode-only says it
+ * isn't, and refuses xtce_dyn_set_alarms, naming on-set. */
+static void run_command_alarm_check(void)
+{
+	static const char doc[] =
+		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
+		" name=\"Sat\"><CommandMetaData><ParameterTypeSet>\n"
+		"<IntegerParameterType name=\"Level\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/><DefaultAlarm>"
+		"<StaticAlarmRanges rangeForm=\"outside\">"
+		"<WarningRange minInclusive=\"0\" maxInclusive=\"10\"/>"
+		"</StaticAlarmRanges></DefaultAlarm></IntegerParameterType>\n"
+		"</ParameterTypeSet><ParameterSet>"
+		"<Parameter name=\"Lvl\" parameterTypeRef=\"Level\"/>"
+		"</ParameterSet><ArgumentTypeSet>"
+		"<IntegerArgumentType name=\"A8\" signed=\"false\">"
+		"<IntegerDataEncoding sizeInBits=\"8\"/></IntegerArgumentType>"
+		"</ArgumentTypeSet><MetaCommandSet>\n"
+		"<MetaCommand name=\"Cmd\"><ArgumentList>"
+		"<Argument name=\"Op\" argumentTypeRef=\"A8\""
+		" initialValue=\"0\"/>"
+		"</ArgumentList>"
+		"<CommandContainer name=\"CmdC\"><EntryList>"
+		"<ArgumentRefEntry argumentRef=\"Op\"/>"
+		"<ParameterRefEntry parameterRef=\"Lvl\"/>"
+		"</EntryList></CommandContainer><ParameterToSetList>"
+		"<ParameterToSet parameterRef=\"Lvl\"><NewValue>5</NewValue>"
+		"</ParameterToSet></ParameterToSetList></MetaCommand>\n"
+		"</MetaCommandSet></CommandMetaData></SpaceSystem>\n";
+	static const char *const readings[2] = {
+		"command-alarm-check:on-set", "command-alarm-check:decode-only"
+	};
+	xtce_dyn_mission *m = NULL;
+	size_t i;
+
+	check(read_command_alarm(doc, sizeof doc - 1, NULL, &m).status
+	      != XTCE_DYN_STATUS_OK,
+	      "command-alarm-check:reject refuses the document");
+	xtce_dyn_mission_free(m);
+	for (i = 0; i < 2; i++) {
+		int on_set = i == 0;
+		xtce_dyn_parameter_to_set_info s;
+		struct alarm_value lvl = {"Lvl", 99};
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_node cmd;
+		xtce_dyn_slot op, slot;
+		xtce_dyn_datum d;
+		xtce_dyn_result r;
+		char msg[512];
+
+		m = NULL;
+		if (!ok(read_command_alarm(doc, sizeof doc - 1, readings[i],
+					   &m),
+			NULL, readings[i]))
+			continue;
+		if (!ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Cmd",
+					      &cmd, NULL, 0, NULL),
+			m, "Cmd")
+		    || !ok(xtce_dyn_argument(m, cmd, "Op", &op, NULL, 0, NULL),
+			   m, "Op")
+		    || !ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/Lvl",
+					      &slot, NULL, 0, NULL),
+			   m, "Lvl")
+		    || !ok(xtce_dyn_store_new(m, &store), m, "a store")) {
+			xtce_dyn_mission_free(m);
+			continue;
+		}
+		check(ok(xtce_dyn_parameter_to_set(m, cmd, 0, &s), m,
+			 "Lvl's ParameterToSet")
+		      && s.check_alarm == on_set,
+		      on_set ? "on-set checks a ParameterToSet's alarm"
+			     : "decode-only doesn't check its alarm");
+		memset(&d, 0, sizeof d);
+		d.kind = XTCE_DYN_KIND_INT;
+		d.i = 1;
+		ok(xtce_dyn_store_set(m, store, op, &d), m, "set Op");
+		d.i = 11;
+		ok(xtce_dyn_store_set(m, store, slot, &d), m, "set Lvl");
+		r = xtce_dyn_set_alarms(m, cmd, store, keep_level, &lvl);
+		if (on_set) {
+			check(ok(r, m, "the alarms of values set")
+			      && lvl.level == XTCE_PK_WARNING,
+			      "on-set: Lvl set to 11 is at warning");
+		} else {
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(r.status == XTCE_DYN_STATUS_UNSUPPORTED
+			      && lvl.level == 99
+			      && strstr(msg, "command-alarm-check:on-set")
+			      && strstr(msg, "undefined 153"),
+			      "decode-only refuses the alarms of values set");
+		}
+		xtce_dyn_store_free(store);
+		xtce_dyn_mission_free(m);
+	}
 }
 
 /** Counts frames.
@@ -1460,6 +3331,9 @@ static void run_constants(xtce_dyn_mission *m)
 		check(f.count == 1 && f.first_len == sizeof clear
 		      && memcmp(f.first, clear, sizeof clear) == 0,
 		      "Veiled's bytes unveiled with the mask");
+		xtce_pk_sync_status none = {0};
+		check(!xtce_dyn_deframer_status(d, 0, &none),
+		      "a CustomStream has no synchronizer status");
 		xtce_dyn_deframer_free(d);
 	}
 	memset(&f, 0, sizeof f);
@@ -1469,6 +3343,14 @@ static void run_constants(xtce_dyn_mission *m)
 		check(f.count == 3 && f.first_len == sizeof found
 		      && memcmp(f.first, found, sizeof found) == 0,
 		      "Unveiled's frames found once Turn inverts");
+		xtce_pk_sync_status st = {0};
+		check(xtce_dyn_deframer_status(d, 0, &st)
+		      && st.state == XTCE_PK_LOCK && st.inverted
+		      && st.entered[XTCE_PK_LOCK] == 1
+		      && st.entered[XTCE_PK_SEARCH] == 0,
+		      "Unveiled's synchronizer locked, inverted, once");
+		check(!xtce_dyn_deframer_status(d, 1, &st),
+		      "no synchronizer status past Unveiled's");
 		xtce_dyn_deframer_free(d);
 	}
 }
@@ -1853,7 +3735,6 @@ static void run_raw_u128(void)
 	xtce_dyn_node p, got;
 	xtce_dyn_slot u;
 	xtce_dyn_datum d;
-	bool has = false;
 
 	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
 	if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
@@ -1879,17 +3760,14 @@ static void run_raw_u128(void)
 	 * 2^127 + 5, which is 2^126 as a double. */
 	check(peeked_kind == XTCE_DYN_KIND_FLOAT && peeked_f == 0x1p126,
 	      "Peek given U's engineering value, 2^126");
-	check(ok(xtce_dyn_store_get_raw(m, store, u, &d, &has), m,
-		 "get U's raw value")
-	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
+	check(has_raw(m, store, u, &d, "get U's raw value")
+	      && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
 	      "U's raw value given back after packing");
 	ok(xtce_dyn_unpack(m, p, want, sizeof want, scratch, &got), m,
 	   "unpack P");
 	ok(xtce_dyn_commit(store, scratch), m, "commit P");
-	has = false;
-	check(ok(xtce_dyn_store_get_raw(m, store, u, &d, &has), m,
-		 "get U's unpacked raw value")
-	      && has && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
+	check(has_raw(m, store, u, &d, "get U's unpacked raw value")
+	      && is_2_127_plus_5((int)d.kind, d.bytes, d.len),
 	      "U's raw value given back after unpacking");
 	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_store_free(store);
@@ -1967,6 +3845,224 @@ static void run_raw_input_refused(void)
 	      text);
 	xtce_dyn_store_free(store);
 	xtce_dyn_mission_free(m);
+}
+
+/* What a callback was given, as text: each name and value, after a comma
+ * but the first. */
+struct named_text {
+	/* The text, NUL-terminated. */
+	char text[256];
+	/* Its length. */
+	size_t len;
+};
+
+/** Adds a name and a number to a named_text.
+ *
+ * @param t     The named_text.
+ * @param name  The name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     The number. */
+static void add_named(struct named_text *t, const char *name, size_t len,
+		      double v)
+{
+	int n = snprintf(t->text + t->len, sizeof t->text - t->len,
+			 "%s%.*s=%g", t->len ? "," : "", (int)len, name, v);
+
+	if (n > 0 && (size_t)n < sizeof t->text - t->len)
+		t->len += (size_t)n;
+}
+
+/** Keeps an output's name and value, as xtce_dyn_derived gives them.
+ *
+ * @param ctx   The named_text.
+ * @param name  The output's name, without a NUL.
+ * @param len   Its bytes.
+ * @param v     Its value. */
+static void keep_named_output(void *ctx, const char *name, size_t len,
+			      const xtce_dyn_output *v)
+{
+	add_named(ctx, name, len, v->present ? v->value : -1.0);
+}
+
+/** Keeps a field's name and validity, as xtce_dyn_validity gives them.
+ *
+ * @param ctx    The named_text.
+ * @param name   The field's name, without a NUL.
+ * @param len    Its bytes.
+ * @param valid  Its validity. */
+static void keep_named_validity(void *ctx, const char *name, size_t len,
+				int valid)
+{
+	add_named(ctx, name, len, valid);
+}
+
+/** Checks that algorithm outputs and fields' validity are reported by
+ * their XTCE names, not by the identifiers generated code gives them,
+ * which differ for names reserved there (w, r, value, len) or not in snake
+ * case (seqCount, upTime, W).
+ *
+ * @param dir  The directory of the demo missions' files. */
+static void run_derived_names(const char *dir)
+{
+	static const unsigned char packet[] = {1, 7, 9};
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_node p, got;
+	struct named_text outputs = {{0}, 0}, valid = {{0}, 0};
+
+	snprintf(path, sizeof path, "%s/derived-names.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(path, doc, len);
+	if (ok(xtce_dyn_mission_read(docs, 1, &m, NULL), NULL,
+	       "read derived-names.xtce")) {
+		ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL), m, "P");
+		ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got),
+		   m, "unpack P");
+		ok(xtce_dyn_derived(m, scratch, keep_named_output, &outputs),
+		   m, "derived");
+		ok(xtce_dyn_validity(m, scratch, keep_named_validity, &valid),
+		   m, "validity");
+		check(strcmp(outputs.text,
+			     "w=2,r=3,seqCount=4,value=5,W=6") == 0,
+		      outputs.text);
+		check(strcmp(valid.text, "len=1,upTime=1") == 0, valid.text);
+	}
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
+/** Seen's function for validity-withhold.xtce: X times 100, or 0.5 when
+ * it isn't given X.
+ *
+ * @param ctx  Unused.
+ * @param in   The inputs: x.
+ * @param out  Where Saw goes.
+ * @param m    How many outputs: 1.
+ * @return     True: it always gives Saw. */
+static bool seen(void *ctx, const xtce_dyn_inputs *in, double *out, size_t m)
+{
+	double x = number(in, 0);
+
+	(void)ctx;
+	(void)m;
+	*out = isnan(x) ? 0.5 : x * 100.0;
+	return true;
+}
+
+/** Checks what a false ValidityCondition does to what its value feeds
+ * (undefined 119) under each reading of --resolve-open validity-effect
+ * and withheld-input, on validity-withhold.xtce, as
+ * rust/tests/validity_withhold.rs does in the other forms: the packet
+ * 00 01 09 07 03 holds M 0, so X is invalid. Outputs absent show as -1.
+ *
+ * @param dir  The directory of the missions' files. */
+static void run_validity_withhold(const char *dir)
+{
+	static const unsigned char packet[] = {0, 1, 9, 7, 3};
+	static const char base[] =
+		"calibrated-rounding:half-up,"
+		"context-alarms:first-active,trigger-update:every-sample";
+	/* Each reading, and the validity, level of Y, W and outputs it
+	 * gives. */
+	static const struct {
+		/* The readings, after base. */
+		const char *flags;
+		/* X's and Z's validity. */
+		const char *valid;
+		/* Y's level. */
+		int level;
+		/* W. */
+		double w;
+		/* Sum and Saw. */
+		const char *outputs;
+	} cases[] = {
+		{"validity-effect:no-alarm", "X=0,Z=1", XTCE_PK_CRITICAL, 30.0,
+		 "Sum=2,Saw=100"},
+		{"validity-effect:withhold,withheld-input:absent", "X=0,Z=-1",
+		 XTCE_PK_WARNING, 30.0, "Sum=-1,Saw=0.5"},
+		{"validity-effect:withhold,withheld-input:skip", "X=0,Z=-1",
+		 XTCE_PK_WARNING, 30.0, "Sum=-1,Saw=-1"},
+		{"validity-effect:withhold-calibration,withheld-input:absent",
+		 "X=0,Z=-1", XTCE_PK_WARNING, 3.0, "Sum=-1,Saw=0.5"},
+	};
+	char path[4096], flags[256];
+	size_t len, i;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+
+	snprintf(path, sizeof path, "%s/validity-withhold.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(path, doc, len);
+	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_scratch *scratch = NULL;
+		xtce_dyn_store *store = NULL;
+		xtce_dyn_node p, got;
+		xtce_dyn_slot w;
+		xtce_dyn_datum d;
+		bool has = false;
+		struct alarm_value y = {"Y", 99};
+		struct named_text outputs = {{0}, 0}, valid = {{0}, 0};
+
+		snprintf(flags, sizeof flags, "%s,%s", base, cases[i].flags);
+		if (!ok(xtce_dyn_mission_read_resolved(docs, 1, flags, &m,
+						       NULL),
+			NULL, flags))
+			continue;
+		ok(xtce_dyn_set_outputs(m, "Seen", seen, NULL, NULL, NULL, 0,
+					NULL),
+		   m, "set Seen");
+		ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+		ok(xtce_dyn_store_new(m, &store), m, "a store");
+		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
+				      0, NULL), m, "P");
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/W", &w, NULL,
+				      0, NULL), m, "W");
+		ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got),
+		   m, "unpack P");
+		ok(xtce_dyn_validity(m, scratch, keep_named_validity, &valid),
+		   m, "validity");
+		ok(xtce_dyn_alarms(m, scratch, keep_level, &y), m,
+		   "alarms");
+		ok(xtce_dyn_derived(m, scratch, keep_named_output, &outputs),
+		   m, "derived");
+		ok(xtce_dyn_commit(store, scratch), m, "commit");
+		ok(xtce_dyn_store_get(m, store, w, &d, &has), m, "get W");
+		check(strcmp(valid.text, cases[i].valid) == 0, valid.text);
+		check(y.level == cases[i].level, flags);
+		check(has && d.kind == XTCE_DYN_KIND_FLOAT
+		      && d.f == cases[i].w, flags);
+		check(strcmp(outputs.text, cases[i].outputs) == 0,
+		      outputs.text);
+		xtce_dyn_store_free(store);
+		xtce_dyn_scratch_free(scratch);
+		xtce_dyn_mission_free(m);
+	}
+	{
+		/* The default refuses X's condition. */
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+
+		check(xtce_dyn_mission_read_resolved(docs, 1, base, &m, &why)
+				      .status != XTCE_DYN_STATUS_OK
+			      && read_error_says(why, "validity-effect:reject"),
+		      "the default refuses X's ValidityCondition");
+		xtce_dyn_mission_free(m);
+	}
+	free(doc);
 }
 
 /** Checks lookups, values, alarms and a stream.
@@ -2094,10 +4190,33 @@ static void run_interface(xtce_dyn_mission *m)
 		ok(xtce_dyn_parameter(m, top, "/Demo/APID", &apid, NULL, 0,
 				      NULL),
 		   m, "APID");
-		check(ok(xtce_dyn_store_get_raw(m, store, apid, &d, &has), m,
-			 "get_raw")
-		      && has && d.kind == XTCE_DYN_KIND_INT && d.i == 100,
+		check(has_raw(m, store, apid, &d, "get_raw")
+		      && d.kind == XTCE_DYN_KIND_INT && d.i == 100,
 		      "a fixed APID's raw value is 100");
+	}
+	{
+		/* A boolean's raw value is its encoded value: the integer an
+		 * integer encoding holds, or the text a string encoding
+		 * holds, not true or false. */
+		xtce_dyn_slot flag, answer;
+
+		ok(xtce_dyn_parameter(m, top, "/Demo/SecHdrFlag", &flag, NULL,
+				      0, NULL),
+		   m, "SecHdrFlag");
+		check(has_raw(m, store, flag, &d, "get_raw")
+		      && d.kind == XTCE_DYN_KIND_INT && d.i == 1,
+		      "a boolean's raw value is the integer 1");
+		ok(xtce_dyn_parameter(m, top, "/Demo/Answer", &answer, NULL, 0,
+				      NULL),
+		   m, "Answer");
+		d.kind = XTCE_DYN_KIND_BOOL;
+		d.b = true;
+		ok(xtce_dyn_store_set(m, store, answer, &d), m, "set Answer");
+		check(has_raw(m, store, answer, &d, "get_raw")
+		      && d.kind == XTCE_DYN_KIND_STR && d.len == 3
+		      && memcmp(d.bytes, "yes", 3) == 0,
+		      "a boolean held as text's raw value is its text");
+		xtce_dyn_store_clear(m, store, answer);
 	}
 	d.kind = XTCE_DYN_KIND_ENUM;
 	d.i = 99;
@@ -2151,7 +4270,7 @@ static void run_interface(xtce_dyn_mission *m)
 					     XTCE_PK_NORMAL};
 
 		for (int i = 0; i < 3; i++) {
-			struct field_value v = {"al_temp", 99};
+			struct field_value v = {"AlTemp", 99};
 			struct alarm_value l = {"AlTemp", 99};
 			struct alarm_value e = {"AlSamples[1]", 99};
 			size_t k = unhex(alarmed[i], data, sizeof data);
@@ -2443,6 +4562,19 @@ static void run_values(xtce_dyn_mission *m)
 	      == XTCE_DYN_STATUS_LOOKUP, "a missing type");
 	ok(xtce_dyn_parameter_type(m, top, "/Demo/U4", &u4, NULL, 0, NULL), m,
 	   "U4");
+	ok(xtce_dyn_argument_type(m, top, "/Demo/SettingType", &mode, NULL, 0,
+				  NULL),
+	   m, "the argument type SettingType");
+	check(xtce_dyn_type_kind(m, mode, path, sizeof path) == 6
+	      && strcmp(path, "binary") == 0, "SettingType is binary");
+	check(xtce_dyn_parameter_type(m, top, "/Demo/SettingType", &mode, NULL,
+				      0, NULL).status
+	      == XTCE_DYN_STATUS_LOOKUP,
+	      "an argument type isn't a parameter type");
+	check(xtce_dyn_argument_type(m, top, "/Demo/ProbesType", &mode, NULL,
+				     0, NULL).status
+	      == XTCE_DYN_STATUS_LOOKUP,
+	      "a parameter type isn't an argument type");
 	check(xtce_dyn_value_count(m, probes, &n) && n == 6, "6 scalars");
 	check(xtce_dyn_max_encoded_bytes(m, probes, &n) && n == 3,
 	      "3 bytes");
@@ -2743,12 +4875,12 @@ static void check_verifiers(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		      "/Sat/Ack"),
 	      "a container's arrival");
 	check(ok(xtce_dyn_verifier(m, cmd, 1, &v), m, "the second verifier")
-	      && v.stage == XTCE_DYN_STAGE_EXECUTION && !v.has_start
+	      && v.stage == XTCE_DYN_STAGE_EXECUTION && v.has_start
 	      && v.relative_to == XTCE_DYN_RELATIVE_COMMAND_RELEASE
 	      && v.percent == XTCE_DYN_PERCENT_PARAMETER && v.slope == 0.5
 	      && v.intercept == 0.0 && v.percent_parameter.calibrated
 	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_NAME, "Going")
-	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_START, "")
+	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_START, "PT0S")
 	      && says(m, cmd, VERIFIER, 1, 0, XTCE_DYN_TEXT_PERCENT_PARAMETER,
 		      "/Sat/T"),
 	      "an execution verifier with a percentage from a parameter");
@@ -2930,7 +5062,9 @@ static void check_algorithm_inputs(const xtce_dyn_mission *m,
 }
 
 /** Checks a meta-command's significances, as commanding.xtce gives them:
- * its own default and context ones, then its base's default.
+ * its own default and context ones, then its base's default.  The context
+ * one gives no reasonForWarning, and Ping's default gives one empty, which
+ * has_reason tells apart.
  *
  * @param m    The mission.
  * @param cmd  The meta-command. */
@@ -2949,6 +5083,7 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	};
 	xtce_dyn_significance_info s;
 	xtce_dyn_condition_info c;
+	xtce_dyn_node ping;
 	char buf[64];
 	size_t i, len = 0;
 	bool has = false;
@@ -2969,9 +5104,20 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		check(ok(xtce_dyn_significance(m, cmd, i, &s), m,
 			 "a significance")
 		      && s.level == levels[i] && s.has_context == (i == 1)
-		      && s.conditions == (i == 1 ? 1u : 0u) && texts,
+		      && s.has_reason == (i != 1)
+		      && s.conditions == (i == 1 ? 1u : 0u) && texts
+		      && !s.confirm_required,
 		      "a significance's numbers and texts");
 	}
+	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Ping", &ping,
+				     NULL, 0, NULL),
+	       m, "Ping"))
+		check(ok(xtce_dyn_significance(m, ping, 0, &s), m,
+			 "Ping's significance")
+		      && s.has_reason
+		      && says(m, ping, SIGNIFICANCE, 0, 0,
+			      XTCE_DYN_TEXT_REASON, ""),
+		      "a reasonForWarning given empty is given");
 	r = xtce_dyn_significance_condition_text(m, cmd, 1, 0,
 						 XTCE_DYN_TEXT_VALUE, buf,
 						 sizeof buf, &len);
@@ -2992,8 +5138,8 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(ok(xtce_dyn_default_significance(m, cmd, &i, &has), m,
 		 "the default significance")
 	      && has && i == 0, "its own default");
-	/* significance-inheritance:override, as the readings say: the
-	 * nearest DefaultSignificance alone. */
+	/* The nearest DefaultSignificance alone, as the Element
+	 * Description's Table 4-20 says (incomplete 27). */
 	i = 99;
 	check(xtce_dyn_default_significance_count(m, cmd) == 1
 	      && ok(xtce_dyn_default_significance_at(m, cmd, 0, &i), m,
@@ -3021,7 +5167,7 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(xtce_dyn_constraint_count(m, cmd) == 2, "two constraints");
 	check(ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own constraint")
 	      && c.conditions == 3 && c.arguments == 1 && c.has_time_out
-	      && c.suspendable
+	      && c.suspendable && c.send_when_true
 	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_BY,
 		      "/Sat/Sub/Cmd")
 	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_TIME_OUT,
@@ -3049,7 +5195,7 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      == XTCE_DYN_ERROR_NO_RESTRICTION, "past the last restriction");
 	check(ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
 	      && c.conditions == 1 && c.arguments == 0 && !c.has_time_out
-	      && !c.suspendable
+	      && !c.suspendable && c.send_when_true
 	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_BY, "/Sat/Base")
 	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_TIME_OUT, ""),
 	      "the base's constraint");
@@ -3058,6 +5204,46 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	check(xtce_dyn_constraint_text(m, cmd, 0, XTCE_DYN_TEXT_SCOPE, NULL, 0,
 				       NULL).error
 	      == XTCE_DYN_ERROR_NO_TEXT, "an Interlock's text of a constraint");
+}
+
+/** Checks the readings of --resolve-open constraint-sense (contradictory
+ * 64) on commanding.xtce, read with its readings but that one: reject
+ * refuses its constraints, and block-when-true gives each constraint as
+ * holding the command while its condition is true. send-when-true, which
+ * its readings give, is checked by check_constraints.
+ *
+ * @param docs      The document.
+ * @param readings  Its readings, a --resolve-open value. */
+static void check_constraint_sense(xtce_dyn_document *docs,
+				   const char *readings)
+{
+	char resolve[2048];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_constraint_info c;
+	xtce_dyn_result r;
+
+	snprintf(resolve, sizeof resolve, "%s,constraint-sense:reject",
+		 readings);
+	r = xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "constraint-sense:reject refuses a TransmissionConstraint");
+	xtce_dyn_read_error_free(err);
+	snprintf(resolve, sizeof resolve,
+		 "%s,constraint-sense:block-when-true", readings);
+	r = xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL);
+	if (!ok(r, NULL, "read with constraint-sense:block-when-true"))
+		return;
+	check(ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd",
+				       &cmd, NULL, 0, NULL),
+		 m, "the meta-command")
+	      && ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own")
+	      && !c.send_when_true
+	      && ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
+	      && !c.send_when_true,
+	      "constraint-sense:block-when-true: held while true");
+	xtce_dyn_mission_free(m);
 }
 
 /** Checks a meta-command's Interlock, as commanding.xtce gives it.
@@ -3106,6 +5292,7 @@ static void check_parameters_to_set(const xtce_dyn_mission *m,
 		 "the first parameter to set")
 	      && s.value == XTCE_DYN_SET_VALUE && s.postfix == 0
 	      && s.set_on == XTCE_DYN_VERIFICATION_ACCEPTED
+	      && !s.has_failed_when && s.failed_when == 0
 	      && s.parameter.instance == 0 && s.parameter.calibrated
 	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_BY, "/Sat/Sub/Cmd")
 	      && says(m, cmd, TO_SET, 0, 0, XTCE_DYN_TEXT_PARAMETER,
@@ -3119,6 +5306,7 @@ static void check_parameters_to_set(const xtce_dyn_mission *m,
 		 "the second parameter to set")
 	      && s.value == XTCE_DYN_SET_DERIVATION && s.postfix == 7
 	      && s.set_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && !s.has_failed_when
 	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_PARAMETER, "/Sat/T")
 	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_VALUE, ""),
 	      "T set by a derivation once complete");
@@ -3163,14 +5351,14 @@ static void check_suspensions(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      "two alarm suspensions");
 	check(ok(xtce_dyn_alarm_suspension(m, cmd, 0, &a), m,
 		 "the first suspension")
-	      && a.trigger_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && a.trigger_on == XTCE_DYN_VERIFICATION_EXECUTING
 	      && a.parameter.calibrated
 	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_BY,
 		      "/Sat/Sub/Cmd")
 	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_PARAMETER,
 		      "/Sat/T")
 	      && says(m, cmd, SUSPENSION, 0, 0, XTCE_DYN_TEXT_TIME, "PT10S"),
-	      "T's alarms suspended for 10 s once complete");
+	      "T's alarms suspended for 10 s once executing");
 	check(ok(xtce_dyn_alarm_suspension(m, cmd, 1, &a), m,
 		 "the second suspension")
 	      && a.trigger_on == XTCE_DYN_VERIFICATION_RELEASE
@@ -3188,6 +5376,132 @@ static void check_suspensions(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 static int same_node(xtce_dyn_node a, xtce_dyn_node b)
 {
 	return a.mission == b.mission && a.index == b.index;
+}
+
+/* The packets of a block, as xtce_dyn_pack_block gives them. */
+struct packets {
+	/* Their bytes, one packet after another. */
+	unsigned char bytes[16];
+	/* How many bytes of `bytes` are used. */
+	size_t used;
+	/* Where each packet ends in `bytes`. */
+	size_t ends[4];
+	/* How many packets there are. */
+	size_t count;
+};
+
+/** Keeps a packet of a block, as an xtce_dyn_packet_fn.
+ *
+ * @param ctx     The struct packets to keep it in.
+ * @param packet  Its bytes.
+ * @param len     How many there are. */
+static void keep_packet(void *ctx, const uint8_t *packet, size_t len)
+{
+	struct packets *p = ctx;
+
+	if (p->count == sizeof p->ends / sizeof p->ends[0]
+	    || len > sizeof p->bytes - p->used) {
+		check(false, "a block's packets fit");
+		return;
+	}
+	memcpy(p->bytes + p->used, packet, len);
+	p->used += len;
+	p->ends[p->count++] = p->used;
+}
+
+/** Checks that xtce_dyn_pack_block packs commanding.xtce's Sat/Sub/Seq as
+ * a packet for each step, as commanding-resolve-open.txt reads it, and
+ * that it refuses a block handle of no mission, and the message of a
+ * step's value that can't be given.
+ *
+ * @param m      The mission.
+ * @param seq    The block Sat/Sub/Seq.
+ * @param other  A block handle of no mission. */
+static void check_pack_block(const xtce_dyn_mission *m, xtce_dyn_block seq,
+			     xtce_dyn_block other)
+{
+	static const unsigned char want[3] = { 5, 0, 6 };
+	struct packets p = { { 0 }, 0, { 0 }, 0 };
+	xtce_dyn_result r = { 0 };
+	size_t step = 0;
+	char msg[160];
+
+	check(ok(xtce_dyn_pack_block(m, seq, keep_packet, &p, &step), m,
+		 "packing the block")
+	      && step == SIZE_MAX && p.count == 3 && p.ends[0] == 1
+	      && p.ends[1] == 2 && p.ends[2] == 3
+	      && memcmp(p.bytes, want, sizeof want) == 0,
+	      "a packet for each step: Op 5, Ping, Op 6");
+	p.count = 0;
+	check(xtce_dyn_pack_block(m, other, keep_packet, &p, &step).error
+	      == XTCE_DYN_ERROR_FOREIGN && step == SIZE_MAX && p.count == 0,
+	      "packing a block handle of no mission");
+	/* The message of a value a step gives that can't be given, which
+	 * reading the mission refuses first, so made here: block 7, step
+	 * 2, value 1. */
+	r.status = XTCE_DYN_STATUS_SET;
+	r.error = XTCE_DYN_ERROR_BLOCK_STEP_VALUE;
+	r.at = 7;
+	r.n = 1;
+	xtce_dyn_describe(&r, NULL, msg, sizeof msg);
+	check(strcmp(msg, "a value step 2 of a BlockMetaCommand gives can't "
+		     "be given to its argument (block number 7 of the "
+		     "mission, value number 1; give the mission for their "
+		     "names)") == 0,
+	      "the message of a step's value");
+}
+
+/** Checks the durations commanding.xtce gives: a CheckWindow's times, a
+ * transmission constraint's timeOut and an alarm suspension's
+ * suspenseTime, each read into its parts and length.
+ *
+ * @param m    The mission.
+ * @param cmd  The meta-command. */
+static void check_durations(const xtce_dyn_mission *m, xtce_dyn_node cmd)
+{
+	xtce_dyn_duration d;
+
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_START,
+					    &d),
+		 m, "the accepted verifier's start")
+	      && !d.negative && d.seconds == 1 && d.nanoseconds == 0
+	      && d.fixed && d.fixed_seconds == 1 && d.fixed_nanoseconds == 0,
+	      "a window starting at 1 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 0, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the accepted verifier's stop")
+	      && d.fixed && d.fixed_seconds == 5,
+	      "a window stopping at 5 s");
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_STOP,
+					    &d),
+		 m, "the execution verifier's stop")
+	      && d.minutes == 1 && d.seconds == 0 && d.fixed
+	      && d.fixed_seconds == 60,
+	      "a window stopping at a minute");
+	/* No timeToStartChecking: the window's origin, PT0S, under
+	 * check-window-start:window-origin (undefined 144). */
+	check(ok(xtce_dyn_verifier_duration(m, cmd, 1, XTCE_DYN_CHECK_START,
+					    &d),
+		 m, "the execution verifier's start")
+	      && !d.negative && d.seconds == 0 && d.fixed
+	      && d.fixed_seconds == 0 && d.fixed_nanoseconds == 0,
+	      "a start not given is the window's origin");
+	check(xtce_dyn_verifier_duration(m, cmd, 3, XTCE_DYN_CHECK_STOP, &d)
+	      .error == XTCE_DYN_ERROR_NO_DURATION, "a window of algorithms");
+	check(xtce_dyn_verifier_duration(m, cmd, 0, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "an end that isn't known");
+	check(ok(xtce_dyn_constraint_time_out(m, cmd, 0, &d), m,
+		 "the constraint's timeOut")
+	      && d.fixed && d.fixed_seconds == 3,
+	      "a timeOut of 3 s");
+	check(xtce_dyn_constraint_time_out(m, cmd, 1, &d).error
+	      == XTCE_DYN_ERROR_NO_DURATION, "a constraint with no timeOut");
+	check(ok(xtce_dyn_alarm_suspension_time(m, cmd, 0, &d), m,
+		 "the suspension's time")
+	      && d.fixed && d.fixed_seconds == 10,
+	      "alarms suspended for 10 s");
+	check(xtce_dyn_alarm_suspension_time(m, cmd, 2, &d).error
+	      == XTCE_DYN_ERROR_NO_SUSPENSION, "past the last suspension");
 }
 
 /** Checks commanding.xtce's BlockMetaCommand Sat/Sub/Seq, which sends
@@ -3246,6 +5560,7 @@ static void check_blocks(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 		 == XTCE_DYN_ERROR_FOREIGN
 	      && xtce_dyn_block_step_count(m, other) == 0,
 	      "a block handle of no mission");
+	check_pack_block(m, seq, other);
 	check(xtce_dyn_block_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd",
 					  &seq, NULL, 0, NULL).status
 	      == XTCE_DYN_STATUS_LOOKUP, "a meta-command isn't a block");
@@ -3285,6 +5600,7 @@ static void run_commanding(const char *dir)
 		free(doc);
 		return;
 	}
+	check_constraint_sense(docs, readings);
 	free(readings);
 	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd", &cmd,
 				     NULL, 0, NULL),
@@ -3296,6 +5612,7 @@ static void run_commanding(const char *dir)
 		check_interlock(m, cmd);
 		check_parameters_to_set(m, cmd);
 		check_suspensions(m, cmd);
+		check_durations(m, cmd);
 		check_blocks(m, cmd);
 	}
 	if (ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/Ack", &ack, NULL,
@@ -3346,6 +5663,401 @@ static void run_commanding(const char *dir)
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
 	check(strstr(msg, "no verifier of the meta-command") != NULL, msg);
 	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
+/** Reads set-on-failed.xtce with the --resolve-open readings given, and
+ * gives the first parameter to set of one of its meta-commands, the one
+ * at failed, and that the second, at complete, has no failed_when.
+ *
+ * @param docs     The document.
+ * @param resolve  The readings, a --resolve-open value.
+ * @param name     The meta-command's qualified name.
+ * @param out      Where the first parameter to set's numbers go.
+ * @return         Whether the document was read and both were given. */
+static bool failed_to_set(xtce_dyn_document *docs, const char *resolve,
+			  const char *name, xtce_dyn_parameter_to_set_info *out)
+{
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_parameter_to_set_info other;
+	bool got;
+
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL),
+		NULL, resolve))
+		return false;
+	got = ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), name, &cmd, NULL,
+				       0, NULL),
+		 m, name)
+	      && ok(xtce_dyn_parameter_to_set(m, cmd, 0, out), m,
+		    "the parameter to set at failed")
+	      && out->set_on == XTCE_DYN_VERIFICATION_FAILED
+	      && ok(xtce_dyn_parameter_to_set(m, cmd, 1, &other), m,
+		    "the parameter to set at complete")
+	      && other.set_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && !other.has_failed_when;
+	xtce_dyn_mission_free(m);
+	return got;
+}
+
+/** Checks the readings of --resolve-open set-on-failed (undefined 154)
+ * and set-on-failed-unverified (undefined 155) on set-on-failed.xtce:
+ * each one's reject, the default, refuses it, and each reading that
+ * accepts it gives its failed_when, XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER
+ * for Checked, which has a FailedVerifier, and XTCE_DYN_FAILED_WHEN_NEVER
+ * or XTCE_DYN_FAILED_WHEN_AT_RELEASE for Unchecked, which hasn't.
+ *
+ * @param dir  The directory of the demo mission's files. */
+static void run_set_on_failed(const char *dir)
+{
+	static const char on[] = "set-on-failed:failed-verifier";
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_parameter_to_set_info s;
+	xtce_dyn_result r;
+
+	snprintf(path, sizeof path, "%s/set-on-failed.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	r = xtce_dyn_mission_read(docs, 1, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "set-on-failed:reject refuses a parameter to set at failed");
+	xtce_dyn_read_error_free(err);
+	err = NULL;
+	r = xtce_dyn_mission_read_resolved(docs, 1, on, &m, &err);
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
+	      "set-on-failed-unverified:reject refuses one on a command "
+	      "without a FailedVerifier");
+	xtce_dyn_read_error_free(err);
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:never",
+			    "/Sat/Checked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER,
+	      "set-on-failed:failed-verifier: made when the FailedVerifier "
+	      "passes");
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:never",
+			    "/Sat/Unchecked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_NEVER,
+	      "set-on-failed-unverified:never: never made");
+	check(failed_to_set(docs,
+			    "set-on-failed:failed-verifier,"
+			    "set-on-failed-unverified:assumed",
+			    "/Sat/Unchecked", &s)
+	      && s.has_failed_when
+	      && s.failed_when == XTCE_DYN_FAILED_WHEN_AT_RELEASE,
+	      "set-on-failed-unverified:assumed: made at release");
+	free(doc);
+}
+
+/* The levels of X and Y in one packet of percent-change-baseline.xtce. */
+typedef int level_pair[2];
+
+/* The levels a packet's alarms are given, in order. */
+struct levels {
+	/* How many were given. */
+	size_t n;
+	/* Each level, the first two kept. */
+	int level[2];
+};
+
+/** Keeps a level, as xtce_dyn_monitor_alarms gives it.
+ *
+ * @param ctx      The struct levels.
+ * @param pattern  The value's name, `[]` where each index goes.
+ * @param len      Its length.
+ * @param index    Its indices.
+ * @param rank     How many there are.
+ * @param level    Its level. */
+static void keep_pair_level(void *ctx, const char *pattern, size_t len,
+		       const unsigned *index, size_t rank, int level)
+{
+	struct levels *l = (struct levels *)ctx;
+
+	(void)pattern;
+	(void)len;
+	(void)index;
+	(void)rank;
+	if (l->n < 2)
+		l->level[l->n] = level;
+	l->n++;
+}
+
+/** Checks the levels of X and Y, as percentages of their earlier samples,
+ * in a run of packets of the mission of
+ * tests/mission/percent-change-baseline.xtce read with some readings
+ * (incomplete 22).
+ *
+ * @param doc       The mission.
+ * @param readings  The --resolve-open value it is read with.
+ * @param values    The value of X in each packet, and of Y too where `y`
+ *                  is NULL.
+ * @param y         The value of Y in each packet, or NULL.
+ * @param n         How many packets there are.
+ * @param want      The levels of X and Y in each packet; -1 for no level.
+ *                  Where X has none, the monitor fails with
+ *                  XTCE_PK_PERCENT_OF_ZERO naming X, having still given
+ *                  every level, and the run goes on. */
+static void percent_run(const char *doc, const char *readings,
+			const int8_t *values, const int8_t *y, size_t n,
+			const level_pair *want)
+{
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_monitor *mon = NULL;
+	xtce_dyn_node p, got;
+	size_t i;
+
+	docs[0] = XTCE_DYN_DOC(NULL, doc, strlen(doc));
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, readings, &m, NULL),
+		NULL, readings))
+		return;
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_monitor_new(m, &mon), m, "a monitor");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/PercentBaseline/P", &p,
+			      NULL, 0, NULL),
+	   m, "P");
+	for (i = 0; i < n; i++) {
+		const uint8_t data[2] = {(uint8_t)values[i],
+					 (uint8_t)(y != NULL ? y[i]
+						   : values[i])};
+		struct levels l = {0, {0, 0}};
+		xtce_dyn_result r;
+
+		if (!ok(xtce_dyn_unpack(m, p, data, sizeof data, scratch,
+					&got),
+			m, "unpacking P"))
+			break;
+		r = xtce_dyn_monitor_alarms(m, scratch, mon, (double)i,
+					    keep_pair_level, &l);
+		check(l.n == 2 && l.level[0] == want[i][0]
+		      && l.level[1] == want[i][1],
+		      readings);
+		if (want[i][0] == -1) {
+			char msg[1024];
+
+			check(r.status == XTCE_DYN_STATUS_PACKET
+			      && r.packet == XTCE_PK_PERCENT_OF_ZERO,
+			      readings);
+			/* The message names the settings as a C program
+			 * writes them, not the library's or the tcs-xtce
+			 * program's. */
+			xtce_dyn_describe(&r, m, msg, sizeof msg);
+			check(strstr(msg, "the resolve argument "
+				     "\"percent-change-baseline-zero:error\"")
+			      != NULL
+			      && strstr(msg, "the resolve argument "
+					"\"percent-change-baseline-zero:"
+					"no-alarm\"") != NULL
+			      && strstr(msg, "--resolve-open") == NULL
+			      && strstr(msg, "Resolutions::parse") == NULL,
+			      msg);
+			check(strstr(msg, "the alarm of X") != NULL, msg);
+			continue;
+		}
+		if (!ok(r, m, readings))
+			break;
+	}
+	xtce_dyn_monitor_free(mon);
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_mission_free(m);
+}
+
+/** Checks what a change alarm's percentage of an earlier sample of 0 or
+ * below is under each reading of percent-change-baseline-zero and
+ * percent-change-baseline-negative (incomplete 22), that each one's
+ * reject refuses the mission, and that an empty --resolve-open value or
+ * item is refused.
+ *
+ * @param dir  The directory of the test missions. */
+static void run_percent_change_baseline(const char *dir)
+{
+	static const int8_t values[] = {0, 5, 0, 0, -10, -5};
+	static const int8_t negative[] = {-10, -5};
+	/* Q394: X's rise from 0 can't be judged, but Y's fall from 10 to 5
+	 * is. */
+	static const int8_t x_from_0[] = {0, 5};
+	static const int8_t y_from_10[] = {10, 5};
+	enum { N = XTCE_PK_NORMAL, W = XTCE_PK_WARNING, F = -1 };
+	/* A change from 0 fails, but its sample is recorded (Q404): 0 after
+	 * 5 is judged, and -5 after -10. */
+	static const level_pair fails[] = {
+		{N, N}, {F, F}, {N, W}, {F, F}, {F, F}, {W, N},
+	};
+	static const level_pair others_judged[] = {{N, N}, {F, W}};
+	static const level_pair absolute[] = {{N, N}, {W, N}};
+	static const level_pair no_alarm[] = {
+		{N, N}, {N, N}, {N, W}, {N, N}, {N, N}, {N, W},
+	};
+	static const level_pair infinite[] = {
+		{N, N}, {W, N}, {N, W}, {N, N}, {N, W}, {W, N},
+	};
+	static const char *const empty[] = {
+		"name-scope:local,,overlap:overwrite",
+		",name-scope:local",
+		"name-scope:local,",
+		"",
+	};
+	static const char *const empty_match[] = {
+		"aggregate-array:yamcs,,json-initial:yamcs",
+		",aggregate-array:yamcs",
+		"aggregate-array:yamcs,",
+		"",
+	};
+	/* An --allow-behaviour value that is refused, and what its message
+	 * says. */
+	static const struct {
+		const char *value;
+		const char *says;
+	} bad_allow[] = {
+		{ "", "a value is empty" },
+		{ "alarms,,verifiers", "item 2" },
+		{ "alarm", "'alarm' is not a kind of behaviour" },
+		{ "alarms ,verifiers", "item 1, column 7: a space comes "
+				       "before the comma" },
+		{ "alarms,  verifiers", "item 2, column 9: a space starts "
+					"the item" },
+		{ "alarms,\tverifiers", "item 2, column 8: a tab starts "
+					"the item" },
+		{ " alarms", "item 1, column 1: a space starts the item" },
+		{ "alarms ", "item 1, column 7: a space ends the value" },
+		{ "ala rms", "item 1, column 4: a space is inside the item" },
+	};
+	static const char *const good_allow[] = {
+		"alarms", "alarms,verifiers", "alarms, verifiers", "all",
+	};
+	char path[4096];
+	size_t len, i;
+	unsigned char *raw;
+	char *doc;
+	xtce_dyn_document docs[1];
+
+	snprintf(path, sizeof path, "%s/percent-change-baseline.xtce", dir);
+	raw = slurp(path, &len);
+	check(raw != NULL, path);
+	if (raw == NULL)
+		return;
+	doc = (char *)malloc(len + 1);
+	check(doc != NULL, "room for the mission");
+	if (doc == NULL) {
+		free(raw);
+		return;
+	}
+	memcpy(doc, raw, len);
+	doc[len] = '\0';
+	free(raw);
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	for (i = 0; i < 2; i++) {
+		static const char *const rejects[] = {
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-negative:absolute",
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-zero:infinite",
+		};
+		static const char *const named[] = {
+			"what the change is when that sample is 0 (incomplete "
+			"22)",
+			"divided by a negative sample or by its absolute value "
+			"(incomplete 22)",
+		};
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_resolved(
+			docs, 1, rejects[i], &m, &why);
+
+		check(r.status != XTCE_DYN_STATUS_OK && m == NULL
+		      && read_error_says(why, named[i]),
+		      named[i]);
+		xtce_dyn_mission_free(m);
+	}
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:tcsxtce-0,"
+		    "percent-change-baseline-negative:tcsxtce-0",
+		    values, NULL, 6, fails);
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:tcsxtce-0,"
+		    "percent-change-baseline-negative:tcsxtce-0",
+		    x_from_0, y_from_10, 2, others_judged);
+	percent_run(doc, "change-too-few:normal,change-sign:signed,"
+			 "all:tcsxtce-0",
+		    negative, NULL, 2, absolute);
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:no-alarm,"
+		    "percent-change-baseline-negative:signed",
+		    values, NULL, 6, no_alarm);
+	/* The last reading of an issue wins: reject, then infinite. */
+	percent_run(doc,
+		    "change-too-few:normal,change-sign:signed,"
+		    "percent-change-baseline-zero:reject,"
+		    "percent-change-baseline-negative:absolute,"
+		    "percent-change-baseline-zero:infinite",
+		    values, NULL, 6, infinite);
+	for (i = 0; i < sizeof empty_match / sizeof empty_match[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_match(
+			docs, 1, NULL, empty_match[i], 0, NULL, &m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_MATCH && m == NULL
+		      && read_error_says(why, *empty_match[i]
+					       ? "is empty"
+					       : "a value is empty"),
+		      "an empty --match-implementation value or item");
+	}
+	for (i = 0; i < sizeof good_allow / sizeof good_allow[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_allow(
+			docs, 1,
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-zero:infinite,"
+			"percent-change-baseline-negative:absolute",
+			NULL, good_allow[i], 0, NULL, &m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_OK && m != NULL
+		      && why == NULL, good_allow[i]);
+		xtce_dyn_mission_free(m);
+	}
+	for (i = 0; i < sizeof bad_allow / sizeof bad_allow[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_allow(
+			docs, 1, NULL, NULL, bad_allow[i].value, 0, NULL, &m,
+			&why);
+
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_ALLOW && m == NULL
+		      && read_error_says(why, bad_allow[i].says),
+		      bad_allow[i].value);
+	}
+	for (i = 0; i < sizeof empty / sizeof empty[0]; i++) {
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_resolved(
+			docs, 1, empty[i], &m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_ARGUMENT
+		      && r.error == XTCE_DYN_ERROR_RESOLVE && m == NULL
+		      && read_error_says(why, *empty[i] ? "is empty"
+						      : "a value is empty"),
+		      "an empty --resolve-open value or item");
+	}
 	free(doc);
 }
 
@@ -3465,8 +6177,26 @@ int main(int argc, char **argv)
 	run_unlisted(docs, readings);
 	run_issue();
 	run_non_abstract_base();
+	run_abstract_packing();
+	run_string_escapes();
+	run_readings_batch2(argv[1]);
+	run_number_format();
+	run_command_alarm_check();
+	run_units();
+	run_metadata();
+	run_container_checks();
+	run_included_assignments(docs, readings);
 	run_name_scope();
+	run_percent_change_baseline(argv[1]);
+	run_setting_named_as_argument();
 	run_range();
+	run_raw_range();
+	run_float_int_raw();
+	run_not_yet_encoded_raw();
+	run_raw_no_encoding();
+	run_restriction_encode();
+	run_check_encode();
+	run_time_raw();
 	free(doc);
 	free(readings);
 	check(!xtce_dyn_emit("x", 1), "no decoder runs to take bytes");
@@ -3479,10 +6209,13 @@ int main(int argc, char **argv)
 	run_given(argv[1]);
 	run_raw_u128();
 	run_raw_input_refused();
+	run_derived_names(argv[1]);
+	run_validity_withhold(argv[1]);
 	run_two_rows(m);
 	run_required(m);
 	run_interface(m);
 	run_commanding(argv[1]);
+	run_set_on_failed(argv[1]);
 	if (failures != 0) {
 		fprintf(stderr, "dyn_test: %d checks failed\n", failures);
 		return 1;

@@ -38,9 +38,12 @@ RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
 # Their enumerations can hold values no label lists, and their types
 # values outside their ValidRanges, which XTCE leaves open (undefined 13,
 # contradictory 34): decoding refuses both, as tcs-xtce 0 did by default.
-# Their booleans are true or false (ambiguous 22).
+# Their booleans are true or false (ambiguous 22). Their absolute paths,
+# such as /PUS/pus-tm, start with a document's root's name, which XTCE
+# leaves open too (undefined 101).
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            $(XML:%=examples/split-mission/%) \
+           --resolve-open absolute-path:root-named \
            --resolve-open unlisted-enum:runtime-error \
            --resolve-open valid-range:runtime-error \
            --resolve-open boolean-value:boolean
@@ -76,6 +79,9 @@ $(BUILD)/split_mission_c: c/main.c c/rover.h $(PKT_H) $(RT_LIB) | $(BUILD)
 $(BUILD)/split_mission_cxx: c/main.c cxx/rover.h $(PKT_H) $(RT_LIB) | $(BUILD)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -I$(TOP)/cpp/include -Icxx -x c++ \
 		$< -x none $(RT_LIBS) -o $@
+
+# Both builds include the one error-text helper the examples share.
+$(BUILD)/split_mission_c $(BUILD)/split_mission_cxx: ../error-text.h
 
 # Built, when missing, by cpp/Makefile; `make examples` at the top
 # rebuilds it first.

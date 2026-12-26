@@ -29,22 +29,31 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::model::Mission;
+use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with in every test but those of the
 /// defaults: decode-then-test, a packet that a container derived from one
-/// that isn't abstract matches taken as the derived one, and one of
-/// derived-match's.
+/// that isn't abstract matches taken as the derived one, one of
+/// derived-match's, the bytes after a packet left, as a packet shorter
+/// than the bytes given is (undefined 92), and a value criteria fix filled
+/// in when the program leaves it unset (incomplete 7).
 const FIRST: &str = "forward-condition:decode-then-test,\
-                     non-abstract-base:derived,derived-match:first";
+                     non-abstract-base:derived,derived-match:first,\
+                     trailing-data:ignore-trailing,\
+                     restriction-encode:fill-missing";
 
 /// The same, with derived-match:most-derived.
 const DEEPEST: &str = "forward-condition:decode-then-test,\
-                       non-abstract-base:derived,derived-match:most-derived";
+                       non-abstract-base:derived,derived-match:most-derived,\
+                       trailing-data:ignore-trailing,\
+                       restriction-encode:fill-missing";
 
 /// The same, with derived-match:runtime-error.
 const RUNTIME: &str = "forward-condition:decode-then-test,\
-                       non-abstract-base:derived,derived-match:runtime-error";
+                       non-abstract-base:derived,derived-match:runtime-error,\
+                       trailing-data:ignore-trailing,\
+                       restriction-encode:fill-missing";
 
 /// Each packet the tests decode, and what each reading gives for it: the
 /// canonical text of the packet, with the bytes it takes, or `error` and
@@ -180,7 +189,7 @@ fn shown<P: std::fmt::Display>(
 fn the_defaults_refuse_both_points() {
     let text = doc();
     let got = match try_compile_with(&[&text], &Options::current("")) {
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with the defaults"),
     };
     // Tagged's criteria on its own entry, offering decode-then-test.
@@ -189,7 +198,11 @@ fn the_defaults_refuse_both_points() {
         "{got}"
     );
     assert!(got.contains("forward-condition:reject rejects it"), "{got}");
-    assert!(got.contains("other resolution, decode-then-test"), "{got}");
+    assert!(
+        got.contains("give --resolve-open forward-condition:decode-then-test"),
+        "{got}"
+    );
+    assert!(!got.contains("given-value"), "{got}");
     // Narrow, which isn't abstract and which Narrower derives from.
     assert!(got.contains("container /Pick/Narrow: it isn't"), "{got}");
     assert!(got.contains("other resolutions, derived, base"), "{got}");
@@ -198,7 +211,7 @@ fn the_defaults_refuse_both_points() {
         &[&text],
         &Options::current("non-abstract-base:derived"),
     ) {
-        Err(e) => e.to_string(),
+        Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with non-abstract-base:derived"),
     };
     assert!(got.contains("container /Pick/Narrow: it and"), "{got}");
@@ -224,7 +237,7 @@ fn an_include_condition_on_a_later_value_stays_refused() {
     );
     for flags in ["", "forward-condition:decode-then-test"] {
         let got = match try_compile_with(&[&text], &Options::current(flags)) {
-            Err(e) => e.to_string(),
+            Err(e) => e.render(Spelling::CommandLine),
             Ok(_) => panic!("{flags}: compiled"),
         };
         assert!(got.contains("tcs-xtce has no reading of it"), "{got}");

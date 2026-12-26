@@ -12,6 +12,13 @@ use crate::buffer::{buffer_of, Buffer};
 use crate::numbers::{int_from_le, low_bits, low_u128, low_u64};
 use crate::{bytes_of, raise, Kept, OrRaise, F};
 
+/// What `BitReader.save` gives and `restore` takes: the packet's length in
+/// bytes, the position, the furthest bit read, whether strings and binary
+/// data are least significant bit first, whether unused bits are checked,
+/// the bits a read past the end wanted, where the reads since the last
+/// move began, and the gaps waiting to be checked as flat pairs.
+type Saved = (usize, usize, usize, bool, bool, usize, usize, Vec<usize>);
+
 /// The order in which a field's groups of 8 bits combine, as generated
 /// code gives it: `"be"`, `"le"` or each byte's significance.
 pub(crate) enum Order {
@@ -100,10 +107,17 @@ impl<'py> Sum<'py> {
     /// # Arguments
     ///
     /// * `spec` - `("crc", width, polynomial, init, final_xor,
-    ///            reflect_data, reflect_remainder)`, `("sum", bits)`,
+    ///            reflect_data, reflect_remainder[, swap_remainder[,
+    ///            word, tail]])`, `word` and `tail` naming the
+    ///            readings of `--resolve-open data-reflect-word` and
+    ///            `data-reflect-tail` for little-endian data,
+    ///            `("sum", bits)`,
     ///            `("unix_sum",)`, `("fletcher", bits)`, `("adler32",)`,
     ///            `("luhn",)`, `("verhoeff",)`, `("damm",)`,
-    ///            `("xor", bits)`, `("parity", odd)` or
+    ///            `("sum_ones", bits)`, `("unix_sum_sysv",)`,
+    ///            `("fletcher_a_first", bits)`, `("fletcher_le", bits)`,
+    ///            `("xor", bits)`,
+    ///            `("parity", odd)` or
     ///            `("custom", function)`.
     ///
     /// # Returns
@@ -112,8 +126,9 @@ impl<'py> Sum<'py> {
     ///
     /// # Errors
     ///
-    /// `ValueError` for a kind there is none of, and the conversion's
-    /// error for a malformed tuple.
+    /// `ValueError` for a kind there is none of, or a CRC's word or tail
+    /// no reading names, and the conversion's error for a malformed
+    /// tuple.
     pub(crate) fn from_py(spec: &Bound<'py, PyAny>) -> PyResult<Self> {
         let kind = spec.get_item(0)?;
         let kind = kind.cast::<PyString>()?.to_str()?;
@@ -127,6 +142,14 @@ impl<'py> Sum<'py> {
                 final_xor: arg(4)?.extract()?,
                 reflect_data: arg(5)?.is_truthy()?,
                 reflect_remainder: arg(6)?.is_truthy()?,
+                // Left out by code generated before it was added.
+                swap_remainder: spec.len()? > 7 && arg(7)?.is_truthy()?,
+                // Left out for data whose bytes are taken in order.
+                little_endian: if spec.len()? > 9 {
+                    Some(little_endian(&arg(8)?, &arg(9)?)?)
+                } else {
+                    None
+                },
             },
             "sum" => pk::Checksum::Sum(bits()?),
             "unix_sum" => pk::Checksum::UnixSum,
@@ -137,6 +160,10 @@ impl<'py> Sum<'py> {
             "damm" => pk::Checksum::Damm,
             "xor" => pk::Checksum::Xor(bits()?),
             "parity" => pk::Checksum::Parity(arg(1)?.is_truthy()?),
+            "sum_ones" => pk::Checksum::SumOnes(bits()?),
+            "unix_sum_sysv" => pk::Checksum::UnixSumSysv,
+            "fletcher_a_first" => pk::Checksum::FletcherAFirst(bits()?),
+            "fletcher_le" => pk::Checksum::FletcherLe(bits()?),
             "custom" => return Ok(Self::Custom(arg(1)?)),
             other => {
                 return Err(PyValueError::new_err(format!(
@@ -283,11 +310,23 @@ impl Reader {
     ///
     /// The packet's length in bytes, the position, the furthest bit read,
     /// whether strings and binary data are least significant bit first,
-    /// whether unused bits are checked, and the bits a read that ran past
-    /// the end wanted.
-    fn save(&self) -> (usize, usize, usize, bool, bool, usize) {
+    /// whether unused bits are checked, the bits a read that ran past
+    /// the end wanted, where the reads since the last move began, and the
+    /// gaps waiting to be checked, as pairs of their first bit and the bit
+    /// after their last.
+    fn save(&self) -> Saved {
         let st = self.st;
-        (self.len, st.pos, st.end, st.lsb, st.check_unused, st.wanted)
+        let gaps = st.gaps[..2 * st.ngaps.min(pk::MAX_GAPS)].to_vec();
+        (
+            self.len,
+            st.pos,
+            st.end,
+            st.lsb,
+            st.check_unused,
+            st.wanted,
+            st.mark,
+            gaps,
+        )
     }
 
     /// Goes back to where [`Reader::save`] said the reader was.
@@ -298,12 +337,20 @@ impl Reader {
     ///
     /// # Errors
     ///
-    /// `ValueError` if the length is more than the packet's bytes.
-    fn restore(
-        &mut self,
-        saved: (usize, usize, usize, bool, bool, usize),
-    ) -> PyResult<()> {
-        let (len, pos, end, lsb, check_unused, wanted) = saved;
+    /// `ValueError` if the length is more than the packet's bytes, or the
+    /// gaps aren't pairs of at most `MAX_GAPS`.
+    fn restore(&mut self, saved: Saved) -> PyResult<()> {
+        let (len, pos, end, lsb, check_unused, wanted, mark, kept) = saved;
+        if kept.len() % 2 != 0 || kept.len() > 2 * pk::MAX_GAPS {
+            return Err(PyValueError::new_err(format!(
+                "BitReader.restore: {} gap bounds, where pairs of at most {} \
+                 are kept: give what save() gave",
+                kept.len(),
+                pk::MAX_GAPS
+            )));
+        }
+        let mut gaps = [0; 2 * pk::MAX_GAPS];
+        gaps[..kept.len()].copy_from_slice(&kept);
         if len > self.data.len() {
             return Err(PyValueError::new_err(format!(
                 "BitReader.restore: a length of {len} bytes, which is more \
@@ -318,6 +365,9 @@ impl Reader {
             lsb,
             check_unused,
             wanted,
+            mark,
+            gaps,
+            ngaps: kept.len() / 2,
         };
         Ok(())
     }
@@ -336,6 +386,8 @@ impl Reader {
     #[setter]
     fn set_pos(&mut self, pos: usize) {
         self.st.pos = pos;
+        // A move, not a read: what follows is read from here.
+        self.st.mark = pos;
     }
 
     /// The furthest bit read.
@@ -388,6 +440,31 @@ impl Reader {
     /// `PacketError` `Unused` if one of those bits is not zero.
     fn used_checked(&mut self, field: &Bound<'_, PyAny>) -> PyResult<usize> {
         self.with(|r| r.used_checked(F)).or_raise(field)
+    }
+
+    /// The bytes of the packet read so far, as `used_checked` gives them,
+    /// for a packet whose last byte, where it isn't whole, holds a value
+    /// read by `le_yamcs`, which fills each byte from its least
+    /// significant bit: the bits after the last entry in that byte are then
+    /// its most significant ones, and they are the ones checked, when asked
+    /// to, are zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `Unused` if one of those bits is not zero.
+    fn used_checked_fill(
+        &mut self,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<usize> {
+        self.with(|r| r.used_checked_fill(F)).or_raise(field)
     }
 
     /// Reads the bytes of strings and binary data, and their size tags,
@@ -769,7 +846,7 @@ impl Reader {
     ///
     /// # Errors
     ///
-    /// `PacketError` `NotInvertible` with no transform, `InvalidValue` if
+    /// `PacketError` `OneWay` with no transform, `InvalidValue` if
     /// it gives None, `TooLong` if it makes more than `cap` bytes,
     /// `BadPosition` off a byte boundary, `Truncated` past the packet's
     /// end, and `BadSize` unless it takes 0 to all of the bytes, `raw`
@@ -973,6 +1050,41 @@ fn check_64(bits: u32) -> PyResult<()> {
         )));
     }
     Ok(())
+}
+
+/// Reads how a CRC takes little-endian data from the names generated
+/// code gives (`--resolve-open data-reflect:little-endian`).
+///
+/// # Arguments
+///
+/// * `word` - The reading of `data-reflect-word`, such as `"crc-width"`.
+/// * `tail` - The reading of `data-reflect-tail`, such as `"pad-front"`.
+///
+/// # Returns
+///
+/// How the CRC takes its data.
+///
+/// # Errors
+///
+/// `ValueError` if either names no reading, and the conversion's error
+/// if either isn't a string.
+fn little_endian(
+    word: &Bound<'_, PyAny>,
+    tail: &Bound<'_, PyAny>,
+) -> PyResult<pk::LittleEndian> {
+    let word: String = word.extract()?;
+    let tail: String = tail.extract()?;
+    let bad = |what: &str, name: &str| {
+        PyValueError::new_err(format!(
+            "{name:?} is not a reading of --resolve-open {what}"
+        ))
+    };
+    Ok(pk::LittleEndian {
+        word: pk::DataWord::from_name(&word)
+            .ok_or_else(|| bad("data-reflect-word", &word))?,
+        tail: pk::DataTail::from_name(&tail)
+            .ok_or_else(|| bad("data-reflect-tail", &tail))?,
+    })
 }
 
 /// Gives how many bytes a transform says it took, as the runtime checks
@@ -1421,7 +1533,7 @@ impl Writer {
     ///
     /// # Errors
     ///
-    /// `PacketError` `NotInvertible` with no transform, `InvalidValue` if
+    /// `PacketError` `OneWay` with no transform, `InvalidValue` if
     /// it gives None, `TooLong` if it makes more than `cap` bytes, and
     /// `BadSize` if not `raw`; and what `f` raises.
     fn transform(

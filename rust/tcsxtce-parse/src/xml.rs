@@ -546,8 +546,10 @@ pub fn not_one_of<'v>(
 
 /// The values of attributes that an XTCE document other than the 1.3
 /// schema gives, and the schema refuses: the attribute's local name, the
-/// value, and where it comes from.
-const DEPARTURES: [(&str, &str, &str); 5] = [
+/// value, and where it comes from, ordered by attribute and then value.
+/// The integer encodings' other spellings have no reading (contradictory
+/// 47): each would accept a document every XTCE schema refuses.
+const DEPARTURES: [(&str, &str, &str); 9] = [
     (
         "consequenceLevel",
         "distress",
@@ -583,6 +585,39 @@ const DEPARTURES: [(&str, &str, &str); 5] = [
          4.4.5.3.3.4, p. 4-172) and the XTCE specification's text \
          (6.1.3.2.5), but not in the XTCE 1.3 schema (contradictory 63 in \
          xtce-issues)",
+    ),
+    (
+        "encoding",
+        "onesCompliment",
+        "\"onesCompliment\" is the XTCE 1.1 schema's spelling and the XTCE \
+         specification's text's (6.1.2.1); the XTCE 1.3 schema's is \
+         \"onesComplement\" (contradictory 47 in xtce-issues); tcs-xtcee \
+         converts a document from XTCE 1.1",
+    ),
+    (
+        "encoding",
+        "signed",
+        "\"signed\" appears in the Green Book's Table 4-18 (CCSDS \
+         660.1-G-2, 4.3.2.5.3, p. 4-120), but in no XTCE schema; the \
+         signed integer encodings are \"twosComplement\", \
+         \"onesComplement\" and \"signMagnitude\" (contradictory 47 in \
+         xtce-issues)",
+    ),
+    (
+        "encoding",
+        "signedMagnitude",
+        "\"signedMagnitude\" appears in the Green Book's Tables 4-6 and 4-15 \
+         (CCSDS 660.1-G-2, pp. 4-112 and 4-117), but in no XTCE schema; \
+         every schema spells it \"signMagnitude\" (contradictory 47 in \
+         xtce-issues)",
+    ),
+    (
+        "encoding",
+        "twosCompliment",
+        "\"twosCompliment\" is the XTCE 1.1 schema's spelling and the XTCE \
+         specification's text's (6.1.2.1); the XTCE 1.3 schema's is \
+         \"twosComplement\" (contradictory 47 in xtce-issues); tcs-xtcee \
+         converts a document from XTCE 1.1",
     ),
 ];
 
@@ -1276,6 +1311,11 @@ pub struct Reader<'a> {
     /// read, by its elements' names alone, as `--match-implementation
     /// element-namespace:yamcs` asks, rather than refused.
     earlier_by_name: bool,
+    /// Whether a reference of `ExpandedNameReferenceWithPathType` may have
+    /// an index or a member after a name of one character, as
+    /// `--resolve-open path-short-name:any-name` asks (contradictory 89),
+    /// rather than refused.
+    short_name_any: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -1337,6 +1377,7 @@ impl<'a> Reader<'a> {
             bindings: Vec::with_capacity(8),
             overflow_to_infinity: false,
             earlier_by_name: false,
+            short_name_any: false,
         }
     }
 
@@ -1832,7 +1873,10 @@ impl<'a> Reader<'a> {
 
     /// Says how a finite number too large for a double is read, as
     /// `--resolve-open double-overflow` does (undefined 99): refused, the
-    /// default, or as an infinity of its sign.
+    /// default, or as an infinity of its sign; and how a reference with an
+    /// index or a member after a name of one character is, as
+    /// `--resolve-open path-short-name` does (contradictory 89): refused,
+    /// the default, or taken.
     ///
     /// # Arguments
     ///
@@ -1840,6 +1884,7 @@ impl<'a> Reader<'a> {
     pub fn resolve_open(&mut self, resolve: &crate::resolve::Resolutions) {
         self.overflow_to_infinity = resolve.is("double-overflow", "infinity");
         self.earlier_by_name = resolve.departs("element-namespace").is_some();
+        self.short_name_any = resolve.is("path-short-name", "any-name");
     }
 
     /// Reads a root element in an earlier XTCE version's namespace, which
@@ -1913,6 +1958,45 @@ impl<'a> Reader<'a> {
     /// attribute other than a namespace declaration or a prefixed one,
     /// or its content is not a valid `V`.
     pub fn read_leaf<V: Value>(&mut self) -> Result<V> {
+        self.open_leaf()?;
+        self.read_value()
+    }
+
+    /// Reads a child element holding a name reference, one of the
+    /// schema's `NameReference...Type`s, refusing one that holds white
+    /// space.
+    ///
+    /// # Returns
+    ///
+    /// The reference.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Reader::read_leaf`] does, and if the reference holds
+    /// white space, which no name reference may hold.
+    pub fn read_reference_leaf(&mut self) -> Result<String> {
+        let tag = self.open_leaf()?;
+        let v: String = self.read_value()?;
+        if has_xml_space(&v) {
+            let what = format!("<{}>", tag.name);
+            let m = reference_with_space(&what, &v);
+            return Err(self.error_at(tag.offset, m));
+        }
+        Ok(v)
+    }
+
+    /// Opens a child element holding a scalar value, refusing any
+    /// attribute on it.
+    ///
+    /// # Returns
+    ///
+    /// Its start tag.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the next token is not a start tag, or the element has an
+    /// attribute other than a namespace declaration or a prefixed one.
+    fn open_leaf(&mut self) -> Result<Tag<'a>> {
         let tag = self.open()?;
         if !tag.raw_attrs.trim().is_empty() {
             for a in tag.attrs() {
@@ -1920,7 +2004,7 @@ impl<'a> Reader<'a> {
                 self.unknown_attr(&tag, k)?;
             }
         }
-        self.read_value()
+        Ok(tag)
     }
 
     /// Reads a child element holding a complex value.
@@ -1966,6 +2050,124 @@ impl<'a> Reader<'a> {
             .map_err(|m| on(m, departure(local_name(name), &s)))?;
         let where_ = || format!("attribute {name} on <{}>", tag.name);
         self.not_overflowed(v, &s, where_, tag.offset)
+    }
+
+    /// Parses an attribute holding a reference of XTCE 1.3's
+    /// `ExpandedNameReferenceWithPathType`: refuses one holding white
+    /// space as [`Reader::attr_reference`] does, then one that no reading
+    /// of the type allows, and one with an index or a member after a name
+    /// of one character unless `--resolve-open path-short-name:any-name`
+    /// takes it (contradictory 89), and one with a name directly after an
+    /// index, as in `ab[1]c`, which the type's pattern allows and nothing
+    /// gives a meaning, under every reading (undefined 143). One holding a
+    /// `:` is left to `--resolve-open alias-refs`; see
+    /// [`crate::path_reference`].
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`  - The start tag the attribute is on.
+    /// * `name` - The attribute's name, as written.
+    /// * `raw`  - Its value, as written, between its quotes.
+    ///
+    /// # Returns
+    ///
+    /// The reference.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Reader::attr_reference`] does; at the start tag, if no
+    /// reading allows the reference, saying what a reference is; and,
+    /// under `path-short-name:reject`, the default, if its name before an
+    /// index or a member is one character, naming the resolution that
+    /// takes it; and, under every reading, if a name follows an index
+    /// directly, saying to put a `.` before a member's name.
+    pub fn attr_path_reference(
+        &self,
+        tag: &Tag<'a>,
+        name: &str,
+        raw: &'a str,
+    ) -> Result<String> {
+        use crate::path_reference::{self as pr, Form};
+        let v = self.attr_reference(tag, name, raw)?;
+        let where_ = || format!("attribute {name} on <{}>", tag.name);
+        match pr::form(&v) {
+            Form::Valid | Form::Alias => Ok(v),
+            Form::NameAfterIndex { at } => Err(self.error_at(
+                tag.offset,
+                format!(
+                    "{}: {}",
+                    where_(),
+                    pr::name_after_index_message(&v, at)
+                ),
+            )),
+            Form::ShortName { .. } if self.short_name_any => Ok(v),
+            Form::ShortName { name: one } => Err(self.error_at(
+                tag.offset,
+                crate::resolve::rejection(
+                    "path-short-name",
+                    &where_(),
+                    &pr::short_name_message(&v, one),
+                ),
+            )),
+            Form::Invalid => Err(self.error_at(
+                tag.offset,
+                format!("{}: {}", where_(), pr::invalid_message(&v)),
+            )),
+        }
+    }
+
+    /// Reads an attribute holding a name reference, one of the schema's
+    /// `NameReference...Type`s, refusing one that holds white space.
+    /// One of `ExpandedNameReferenceWithPathType` is read through
+    /// [`Reader::attr_path_reference`], which calls this first.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`  - The start tag the attribute is on.
+    /// * `name` - The attribute's name, as written.
+    /// * `raw`  - Its value, as written, between its quotes.
+    ///
+    /// # Returns
+    ///
+    /// The reference.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Reader::attr_value`] does, and, at the attribute, if
+    /// the reference holds white space, which no name reference may hold.
+    pub fn attr_reference(
+        &self,
+        tag: &Tag<'a>,
+        name: &str,
+        raw: &'a str,
+    ) -> Result<String> {
+        let v: String = self.attr_value(tag, name, raw)?;
+        if has_xml_space(&v) {
+            let what = format!("attribute {name} on <{}>", tag.name);
+            let m = reference_with_space(&what, raw);
+            return Err(self.error_at(self.offset_of(name, tag.offset), m));
+        }
+        Ok(v)
+    }
+
+    /// Gives where a slice of the input starts.
+    ///
+    /// # Arguments
+    ///
+    /// * `part`     - The slice.
+    /// * `fallback` - The offset to give if `part` isn't in the input.
+    ///
+    /// # Returns
+    ///
+    /// The byte offset of `part` in the input, or `fallback`.
+    fn offset_of(&self, part: &str, fallback: usize) -> usize {
+        let start = self.src.as_ptr() as usize;
+        let at = part.as_ptr() as usize;
+        if at >= start && at + part.len() <= start + self.src.len() {
+            at - start
+        } else {
+            fallback
+        }
     }
 
     /// Gives the namespace a prefix is bound to on a start tag: by the
@@ -2199,18 +2401,42 @@ impl<'a> Reader<'a> {
     ///
     /// # Returns
     ///
-    /// The error; for an element with none, saying it is empty.
+    /// The error: if another child element follows, saying it isn't one
+    /// XTCE allows there; for an element with none, saying it is empty;
+    /// or the error from reading the next token.
     pub fn too_few(&mut self, what: &str, min: usize, found: usize) -> Error {
+        let choices: Vec<&str> = what.split('|').collect();
+        let listed = match choices.as_slice() {
+            [one] => format!("<{one}>"),
+            [head @ .., last] => {
+                format!("<{}> or <{last}>", head.join(">, <"))
+            }
+            [] => "element".to_string(),
+        };
+        match self.peek_child() {
+            Ok(Some(local)) => {
+                // The child's start tag is peeked: name it as written.
+                let other = match self.peek_token() {
+                    Ok(Token::Start(t)) => t.name,
+                    _ => local,
+                };
+                let parent = self.current();
+                let one = if choices.len() == 1 { "it" } else { "one" };
+                return self.error(format!(
+                    "unexpected element <{other}> in <{parent}>, where XTCE \
+                     requires {listed}: give {one} there, or remove \
+                     <{other}> if it doesn't belong in <{parent}>"
+                ));
+            }
+            Ok(None) => {}
+            Err(e) => return e,
+        }
         if found == 0 && min == 1 {
-            let choices: Vec<&str> = what.split('|').collect();
-            let need = match choices.as_slice() {
-                [one] => format!("<{one}>"),
+            let need = if choices.len() > 4 {
                 // Too many to list: name what is empty instead.
-                many if many.len() > 4 => "element".to_string(),
-                [head @ .., last] => {
-                    format!("<{}> or <{last}>", head.join(">, <"))
-                }
-                [] => "element".to_string(),
+                "element".to_string()
+            } else {
+                listed
             };
             return self.error(format!(
                 "<{}> is empty; XTCE requires at least one {need} in it: \
@@ -2222,6 +2448,48 @@ impl<'a> Reader<'a> {
             "expected at least {min} <{what}> elements, found {found}"
         ))
     }
+}
+
+/// Tells whether text holds a character that XML Schema's
+/// `xs:normalizedString` counts as white space: a space, a tab, a line
+/// feed or a carriage return.
+///
+/// # Arguments
+///
+/// * `s` - The text.
+///
+/// # Returns
+///
+/// Whether it holds one.
+fn has_xml_space(s: &str) -> bool {
+    s.contains([' ', '\t', '\n', '\r'])
+}
+
+/// Says that a name reference holds white space, and how to put it
+/// right.
+///
+/// XTCE 1.3's schema gives each of its name reference types a pattern
+/// none of whose parts matches a space or a tab, on an
+/// `xs:normalizedString`, which turns a tab or a line break into a space
+/// first; so no reference holding white space is valid.
+///
+/// # Arguments
+///
+/// * `what`    - What holds the reference, such as `attribute
+///               parameterRef on <ParameterRefEntry>`.
+/// * `written` - The reference, as written.
+///
+/// # Returns
+///
+/// The message, without where the reference is.
+fn reference_with_space(what: &str, written: &str) -> String {
+    format!(
+        "{what}: the reference {} holds white space (a space, a tab or a \
+         line break), which XTCE 1.3 allows in no reference: a reference is \
+         the name of an item, perhaps with a path of SpaceSystem names \
+         before it, and no name holds white space; remove the white space",
+        crate::pyfmt::repr(written)
+    )
 }
 
 /// Replaces entity and character references and normalizes line endings.

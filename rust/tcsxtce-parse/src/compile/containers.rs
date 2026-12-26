@@ -107,6 +107,49 @@ pub fn has_transform(be: Bin<'_>) -> bool {
     be.is_some_and(|b| container_transform(b).is_some())
 }
 
+/// Says whether the bases in a container's chain declare at least one
+/// entry, which the container inherits: the condition under which
+/// `--resolve-open derived-check-span` and `derived-transform-span`
+/// (undefined 159 and 160) arise. An entry with an IncludeCondition
+/// counts, as it is declared whether or not it is there.
+///
+/// # Arguments
+///
+/// * `chain` - The container's chain, its bases first and itself last, as
+///             [`Compiler::include_chain`] gives it.
+///
+/// # Returns
+///
+/// Whether a base declares an entry.
+pub fn inherits_entries(
+    chain: &[(Key, &x::SequenceContainerType, Key)],
+) -> bool {
+    chain.split_last().is_some_and(|(_, bases)| {
+        bases.iter().any(|b| !b.1.entry_list.items.is_empty())
+    })
+}
+
+/// Says whether compiled items hold an entry, for a command's bases
+/// (undefined 159 and 160): a value, a fixed value, a segment, or one
+/// under an IncludeCondition.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records the items refer to.
+///
+/// # Returns
+///
+/// Whether they hold one.
+pub fn holds_entries(items: &[Item], recs: &Records) -> bool {
+    walk(items, true, recs).iter().any(|i| {
+        matches!(
+            i,
+            Item::Value(_) | Item::Fixed(_) | Item::Segment(_) | Item::Cond(_)
+        )
+    })
+}
+
 /// What an entry located from its container's end takes.
 pub enum EndSized {
     /// A value's bits: its type's fixed size, or the span its count
@@ -446,6 +489,307 @@ impl<'a> Compiler<'a> {
         (sc.binary_encoding.as_ref(), path)
     }
 
+    /// Refuses, under `--resolve-open derived-check-span:reject`
+    /// (undefined 159), the ErrorDetectCorrect of a container without
+    /// transform algorithms that inherits entries from its bases: XTCE
+    /// doesn't say whether the check covers the packet, or the included
+    /// container, from its start, inherited entries too. `whole-packet`
+    /// reads it so.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`       - The container's BinaryEncoding.
+    /// * `inherits` - Whether it inherits at least one declared entry.
+    /// * `what`     - What the container is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the issue, where `reject` refuses it.
+    pub fn derived_check_span(
+        &self,
+        be: Bin<'_>,
+        inherits: bool,
+        what: &str,
+    ) -> Result<()> {
+        if !inherits
+            || has_transform(be)
+            || edc_items(be).is_empty()
+            || !self.resolve.is("derived-check-span", "reject")
+        {
+            return Ok(());
+        }
+        crate::resolve::rejected(
+            "derived-check-span",
+            what,
+            "it has an ErrorDetectCorrect check and no transform \
+             algorithms, and it inherits entries from its base containers. \
+             XTCE doesn't say whether the check covers those inherited \
+             entries too, from the start of the packet or of the included \
+             container, or only this container's own entries (undefined \
+             159)",
+        )
+    }
+
+    /// Applies `--resolve-open derived-transform-span` (undefined 160) to
+    /// a container with transform algorithms that inherits entries from
+    /// its bases, or, abstract and included, has the containers derived
+    /// from it matched after its entries: whether its transform covers
+    /// only its own entries, or the whole container. `whole-container`
+    /// reads only a container a ContainerRefEntry includes; a packet's
+    /// own container, a command's, and a container in the inheritance
+    /// of either have their bases' entries read on their own.
+    ///
+    /// # Arguments
+    ///
+    /// * `be`       - The container's BinaryEncoding.
+    /// * `inherits` - Whether it inherits at least one declared entry.
+    /// * `arms`     - Whether containers derived from it are matched
+    ///                after its entries (Green Book 5.5).
+    /// * `included` - Whether a ContainerRefEntry includes it.
+    /// * `what`     - What the container is, for the message.
+    ///
+    /// # Returns
+    ///
+    /// Whether its transform covers only its own entries; false where the
+    /// point doesn't arise, as the readings then agree.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the issue, where `reject` refuses it, or
+    /// `whole-container` is given for a container no ContainerRefEntry
+    /// includes.
+    pub fn own_transform(
+        &self,
+        be: Bin<'_>,
+        inherits: bool,
+        arms: bool,
+        included: bool,
+        what: &str,
+    ) -> Result<bool> {
+        if !has_transform(be) || !(inherits || arms) {
+            return Ok(false);
+        }
+        let from = match (inherits, arms) {
+            (true, true) => {
+                "entries it inherits from its base containers, and those of \
+                 the containers derived from it that are matched after it,"
+            }
+            (true, false) => "entries it inherits from its base containers",
+            _ => {
+                "entries of the containers derived from it that are matched \
+                 after it"
+            }
+        };
+        match self.resolve.get("derived-transform-span") {
+            "reject" => {
+                let why = format!(
+                    "it has transform algorithms, and XTCE doesn't say \
+                     whether they transform only its own entries or the \
+                     {from} too (undefined 160)"
+                );
+                if included {
+                    crate::resolve::rejected(
+                        "derived-transform-span",
+                        what,
+                        &why,
+                    )
+                } else {
+                    crate::resolve::rejected_offering(
+                        "derived-transform-span",
+                        what,
+                        &why,
+                        &["own-entries"],
+                    )
+                }
+            }
+            "whole-container" if !included => unsupported(format!(
+                "{what}: it has transform algorithms and inherits entries \
+                 from its base containers. \x02--resolve-open \
+                 derived-transform-span:whole-container was given, but it \
+                 reads only a container that a ContainerRefEntry includes. \
+                 This one isn't included that way: it is a packet's or a \
+                 command's own container, or a base of one, whose base \
+                 containers' entries are read as they stand (undefined \
+                 160). Give \x01--resolve-open \
+                 derived-transform-span:own-entries to transform only its \
+                 own entries, or include the container with a \
+                 ContainerRefEntry"
+            )),
+            "whole-container" => Ok(false),
+            _ => Ok(true),
+        }
+    }
+
+    /// Refuses, as `--resolve-open check-into-transform:reject` does
+    /// (undefined 74), a base container's ErrorDetectCorrect whose bits
+    /// may run into the entries of a container derived from it that are
+    /// transformed on their own, as `derived-transform-span:own-entries`
+    /// transforms them (undefined 160): the check, outside the transform,
+    /// would cover transformed data. A check stops before them only where
+    /// it runs from the start up to its field (`check-span:to-field`) and
+    /// its field is in a base, whose entries come first.
+    ///
+    /// # Arguments
+    ///
+    /// * `chain` - The derived container's chain, its bases first.
+    /// * `what`  - What the derived container is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming undefined 74, for such a check.
+    pub fn base_checks_into_own(
+        &self,
+        chain: &[(Key, &x::SequenceContainerType, Key)],
+        what: &str,
+    ) -> Result<()> {
+        use x::ErrorDetectCorrectChoice as E;
+        let Some((_, bases)) = chain.split_last() else {
+            return Ok(());
+        };
+        let to_field = self.resolve.is("check-span", "to-field");
+        let in_bases = |name: &str| {
+            bases.iter().any(|(_, c, _)| {
+                c.entry_list.items.iter().any(|e| {
+                    matches!(
+                        e,
+                        x::EntryListChoice::ParameterRefEntry(p)
+                            if p.parameter_ref == name
+                    )
+                })
+            })
+        };
+        for (_, b, bkey) in bases {
+            for (_, v) in edc_items(b.binary_encoding.as_ref()) {
+                let (pref, reference) = match v {
+                    E::Checksum(c) => (&c.parameter_ref, c.reference),
+                    E::CRC(c) => (&c.parameter_ref, c.reference),
+                    E::XOR(c) => (&c.parameter_ref, c.reference),
+                    E::Parity(c) => (&c.parameter_ref, c.reference),
+                };
+                let field = pref.as_deref().unwrap_or("");
+                let from_end = reference.map(|r| r.as_str()) == Some("end");
+                let outside = in_bases(field);
+                if to_field && !from_end && outside {
+                    continue;
+                }
+                if !outside {
+                    return crate::resolve::rejected(
+                        "check-into-transform",
+                        what,
+                        &format!(
+                            "the ErrorDetectCorrect of its base container \
+                             {}, whose field {field} isn't in a base, may \
+                             cover its own entries, which its transform \
+                             algorithms transform on their own (undefined \
+                             160). XTCE doesn't say whether the check covers \
+                             their bytes on the wire or before the transform \
+                             (undefined 74)",
+                            qname(bkey)
+                        ),
+                    );
+                }
+                self.check_into_own(&qname(bkey), field, what)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies `--resolve-open transform-check` (undefined 27) to an
+    /// ErrorDetectCorrect check of a container with transform algorithms,
+    /// or of one it includes, whose field is inside the transformed data:
+    /// `before` reads it over the bytes before the transform; `reject`
+    /// and `after`, which reads only a check whose field is outside the
+    /// transformed data, refuse it.
+    ///
+    /// # Arguments
+    ///
+    /// * `what` - What the container is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the issue, unless the reading is `before`.
+    fn check_in_transform(&self, what: &str) -> Result<()> {
+        let why = "an ErrorDetectCorrect check of a container with transform \
+                   algorithms, or of one it includes, covers its bytes before \
+                   the transform by one reading and on the wire by another \
+                   (undefined 27)";
+        match self.resolve.get("transform-check") {
+            "reject" => crate::resolve::rejected_offering(
+                "transform-check",
+                what,
+                why,
+                &["before"],
+            ),
+            "after" => unsupported(format!(
+                "{what}: it has an ErrorDetectCorrect check whose field is \
+                 inside the data its transform algorithms transform. \
+                 \x02--resolve-open transform-check:after covers only a \
+                 check whose field is outside that data, as the bytes on \
+                 the wire hold the field transformed (undefined 27). Give \
+                 \x01--resolve-open transform-check:before to cover its \
+                 bytes before the transform"
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Applies `--resolve-open transform-check` (undefined 27) to a base
+    /// container's ErrorDetectCorrect whose field is in a base but whose
+    /// bits run into a derived container's entries, transformed on their
+    /// own (undefined 160): `after` covers the bytes as sent, after the
+    /// transform, as tcs-xtce 0 read a packet's, which its pin gives;
+    /// `reject` and `before`, which reads only a check whose field is in
+    /// the transformed data, refuse it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`  - The base container's qualified name.
+    /// * `field` - The check's field, as the document names it.
+    /// * `what`  - What the derived container is, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the issue, unless the reading is `after` or
+    /// tcs-xtce 0's pin.
+    fn check_into_own(
+        &self,
+        base: &str,
+        field: &str,
+        what: &str,
+    ) -> Result<()> {
+        if self.resolve.pinned("transform-check") == Some(0) {
+            return Ok(());
+        }
+        match self.resolve.get("transform-check") {
+            "reject" => crate::resolve::rejected_offering(
+                "transform-check",
+                what,
+                &format!(
+                    "the ErrorDetectCorrect of its base container {base}, \
+                     whose field {field} is in the base, covers its own \
+                     entries too, which its transform algorithms transform \
+                     on their own. XTCE doesn't say whether the check covers \
+                     their bytes as sent or before the transform (undefined \
+                     27). transform-check:tcsxtce-0 and all:tcsxtce-0 read it \
+                     as after does"
+                ),
+                &["after"],
+            ),
+            "before" => unsupported(format!(
+                "{what}: the ErrorDetectCorrect of its base container \
+                 {base}, whose field {field} is in the base, covers its own \
+                 entries too, which its transform algorithms transform on \
+                 their own. \x02--resolve-open transform-check:before covers \
+                 only a check whose field is in the transformed data: \
+                 reading this one before the transform would mean keeping \
+                 the bytes both as sent and before the transform (undefined \
+                 27). Give \x01--resolve-open transform-check:after to cover \
+                 the bytes as sent"
+            )),
+            _ => Ok(()),
+        }
+    }
+
     /// Gives the containers that others derive from.
     ///
     /// # Returns
@@ -617,6 +961,7 @@ impl<'a> Compiler<'a> {
             &where_,
         )?;
         let be = sc.binary_encoding.as_ref();
+        self.check_locations(be, &where_)?;
         let cs: Vec<(SegRef<'a>, bool)> = sc
             .entry_list
             .items
@@ -822,6 +1167,7 @@ impl<'a> Compiler<'a> {
                         group: 0,
                         choice: Choice::Exclusive,
                         alt: Alt::Entry,
+                        forward: false,
                     }));
                 }
             }
@@ -895,7 +1241,7 @@ impl<'a> Compiler<'a> {
         if dynamic && e.repeat_entry.is_some() {
             return unsupported(format!(
                 "{where_}: a repeated ContainerRefEntry to abstract container \
-                 {}, which others derive from: --resolve-open \
+                 {}, which others derive from: \x02--resolve-open \
                  dynamic-match:{reading} doesn't yet repeat the derived \
                  containers it includes; include it once",
                 qname(&ckey)
@@ -964,6 +1310,16 @@ impl<'a> Compiler<'a> {
         let before = scope.len();
         // A derived container is its bases' entries, then its own.
         let (chain, _) = self.include_chain(&ckey, stack, where_, false)?;
+        let be = inc.binary_encoding.as_ref();
+        let what = format!("{where_}: container {}", qname(&ckey));
+        let inherits = inherits_entries(&chain);
+        self.derived_check_span(be, inherits, &what)?;
+        // Under derived-transform-span:own-entries its transform covers
+        // its own entries only, as a base's does (undefined 160).
+        let own = self.own_transform(be, inherits, dynamic, true, &what)?;
+        if own {
+            self.base_checks_into_own(&chain, &what)?;
+        }
         // The bases whose ErrorDetectCorrect checks cover the container
         // from its start, as a base's cover a packet extending it.
         let (items, covering) = self.chain_items(
@@ -975,6 +1331,7 @@ impl<'a> Compiler<'a> {
             conditional,
             false,
             false,
+            own,
         )?;
         inner.extend(items);
         if dynamic {
@@ -984,12 +1341,12 @@ impl<'a> Compiler<'a> {
                 self.derived_arms(&ckey, &st, m, scope, where_, choice)?;
             inner.extend(arms);
         }
-        let be = inc.binary_encoding.as_ref();
         let (sbe, spath) = self.sized(&ckey);
         let pad = self.size_pad(sbe, &inner, m, where_, scope, &spath)?;
         inner.extend(pad);
         // The bases' checks end where the container ends: inside its
-        // transform, if it has one, which then makes them.
+        // transform, if it covers the whole container, which then makes
+        // them; on the wire, if it covers only its own entries.
         for (kbe, kp, kname) in covering {
             let got = self.included_edc(
                 kbe,
@@ -1003,7 +1360,7 @@ impl<'a> Compiler<'a> {
             inner.extend(got);
         }
         let wrapped = self.wrap_transform(
-            be,
+            if own { None } else { be },
             inner,
             m,
             where_,
@@ -1106,7 +1463,7 @@ impl<'a> Compiler<'a> {
                      {} that it includes, is {}, and the Element Description \
                      speaks only of concrete containers derived from the one \
                      included (660.1-G-2, 5.5, p. 5-15): what \
-                     --resolve-open dynamic-match:{reading} includes then \
+                     \x02--resolve-open dynamic-match:{reading} includes then \
                      isn't decided yet",
                     qname(&k),
                     qname(base),
@@ -1121,7 +1478,7 @@ impl<'a> Compiler<'a> {
                 return unsupported(format!(
                     "{where_}: container {}, derived from abstract container \
                      {} that it includes, has a BinaryEncoding, whose size, \
-                     checks or transform algorithms --resolve-open \
+                     checks or transform algorithms \x02--resolve-open \
                      dynamic-match:{reading} doesn't yet place",
                     qname(&k),
                     qname(base)
@@ -1158,6 +1515,7 @@ impl<'a> Compiler<'a> {
                     base: qname(base),
                     container: qname(&k),
                 },
+                forward: false,
             }));
         }
         Ok(out)
@@ -1183,6 +1541,11 @@ impl<'a> Compiler<'a> {
     /// * `cover_last`  - Whether the container's own checks, when it has
     ///                   no transform algorithms, cover it with its
     ///                   bases', rather than being made by its caller.
+    /// * `own_last`    - Whether the container's own transform algorithms
+    ///                   cover only its own entries, as a base's do
+    ///                   (`--resolve-open derived-transform-span:own-entries`,
+    ///                   undefined 160), rather than being applied by its
+    ///                   caller to the whole container.
     ///
     /// # Returns
     ///
@@ -1206,6 +1569,7 @@ impl<'a> Compiler<'a> {
         conditional: bool,
         tc: bool,
         cover_last: bool,
+        own_last: bool,
     ) -> Result<(Vec<Item>, Vec<Covering<'a>>)> {
         let mut items = Vec::new();
         let mut covering: Vec<Covering<'a>> = Vec::new();
@@ -1228,9 +1592,11 @@ impl<'a> Compiler<'a> {
             }
             let mut st = stack.to_vec();
             st.push(kkey.clone());
-            if base && has_transform(kbe) {
+            if (base || own_last) && has_transform(kbe) {
                 // A base's own entries are transformed, as in a packet
-                // extending it; its checks are in its transform.
+                // extending it, and so are the container's own under
+                // derived-transform-span:own-entries; its checks are in
+                // its transform.
                 let mk = self.next_id();
                 let before = scope.len();
                 let mut own = vec![Item::Mark(Mark { id: mk })];
@@ -1280,7 +1646,11 @@ impl<'a> Compiler<'a> {
                 self.match_(CritRef::restriction(rc), kp, scope, where_, None)?;
             if tc {
                 self.command_criteria(&terms, &qname(kkey), where_)?;
-                items.extend(asserted(terms, qname(kkey), &self.recs));
+                // A container of a CommandContainerSet is in
+                // CommandMetaData; one of telemetry's isn't, though a
+                // command includes it.
+                let in_cmd = self.containers.get(kkey).is_none();
+                items.extend(asserted(terms, qname(kkey), in_cmd, &self.recs));
             } else {
                 let text = and_text(&terms, &self.recs);
                 items.push(Item::Require(Require {
@@ -1289,6 +1659,8 @@ impl<'a> Compiler<'a> {
                     text,
                     fixes: false,
                     late: false,
+                    in_command_metadata: false,
+                    assigned: Vec::new(),
                 }));
             }
         }
@@ -1384,8 +1756,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a repeated segment has a Count that isn't positive,
-    /// or a segment is invalid.
+    /// Invalid, if its order is below 1; Unsupported, if a repeated
+    /// segment has a Count that isn't positive, or a segment is invalid.
     #[allow(clippy::too_many_arguments)] // a segment and the packet's context
     pub fn segment(
         &mut self,
@@ -1397,6 +1769,17 @@ impl<'a> Compiler<'a> {
         scope: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
+        // The schema makes order a PositiveLongType, at least 1, though
+        // its annotations call the first segment order="0" (contradictory
+        // 20).
+        if let Some(o) = e.order().filter(|o| *o < 1) {
+            return invalid(format!(
+                "{where_}: a segment entry with order=\"{o}\", but the \
+                 schema makes order a positive integer, at least 1, though \
+                 its annotations call the first segment order=\"0\" \
+                 (contradictory 20); number the segments from 1"
+            ));
+        }
         self.note_container_segment(e, path, where_)?;
         if let Some(got) = self.planned_segment(e, path, where_, segs, scope)? {
             return Ok(got);
@@ -1431,7 +1814,7 @@ impl<'a> Compiler<'a> {
         segs.counts.insert(r.clone(), k0 + 1);
         let k = e.order().unwrap_or(k0);
         let lc = self.raw_segment(&r, k, e.size_in_bits(), where_)?;
-        let lc = self.repeat(lc, Some(rp), path, where_)?;
+        let lc = self.repeat_segment(lc, rp, path, where_)?;
         let lc = self.bind(lc, scope, where_, arg_key)?;
         scope.push(lc);
         Ok(vec![Item::Value(Value {
@@ -2042,6 +2425,8 @@ impl<'a> Compiler<'a> {
                             text: format!("{text} ({xmsg})"),
                             fixes: false,
                             late: false,
+                            in_command_metadata: false,
+                            assigned: Vec::new(),
                         })],
                         group,
                         choice: Choice::Exclusive,
@@ -2049,6 +2434,7 @@ impl<'a> Compiler<'a> {
                             selector: pkey.clone(),
                             parameter: qname(key),
                         },
+                        forward: false,
                     }));
                     continue;
                 }
@@ -2068,6 +2454,7 @@ impl<'a> Compiler<'a> {
                     selector: pkey.clone(),
                     parameter: qname(key),
                 },
+                forward: false,
             }));
             chosen.push(lc);
         }
@@ -2126,6 +2513,8 @@ impl<'a> Compiler<'a> {
                 text: format!("{pkey} {why}"),
                 fixes: false,
                 late: false,
+                in_command_metadata: false,
+                assigned: Vec::new(),
             }),
         );
         Ok(out)
@@ -2214,7 +2603,8 @@ impl<'a> Compiler<'a> {
         out
     }
 
-    /// Lists an included container and its bases.
+    /// Lists an included container and its bases, recording that
+    /// compiling a packet reached each.
     ///
     /// # Arguments
     ///
@@ -2240,6 +2630,39 @@ impl<'a> Compiler<'a> {
     /// meta-command's CommandContainer.
     #[allow(clippy::type_complexity)] // the chain and a key
     pub fn include_chain(
+        &mut self,
+        ckey: &Key,
+        stack: &[Key],
+        where_: &str,
+        tc: bool,
+    ) -> Result<(Vec<(Key, &'a x::SequenceContainerType, Key)>, Option<Key>)>
+    {
+        let got = self.chain_of(ckey, stack, where_, tc)?;
+        for (_, _, k) in &got.0 {
+            self.reach(super::Checked::Container, k);
+        }
+        Ok(got)
+    }
+
+    /// Lists an included container and its bases, for
+    /// [`Compiler::include_chain`].
+    ///
+    /// # Arguments
+    ///
+    /// * `ckey`   - The included container's key.
+    /// * `stack`  - The keys of the containers being compiled.
+    /// * `where_` - What includes it, for error messages.
+    /// * `tc`     - Whether the container is one a command may include.
+    ///
+    /// # Returns
+    ///
+    /// As [`Compiler::include_chain`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::include_chain`].
+    #[allow(clippy::type_complexity)] // the chain and a key
+    fn chain_of(
         &self,
         ckey: &Key,
         stack: &[Key],
@@ -2379,7 +2802,7 @@ impl<'a> Compiler<'a> {
                             "{where_}: a location from the container's end \
                              for {}, whose size only decoding it tells, so \
                              that its start can't be found from its end \
-                             (--resolve-open end-self-sized:after-previous \
+                             (\x02--resolve-open end-self-sized:after-previous \
                              reads it after the entry before it)",
                             l.get(&self.recs).name
                         ))
@@ -2453,7 +2876,7 @@ impl<'a> Compiler<'a> {
                     return unsupported(format!(
                         "{where_}: a location from the end of an included \
                          container whose size varies, which has no end but \
-                         its entries' (--resolve-open \
+                         its entries' (\x02--resolve-open \
                          end-unsized-container:packet-end takes the \
                          packet's end)"
                     ));
@@ -2797,7 +3220,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// Repeats and binds the value a repeated container is, and adds it to
-    /// the values.
+    /// the values. Its copies start with their values' initial values,
+    /// as `--resolve-open repeat-initial` reads them (undefined 64).
     ///
     /// # Arguments
     ///
@@ -2824,6 +3248,8 @@ impl<'a> Compiler<'a> {
         values: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Item> {
+        let start = self.copy_initial(local.get(&self.recs).vt(), &mut vec![]);
+        local.get_mut(&mut self.recs).initial = start;
         let local = self.repeat(local, rp, path, where_)?;
         let local = self.bind(local, values, where_, arg_key)?;
         values.push(local);
@@ -2938,7 +3364,7 @@ impl<'a> Compiler<'a> {
         if let Some(bc) = command_base {
             return unsupported(format!(
                 "{what}: its container extends {}, the CommandContainer of \
-                 meta-command {}, which --resolve-open \
+                 meta-command {}, which \x02--resolve-open \
                  command-container-extend:own-arguments reads only for a \
                  container included once, not repeated: tcs-xtce doesn't yet \
                  place that container's arguments in each copy",
@@ -2952,24 +3378,25 @@ impl<'a> Compiler<'a> {
         // The values decoded before the copies, which a transform's size
         // may come from; the copy's own follow them.
         let outer = scope.len();
+        let be = inc.binary_encoding.as_ref();
+        let inherits = inherits_entries(&chain);
+        self.derived_check_span(be, inherits, &what)?;
+        // Under derived-transform-span:own-entries its transform covers
+        // its own entries in each copy only, as a base's does (undefined
+        // 160).
+        let own = self.own_transform(be, inherits, false, true, &what)?;
+        if own {
+            self.base_checks_into_own(&chain, &what)?;
+        }
         // The ErrorDetectCorrect of each container of the chain whose
         // entries aren't transformed on their own, which covers the copy.
         let (mut items, mut covering) = self.chain_items(
-            &chain, stack, m, &mut scope, &what, false, tc, true,
+            &chain, stack, m, &mut scope, &what, false, tc, true, own,
         )?;
-        let be = inc.binary_encoding.as_ref();
-        let transformed = has_transform(be);
-        if transformed
-            && !edc_items(be).is_empty()
-            && self.resolve.is("transform-check", "reject")
-        {
-            return crate::resolve::rejected(
-                "transform-check",
-                &what,
-                "an ErrorDetectCorrect check of a container with transform \
-                 algorithms covers its bytes before the transform by one \
-                 reading and on the wire by another (undefined 27)",
-            );
+        // A copy transformed as a whole.
+        let transformed = has_transform(be) && !own;
+        if transformed && !edc_items(be).is_empty() {
+            self.check_in_transform(&what)?;
         }
         if transformed && !edc_items(be).is_empty() {
             // Its checks cover its entries before the transform
@@ -2984,8 +3411,16 @@ impl<'a> Compiler<'a> {
         }
         let inside = self.included_checks.split_off(pending);
         self.copy_checks(&mut items, covering, inside, m, &scope, &what)?;
-        let xf =
-            self.copy_transform(be, &items, &what, &cpath, &scope, outer)?;
+        if own {
+            // Its own entries' transform is limited as a copy's is: no
+            // inputs, and no size from a value of the copy itself.
+            self.own_copy_transform(be, &cpath, &scope, outer, &what)?;
+        }
+        let xf = if own {
+            None
+        } else {
+            self.copy_transform(be, &items, &what, &cpath, &scope, outer)?
+        };
         let vt = self.aggregate_of(
             &items,
             m,
@@ -3229,6 +3664,58 @@ impl<'a> Compiler<'a> {
         }))
     }
 
+    /// Refuses in the transform algorithms of a repeated container that
+    /// cover only its own entries (`--resolve-open
+    /// derived-transform-span:own-entries`, undefined 160) what
+    /// [`Compiler::copy_transform`] refuses in those of a whole copy:
+    /// inputs, and a SizeInBits that a value of the copy gives.
+    ///
+    /// # Arguments
+    ///
+    /// * `bin`   - The container's BinaryEncoding.
+    /// * `path`  - The key of the SpaceSystem it is defined in.
+    /// * `scope` - The values decoded before the copies, then the copy's.
+    /// * `outer` - How many of `scope` are decoded before the copies.
+    /// * `what`  - What the container is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for either.
+    fn own_copy_transform(
+        &mut self,
+        bin: Bin<'_>,
+        path: &Key,
+        scope: &[Shared<Local>],
+        outer: usize,
+        what: &str,
+    ) -> Result<()> {
+        let Some(be) = bin else {
+            return Ok(());
+        };
+        let from = &be.from_binary_transform_algorithm;
+        let to = &be.to_binary_transform_algorithm;
+        refuse_copy_inputs(
+            (
+                from.as_ref().and_then(|a| a.input_set.as_ref()),
+                to.as_ref().and_then(|a| a.input_set.as_ref()),
+            ),
+            what,
+        )?;
+        let Some(s) = &be.size_in_bits else {
+            return Ok(());
+        };
+        let size = self.int_value(
+            IntValueRef::P(s),
+            path,
+            "container SizeInBits",
+            what,
+        )?;
+        if let IntValue::Dyn(d) = size {
+            self.copy_size(*d, scope, outer, what)?;
+        }
+        Ok(())
+    }
+
     /// Binds the SizeInBits that another value gives a transformed
     /// repeated container, as [`Compiler::wrap_transform`] binds an
     /// included container's: in whole bytes, a size of bits that aren't
@@ -3325,11 +3812,15 @@ impl<'a> Compiler<'a> {
                 vtype: None,
                 optional: false,
                 checksum: false,
+                caller_value: false,
                 initial: None,
                 fill: InitialFill::Element,
                 copy: Vec::new(),
                 raw: None,
                 raw_members: Vec::new(),
+                whole: None,
+                withheld: false,
+                zero_fill: false,
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -3356,9 +3847,14 @@ impl<'a> Compiler<'a> {
                         );
                     }
                     let mut crit = Vec::new();
+                    // Each criterion's argumentValue as written, for one
+                    // an ArgumentAssignment makes.
+                    let mut written = Vec::new();
                     let fixing = r.fixes
                         && self.resolve.is("included-assignment", "fixed");
-                    for c in &r.criteria {
+                    for (ci, c) in r.criteria.iter().enumerate() {
+                        let as_written: Vec<String> =
+                            r.assigned.get(ci).cloned().into_iter().collect();
                         let inside =
                             c.paths(&self.recs).iter().all(|(l, _)| {
                                 idents.iter().any(|i| i.0 == l.index())
@@ -3400,8 +3896,9 @@ impl<'a> Compiler<'a> {
                             let mem = mem.clone();
                             let value = cr.value.clone().expect("a value");
                             let text = cr.text.clone();
-                            let fix =
-                                self.member_fix(&this, value, text, &mem, r);
+                            let fix = self.member_fix(
+                                &this, value, text, &mem, r, as_written,
+                            );
                             let ident = mem.ident;
                             members
                                 .iter_mut()
@@ -3430,6 +3927,7 @@ impl<'a> Compiler<'a> {
                         };
                         let new = Shared::new(&mut self.recs, new);
                         crit.push(Term::Criterion(new));
+                        written.extend(as_written);
                     }
                     if crit.is_empty() {
                         continue;
@@ -3445,6 +3943,8 @@ impl<'a> Compiler<'a> {
                         text,
                         fixes: false,
                         late: false,
+                        in_command_metadata: r.in_command_metadata,
+                        assigned: written,
                     });
                 }
                 // Placed by the entries: sizes of the copy or of included
@@ -3561,7 +4061,7 @@ impl<'a> Compiler<'a> {
                 _ => {
                     return invalid(format!(
                         "{what} has an entry located from the end of the \
-                         packet, under --resolve-open \
+                         packet, under \x02--resolve-open \
                          end-unsized-container:packet-end, so every copy \
                          would place it on the same bits: locate it within \
                          the container, or move it out of the repeated \
@@ -3670,12 +4170,14 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `this`  - The copy's aggregate value.
-    /// * `value` - The value the criterion, `==` a constant, compares
-    ///             the member's with.
-    /// * `text`  - The criterion as written.
-    /// * `mem`   - The member.
-    /// * `r`     - The Require the criterion is in.
+    /// * `this`     - The copy's aggregate value.
+    /// * `value`    - The value the criterion, `==` a constant, compares
+    ///                the member's with.
+    /// * `text`     - The criterion as written.
+    /// * `mem`      - The member.
+    /// * `r`        - The Require the criterion is in.
+    /// * `assigned` - The argumentValue as written, for a criterion an
+    ///                ArgumentAssignment makes; empty for another.
     ///
     /// # Returns
     ///
@@ -3688,6 +4190,7 @@ impl<'a> Compiler<'a> {
         text: String,
         mem: &Member,
         r: &Require,
+        assigned: Vec<String>,
     ) -> MemberFix {
         let check = Criterion {
             local: *this,
@@ -3713,6 +4216,8 @@ impl<'a> Compiler<'a> {
                 text,
                 fixes: true,
                 late: false,
+                in_command_metadata: r.in_command_metadata,
+                assigned,
             },
         }
     }
@@ -3846,15 +4351,8 @@ impl<'a> Compiler<'a> {
         self.included_checks = rest;
         let checked = !edc_items(bin).is_empty()
             || inside.iter().any(|i| !edc_items(i.container).is_empty());
-        if checked && self.resolve.is("transform-check", "reject") {
-            return crate::resolve::rejected(
-                "transform-check",
-                where_,
-                "an ErrorDetectCorrect check of a container with transform \
-                 algorithms, or of one it includes, covers its bytes before \
-                 the transform by one reading and on the wire by another \
-                 (undefined 27)",
-            );
+        if checked {
+            self.check_in_transform(where_)?;
         }
         let mut checks = Vec::new();
         for inc in &inside {
@@ -4070,6 +4568,8 @@ impl<'a> Compiler<'a> {
                 abstract_: sc.abstract_.unwrap_or(false) && !pack,
                 abstract_packet: sc.abstract_.unwrap_or(false) && pack,
                 building: true,
+                // One of a CommandContainerSet, not telemetry's.
+                in_command_metadata: self.containers.get(key).is_none(),
                 ..Node::default()
             },
         );
@@ -4229,6 +4729,11 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<()> {
         let where_ = where_.to_string();
+        if let Some(p) = &sc.idle_pattern {
+            if idle_pattern(p, &where_)? != num_bigint::BigInt::from(0) {
+                self.idle.insert(node.index());
+            }
+        }
         let nkey = node.get(&self.recs).key.clone();
         let mut base = None;
         let mut scope: Vec<Shared<Local>> = Vec::new();
@@ -4247,6 +4752,27 @@ impl<'a> Compiler<'a> {
             node.get_mut(&mut self.recs).base = Some(b);
             scope = b.scope(&self.recs);
             if let Some(rc) = &bc.restriction_criteria {
+                if let Some(nc) = &rc.next_container {
+                    if !self.resolve.is("next-container", "direct-only") {
+                        return crate::resolve::rejected(
+                            "next-container",
+                            &where_,
+                            &format!(
+                                "a NextContainer in its \
+                                 RestrictionCriteria, naming {} as the \
+                                 container that must follow it in a \
+                                 stream (contradictory 18): XTCE leaves \
+                                 unsaid which packet must follow it and \
+                                 what happens when another does; leave \
+                                 the NextContainer out, or, to decode \
+                                 this container only when it is asked \
+                                 for by name and never through its base, \
+                                 choose direct-only",
+                                nc.container_ref
+                            ),
+                        );
+                    }
+                }
                 self.restricting = true;
                 let crit = self.match_(
                     CritRef::restriction(rc),
@@ -4267,7 +4793,9 @@ impl<'a> Compiler<'a> {
                 }
                 if let Some(nc) = &rc.next_container {
                     // It also depends on the container that follows it in
-                    // a stream: decoding its base never picks it.
+                    // a stream: under --resolve-open
+                    // next-container:direct-only, decoding its base never
+                    // picks it (contradictory 18).
                     node.get_mut(&mut self.recs).next_container =
                         Some(nc.container_ref.clone());
                 }
@@ -4275,6 +4803,17 @@ impl<'a> Compiler<'a> {
             base = Some(b);
         }
         let be = sc.binary_encoding.as_ref();
+        if sc.base_container.is_some() {
+            // Its checks cover the packet from its start, and its transform
+            // only its own entries (undefined 159 and 160).
+            let (chain, _) = self.chain_of(key, &[], &where_, false)?;
+            let inherits = inherits_entries(&chain);
+            self.derived_check_span(be, inherits, &where_)?;
+            if has_transform(be) {
+                self.own_transform(be, inherits, false, false, &where_)?;
+                self.base_checks_into_own(&chain, &where_)?;
+            }
+        }
         self.node_edc.insert(node.index(), Some((be, path.clone())));
         self.included_checks = Vec::new();
         if has_transform(be) {
@@ -4329,7 +4868,10 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
-        self.reject_layout(node, &where_)?;
+        if let Err(e) = self.reject_layout(node, &where_) {
+            self.layout_refused.insert(node.index());
+            return Err(e);
+        }
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
@@ -4352,6 +4894,56 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// Reads a container's idlePattern, an XTCE `FixedIntegerValueType`: an
+/// xs:integer, base 10 digits with an optional sign, or a
+/// `HexadecimalType` (`0[xX][0-9a-fA-F]+`), `OctalType` (`0[oO][0-7]+`)
+/// or `BinaryType` (`0[bB][0-1]+`). White space around it is dropped, as
+/// XML Schema collapses an integer's.
+///
+/// # Arguments
+///
+/// * `text`   - The attribute's text.
+/// * `where_` - What the container is, for the message.
+///
+/// # Returns
+///
+/// Its value.
+///
+/// # Errors
+///
+/// Invalid, if it isn't in one of those forms.
+fn idle_pattern(text: &str, where_: &str) -> Result<num_bigint::BigInt> {
+    let s = text.trim();
+    let b = s.as_bytes();
+    let radix = match b {
+        [b'0', b'x' | b'X', _, ..] => 16,
+        [b'0', b'o' | b'O', _, ..] => 8,
+        [b'0', b'b' | b'B', _, ..] => 2,
+        _ => 10,
+    };
+    let v = if radix == 10 {
+        let body = s.strip_prefix(['+', '-']).unwrap_or(s);
+        super::plain_digits(body, 10).map(|v| {
+            if s.starts_with('-') {
+                -v
+            } else {
+                v
+            }
+        })
+    } else {
+        super::plain_digits(&s[2..], radix)
+    };
+    match v {
+        Some(v) => Ok(v),
+        None => invalid(format!(
+            "{where_}: idlePattern {} is not an integer as XTCE writes one: \
+             base 10 digits with an optional sign, or hexadecimal digits \
+             after 0x, octal after 0o, or binary after 0b",
+            repr(text)
+        )),
     }
 }
 

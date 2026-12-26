@@ -225,7 +225,7 @@ of an element, and following a reference to what it names.
 .. figure:: shots/tcs-xtcee-browse-1.png
    :alt: The outline with ParameterTypeSet closed, and under the name
          ParameterSet a box saying "A list of Parameters for this Space
-         System."
+         System" (XTCE 1.3 schema, line 236).
 
    **3.** ParameterTypeSet closed with the triangle beside it, and the
    pointer resting on the name ParameterSet, which shows what the schema
@@ -486,8 +486,14 @@ References kept whole
 A move -- a cut and its paste, or a drag -- that changes how a
 reference finds what it named writes the reference again, in the same
 change, so that it names what it named: by the definition's name alone
-where that finds it, or else by its path from the root, an absolute
-reference staying absolute, as Edit > Rename everywhere writes them.
+where that finds it, an absolute reference staying absolute; or else
+by its path from the root, as the readings of where an absolute path
+starts find it (``--resolve-open absolute-path``, see `undefined 101
+<tcs-xtce.html#reading-undefined-101>`__ in the tcs-xtce manual); or
+else, where they refuse every absolute path, as by default, by a path
+relative to the reference's own SpaceSystem, such as ``../Rover/uint16``.
+An absolute reference the readings refuse names nothing for the editor,
+and so is not written again.
 This holds for references in every open document of the mission, and
 for those in what is moved.  The status line says how many were
 written again.
@@ -800,7 +806,11 @@ departure from XTCE only when asked to, with ``--match-implementation
 DEPARTURE:IMPLEMENTATION`` (`Resolving open issues
 <tcs-xtce.html#resolving-open-issues-resolve-open>`__, `Matching other
 implementations
-<tcs-xtce.html#matching-other-implementations-match-implementation>`__).
+<tcs-xtce.html#matching-other-implementations-match-implementation>`__);
+and which kinds of behaviour it reads without evaluating, as a build
+without its ``behaviour`` feature needs, with ``--allow-behaviour KIND``
+(`Structure and behaviour
+<tcs-xtce.html#structure-and-behaviour-allow-behaviour>`__).
 The editor gives the parser the readings Tools > Readings shows,
 whenever it runs it: for Packet layout, and for Encode and decode.  A
 mission whose calibrated values are held as integers, for example, is
@@ -811,23 +821,25 @@ Tools > Readings shows the items of each flag, one a line, to change.
 OK takes them if the parser would, and keeps them in the settings file
 (`Saving, autosave and recovery`_), a line each, as
 ``resolve-open=calibrated-rounding:half-up`` or
-``match-implementation=DEPARTURE:IMPLEMENTATION``; if the parser would
+``match-implementation=DEPARTURE:IMPLEMENTATION`` or
+``allow-behaviour=KIND``; if the parser would
 not, the dialog stays open and says why under the items, marked **E**
 and in orange, with the parser's own message: an item not written
 ``ISSUE:READING``, an issue or reading the parser does not know, or a
 departure given to both flags.  Cancel leaves the readings as they
-were.  With none, the default, every issue is read as ``reject``, as the
-parser reads it given no flags.
+were.  With none, the default, every issue is read as its default
+reading, as the parser reads it given no flags.
 
 The readings decide what a reference names, too, as the parser resolves
 it.  Whether an unqualified name is looked for in each SpaceSystem that
 encloses the reference's, as well as in its own, is ``name-scope``
 (``upward`` looks there, ``local`` doesn't); whether a relative path is
-looked for from each of them is ``path-scope`` (``upward`` does,
-``exact`` doesn't).  Under ``reject``, the default for both, a
-reference that names something only from an enclosing SpaceSystem is
-an error, marked **E**, with the parser's message naming the flag that
-relaxes it, and Find usages does not count it.
+looked for from each of them is ``path-scope`` (``upward``, its
+default, does, ``exact`` doesn't).  Under ``reject``, the default of
+``name-scope`` and a reading of ``path-scope``, a reference that names
+something only from an enclosing SpaceSystem is an error, marked
+**E**, with the parser's message naming the flag that relaxes it, and
+Find usages does not count it.
 
 The command line can give readings for one run, in place of the kept
 ones, in the parser's own syntax:
@@ -836,10 +848,18 @@ ones, in the parser's own syntax:
 
    tcs-xtcee --resolve-open calibrated-rounding:half-up FILE...
    tcs-xtcee --resolve-open=name-scope:upward,path-scope:exact FILE...
+   tcs-xtcee --allow-behaviour=alarms,verifiers FILE...
 
 Each flag may be given more than once, and its items, given on the
 command line, take the place of the kept items of that flag; the kept
-ones are not changed.  The editor does not start if the parser would
+ones are not changed.  The items of every ``--resolve-open`` add up, in
+the order given, and when an issue appears more than once its last
+occurrence overrides every earlier one, as the parser reads them; an
+empty value or item (two commas in a row, or a comma first or last) of
+any flag is refused, as the parser refuses it, and so is white space other
+than the one space that may follow a comma, with a message that says which
+item and column.  In Tools > Readings, blank lines are passed over, but an
+empty item within a line is refused.  The editor does not start if the parser would
 refuse them, and says why.  Kept readings the parser would refuse, as
 from a settings file edited by hand, are kept as they are, and the
 status line says what is wrong with them.

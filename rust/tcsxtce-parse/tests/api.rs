@@ -9,9 +9,10 @@ use tcsxtce_parse::dynxtce::numbered;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    from_le_bytes, Algorithm, CopyFault, Datum, Inputs, Mission, NodeId, Place,
-    Resolutions, RunError, SetError, Shown, Source, Store, WIDE_BYTES,
+    from_le_bytes, Algorithm, CopyFault, Datum, Form, Inputs, Mission, NodeId,
+    Place, Resolutions, RunError, SetError, Shown, Source, Store, WIDE_BYTES,
 };
+use tcsxtce_parse::setting::Spelling;
 
 mod common;
 mod demo;
@@ -59,7 +60,8 @@ fn bytes(h: &str) -> Vec<u8> {
 ///
 /// The mission.
 fn read_with(doc: &str, readings: &str) -> Mission {
-    let r = tcsxtce_parse::dynxtce::Resolutions::parse([readings]).unwrap();
+    let r = tcsxtce_parse::dynxtce::Resolutions::parse(xtce::given([readings]))
+        .unwrap();
     Mission::read_from_with(numbered([doc.as_bytes()]), &r).unwrap()
 }
 
@@ -100,12 +102,12 @@ fn computed_values_are_kept_when_unpacking() {
     store.commit(&scratch).unwrap();
     let length = m.parameter(top, "/Demo/PacketLength").unwrap();
     assert_eq!(store.get(length), Some(Datum::Int(0x12)));
-    let checked = "0990c02a000a0712345a00a7a57b5586b8";
+    let checked = "0990c02a000a071234f180be971b9c9edb";
     let node = m.unpack(root, &bytes(checked), &mut scratch).unwrap();
     store.commit(&scratch).unwrap();
     assert_eq!(m.path_of_node(node), "/Demo/Checked");
     let crc = m.parameter(top, "/Demo/Crc").unwrap();
-    assert_eq!(store.get(crc), Some(Datum::Int(31573)));
+    assert_eq!(store.get(crc), Some(Datum::Int(7068)));
     assert_eq!(store.get(length), Some(Datum::Int(0x0a)));
     // And packing computes them again.
     let mut out = Buffer::with_capacity(256);
@@ -132,7 +134,7 @@ fn a_failure_names_its_field() {
     let e = m
         .unpack(
             root,
-            &bytes("0990c02a000a0712355a00a7a57b5586b8"),
+            &bytes("0990c02a000a071235f180be971b9c9edb"),
             &mut scratch,
         )
         .unwrap_err();
@@ -155,7 +157,7 @@ fn checksum_fields_with_an_include_condition() {
     let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
     let mut scratch = m.scratch();
     let mut store = m.store();
-    let all = "0aa9c02a0008011234470555778c13";
+    let all = "0aa9c02a000801123447051b77a2d0";
     for h in [all, "0aa9c02a000300123477", "0aa9c02a0007011234470077728e"] {
         let node = m.unpack(root, &bytes(h), &mut scratch).unwrap();
         assert_eq!(m.path_of_node(node), "/Demo/Gated");
@@ -309,6 +311,20 @@ fn values_are_checked_when_set() {
     let other = demo();
     let foreign = other.parameter(other.top(), "/Demo/Mode").unwrap();
     assert_eq!(store.set(foreign, Datum::Enum(1)), Err(SetError::Foreign));
+}
+
+#[test]
+fn a_raw_value_refused_keeps_the_one_set_before() {
+    // A refused set_raw once left the slot with no raw value at all.
+    let m = demo();
+    let mut store = m.store();
+    let seq = m.parameter(m.top(), "/Demo/SeqCount").unwrap();
+    store.set_raw(seq, Datum::Int(7)).unwrap();
+    assert!(matches!(
+        store.set_raw(seq, Datum::Float(1.5)),
+        Err(SetError::Kind { .. })
+    ));
+    assert_eq!(store.get_raw(seq).value(), Some(Datum::Int(7)));
 }
 
 #[test]
@@ -792,7 +808,11 @@ fn a_container_repeated_in_two_entries_has_no_slots() {
         <ParameterRefEntry parameterRef="A"/></EntryList>
       </CommandContainer></CommandContainerSet>
     </CommandMetaData></SpaceSystem>"#;
-    let m = read_with(doc, "valid-range:runtime-error,repeat-count:count-all");
+    let m = read_with(
+        doc,
+        "valid-range:runtime-error,repeat-count:count-all,\
+         repeat-encode:each-copy",
+    );
     let cmd = m.meta_command(m.top(), "/Sat/Twice").unwrap();
     for name in ["Pair", "Pair[0].A"] {
         let e = m.entry_slots(cmd, name).unwrap_err();
@@ -884,7 +904,11 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
         </SequenceContainer>
       </ContainerSet>
     </TelemetryMetaData></SpaceSystem>"#;
-    let m = read_with(doc, "valid-range:runtime-error,repeat-count:count-all");
+    let m = read_with(
+        doc,
+        "valid-range:runtime-error,repeat-count:count-all,\
+         repeat-encode:each-copy",
+    );
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let e = m.entry_slots(p, "Pair").unwrap_err();
     assert_eq!(
@@ -902,8 +926,9 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
     assert_eq!(pack(&m, p, &store).unwrap(), data);
 }
 
-/// The Samples vector, whose label fills its size.
-const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a";
+/// The Samples vector, whose label "hi" is followed by its terminator
+/// within its size.
+const SAMPLES: &str = "08fac02a0013030001fffe7fff1234568a0ad0d200000005bd5a";
 
 #[test]
 fn a_size_the_program_sets_must_agree_with_the_packet() {
@@ -1092,7 +1117,7 @@ fn requires_messages_show_floats_and_text() {
     let m = read_with(
         &doc,
         "string-fixed-padding:keep-padding,included-assignment:checked,\
-         repeat-count:count-all",
+         repeat-count:count-all,repeat-encode:each-copy",
     );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();
@@ -1160,9 +1185,26 @@ fn abstract_nodes_are_refused_for_packing() {
                 packet of its own, though the Green Book's inheritance \
                 example makes one (contradictory 61 in tcs-xtce's XTCE \
                 issues): pack one derived from it instead, or give \
-                --resolve-open abstract-packet:pack to pack it as a packet \
-                of its own entries";
+                Resolutions::parse([\"abstract-packet:pack\"]) to pack it as \
+                a packet of its own entries";
     assert_eq!(m.describe(&e), want);
+    // Each front end's spelling of the setting that packs it.
+    for (spelling, setting) in [
+        (Spelling::CommandLine, "--resolve-open abstract-packet:pack"),
+        (Spelling::C, "the resolve argument \"abstract-packet:pack\""),
+        (Spelling::Python, "resolve_open=[\"abstract-packet:pack\"]"),
+    ] {
+        let got = m.describe_as(&e, spelling);
+        assert!(got.contains(setting), "{got}");
+        assert!(!got.contains("Resolutions::parse"), "{got}");
+        assert_eq!(
+            got,
+            want.replace(
+                "Resolutions::parse([\"abstract-packet:pack\"])",
+                setting
+            )
+        );
+    }
     // Into a buffer, whole or cut short.
     let mut buf = [0u8; 512];
     assert_eq!(m.describe_into(&e, None, &mut buf), (want, want.len()));
@@ -1221,8 +1263,8 @@ fn raw_values_are_read_and_packed_as_they_are() {
     // An 8-bit raw value, calibrated by a spline to degrees C.
     let temp = m.parameter(top, "/Demo/Temperature").unwrap();
     assert!(matches!(store.get(temp), Some(Datum::Float(_))));
-    let Some(Datum::Int(raw)) = store.get_raw(temp) else {
-        panic!("no raw value: {:?}", store.get_raw(temp));
+    let Some(Datum::Int(raw)) = store.get_raw(temp).value() else {
+        panic!("no raw value: {:?}", store.get_raw(temp).value());
     };
     // Packing the raw value as it is gives the packet back.
     store.set_raw(temp, Datum::Int(raw)).unwrap();
@@ -1236,11 +1278,11 @@ fn raw_values_are_read_and_packed_as_they_are() {
     m.unpack(root, &packed, &mut scratch).unwrap();
     let mut other = m.store();
     other.commit(&scratch).unwrap();
-    assert_eq!(other.get_raw(temp), Some(Datum::Int(255)));
+    assert_eq!(other.get_raw(temp).value(), Some(Datum::Int(255)));
     // It is refused when it is set, not only when it is packed.
     let e = store.set_raw(temp, Datum::Int(256)).unwrap_err();
     assert!(matches!(e, SetError::Range { .. }), "{e:?}");
-    assert_eq!(store.get_raw(temp), Some(Datum::Int(255)));
+    assert_eq!(store.get_raw(temp).value(), Some(Datum::Int(255)));
     assert!(matches!(
         store.set_raw(temp, Datum::Float(1.0)),
         Err(SetError::Kind { .. })
@@ -1308,7 +1350,7 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     let raw = from_le_bytes(&le).unwrap();
     let mut store = m.store();
     store.set_raw(u, Datum::Big(&raw)).unwrap();
-    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
+    assert_eq!(store.get_raw(u).value(), Some(Datum::Big(&raw)));
     // U's 16 bytes, 80, fourteen zeros, 05, most significant first, then
     // S's 7.
     let mut want = [0u8; 17];
@@ -1326,14 +1368,39 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
     );
     // Set as a UInt, it is the same raw value.
     store.set_raw(u, Datum::UInt(x)).unwrap();
-    assert_eq!(store.get_raw(u), Some(Datum::Big(&raw)));
+    assert_eq!(store.get_raw(u).value(), Some(Datum::Big(&raw)));
     assert_eq!(pack(&m, p, &store).unwrap(), want);
     // Unpacked, the raw value is given back as it was set.
     let mut scratch = m.scratch();
     assert_eq!(m.unpack(p, &want, &mut scratch).unwrap(), p);
     let mut back = m.store();
     back.commit(&scratch).unwrap();
-    assert_eq!(back.get_raw(u), Some(Datum::Big(&raw)));
+    assert_eq!(back.get_raw(u).value(), Some(Datum::Big(&raw)));
+}
+
+#[test]
+fn a_wide_raw_value_given_as_text_is_checked_in_the_stores_room() {
+    // Giving a field's raw value as text checks it before the slot
+    // changes; a value of more than 64 bits is checked in the room the
+    // store made for one, not in storage made then, which a debug build
+    // refuses.
+    let text = xtce::mission(RAW_U128, "");
+    let r = Resolutions::parse([
+        "wide-calibration:double",
+        "calibrated-rounding:half-up",
+    ])
+    .unwrap();
+    let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let u = m.entry(p, "U").unwrap();
+    let x = (1u128 << 127) + 5;
+    let mut le = [0u8; WIDE_BYTES];
+    le[..16].copy_from_slice(&x.to_le_bytes());
+    let raw = from_le_bytes(&le).unwrap();
+    let mut store = m.store();
+    m.set_field_text(&mut store, p, "U", Form::Raw, &x.to_string())
+        .unwrap();
+    assert_eq!(store.get_raw(u).value(), Some(Datum::Big(&raw)));
 }
 
 /// The XML of a mission whose packet P holds F, a float calibrated by
@@ -1367,7 +1434,13 @@ fn a_raw_value_set_raw_is_compared_as_its_raw_value() {
     // A comparison of F's raw value reads the raw value the program set,
     // as it does the one encoding F's value gives.
     let text = xtce::mission(RAW_COMPARED, "");
-    let r = Resolutions::parse(["calibrated-rounding:half-up"]).unwrap();
+    // F is also packed from its engineering value, through its calibrator
+    // inverted (undefined 158).
+    let r = Resolutions::parse([
+        "calibrated-rounding:half-up",
+        "calibrator-inverse:invert",
+    ])
+    .unwrap();
     let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let f = m.entry(p, "F").unwrap();
@@ -1750,7 +1823,7 @@ fn each_copy_of_an_included_container_has_slots_of_its_own() {
 /// for the issues it reaches.
 const INCLUDES_READINGS: &str =
     "valid-range:runtime-error,repeat-count:count-all,\
-    base-assignments:optional,argument-no-value:zero";
+    repeat-encode:each-copy,base-assignments:optional,argument-no-value:zero";
 
 /// A mission whose commands include containers in each way that names
 /// their copies: twice, nested, repeated, along with a repeat of the same
@@ -1954,16 +2027,16 @@ fn a_length_field_is_ordinary() {
 #[test]
 fn a_checksum_set_must_agree_with_the_packet() {
     let m = demo();
-    let checked = "0990c02a000a0712345a00a7a57b5586b8";
+    let checked = "0990c02a000a071234f180be971b9c9edb";
     let root = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
     let mut scratch = m.scratch();
     let node = m.unpack(root, &bytes(checked), &mut scratch).unwrap();
     let mut store = m.store();
     store.commit(&scratch).unwrap();
     let check = m.entry(node, "BlockCheck").unwrap();
-    store.set(check, Datum::Int(0x5a)).unwrap();
+    store.set(check, Datum::Int(0xf1)).unwrap();
     assert_eq!(pack(&m, node, &store).unwrap(), bytes(checked));
-    store.set(check, Datum::Int(0x5b)).unwrap();
+    store.set(check, Datum::Int(0xf0)).unwrap();
     let e = pack(&m, node, &store).unwrap_err();
     assert!(
         matches!(e, RunError::Computed { slot } if slot == check),
@@ -2014,13 +2087,69 @@ fn with_fixed_a_fixed_member_has_no_alarm() {
     assert!(many.alarms.is_empty(), "{:?}", many.alarms.len());
 }
 
+/// A document whose command X holds two copies of C's container, C
+/// assigning the one argument, a, its container holds, then X's own d.
+const ONLY_FIXED: &str = r#"<SpaceSystem name="Demo"
+    xmlns="http://www.omg.org/spec/XTCE/20250214"><CommandMetaData>
+  <ArgumentTypeSet><IntegerArgumentType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+  </ArgumentTypeSet>
+  <MetaCommandSet>
+    <MetaCommand name="B" abstract="true">
+      <ArgumentList><Argument name="a" argumentTypeRef="U8"/></ArgumentList>
+      <CommandContainer name="BPacket"><EntryList>
+        <ArgumentRefEntry argumentRef="a"/></EntryList></CommandContainer>
+    </MetaCommand>
+    <MetaCommand name="C">
+      <BaseMetaCommand metaCommandRef="B"><ArgumentAssignmentList>
+        <ArgumentAssignment argumentName="a" argumentValue="7"/>
+      </ArgumentAssignmentList></BaseMetaCommand>
+      <CommandContainer name="CPacket"><EntryList/>
+        <BaseContainer containerRef="BPacket"/></CommandContainer>
+    </MetaCommand>
+    <MetaCommand name="X">
+      <ArgumentList><Argument name="d" argumentTypeRef="U8"/></ArgumentList>
+      <CommandContainer name="XPacket"><EntryList>
+        <ContainerRefEntry containerRef="CPacket"><RepeatEntry>
+          <Count><FixedValue>COUNT</FixedValue></Count></RepeatEntry>
+        </ContainerRefEntry>
+        <ArgumentRefEntry argumentRef="d"/></EntryList></CommandContainer>
+    </MetaCommand>
+  </MetaCommandSet></CommandMetaData></SpaceSystem>"#;
+
+#[test]
+fn with_fixed_a_copy_of_fixed_values_alone_is_written() {
+    // Each copy holds only what C fixes, so the copies have no fields.
+    for (count, reading, packed) in [
+        (2, "repeat-count:count-all", "070705"),
+        (2, "repeat-count:count-extra", "07070705"),
+    ] {
+        let text = ONLY_FIXED.replace("COUNT", &count.to_string());
+        let r = tcsxtce_parse::dynxtce::Resolutions::parse([
+            "all:tcsxtce-0",
+            "included-assignment:fixed",
+            reading,
+        ])
+        .unwrap();
+        let m =
+            Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
+        let x = m.meta_command(m.top(), "/Demo/X").unwrap();
+        let mut store = m.store();
+        store.set(m.entry(x, "d").unwrap(), Datum::Int(5)).unwrap();
+        let got = pack(&m, x, &store).map_err(|e| m.describe(&e));
+        assert_eq!(got, Ok(bytes(packed)), "{reading}");
+        let mut scratch = m.scratch();
+        assert_eq!(m.unpack(x, &bytes(packed), &mut scratch).unwrap(), x);
+    }
+}
+
 #[test]
 fn with_fixed_every_copy_is_written_and_has_no_slot() {
     let m = demo_fixed();
     let many = m.meta_command(m.top(), "/Demo/SetManyLimits").unwrap();
     let e = m.entry(many, "LimitsContainer[0].LimitKind").unwrap_err();
     assert_eq!(
-        e.to_string(),
+        e.render(Spelling::CommandLine),
         "entry LimitsContainer[0].LimitKind: \
          /Demo/SetManyLimits#LimitsContainer[0].LimitKind is fixed at 7 by \
          /Demo/Limits (LimitKind = 7), so it has no slot"
@@ -2063,7 +2192,7 @@ fn with_fixed_every_copy_is_written_and_has_no_slot() {
     // A conditional copy's too, when its condition holds.
     let sl = m.meta_command(m.top(), "/Demo/SetLimits").unwrap();
     let e = m.entry(sl, "LimitsContainer[1].LimitKind").unwrap_err();
-    assert!(e.to_string().ends_with(
+    assert!(e.render(Spelling::CommandLine).ends_with(
         "is fixed at 7 by /Demo/Limits \
                                      (LimitKind = 7), so it has no slot"
     ));
@@ -2319,7 +2448,11 @@ fn transforms_and_a_checksum_are_given_their_inputs() {
     let e = m
         .set_algorithm("KeySum", Algorithm::checksum(|_, _, _| 0))
         .unwrap_err();
-    assert!(e.to_string().contains("Algorithm::checksum_in"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine)
+            .contains("Algorithm::checksum_in"),
+        "{e}"
+    );
     set_keyed(&mut m);
     let top = m.top();
     let keyed = m.container(top, "/Asg/Keyed").unwrap();
@@ -2425,7 +2558,10 @@ fn with_fixed_a_fixed_count_gives_a_fixed_size() {
     let m = assigned(path);
     let cmd = m.meta_command(m.top(), "/Asg/SetSamples").unwrap();
     let e = m.entry(cmd, "SamplesContainer[0].Len").unwrap_err();
-    assert!(e.to_string().contains("is fixed at 3"), "{e}");
+    assert!(
+        e.render(Spelling::CommandLine).contains("is fixed at 3"),
+        "{e}"
+    );
     // Values has a slot for each of its 3 elements, Blob one of 3 bytes.
     let mut store = m.store();
     store
@@ -2619,7 +2755,10 @@ fn an_abstract_command_container_follows_abstract_packet() {
     let e = pack(&m, prefix, &store).unwrap_err();
     let s = m.describe(&e);
     assert!(s.contains("/Demo/Prefix is abstract"), "{s}");
-    assert!(s.contains("--resolve-open abstract-packet:pack"), "{s}");
+    assert!(
+        s.contains(r#"Resolutions::parse(["abstract-packet:pack"])"#),
+        "{s}"
+    );
     let e = m.unpack(prefix, &[5], &mut m.scratch()).unwrap_err();
     assert!(e.to_string().contains("match"), "{e}");
     // Under abstract-packet:pack it is a packet of its own entries, and

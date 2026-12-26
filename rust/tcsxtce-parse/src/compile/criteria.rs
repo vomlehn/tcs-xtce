@@ -251,6 +251,76 @@ pub fn input_name(ch: &InputRef<'_>) -> String {
     }
 }
 
+/// Describes an input of a custom algorithm for a message: its element
+/// and what it reads, with its inputName if it has one, or the value of
+/// a Constant.
+///
+/// # Arguments
+///
+/// * `ch` - The input.
+///
+/// # Returns
+///
+/// The description, such as `InputParameterInstanceRef A/Temp`.
+fn input_text(ch: &InputRef<'_>) -> String {
+    match ch {
+        InputRef::Param(v) => match &v.input_name {
+            Some(n) => format!(
+                "InputParameterInstanceRef {} (inputName {n})",
+                v.parameter_ref
+            ),
+            None => format!("InputParameterInstanceRef {}", v.parameter_ref),
+        },
+        InputRef::Arg(a) => {
+            format!("InputArgumentInstanceRef {}", a.argument_ref)
+        }
+        InputRef::Const(c) => {
+            format!("Constant {} (value {})", c.constant_name, c.value)
+        }
+    }
+}
+
+/// Refuses an InputSet two of whose inputs have one name, as
+/// [`input_name`] gives it: an application is given the inputs by name,
+/// and could not tell them apart. No reading of XTCE is reasonable here,
+/// so this is not an issue `--resolve-open` settles.
+///
+/// # Arguments
+///
+/// * `inputs` - The inputs, in the InputSet's order.
+/// * `what`   - What has them, such as `custom algorithm Check`.
+/// * `where_` - Where it is, for the message.
+///
+/// # Errors
+///
+/// Invalid, naming the first two inputs found with one name.
+pub fn distinct_input_names(
+    inputs: &[InputRef<'_>],
+    what: &str,
+    where_: &str,
+) -> Result<()> {
+    let names: Vec<String> = inputs.iter().map(input_name).collect();
+    for (j, name) in names.iter().enumerate() {
+        let Some(i) = names[..j].iter().position(|n| n == name) else {
+            continue;
+        };
+        return invalid(format!(
+            "{where_}: {what} has two inputs named {name}: input {} of its \
+             InputSet, {}, and input {}, {}. An input without an inputName \
+             is named by the last part of what it reads, and an \
+             application is given the inputs by name, so it could not \
+             tell these apart. Give one of them a name of its own: an \
+             inputName on an InputParameterInstanceRef, or another \
+             constantName on a Constant",
+            i + 1,
+            input_text(&inputs[i]),
+            j + 1,
+            input_text(&inputs[j]),
+        ));
+    }
+    Ok(())
+}
+
 /// Lists the inputs of a custom algorithm of telemetry.
 ///
 /// # Arguments
@@ -626,10 +696,13 @@ pub fn walk_members(
     Ok((path, vt))
 }
 
-/// Refuses a reference to a negative instance of a parameter, as
-/// `--resolve-open instance-past:reject` asks (undefined 90): nothing
-/// says what such a recorded value is, an earlier one in the same packet
-/// or one received before.
+/// Checks a reference to a negative instance of a parameter outside any
+/// packet, in a meta-command's verifiers, significances, constraints or
+/// conditions, which tcs-xtce reports as written for the system that runs
+/// them (undefined 90). The readings of `--resolve-open instance-past`
+/// agree there only where `instance-zero:last` puts instance 0 at the
+/// latest value: from it, `from-latest` and `from-instance-zero` count
+/// back alike.
 ///
 /// # Arguments
 ///
@@ -640,31 +713,47 @@ pub fn walk_members(
 ///
 /// # Errors
 ///
-/// Unsupported, if the instance is negative and `instance-past` is
-/// `reject`.
+/// Unsupported, if the instance is negative and neither `instance-past`
+/// is `from-latest` nor `instance-zero` is `last`.
 pub fn check_past(
     instance: i64,
     name: &str,
     where_: &str,
     res: &crate::resolve::Resolutions,
 ) -> Result<()> {
-    if instance < 0 && res.is("instance-past", "reject") {
-        return crate::resolve::rejected(
-            "instance-past",
-            where_,
-            &format!(
-                "instance {instance} of {name}, a recorded value in the \
-                 past, which is an earlier value in the same packet by \
-                 one reading and a value received before by another \
-                 (undefined 90)"
-            ),
-        );
+    if instance >= 0
+        || res.is("instance-past", "from-latest")
+        || res.is("instance-zero", "last")
+    {
+        return Ok(());
     }
-    Ok(())
+    let zero = res.get("instance-zero");
+    let what = format!(
+        "instance {instance} of {name}, a value before the latest by \
+         {n} under --resolve-open instance-past:from-latest, but counted \
+         back from instance 0 under from-instance-zero, and \
+         instance-zero:{zero} doesn't put instance 0 at the latest value \
+         (undefined 90)",
+        n = -instance
+    );
+    if res.is("instance-past", "reject") {
+        return crate::resolve::rejected("instance-past", where_, &what);
+    }
+    unsupported(format!(
+        "{where_}: {what}. Outside a packet, tcs-xtce can't say where \
+         instance 0 is then; give --resolve-open instance-zero:last, which \
+         puts it at the latest value, or instance-past:from-latest"
+    ))
 }
 
-/// Finds the value of a scope that a reference's instance names: 0 is
-/// the one decoded last, -1 the one before it, and so on.
+/// Finds the value of a scope that a reference's instance names. Instance
+/// 0 is where `--resolve-open instance-zero` puts it: the one decoded
+/// last under `last`, the first in the packet under `first-in-packet`
+/// (contradictory 28). A negative instance -n is, as `instance-past`
+/// reads it (undefined 90), the value n before the one decoded last under
+/// `from-latest`, or the value n before instance 0 under
+/// `from-instance-zero`; `reject` refuses it where the two pick different
+/// values.
 ///
 /// # Arguments
 ///
@@ -672,10 +761,7 @@ pub fn check_past(
 /// * `key`      - The qualified name of the parameter or argument.
 /// * `instance` - The instance, 0 or less.
 /// * `where_`   - What refers to it, for error messages.
-/// * `res`      - The resolutions of what XTCE leaves open: with
-///                `instance-zero:first-in-packet`, 0 is the first in the
-///                packet, as the schema says, not the last, as the Element
-///                Description (3.4.4) says.
+/// * `res`      - The resolutions of what XTCE leaves open.
 /// * `recs`     - The records of the model.
 ///
 /// # Returns
@@ -685,7 +771,7 @@ pub fn check_past(
 /// # Errors
 ///
 /// Unsupported, if the instance is positive, or before the first; or
-/// negative, under `instance-past:reject` (see [`check_past`]).
+/// where `instance-zero` or `instance-past` refuses it.
 pub fn instance_of(
     scope: &[Shared<Local>],
     key: &str,
@@ -699,7 +785,7 @@ pub fn instance_of(
             "{where_}: instance {instance} of {key}, a value yet to come"
         ));
     }
-    check_past(instance, key, where_, res)?;
+    // The values of `key`, the one decoded last first.
     let found: Vec<&Shared<Local>> = scope
         .iter()
         .rev()
@@ -708,30 +794,95 @@ pub fn instance_of(
     if found.is_empty() {
         return Ok(None);
     }
-    if -instance >= found.len() as i64 {
-        let n = found.len();
+    let len = found.len();
+    // How far back the instance is, which i64::MIN's would overflow as
+    // an i64, and past the end of `found` refused at once: neither reading
+    // finds a value that far back, so instance-past's readings agree.
+    let back = usize::try_from(instance.unsigned_abs()).unwrap_or(usize::MAX);
+    let times = |n: usize| format!("{n} time{}", if n > 1 { "s" } else { "" });
+    if back >= len {
         return unsupported(format!(
             "{where_}: instance {instance} of {key}, which the packet holds \
-             {n} time{} before it",
-            if n > 1 { "s" } else { "" }
+             {} before it",
+            times(len)
         ));
     }
-    if instance == 0 && found.len() > 1 && res.is("instance-zero", "reject") {
+    // Where instance 0 is in `found`, or why instance-zero refuses it.
+    let zero = if len > 1 && res.is("instance-zero", "reject") {
+        Err(format!(
+            "instance 0 of {key}, which the packet holds {len} times before \
+             it, is the last of them by one reading and the first by \
+             another (contradictory 28)"
+        ))
+    } else if res.is("instance-zero", "first-in-packet") {
+        Ok(len - 1)
+    } else {
+        Ok(0)
+    };
+    if instance == 0 {
+        return match zero {
+            Ok(z) => Ok(Some(*found[z])),
+            Err(what) => {
+                crate::resolve::rejected("instance-zero", where_, &what)
+            }
+        };
+    }
+    // The value each reading of instance-past picks, as an index into
+    // `found`, if the packet holds it.
+    let latest = (back < len).then_some(back);
+    let from_zero = zero
+        .as_ref()
+        .ok()
+        .and_then(|z| z.checked_add(back))
+        .filter(|i| *i < len);
+    if res.is("instance-past", "reject") && latest != from_zero {
+        let zero_is = match &zero {
+            Ok(z) if *z == len - 1 => "the first in the packet".to_string(),
+            Ok(_) => "the latest".to_string(),
+            Err(_) => "unplaced, as instance-zero:reject refuses it".into(),
+        };
         return crate::resolve::rejected(
-            "instance-zero",
+            "instance-past",
             where_,
             &format!(
-                "instance 0 of {key}, which the packet holds {} times \
-                 before it, is the last of them by one reading and the \
-                 first by another (contradictory 28)",
-                found.len()
+                "instance {instance} of {key}, which the packet holds {} \
+                 before it: the value {back} before the latest by one \
+                 reading, and {back} before instance 0, here {zero_is}, by \
+                 another (undefined 90)",
+                times(len)
             ),
         );
     }
-    if instance == 0 && res.is("instance-zero", "first-in-packet") {
-        return Ok(Some(*found[found.len() - 1]));
+    if res.is("instance-past", "from-instance-zero") {
+        let z = match zero {
+            Ok(z) => z,
+            Err(what) => {
+                return crate::resolve::rejected("instance-zero", where_, &what)
+            }
+        };
+        return match from_zero {
+            Some(i) => Ok(Some(*found[i])),
+            None => unsupported(format!(
+                "{where_}: instance {instance} of {key}, {back} before \
+                 instance 0. The packet holds {key} {} before the \
+                 reference, and --resolve-open instance-zero:{} puts \
+                 instance 0 at the {} of them, so none comes {back} before \
+                 it. --resolve-open instance-past:from-latest counts back \
+                 from the latest value instead",
+                times(len),
+                res.get("instance-zero"),
+                if z == 0 { "latest" } else { "first" },
+            )),
+        };
     }
-    Ok(Some(*found[(-instance) as usize]))
+    match latest {
+        Some(i) => Ok(Some(*found[i])),
+        None => unsupported(format!(
+            "{where_}: instance {instance} of {key}, which the packet holds \
+             {} before it",
+            times(len)
+        )),
+    }
 }
 
 /// Reads bytes from hexadecimal as Python's `bytes.fromhex` does: pairs of
@@ -766,7 +917,8 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// XTCE gives each kind's form: an integer is an xs:integer (base 10), an
 /// enumeration one of its labels, a boolean an xs:boolean, a relative time
 /// an xs:duration and an absolute time an xs:dateTime; and the value "must
-/// be within the ValidRange specified for the type". An enumeration may
+/// be within the ValidRange specified for the type" (XTCE 1.3 schema, line
+/// 1364). An enumeration may
 /// also be one of its values, as the Green Book's examples have it, and a
 /// boolean one of its strings, which XTCE's initial values use. A time may
 /// also be a number of seconds.
@@ -882,7 +1034,7 @@ pub fn literal(
                 return invalid(format!(
                     "{where_}: value {} is not a label of type {}, and XTCE \
                      gives an enumeration's value as one of its labels; \
-                     write the label, or give --resolve-open \
+                     write the label, or give \x01--resolve-open \
                      enum-number:label-first to take a number as a value",
                     repr(text),
                     vt.key
@@ -1280,12 +1432,103 @@ const C_ESCAPES: [(char, char); 12] = [
     ('0', '\0'),
 ];
 
-/// Reads C's escapes in a string's initialValue, which XTCE says "may
-/// include C language style (\\n, \\t, \\", \\\\, etc.) escape sequences":
-/// its simple escapes and `\0`, or with `--resolve-open
-/// string-escapes:full-escapes` all of C's, octal and hexadecimal escapes
-/// giving code units of the string's character set, as in C, and `\u` and `\U`
-/// characters (undefined 23).
+/// The edition and clause of the C standard whose universal character
+/// names `\u` and `\U` are read as, for messages.
+const C_UCN: &str = "ISO/IEC 9899:2024, 6.4.3";
+
+/// Reads a universal character name, `\u` and four hexadecimal digits or
+/// `\U` and eight, as C reads one (ISO/IEC 9899:2024, 6.4.3), its
+/// backslash and letter read already. In a string literal C refuses only
+/// a value in the surrogate range D800 to DFFF, or above 10FFFF; its
+/// refusal of control characters and the basic character set applies
+/// outside character constants and string literals only.
+///
+/// # Arguments
+///
+/// * `it`     - The rest of the value, just after the `u` or `U`.
+/// * `letter` - `u` or `U`.
+/// * `text`   - The whole value as written, for the message.
+/// * `where_` - What has it, for the message.
+/// * `all`    - Whether `--resolve-open string-escapes:full-escapes` is
+///              given, so the message may offer `\U`.
+///
+/// # Returns
+///
+/// The character it names.
+///
+/// # Errors
+///
+/// Invalid, if it hasn't exactly as many hexadecimal digits as C's form
+/// has, or names a value C refuses.
+fn universal_char(
+    it: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    letter: char,
+    text: &str,
+    where_: &str,
+    all: bool,
+) -> Result<char> {
+    let (n, words, example) = if letter == 'u' {
+        (4, "four", r"\u00e9 for é")
+    } else {
+        (8, "eight", r"\U0001F600 for 😀")
+    };
+    let mut digits = String::new();
+    while digits.len() < n && it.peek().is_some_and(char::is_ascii_hexdigit) {
+        digits.push(it.next().expect("a digit"));
+    }
+    if digits.len() < n {
+        let after = match it.peek() {
+            Some(c) => format!("before {}", repr(&c.to_string())),
+            None => "at the end of the value".to_string(),
+        };
+        return invalid(format!(
+            "{where_}: value {} has an escape, \\{letter}{digits}, with {} \
+             hexadecimal digit{} {after}, where \\{letter} takes exactly \
+             {words}, as a universal character name in C does ({C_UCN}): \
+             write {words} digits, with leading zeros, such as {example}",
+            repr(text),
+            digits.len(),
+            if digits.len() == 1 { "" } else { "s" },
+        ));
+    }
+    let v = u32::from_str_radix(&digits, 16).expect("hexadecimal digits");
+    if (0xd800..=0xdfff).contains(&v) {
+        let instead = if all {
+            r"or its \U escape, such as \U0001F600"
+        } else {
+            "or, with \x02--resolve-open string-escapes:full-escapes, its \
+             \\U escape, such as \\U0001F600"
+        };
+        return invalid(format!(
+            "{where_}: value {} has an escape, \\{letter}{digits}, naming \
+             {v:04X}, a surrogate code point (D800 to DFFF), which C \
+             refuses in a universal character name ({C_UCN}) since it \
+             isn't a character; for a character above FFFF, which UTF-16 \
+             writes as two surrogates, write the character itself, \
+             {instead}",
+            repr(text),
+        ));
+    }
+    match char::from_u32(v) {
+        Some(c) => Ok(c),
+        None => invalid(format!(
+            "{where_}: value {} has an escape, \\{letter}{digits}, naming \
+             {v:X}, above 10FFFF, the last code point of ISO/IEC 10646, \
+             which C refuses in a universal character name ({C_UCN}): \
+             check the digits",
+            repr(text),
+        )),
+    }
+}
+
+/// Reads C's escapes in a string's initialValue, which the XTCE 1.1
+/// schema (line 2128) says may hold escape sequences in C's style, with
+/// `\n`, `\t`, `\"` and `\\` as examples (undefined 23), and in which
+/// 660.1-G-2 says `\u` gives a Unicode character (contradictory 41). It
+/// reads C's simple escapes, `\0` and `\u`, read as C reads a universal
+/// character name; or with `--resolve-open string-escapes:full-escapes`
+/// all of C's, octal and hexadecimal escapes giving code units of the
+/// string's character set, as in C, and `\U` a character.
 ///
 /// # Arguments
 ///
@@ -1368,23 +1611,11 @@ pub fn c_unescape(
             continue;
         }
         let nxt = it.next();
-        if all && matches!(nxt, Some('u' | 'U')) {
-            let n = if nxt == Some('u') { 4 } else { 8 };
-            let digits: String = (0..n).filter_map(|_| it.next()).collect();
-            let ch = (digits.len() == n)
-                .then(|| u32::from_str_radix(&digits, 16).ok())
-                .flatten()
-                .and_then(char::from_u32);
-            match ch {
-                Some(ch) => out.push(ch),
-                None => {
-                    return bad(&format!(
-                        "an escape, \\{}{digits}, that isn't {n} hexadecimal \
-                         digits naming a character",
-                        nxt.expect("u or U")
-                    ))
-                }
-            }
+        // The Green Book settles that \u is an escape; its form is C's
+        // universal character name (undefined 23, contradictory 41).
+        if nxt == Some('u') || (all && nxt == Some('U')) {
+            let letter = nxt.expect("u or U");
+            out.push(universal_char(&mut it, letter, text, where_, all)?);
             continue;
         }
         let got = nxt.and_then(|n| C_ESCAPES.iter().find(|e| e.0 == n));
@@ -1395,9 +1626,9 @@ pub fn c_unescape(
             _ => {
                 return unsupported(format!(
                     "{where_}: value {} has an escape, \\{}, that tcs-xtce \
-                     doesn't read; --resolve-open \
+                     doesn't read; \x02--resolve-open \
                      string-escapes:full-escapes reads C's octal, \
-                     hexadecimal and universal-character escapes",
+                     hexadecimal and \\U escapes",
                     repr(text),
                     nxt.map(String::from).unwrap_or_default()
                 ))
@@ -1636,15 +1867,37 @@ pub fn scalar_initial(
 ///
 /// # Errors
 ///
-/// Invalid, if it doesn't fit, has too few or too many characters, or
-/// doesn't match the pattern.
+/// Invalid, if it has a character its character set can't hold, doesn't
+/// fit, has too few or too many characters, or doesn't match the pattern.
 pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
     let charset = match &vt.enc {
         Encoding::String(e) => e.charset.as_str(),
         _ => "UTF-8",
     };
-    let fits = crate::text::encode_text(s, charset)
-        .is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
+    let bytes = crate::text::encode_text(s, charset);
+    if bytes.is_none() {
+        // C leaves a character its execution character set lacks to the
+        // implementation (ISO/IEC 9899:2024, 6.4.5); the string's set
+        // can't hold it, so it is refused, as it is when written itself.
+        let c = s
+            .chars()
+            .find(|c| {
+                crate::text::encode_text(&c.to_string(), charset).is_none()
+            })
+            .expect("a character the set can't hold");
+        return invalid(format!(
+            "{here}: value {} has a character, {} (U+{:04X}), that type \
+             {}'s character set, {charset}, can't hold: give one whose \
+             characters are all in {charset}, or encode the type in a set \
+             that has it, such as UTF-8",
+            repr(s),
+            repr(&c.to_string()),
+            c as u32,
+            vt.key
+        ));
+    }
+    let fits =
+        bytes.is_some_and(|b| b.len() as i64 <= crate::text::wire_cap(vt));
     if !fits {
         return invalid(format!(
             "{here}: value {} does not fit the field of type {}",
@@ -2424,7 +2677,7 @@ fn tai_seconds(
          {y:04}-{m:02}-{d:02}, when the leap-second table expires, so \
          nobody yet knows how many leap seconds it is from TAI; give a \
          newer leap-seconds.list, from the IERS, NIST or IANA, with \
-         --leap-seconds",
+         \x01--leap-seconds",
         repr(text)
     ))
 }
@@ -2454,7 +2707,8 @@ fn num_cmp(a: &Num, b: &Num) -> Option<std::cmp::Ordering> {
 
 /// Refuses a value outside its type's ValidRange (or every range of an
 /// argument type's ValidRangeSet), as XTCE says a value given in the
-/// document "must be within the ValidRange specified for the type".
+/// document "must be within the ValidRange specified for the type" (XTCE 1.3
+/// schema, line 1364).
 ///
 /// # Arguments
 ///
@@ -3161,13 +3415,21 @@ impl Compiler<'_> {
     ) -> Result<Found> {
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
+        let found = match (found, self.later_args.get(&pkey)) {
+            (None, Some(Some(later))) if r.arg => Some(*later),
+            (None, Some(None)) if r.arg => {
+                return self.later_argument(&r.name, where_);
+            }
+            (found, _) => found,
+        };
         let Some(local) = found else {
             // The Green Book says a condition can't refer forward, and
             // gives an example that does (contradictory 79).
             if !r.arg && self.ahead.contains(&pkey) && self.restricting {
                 // Criteria on its own entries, which decode-then-test
-                // reads (contradictory 17).
-                return crate::resolve::rejected(
+                // reads (contradictory 17); given-value reads command
+                // conditions alone.
+                return crate::resolve::rejected_offering(
                     "forward-condition",
                     where_,
                     &format!(
@@ -3181,6 +3443,7 @@ impl Compiler<'_> {
                          'forward'\" (5.8.4; contradictory 17 and 79): \
                          compare a value of the base instead"
                     ),
+                    &["decode-then-test"],
                 );
             }
             if !r.arg && self.ahead.contains(&pkey) {
@@ -3206,6 +3469,54 @@ impl Compiler<'_> {
         )?;
         let pkey = ref_text(&pkey, &members);
         Ok((local, member, vt, pkey))
+    }
+
+    /// Refuses a command entry's IncludeCondition on an argument whose
+    /// entry comes after it in the command (contradictory 79), as
+    /// `--resolve-open forward-condition:reject` does, offering
+    /// `given-value`; or, under `given-value`, where the later entry is
+    /// repeated or holds part of an array, which it doesn't read.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`   - The argument's name, as the reference writes it.
+    /// * `where_` - What the condition is in, for the message.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported.
+    fn later_argument<T>(&self, name: &str, where_: &str) -> Result<T> {
+        let name = repr(name);
+        if self.resolve.is("forward-condition", "given-value") {
+            return unsupported(format!(
+                "{where_}: an IncludeCondition compares argument {name}, \
+                 whose entry comes after it in the command and is repeated \
+                 or holds only part of an array; \u{2}--resolve-open \
+                 forward-condition:given-value compares the value the \
+                 program gives an argument only where its later entry \
+                 holds it whole and once: compare a value encoded before \
+                 the condition, or give {name} such an entry"
+            ));
+        }
+        crate::resolve::rejected_offering(
+            "forward-condition",
+            where_,
+            &format!(
+                "an IncludeCondition compares argument {name}, whose entry \
+                 comes after it in the command; the Green Book (5.8.4) says \
+                 a condition \"cannot refer 'forward'\", though its own \
+                 example there does (contradictory 79). A program building \
+                 the command gives {name} a value, but a command being \
+                 decoded doesn't hold it yet where the condition is read, \
+                 so given-value tests the value given when the command is \
+                 built, and refuses to decode such a command"
+            ),
+            &["given-value"],
+        )
     }
 
     /// Finds the value that a reference names among those decoded before
@@ -3449,7 +3760,7 @@ impl Compiler<'_> {
                     "{where_}: {op} with label {} of {pkey}, which stands \
                      for more than one raw value, so it has no one place \
                      in their order; compare with == or !=, or give \
-                     --resolve-open enum-order:first-value to order it by \
+                     \x01--resolve-open enum-order:first-value to order it by \
                      the value of its first Enumeration",
                     repr(text)
                 ));
@@ -3545,7 +3856,7 @@ impl Compiler<'_> {
                             "{where_}: value {} is outside what the float \
                              encoding of {pkey} holds, so it can't be \
                              compared at that encoding's precision, as \
-                             --resolve-open float-compare:encoded asks; \
+                             \x02--resolve-open float-compare:encoded asks; \
                              write a value the encoding holds",
                             repr(text)
                         ))
@@ -3588,7 +3899,7 @@ impl Compiler<'_> {
         let ctext = format!("{} {op} {lit}", a.name);
         if op != "==" && op != "!=" {
             return unsupported(format!(
-                "{where_}: {op} on {}, a whole {}, which --resolve-open \
+                "{where_}: {op} on {}, a whole {}, which \x02--resolve-open \
                  compare-whole:json-equal compares only with == and !=",
                 a.name, a.vt.kind
             ));
@@ -3724,8 +4035,10 @@ impl Compiler<'_> {
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
         // arguments, raw unless it is false (contradictory 38).
-        let reversed =
-            r.arg && self.resolve.is("argument-calibrated", "flag-inverted");
+        let reversed = r.arg
+            && self
+                .resolve
+                .is("argument-calibrated", "reversed-for-commands");
         // The readings differ for a value whose raw value isn't the value
         // itself, written alike.
         if r.arg && self.resolve.is("argument-calibrated", "reject") {
@@ -3759,21 +4072,7 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            let l = local.get_mut(&mut self.recs);
-            if member.is_empty() {
-                if l.raw.is_none() {
-                    l.raw = Some(t.clone());
-                }
-            } else if l.raw_member(&member).is_none() {
-                if l.raw_members.len() == RAW_MEMBERS {
-                    return unsupported(format!(
-                        "{where_}: raw comparison on {name}, past the \
-                         {RAW_MEMBERS} members and elements of one value \
-                         whose raw values tcs-xtce keeps"
-                    ));
-                }
-                l.raw_members.push((member.clone(), t.clone()));
-            }
+            self.keep_raw(&local, &member, t, &name, where_)?;
         }
         Ok(Side {
             local,
@@ -3782,6 +4081,50 @@ impl Compiler<'_> {
             name,
             raw,
         })
+    }
+
+    /// Has decoding and encoding keep a value's raw value, or a member's or
+    /// element's, beside the value itself, for something that reads it:
+    /// a comparison, or a MathOperationCalibrator's operand, with
+    /// `useCalibratedValue` false.
+    ///
+    /// # Arguments
+    ///
+    /// * `local`  - The value.
+    /// * `member` - The member and element steps into it; empty for the
+    ///              whole value.
+    /// * `t`      - The raw value's type.
+    /// * `name`   - The value's name, for the message.
+    /// * `where_` - What reads it, for the message.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a member or element past the [`RAW_MEMBERS`] of
+    /// one value whose raw values tcs-xtce keeps.
+    pub(super) fn keep_raw(
+        &mut self,
+        local: &Shared<Local>,
+        member: &[PathStep],
+        t: &Arc<VType>,
+        name: &str,
+        where_: &str,
+    ) -> Result<()> {
+        let l = local.get_mut(&mut self.recs);
+        if member.is_empty() {
+            if l.raw.is_none() {
+                l.raw = Some(t.clone());
+            }
+        } else if l.raw_member(member).is_none() {
+            if l.raw_members.len() == RAW_MEMBERS {
+                return unsupported(format!(
+                    "{where_}: the raw value of {name}, past the \
+                     {RAW_MEMBERS} members and elements of one value whose \
+                     raw values tcs-xtce keeps"
+                ));
+            }
+            l.raw_members.push((member.to_vec(), t.clone()));
+        }
+        Ok(())
     }
 
     /// Refuses `<`, `<=`, `>` or `>=` on a boolean, a string, binary data
@@ -3848,8 +4191,8 @@ impl Compiler<'_> {
         {
             return unsupported(format!(
                 "{where_}: comparison {text} of {}, a whole {}, with another \
-                 value; --resolve-open compare-whole:json-equal compares one \
-                 only with a value written as a JSON initialValue is",
+                 value; \x02--resolve-open compare-whole:json-equal compares \
+                 one only with a value written as a JSON initialValue is",
                 w.name, w.vt.kind
             ));
         }
@@ -4179,7 +4522,8 @@ impl Compiler<'_> {
     /// function, its raw value is one tcs-xtce doesn't keep, or the
     /// inputs differ from those of the algorithm's first use, or a value
     /// isn't decoded before, is an array or aggregate passed other than
-    /// whole, or is a raw value tcs-xtce doesn't keep.
+    /// whole, or is a raw value tcs-xtce doesn't keep; Invalid, if two
+    /// inputs have one name ([`distinct_input_names`]).
     #[allow(clippy::too_many_arguments)] // the inputs and their context
     pub fn hook_inputs(
         &mut self,
@@ -4191,6 +4535,8 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         own: Option<&Shared<Local>>,
     ) -> Result<Vec<Input>> {
+        let what = format!("custom algorithm {}", hook.get(&self.recs).name);
+        distinct_input_names(inputs, &what, where_)?;
         let mut out = Vec::new();
         let mut shape = Vec::new();
         for ch in inputs {

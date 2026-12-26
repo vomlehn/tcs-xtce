@@ -304,8 +304,20 @@ class PacketTests(unittest.TestCase):
                          "OutOfRange")
         self.assertEqual(self.kind(dataclasses.replace(s, label_="abcde")),
                          "TooLong")
-        full = dataclasses.replace(s, label_="abcd")
-        self.assertEqual(demo.Samples.decode(full.to_bytes()), full)
+        # A label that fills its size leaves no room for its terminator,
+        # which must lie within it, under --resolve-open
+        # missing-terminator:runtime-error, the default; and a packet whose
+        # label holds none within its size is refused.
+        self.assertEqual(self.kind(dataclasses.replace(s, label_="abcd")),
+                         "TooLong")
+        # Its label is "hello" in a size of 5 bytes.
+        hello = bytes.fromhex(
+            "08fac02a0013030001fffe7fff1234568a0ad0cad8d8de05bd5a")
+        with self.assertRaises(PacketError) as cm:
+            demo.Samples.decode(hello)
+        self.assertEqual(cm.exception.kind, "Unterminated")
+        self.assertEqual(cm.exception.what[0], "Label")
+        self.assertIn("missing-terminator:fill-allocation", str(cm.exception))
         self.assertEqual(self.kind(dataclasses.replace(s, grid=None)),
                          "Missing")
 
@@ -859,6 +871,77 @@ class ChecksumTests(unittest.TestCase):
             checksum(("luhn",), b"\x7a", 0, 8, "f")
         self.assertEqual(cm.exception.kind, "InvalidValue")
 
+    def test_named_readings(self):
+        """The readings of the named checksums (incomplete 24 and 25,
+        ambiguous 115), from their published check values and
+        examples."""
+        d = b"123456789"
+        rfc1071 = bytes.fromhex("0001f203f4f5f6f7")
+        for spec, data, want in ((("sum_ones", 16), rfc1071, 0x220D),
+                                 (("unix_sum_sysv",), d, 477),
+                                 (("fletcher_a_first", 16), b"abcde", 0xF0C8),
+                                 (("fletcher_a_first", 32), b"abcde",
+                                  0x29C74FF0),
+                                 (("fletcher_le", 32), b"abcde", 0xF04FC729)):
+            with self.subTest(spec=spec):
+                bits = len(data) * 8
+                self.assertEqual(checksum(spec, data, 0, bits, "f"), want)
+        # Bits that aren't whole octets are refused.
+        with self.assertRaises(PacketError) as cm:
+            checksum(("adler32",), d, 0, 20, "f")
+        self.assertEqual(cm.exception.kind, "BadSize")
+
+    def test_crc_remainder_byte_swap(self):
+        # remainder-reflect:byte-swap's CRC-32 of "123456789", its
+        # remainder's bytes swapped before the final XOR, worked out apart
+        # from tcs-xtce; a 7-element tuple, as older generated code
+        # writes, swaps nothing.
+        d = b"123456789"
+        m = 2**32 - 1
+        swap = ("crc", 32, 0x04C11DB7, m, m, True, False, True)
+        self.assertEqual(checksum(swap, d, 0, 72, "f"), 0xD32F9C64)
+        self.assertEqual(checksum(swap[:7], d, 0, 72, "f"),
+                         checksum(swap[:7] + (False,), d, 0, 72, "f"))
+        # A 12-bit remainder has no bytes to swap.
+        with self.assertRaises(PacketError) as cm:
+            checksum(("crc", 12, 0x80F, 0, 0, False, False, True), d, 0, 72,
+                     "f")
+        self.assertEqual(cm.exception.kind, "InvalidValue")
+
+    def test_crc_with_little_endian_data(self):
+        # Incomplete 23: the word and the tail, named as the readings of
+        # data-reflect-word and data-reflect-tail; values worked out apart
+        # from tcs-xtce, as rust/tests/little_endian_crc.rs's are.
+        base = ("crc", 16, 0x1021, 0xFFFF, 0, False, False, False)
+        self.assertEqual(checksum(base + ("crc-width", "reject"), b"1234", 0,
+                                  32, "f"), 0x78B5)
+        self.assertEqual(checksum(base + ("whole-data", "reject"), b"1234", 0,
+                                  32, "f"), 0xBBA8)
+        for tail, want in (("pad-front", 0xE712), ("pad-back", 0xB1E4),
+                           ("leave", 0x57CD)):
+            with self.subTest(tail=tail):
+                self.assertEqual(checksum(base + ("crc-width", tail), b"123", 0,
+                                          24, "f"), want)
+        with self.assertRaises(PacketError) as cm:
+            checksum(base + ("crc-width", "reject"), b"123", 0, 24, "f")
+        self.assertEqual(cm.exception.kind, "PartWord")
+        self.assertEqual(cm.exception.what, ("f", "", 24, 16))
+        self.assertEqual(
+            str(cm.exception),
+            "the CRC in f takes its data in little-endian order, 16 bits at a "
+            "time (--resolve-open data-reflect:little-endian), but the data it "
+            "covers is 24 bits long, not a whole number of 16-bit words, and "
+            "--resolve-open data-reflect-tail:reject refuses the bits left "
+            "over (incomplete 23): see that the sizes in the packet are right, "
+            "or take the bits left over with --resolve-open "
+            "data-reflect-tail:pad-front, --resolve-open "
+            "data-reflect-tail:pad-back or --resolve-open "
+            "data-reflect-tail:leave")
+        with self.assertRaisesRegex(ValueError, "data-reflect-tail"):
+            checksum(base + ("crc-width", "pad"), b"123", 0, 24, "f")
+        with self.assertRaisesRegex(ValueError, "data-reflect-word"):
+            checksum(base + ("bytes", "leave"), b"123", 0, 24, "f")
+
     def test_parity_and_no_other(self):
         self.assertEqual(checksum(("parity", False), b"\x07", 0, 8, "f"), 1)
         self.assertEqual(checksum(("parity", True), b"\x07", 0, 8, "f"), 0)
@@ -872,7 +955,7 @@ class ChecksumTests(unittest.TestCase):
                          packet_length=10, counter=7, block_data=0x1234,
                          spare=0)
         data = p.to_bytes()
-        self.assertEqual(data.hex(), "0990c02a000a0712345a00a7a57b5586b8")
+        self.assertEqual(data.hex(), "0990c02a000a071234f180be971b9c9edb")
         self.assertEqual(demo.Checked.decode(data), p)
         for i in range(len(data)):
             bad = bytearray(data)
@@ -887,7 +970,7 @@ class ChecksumTests(unittest.TestCase):
                         seq_flags=demo.SeqFlagsType.UNSEGMENTED, seq_count=42,
                         packet_length=8, guard_on=True, block_data=0x1234,
                         gated_data=5, guard_end=0x77)
-        cases = [(on, "0aa9c02a0008011234470555778c13"),
+        cases = [(on, "0aa9c02a000801123447051b77a2d0"),
                  (dataclasses.replace(on, packet_length=3, guard_on=False,
                                       gated_data=None), "0aa9c02a000300123477"),
                  (dataclasses.replace(on, packet_length=7, gated_data=0),
@@ -971,6 +1054,32 @@ class BatchTests(unittest.TestCase):
             alone = demo.Housekeeping.decode(packet.to_bytes())
             self.assertEqual(received.next(demo.Housekeeping), alone)
 
+
+
+class StreamStatusTests(unittest.TestCase):
+    """A generated stream's synchronizer status."""
+
+    def test_a_generated_stream_gives_its_sync_status(self):
+        # Two Downlink frames and the next one's sync marker lock it
+        # (verifyToLockGoodFrames is 2); three frames' worth of zeros,
+        # with no markers, send it through Check back to Search.
+        lock = (b"".join(bytes.fromhex("1acffc1d") + bytes([b]) * 12
+                         for b in (0x11, 0x22)) + bytes.fromhex("1acffc1d"))
+        dl = demo.DownlinkStream()
+        start = dl.status()
+        self.assertEqual((start.state, start.entered), ("Search", (0, 0, 0, 0)))
+        self.assertEqual(len(dl.push(lock)), 1)
+        status = dl.status()
+        self.assertEqual((status.state, status.entered), ("Lock", (0, 1, 1, 0)))
+        dl.push(bytes(48))
+        status = dl.status()
+        self.assertEqual((status.state, status.entered),
+                         ("Search", (1, 1, 1, 1)))
+        # Searching three frames' worth of bits in vain inverts the stream
+        # (badFramesToAutoInvert is 3).
+        self.assertTrue(status.inverted)
+        nested = demo.NestedStream(lambda d: d, lambda b: b ^ 1)
+        self.assertEqual(nested.feeder.status().state, "Search")
 
 if __name__ == "__main__":
     unittest.main()

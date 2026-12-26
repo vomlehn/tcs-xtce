@@ -16,9 +16,10 @@
 //! (Tools > Readings).  XTCE leaves open whether an unqualified name is
 //! looked for in each SpaceSystem enclosing the reference's too
 //! (`--resolve-open name-scope`, contradictory 29), and whether a relative
-//! path is (`path-scope`, undefined 91); under `reject`, the default, one
-//! found only so is an error, as the parser refuses it, with the
-//! parser's message naming the flag.
+//! path is (`path-scope`, undefined 91); under `reject`, the default of
+//! `name-scope` and a reading of `path-scope`, whose default looks
+//! upward, one found only so is an error, as the parser refuses it, with
+//! the parser's message naming the flag.
 //!
 //! The schema cannot say whether a reference names anything, so one that
 //! names nothing is a warning, not an error: a mission's documents may be
@@ -28,6 +29,7 @@ use std::collections::HashMap;
 
 use tcsxtce_parse::compile::{scope_refusal, scoped, Scoped};
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::setting::{render, Spelling};
 
 use crate::tree::{Document, Element, Id};
 use crate::validate::{Problem, Severity};
@@ -216,7 +218,9 @@ impl Index {
                         &tried,
                         &ix.defs[value].key,
                     );
-                    (None, Some(why))
+                    // The editor's options name the setting, as the
+                    // tcs-xtce program's do.
+                    (None, Some(render(&why, Spelling::CommandLine)))
                 }
                 Scoped::Missing(_) => (None, None),
             };
@@ -383,6 +387,7 @@ impl Index {
             space,
             self.resolve.get("name-scope"),
             self.resolve.get("path-scope"),
+            self.resolve.get("absolute-path"),
             |key| self.by_key.get(&(kind, key.clone())).copied(),
         )
     }
@@ -557,12 +562,15 @@ mod tests {
     ///
     /// # Returns
     ///
-    /// The documents and their index.
+    /// The documents and their index, under the default readings but for
+    /// absolute paths, which start with a root's name, as
+    /// `absolute-path:root-named` reads them (undefined 101).
     fn index(texts: &[&str]) -> (Vec<Document>, Index) {
         let docs: Vec<Document> =
             texts.iter().map(|t| Document::parse(t).unwrap()).collect();
         let refs: Vec<&Document> = docs.iter().collect();
-        let ix = Index::of(&refs, &Resolutions::default());
+        let resolve = Resolutions::parse(["absolute-path:root-named"]).unwrap();
+        let ix = Index::of(&refs, &resolve);
         (docs, ix)
     }
 
@@ -626,6 +634,9 @@ mod tests {
     fn resolves_every_reference_the_parser_does() {
         // The parser builds these, so every reference in them names
         // something; the order is the one the example's Makefile gives.
+        // Their absolute paths start with a root's name, as the parser
+        // reads them under absolute-path:root-named (undefined 101).
+        let resolve = Resolutions::parse(["absolute-path:root-named"]).unwrap();
         for set in [
             &[
                 "examples/split-mission/dt.xtce",
@@ -644,7 +655,7 @@ mod tests {
                 })
                 .collect();
             let refs: Vec<&Document> = docs.iter().collect();
-            let ix = Index::of(&refs, &Resolutions::default());
+            let ix = Index::of(&refs, &resolve);
             assert!(!ix.refs.is_empty());
             for (d, name) in set.iter().enumerate() {
                 let p = ix.problems(d);
@@ -699,12 +710,13 @@ mod tests {
             .collect()
     }
 
-    /// Under reject, the default, a name or path found only from an
-    /// enclosing SpaceSystem names nothing and is an error, with the
-    /// parser's message naming the flag.
+    /// Under reject, the default of name-scope and a reading of
+    /// path-scope, a name or path found only from an enclosing SpaceSystem
+    /// names nothing and is an error, with the parser's message naming
+    /// the flag.
     #[test]
     fn reject_refuses_what_is_found_only_from_an_enclosing_space_system() {
-        let ix = scoped(&[]);
+        let ix = scoped(&["path-scope:reject"]);
         assert_eq!(targets(&ix), [None, None]);
         let p = ix.problems(0);
         assert_eq!(p.len(), 2, "{p:?}");
@@ -721,6 +733,28 @@ mod tests {
             p[1].message
         );
         assert!(p[1].message.contains("/S/X/t"), "{}", p[1].message);
+        // The parser's marks for the setting are turned into the option.
+        assert!(
+            p.iter().all(|p| !p.message.contains(['\u{1}', '\u{2}'])),
+            "{p:?}"
+        );
+    }
+
+    /// By default a relative path is looked for upward, as path-scope's
+    /// default says, and an unqualified name is refused, as name-scope's
+    /// does: the two defaults differ (undefined 91, contradictory 29).
+    #[test]
+    fn by_default_a_path_looks_upward_and_a_name_is_refused() {
+        let ix = scoped(&[]);
+        assert_eq!(targets(&ix), [None, Some("S/X/t".to_string())]);
+        let p = ix.problems(0);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!(p[0].severity, Severity::Error, "{p:?}");
+        assert!(
+            p[0].message.contains("--resolve-open name-scope:reject"),
+            "{}",
+            p[0].message
+        );
     }
 
     /// Under upward, each is found in the enclosing SpaceSystem.
@@ -746,11 +780,44 @@ mod tests {
         assert!(p[0].message.contains("names no"), "{}", p[0].message);
     }
 
+    /// An absolute path names what the parser finds under each reading of
+    /// absolute-path, and under reject, the default, is an error naming
+    /// the flag (undefined 101).
+    #[test]
+    fn absolute_paths_follow_absolute_path() {
+        let doc = Document::parse(
+            "<SpaceSystem name=\"S\"><TelemetryMetaData><ParameterTypeSet>\
+             <IntegerParameterType name=\"d\"/></ParameterTypeSet>\
+             <ParameterSet><Parameter name=\"a\" parameterTypeRef=\"/S/d\"/>\
+             </ParameterSet></TelemetryMetaData></SpaceSystem>",
+        )
+        .unwrap();
+        let index = |readings: &[&str]| {
+            let r = Resolutions::parse(readings.iter().copied()).unwrap();
+            Index::of(&[&doc], &r)
+        };
+        let ix = index(&["absolute-path:root-named"]);
+        assert_eq!(targets(&ix), [Some("S/d".to_string())]);
+        assert!(ix.problems(0).is_empty(), "{:?}", ix.problems(0));
+        let ix = index(&["absolute-path:root-implied"]);
+        assert_eq!(targets(&ix), [None]);
+        let ix = index(&[]);
+        assert_eq!(targets(&ix), [None]);
+        let p = ix.problems(0);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!(p[0].severity, Severity::Error, "{p:?}");
+        assert!(
+            p[0].message.contains("--resolve-open absolute-path:reject"),
+            "{}",
+            p[0].message
+        );
+    }
+
     /// The readings are kept apart: an issue's reading changes only the
     /// references it is about.
     #[test]
     fn each_reading_changes_only_its_own_references() {
-        let ix = scoped(&["name-scope:upward"]);
+        let ix = scoped(&["name-scope:upward", "path-scope:reject"]);
         assert_eq!(targets(&ix), [Some("S/d".to_string()), None]);
         let p = ix.problems(0);
         assert_eq!(p.len(), 1, "{p:?}");

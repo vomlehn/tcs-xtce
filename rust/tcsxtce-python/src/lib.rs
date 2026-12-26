@@ -19,7 +19,7 @@
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyBytes, PyDict, PyMemoryView, PyString, PyTuple};
+use pyo3::types::{PyBytes, PyDict, PyInt, PyMemoryView, PyString, PyTuple};
 
 use tcsxtce::packet as pk;
 
@@ -28,7 +28,9 @@ mod batch;
 mod bits;
 mod buffer;
 mod calib;
+mod format;
 mod numbers;
+mod scan;
 mod streams;
 mod strings;
 
@@ -96,7 +98,21 @@ pub(crate) trait OrRaise<T> {
 impl<T> OrRaise<T> for pk::Result<T> {
     fn or_raise(self, field: &Bound<'_, PyAny>) -> PyResult<T> {
         self.map_err(|e| {
-            packet_error(field.py(), e.kind(), std::slice::from_ref(field))
+            let py = field.py();
+            match e {
+                // Its message holds the lengths, after an empty second
+                // name.
+                pk::PacketError::PartWord { bits, word, .. } => {
+                    let what = [
+                        field.clone(),
+                        PyString::new(py, "").into_any(),
+                        PyInt::new(py, bits).into_any(),
+                        PyInt::new(py, word).into_any(),
+                    ];
+                    packet_error(py, e.kind(), &what)
+                }
+                _ => packet_error(py, e.kind(), std::slice::from_ref(field)),
+            }
         })
     }
 }
@@ -202,7 +218,8 @@ impl Kept {
 }
 
 /// Gives the message templates of `PacketError`: each kind's message with
-/// `{0}` and `{1}` for the names it holds, for `str.format`.
+/// `{0}` and `{1}` for the names it holds and `{2}` and `{3}` for the
+/// numbers, for `str.format`.
 ///
 /// # Arguments
 ///
@@ -220,9 +237,13 @@ fn packet_messages(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
     let d = PyDict::new(py);
     for kind in pk::PacketError::KINDS {
         let mut text = String::new();
-        if let Some(Ok(())) =
-            pk::write_error_message(kind, "{0}", "{1}", &mut text)
-        {
+        if let Some(Ok(())) = pk::write_error_message(
+            kind,
+            "{0}",
+            "{1}",
+            [&"{2}", &"{3}"],
+            &mut text,
+        ) {
             d.set_item(kind, text)?;
         }
     }
@@ -248,8 +269,10 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     bits::register(m)?;
     numbers::register(m)?;
     calib::register(m)?;
+    format::register(m)?;
     strings::register(m)?;
     alarms::register(m)?;
     streams::register(m)?;
+    scan::register(m)?;
     Ok(())
 }
