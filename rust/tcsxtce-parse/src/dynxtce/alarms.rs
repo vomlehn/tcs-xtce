@@ -11,158 +11,18 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
-    Input, Local, Node, Num, OutForm, SiteStep, Term, VType, Watched,
+    Input, Local, Node, Num, OutForm, SiteStep, Term, VType, Validity, Watched,
     MAX_ALARM_RANK,
 };
-use crate::packet::{self as pk, AlarmLevel};
+use crate::packet::{self as pk, AlarmLevel, Delta};
 use num_bigint::Sign;
 use num_traits::ToPrimitive;
 
 use crate::dynxtce::interp::{self, Algorithm, Look, Val};
 
-/// What an alarm monitor keeps for one parameter, as the runtime's
-/// `AlarmState` keeps it: whether it is in alarm, its runs of samples in
-/// and out of alarm, and its last values and their times, for change
-/// ranges.
-#[derive(Debug, Clone)]
-struct State {
-    /// The samples in alarm in a row.
-    violations: u32,
-    /// The samples out of alarm in a row.
-    conformances: u32,
-    /// The level reported last, 0 for none.
-    level: u8,
-    /// The last values, as many as the change ranges look back at.
-    values: Vec<f64>,
-    /// Their times.
-    times: Vec<f64>,
-    /// How many values are kept.
-    len: usize,
-    /// Where the next value goes.
-    next: usize,
-}
-
-impl State {
-    /// Makes the state of a parameter not in alarm, with no samples.
-    ///
-    /// # Arguments
-    ///
-    /// * `h` - The samples its change ranges look back at.
-    ///
-    /// # Returns
-    ///
-    /// The state.
-    fn new(h: usize) -> Self {
-        State {
-            violations: 0,
-            conformances: 0,
-            level: 0,
-            values: vec![0.0; h],
-            times: vec![0.0; h],
-            len: 0,
-            next: 0,
-        }
-    }
-
-    /// Takes a sample's own level and decides the level to report, as
-    /// the runtime's `AlarmState::update` does.
-    ///
-    /// # Arguments
-    ///
-    /// * `level`           - The sample's own level, 0 for none.
-    /// * `min_violations`  - The samples in alarm in a row that raise it.
-    /// * `min_conformance` - The samples out of alarm in a row that clear
-    ///                       it.
-    ///
-    /// # Returns
-    ///
-    /// The level to report, 0 for none.
-    fn update(
-        &mut self,
-        level: u8,
-        min_violations: u32,
-        min_conformance: u32,
-    ) -> u8 {
-        if level > 0 {
-            self.violations += 1;
-            self.conformances = 0;
-            if self.level > 0 || self.violations >= min_violations {
-                self.level = level;
-            }
-        } else {
-            self.conformances += 1;
-            self.violations = 0;
-            if self.level > 0 && self.conformances >= min_conformance {
-                self.level = 0;
-            }
-        }
-        self.level
-    }
-
-    /// Works out how much a value changed since an earlier sample, as the
-    /// runtime's `AlarmState::change` does.
-    ///
-    /// # Arguments
-    ///
-    /// * `x`          - The value.
-    /// * `t`          - Its time, in seconds.
-    /// * `k`          - How many samples back the earlier one is.
-    /// * `per_second` - Whether to divide the change by the time between.
-    /// * `percent`    - Whether the change is a percentage of the earlier
-    ///                  value.
-    ///
-    /// # Returns
-    ///
-    /// The change, or `None` when there is no such sample or no change can
-    /// be worked out.
-    fn change(
-        &self,
-        x: f64,
-        t: f64,
-        k: usize,
-        per_second: bool,
-        percent: bool,
-    ) -> Option<f64> {
-        let h = self.values.len();
-        if k == 0 || self.len < k {
-            return None;
-        }
-        let i = (self.next + h - k) % h;
-        let (then, t_then) = (self.values[i], self.times[i]);
-        let mut d = x - then;
-        if percent {
-            if then == 0.0 {
-                return None;
-            }
-            d = d / then.abs() * 100.0;
-        }
-        if per_second {
-            let dt = t - t_then;
-            if dt.is_nan() || dt <= 0.0 {
-                return None;
-            }
-            d /= dt;
-        }
-        Some(d)
-    }
-
-    /// Remembers a sample, forgetting the oldest once the state is full.
-    ///
-    /// # Arguments
-    ///
-    /// * `x` - The value.
-    /// * `t` - Its time, in seconds.
-    fn push(&mut self, x: f64, t: f64) {
-        let h = self.values.len();
-        if h == 0 {
-            return;
-        }
-        self.values[self.next] = x;
-        self.times[self.next] = t;
-        self.next = (self.next + 1) % h;
-        self.len = (self.len + 1).min(h);
-    }
-}
+/// What an alarm monitor keeps for one parameter: the runtime's alarm
+/// state, its samples kept in vectors sized when the monitor is made.
+type State = pk::AlarmStateIn<Vec<f64>>;
 
 /// The alarm state of each parameter of a mission whose alarms depend on
 /// earlier samples, which [`crate::dynxtce::Mission::monitor_alarms`] reads and
@@ -219,7 +79,11 @@ impl Monitored {
     pub(crate) fn monitor(&self, mission: u64) -> Monitor {
         Monitor {
             mission,
-            states: self.history.iter().map(|&h| State::new(h)).collect(),
+            states: self
+                .history
+                .iter()
+                .map(|&h| State::with_storage(vec![0.0; h], vec![0.0; h]))
+                .collect(),
         }
     }
 }
@@ -297,6 +161,109 @@ fn reads_absent(t: &Term, vals: &dyn Look) -> bool {
     }
 }
 
+/// The values of a packet as what is evaluated after decoding sees them
+/// under `--resolve-open validity-effect:withhold` and
+/// `withhold-calibration` (undefined 119): a field marked
+/// [`Local::withheld`] whose ValidityCondition doesn't hold is absent,
+/// each condition seeing the other fields so and its own as it is. A
+/// context calibrator's matches see them so too under
+/// `withhold-calibration`, from the conditions it keeps
+/// ([`crate::model::ContextCal::held`]).
+pub(crate) struct Held<'a> {
+    /// The values.
+    base: &'a dyn Look,
+    /// The ValidityConditions of the fields that may be withheld.
+    list: &'a [Validity],
+    /// The field whose own condition is being evaluated, which sees it as
+    /// it is: its number.
+    except: Option<i64>,
+}
+
+impl<'a> Held<'a> {
+    /// Makes the view.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`   - The values.
+    /// * `list`   - The ValidityConditions of the fields that may be
+    ///              withheld; those not marked [`Local::withheld`] never
+    ///              are.
+    /// * `except` - The number of a field always seen as it is.
+    ///
+    /// # Returns
+    ///
+    /// The view.
+    pub(crate) fn new(
+        base: &'a dyn Look,
+        list: &'a [Validity],
+        except: Option<i64>,
+    ) -> Self {
+        Held { base, list, except }
+    }
+
+    /// Says whether a value is withheld: a field marked
+    /// [`Local::withheld`], not `except`, whose condition is evaluated and
+    /// doesn't hold.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub(crate) fn withheld(&self, id: i64) -> bool {
+        if self.except == Some(id) {
+            return false;
+        }
+        let recs = self.base.recs();
+        let Some((_, lc, terms)) = self.list.iter().find(|v| {
+            let l = v.1.get(recs);
+            l.id == id && l.withheld
+        }) else {
+            return false;
+        };
+        // Its own condition sees it as it is; the compiler refuses
+        // conditions that read one another in a loop.
+        let own = Held::new(self.base, self.list, Some(id));
+        field_validity(lc.get(recs), terms, &own) == Some(false)
+    }
+}
+
+impl Look for Held<'_> {
+    fn val(&self, id: i64) -> Option<&Val> {
+        if self.withheld(id) {
+            None
+        } else {
+            self.base.val(id)
+        }
+    }
+
+    fn raw(&self, id: i64) -> Option<&Val> {
+        if self.withheld(id) {
+            None
+        } else {
+            self.base.raw(id)
+        }
+    }
+
+    fn hooks(&self) -> &interp::HookTable {
+        self.base.hooks()
+    }
+
+    fn rules(&self) -> interp::Rules {
+        self.base.rules()
+    }
+
+    fn refuse(&self, f: interp::RawFault) {
+        self.base.refuse(f)
+    }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.base.waived(criterion)
+    }
+}
+
 /// Gives whether a field's ValidityCondition holds.
 ///
 /// # Arguments
@@ -332,10 +299,12 @@ pub(crate) fn validity(
     f: &mut dyn FnMut(&str, Option<bool>),
 ) {
     // Each is reported by its field's XTCE name, not the identifier
-    // generated code gives the field.
+    // generated code gives the field. Under a withhold reading each
+    // condition sees the other fields withheld by theirs as absent.
     for (_, l, terms) in &n.validity {
         let l = l.get(vals.recs());
-        f(&l.name, field_validity(l, terms, vals));
+        let own = Held::new(vals, &n.validity, Some(l.id));
+        f(&l.name, field_validity(l, terms, &own));
     }
 }
 
@@ -353,7 +322,10 @@ pub(crate) fn validity(
 /// True only when the condition is evaluated and is false.
 fn invalid(n: &Node, l: &crate::dump::Shared<Local>, vals: &dyn Look) -> bool {
     n.validity.iter().any(|(_, v, terms)| {
-        v == l && field_validity(v.get(vals.recs()), terms, vals) == Some(false)
+        let v = v.get(vals.recs());
+        let own = Held::new(vals, &n.validity, Some(v.id));
+        v.id == l.get(vals.recs()).id
+            && field_validity(v, terms, &own) == Some(false)
     })
 }
 
@@ -432,6 +404,18 @@ struct Live<'s> {
     mv: u32,
     /// The samples out of alarm in a row that clear it.
     mc: u32,
+    /// Whether a change range's change was a percentage of a sample of
+    /// 0, which can't be judged.
+    fault: bool,
+    /// Whether a change range had too few samples before this one to
+    /// judge it, under `--resolve-open change-too-few:no-level`, so that
+    /// it has no level; or, under `change-unjudged:no-level`, one falls
+    /// between those it judges.
+    wait: bool,
+    /// Whether this sample falls between those a change range judges,
+    /// under `--resolve-open change-unjudged:carry-previous`, so that it
+    /// keeps the level last reported.
+    carry: bool,
 }
 
 /// Raises a level to the one an alarm definition gives a value.
@@ -456,13 +440,27 @@ fn alarm_def(
 ) {
     if let Some(l) = live {
         if let (Some(c), Ok(v)) = (&ad.change, interp::math_value(x)) {
-            let k = c.samples.max(0) as usize;
-            let d = l.s.change(v, l.t, k, c.per_second, c.percent);
-            // change-sign:absolute compares the change's size.
-            if let Some(d) = d.map(|d| if c.absolute { d.abs() } else { d }) {
-                for b in &c.bands {
-                    band_f64(b, d, lv);
+            match l.s.change(v, l.t, c.rule()) {
+                Delta::Change(d) => {
+                    // change-sign:absolute compares the change's size.
+                    let d = if c.absolute { d.abs() } else { d };
+                    for b in &c.bands {
+                        band_f64(b, d, lv);
+                    }
                 }
+                Delta::PercentOfZero => l.fault = true,
+                // Too few samples before it: no level, under
+                // change-too-few:no-level.
+                Delta::Wait if c.no_level => l.wait = true,
+                // Between the samples judged under
+                // change-sample-span:decimate: no level, or the last
+                // one, as change-unjudged says.
+                Delta::Skip if c.unjudged_none => l.wait = true,
+                Delta::Skip if c.unjudged_carry => l.carry = true,
+                // No time between the samples, too few of them under
+                // change-too-few:normal, or one between those judged
+                // under change-unjudged:normal: the range raises nothing.
+                _ => {}
             }
         }
         if (ad.min_violations, ad.min_conformance) != (1, 1) {
@@ -528,10 +526,14 @@ fn alarm_def(
 /// any (`most-severe`); or the first's that raises a level, going on
 /// to the next and then to the default while each raises none
 /// (`fall-through`). The default applies when no context's criteria
-/// hold. A monitored value's minViolations and minConformance are those
-/// of the definition whose level is given: under `most-severe` the first
-/// of those giving the most severe level, and under `fall-through` the
-/// last one evaluated.
+/// hold. A disabled definition reached ends the search with no alarm,
+/// as the XTCE 1.3 schema's annotation of `disabled` says: under
+/// `most-severe`, any disabled context whose criteria hold gives none,
+/// whatever the others give. A monitored value's minViolations and
+/// minConformance are those of the definition whose level is given:
+/// under `most-severe` the first of those giving the most severe level,
+/// and under `fall-through` the last one evaluated; a disabled one's are
+/// both 1.
 ///
 /// # Arguments
 ///
@@ -580,14 +582,21 @@ fn level_of(
     };
     let mut got: Option<(u8, (u32, u32))> = None;
     if rules.most_severe_contexts && !none_active {
-        for d in active {
-            let g = one(d);
-            if got.is_none_or(|(lv, _)| g.0 > lv) {
-                got = Some(g);
+        let active: Vec<&AlarmDef> = active.collect();
+        if !active.iter().any(|d| d.disabled) {
+            for d in active {
+                let g = one(d);
+                if got.is_none_or(|(lv, _)| g.0 > lv) {
+                    got = Some(g);
+                }
             }
         }
     } else if rules.fall_through_contexts {
         for d in active.chain(a.default.as_ref()) {
+            if d.disabled {
+                got = None;
+                break;
+            }
             let g = one(d);
             got = Some(g);
             if g.0 > 0 {
@@ -595,7 +604,7 @@ fn level_of(
             }
         }
     } else if let Some(d) = active.next().or(a.default.as_ref()) {
-        got = Some(one(d));
+        got = (!d.disabled).then(|| one(d));
     }
     let (lv, persist) = got.unwrap_or((0, (1, 1)));
     if let Some(l) = live {
@@ -618,18 +627,38 @@ fn level_of(
 ///
 /// # Returns
 ///
-/// The level.
+/// The level, or `None` when a change range had too few samples before
+/// this one to judge it, under `--resolve-open change-too-few:no-level`,
+/// or this one falls between those it judges, under
+/// `change-unjudged:no-level`: the sample is recorded, but not counted.
+/// Under `change-unjudged:carry-previous`, such a sample is recorded,
+/// not counted, and has the level last reported.
+///
+/// # Errors
+///
+/// When a change range's change is a percentage of a sample of 0, which
+/// can't be judged under `--resolve-open
+/// percent-change-baseline-zero:error`: the sample has no level, and is
+/// recorded but not counted.
 fn value_level(
     a: &Alarm,
     x: &Val,
     vt: &VType,
     vals: &dyn Look,
     state: Option<(&mut State, f64)>,
-) -> AlarmLevel {
-    let mut live = state.map(|(s, t)| Live { s, t, mv: 1, mc: 1 });
+) -> Result<Option<AlarmLevel>, ()> {
+    let mut live = state.map(|(s, t)| Live {
+        s,
+        t,
+        mv: 1,
+        mc: 1,
+        fault: false,
+        wait: false,
+        carry: false,
+    });
     let lv = level_of(a, x, vt, vals, live.as_mut());
     let Some(l) = live else {
-        return AlarmLevel::from_index(lv);
+        return Ok(Some(AlarmLevel::from_index(lv)));
     };
     let history =
         any_def(a, |d| d.change.as_ref().is_some_and(|c| c.samples > 0));
@@ -638,7 +667,18 @@ fn value_level(
             l.s.push(v, l.t);
         }
     }
-    AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc))
+    if l.fault {
+        // Recorded, but not counted.
+        return Err(());
+    }
+    if l.wait {
+        return Ok(None);
+    }
+    if l.carry {
+        // Recorded, not counted, keeping the level last reported.
+        return Ok(Some(AlarmLevel::from_index(l.s.level())));
+    }
+    Ok(Some(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc))))
 }
 
 /// Where [`visit`] is inside a field: the indices so far and the place of
@@ -736,16 +776,35 @@ fn visit(
 /// * `monitor` - The alarm monitor, its plan and the sample's time, to
 ///               count earlier samples for alarms that depend on them and
 ///               record this one; `None` to count only this one.
+/// * `command` - Whether to give only the values whose alarm is of a
+///               parameter type a CommandMetaData defines, as
+///               `--resolve-open command-alarm-check:on-set` checks on a
+///               value set (undefined 153).
 /// * `f`       - Called with each value's name (XTCE names, `[]` where
 ///               each index goes), its indices and its level, `None` when
-///               the value is absent or not valid.
-pub(crate) fn levels(
-    n: &Node,
+///               the value is absent or not valid, or when a change range
+///               has too few samples before it to judge it under
+///               `--resolve-open change-too-few:no-level`, or its change
+///               is a percentage of a sample of 0.
+///
+/// # Errors
+///
+/// The name of the first value, as `f` is given it, whose change range's
+/// change is a percentage of a sample of 0, which can't be judged under
+/// `--resolve-open percent-change-baseline-zero:error`: that value has
+/// no level, and its sample is recorded but not counted toward
+/// minViolations; the packet's other values are still judged and given
+/// to `f`.
+pub(crate) fn levels<'n>(
+    n: &'n Node,
     vals: &dyn Look,
     mut monitor: Option<(&mut Monitor, &Monitored, f64)>,
+    command: bool,
     f: &mut LevelOf<'_>,
-) {
-    for site in &n.alarms {
+) -> Result<(), &'n str> {
+    // The first value that can't be judged.
+    let mut failed = None;
+    for site in n.alarms.iter().filter(|s| !command || s.alarm.command) {
         let l = site.local.get(vals.recs());
         let a = &site.alarm;
         let Some(v) = vals.val(l.id) else {
@@ -756,6 +815,9 @@ pub(crate) fn levels(
             continue;
         };
         let invalid = site.mute_invalid && invalid(n, &site.local, vals);
+        // Its alarm sees the other fields a withhold reading withholds as
+        // absent.
+        let seen = Held::new(vals, &n.validity, Some(l.id));
         let first = match &monitor {
             Some((_, plan, _)) if any_def(a, def_stateful) => {
                 plan.index.get(a.key.as_str()).copied()
@@ -767,6 +829,7 @@ pub(crate) fn levels(
             rank: 0,
             state: 0,
         };
+        let mut fault = false;
         visit(v, l.vt(), &site.steps, &mut at, &mut |x, vt, index, k| {
             if invalid {
                 f(&site.xtce, index, None);
@@ -778,9 +841,47 @@ pub(crate) fn levels(
                 }
                 _ => None,
             };
-            f(&site.xtce, index, Some(value_level(a, x, vt, vals, state)));
+            match value_level(a, x, vt, &seen, state) {
+                Ok(lv) => f(&site.xtce, index, lv),
+                Err(()) => {
+                    f(&site.xtce, index, None);
+                    fault = true;
+                }
+            }
         });
+        if fault && failed.is_none() {
+            failed = Some(site.xtce.as_str());
+        }
     }
+    failed.map_or(Ok(()), Err)
+}
+
+/// Says whether an algorithm is given a value that is withheld.
+///
+/// # Arguments
+///
+/// * `alg`  - The algorithm, bound to the packet.
+/// * `seen` - The packet's values, as the algorithms see them.
+///
+/// # Returns
+///
+/// Whether it is.
+fn reads_withheld(alg: &crate::model::Algorithm, seen: &Held<'_>) -> bool {
+    let recs = seen.base.recs();
+    let input = alg.inputs.iter().any(|i| match i {
+        Input::Value(l, ..) => seen.withheld(l.get(recs).id),
+        Input::Const(_) => false,
+    });
+    let mut refs = Vec::new();
+    if let Some(e) = &alg.expr {
+        crate::compile::bind::expr_refs(e, &mut refs);
+    }
+    input
+        || refs.iter().any(|r| {
+            r.get(recs)
+                .local
+                .is_some_and(|l| seen.withheld(l.get(recs).id))
+        })
 }
 
 /// Makes the double an algorithm gave what its output becomes, as
@@ -833,8 +934,13 @@ pub(crate) fn outputs(
     // poisoned, but nothing a later call reads: each is given its outputs
     // zeroed.
     let mut room = room.lock().unwrap_or_else(PoisonError::into_inner);
+    // The algorithms see the fields a withhold reading withholds as
+    // absent; under withheld-input:skip one given one doesn't run.
+    let seen = Held::new(vals, &n.validity, None);
     for alg in &n.algorithms {
+        let skip = n.skip_withheld && reads_withheld(alg, &seen);
         let v = match (&alg.hook, &alg.expr) {
+            _ if skip => None,
             (Some(sh), _) => {
                 let h = sh.get(vals.recs());
                 let k = h.outputs.max(0) as usize;
@@ -842,7 +948,7 @@ pub(crate) fn outputs(
                 match (vals.hooks().get(h), room.get_mut(..k)) {
                     (Ok(Algorithm::Outputs(g)), Some(out)) => {
                         out.fill(0.0);
-                        interp::with_inputs(sh, &alg.inputs, vals, |x| {
+                        interp::with_inputs(sh, &alg.inputs, &seen, |x| {
                             g(x, out)
                         })
                         .ok()
@@ -852,7 +958,20 @@ pub(crate) fn outputs(
                     _ => None,
                 }
             }
-            (None, Some(e)) => interp::math(e, 0.0, vals).ok(),
+            // An operation XTCE leaves undefined fails the output
+            // (undefined 47); a value it reads that isn't there leaves it
+            // absent.
+            (None, Some(e)) => match interp::math(e, 0.0, &seen) {
+                Ok(x) => Some(x),
+                Err(pk::PacketError::Undefined { .. }) => {
+                    f(
+                        alg.output_name(),
+                        pk::Derived::Failed(pk::OutputError::Undefined),
+                    );
+                    continue;
+                }
+                Err(_) => None,
+            },
             (None, None) => None,
         };
         let d = match &alg.cal {

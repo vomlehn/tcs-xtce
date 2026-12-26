@@ -92,6 +92,9 @@ pub enum Step<'m> {
     ResetPersist,
     /// Raises `lv` (and sets `mv` and `mc`) as a definition says.
     Def(&'m AlarmDef),
+    /// Gives no alarm, for a disabled definition: sets `mv` and `mc` to
+    /// 1. `lv` is 0 wherever the plan puts this, so it is left alone.
+    Off,
 }
 
 /// Says whether a definition sets `mv` and `mc` when monitoring.
@@ -107,11 +110,33 @@ fn persists(ad: &AlarmDef) -> bool {
     (ad.min_violations, ad.min_conformance) != (1, 1)
 }
 
+/// Gives the step a definition makes where it applies.
+///
+/// # Arguments
+///
+/// * `ad` - The definition.
+///
+/// # Returns
+///
+/// [`Step::Off`] if it is disabled, or else [`Step::Def`].
+fn def(ad: &AlarmDef) -> Step<'_> {
+    if ad.disabled {
+        Step::Off
+    } else {
+        Step::Def(ad)
+    }
+}
+
 /// Plans the code that gives the level an alarm bound to a packet gives
 /// a value, evaluating its contexts as `mode` says. The default applies
 /// when no context's criteria hold; under `MostSevere`, the first of
 /// the definitions giving the most severe level gives `mv` and `mc`, and
-/// under `FallThrough`, the last evaluated.
+/// under `FallThrough`, the last evaluated. A disabled definition the
+/// search reaches ends it with no alarm, as the XTCE 1.3 schema's
+/// annotation of `disabled` says: under `MostSevere`, a disabled
+/// context whose criteria hold gives none whatever the others give, and
+/// under `FallThrough` the contexts after one whose criteria hold, and
+/// the default, are not evaluated.
 ///
 /// # Arguments
 ///
@@ -144,7 +169,7 @@ pub fn context_steps(
     let mut out = Vec::new();
     let reset = |ad: &AlarmDef| live && !persists(ad);
     match mode {
-        _ if ctxs.is_empty() => out.extend(al.default.iter().map(Step::Def)),
+        _ if ctxs.is_empty() => out.extend(al.default.iter().map(def)),
         ContextMode::FirstActive => {
             for (k, (terms, ad)) in ctxs.iter().enumerate() {
                 out.push(if k == 0 {
@@ -152,15 +177,34 @@ pub fn context_steps(
                 } else {
                     Step::ElseIf(terms)
                 });
-                out.push(Step::Def(ad));
+                out.push(def(ad));
             }
             if let Some(d) = &al.default {
                 out.push(Step::Else);
-                out.push(Step::Def(d));
+                out.push(def(d));
             }
             out.push(Step::End);
         }
         ContextMode::MostSevere => {
+            // Any disabled context whose criteria hold gives no alarm;
+            // only when none holds are the others evaluated.
+            let (off, on): (Vec<_>, Vec<_>) =
+                ctxs.iter().partition(|(_, ad)| ad.disabled);
+            for (k, (terms, _)) in off.iter().enumerate() {
+                out.push(if k == 0 {
+                    Step::If(terms)
+                } else {
+                    Step::ElseIf(terms)
+                });
+                out.push(Step::Off);
+            }
+            if !off.is_empty() {
+                if on.is_empty() && al.default.is_none() {
+                    out.push(Step::End);
+                    return out;
+                }
+                out.push(Step::Else);
+            }
             // hit is read by a monitored alarm's KeepMoreSevere, and by
             // the default; an alarm with neither has none, for C not to
             // warn of a variable set and never read.
@@ -168,7 +212,7 @@ pub fn context_steps(
             if hit {
                 out.push(Step::DeclareHit);
             }
-            for (terms, ad) in &ctxs {
+            for (terms, ad) in on {
                 out.push(Step::If(terms));
                 out.push(Step::Save { reset: reset(ad) });
                 out.push(Step::Def(ad));
@@ -180,23 +224,40 @@ pub fn context_steps(
             }
             if let Some(d) = &al.default {
                 out.push(Step::IfNoHit);
-                out.push(Step::Def(d));
+                out.push(def(d));
+                out.push(Step::End);
+            }
+            if !off.is_empty() {
                 out.push(Step::End);
             }
         }
         ContextMode::FallThrough => {
-            let arms = ctxs
+            let mut arms = ctxs
                 .iter()
                 .map(|(t, ad)| (Some(*t), *ad))
-                .chain(al.default.iter().map(|d| (None, d)));
-            for (terms, ad) in arms {
+                .chain(al.default.iter().map(|d| (None, d)))
+                .peekable();
+            // The blocks a disabled definition opens, each closed at the
+            // end: what follows it runs, in its else, only when it didn't
+            // apply.
+            let mut open = 0;
+            while let Some((terms, ad)) = arms.next() {
                 out.push(Step::IfNoLevel(terms));
+                if ad.disabled {
+                    out.push(Step::Off);
+                    if arms.peek().is_some() {
+                        out.push(Step::Else);
+                    }
+                    open += 1;
+                    continue;
+                }
                 if reset(ad) {
                     out.push(Step::ResetPersist);
                 }
                 out.push(Step::Def(ad));
                 out.push(Step::End);
             }
+            out.extend(std::iter::repeat_n(Step::End, open));
         }
     }
     out

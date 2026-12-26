@@ -46,6 +46,21 @@ these differences:
   (``XTCE_DYN_ERROR_RAW_INPUT`` in C) of it, which names them. A value
   a node fixes, such as an ArgumentAssignment's, set raw, must be the
   raw value encoding the fixed value gives.
+- A raw value set with ``Store::set_raw`` is checked against its type's
+  valid ranges by default, as an engineering value is
+  (``interp::check_raw_valid``): against the ranges ``--resolve-open
+  valid-range-domain:raw`` gives the raw value, or, for a type with no
+  calibrator, its ranges, when it is set; against the ranges of a
+  calibrated value, through the calibrator, as decoding the same bits
+  would calibrate and round it, only when the packet is packed, since a
+  calibrator may read the packet's other values. A store's
+  ``skip_raw_range_check(true)`` turns the check off, the only way to
+  send a raw value outside its ranges; packing copies the setting into
+  the workspace (``Workspace::skip_raw_range``) and the rules the values
+  carry (``Rules::skip_raw_range``), since a raw value reaches
+  ``write_val`` without its slot. The check against the encoding is made
+  whatever it says. C has ``xtce_dyn_store_skip_raw_range_check``, C++
+  ``Store::skip_raw_range_check`` and Python ``Store.skip_raw_range_check``.
 - Packing, unpacking, ``Store::set`` and ``Store::commit`` allocate
   nothing once the store and scratch are made, integers of more than 64
   bits included, unless the mission was read with dynamic allocations
@@ -138,8 +153,8 @@ these differences:
   is, has the copies' slots (``Batches#Batch[0].BatchValues[1]``).
 - An entry whose value is of another shape than its parameter's or
   argument's -- a repeated entry, which holds several copies, or an
-  ArrayParameterRefEntry or ArrayArgumentRefEntry that holds only some
-  of the array's elements -- has slots of its own, of the entry's shape:
+  ArrayParameterRefEntry that holds only some of the array's elements
+  -- has slots of its own, of the entry's shape:
   one for each copy a RepeatEntry's largest count allows, or one for each
   element of the subset its largest ending index allows, named with the
   array's own indices. ``Mission::entry`` and ``entry_slots`` find them,
@@ -148,6 +163,17 @@ these differences:
   apart from them. A value that only gives another's size or count, as
   an ending index does, is kept when unpacking as lengths and checksums
   are.
+- An ArrayArgumentRefEntry with a ``DimensionList`` that holds only
+  some of its argument's elements has no slots of its own: the argument
+  is what a program gives a command, and the entry only says which of
+  its elements the packet holds. Packing reads them from the
+  argument's slots, by the indexes of the argument's type, as the
+  ``DimensionList`` gives them, and unpacking writes them there,
+  leaving the argument's other elements as they were;
+  ``Mission::entry`` and ``entry_slots`` find the argument's slots. An
+  element the packet doesn't hold needn't be set. (The run-time codec
+  once kept such an entry's elements apart from the argument's, and
+  refused to pack a command whose argument was given whole.)
 - The copies of a repeated ContainerRefEntry, in a meta-command or a
   telemetry container, have slots too, named by the container:
   ``Pair[1].PairB`` is the second copy's PairB. A node that refers to
@@ -373,7 +399,8 @@ defaults are filled in and sizes are in bits", as the Python compiler's
    a document root, unqualified names from the current SpaceSystem, or
    outwards too, as ``--resolve-open name-scope`` says, ``.`` and ``..``,
    and other relative paths from the current SpaceSystem, or from each
-   ancestor too, as Yamcs does, as ``--resolve-open path-scope`` says. Parameter and argument types stay
+   ancestor too, as Yamcs does and as the default does, as
+   ``--resolve-open path-scope`` says. Parameter and argument types stay
    separate namespaces.
 3. **Build types**: encodings, byte orders, calibrators, enumerations,
    arrays and aggregates, and types that inherit from a base type.
@@ -411,7 +438,7 @@ mission gives out, and passes one as the base of every lookup:
   any other relative path is looked for as the ``--resolve-open
   path-scope`` the mission was read with says: from the base only under
   ``exact``, then from each SpaceSystem that encloses it under
-  ``upward``, and under ``reject``, the default, from the base, refusing
+  ``upward``, the default, and under ``reject`` from the base, refusing
   one found only from an enclosing SpaceSystem with a ``LookupError``
   saying why.
 - A lookup that finds nothing returns a ``LookupError`` naming the path
@@ -438,7 +465,8 @@ of that type; ``Type::id`` gives it and ``type_of`` gives the type back.
 A program can also hold values of its own of a ParameterType, as
 expectb's script variables do. ``parameter_type`` looks one up by its
 own path, as ``parameter`` looks a parameter up, whether or not a
-parameter has it. A value of it is its scalars: one for a scalar type,
+parameter has it; ``argument_type`` does the same for an ArgumentType,
+whose names are a namespace of their own. A value of it is its scalars: one for a scalar type,
 an aggregate's members depth-first and an array's elements, the last
 index fastest, as ``value_types`` lists them with their paths within the
 value, such as ``Att.x`` or ``[1].Gain0``. ``encode`` checks them as
@@ -561,7 +589,11 @@ What stays allocation-free while running, and what doesn't:
   ``NodeId`` handles they give to use while it runs.
 - ``RunError::Unsupported`` carries the number of its reason, which
   ``Mission::reason`` gives the text of, numbered when the mission is
-  read; ``RunError::Requires`` numbers its criterion the same way.
+  read, as a ``ReasonText``, which writes it with ``Display``, naming
+  any setting in the caller's terms, and allocates nothing (``to_string``
+  makes a ``String`` where one is wanted); ``Mission::reason_as`` takes
+  the terms as a ``Spelling``. ``RunError::Requires`` numbers its
+  criterion the same way.
 - ``Mission::describe_into(&e, from, &mut buf)`` writes an error's
   message into ``buf``, with ``from`` the ``Source::Store`` packing read
   or the ``Source::Scratch`` unpacking filled, to give a string or
@@ -642,6 +674,8 @@ The interface
         // Lone values of a type, outside any container
         pub fn parameter_type(&self, base: SpaceSystemId, path: &str)
                               -> Result<Type, LookupError>;
+        pub fn argument_type(&self, base: SpaceSystemId, path: &str)
+                             -> Result<Type, LookupError>;
         pub fn value_count(&self, ty: &Type) -> Option<usize>;
         pub fn value_types(&self, ty: &Type) -> Option<Vec<(String, Type)>>;
         pub fn max_encoded_bytes(&self, ty: &Type) -> Option<usize>;
@@ -681,9 +715,10 @@ The interface
         pub fn get(&self, slot: SlotId) -> Option<Datum<'_>>;
         pub fn set(&mut self, slot: SlotId, value: Datum<'_>)
                   -> Result<(), PacketError>;
-        pub fn get_raw(&self, slot: SlotId) -> Option<Datum<'_>>;
+        pub fn get_raw(&self, slot: SlotId) -> RawValue<'_>;
         pub fn set_raw(&mut self, slot: SlotId, value: Datum<'_>)
                       -> Result<(), PacketError>;
+        pub fn skip_raw_range_check(&mut self, skip: bool);
         pub fn commit(&mut self, scratch: &Scratch);
     }
 
@@ -700,8 +735,27 @@ The interface
   and the calibrator, if any. expectb uses it to check a script's
   literals when it parses the script.
 - Values are engineering values, after calibration. ``Store::get_raw``
-  and ``Store::set_raw`` give and take raw values. A comparison with
-  ``useCalibratedValue="false"`` reads the raw value that unpacking
+  and ``Store::set_raw`` give and take raw values: the encoded value,
+  which for an uncalibrated value too can differ in kind from the
+  engineering value. A boolean's raw value is the integer its integer
+  encoding holds, 0 or 1 (or the other integer kept under
+  ``--resolve-open unlisted-enum:accept``), or the text its string
+  encoding holds, its ``oneStringValue`` or ``zeroStringValue``; an
+  enumeration's is its integer; and a float's, in an integer encoding,
+  the integer. A float set with ``Store::set`` in an integer encoding
+  without a calibrator has the integer that encoding holds for it,
+  rounded as packing rounds it, as its raw value at once; ``set``
+  refuses one the encoding can't hold, as it refuses such an integer.
+  A calibrated value or a time set so, or holding its initialValue, has
+  no raw value until a packet holding it is unpacked into the store, or
+  ``set_raw`` gives it one, since its calibrator may read other values:
+  ``get_raw`` gives ``RawValue::NotYetEncoded``, which isn't a fault, rather
+  than ``RawValue::Value`` or, for a slot nothing has set,
+  ``RawValue::Unset``. C's ``xtce_dyn_store_get_raw`` says the same with
+  ``XTCE_DYN_RAW_NOT_YET_ENCODED``, and Python's ``Store.get_raw`` with
+  ``NOT_YET_ENCODED``. ``Mission::get_field`` with ``Form::Raw``
+  refuses such a field with ``ValueError::NotYetEncoded``. A comparison
+  with ``useCalibratedValue="false"`` reads the raw value that unpacking
   read or packing wrote, kept beside the slot (``Values::kept``, sized
   with the plan).
 - ``digest`` is the digest ``xtce-digest`` computes for the same
@@ -911,7 +965,10 @@ it:
   their numbers -- a stage, window kind, level or operator as an
   ``XTCE_DYN_`` code -- and ``xtce_dyn_verifier_text`` and
   ``xtce_dyn_significance_text`` write the text an ``XTCE_DYN_TEXT_``
-  code chooses, through ``len``. A condition, a tree, is given
+  code chooses, through ``len``. A text that may be left out, such as a
+  significance's ``reasonForWarning``, is written empty when it is, and
+  a ``has_`` member of the numbers, here ``has_reason``, tells that from
+  one given empty. A condition, a tree, is given
   flattened in pre-order, each node with its number of children, by
   ``xtce_dyn_verifier_condition`` and
   ``xtce_dyn_significance_condition`` and their ``_text`` partners;
@@ -929,6 +986,12 @@ it:
   their ``_count`` and ``_text`` partners; a constraint's condition and
   argument restrictions come through ``xtce_dyn_constraint_condition``
   and ``xtce_dyn_constraint_argument``, which share the verifiers' code.
+  A container's checks, from ``Mission::container_checks``, and the
+  values its included containers' ArgumentAssignments assign, from
+  ``Mission::included_assignments``, are given by index in the same
+  way, by ``xtce_dyn_container_check`` and
+  ``xtce_dyn_included_assignment``, with their ``_count`` and ``_text``
+  partners; a slot that may be absent comes with a ``has_`` flag.
   ``xtce_dyn_interlock`` fills an ``xtce_dyn_interlock_info`` and says
   through ``has`` whether there is one, as
   ``xtce_dyn_default_significance`` does. A parameter to set's
@@ -946,10 +1009,17 @@ it:
   ``xtce_dyn_block_step`` gives each step's meta-command, as an
   ``xtce_dyn_node``, and how many argument values it gives, which
   ``xtce_dyn_block_step_argument`` writes, through the verifiers' code.
-  None of them allocates.
+  None of them allocates. ``xtce_dyn_pack_block`` packs a block's
+  packets, as ``--resolve-open block-packets`` reads a block, and gives
+  each to a function; it allocates, and is for tools. A step's value
+  that can't be given to its argument fails with
+  ``XTCE_DYN_ERROR_BLOCK_STEP_VALUE``, naming the block, step and value
+  in the result's numbers, and the step that failed goes into the
+  caller's ``size_t``.
   ``xtce_dyn_space``, ``xtce_dyn_node``, ``xtce_dyn_slot``,
   ``xtce_dyn_slots`` and ``xtce_dyn_type`` are plain structs, the
-  last given by ``xtce_dyn_slot_type`` and ``xtce_dyn_parameter_type``
+  last given by ``xtce_dyn_slot_type``, ``xtce_dyn_parameter_type``
+  and ``xtce_dyn_argument_type``
   and described by the ``xtce_dyn_type_`` functions; they are checked
   against the mission on every call, and every lookup takes a base
   SpaceSystem, as in Rust. A value is an ``xtce_dyn_datum``, made by
@@ -996,9 +1066,9 @@ it:
   again only for a message longer than that. ``Mission::verifiers``,
   ``significance``, ``default_significance``,
   ``default_significances``, ``constraints``,
-  ``interlock``, ``parameters_to_set``, ``alarm_suspensions`` and
-  ``block_steps`` rebuild the C calls' data as structs, each condition a
-  tree again.
+  ``interlock``, ``parameters_to_set``, ``alarm_suspensions``,
+  ``container_checks``, ``included_assignments`` and ``block_steps``
+  rebuild the C calls' data as structs, each condition a tree again.
   ``cpp/tests/dyn_test.cpp``
   supplies the demo's algorithms as lambdas, one keeping a count
   through its context, and packs and unpacks every vector through
@@ -1035,8 +1105,9 @@ it:
   ``Mission.verifiers``, ``Mission.significance``,
   ``Mission.default_significance``, ``Mission.default_significances``,
   ``Mission.constraints``, ``Mission.interlock``,
-  ``Mission.parameters_to_set`` and
-  ``Mission.alarm_suspensions``, and ``Mission.block_steps`` for a
+  ``Mission.parameters_to_set``, ``Mission.alarm_suspensions``,
+  ``Mission.container_checks`` and ``Mission.included_assignments``,
+  and ``Mission.block_steps`` for a
   ``Block`` from ``Mission.block``, give the Rust codec's data as
   ``dict`` objects keyed by its field names, each enum's variant named by
   ``"kind"``. ``python/tests/test_dynxtce.py`` supplies the demo's algorithms in
@@ -1054,6 +1125,14 @@ The new crate starts at 0.8.0, the version the rest of tcs-xtce moves
 to. ``ByteOrder`` and ``StringSpec`` gaining a lifetime changes
 tcsxtce's API, so tcsxtce moves to 0.8.0 too, as any change to its API
 changes its minor version.
+
+Changes in 0.9.0, which break the API: ``Mission::reason`` and
+``Mission::reason_as`` give a ``ReasonText`` where they gave a
+``Cow<str>``, so that giving the text of a reason allocates nothing;
+call ``to_string()`` on it for a ``String``. ``Mission::value_text_as``
+and ``Mission::get_field_text_as`` take the ``Spelling`` an error names
+a setting in, which ``value_text`` and ``get_field_text`` always gave
+as the Rust library's.
 
 Embedded Documentation
 ======================

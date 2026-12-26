@@ -1438,6 +1438,13 @@ pub struct ArrayEnc {
     /// order, and indices the document gives, or that name an element,
     /// are reversed to match ([`ArrayEnc::doc_dims`]).
     pub column_major: bool,
+    /// Whether encoding writes one value into every element: the copies
+    /// of an entry with a RepeatEntry, as `--resolve-open
+    /// repeat-encode:same-value` reads them. The value to encode then
+    /// holds that one element, and the count is the fixed count or the
+    /// value that gives it, never the value's length. Decoding gives
+    /// every copy, as it does for any array.
+    pub same: bool,
 }
 value_record!(
     ArrayEnc,
@@ -1451,7 +1458,8 @@ value_record!(
         shape,
         sizes,
         irregular,
-        column_major
+        column_major,
+        same
     ]
 );
 
@@ -2163,13 +2171,18 @@ pub struct ValueRef {
     pub local: Option<Shared<Local>>,
     /// Bound, the path into it.
     pub member: Vec<PathStep>,
-    /// Bound, the type there.
+    /// Bound, the type there: the raw value's type where `raw`.
     pub vtype: Option<Arc<VType>>,
+    /// Bound, whether it reads the raw value that decoding and encoding
+    /// keep beside the value (see [`Local::raw`]), as a
+    /// `useCalibratedValue` false asks of a value whose raw value differs
+    /// from it, rather than the value itself.
+    pub raw: bool,
 }
 shared_record!(
     ValueRef,
     "ValueRef",
-    [ref_ as "ref", path, local, member, vtype]
+    [ref_ as "ref", path, local, member, vtype, raw]
 );
 
 /// A node of a MathOperationCalibrator's expression tree, written as the
@@ -2220,25 +2233,8 @@ impl MathOp {
     ///
     /// Its ValueRefs, in the order the expression tree holds them.
     pub fn refs(&self) -> Vec<Shared<ValueRef>> {
-        /// Adds the ValueRefs in a subtree to `out`.
-        ///
-        /// # Arguments
-        ///
-        /// * `e`   - The subtree.
-        /// * `out` - Receives them.
-        fn visit(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
-            match e {
-                Expr::Value(r) => out.push(*r),
-                Expr::Op(_, args) => {
-                    for a in args {
-                        visit(a, out);
-                    }
-                }
-                Expr::Const(_) | Expr::Raw => {}
-            }
-        }
         let mut out = Vec::new();
-        visit(&self.expr, &mut out);
+        crate::compile::bind::expr_refs(&self.expr, &mut out);
         out
     }
 }
@@ -2282,12 +2278,46 @@ pub struct ContextCal {
     /// Whether the document gives no DefaultCalibrator, though `default`
     /// may hold one made for a time's scale and offset.
     pub no_default: bool,
+    /// Under `--resolve-open validity-effect:withhold-calibration`, the
+    /// ValidityConditions, bound to the values decoded before the value
+    /// calibrated, of the values the cases read that a false condition
+    /// withholds, and of those these conditions read in turn: the cases
+    /// see a value whose condition doesn't hold as absent. Empty
+    /// otherwise. Not part of the canonical text.
+    pub held: Vec<Validity>,
 }
 value_record!(
     ContextCal,
     "ContextCal",
     [cases, default, bound, refuse_unmatched, no_default]
 );
+
+impl ContextCal {
+    /// Says whether a calibrator this one picks is one the document
+    /// gives: a case's, or the default unless it was made only for a
+    /// time's scale and offset (see `no_default`).
+    ///
+    /// # Arguments
+    ///
+    /// * `picked` - The calibrator picked, one of this one's own, or
+    ///              `None` for none.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is; false for none.
+    pub fn given(&self, picked: Option<&Calibrator>) -> bool {
+        let Some(picked) = picked else {
+            return false;
+        };
+        // The default is told from the cases by where it is held, as a
+        // case may have a calibrator equal to it.
+        let made = self
+            .default
+            .as_deref()
+            .is_some_and(|d| self.no_default && std::ptr::eq(d, picked));
+        !made
+    }
+}
 
 /// A command calibrator read as the Element Description reads it
 /// (`--resolve-open command-calibrator:direct`): its curve gives the raw
@@ -2471,6 +2501,465 @@ impl tcsxtce::scan::LabelEntry for EnumLabel {
     }
 }
 
+/// Which value of a parameter or argument a Unit applies to: XTCE's
+/// UnitFormType (the `form` attribute of a Unit).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum UnitForm {
+    /// `calibrated`: the engineering value, after calibration; the
+    /// schema's default.
+    Calibrated,
+    /// `uncalibrated`: the raw value as a number, before calibration.
+    Uncalibrated,
+    /// `raw`: the raw value as it is encoded.
+    Raw,
+}
+
+/// One Unit of a parameter or argument type's UnitSet, with the defaults
+/// the XTCE 1.2 and 1.3 schemas give its attributes (UnitType) filled in.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Unit {
+    /// The Unit's text content, as the document gives it, such as `m`.
+    pub text: String,
+    /// The `power` attribute, the exponent of the unit: 1 when left
+    /// out.
+    pub power: f64,
+    /// The `factor` attribute, as the document gives it: `"1"` when
+    /// left out. XTCE types it as a string and gives it no further form,
+    /// so it is kept as text.
+    pub factor: String,
+    /// The `form` attribute: [`UnitForm::Calibrated`] when left out.
+    pub form: UnitForm,
+    /// The `description` attribute, if given.
+    pub description: Option<String>,
+}
+
+impl Unit {
+    /// Makes a Unit from one the parser read, with the schema's defaults
+    /// for the attributes it leaves out.
+    ///
+    /// # Arguments
+    ///
+    /// * `u`    - The Unit as read.
+    /// * `trim` - Whether to drop the XML white space (space, tab, CR,
+    ///            LF) at either end of its text, as `--resolve-open
+    ///            unit-text-space:trim` does; its text is kept as
+    ///            written otherwise.
+    ///
+    /// # Returns
+    ///
+    /// The Unit.
+    pub fn from_xtce(u: &x::UnitType, trim: bool) -> Self {
+        use x::UnitFormType as F;
+        Unit {
+            text: if trim {
+                u.value.trim_matches(XML_SPACE).to_string()
+            } else {
+                u.value.clone()
+            },
+            power: u.power.unwrap_or(1.0),
+            factor: u.factor.clone().unwrap_or_else(|| "1".into()),
+            form: match u.form {
+                None | Some(F::Calibrated) => UnitForm::Calibrated,
+                Some(F::Uncalibrated) => UnitForm::Uncalibrated,
+                Some(F::Raw) => UnitForm::Raw,
+            },
+            description: u.description.clone(),
+        }
+    }
+}
+
+/// XML's white space characters (XML 1.0, production 3, `S`): space,
+/// tab, carriage return and line feed.
+pub const XML_SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
+
+/// What kind of SpaceSystem one is: XTCE 1.3's SystemTypeType (the
+/// `systemType` attribute of a SpaceSystem).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum SystemType {
+    /// `asset`: a whole asset, such as a spacecraft or a ground station.
+    Asset,
+    /// `assetGroup`: a group of assets, such as a constellation.
+    AssetGroup,
+    /// `assetComponent`: a part of an asset, such as a subsystem.
+    AssetComponent,
+    /// `unknown`: not said; the schema's default.
+    Unknown,
+}
+
+/// What a SpaceSystem says of itself beyond what it holds, with the
+/// defaults the XTCE 1.3 schema gives its attributes filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SpaceSystemInfo {
+    /// Its Header's `classification`: `"NotClassified"`, the schema's
+    /// default, where the Header leaves it out; `None` where the
+    /// SpaceSystem has no Header, which the default belongs to.
+    pub classification: Option<String>,
+    /// Its `systemType`: [`SystemType::Unknown`] when left out.
+    pub system_type: SystemType,
+    /// Its `assetType`, as written: `"unknown"` when left out.
+    pub asset_type: String,
+}
+
+impl SpaceSystemInfo {
+    /// Makes a SpaceSystem's information from the SpaceSystem as read,
+    /// with the schema's defaults for the attributes it leaves out.
+    ///
+    /// # Arguments
+    ///
+    /// * `ss` - The SpaceSystem as read.
+    ///
+    /// # Returns
+    ///
+    /// The information.
+    pub fn from_xtce(ss: &x::SpaceSystemType) -> Self {
+        use x::SystemTypeType as S;
+        SpaceSystemInfo {
+            classification: ss.header.as_ref().map(|h| {
+                h.classification
+                    .clone()
+                    .unwrap_or_else(|| "NotClassified".into())
+            }),
+            system_type: match ss.system_type {
+                Some(S::Asset) => SystemType::Asset,
+                Some(S::AssetGroup) => SystemType::AssetGroup,
+                Some(S::AssetComponent) => SystemType::AssetComponent,
+                None | Some(S::Unknown) => SystemType::Unknown,
+            },
+            asset_type: ss
+                .asset_type
+                .clone()
+                .unwrap_or_else(|| "unknown".into()),
+        }
+    }
+}
+
+/// One AncillaryData of an item's AncillaryDataSet, with the default the
+/// XTCE 1.2 and 1.3 schemas give its `mimeType` filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AncillaryData {
+    /// Its `name`, as written.
+    pub name: String,
+    /// Its text content, as written, white space and all.
+    pub value: String,
+    /// Its `mimeType`, as written: `"text/plain"` when left out.
+    pub mime_type: String,
+    /// Its `href`, as written, if given.
+    pub href: Option<String>,
+}
+
+impl AncillaryData {
+    /// Makes an AncillaryData from one the parser read, with the
+    /// schema's default for a `mimeType` it leaves out.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - The AncillaryData as read.
+    ///
+    /// # Returns
+    ///
+    /// The AncillaryData.
+    pub fn from_xtce(a: &x::AncillaryDataType) -> Self {
+        AncillaryData {
+            name: a.name.clone(),
+            value: a.value.clone(),
+            mime_type: a
+                .mime_type
+                .clone()
+                .unwrap_or_else(|| "text/plain".into()),
+            href: a.href.clone(),
+        }
+    }
+
+    /// Makes the AncillaryData of an AncillaryDataSet, in document order.
+    ///
+    /// # Arguments
+    ///
+    /// * `set` - The AncillaryDataSet, if the item has one.
+    ///
+    /// # Returns
+    ///
+    /// Each AncillaryData; none without a set.
+    pub fn all_of(set: Option<&x::AncillaryDataSetType>) -> Vec<Self> {
+        set.map(|s| s.ancillary_data.iter().map(Self::from_xtce).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// Where a parameter's value comes from: XTCE's TelemetryDataSourceType
+/// (the `dataSource` attribute of ParameterProperties).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DataSource {
+    /// `telemetered`: sent down in telemetry.
+    Telemetered,
+    /// `derived`: computed from other values.
+    Derived,
+    /// `constant`: never changes.
+    Constant,
+    /// `local`: kept where the documents are used, such as a ground
+    /// system.
+    Local,
+    /// `ground`: made on the ground.
+    Ground,
+}
+
+/// A parameter's ParameterProperties: the attributes, with the defaults
+/// the XTCE 1.2 and 1.3 schemas give them filled in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ParameterProperties {
+    /// Its `dataSource`, if given; the schema gives it no default.
+    pub data_source: Option<DataSource>,
+    /// Its `readOnly`: false when left out.
+    pub read_only: bool,
+    /// Its `persistence`: true when left out.
+    pub persistence: bool,
+}
+
+impl ParameterProperties {
+    /// Makes a parameter's ParameterProperties from those the parser
+    /// read, with the schema's defaults for the attributes they leave
+    /// out.
+    ///
+    /// # Arguments
+    ///
+    /// * `p` - The ParameterProperties as read.
+    ///
+    /// # Returns
+    ///
+    /// The ParameterProperties.
+    pub fn from_xtce(p: &x::ParameterPropertiesType) -> Self {
+        use x::TelemetryDataSourceType as T;
+        ParameterProperties {
+            data_source: p.data_source.map(|d| match d {
+                T::Telemetered => DataSource::Telemetered,
+                T::Derived => DataSource::Derived,
+                T::Constant => DataSource::Constant,
+                T::Local => DataSource::Local,
+                T::Ground => DataSource::Ground,
+            }),
+            read_only: p.read_only.unwrap_or(false),
+            persistence: p.persistence.unwrap_or(true),
+        }
+    }
+}
+
+/// An algorithm's AlgorithmText, with the default the XTCE 1.2 and 1.3
+/// schemas give its `language` filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AlgorithmText {
+    /// Its `language`, as written: `"pseudo"` when left out.
+    pub language: String,
+    /// Its text content, as written, white space and all.
+    pub text: String,
+}
+
+/// What an algorithm of an AlgorithmSet says of itself beyond what it
+/// computes, with the schemas' defaults filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AlgorithmInfo {
+    /// Its `thread`, false when left out; `None` for a MathAlgorithm,
+    /// whose type has no such attribute.
+    pub thread: Option<bool>,
+    /// Its AlgorithmText, if it gives one; `None` too for a
+    /// MathAlgorithm, whose type has none.
+    pub text: Option<AlgorithmText>,
+}
+
+impl AlgorithmInfo {
+    /// Makes an algorithm's information from the algorithm as read.
+    ///
+    /// # Arguments
+    ///
+    /// * `a` - The algorithm as read.
+    ///
+    /// # Returns
+    ///
+    /// The information.
+    pub fn from_xtce(a: &x::AlgorithmSetChoice) -> Self {
+        match a {
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => AlgorithmInfo {
+                thread: Some(c.thread.unwrap_or(false)),
+                text: c.algorithm_text.as_ref().map(|t| AlgorithmText {
+                    language: t
+                        .language
+                        .clone()
+                        .unwrap_or_else(|| "pseudo".into()),
+                    text: t.value.clone(),
+                }),
+            },
+            x::AlgorithmSetChoice::MathAlgorithm(_) => AlgorithmInfo {
+                thread: None,
+                text: None,
+            },
+        }
+    }
+}
+
+/// A kind of named item of a mission's documents that may have an
+/// AncillaryDataSet, as [`crate::dynxtce::Mission::item`] looks one up.
+/// In alphabetical order, as the C bridge numbers them; a new kind is
+/// added after the last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ItemKind {
+    /// An algorithm of an AlgorithmSet: a CustomAlgorithm or a
+    /// MathAlgorithm.
+    Algorithm,
+    /// An argument of a meta-command's own ArgumentList, its path the
+    /// meta-command's followed by the argument's name.
+    Argument,
+    /// An argument type.
+    ArgumentType,
+    /// A BlockMetaCommand.
+    BlockMetaCommand,
+    /// A container of a CommandContainerSet.
+    CommandContainer,
+    /// A SequenceContainer of a ContainerSet.
+    Container,
+    /// A member of an aggregate type's MemberList, its path the type's
+    /// followed by the member's name.
+    Member,
+    /// A Message of a MessageSet.
+    Message,
+    /// A meta-command.
+    MetaCommand,
+    /// A parameter.
+    Parameter,
+    /// A parameter type.
+    ParameterType,
+    /// A service of a ServiceSet.
+    Service,
+    /// A SpaceSystem.
+    SpaceSystem,
+    /// A stream of a StreamSet.
+    Stream,
+}
+
+impl ItemKind {
+    /// Every kind, in order.
+    pub const ALL: [ItemKind; 14] = [
+        ItemKind::Algorithm,
+        ItemKind::Argument,
+        ItemKind::ArgumentType,
+        ItemKind::BlockMetaCommand,
+        ItemKind::CommandContainer,
+        ItemKind::Container,
+        ItemKind::Member,
+        ItemKind::Message,
+        ItemKind::MetaCommand,
+        ItemKind::Parameter,
+        ItemKind::ParameterType,
+        ItemKind::Service,
+        ItemKind::SpaceSystem,
+        ItemKind::Stream,
+    ];
+
+    /// Names the kind as a lookup's error does (see
+    /// [`crate::dynxtce::LookupError::WHATS`]).
+    ///
+    /// # Returns
+    ///
+    /// The name, such as `parameter type`.
+    pub fn what(self) -> &'static str {
+        match self {
+            ItemKind::Algorithm => "algorithm",
+            ItemKind::Argument => "argument",
+            ItemKind::ArgumentType => "argument type",
+            ItemKind::BlockMetaCommand => "BlockMetaCommand",
+            ItemKind::CommandContainer => "command container",
+            ItemKind::Container => "container",
+            ItemKind::Member => "member",
+            ItemKind::Message => "message",
+            ItemKind::MetaCommand => "meta-command",
+            ItemKind::Parameter => "parameter",
+            ItemKind::ParameterType => "parameter type",
+            ItemKind::Service => "service",
+            ItemKind::SpaceSystem => "SpaceSystem",
+            ItemKind::Stream => "stream",
+        }
+    }
+}
+
+/// A string type's characterWidth, as a query reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CharacterWidth {
+    /// The width the type gives, in bits: 8, 16 or 32.
+    Bits(u32),
+    /// The type, and every type it inherits from, gives none, so it
+    /// holds every character of Unicode, as the Green Book says of such a
+    /// type (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
+    Unicode,
+}
+
+/// Why a string type's characterWidth can't be given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CharacterWidthError {
+    /// The slot's type isn't a string type, the only kind with a
+    /// characterWidth.
+    NotString,
+}
+
+impl CharacterWidthError {
+    /// Says what went wrong and how to go on, with the settings it names
+    /// marked (see [`crate::setting`]), so that each front end can name
+    /// them in its own terms. It is a fixed text, so giving it allocates
+    /// nothing.
+    ///
+    /// # Returns
+    ///
+    /// The marked text.
+    pub fn marked(&self) -> &'static str {
+        match self {
+            CharacterWidthError::NotString => {
+                "the slot's type isn't a string type, so it has no \
+                 characterWidth: ask only of a string parameter or \
+                 argument, or of a string member or element of one"
+            }
+        }
+    }
+
+    /// Says what went wrong and how to go on, naming settings in a front
+    /// end's terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The message.
+    pub fn render(&self, spelling: Spelling) -> String {
+        crate::setting::render(self.marked(), spelling)
+    }
+}
+
+impl std::fmt::Display for CharacterWidthError {
+    /// Writes the message in the library's terms, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `f` - Where it goes.
+    ///
+    /// # Returns
+    ///
+    /// Whether it could be written.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        crate::setting::write(self.marked(), Spelling::Library, f)
+    }
+}
+
+impl std::error::Error for CharacterWidthError {}
+
 /// The engineering type of a parameter or argument, with its encoding.
 #[derive(Debug, Clone)]
 pub struct VType {
@@ -2541,6 +3030,14 @@ pub struct VType {
     /// value is that integer, decoded and encoded unchanged. Not in the
     /// dump: the mission's resolutions say so.
     pub bool_raw: bool,
+    /// Whether encoding refuses to take its engineering value back
+    /// through the calibrator the document gives it, as `--resolve-open
+    /// calibrator-inverse:reject` asks of a telemetry type's (undefined
+    /// 158): packing such a value from its engineering value fails with
+    /// NotInvertible, and its raw value must be set instead. A time's
+    /// scale and offset, which aren't a calibrator, are still inverted.
+    /// Not in the dump: the mission's resolutions say so.
+    pub refuse_inverse: bool,
     /// Whether it is a float whose value is held at single precision, as
     /// `--resolve-open float-type-size:type-size` reads a written
     /// sizeInBits of 32 (ambiguous 25): a value decoded or encoded is
@@ -2553,6 +3050,23 @@ pub struct VType {
     /// for a type without one. Not in the dump: it changes no bit of a
     /// packet.
     pub format: Option<NumberFormat>,
+    /// The Units of its UnitSet, in document order, as inherited from
+    /// its base type, with the schema's defaults for the attributes left
+    /// out; empty for a type without a UnitSet, and for the kinds whose
+    /// XTCE type has none (times, arrays and aggregates). Not in the
+    /// dump: it changes no bit of a packet.
+    pub units: Vec<Unit>,
+    /// An integer type's own `sizeInBits`, as inherited from its base
+    /// type: 32, the schema's default, when left out. It is the type's
+    /// size, not its encoding's, which may differ. `None` for the
+    /// other kinds. Not in the dump: it changes no bit of a packet.
+    pub size_in_bits: Option<i64>,
+    /// A string type's `characterWidth`, in bits, as inherited from its
+    /// base type: `Some(None)` where it gives none (which a query reports
+    /// as all of Unicode, as the Green Book says; incomplete 32), `None`
+    /// for the other kinds. Not in the dump: it changes no bit of a
+    /// packet.
+    pub character_width: Option<Option<u32>>,
 }
 value_record!(
     VType,
@@ -2618,8 +3132,12 @@ impl VType {
             relative_time: false,
             bool_text: false,
             bool_raw: false,
+            refuse_inverse: false,
             single: false,
             format: None,
+            units: Vec::new(),
+            size_in_bits: None,
+            character_width: None,
         }
     }
 
@@ -2783,7 +3301,7 @@ pub struct Change {
     pub bands: Vec<Band>,
     /// Whether the change is per second.
     pub per_second: bool,
-    /// Whether it is a percentage of the earlier value.
+    /// Whether it is a percentage of the earlier sample.
     pub percent: bool,
     /// The samples back the earlier value is.
     pub samples: i64,
@@ -2791,12 +3309,111 @@ pub struct Change {
     /// as `--resolve-open change-sign:absolute` reads ChangeAlarmRanges,
     /// rather than with the signed change.
     pub absolute: bool,
+    /// Whether a sample with too few samples before it to judge has no
+    /// level at all, as `--resolve-open change-too-few:no-level` reads
+    /// it, rather than the change ranges raising nothing.
+    pub no_level: bool,
+    /// Whether each sample's change since the one `samples` before it is
+    /// divided by `samples`, as `--resolve-open
+    /// change-sample-span:per-sample` reads a spanOfInterestInSamples
+    /// above 1, rather than taken whole.
+    pub per_sample: bool,
+    /// Whether only every `samples`th sample is judged, as
+    /// `--resolve-open change-sample-span:decimate` reads a
+    /// spanOfInterestInSamples above 1, rather than each sample.
+    pub decimate: bool,
+    /// Under `decimate`, whether a sample between those judged has no
+    /// level at all, as `--resolve-open change-unjudged:no-level` reads
+    /// it.
+    pub unjudged_none: bool,
+    /// Under `decimate`, whether a sample between those judged keeps
+    /// the level last reported, as `--resolve-open
+    /// change-unjudged:carry-previous` reads it. Neither this nor
+    /// `unjudged_none` is `change-unjudged:normal`: the change ranges
+    /// raise nothing.
+    pub unjudged_carry: bool,
+    /// For a percentage, whether an earlier sample of 0 lets the change
+    /// ranges raise nothing, as `--resolve-open
+    /// percent-change-baseline-zero:no-alarm` reads it.
+    pub zero_no_alarm: bool,
+    /// For a percentage, whether the change from an earlier sample of 0
+    /// is infinite (0 for no change), as `--resolve-open
+    /// percent-change-baseline-zero:infinite` reads it. Neither this nor
+    /// `zero_no_alarm` is `percent-change-baseline-zero:error`: the
+    /// monitor reports `PercentOfZero`.
+    pub zero_infinite: bool,
+    /// For a percentage, whether the change from a negative earlier
+    /// sample is divided by the signed sample, as `--resolve-open
+    /// percent-change-baseline-negative:signed` reads it, rather than by
+    /// its absolute value (`absolute`).
+    pub negative_signed: bool,
 }
 value_record!(
     Change,
     "Change",
-    [bands, per_second, percent, samples, absolute]
+    [
+        bands,
+        per_second,
+        percent,
+        samples,
+        absolute,
+        no_level,
+        per_sample,
+        decimate,
+        unjudged_none,
+        unjudged_carry,
+        zero_no_alarm,
+        zero_infinite,
+        negative_signed
+    ]
 );
+
+impl Change {
+    /// Gives the flags C and Python give the runtime's [`ChangeRule`]
+    /// for the change.
+    ///
+    /// [`ChangeRule`]: crate::packet::ChangeRule
+    ///
+    /// # Returns
+    ///
+    /// The `CHANGE_*` flags, or'ed.
+    pub fn flags(&self) -> u32 {
+        use tcsxtce::flat::algorithm as al;
+        let mut f = 0;
+        if self.per_second {
+            f |= al::CHANGE_PER_SECOND;
+        }
+        if self.percent {
+            f |= al::CHANGE_PERCENT;
+        }
+        if self.per_sample {
+            f |= al::CHANGE_PER_SAMPLE;
+        }
+        if self.decimate {
+            f |= al::CHANGE_DECIMATE;
+        }
+        if self.zero_no_alarm {
+            f |= al::CHANGE_ZERO_NO_ALARM;
+        }
+        if self.zero_infinite {
+            f |= al::CHANGE_ZERO_INFINITE;
+        }
+        if self.negative_signed {
+            f |= al::CHANGE_NEGATIVE_SIGNED;
+        }
+        f
+    }
+
+    /// Gives the runtime's rule for working out the change.
+    ///
+    /// # Returns
+    ///
+    /// The rule.
+    pub fn rule(&self) -> crate::packet::ChangeRule {
+        let span = self.samples.max(0) as usize;
+        crate::packet::ChangeRule::from_flags(span, self.flags())
+    }
+}
 
 /// The criteria of an AlarmConditions level.
 #[derive(Debug, Clone)]
@@ -2840,6 +3457,11 @@ pub struct AlarmDef {
     /// A CustomAlarm: its hook and its InputAlgorithm, or in a packet's
     /// alarms the inputs bound.
     pub custom: Option<CustomAlarm>,
+    /// Whether the definition is disabled (`disabled="true"`): then it
+    /// raises nothing, and where it applies it ends the search of the
+    /// alarm's contexts and default with no alarm active, as the XTCE
+    /// 1.3 schema's annotation of `disabled` says.
+    pub disabled: bool,
 }
 
 /// A CustomAlarm: its hook, with its InputAlgorithm or, bound to a
@@ -2908,7 +3530,8 @@ value_record!(
         min_violations,
         min_conformance,
         change,
-        custom
+        custom,
+        disabled
     ]
 );
 
@@ -2944,6 +3567,11 @@ pub struct Alarm {
     pub note: String,
     /// Bound: the key of its value, as [`Watched::key`] gives it.
     pub key: String,
+    /// Whether the type is a parameter type a CommandMetaData defines,
+    /// whose alarm on a value set rather than decoded `--resolve-open
+    /// command-alarm-check` reads (undefined 153). Not part of the
+    /// canonical text.
+    pub command: bool,
 }
 value_record!(Alarm, "Alarm", [path, default, contexts, note, key]);
 
@@ -2968,6 +3596,46 @@ impl Alarm {
     /// Whether any of its definitions' does.
     pub fn stateful(&self) -> bool {
         self.defs().iter().any(|d| d.stateful())
+    }
+
+    /// Says whether a sample may have no level, as its change ranges
+    /// have too few samples before it to judge it, under
+    /// `--resolve-open change-too-few:no-level`, or it falls between the
+    /// samples judged, under `change-unjudged:no-level`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any of its definitions' change ranges give no level then.
+    pub fn waits(&self) -> bool {
+        self.defs().iter().any(|d| {
+            d.change
+                .as_ref()
+                .is_some_and(|c| c.no_level || c.unjudged_none)
+        })
+    }
+
+    /// Says whether a sample may keep the level last reported, as it
+    /// falls between the samples its change ranges judge, under
+    /// `--resolve-open change-unjudged:carry-previous`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any of its definitions' change ranges carry it then.
+    pub fn carries(&self) -> bool {
+        self.defs()
+            .iter()
+            .any(|d| d.change.as_ref().is_some_and(|c| c.unjudged_carry))
+    }
+
+    /// Says whether any of its definitions has change ranges, whose
+    /// change may be a percentage of a sample of 0, which can't be judged
+    /// under `--resolve-open percent-change-baseline-zero:error`.
+    ///
+    /// # Returns
+    ///
+    /// Whether any has.
+    pub fn changes(&self) -> bool {
+        self.defs().iter().any(|d| d.change.is_some())
     }
 
     /// Gives the samples of the value that its change ranges look back at.
@@ -3180,6 +3848,13 @@ pub struct Local {
     pub optional: bool,
     /// Whether it holds a checksum.
     pub checksum: bool,
+    /// Whether, though it holds a checksum, encoding writes the value the
+    /// program gives rather than computing it, under `--resolve-open
+    /// check-encode:caller-value` (undefined 93): the generated struct
+    /// then has a field for it. Decoding verifies the checksum either way.
+    /// Not part of the model the parsers compare: `checksum` and the
+    /// readings in force give it.
+    pub caller_value: bool,
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
@@ -3204,6 +3879,27 @@ pub struct Local {
     /// and with the type of its raw value, because a comparison with
     /// `useCalibratedValue` false reads it; at most [`RAW_MEMBERS`].
     pub raw_members: Vec<(Vec<PathStep>, Arc<VType>)>,
+    /// For an ArrayArgumentRefEntry whose DimensionList gives part of its
+    /// argument, both of a fixed size: the whole argument, which the
+    /// generated command's field holds while the packet holds only the
+    /// part `vtype` gives. `None` for every other value, whose field
+    /// holds what the packet holds. Not part of the model the parsers
+    /// compare: only the generators use it.
+    pub whole: Option<Arc<WholeArgument>>,
+    /// Whether it is a field whose parameter's ValidityCondition, when it
+    /// doesn't hold, makes the field absent to the algorithms and the
+    /// conditions evaluated after decoding (and, under `withhold-
+    /// calibration`, to context calibrators' matches), as `--resolve-open
+    /// validity-effect:withhold` and `withhold-calibration` read it. Not
+    /// part of the canonical text.
+    pub withheld: bool,
+    /// Whether it is an argument whose generated field starts with zero,
+    /// or empty, in every part the document gives no starting value, an
+    /// array of a fixed size full of such elements, so that encoding sends
+    /// zero where the program sets nothing, as `--resolve-open
+    /// argument-no-value:zero` reads undefined 37. Not part of the
+    /// canonical text: the readings in force give it.
+    pub zero_fill: bool,
 }
 shared_record!(
     Local,
@@ -3220,6 +3916,44 @@ shared_record!(
         raw_members
     ]
 );
+
+/// The whole argument that a generated command's field holds where the
+/// command's packet holds only part of it, by an ArrayArgumentRefEntry
+/// with a DimensionList: the program gives the argument whole, as it
+/// gives any argument, and encoding gathers the part from it, decoding
+/// scatters the part back into it.
+#[derive(Debug, Clone)]
+pub struct WholeArgument {
+    /// The argument's own type: an array of a fixed size.
+    pub vtype: Arc<VType>,
+    /// The value the argument starts with: its initialValue, else its
+    /// type's; decoding gives the elements the packet doesn't hold this
+    /// value's.
+    pub initial: Option<Lit>,
+    /// For each element of the part, in the order the packet holds them,
+    /// its place among the whole argument's elements, both counted from
+    /// 0 in the order the elements are laid out.
+    pub at: Vec<usize>,
+}
+
+impl WholeArgument {
+    /// Gives how many elements the whole argument has.
+    ///
+    /// # Returns
+    ///
+    /// The count.
+    ///
+    /// # Panics
+    ///
+    /// If its type isn't an array, which [`WholeArgument::vtype`] always
+    /// is.
+    pub fn count(&self) -> i64 {
+        match &self.vtype.enc {
+            Encoding::Array(a) => a.max_count(),
+            _ => panic!("a whole argument that isn't an array"),
+        }
+    }
+}
 
 /// The most members and elements of one value whose raw values are kept.
 pub const RAW_MEMBERS: usize = 64;
@@ -3438,6 +4172,10 @@ impl ToTree for Term {
         }
     }
 }
+
+/// A field's ValidityCondition: (field name, the field's value, the
+/// condition's criteria, bound to the packet's values).
+pub type Validity = (String, Shared<Local>, Vec<Term>);
 
 // --- containers ---------------------------------------------------------
 
@@ -3950,11 +4688,27 @@ impl ToTree for Choice {
 #[derive(Debug, Clone)]
 pub enum Spec {
     /// `("crc", width, polynomial, init, final xor, reflect data,
-    /// reflect remainder)`.
-    Crc(i64, u64, u64, u64, bool, bool),
+    /// reflect remainder, swap remainder[, word, tail])`, the last two
+    /// for data taken as little-endian words (`--resolve-open
+    /// data-reflect:little-endian`, incomplete 23), and left out for data
+    /// whose bytes are taken in order.
+    Crc(
+        i64,
+        u64,
+        u64,
+        u64,
+        bool,
+        bool,
+        bool,
+        Option<tcsxtce::packet::LittleEndian>,
+    ),
     /// `("custom", hook)`.
     Custom(Shared<Hook>),
-    /// A named checksum: `(name, bits)`, or `(name,)` without bits.
+    /// A named checksum: `(name, bits)`, or `(name,)` without bits. The
+    /// name is the runtimes' (`sum_ones`, `unix_sum`, `unix_sum_sysv`,
+    /// `sum`, `fletcher`, `fletcher_a_first`, `fletcher_le`, `adler32`,
+    /// and the older `luhn`, `verhoeff` and `damm`, which no reading
+    /// gives), which the readings of `--resolve-open` give for XTCE's.
     Named(String, Option<i64>),
     /// `("xor", bits)`.
     Xor(i64),
@@ -3966,15 +4720,22 @@ impl ToTree for Spec {
     fn tree(&self, cx: &mut Cx<'_>) -> Tree {
         let s = |t: &str| Tree::Str(t.into());
         Tree::List(match self {
-            Spec::Crc(w, p, i, x, rd, rr) => vec![
-                s("crc"),
-                w.tree(cx),
-                Tree::Int(p.to_string()),
-                Tree::Int(i.to_string()),
-                Tree::Int(x.to_string()),
-                rd.tree(cx),
-                rr.tree(cx),
-            ],
+            Spec::Crc(w, p, i, x, rd, rr, sr, le) => {
+                let mut out = vec![
+                    s("crc"),
+                    w.tree(cx),
+                    Tree::Int(p.to_string()),
+                    Tree::Int(i.to_string()),
+                    Tree::Int(x.to_string()),
+                    rd.tree(cx),
+                    rr.tree(cx),
+                    sr.tree(cx),
+                ];
+                if let Some(le) = le {
+                    out.extend([s(le.word.name()), s(le.tail.name())]);
+                }
+                out
+            }
             Spec::Custom(h) => vec![s("custom"), h.tree(cx)],
             Spec::Named(n, Some(b)) => vec![s(n), b.tree(cx)],
             Spec::Named(n, None) => vec![s(n)],
@@ -4071,6 +4832,18 @@ pub struct Require {
     /// are verified on decoding, and computed on encoding, as the criteria
     /// read a checksum field (`--resolve-open check-criteria:computed`).
     pub late: bool,
+    /// Whether they are a RestrictionCriteria in CommandMetaData, which
+    /// the Element Description says are assertions whose values the
+    /// system finds (660.1-G-2, 4.4.5.2.4.8, p. 4-168), so that encoding
+    /// fills in a value they fix that the program leaves unset, under
+    /// every reading of `--resolve-open restriction-encode` (incomplete
+    /// 7). Not part of the canonical text.
+    pub in_command_metadata: bool,
+    /// For a Require made from an included meta-command's
+    /// ArgumentAssignments, each criterion's argumentValue as the document
+    /// writes it, in the order of `criteria`; empty for any other. Not
+    /// part of the canonical text.
+    pub assigned: Vec<String>,
 }
 value_record!(Require, "Require", [criteria, container, text, fixes, late]);
 
@@ -4252,6 +5025,91 @@ impl Algorithm {
     pub fn output_name(&self) -> &str {
         self.key.rsplit('/').next().unwrap_or(&self.key)
     }
+
+    /// Lists the kept raw values an algorithm reads, which its packet's
+    /// record keeps when it is decoded: those a custom algorithm's inputs
+    /// with `useCalibratedValue` false read, those a MathAlgorithm's
+    /// operands with `useCalibratedValue` false name (see
+    /// [`ValueRef::raw`]), and those the MathOperationCalibrators of its
+    /// output's calibrator name.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    /// * `out`  - Gets each Local and path whose kept raw value it reads,
+    ///            once each.
+    pub fn raw_paths(
+        &self,
+        recs: &Records,
+        out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+    ) {
+        input_raw_paths(&self.inputs, out);
+        if let Some(e) = &self.expr {
+            expr_raw_paths(e, recs, out);
+        }
+        if let Some(c) = &self.cal {
+            cal_raw_paths(c, recs, out);
+        }
+    }
+}
+
+/// Lists the kept raw values an expression reads (see [`ValueRef::raw`]):
+/// those its operands with `useCalibratedValue` false name.
+///
+/// # Arguments
+///
+/// * `e`    - The expression, bound.
+/// * `recs` - The records of the model.
+/// * `out`  - Gets each Local and path whose kept raw value it reads, once
+///            each.
+pub fn expr_raw_paths(
+    e: &Expr,
+    recs: &Records,
+    out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+) {
+    let mut refs = Vec::new();
+    crate::compile::bind::expr_refs(e, &mut refs);
+    for r in refs {
+        let r = r.get(recs);
+        let (true, Some(l)) = (r.raw, r.local) else {
+            continue;
+        };
+        let x = (l, r.member.clone());
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    }
+}
+
+/// Lists the kept raw values the MathOperationCalibrators of a
+/// calibrator read, at any depth, as [`expr_raw_paths`] does for one
+/// expression.
+///
+/// # Arguments
+///
+/// * `c`    - The calibrator, bound.
+/// * `recs` - The records of the model.
+/// * `out`  - Gets each Local and path whose kept raw value it reads, once
+///            each.
+pub fn cal_raw_paths(
+    c: &Calibrator,
+    recs: &Records,
+    out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
+) {
+    match c {
+        Calibrator::Math(m) => expr_raw_paths(&m.expr, recs, out),
+        Calibrator::Context(x) => {
+            for case in &x.cases {
+                let (CalCase::Bound(_, k) | CalCase::Unbound(_, _, k)) = case;
+                cal_raw_paths(k, recs, out);
+            }
+            if let Some(d) = &x.default {
+                cal_raw_paths(d, recs, out);
+            }
+        }
+        Calibrator::Direct(d) => cal_raw_paths(&d.curve, recs, out),
+        Calibrator::Poly(_) | Calibrator::Spline(_) => {}
+    }
 }
 
 // --- commanding data ------------------------------------------------------
@@ -4399,7 +5257,12 @@ impl Duration {
 pub enum Window {
     /// A CheckWindow: its times, read from their `xs:duration`s.
     Times {
-        /// When checking starts, if given.
+        /// When checking starts: its timeToStartChecking, or `PT0S`,
+        /// the window's origin, where it has none, under `--resolve-open
+        /// check-window-start:window-origin` (undefined 144). Never
+        /// `None` since that reading came, as a window without one is
+        /// otherwise refused; an `Option` still for the programs written
+        /// before.
         start: Option<Duration>,
         /// When checking stops.
         stop: Duration,
@@ -4470,18 +5333,26 @@ pub struct Significance {
     pub by: String,
     /// The context in which it holds, or None for a default.
     pub context: Option<Condition>,
-    /// Its reasonForWarning, or empty.
-    pub reason: String,
+    /// Its reasonForWarning, as written: None when not given (the schemas
+    /// give it no default), `Some("")` when given empty.
+    pub reason: Option<String>,
     /// Its consequenceLevel, as the schema names it: `normal` (when not
     /// given), `vital`, `critical`, `forbidden`, `user1` or `user2`. No
     /// meaning is attached to it (contradictory 63).
     pub level: String,
     /// The qualified name of the SpaceSystem at risk.
     pub at_risk: String,
+    /// Whether the commanding system must have it confirmed before it
+    /// sends the command: true under `--resolve-open
+    /// significance-confirm:confirm-required`, as the Element
+    /// Description says; false under `confirm-optional`, as the
+    /// specification leaves it to the system (contradictory 91).
+    pub confirm_required: bool,
 }
 
 /// One of a meta-command's transmission constraints, as data: a
-/// condition that must hold before the command may be sent.
+/// condition that holds the command back, either while it is true or
+/// until it is, as [`Constraint::send_when_true`] says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Constraint {
     /// The qualified name of the meta-command that gives it.
@@ -4495,6 +5366,12 @@ pub struct Constraint {
     pub time_out: Option<Duration>,
     /// Whether it may be suspended.
     pub suspendable: bool,
+    /// Whether the command is held until the condition is true, under
+    /// `--resolve-open constraint-sense:send-when-true`, rather than while
+    /// it is true, under `constraint-sense:block-when-true`
+    /// (contradictory 64): which an application that sends commands is
+    /// to apply.
+    pub send_when_true: bool,
 }
 
 /// A meta-command's Interlock, as data: it holds back the next command
@@ -4551,6 +5428,59 @@ pub struct ParameterToSet {
     /// Its setOnVerification, as the schema names it (`complete` when not
     /// given).
     pub set_on: String,
+    /// When it is made, for a setOnVerification of `failed`, as
+    /// `--resolve-open set-on-failed` (undefined 154) and
+    /// `set-on-failed-unverified` (undefined 155) read it; `None` for any
+    /// other setOnVerification, where it doesn't apply. Under every
+    /// reading a parameter to set is made at most once for one command.
+    pub failed_when: Option<FailedWhen>,
+    /// Whether the application is to check the parameter's alarm each
+    /// time it sets the value, as it would a decoded value's: true under
+    /// `--resolve-open command-alarm-check:on-set` for a parameter whose
+    /// type is one a CommandMetaData defines with an alarm, and false
+    /// under `command-alarm-check:decode-only` (undefined 153). False for
+    /// any other parameter, which the issue doesn't reach.
+    pub check_alarm: bool,
+}
+
+/// When a ParameterToSet whose setOnVerification is `failed` is made, as
+/// the `--resolve-open` readings of `set-on-failed` (undefined 154) and
+/// `set-on-failed-unverified` (undefined 155) say: which an application
+/// that sends commands is to apply. More may be added.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailedWhen {
+    /// When the command's FailedVerifier passes, under
+    /// `set-on-failed:failed-verifier`, for a command that has one.
+    FailedVerifier,
+    /// Whenever the command's verification ends failed, under
+    /// `set-on-failed:any-failure`. Reserved: tcs-xtce doesn't build that
+    /// reading yet, and gives this value nowhere.
+    AnyFailure,
+    /// Never, under `set-on-failed-unverified:never`, for a command that
+    /// has no FailedVerifier, its bases' included.
+    Never,
+    /// At the command's release, and not again if it then fails, under
+    /// `set-on-failed-unverified:assumed`, for a command that has no
+    /// FailedVerifier, its bases' included.
+    AtRelease,
+}
+
+impl FailedWhen {
+    /// Gives the value's name, as the C, C++ and Python bridges and the
+    /// manual name it.
+    ///
+    /// # Returns
+    ///
+    /// `failed-verifier`, `any-failure`, `never` or `at-release`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FailedWhen::FailedVerifier => "failed-verifier",
+            FailedWhen::AnyFailure => "any-failure",
+            FailedWhen::Never => "never",
+            FailedWhen::AtRelease => "at-release",
+        }
+    }
 }
 
 /// One of a meta-command's parameters whose alarms it suspends, as data.
@@ -4626,7 +5556,7 @@ pub struct Node {
     pub alarms: Vec<AlarmSite>,
     /// Each field whose parameter has a ValidityCondition: (field name,
     /// value, the condition's criteria, bound to the packet's values).
-    pub validity: Vec<(String, Shared<Local>, Vec<Term>)>,
+    pub validity: Vec<Validity>,
     /// Why the alarms, alarm contexts and ValidityConditions it can't
     /// evaluate were dropped: compiling refuses them unless
     /// `skip_unsupported` is set.
@@ -4643,8 +5573,9 @@ pub struct Node {
     /// `--resolve-open verifier-inheritance` reads them. Not part of the
     /// canonical text.
     pub verifiers: Vec<Verifier>,
-    /// A meta-command's transmission constraints, its own first and then
-    /// each base's in turn. Not part of the canonical text.
+    /// A meta-command's transmission constraints, in the order
+    /// `--resolve-open sending-inheritance` reads (contradictory 90). Not
+    /// part of the canonical text.
     pub constraints: Vec<Constraint>,
     /// A meta-command's Interlock, its own or its nearest base's. Not
     /// part of the canonical text.
@@ -4676,6 +5607,17 @@ pub struct Node {
     /// forward-condition:decode-then-test` reads them (contradictory 17),
     /// rather than before. Not part of the canonical text.
     pub criteria_after: bool,
+    /// Whether an algorithm one of whose inputs a false ValidityCondition
+    /// withholds doesn't run, its outputs absent, as `--resolve-open
+    /// withheld-input:skip` asks, rather than running without it
+    /// (`absent`). Not part of the canonical text.
+    pub skip_withheld: bool,
+    /// Whether it is a container of a CommandContainerSet or a
+    /// meta-command, both in CommandMetaData, whose RestrictionCriteria the
+    /// Element Description says are assertions whose values the system
+    /// finds (660.1-G-2, 4.4.5.2.4.8, p. 4-168; incomplete 7). Not part of
+    /// the canonical text.
+    pub in_command_metadata: bool,
 }
 shared_record!(
     Node,
@@ -4933,6 +5875,35 @@ impl Term {
                 .collect(),
         }
     }
+
+    /// Finds the values that the custom criteria in the term give their
+    /// functions.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// Their Locals, in the term's order, repeats included.
+    pub fn custom_reads(&self, recs: &Records) -> Vec<Shared<Local>> {
+        match self {
+            Term::Criterion(_) => Vec::new(),
+            Term::Custom(_) => self.locals(recs),
+            Term::AllOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.custom_reads(recs))
+                .collect(),
+            Term::AnyOf(t) => t
+                .get(recs)
+                .terms
+                .iter()
+                .flat_map(|x| x.custom_reads(recs))
+                .collect(),
+        }
+    }
 }
 
 impl Criterion {
@@ -5153,7 +6124,7 @@ impl Term {
 /// * `inputs` - The inputs.
 /// * `out`    - Gets each Local and path whose kept raw value an input
 ///              reads, once each.
-fn input_raw_paths(
+pub fn input_raw_paths(
     inputs: &[Input],
     out: &mut Vec<(Shared<Local>, Vec<PathStep>)>,
 ) {
@@ -5200,14 +6171,15 @@ impl Local {
         self.raw_members.iter().position(|(p, _)| p == path)
     }
 
-    /// Says whether generated code computes the value: it is not a field
-    /// of the generated struct.
+    /// Says whether encoding computes the value: it is not a field of the
+    /// generated struct, and the run-time codec fills it in.
     ///
     /// # Returns
     ///
-    /// True for a checksum field.
+    /// True for a checksum field, unless encoding writes the value the
+    /// program gives (`check-encode:caller-value`).
     pub fn computed(&self) -> bool {
-        self.checksum
+        self.checksum && !self.caller_value
     }
 
     /// Gives the value's type.
@@ -5222,6 +6194,38 @@ impl Local {
     /// while it is made.
     pub fn vt(&self) -> &Arc<VType> {
         self.vtype.as_ref().expect("a value with a type")
+    }
+
+    /// Gives the type of the generated packet's field for the value: the
+    /// whole argument's where the packet holds part of it (see
+    /// [`Local::whole`]), else the value's own.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Panics
+    ///
+    /// For a value with no type yet, as [`Local::vt`] does.
+    pub fn field_vt(&self) -> &Arc<VType> {
+        match &self.whole {
+            Some(w) => &w.vtype,
+            None => self.vt(),
+        }
+    }
+
+    /// Gives the value the generated packet's field for the value starts
+    /// with: the whole argument's where the packet holds part of it (see
+    /// [`Local::whole`]), else the value's own.
+    ///
+    /// # Returns
+    ///
+    /// The value, if it has one.
+    pub fn field_initial(&self) -> Option<&Lit> {
+        match &self.whole {
+            Some(w) => w.initial.as_ref(),
+            None => self.initial.as_ref(),
+        }
     }
 }
 
@@ -5240,7 +6244,8 @@ impl Node {
     }
 
     /// Lists the raw values that the packet's alarm and validity
-    /// conditions compare, which its record keeps when it is decoded.
+    /// conditions compare and its algorithms read, which its record keeps
+    /// when it is decoded.
     ///
     /// # Arguments
     ///
@@ -5249,8 +6254,9 @@ impl Node {
     /// # Returns
     ///
     /// Each value with the member and element steps into it whose raw
-    /// value is compared, once each: those of the alarms in order, then
-    /// those of the validity conditions.
+    /// value is compared or read, once each: those of the alarms in order,
+    /// then those of the validity conditions, then those of the
+    /// algorithms.
     pub fn record_raws(
         &self,
         recs: &Records,
@@ -5266,7 +6272,7 @@ impl Node {
             }
         }
         for alg in &n.algorithms {
-            input_raw_paths(&alg.inputs, &mut out);
+            alg.raw_paths(recs, &mut out);
         }
         out
     }
@@ -5419,8 +6425,15 @@ pub struct Stream {
     pub verify: i64,
     /// The frames it takes to lock again after a missed pattern.
     pub check: i64,
-    /// The bits searched in vain after which the bits are inverted.
+    /// The bits searched in vain after which the bits are inverted, 0
+    /// for never, under `--resolve-open auto-invert-count:bits-searched`.
     pub invert_after: i64,
+    /// The failed Verify attempts after which the bits are inverted, 0
+    /// for never, under `--resolve-open auto-invert-count:failed-verify`.
+    pub invert_fails: i64,
+    /// Whether losing the lock undoes AutoInvert's inversion, under
+    /// `--resolve-open auto-invert-lock-loss:revert`.
+    pub invert_revert: bool,
     /// A variable stream's flag length.
     pub flag_bits: i64,
     /// Whether its flags are ones.
@@ -5499,6 +6512,8 @@ value_record!(
         verify,
         check,
         invert_after,
+        invert_fails,
+        invert_revert,
         flag_bits,
         flag_ones,
         max_bits,

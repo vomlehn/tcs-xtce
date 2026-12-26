@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <tcsxtce.h>
+#include "../../error-text.h"
 
 #define N_PACKETS 3
 
@@ -142,7 +143,7 @@ int main(void) {
 		rover_CcsdsKind_describe(&packets[i], text, sizeof text);
 		if (rover_CcsdsKind_encode(&packets[i], stream + n,
 					   sizeof stream - n, &len, &err)) {
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			fail("%s: %s", text, msg);
 		}
 		printf("encode %s -> %s\n", text,
@@ -162,7 +163,7 @@ int main(void) {
 	for (i = 0; i < N_PACKETS; ++i) {
 		len = (size_t)((stream[at + 4] << 8) | stream[at + 5]) + 7;
 		if (rover_CcsdsKind_decode(&got, stream + at, len, &err)) {
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			fail("decoding at %d: %s", (int)at, msg);
 		}
 		rover_CcsdsKind_describe(&got, text, sizeof text);
@@ -177,7 +178,7 @@ int main(void) {
 	rover_CcsdsKind_describe(&got, text, sizeof text);
 	if (rover_CcsdsKind_encode(&got, out, sizeof out, &len, &err) == 0)
 		fail("encoding %s gave %s", text, hex(out, len, h, sizeof h));
-	xtce_pk_error_message(&err, msg, sizeof msg);
+	example_error_text(&err, msg, sizeof msg);
 	printf("encode %s -> error:%s (%s)\n", text,
 	       xtce_pk_error_kind(err.code), msg);
 	return 0;

@@ -315,12 +315,16 @@ fn start(
     let readings = opening.readings(&kept.readings)?;
     // Kept readings the parser would refuse are kept as they are, and
     // said to be wrong, so that the person sees what to put right.
-    let wrong = readings.resolutions().err().map(|e| {
-        format!(
-            "The readings kept in the settings are not ones tcs-xtce \
+    let wrong = readings
+        .resolutions()
+        .err()
+        .or_else(|| readings.allowed().err())
+        .map(|e| {
+            format!(
+                "The readings kept in the settings are not ones tcs-xtce \
              takes: {e}.  Correct them in Tools > Readings."
-        )
-    });
+            )
+        });
     // References are resolved by the readings, or, where the parser would
     // refuse them, by its defaults, every issue reject.
     let mut session = Session::new();
@@ -1786,7 +1790,10 @@ fn keep(
     let (kept, err) = match settings::update(a.settings_file.as_deref(), change)
     {
         Ok(s) => (s, None),
-        Err((s, e)) => (s, Some(e)),
+        Err(failed) => {
+            let (s, e) = *failed;
+            (s, Some(e))
+        }
     };
     a.recent = kept.recent;
     err.map_or(Ok(()), Err)
@@ -3609,6 +3616,7 @@ fn show_readings(app: &Shared, key: u64) {
         d.set_match_implementation(
             a.readings.match_implementation.join("\n").into(),
         );
+        d.set_allow_behaviour(a.readings.allow_behaviour.join("\n").into());
     }
     let a2 = app.clone();
     let weak = d.as_weak();
@@ -3619,9 +3627,11 @@ fn show_readings(app: &Shared, key: u64) {
         if ok {
             let resolve = d.get_resolve_open();
             let matched = d.get_match_implementation();
-            match settings::Readings::parse(
-                [resolve.as_str()],
-                [matched.as_str()],
+            let allowed = d.get_allow_behaviour();
+            match settings::Readings::parse_lines(
+                resolve.as_str(),
+                matched.as_str(),
+                allowed.as_str(),
             ) {
                 Ok(r) => {
                     let msg = set_readings(&a2, r);
@@ -3657,7 +3667,9 @@ fn set_readings(app: &Shared, readings: settings::Readings) -> String {
     // Taken only once the parser takes them, so they resolve.
     a.session
         .set_resolutions(readings.resolutions().unwrap_or_default());
-    let n = readings.resolve_open.len() + readings.match_implementation.len();
+    let n = readings.resolve_open.len()
+        + readings.match_implementation.len()
+        + readings.allow_behaviour.len();
     let msg = match keep(&mut a, |s| s.readings = readings) {
         Ok(()) if n == 0 => {
             "No readings: tcs-xtce refuses what XTCE leaves open".to_string()

@@ -124,18 +124,18 @@ tm 098bc02a0008fd02940a7d8c838f00  # derived: gain 7, mix 37, curve 25 (extrapol
 tm 098bc02a0008040014018782ff8f00  # derived: gain 14, mix 9, curve 225, steps 5 (flat), scaled 755, angle sin(3) + 4 = 4.141120008059867
 tm 098bc02a0008000100000007800000  # derived: steps 25 (linear), mix 4
 tm 098bc02a0008000100000014800000  # derived, steps beyond its last point without extrapolation
-tm 0990c02a000a0712345a00a7a57b5586b8  # checked: fletcher8 90, parity 0, sum8 167, xor 165, crc 31573, bsd sum 34488
-tm 0990c02a000affffff00555281fd2064b9  # checked, other values: (0, 0, 82, 129, 64800, 25785)
-tm 0990c02a000a0712355a00a7a57b5586b8  # checked, a bit flipped in BlockData
-tm 0990c02a000a0712345b00a7a57b5586b8  # checked, a bit flipped in BlockCheck
+tm 0990c02a000a071234f180be971b9c9edb  # checked: CRC-8 241, parity 1, sum8 190, xor 151, crc 7068, bsd sum 40667
+tm 0990c02a000affffff24557681cabd8542  # checked, other values: (36, 0, 118, 129, 51901, 34114)
+tm 0990c02a000a071235f180be971b9c9edb  # checked, a bit flipped in BlockData
+tm 0990c02a000a071234f080be971b9c9edb  # checked, a bit flipped in BlockCheck
 tm 0990c02a000a0712345a01a7a57b5586b8  # checked, a bit flipped in the parity byte
 tm 0990c02a000a0712345a00a6a57b5586b8  # checked, a bit flipped in Sum
 tm 0990c02a000a0712345a00a7a47b5586b8  # checked, a bit flipped in Xor
 tm 0990c02a000a0712345a00a7a57b5486b8  # checked, a bit flipped in Crc
 tm 0990c02a000a0712345a00a7a57b5586b9  # checked, a bit flipped in Tail
 tm 0990c02a000a0612345a00a7a57b5586b8  # checked, a bit flipped in Counter
-tc 112ec00500050c7992739820  # send, Luhn check digit 2
-tc 112ec00500050c7992739830  # send, a wrong check digit
+tc 112ec00500050c7992739830  # send, CRC-4 3
+tc 112ec00500050c7992739820  # send, a wrong check digit
 tm 099ac02a002a0012d68700030200324282309ce5400000323032362d31302d32355431323a30303a30305a0102030405ff  # times: 1234.567, 259200, 5259492, 660, 2.5 s, text, bytes
 tm 099ac02a002a00000000ffffff03e8bff00000000000000000000000000000000000000000000000000000000000000000  # times, the largest days and months, and a negative time
 tm 099ac02a002a0000000000000003e900000000000000007800000000000000000000000000000000000000000000000000  # times, beyond the calibrated time's spline
@@ -170,16 +170,16 @@ tm 09dbc02a000c094477656c6c54656d70fffe55  # dwell by name: temperature -2
 tm 09dbc02a00110f2f44656d6f2f4477656c6c566f6c743355  # dwell by name: volts 0x33, by full path
 tm 09dbc02a0008074e6f7468696e6755  # dwell by name: a name of no parameter, which fails
 tm 09dbc02a0005045265737455  # dwell by name: a parameter that can't be read there
-tm 09e0c02a00070112345a12345a77  # guarded: both blocks, each with fletcher8 90
+tm 09e0c02a0007011234f11234f177  # guarded: both blocks, each with CRC-8 241
 tm 09e0c02a00010077  # guarded: no blocks
-tm 09e0c02a00070112345b12345a77  # guarded, a bit flipped in the first block's check
-tm 09e0c02a00070112345a12355a77  # guarded, a bit flipped in the second block's data
-tm 0aa9c02a0008011234470555778c13  # gated: GuardOn true, every checksum field there: GatedSum 71, GatedCheck 85, GatedCrc 35859
+tm 09e0c02a0007011234f01234f177  # guarded, a bit flipped in the first block's check
+tm 09e0c02a0007011234f11235f177  # guarded, a bit flipped in the second block's data
+tm 0aa9c02a000801123447051b77a2d0  # gated: GuardOn true, every checksum field there: GatedSum 71, GatedCheck 27, GatedCrc 41680
 tm 0aa9c02a000300123477  # gated: GuardOn false, no checksum fields, and nothing checked
 tm 0aa9c02a0007011234470077728e  # gated: GatedData 0, and so no GatedCheck
-tm 0aa9c02a0008011234480555778c13  # gated, a GatedSum that isn't the sum, which fails
-tm 0aa9c02a0008011234470556778c13  # gated, a GatedCheck that isn't the checksum, which fails
-tm 0aa9c02a0008011234470555778c14  # gated, a GatedCrc that isn't the CRC, which fails
+tm 0aa9c02a000801123448051b77a2d0  # gated, a GatedSum that isn't the sum, which fails
+tm 0aa9c02a000801123447051c77a2d0  # gated, a GatedCheck that isn't the checksum, which fails
+tm 0aa9c02a000801123447051b77a2d1  # gated, a GatedCrc that isn't the CRC, which fails
 tc 112ec00500071002010203040506  # pairs: (1, 0x0203) and (4, 0x0506)
 tc 112ec005000110050102030405060708090a0b0c0d0e0f  # pairs, a count beyond its range
 tm 09eac02a00070502770102030405  # history: 5 then 2, so HistPrev, and 5 bytes
@@ -195,7 +195,7 @@ tm 0a08c02a000641200000006496  # trend: no history yet; one sample over 100
 tm 0a08c02a000641400000006496  # trend: a change of 2; two samples over 100
 tm 0a08c02a000641a00000012c32  # trend: a change of 8; 100% a second; one sample in range
 tm 0a08c02a000641a00000012c32  # trend: no change; 100% a second; two samples in range
-tm 0a08c02a0006bf8000000000c8  # trend: a change of -21; -50% a second; one sample over 100
+tm 0a08c02a0006bf8000000001c8  # trend: a change of -21; -50% a second; TrPct 1, so TrSticky, over 100, isn't valid
 tm 0a12c02a0008412000000100060004  # derive: 10 m/s; 6 / 4
 tm 0a12c02a000640200000000007  # derive: 2.5 m/s; no DrB
 tm 0a12c02a00083f8000000100030000  # derive: 1 m/s; 3 / 0

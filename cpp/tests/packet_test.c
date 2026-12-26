@@ -11,6 +11,7 @@
 
 #define DEMO_HOOKS /* this file defines the hooks of the demo mission */
 #include "mission/demo.h"
+#include "../../examples/error-text.h"
 
 static int failures = 0;
 
@@ -382,6 +383,40 @@ static void test_gap_filled_later(void) {
 	CHECK(xtce_pk_read_used_checked(&r, "P", &used) == XTCE_PK_UNUSED);
 }
 
+/** Reads a 12-bit value that fills bytes from their least significant
+ * bit, as --resolve-open partial-byte-order:lsb-first-fill lays it out,
+ * checking the bits after it.
+ *
+ * @param data  The packet's two bytes.
+ * @param fill  Whether to check them as the layout leaves them.
+ * @return      What the check returned. */
+static int read_filled(const uint8_t data[2], bool fill) {
+	xtce_pk_error e;
+	xtce_pk_reader r = xtce_pk_reader_init(data, 2, &e);
+	uint64_t v;
+	size_t used;
+
+	xtce_pk_read_set_check_unused(&r, true);
+	CHECK(xtce_pk_read_le_yamcs(&r, 12, "V", &v) == 0);
+	CHECK(v == 0xabc);
+	if (fill)
+		return xtce_pk_read_used_checked_fill(&r, "P", &used);
+	return xtce_pk_read_used_checked(&r, "P", &used);
+}
+
+/** Checks that the bits after a value that fills bytes from their least
+ * significant bit are its last byte's most significant ones: 0xABC is
+ * BC 0A, whose four unused bits are the 0 of 0A. */
+static void test_unused_after_fill(void) {
+	static const uint8_t good[2] = {0xbc, 0x0a};
+	static const uint8_t bad[2] = {0xbc, 0x1a};
+
+	CHECK(read_filled(good, true) == 0);
+	CHECK(read_filled(bad, true) == XTCE_PK_UNUSED);
+	/* Checked most significant bit first, the value's own bits fail. */
+	CHECK(read_filled(good, false) == XTCE_PK_UNUSED);
+}
+
 /** Checks checksum fields with an include condition: GatedSum, GatedCheck
  * and GatedCrc, there only when GuardOn is true, and GatedCheck only when
  * GatedData isn't 0 too. An absent one is neither computed nor checked; a
@@ -389,7 +424,7 @@ static void test_gap_filled_later(void) {
 static void test_gated_checksums(void) {
 	static const uint8_t all[] = {
 		0x0a, 0xa9, 0xc0, 0x2a, 0x00, 0x08, 0x01, 0x12, 0x34, 0x47,
-		0x05, 0x55, 0x77, 0x8c, 0x13};
+		0x05, 0x1b, 0x77, 0xa2, 0xd0};
 	static const uint8_t none[] = {
 		0x0a, 0xa9, 0xc0, 0x2a, 0x00, 0x03, 0x00, 0x12, 0x34, 0x77};
 	static const uint8_t no_check[] = {
@@ -507,6 +542,7 @@ int main(void) {
 	test_raw_comparisons();
 	test_gated_checksums();
 	test_gap_filled_later();
+	test_unused_after_fill();
 	test_stream_status();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
@@ -718,6 +754,30 @@ int main(void) {
 		char msg[512];
 		xtce_pk_error_message(&err, msg, sizeof msg);
 		CHECK(strstr(msg, "excluded-value:ignore") != NULL);
+	}
+	/* The examples' error text, given a buffer too small for the
+	 * message: it says so and gives the whole message's length, as
+	 * xtce_pk_error_message does (examples/error-text.h). */
+	{
+		char whole[512], small[48], tiny[8], one[1];
+		int need = example_error_text(&err, whole, sizeof whole);
+		char want[64];
+
+		CHECK(need > 0 && (size_t)need < sizeof whole);
+		CHECK(strlen(whole) == (size_t)need);
+		CHECK(example_error_text(&err, small, sizeof small) == need);
+		snprintf(want, sizeof want, "[cut short: %d characters in all]",
+			 need);
+		CHECK(strlen(small) == sizeof small - 1);
+		CHECK(strstr(small, want) != NULL);
+		/* What is left of the message still starts it. */
+		CHECK(strncmp(small, whole, 8) == 0);
+		/* A buffer too small for the note holds its beginning. */
+		CHECK(example_error_text(&err, tiny, sizeof tiny) == need);
+		CHECK(strlen(tiny) == sizeof tiny - 1 &&
+		      strncmp(tiny, "...[cut", 7) == 0);
+		CHECK(example_error_text(&err, one, sizeof one) == need);
+		CHECK(one[0] == '\0');
 	}
 	untimed.has_coarse_time = false;
 	CHECK(strcmp(ENCODE(demo_Event, &untimed), "Excluded") == 0);

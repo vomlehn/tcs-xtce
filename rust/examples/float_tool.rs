@@ -83,6 +83,8 @@ fn main() {
                     final_xor: n(5),
                     reflect_data: w[6] == "1",
                     reflect_remainder: w[7] == "1",
+                    swap_remainder: false,
+                    little_endian: None,
                 },
                 "sum" => Checksum::Sum(bits),
                 "unix_sum" => Checksum::UnixSum,
@@ -92,6 +94,10 @@ fn main() {
                 "verhoeff" => Checksum::Verhoeff,
                 "damm" => Checksum::Damm,
                 "xor" => Checksum::Xor(bits),
+                "sum_ones" => Checksum::SumOnes(bits),
+                "unix_sum_sysv" => Checksum::UnixSumSysv,
+                "fletcher_a_first" => Checksum::FletcherAFirst(bits),
+                "fletcher_le" => Checksum::FletcherLe(bits),
                 _ => Checksum::Parity(w[8] == "1"),
             };
             let data: Vec<u8> = (0..w[9].len() / 2)

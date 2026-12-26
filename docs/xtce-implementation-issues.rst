@@ -293,10 +293,12 @@ Alarms
 Alarm range bounds and ``rangeForm``
    An alarm range's bounds are the normal values': with
    ``minInclusive="-5" maxInclusive="5"``, -5 and 5 are normal, where the
-   Element Description's example puts an inclusive bound in alarm
-   (`ambiguous 13 <xtce-issues.html#ambiguous-13>`__). It never reads
-   ``rangeForm``, so every range is of the outside form, the schema's
-   default (`contradictory 33 <xtce-issues.html#contradictory-33>`__).
+   Element Description's example puts an inclusive bound in alarm, which
+   settles a point the specification and schema leave open (`ambiguous 13
+   <xtce-issues.html#ambiguous-13>`__; Yamcs 5.14.2's
+   ``DoubleRange.fromXtceComplement`` and ``DoubleRange.inRange``). It
+   never reads ``rangeForm``, so every range is of the outside form, the
+   schema's default (`contradictory 33 <xtce-issues.html#contradictory-33>`__).
 
 Extensions
 ----------
@@ -335,6 +337,24 @@ No byte order mark
    Byte Order Mark" (`contradictory 1
    <xtce-issues.html#contradictory-1>`__ is only about which byte order
    wins).
+
+libxml2
+=======
+
+libxml2 (2.15.2, December 2026), the XML library ``xmllint`` is built
+on, run as ``xmllint --schema`` to validate documents against the XTCE
+1.3 schema. It isn't a reader of XTCE, but tools rely on its validation
+to say whether a document is valid XTCE, as ``make editor-check`` does.
+
+References with a path matched wrongly
+   ``ExpandedNameReferenceWithPathType``'s pattern, the type of every
+   ``parameterRef`` and ``outputParameterRef``, is matched as no reading
+   of it gives: ``a[1]``, ``a.b`` and ``S/a[1]`` are taken, as the type's
+   annotation reads them but its pattern doesn't (`contradictory 89
+   <xtce-issues.html#contradictory-89>`__), and so is ``a[1]x``, which
+   matches neither. ``a[]``, ``a.`` and ``a..b`` are refused, as they
+   should be. Python's ``re.fullmatch`` refuses ``a[1]`` and ``a[1]x``,
+   as XML Schema reads the pattern.
 
 Public documents
 ================

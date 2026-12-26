@@ -34,8 +34,8 @@
 use safer_ffi::prelude::*;
 use tcsxtce_parse::dynxtce::{
     AlarmSuspension, AlgorithmInput, Condition, Constraint, Duration,
-    Interlock, Mission, NodeId, Operand, ParamRef, ParameterToSet, Percent,
-    Postfix, SetValue, Significance, Verifier, Window,
+    FailedWhen, Interlock, Mission, NodeId, Operand, ParamRef, ParameterToSet,
+    Percent, Postfix, SetValue, Significance, Verifier, Window,
 };
 
 use super::{
@@ -270,6 +270,32 @@ pub const XTCE_DYN_SET_VALUE: xtce_dyn_set_kind = 0;
 /// `xtce_dyn_parameter_to_set_postfix` gives.
 pub const XTCE_DYN_SET_DERIVATION: xtce_dyn_set_kind = 1;
 
+/// When a parameter to set whose setOnVerification is `failed` is made,
+/// as `--resolve-open set-on-failed` (undefined 154) and
+/// `set-on-failed-unverified` (undefined 155) read it: one of the
+/// `XTCE_DYN_FAILED_WHEN_` constants, in the order the Rust codec's
+/// `FailedWhen` gives them; codes are only ever added after the last.
+pub type xtce_dyn_failed_when = i32;
+
+/// When the command's FailedVerifier passes
+/// (`set-on-failed:failed-verifier`).
+pub const XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER: xtce_dyn_failed_when = 0;
+/// Whenever the command's verification ends failed
+/// (`set-on-failed:any-failure`). Reserved: that reading isn't built yet,
+/// and no parameter to set has this code.
+pub const XTCE_DYN_FAILED_WHEN_ANY_FAILURE: xtce_dyn_failed_when = 1;
+/// Never, the command having no FailedVerifier
+/// (`set-on-failed-unverified:never`).
+pub const XTCE_DYN_FAILED_WHEN_NEVER: xtce_dyn_failed_when = 2;
+/// At the command's release, and not again if it then fails, the command
+/// having no FailedVerifier (`set-on-failed-unverified:assumed`).
+pub const XTCE_DYN_FAILED_WHEN_AT_RELEASE: xtce_dyn_failed_when = 3;
+
+/// The names of the Rust codec's `FailedWhen` values, each at its
+/// constant's place.
+const FAILED_WHENS: [&str; 4] =
+    ["failed-verifier", "any-failure", "never", "at-release"];
+
 /// What an item of a derivation is: one of the `XTCE_DYN_POSTFIX_`
 /// constants, in the schema's order of ArgumentMathOperationType's
 /// elements.
@@ -290,19 +316,22 @@ pub const XTCE_DYN_POSTFIX_ARGUMENT: xtce_dyn_postfix_kind = 4;
 
 /// Which text of a verifier, a significance, a condition's node, a
 /// transmission constraint, an Interlock, a parameter to set, an item of
-/// its derivation or an alarm suspension to write: one of the
+/// its derivation, an alarm suspension, a Unit, a SpaceSystem, an
+/// AncillaryData or an algorithm to write: one of the
 /// `XTCE_DYN_TEXT_` constants, a verifier's first, then a significance's,
 /// then a node's, each in the order of its fields, then those the others
-/// add, in the same way. A text the object may lack, such as a verifier's
-/// name, is empty when it lacks it.
+/// add, in the same way; codes are only ever added after the last. A
+/// text the object may lack, such as a verifier's name, is empty when it
+/// lacks it.
 pub type xtce_dyn_text = i32;
 
 /// A verifier's name; a container's or algorithm's node's name; an
-/// algorithm's input's name.
+/// algorithm's input's name; a container's Checksum's name.
 pub const XTCE_DYN_TEXT_NAME: xtce_dyn_text = 0;
 /// The qualified name of the meta-command that gives a verifier, a
 /// significance, a transmission constraint, an Interlock, a parameter to
-/// set or an alarm suspension.
+/// set, an alarm suspension or an included container's argument
+/// assignment.
 pub const XTCE_DYN_TEXT_BY: xtce_dyn_text = 1;
 /// When a verifier's checking starts: a CheckWindow's
 /// `timeToStartChecking`, as written (an xs:duration), or the name of
@@ -321,7 +350,8 @@ pub const XTCE_DYN_TEXT_RETURNS_PATH: xtce_dyn_text = 5;
 pub const XTCE_DYN_TEXT_PERCENT_PARAMETER: xtce_dyn_text = 6;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_PERCENT_PATH: xtce_dyn_text = 7;
-/// A significance's reasonForWarning.
+/// A significance's reasonForWarning; empty when not given, which its
+/// `xtce_dyn_significance_info`'s `has_reason` tells from one given empty.
 pub const XTCE_DYN_TEXT_REASON: xtce_dyn_text = 8;
 /// The qualified name of the SpaceSystem a significance puts at risk.
 pub const XTCE_DYN_TEXT_AT_RISK: xtce_dyn_text = 9;
@@ -331,8 +361,9 @@ pub const XTCE_DYN_TEXT_LEFT_PARAMETER: xtce_dyn_text = 10;
 /// The members and indexes after that parameter's name.
 pub const XTCE_DYN_TEXT_LEFT_PATH: xtce_dyn_text = 11;
 /// The value a comparison compares it with, as written; a parameter to
-/// set's NewValue, a derivation's ValueOperand, or an algorithm's
-/// Constant input's value.
+/// set's NewValue, a derivation's ValueOperand, an algorithm's Constant
+/// input's value, or an included container's argument assignment's
+/// argumentValue.
 pub const XTCE_DYN_TEXT_VALUE: xtce_dyn_text = 12;
 /// The qualified name of the parameter a comparison compares it with.
 pub const XTCE_DYN_TEXT_RIGHT_PARAMETER: xtce_dyn_text = 13;
@@ -351,10 +382,46 @@ pub const XTCE_DYN_TEXT_PARAMETER: xtce_dyn_text = 17;
 pub const XTCE_DYN_TEXT_PATH: xtce_dyn_text = 18;
 /// An operator of a derivation, as the schema names it, such as `+`.
 pub const XTCE_DYN_TEXT_OPERATOR: xtce_dyn_text = 19;
-/// The name of the argument an item of a derivation reads.
+/// The name of the argument an item of a derivation reads, or that an
+/// included container's argument assignment assigns, through the
+/// includes.
 pub const XTCE_DYN_TEXT_ARGUMENT: xtce_dyn_text = 20;
 /// An alarm suspension's suspenseTime, as written (an xs:duration).
 pub const XTCE_DYN_TEXT_TIME: xtce_dyn_text = 21;
+/// A Unit's text content, as written, such as `m`
+/// (`xtce_dyn_unit_text`).
+pub const XTCE_DYN_TEXT_UNIT: xtce_dyn_text = 22;
+/// A Unit's `factor`, as written, or `1`, the schema's default, when not
+/// given.
+pub const XTCE_DYN_TEXT_FACTOR: xtce_dyn_text = 23;
+/// A Unit's `description`; empty when not given, which its
+/// `xtce_dyn_unit_info`'s `has_description` tells from one given empty.
+pub const XTCE_DYN_TEXT_DESCRIPTION: xtce_dyn_text = 24;
+/// A SpaceSystem's Header's classification, `NotClassified`, the
+/// schema's default, where the Header leaves it out; empty where the
+/// SpaceSystem has no Header, which its `xtce_dyn_space_system_info`'s
+/// `has_classification` tells (`xtce_dyn_space_system_text`).
+pub const XTCE_DYN_TEXT_CLASSIFICATION: xtce_dyn_text = 25;
+/// A SpaceSystem's assetType, as written, or `unknown`, the schema's
+/// default.
+pub const XTCE_DYN_TEXT_ASSET_TYPE: xtce_dyn_text = 26;
+/// An AncillaryData's name (`xtce_dyn_ancillary_text`).
+pub const XTCE_DYN_TEXT_ANCILLARY_NAME: xtce_dyn_text = 27;
+/// An AncillaryData's text content, as written.
+pub const XTCE_DYN_TEXT_ANCILLARY_VALUE: xtce_dyn_text = 28;
+/// An AncillaryData's mimeType, as written, or `text/plain`, the
+/// schemas' default.
+pub const XTCE_DYN_TEXT_MIME_TYPE: xtce_dyn_text = 29;
+/// An AncillaryData's href; empty when not given, which its
+/// `xtce_dyn_ancillary_info`'s `has_href` tells from one given empty.
+pub const XTCE_DYN_TEXT_HREF: xtce_dyn_text = 30;
+/// An algorithm's AlgorithmText's language, as written, or `pseudo`, the
+/// schemas' default; empty where it has no AlgorithmText
+/// (`xtce_dyn_algorithm_text`).
+pub const XTCE_DYN_TEXT_LANGUAGE: xtce_dyn_text = 31;
+/// An algorithm's AlgorithmText's text content, as written; empty where
+/// it has no AlgorithmText.
+pub const XTCE_DYN_TEXT_ALGORITHM_TEXT: xtce_dyn_text = 32;
 
 /// The numbers of a reference to a parameter that a condition, a
 /// ReturnParmRef, a PercentComplete or a derivation reads, or that a
@@ -384,7 +451,9 @@ pub struct xtce_dyn_verifier_info {
     pub conditions: usize,
     /// How its window of checking is given: an `XTCE_DYN_WINDOW_` code.
     pub window: xtce_dyn_window,
-    /// Whether a CheckWindow gives when checking starts.
+    /// Whether a CheckWindow gives when checking starts: its
+    /// timeToStartChecking, or `PT0S` where it has none under
+    /// `--resolve-open check-window-start:window-origin`.
     pub has_start: bool,
     /// What a CheckWindow's times count from: an `XTCE_DYN_RELATIVE_`
     /// code, `XTCE_DYN_RELATIVE_NONE` for algorithms.
@@ -426,8 +495,17 @@ pub struct xtce_dyn_significance_info {
     pub level: xtce_dyn_level,
     /// Whether it holds in a context, rather than being a default.
     pub has_context: bool,
+    /// Whether its reasonForWarning is given: the text
+    /// `XTCE_DYN_TEXT_REASON` gives is empty both when it is given empty
+    /// and when it isn't given, and this tells the two apart.
+    pub has_reason: bool,
     /// The number of nodes of its context's condition; 0 for a default.
     pub conditions: usize,
+    /// Whether the commanding system must have it confirmed before it
+    /// sends the command, as `--resolve-open significance-confirm`
+    /// reads it: true under `confirm-required`, false under
+    /// `confirm-optional`.
+    pub confirm_required: bool,
 }
 
 /// One node of a condition, as `xtce_dyn_verifier_condition` and
@@ -495,6 +573,10 @@ pub struct xtce_dyn_constraint_info {
     pub has_time_out: bool,
     /// Whether it may be suspended.
     pub suspendable: bool,
+    /// Whether the command is held until the condition is true
+    /// (`--resolve-open constraint-sense:send-when-true`), rather than
+    /// while it is true (`constraint-sense:block-when-true`).
+    pub send_when_true: bool,
 }
 
 /// A meta-command's Interlock: its numbers. Its texts are written by
@@ -531,6 +613,16 @@ pub struct xtce_dyn_parameter_to_set_info {
     /// Its setOnVerification: an `XTCE_DYN_VERIFICATION_` code,
     /// `XTCE_DYN_VERIFICATION_COMPLETE` when not given.
     pub set_on: xtce_dyn_verification,
+    /// Whether `failed_when` applies: true only for a setOnVerification
+    /// of `XTCE_DYN_VERIFICATION_FAILED`.
+    pub has_failed_when: bool,
+    /// When it is made, for a setOnVerification of `failed`: an
+    /// `XTCE_DYN_FAILED_WHEN_` code; 0 when `has_failed_when` is false.
+    pub failed_when: xtce_dyn_failed_when,
+    /// Whether the program is to check the parameter's alarm when it
+    /// sets the value, as `--resolve-open command-alarm-check:on-set`
+    /// reads XTCE (undefined 153).
+    pub check_alarm: bool,
 }
 
 /// One item of a parameter to set's derivation: its numbers. Its texts
@@ -1102,7 +1194,7 @@ fn significance_text(
 ) -> Result<&str, xtce_dyn_result> {
     Ok(match which {
         XTCE_DYN_TEXT_BY => &s.by,
-        XTCE_DYN_TEXT_REASON => &s.reason,
+        XTCE_DYN_TEXT_REASON => s.reason.as_deref().unwrap_or(""),
         XTCE_DYN_TEXT_AT_RISK => &s.at_risk,
         _ => return Err(NO_TEXT),
     })
@@ -1734,7 +1826,9 @@ pub fn xtce_dyn_significance(
                 Ok(xtce_dyn_significance_info {
                     level: code(&LEVELS, &s.level, XTCE_DYN_LEVEL_NORMAL)?,
                     has_context: s.context.is_some(),
+                    has_reason: s.reason.is_some(),
                     conditions: s.context.as_ref().map_or(0, nodes),
+                    confirm_required: s.confirm_required,
                 })
             })
             .map(|s| give(out, s)),
@@ -1928,7 +2022,7 @@ pub fn xtce_dyn_significance_condition_input_text(
 
 /// Gives which of a meta-command's significances holds when no context's
 /// does, as the Green Book reads inheritance: its own
-/// DefaultSignificance, else its nearest base's (contradictory 74).
+/// DefaultSignificance, else its nearest base's (incomplete 27).
 ///
 /// # Arguments
 ///
@@ -1964,11 +2058,11 @@ pub fn xtce_dyn_default_significance(
 }
 
 /// Gives how many significances a meta-command has when no context's
-/// holds, as `--resolve-open significance-inheritance` reads
-/// inheritance (contradictory 74): under `override`, its own
-/// DefaultSignificance, else its nearest base's, as
-/// `xtce_dyn_default_significance` gives it; under `additive`, every
-/// DefaultSignificance on its chain of bases.
+/// holds: 0 or 1, the one `xtce_dyn_default_significance` gives, its own
+/// DefaultSignificance, else its nearest base's, as the Element
+/// Description's Table 4-20 settles inheritance (incomplete 27). It
+/// stays for programs written when `--resolve-open
+/// significance-inheritance:additive` could give more than one.
 ///
 /// # Arguments
 ///
@@ -2040,6 +2134,27 @@ pub fn xtce_dyn_default_significance_at(
 /// `UNKNOWN` for a stage this interface doesn't know.
 fn verification(name: &str) -> Result<xtce_dyn_verification, xtce_dyn_result> {
     code(&VERIFICATIONS, name, XTCE_DYN_VERIFICATION_RELEASE)
+}
+
+/// Gives the code of when a parameter to set at `failed` is made.
+///
+/// # Arguments
+///
+/// * `w` - When, as the Rust codec gives it.
+///
+/// # Returns
+///
+/// Its `XTCE_DYN_FAILED_WHEN_` code.
+///
+/// # Errors
+///
+/// `UNKNOWN` for a value this interface doesn't know.
+fn failed_when(w: FailedWhen) -> Result<xtce_dyn_failed_when, xtce_dyn_result> {
+    code(
+        &FAILED_WHENS,
+        w.as_str(),
+        XTCE_DYN_FAILED_WHEN_FAILED_VERIFIER,
+    )
 }
 
 /// Finds one of a meta-command's transmission constraints.
@@ -2339,8 +2454,9 @@ fn suspension_text(
     })
 }
 
-/// Gives how many transmission constraints a meta-command has: its own
-/// first, then each base's in turn.
+/// Gives how many transmission constraints a meta-command has, its own
+/// and its bases', in the order `--resolve-open sending-inheritance`
+/// reads (contradictory 90).
 ///
 /// # Arguments
 ///
@@ -2388,6 +2504,7 @@ pub fn xtce_dyn_constraint(
                 arguments: c.arguments.len(),
                 has_time_out: c.time_out.is_some(),
                 suspendable: c.suspendable,
+                send_when_true: c.send_when_true,
             },
         )
     }))
@@ -2732,8 +2849,9 @@ pub fn xtce_dyn_parameter_to_set_count(
 /// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
 /// handle that isn't the mission's, or with
 /// `XTCE_DYN_ERROR_NO_PARAMETER_TO_SET` past the last one;
-/// `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for a stage
-/// this interface doesn't know.
+/// `XTCE_DYN_STATUS_INTERNAL` with `XTCE_DYN_ERROR_UNKNOWN` for a stage,
+/// or a time a parameter to set at `failed` is made, this interface
+/// doesn't know.
 #[ffi_export]
 pub fn xtce_dyn_parameter_to_set(
     m: &xtce_dyn_mission,
@@ -2755,6 +2873,12 @@ pub fn xtce_dyn_parameter_to_set(
                     value,
                     postfix,
                     set_on: verification(&s.set_on)?,
+                    has_failed_when: s.failed_when.is_some(),
+                    failed_when: match s.failed_when {
+                        Some(w) => failed_when(w)?,
+                        None => 0,
+                    },
+                    check_alarm: s.check_alarm,
                 })
             })
             .map(|s| give(out, s)),
@@ -2968,8 +3092,9 @@ pub fn xtce_dyn_alarm_suspension_text(
 ///
 /// Success; `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN`,
 /// `XTCE_DYN_ERROR_NO_VERIFIER`, or `XTCE_DYN_ERROR_NO_DURATION` for a
-/// window given by algorithms, a start not given, or a `check` that
-/// isn't known.
+/// window given by algorithms or a `check` that isn't known. A
+/// CheckWindow with no timeToStartChecking starts at `PT0S`, under
+/// `--resolve-open check-window-start:window-origin`.
 #[ffi_export]
 pub fn xtce_dyn_verifier_duration(
     m: &xtce_dyn_mission,

@@ -1,7 +1,9 @@
-//! Checks the points where tcs-xtce follows the XTCE Element Description
-//! (CCSDS 660.1-G-2), and the `--resolve-open` resolutions that read them
-//! as the schema or Yamcs does, through the run-time codec.
+//! Checks the points where tcs-xtce follows the *XTCE Element
+//! Description* (CCSDS 660.1-G-2), and the `--resolve-open` resolutions and
+//! `--match-implementation` departures that read them as the schema or
+//! Yamcs does, through the run-time codec.
 
+mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::dynxtce::{Datum, Error, Mission, Resolutions};
@@ -19,7 +21,7 @@ use tcsxtce_parse::setting::Spelling;
 /// The mission.
 fn read(text: &str, flags: &str) -> Mission {
     // tcs-xtce 0's defaults, which these tests were written for.
-    let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
+    let r = Resolutions::parse(xtce::given(["all:tcsxtce-0", flags])).unwrap();
     let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
     m
@@ -37,7 +39,7 @@ fn read(text: &str, flags: &str) -> Mission {
 /// The error's message, or "" if it can be read.
 fn refusal(text: &str, flags: &str) -> String {
     // tcs-xtce 0's defaults, which these tests were written for.
-    let r = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
+    let r = Resolutions::parse(xtce::given(["all:tcsxtce-0", flags])).unwrap();
     match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
         Ok(m) => m.unsupported().join("\n"),
         Err(e) => e.render(Spelling::CommandLine),
@@ -227,7 +229,10 @@ fn inclusive_alarm_bounds() {
         (-20.0, "Some(Critical)", "Some(Warning)"),
     ];
     let gb = read(&doc, "");
-    let yamcs = read(&doc, "alarm-bounds:bound-normal");
+    let mut r = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
+    r.match_implementations(["alarm-bounds:yamcs"]).unwrap();
+    let yamcs = Mission::read_from_with(numbered([doc.as_bytes()]), &r)
+        .expect("the document, as Yamcs reads it");
     for (x, want, want_yamcs) in cases {
         assert_eq!(level(&gb, &x.to_be_bytes()), want, "{x}");
         assert_eq!(level(&yamcs, &x.to_be_bytes()), want_yamcs, "{x}");
@@ -406,17 +411,22 @@ fn names_and_paths() {
     assert_eq!(refusal(&nested("X"), ""), "");
     assert!(refusal(&nested("X"), "name-scope:local")
         .contains("unresolved parameter reference 'X' in /Sat/Sub"));
-    // A path names exactly what it points to (3.3.1 b): from /Sat/Sub,
-    // ../X is /Sat/X, and Sat/X would be /Sat/Sub/Sat/X.
+    // Under path-scope:exact, which tcs-xtce 0 took, a path names exactly
+    // what it points to (3.3.1 b): from /Sat/Sub, ../X is /Sat/X, and
+    // Sat/X would be /Sat/Sub/Sat/X.
     assert_eq!(refusal(&nested("../X"), ""), "");
-    assert!(refusal(&nested("Sat/X"), "")
+    assert!(refusal(&nested("Sat/X"), "path-scope:exact")
         .contains("unresolved parameter reference 'Sat/X'"));
-    // Yamcs looks for Sat/X from /Sat and from the top too, which finds
-    // /Sat/X; --resolve-open path-scope:upward reads it so (undefined 91).
+    // By default, path-scope:upward, Sat/X is looked for from /Sat and
+    // from the top too, as Yamcs does, which finds /Sat/X (undefined 91).
+    for flags in ["name-scope:upward", "name-scope:upward,path-scope:upward"] {
+        let r = Resolutions::parse([flags]).unwrap();
+        let m =
+            Mission::read_from_with(numbered([nested("Sat/X").as_bytes()]), &r);
+        assert_eq!(m.map(|m| m.unsupported().join("\n")).unwrap(), "");
+    }
     let r =
         Resolutions::parse(["name-scope:upward,path-scope:upward"]).unwrap();
-    let m = Mission::read_from_with(numbered([nested("Sat/X").as_bytes()]), &r);
-    assert_eq!(m.map(|m| m.unsupported().join("\n")).unwrap(), "");
     // At run time too, a relative path is looked for upward with it.
     let m = Mission::read_from_with(numbered([nested("X").as_bytes()]), &r)
         .unwrap();
@@ -430,11 +440,19 @@ fn names_and_paths() {
     let sub = exact.space_system(exact.top(), "Sat/Sub").unwrap();
     let e = exact.parameter(sub, "Sat/X").unwrap_err();
     assert_eq!(e.reason, None, "{e}");
-    // By default, path-scope:reject, the run time refuses it, as the
-    // readings differ on it, and takes one found from the base.
-    let reject = Mission::read_from_with(
+    // By default, path-scope:upward, the run time looks upward too.
+    let default = Mission::read_from_with(
         numbered([nested("X").as_bytes()]),
         &Resolutions::parse(["name-scope:upward"]).unwrap(),
+    )
+    .unwrap();
+    let sub = default.space_system(default.top(), "Sat/Sub").unwrap();
+    assert!(default.parameter(sub, "Sat/X").is_ok());
+    // Under path-scope:reject the run time refuses it, as the readings
+    // differ on it, and takes one found from the base.
+    let reject = Mission::read_from_with(
+        numbered([nested("X").as_bytes()]),
+        &Resolutions::parse(["name-scope:upward,path-scope:reject"]).unwrap(),
     )
     .unwrap();
     let sub = reject.space_system(reject.top(), "Sat/Sub").unwrap();
@@ -458,7 +476,7 @@ fn run_time_names_follow_name_scope() {
     // document whose own reference is a path, so it reads under every
     // reading.
     let read = |flags: &str| {
-        let r = Resolutions::parse([flags]).unwrap();
+        let r = Resolutions::parse(xtce::given([flags])).unwrap();
         let m =
             Mission::read_from_with(numbered([nested("../X").as_bytes()]), &r)
                 .unwrap_or_else(|e| panic!("{flags}: {e}"));
@@ -551,7 +569,9 @@ fn paths(ref_: &str) -> String {
 ///
 /// The parameter's path, or why the mission can't be read.
 fn path_names(ref_: &str, flags: &str) -> String {
-    let r = Resolutions::parse([flags]).unwrap();
+    // The two bytes unpacked are more than an 8-bit X takes.
+    let trailing = "trailing-data:ignore-trailing";
+    let r = Resolutions::parse(xtce::given([flags, trailing])).unwrap();
     let m =
         match Mission::read_from_with(numbered([paths(ref_).as_bytes()]), &r) {
             Ok(m) => m,
@@ -575,23 +595,31 @@ fn path_names(ref_: &str, flags: &str) -> String {
 #[test]
 fn relative_paths_are_searched_as_path_scope_says() {
     // From /Sat/A/B, A/X names /Sat/A/B/A/X, which isn't there; looked
-    // for upward, it is /Sat/A/A/X from /Sat/A, the nearest, before
-    // /Sat/A/X from /Sat (undefined 91).
-    let reject = path_names("A/X", "");
+    // for upward, the default, it is /Sat/A/A/X from /Sat/A, the
+    // nearest, before /Sat/A/X from /Sat (undefined 91).
+    for flags in ["", "path-scope:upward"] {
+        // Found one SpaceSystem up, the nearest of two that name it.
+        assert_eq!(path_names("A/X", flags), "/Sat/A/A/X", "{flags}");
+        // Found two up, from /Sat: /Sat/A/X/Y isn't there.
+        assert_eq!(path_names("X/Y", flags), "/Sat/X/Y", "{flags}");
+        // Found only from the top of the tree, above every root.
+        assert_eq!(path_names("Sat/X/Y", flags), "/Sat/X/Y", "{flags}");
+    }
+    // Under reject, each found only so is refused, naming what relaxes it.
+    let reject = path_names("A/X", "path-scope:reject");
     assert!(
         reject.contains("--resolve-open path-scope:reject rejects it")
             && reject.contains("from /Sat/A/B it names nothing")
             && reject.contains("SpaceSystem /Sat/A, which encloses it")
             && reject.contains("it names /Sat/A/A/X")
-            && reject.contains("exact, upward")
+            && reject.contains("upward, exact")
             && reject.contains("path-scope:tcsxtce-0 or all:tcsxtce-0"),
         "{reject}"
     );
-    assert_eq!(path_names("A/X", "path-scope:upward"), "/Sat/A/A/X");
-    // Found only from the top of the tree, above every root.
-    assert!(path_names("Sat/X/Y", "")
+    assert!(path_names("X/Y", "path-scope:reject")
+        .contains("from SpaceSystem /Sat, which encloses it"));
+    assert!(path_names("Sat/X/Y", "path-scope:reject")
         .contains("from the top of the tree, which encloses it"));
-    assert_eq!(path_names("Sat/X/Y", "path-scope:upward"), "/Sat/X/Y");
     // Under exact, as tcs-xtce 0 read it, it names only what it points
     // to from /Sat/A/B, nothing, the ordinary error.
     for flags in ["path-scope:exact", "path-scope:tcsxtce-0"] {
@@ -603,8 +631,9 @@ fn relative_paths_are_searched_as_path_scope_says() {
         );
     }
     // A path found from its own SpaceSystem is the same under every
-    // reading, so reject takes it; one found nowhere names nothing.
-    for flags in ["", "path-scope:exact", "path-scope:upward"] {
+    // reading, so reject takes it; one found nowhere names nothing, and
+    // is refused as an unresolved reference.
+    for flags in ["", "path-scope:exact", "path-scope:reject"] {
         assert_eq!(path_names("../A/X", flags), "/Sat/A/A/X", "{flags}");
         assert_eq!(path_names("../../X/Y", flags), "/Sat/X/Y", "{flags}");
         let got = path_names("Z/X", flags);
@@ -883,6 +912,28 @@ fn dynamic_container_matching_is_refused() {
     assert!(got.contains("dynamic-match:reject"), "{got}");
 }
 
+/// Reads [`rounded_doc`] with resolutions, and with
+/// `calibrator-inverse:invert`, as its tests pack C from its engineering
+/// value, through its calibrator inverted (undefined 158).
+///
+/// # Arguments
+///
+/// * `signed` - C's type's signed attribute.
+/// * `flags`  - A `--resolve-open` value, or "" for none.
+///
+/// # Returns
+///
+/// The mission.
+fn read_rounded(signed: &str, flags: &str) -> Mission {
+    let invert = "calibrator-inverse:invert";
+    let all = if flags.is_empty() {
+        invert.to_string()
+    } else {
+        format!("{flags},{invert}")
+    };
+    read(&rounded_doc(signed), &all)
+}
+
 /// A mission whose container P holds C, an 8-bit integer calibrated as
 /// half its raw value, of an engineering type signed or not, then F, a
 /// float on an 8-bit signed integer encoding with no calibrator.
@@ -968,8 +1019,8 @@ fn rounding() {
     // As Yamcs does: a calibrated value half up, Math.round, and a float
     // into an integer encoding without a calibrator towards zero; or half
     // away from zero everywhere.
-    let yamcs = read(&rounded_doc("true"), "");
-    let away = read(&rounded_doc("true"), "calibrated-rounding:half-away");
+    let yamcs = read_rounded("true", "");
+    let away = read_rounded("true", "calibrated-rounding:half-away");
     let int = |v: i128| format!("{:?}", Datum::Int(v));
     // Raw 5 is 2.5; raw -5 is -2.5; raw -1 is -0.5.
     assert_eq!(decoded_c(&yamcs, 5), int(3));
@@ -987,8 +1038,8 @@ fn rounding() {
     // A calibrated value of an unsigned type that rounds below 0 is out
     // of range under either rounding, where Yamcs makes it 0: raw -7 is
     // -3.5.  One that rounds to 0, raw -1, -0.5 under half up, is 0.
-    let yamcs = read(&rounded_doc("false"), "");
-    let away = read(&rounded_doc("false"), "calibrated-rounding:half-away");
+    let yamcs = read_rounded("false", "");
+    let away = read_rounded("false", "calibrated-rounding:half-away");
     for m in [&yamcs, &away] {
         let got = decoded_c(m, 0xf9);
         assert!(got.contains("outside its valid range"), "{got}");
@@ -1000,8 +1051,8 @@ fn rounding() {
 fn rounding_half_even_and_toward_zero() {
     // Half to even, IEEE 754's default, and towards zero, as C casts a
     // float to an integer, everywhere: calibrated or not.
-    let even = read(&rounded_doc("true"), "calibrated-rounding:half-even");
-    let zero = read(&rounded_doc("true"), "calibrated-rounding:toward-zero");
+    let even = read_rounded("true", "calibrated-rounding:half-even");
+    let zero = read_rounded("true", "calibrated-rounding:toward-zero");
     let int = |v: i128| format!("{:?}", Datum::Int(v));
     // Raw 5 is 2.5; raw 7 is 3.5; raw -5 is -2.5; raw -1 is -0.5; raw -7
     // is -3.5.
@@ -1049,8 +1100,8 @@ fn lone_f(m: &Mission, f: f64) -> u8 {
 
 #[test]
 fn rounding_is_each_missions_own() {
-    let yamcs = read(&rounded_doc("true"), "");
-    let away = read(&rounded_doc("true"), "calibrated-rounding:half-away");
+    let yamcs = read_rounded("true", "");
+    let away = read_rounded("true", "calibrated-rounding:half-away");
     // A lone value is rounded as its mission says, whatever was packed
     // last.
     for _ in 0..2 {

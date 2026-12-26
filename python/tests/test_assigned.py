@@ -671,6 +671,30 @@ class AssignedTest(unittest.TestCase):
             asg.Cut.decode(bytes([0xf0, 0x20, 0x11]))
         self.assertEqual(e.exception.kind, "BadChecksum")
 
+    def test_a_check_narrower_than_its_field_needs_zeros_above_it(self):
+        # check-size:low-bits: PadSum's low byte is the sum8 of PadA and
+        # PadB, 0xF0 + 0x20 = 0x110, its high byte zero, which decoding
+        # needs.
+        p = asg.Padded(pad_a=0xf0, pad_b=0x20)
+        self.assertEqual(p.to_bytes(), bytes([0xf0, 0x20, 0, 0x10]))
+        self.assertEqual(asg.Padded.decode(bytes([0xf0, 0x20, 0, 0x10])), p)
+        with self.assertRaises(PacketError) as e:
+            asg.Padded.decode(bytes([0xf0, 0x20, 1, 0x10]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
+    def test_reflect_data_counts_without_a_written_direction(self):
+        # crc-direction:direction-wins: ReflCrc's CRC-8 has reflectData and
+        # no direction, so its data is reflected, data-reflect:reflect-bits
+        # reflecting the bits of each byte (ambiguous 11): 01 is taken as
+        # 80, whose CRC-8 (polynomial 07) is 89; unreflected it would be
+        # 07.
+        p = asg.Reflected(refl_data=1)
+        self.assertEqual(p.to_bytes(), bytes([1, 0x89]))
+        self.assertEqual(asg.Reflected.decode(bytes([1, 0x89])), p)
+        with self.assertRaises(PacketError) as e:
+            asg.Reflected.decode(bytes([1, 0x07]))
+        self.assertEqual(e.exception.kind, "BadChecksum")
+
     def test_a_boolean_names_the_parameter_an_indirect_entry_holds(self):
         # indirect-boolean:string: true is PickTemp, false PickVolt.
         temp = asg.Picked(pick_sel=True, pick_temp=0x42)

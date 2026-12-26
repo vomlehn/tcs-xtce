@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An alarm on an enumeration whose 8-bit encoding holds raw values no
+     label lists (undefined 46), which the reading unlisted-enum:accept
+     keeps. The Makefile generates its Rust and C with unlisted-enum:accept
+     and unlisted-enum-alarm:default-level, and with unlisted-enum:accept
+     and unlisted-enum-alarm:warning; rust/tests/unlisted_alarm.rs tests
+     the Rust, generates its Python and reads it into the run-time codec
+     itself, and cpp/tests/unlisted_alarm_test.c tests the C.
+
+     Container P holds M, of type Mode: OFF is 0, ON 1 and FAIL 2, and 3
+     to 255 have no label. FAIL raises a critical alarm, and the alarm's
+     defaultAlarmLevel is watch, which OFF and ON take. Under
+     default-level an unlisted raw value takes watch too; under warning
+     it takes warning. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Unlisted">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <EnumeratedParameterType name="Mode">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="OFF"/>
+          <Enumeration value="1" label="ON"/>
+          <Enumeration value="2" label="FAIL"/>
+        </EnumerationList>
+        <DefaultAlarm defaultAlarmLevel="watch">
+          <EnumerationAlarmList>
+            <EnumerationAlarm alarmLevel="critical" enumerationLabel="FAIL"/>
+          </EnumerationAlarmList>
+        </DefaultAlarm>
+      </EnumeratedParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="Mode"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="M"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

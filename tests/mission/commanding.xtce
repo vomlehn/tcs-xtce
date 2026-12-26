@@ -8,8 +8,13 @@
      of each kind of condition (a CustomAlgorithm and a StartCheck with
      InputSets, a failed verifier with a ReturnParmRef), a parameter to
      set by value and one by
-     derivation, and two alarm suspensions.  Sat gives a meta-command
-     Ping, with no arguments, which Sat/Sub imports with a MetaCommandRef;
+     derivation, and two alarm suspensions, the first waiting for the
+     executing stage: a wait for complete, whose only verifier has an
+     ArgumentRestrictionList, would be refused (undefined 157); its
+     ContextSignificance gives
+     no reasonForWarning.  Sat gives a meta-command Ping, with no
+     arguments and a DefaultSignificance whose reasonForWarning is given
+     empty, which Sat/Sub imports with a MetaCommandRef;
      Sat/Sub's BlockMetaCommand Seq sends Cmd, Ping by that name, and Cmd
      again, each Cmd given its argument Op. -->
 <SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
@@ -62,6 +67,7 @@
         <CommandContainer name="PingC"><EntryList>
           <FixedValueEntry binaryValue="00" sizeInBits="8"/>
         </EntryList></CommandContainer>
+        <DefaultSignificance reasonForWarning=""/>
       </MetaCommand>
     </MetaCommandSet>
   </CommandMetaData>
@@ -175,7 +181,7 @@
           </ParameterToSetList>
           <ParametersToSuspendAlarmsOnSet>
             <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
-                suspenseTime="PT10S" verifierToTriggerOn="complete"/>
+                suspenseTime="PT10S" verifierToTriggerOn="executing"/>
             <ParameterToSuspendAlarmsOn parameterRef="/Sat/F"
                 suspenseTime="PT1S"/>
           </ParametersToSuspendAlarmsOnSet>
