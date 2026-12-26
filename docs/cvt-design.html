@@ -1437,7 +1437,10 @@ read such a parameter. This is a change: today tcs-xtce reads the
 value as absent without a word, so documents accepted now will be
 refused. The change log entry that brings the option must name
 the reading <tt class="docutils literal"><span class="pre">left-out-read:absent</span></tt>, given to <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>,
-as the way to keep the old behaviour.</li>
+as the way to keep the old behaviour. Since <tt class="docutils literal">absent</tt> was the
+default before 1.0, <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">left-out-read:tcsxtce-0</span></tt> give it too, as the manual's version
+pins do for every issue whose default changed.</li>
 <li><tt class="docutils literal">absent</tt>: the packet's value is absent, today's behaviour.</li>
 <li><tt class="docutils literal"><span class="pre">last-value</span></tt>: the table's entry, the value from the last packet
 that held it. This is Yamcs's reading:

@@ -1068,7 +1068,10 @@ O7. **A parameter of the container that this packet left out.** A new
       value as absent without a word, so documents accepted now will be
       refused. The change log entry that brings the option must name
       the reading ``left-out-read:absent``, given to ``--resolve-open``,
-      as the way to keep the old behaviour.
+      as the way to keep the old behaviour. Since ``absent`` was the
+      default before 1.0, ``all:tcsxtce-0`` and
+      ``left-out-read:tcsxtce-0`` give it too, as the manual's version
+      pins do for every issue whose default changed.
     - ``absent``: the packet's value is absent, today's behaviour.
     - ``last-value``: the table's entry, the value from the last packet
       that held it. This is Yamcs's reading:
