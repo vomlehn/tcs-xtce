@@ -485,7 +485,8 @@ This is an alpha release: it is not fully tested and not feature
 complete. Comments and collaborators are very welcome. See
 [CONTRIBUTING.md](https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html)
 for how to report problems, ask for XTCE features, and build, test and send
-changes.
+changes. What each version changed is in
+[CHANGELOG.md](https://vomlehn.github.io/tcs-xtce/CHANGELOG.html).
 
 ## License
 
@@ -656,6 +657,8 @@ code keeps its identifiers.
   each.
 * [The tcs-xtce design](https://vomlehn.github.io/tcs-xtce/docs/design.html):
   the design and its rationale.
+* [The change log](https://vomlehn.github.io/tcs-xtce/CHANGELOG.html):
+  what each version changed, and what is changed since the last.
 * [The examples](https://vomlehn.github.io/tcs-xtce/examples/index.html):
   what each example shows, and how to build and run it.
 * [The tcs-xtce crate on crates.io](https://crates.io/crates/tcs-xtce):

@@ -307,6 +307,19 @@ doc-headers:
 # name is in a reading, and so on; tests/xref_check.py's head lists every
 # check. xref_check_test.py checks first that each check fails as it
 # should.
+# Fail where a public API -- the published crates' public items,
+# cpp/include/tcsxtce.h, or the Python packages' public names -- differs
+# from the merge base's with origin/main (CHANGELOG_BASE=REF names
+# another) and CHANGELOG.md's Unreleased section doesn't: each such
+# change adds its line there. tests/changelog_check.py's head says what
+# is compared; a change to the Rust code needs a nightly toolchain and
+# cargo-public-api. Not part of make test, since it compares a branch
+# with main: CI and the merge queue run it.
+.PHONY: changelog-check
+changelog-check:
+	$(PYTHON) -I tests/changelog_check_test.py
+	$(PYTHON) -I tests/changelog_check.py
+
 .PHONY: xref-check
 xref-check:
 	$(PYTHON) -I tests/xref_check_test.py
@@ -745,7 +758,7 @@ fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
 # their sources and served by GitHub Pages, so remade before a commit that
 # changes one, and left alone by clean.
 .PHONY: html
-html: index.html README-pypi.html CONTRIBUTING.html
+html: index.html README-pypi.html CONTRIBUTING.html CHANGELOG.html
 	$(MAKE) -C docs html
 	$(MAKE) -C examples html
 	$(MAKE) -C ccsds html
@@ -834,6 +847,13 @@ CONTRIBUTING.html: CONTRIBUTING.md
 	pandoc --standalone --metadata pagetitle="Contributing to tcs-xtce" \
 		--include-in-header=$(PANDOC_HEAD) \
 		CONTRIBUTING.md -o CONTRIBUTING.html
+
+# What each version changed, CHANGELOG.md, as HTML, for the pages that
+# link it.
+CHANGELOG.html: CHANGELOG.md
+	pandoc --standalone --metadata pagetitle="tcs-xtce change log" \
+		--include-in-header=$(PANDOC_HEAD) \
+		CHANGELOG.md -o CHANGELOG.html
 
 # The directories whose make builds the committed pages.
 HTML_DIRS := . docs examples ccsds python ccsds/python rust/tcsxtce-parse
@@ -969,7 +989,8 @@ PYDIR   ?= $(PREFIX)/lib/python3/site-packages
 # examples are their sources as git has them, without what building them
 # leaves behind; their Makefiles expect to be in the repository, so the
 # installed copies are to read and to build by hand.
-DOCS    := README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT \
+DOCS    := README.md CONTRIBUTING.md CHANGELOG.md LICENSE-APACHE \
+           LICENSE-MIT \
            docs/manual.html docs/tcs-xtce.html docs/tcs-xtcee.html \
            docs/design.html docs/tcs-xtce-design.html \
            docs/tcs-xtcee-design.html docs/tcs-xtcee-change.svg \
