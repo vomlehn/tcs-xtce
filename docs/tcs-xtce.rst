@@ -4715,7 +4715,13 @@ Locations
 
    ``containerStart`` is the start of the
    packet for inherited entries, and the inclusion point for entries of
-   an included container. A ``FixedValue`` offset may be negative,
+   an included container. That follows the annotation of
+   ``LocationInContainerInBits`` in ``SequenceEntryType`` and
+   ``ArgumentSequenceEntryType`` (XTCE 1.3 schema, lines 679 and 716;
+   XTCE 1.2 schema, lines 642 and 679): a container's bit 0 counts the
+   bits its inherited containers take, while an included container's
+   entries are placed from where the container that includes it puts
+   it, "as opposed to inherited". A ``FixedValue`` offset may be negative,
    but one from ``containerStart`` or ``containerEnd``, which places the
    entry outside its container, draws a warning, as XTCE says such
    locations "should be flagged as likely errors". A

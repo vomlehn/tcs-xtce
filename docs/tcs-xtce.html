@@ -4993,7 +4993,13 @@ demo's <tt class="docutils literal">Tail</tt> packet has <tt class="docutils lit
 packet whose size varies.</p>
 <p class="last"><tt class="docutils literal">containerStart</tt> is the start of the
 packet for inherited entries, and the inclusion point for entries of
-an included container. A <tt class="docutils literal">FixedValue</tt> offset may be negative,
+an included container. That follows the annotation of
+<tt class="docutils literal">LocationInContainerInBits</tt> in <tt class="docutils literal">SequenceEntryType</tt> and
+<tt class="docutils literal">ArgumentSequenceEntryType</tt> (XTCE 1.3 schema, lines 679 and 716;
+XTCE 1.2 schema, lines 642 and 679): a container's bit 0 counts the
+bits its inherited containers take, while an included container's
+entries are placed from where the container that includes it puts
+it, &quot;as opposed to inherited&quot;. A <tt class="docutils literal">FixedValue</tt> offset may be negative,
 but one from <tt class="docutils literal">containerStart</tt> or <tt class="docutils literal">containerEnd</tt>, which places the
 entry outside its container, draws a warning, as XTCE says such
 locations &quot;should be flagged as likely errors&quot;. A
@@ -8063,6 +8069,15 @@ see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>)
 it at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s default.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="169">
+<li><p id="reading-undefined-169"><strong>The slope of a LinearAdjustment that gives none</strong> (<a class="reference external" href="xtce-issues.html#undefined-169">undefined
+169</a>). By default tcs-xtce refuses as unsupported an XTCE 1.2
+<tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v12-linear-slope:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>), and
+<tt class="docutils literal"><span class="pre">v12-linear-slope:slope-1</span></tt> takes 1, XTCE 1.3's default. An XTCE
+1.3 one has XTCE 1.3's default, 1.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
@@ -8809,7 +8824,10 @@ generated C, one whose <tt class="docutils literal">has_</tt> flag is set; in th
 slot the program set, not one unpacking filled. Under
 <tt class="docutils literal"><span class="pre">excluded-value:ignore</span></tt> the value is dropped, and the packet is
 written without it. A size or count the packet works out, a value
-the packet fixes, and a checksum field are never a value given. Only
+the packet fixes, and a checksum field are never a value given;
+nor are an argument's value that an <tt class="docutils literal">ArgumentAssignment</tt> fixes
+and an argument's or parameter's <tt class="docutils literal">initialValue</tt>, so leaving out an
+entry that has one is never refused under either reading. Only
 a value that ends up nowhere in the packet is refused: a field that
 another entry of the packet writes, one whose own include conditions
 hold, isn't. With
@@ -12310,15 +12328,6 @@ COSMOS (OpenC3) 7.6.0 read a polynomial, keeping one coefficient for
 each exponent: the same terms are 2 + 3x. Both readings are
 applied alike in the generated Rust, C and Python and in the
 run-time codec, encoding inverting the polynomial each gives.</p>
-</li>
-</ol>
-<ol class="arabic simple" start="92">
-<li><p id="reading-contradictory-92"><strong>The slope of a LinearAdjustment that gives none</strong> (<a class="reference external" href="xtce-issues.html#contradictory-92">contradictory
-92</a>). By default tcs-xtce refuses as unsupported an XTCE 1.2
-<tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">v12-linear-slope:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>), and
-<tt class="docutils literal"><span class="pre">v12-linear-slope:slope-1</span></tt> takes 1, XTCE 1.3's default. An XTCE 1.3
-one has XTCE 1.3's default, 1.</p>
 </li>
 </ol>
 </div>
@@ -17535,8 +17544,8 @@ such as CRC-5 or CRC-15; give such a CRC its width instead.</td>
 <tr><td><tt class="docutils literal"><span class="pre">v12-linear-slope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An XTCE 1.2 <tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> is refused as
-unsupported, as XTCE 1.2 gives the slope no default (<a class="reference external" href="xtce-issues.html#contradictory-92">contradictory
-92</a>).</td>
+unsupported, as XTCE 1.2 gives the slope no default (<a class="reference external" href="xtce-issues.html#undefined-169">undefined
+169</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">slope-1</span></tt></td>

@@ -1267,6 +1267,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-168">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-169">169</a></td>
+<td>The slope of a LinearAdjustment that gives none</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-169">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -2090,9 +2095,9 @@ normal</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-91">reading</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#contradictory-92">92</a></td>
-<td>The slope of a LinearAdjustment that gives none</td>
+<td>Withdrawn; see <a class="reference internal" href="#undefined-169">undefined 169</a></td>
 <td>Types and encodings</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-92">reading</a></td>
+<td>None</td>
 </tr>
 </tbody>
 </table>
@@ -3850,6 +3855,48 @@ one of these to be set&quot;; nothing on the terminator's default here.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-166">undefined 166 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-053">1213-053</a>.</p>
+</div>
+<div class="section" id="undefined-169-the-slope-of-a-linearadjustment-that-gives-none">
+<span id="undefined-169"></span><h3>Undefined 169: The slope of a LinearAdjustment that gives none</h3>
+<p>A <tt class="docutils literal">LinearAdjustment</tt> scales and shifts the value a <tt class="docutils literal">DynamicValue</tt> takes
+from a parameter. XTCE 1.2 gives its <tt class="docutils literal">slope</tt> no default and doesn't say
+what a <tt class="docutils literal">LinearAdjustment</tt> without one means, while it gives the
+<tt class="docutils literal">intercept</tt> a default of 0. XTCE 1.3 gives the slope a default of 1,
+which with the intercept's 0 leaves the value unchanged; that settles the
+point for XTCE 1.3 documents only, as a later version's default doesn't
+say what an earlier version's document meant.</p>
+<p>This was contradictory 92 until tcs-xtce stopped reading XTCE 1.1; that
+number is withdrawn and points here. XTCE 1.1 gives the slope a default of
+0, which makes the result the intercept whatever the parameter's value, so
+the three versions gave one <tt class="docutils literal">LinearAdjustment</tt> without a slope three
+meanings, and set side by side they contradicted each other. With XTCE 1.1
+no longer read, what is left is a gap in XTCE 1.2. 1.1's default is kept
+here as history.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">LinearAdjustmentType</tt> (line 5729): <tt class="docutils literal">slope</tt> (line
+5733) with no default, <tt class="docutils literal">intercept</tt> (line 5734) with <tt class="docutils literal"><span class="pre">default=&quot;0&quot;</span></tt>;
+used by <tt class="docutils literal">ArgumentDynamicValueType</tt> and <tt class="docutils literal">DynamicValueType</tt> (lines
+1460 and 4534).</li>
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">LinearAdjustmentType</tt> (line 6147), its annotation
+(line 6149): &quot;The default of slope=1 and intercept=0 results in no change
+to the value.&quot;; <tt class="docutils literal">slope</tt> (line 6151), <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>.</li>
+<li>XTCE 1.1 specification (history only): not addressed in its text; A.2,
+&quot;Schema Text&quot;, pp. 64 and 67, reprints both of the 1.1 schema's.</li>
+<li>XTCE 1.1 schema (history only): <tt class="docutils literal">DecimalValueType</tt> (line 2431) and
+<tt class="docutils literal">IntegerValueType</tt> (line 2605) each have a <tt class="docutils literal">DynamicValue</tt> (lines 2437
+and 2611), &quot;Uses a parameter instance to obtain the value&quot;, whose
+<tt class="docutils literal">LinearAdjustment</tt> (lines 2444 and 2618) has <tt class="docutils literal">slope</tt> with
+<tt class="docutils literal"><span class="pre">default=&quot;0&quot;</span></tt> (lines 2449 and 2623).</li>
+<li>660.1-G-2: 3.4.5.3, &quot;DynamicValue Element&quot;, p. 3-19: the value &quot;may be
+adjusted using the slope and intercept of a line&quot;; its example gives
+both, and no default for the slope is stated.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-169">undefined 169 in the manual</a>.</p>
+<p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-049">1213-049</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams">
@@ -11118,43 +11165,7 @@ considered next.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-83">contradictory 83 in the manual</a>.</p>
-</div>
-<div class="section" id="contradictory-92-the-slope-of-a-linearadjustment-that-gives-none">
-<span id="contradictory-92"></span><h3>Contradictory 92: The slope of a LinearAdjustment that gives none</h3>
-<p>A <tt class="docutils literal">LinearAdjustment</tt> scales and shifts the value a <tt class="docutils literal">DynamicValue</tt> takes
-from a parameter. With no <tt class="docutils literal">slope</tt>, the slope is 0 in XTCE 1.1, so the
-result is the intercept whatever the parameter's value, at odds with the
-<tt class="docutils literal">DynamicValue</tt>'s own account of a value obtained from the parameter.
-XTCE 1.2 gives the slope no default, and XTCE 1.3 gives it 1, which leaves
-the value unchanged. One <tt class="docutils literal">LinearAdjustment</tt> without a slope thus has
-three meanings in the three versions. tcs-xtce doesn't read XTCE 1.1, so
-for it the point is between XTCE 1.2, which gives no default, and XTCE
-1.3; 1.1's default is kept here as history.</p>
-<p>Locations:</p>
-<ul class="simple">
-<li>XTCE 1.3 specification: not addressed.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">LinearAdjustmentType</tt> (line 6147), its annotation
-(line 6149): &quot;The default of slope=1 and intercept=0 results in no change
-to the value.&quot;; <tt class="docutils literal">slope</tt> (line 6151), <tt class="docutils literal"><span class="pre">default=&quot;1&quot;</span></tt>.</li>
-<li>XTCE 1.2 specification: not addressed.</li>
-<li>XTCE 1.2 schema: <tt class="docutils literal">LinearAdjustmentType</tt> (line 5729): <tt class="docutils literal">slope</tt> (line
-5733) with no default, <tt class="docutils literal">intercept</tt> (line 5734) with <tt class="docutils literal"><span class="pre">default=&quot;0&quot;</span></tt>;
-used by <tt class="docutils literal">ArgumentDynamicValueType</tt> and <tt class="docutils literal">DynamicValueType</tt> (lines
-1460 and 4534).</li>
-<li>XTCE 1.1 specification: not addressed in its text; A.2, &quot;Schema Text&quot;,
-pp. 64 and 67, reprints both of the 1.1 schema's.</li>
-<li>XTCE 1.1 schema: <tt class="docutils literal">DecimalValueType</tt> (line 2431) and
-<tt class="docutils literal">IntegerValueType</tt> (line 2605) each have a <tt class="docutils literal">DynamicValue</tt> (lines 2437
-and 2611), &quot;Uses a parameter instance to obtain the value&quot;, whose
-<tt class="docutils literal">LinearAdjustment</tt> (lines 2444 and 2618) has <tt class="docutils literal">slope</tt> with
-<tt class="docutils literal"><span class="pre">default=&quot;0&quot;</span></tt> (lines 2449 and 2623).</li>
-<li>660.1-G-2: 3.4.5.3, &quot;DynamicValue Element&quot;, p. 3-19: the value &quot;may be
-adjusted using the slope and intercept of a line&quot;; its example gives
-both, and no default for the slope is stated.</li>
-<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
-</ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-92">contradictory 92 in the manual</a>.</p>
-<p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-049">1213-049</a>.</p>
+<p id="contradictory-92">Contradictory 92: withdrawn; see <a class="reference internal" href="#undefined-169">undefined 169</a>.</p>
 </div>
 </div>
 <div class="section" id="containers-and-streams-3">
