@@ -193,7 +193,7 @@ impl Compiler<'_> {
     /// reach a point that the `reject` reading in force of one of the
     /// settings refuses, or one tcs-xtce doesn't support, such as a
     /// fraction in a base other than 10.
-    pub fn number_format(
+    pub(crate) fn number_format(
         &self,
         t: &XType,
         vt: &VType,

@@ -35,7 +35,7 @@ use std::sync::Arc;
 /// # Returns
 ///
 /// Each, with its element name.
-pub fn edc_items(
+pub(crate) fn edc_items(
     be: Bin<'_>,
 ) -> Vec<(&'static str, &x::ErrorDetectCorrectChoice)> {
     let Some(edc) = be.and_then(|b| b.error_detect_correct.as_ref()) else {
@@ -510,7 +510,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported under `reject`, naming the first such item.
-    pub fn check_locations(&mut self, be: Bin<'_>, where_: &str) -> Result<()> {
+    pub(crate) fn check_locations(
+        &mut self,
+        be: Bin<'_>,
+        where_: &str,
+    ) -> Result<()> {
         for what in unplaced_checks(be) {
             let has = format!(
                 "the ErrorDetectCorrect of its BinaryEncoding has a {what} \
@@ -569,7 +573,7 @@ impl<'a> Compiler<'a> {
     /// a CRC isn't 1 to 64 bits, or a custom checksum checked where a
     /// container ends has inputs.
     #[allow(clippy::too_many_arguments)] // a check and where it applies
-    pub fn check(
+    pub(crate) fn check(
         &mut self,
         name: &str,
         v: &x::ErrorDetectCorrectChoice,
@@ -1126,7 +1130,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if a checksum field is in transformed data and its
     /// check covers bytes that can't be computed first, or a criterion or
     /// assignment is on one.
-    pub fn node_checks(
+    pub(crate) fn node_checks(
         &mut self,
         node: &Shared<Node>,
         where_: &str,
@@ -2593,7 +2597,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if such a container isn't last.
-    pub fn check_rest(&self, node: &Shared<Node>, where_: &str) -> Result<()> {
+    pub(crate) fn check_rest(
+        &self,
+        node: &Shared<Node>,
+        where_: &str,
+    ) -> Result<()> {
         let top = node.all_items(&self.recs);
         let items = walk(&top, false, &self.recs);
         for (i, it) in items.iter().enumerate() {

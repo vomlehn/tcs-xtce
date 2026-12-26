@@ -52,7 +52,7 @@ type Group = (String, Shared<Local>, Option<i64>, Vec<Part>);
 
 /// The segments of an entry list, as `one_segment` collects them.
 #[derive(Default)]
-pub struct Segs {
+pub(crate) struct Segs {
     /// How many segments of each thing there have been.
     counts: HashMap<String, i64>,
     /// The values still incomplete, in the order first seen: each one's
@@ -60,7 +60,7 @@ pub struct Segs {
     groups: Vec<Group>,
     /// The containers the entry list holds the whole of, by qualified
     /// name, and how each is put back together from its segments.
-    pub planned: HashMap<String, Planned>,
+    pub(crate) planned: HashMap<String, Planned>,
 }
 
 /// The names of the algorithms that transform the bits of a container's
@@ -74,7 +74,7 @@ pub struct Segs {
 ///
 /// The from-binary and to-binary names, either `None` if missing, or
 /// `None` if it has neither.
-pub fn container_transform(
+pub(crate) fn container_transform(
     be: &x::ContainerBinaryDataEncodingType,
 ) -> Option<(Option<String>, Option<String>)> {
     let fa = be
@@ -106,7 +106,7 @@ type Covering<'a> = (Bin<'a>, Key, String);
 /// # Returns
 ///
 /// Whether it has.
-pub fn has_transform(be: Bin<'_>) -> bool {
+pub(crate) fn has_transform(be: Bin<'_>) -> bool {
     be.is_some_and(|b| container_transform(b).is_some())
 }
 
@@ -124,7 +124,7 @@ pub fn has_transform(be: Bin<'_>) -> bool {
 /// # Returns
 ///
 /// Whether a base declares an entry.
-pub fn inherits_entries(
+pub(crate) fn inherits_entries(
     chain: &[(Key, &x::SequenceContainerType, Key)],
 ) -> bool {
     chain.split_last().is_some_and(|(_, bases)| {
@@ -144,7 +144,7 @@ pub fn inherits_entries(
 /// # Returns
 ///
 /// Whether they hold one.
-pub fn holds_entries(items: &[Item], recs: &Records) -> bool {
+pub(crate) fn holds_entries(items: &[Item], recs: &Records) -> bool {
     walk(items, true, recs).iter().any(|i| {
         matches!(
             i,
@@ -154,7 +154,7 @@ pub fn holds_entries(items: &[Item], recs: &Records) -> bool {
 }
 
 /// What an entry located from its container's end takes.
-pub enum EndSized {
+pub(crate) enum EndSized {
     /// A value's bits: its type's fixed size, or the span its count
     /// gives.
     Value(Shared<Local>),
@@ -181,7 +181,7 @@ pub enum EndSized {
 /// # Errors
 ///
 /// Unsupported, if its size varies.
-pub fn included_sized(
+pub(crate) fn included_sized(
     got: &[Item],
     name: &str,
     where_: &str,
@@ -207,7 +207,7 @@ pub fn included_sized(
 ///
 /// * `out`   - The items, the last an EndSeek.
 /// * `place` - What places the entry, if anything does before it.
-pub fn put_place(out: &mut Vec<Item>, place: Option<Item>) {
+pub(crate) fn put_place(out: &mut Vec<Item>, place: Option<Item>) {
     match place {
         Some(p) => *out.last_mut().expect("an EndSeek") = p,
         None => {
@@ -226,7 +226,7 @@ pub fn put_place(out: &mut Vec<Item>, place: Option<Item>) {
 /// # Returns
 ///
 /// `bits`, or else the value of its repeated segments, whose size varies.
-pub fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
+pub(crate) fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
     if let Some(b) = bits {
         return EndSized::Bits(b);
     }
@@ -241,7 +241,7 @@ pub fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
 
 /// A segment entry, of any of the three kinds.
 #[derive(Clone, Copy)]
-pub enum SegRef<'b> {
+pub(crate) enum SegRef<'b> {
     /// A ParameterSegmentRefEntry.
     Param(&'b x::ParameterSegmentRefEntryType),
     /// A ContainerSegmentRefEntry.
@@ -262,7 +262,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It.
-    pub fn size_in_bits(&self) -> i64 {
+    pub(crate) fn size_in_bits(&self) -> i64 {
         match self {
             SegRef::Param(e) => e.size_in_bits,
             SegRef::Container(e) => e.size_in_bits,
@@ -278,7 +278,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It, if given.
-    pub fn order(&self) -> Option<i64> {
+    pub(crate) fn order(&self) -> Option<i64> {
         match self {
             SegRef::Param(e) => e.order,
             SegRef::Container(e) => e.order,
@@ -294,7 +294,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It, if given.
-    pub fn repeat(&self) -> Option<RepeatRef<'b>> {
+    pub(crate) fn repeat(&self) -> Option<RepeatRef<'b>> {
         match *self {
             SegRef::Param(e) => RepeatRef::of(e.repeat_entry.as_ref()),
             SegRef::Container(e) => RepeatRef::of(e.repeat_entry.as_ref()),
@@ -310,7 +310,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// Its reference, or `None` for a container or stream segment.
-    pub fn parameter_ref(&self) -> Option<&'b str> {
+    pub(crate) fn parameter_ref(&self) -> Option<&'b str> {
         match *self {
             SegRef::Param(e) => Some(&e.parameter_ref),
             SegRef::AParam(e) => Some(&e.parameter_ref),
@@ -321,7 +321,7 @@ impl<'b> SegRef<'b> {
 
 /// An IndirectParameterRefEntry, of telemetry or a command: its
 /// aliasNameSpace, its RepeatEntry, if any, and its ParameterInstance.
-pub type Indirect<'b> = (
+pub(crate) type Indirect<'b> = (
     Option<&'b str>,
     Option<RepeatRef<'b>>,
     &'b x::ParameterInstanceRefType,
@@ -405,7 +405,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names none.
-    pub fn any_container_key(
+    pub(crate) fn any_container_key(
         &self,
         ref_: &str,
         path: &[String],
@@ -437,7 +437,11 @@ impl<'a> Compiler<'a> {
     /// telemetry-command-container:reject` says (contradictory 23). Under
     /// `tc_family`, Unsupported for a meta-command's CommandContainer,
     /// whose arguments a container decoded on its own has no values for.
-    pub fn container_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
+    pub(crate) fn container_key(
+        &self,
+        ref_: &str,
+        path: &[String],
+    ) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
         if self.tc_family {
             if self.tc_containers.contains(&key) {
@@ -493,7 +497,7 @@ impl<'a> Compiler<'a> {
     ///
     /// That BinaryEncoding, if any, and the key of the SpaceSystem of the
     /// container that has it.
-    pub fn sized(&self, key: &Key) -> (Bin<'a>, Key) {
+    pub(crate) fn sized(&self, key: &Key) -> (Bin<'a>, Key) {
         let table = self.container_table(false);
         let (mut path, mut sc) = table.get(key).unwrap().clone();
         let mut seen = vec![key.clone()];
@@ -529,7 +533,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, naming the issue, where `reject` refuses it.
-    pub fn derived_check_span(
+    pub(crate) fn derived_check_span(
         &self,
         be: Bin<'_>,
         inherits: bool,
@@ -582,7 +586,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, naming the issue, where `reject` refuses it, or
     /// `whole-container` is given for a container no ContainerRefEntry
     /// includes.
-    pub fn own_transform(
+    pub(crate) fn own_transform(
         &self,
         be: Bin<'_>,
         inherits: bool,
@@ -661,7 +665,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, naming undefined 74, for such a check.
-    pub fn base_checks_into_own(
+    pub(crate) fn base_checks_into_own(
         &self,
         chain: &[(Key, &x::SequenceContainerType, Key)],
         what: &str,
@@ -819,7 +823,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// Their keys.
-    pub fn derived_keys(&mut self) -> &HashSet<Key> {
+    pub(crate) fn derived_keys(&mut self) -> &HashSet<Key> {
         if self.derived.is_none() {
             let mut out = HashSet::new();
             for key in self.containers.keys().to_vec() {
@@ -849,7 +853,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// Their keys.
-    pub fn candidate_keys(&mut self) -> &HashSet<Key> {
+    pub(crate) fn candidate_keys(&mut self) -> &HashSet<Key> {
         if self.candidates.is_none() {
             let mut out = HashSet::new();
             if !self.resolve.is("dynamic-match", "reject") {
@@ -1104,7 +1108,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if an entry uses something not supported; Cycle, if a
     /// container includes itself.
-    pub fn tm_items(
+    pub(crate) fn tm_items(
         &mut self,
         sc: &'a x::SequenceContainerType,
         path: &Key,
@@ -1451,7 +1455,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::tm_items`]; Cycle, if it includes itself.
-    pub fn include_once(
+    pub(crate) fn include_once(
         &mut self,
         ckey: &Key,
         stack: &[Key],
@@ -1856,7 +1860,7 @@ impl<'a> Compiler<'a> {
     ///
     /// As [`Compiler::check`].
     #[allow(clippy::too_many_arguments)] // the checks and where they apply
-    pub fn included_edc(
+    pub(crate) fn included_edc(
         &mut self,
         be: Bin<'a>,
         path: &Key,
@@ -1924,7 +1928,7 @@ impl<'a> Compiler<'a> {
     /// Invalid, if its order is below 1; Unsupported, if a repeated
     /// segment has a Count that isn't positive, or a segment is invalid.
     #[allow(clippy::too_many_arguments)] // a segment and the packet's context
-    pub fn segment(
+    pub(crate) fn segment(
         &mut self,
         e: SegRef<'_>,
         path: &Key,
@@ -2077,7 +2081,7 @@ impl<'a> Compiler<'a> {
     /// referenced container's size underflows the specified segment". A
     /// container whose size is known only when decoding, or that can't be
     /// compiled, isn't checked.
-    pub fn check_container_segments(&mut self) {
+    pub(crate) fn check_container_segments(&mut self) {
         for (place, ckey, bits, where_) in
             std::mem::take(&mut self.container_segments)
         {
@@ -2123,7 +2127,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if its count or offset is out of range.
-    pub fn segment_bits(
+    pub(crate) fn segment_bits(
         &mut self,
         e: SegRef<'_>,
         path: &Key,
@@ -2155,7 +2159,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if a reference doesn't resolve.
-    pub fn segment_ref(&self, e: SegRef<'_>, path: &Key) -> Result<String> {
+    pub(crate) fn segment_ref(
+        &self,
+        e: SegRef<'_>,
+        path: &Key,
+    ) -> Result<String> {
         match e {
             SegRef::Param(_) | SegRef::AParam(_) => Ok(qname(
                 &self.resolve_param(e.parameter_ref().unwrap(), path)?,
@@ -2310,7 +2318,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if it is bigger than a field may be.
-    pub fn raw_segment(
+    pub(crate) fn raw_segment(
         &mut self,
         r: &str,
         k: i64,
@@ -2366,7 +2374,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if a segment can't be a raw field.
-    pub fn raw_segments(
+    pub(crate) fn raw_segments(
         &mut self,
         items: &mut [Item],
         segs: Segs,
@@ -2416,7 +2424,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if the selector's kind can't name
     /// parameters, it can select none, or one it must select can't be
     /// read here.
-    pub fn indirect(
+    pub(crate) fn indirect(
         &mut self,
         e: Indirect<'_>,
         path: &Key,
@@ -2794,7 +2802,7 @@ impl<'a> Compiler<'a> {
     /// doesn't resolve, or, under `command-container-extend:reject`, is a
     /// meta-command's CommandContainer.
     #[allow(clippy::type_complexity)] // the chain and a key
-    pub fn include_chain(
+    pub(crate) fn include_chain(
         &mut self,
         ckey: &Key,
         stack: &[Key],
@@ -2932,7 +2940,7 @@ impl<'a> Compiler<'a> {
     /// before it don't give, or the container is an included one whose
     /// size varies.
     #[allow(clippy::too_many_arguments)] // an entry and the packet's context
-    pub fn end_seek(
+    pub(crate) fn end_seek(
         &mut self,
         es: &EndSeek,
         be: Bin<'_>,
@@ -3111,7 +3119,7 @@ impl<'a> Compiler<'a> {
     ///
     /// As [`Compiler::end_seek`]'s, or `sized`'s.
     #[allow(clippy::too_many_arguments)] // an entry and the packet's context
-    pub fn end_place(
+    pub(crate) fn end_place(
         &mut self,
         out: &mut Vec<Item>,
         got: Vec<Item>,
@@ -3156,7 +3164,7 @@ impl<'a> Compiler<'a> {
     ///
     /// As [`Compiler::end_seek`]'s.
     #[allow(clippy::too_many_arguments)] // an entry and the packet's context
-    pub fn end_indirect(
+    pub(crate) fn end_indirect(
         &mut self,
         out: &mut Vec<Item>,
         got: Vec<Item>,
@@ -3216,7 +3224,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::size_pad`]'s.
-    pub fn tc_size_pad(
+    pub(crate) fn tc_size_pad(
         &mut self,
         be: Bin<'_>,
         items: &[Item],
@@ -3251,7 +3259,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if the entries take more than the size, or the size is
     /// negative.
-    pub fn size_pad(
+    pub(crate) fn size_pad(
         &mut self,
         be: Bin<'_>,
         items: &[Item],
@@ -3366,7 +3374,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if its entries can't be the members of an aggregate.
     #[allow(clippy::too_many_arguments)] // a copy and the packet's context
-    pub fn repeated_container(
+    pub(crate) fn repeated_container(
         &mut self,
         ckey: &Key,
         tc: bool,
@@ -3404,7 +3412,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid or Unsupported, if its count or sizes can't be compiled.
-    pub fn repeated(
+    pub(crate) fn repeated(
         &mut self,
         local: Shared<Local>,
         rp: Option<RepeatRef<'_>>,
@@ -3445,7 +3453,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if its entries can't be the members of an aggregate.
-    pub fn container_type(
+    pub(crate) fn container_type(
         &mut self,
         ckey: &Key,
         stack: &[Key],
@@ -3678,7 +3686,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if the copy has a check and `repeated-check:reject`
     /// refuses it, or a check can't be compiled.
-    pub fn copy_checks(
+    pub(crate) fn copy_checks(
         &mut self,
         items: &mut Vec<Item>,
         covering: Vec<Covering<'a>>,
@@ -3958,7 +3966,7 @@ impl<'a> Compiler<'a> {
     /// which every copy would place on the same bits, or an assignment
     /// fixes a size or count at a value no copy could have.
     #[allow(clippy::too_many_arguments)] // an aggregate's parts and context
-    pub fn aggregate_of(
+    pub(crate) fn aggregate_of(
         &mut self,
         items: &[Item],
         m: i64,
@@ -4494,7 +4502,7 @@ impl<'a> Compiler<'a> {
     /// packet's comes from another value, or an included container has
     /// none.
     #[allow(clippy::too_many_arguments)] // a transform and its context
-    pub fn wrap_transform(
+    pub(crate) fn wrap_transform(
         &mut self,
         bin: Bin<'a>,
         items: Vec<Item>,
@@ -4690,7 +4698,7 @@ impl<'a> Compiler<'a> {
     /// `tc_containers` for a command's reference, or while a container of
     /// a CommandContainerSet is compiled (`tc_family`); `containers`, for
     /// telemetry's, otherwise.
-    pub fn container_table(
+    pub(crate) fn container_table(
         &self,
         tc: bool,
     ) -> &Table<(Key, &'a x::SequenceContainerType)> {
@@ -4716,7 +4724,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Cycle, if its inheritance chain is a loop, or a container includes
     /// itself.
-    pub fn tm_node(&mut self, key: &Key) -> Result<Shared<Node>> {
+    pub(crate) fn tm_node(&mut self, key: &Key) -> Result<Shared<Node>> {
         if let Some(n) = self.nodes.get(key) {
             if n.get(&self.recs).building {
                 let at = self.tc_containers.get(key).unwrap().1.at;
@@ -5218,7 +5226,7 @@ fn assemble(
 /// # Errors
 ///
 /// Unsupported, if such an entry isn't last.
-pub fn check_tail(
+pub(crate) fn check_tail(
     node: &Shared<Node>,
     where_: &str,
     recs: &Records,

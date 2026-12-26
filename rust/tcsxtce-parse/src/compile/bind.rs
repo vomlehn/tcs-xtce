@@ -39,7 +39,7 @@ use crate::pyfmt::repr;
 /// # Returns
 ///
 /// Whether it is.
-pub fn plain_order(e: &IntEnc) -> bool {
+pub(crate) fn plain_order(e: &IntEnc) -> bool {
     !e.lsb
         && (e.order == Order::Be || (e.order == Order::Le && e.bits % 8 == 0))
 }
@@ -53,7 +53,7 @@ pub fn plain_order(e: &IntEnc) -> bool {
 /// # Returns
 ///
 /// Whether it is.
-pub fn unbound(d: &DynSize) -> bool {
+pub(crate) fn unbound(d: &DynSize) -> bool {
     d.local.is_none() && d.lookup.is_none() && d.member.is_none()
 }
 
@@ -68,7 +68,7 @@ pub fn unbound(d: &DynSize) -> bool {
 /// # Returns
 ///
 /// Whether it does.
-pub fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
+pub(crate) fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
     match cal {
         Some(Calibrator::Context(c)) => !c.bound,
         Some(Calibrator::Math(m)) => {
@@ -87,7 +87,7 @@ pub fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
 ///
 /// * `e`   - The expression.
 /// * `out` - Where its ValueRefs go, in the order the tree holds them.
-pub fn expr_refs(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
+pub(crate) fn expr_refs(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
     match e {
         Expr::Value(v) => out.push(*v),
         Expr::Op(_, args) => {
@@ -169,7 +169,7 @@ fn def_inputs(d: &InputSetDef) -> Vec<super::criteria::InputRef<'_>> {
 
 /// A LocationInContainerInBits, of a parameter's entry.
 #[derive(Debug, Clone, Copy)]
-pub enum LocRef<'b> {
+pub(crate) enum LocRef<'b> {
     /// A telemetry entry's.
     P(&'b x::LocationInContainerInBitsType),
     /// A command entry's.
@@ -186,7 +186,7 @@ pub enum LocRef<'b> {
 /// # Returns
 ///
 /// The starting and ending index of each dimension.
-pub fn dims_p(
+pub(crate) fn dims_p(
     dl: &x::DimensionListType,
 ) -> Vec<(IntValueRef<'_>, IntValueRef<'_>)> {
     dl.dimension
@@ -210,7 +210,7 @@ pub fn dims_p(
 /// # Returns
 ///
 /// The starting and ending index of each dimension.
-pub fn dims_a(
+pub(crate) fn dims_a(
     dl: &x::ArgumentDimensionListType,
 ) -> Vec<(IntValueRef<'_>, IntValueRef<'_>)> {
     dl.dimension
@@ -241,7 +241,7 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// The Local, with the next number.
-    pub fn local(
+    pub(crate) fn local(
         &mut self,
         name: &str,
         key: &str,
@@ -290,7 +290,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the location is of an unsupported form.
-    pub fn location(
+    pub(crate) fn location(
         &mut self,
         loc: Option<LocRef<'_>>,
         start: i64,
@@ -423,7 +423,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bind_dyn`]'s.
-    pub fn bound_location(
+    pub(crate) fn bound_location(
         &mut self,
         d: DynSize,
         scope: &[Shared<Local>],
@@ -452,7 +452,7 @@ impl Compiler<'_> {
     ///
     /// Invalid, if a fixed count isn't positive or a fixed offset is
     /// negative.
-    pub fn repeat_values(
+    pub(crate) fn repeat_values(
         &mut self,
         rp: RepeatRef<'_>,
         path: &Key,
@@ -535,7 +535,7 @@ impl Compiler<'_> {
     /// `repeat-initial:reject`, or a count another value gives and
     /// `initial-array-count:reject`, refuses it; Unsupported, if its count
     /// can be above 1 and `repeat-encode:reject` refuses it.
-    pub fn repeat(
+    pub(crate) fn repeat(
         &mut self,
         local: Shared<Local>,
         rp: Option<RepeatRef<'_>>,
@@ -565,7 +565,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::repeat`]'s, but for `repeat-encode`.
-    pub fn repeat_segment(
+    pub(crate) fn repeat_segment(
         &mut self,
         local: Shared<Local>,
         rp: RepeatRef<'_>,
@@ -879,7 +879,7 @@ impl Compiler<'_> {
     /// The copy's initial value, an aggregate of its members'; `None` if
     /// `vt` isn't a copy of a container, or none of its members has an
     /// initial value.
-    pub fn copy_initial(
+    pub(crate) fn copy_initial(
         &self,
         vt: &VType,
         starting: &mut Vec<String>,
@@ -932,7 +932,7 @@ impl Compiler<'_> {
     /// as `subset-initial:reject` rejects it, or as
     /// `initial-array-count:reject` rejects one whose part's size another
     /// value gives.
-    pub fn subset(
+    pub(crate) fn subset(
         &mut self,
         local: Shared<Local>,
         dl: Option<Vec<(IntValueRef<'_>, IntValueRef<'_>)>>,
@@ -1020,7 +1020,7 @@ impl Compiler<'_> {
     ///               [`Self::subset`]).
     /// * `full`    - The argument's own type.
     /// * `initial` - The value the argument starts with.
-    pub fn whole_argument(
+    pub(crate) fn whole_argument(
         &mut self,
         local: Shared<Local>,
         full: &Arc<VType>,
@@ -1230,7 +1230,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bind_sizes`]'s and [`Compiler::bind_calibrators`]'.
-    pub fn bind(
+    pub(crate) fn bind(
         &mut self,
         local: Shared<Local>,
         scope: &[Shared<Local>],
@@ -1267,7 +1267,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bytes_hook_inputs`]'s.
-    pub fn bind_transforms(
+    pub(crate) fn bind_transforms(
         &mut self,
         vt: &Arc<VType>,
         scope: &[Shared<Local>],
@@ -1350,7 +1350,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bind_dyn`]'s.
-    pub fn bind_sizes(
+    pub(crate) fn bind_sizes(
         &mut self,
         vt: &Arc<VType>,
         scope: &[Shared<Local>],
@@ -1511,7 +1511,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bind_cal`]'s.
-    pub fn bind_calibrators(
+    pub(crate) fn bind_calibrators(
         &mut self,
         vt: &Arc<VType>,
         scope: &[Shared<Local>],
@@ -1573,7 +1573,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if a context depends on a checksum field, or a value a
     /// math operation uses can't be.
-    pub fn bind_cal(
+    pub(crate) fn bind_cal(
         &mut self,
         cal: &Calibrator,
         scope: &[Shared<Local>],
@@ -1691,7 +1691,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if a value used is optional or isn't a number, or is
     /// the calibrated value of the parameter calibrated.
-    pub fn bind_expr(
+    pub(crate) fn bind_expr(
         &mut self,
         e: &Expr,
         scope: &[Shared<Local>],
@@ -1957,7 +1957,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, if it can't be.
-    pub fn math_operand(
+    pub(crate) fn math_operand(
         &self,
         vt: &VType,
         calibrated: bool,
@@ -2012,7 +2012,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if a value it names isn't there, or can't give a
     /// size.
-    pub fn bind_dyn(
+    pub(crate) fn bind_dyn(
         &mut self,
         d: &DynSize,
         scope: &[Shared<Local>],
@@ -2244,7 +2244,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if the value can't give one, naming the reading that
     /// takes it where there is one.
-    pub fn size_value(
+    pub(crate) fn size_value(
         &self,
         vt: &Arc<VType>,
         name: &str,
@@ -2303,7 +2303,7 @@ impl Compiler<'_> {
     /// Unsupported, if the reference or the parameter's type doesn't
     /// resolve, the type isn't supported, or the parameter has
     /// AncillaryData of a removed tcs-xtce extension.
-    pub fn param_local(
+    pub(crate) fn param_local(
         &mut self,
         ref_: &str,
         path: &[String],
@@ -2331,7 +2331,7 @@ impl Compiler<'_> {
     ///
     /// Invalid, if the type reference doesn't resolve or a value is wrong;
     /// Unsupported, if the type isn't supported.
-    pub fn param_parts(
+    pub(crate) fn param_parts(
         &mut self,
         pkey: &Key,
     ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
@@ -2354,7 +2354,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Self::param_parts`]'s.
-    pub fn param_value_parts(
+    pub(crate) fn param_value_parts(
         &mut self,
         pkey: &Key,
     ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
@@ -2443,7 +2443,7 @@ impl Compiler<'_> {
     /// well where values give one of them, it is located from the end of
     /// a packet whose size varies and has an IncludeCondition, or it is
     /// an IndirectParameterRefEntry located from its container's end.
-    pub fn next_seek(
+    pub(crate) fn next_seek(
         items: &mut Vec<Item>,
         out: &mut Vec<Item>,
         where_: &str,
@@ -2668,7 +2668,11 @@ impl Compiler<'_> {
     ///
     /// Invalid, if there is a NextSeek among them: an issue in the
     /// document, as there is no next entry to locate it from.
-    pub fn no_next(items: &[Item], where_: &str, recs: &Records) -> Result<()> {
+    pub(crate) fn no_next(
+        items: &[Item],
+        where_: &str,
+        recs: &Records,
+    ) -> Result<()> {
         if crate::model::walk(items, true, recs)
             .iter()
             .any(|i| matches!(i, Item::NextSeek(_)))
@@ -2810,11 +2814,11 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
 
 /// A RepeatEntry: its Count and Offset.
 #[derive(Debug, Clone, Copy)]
-pub struct RepeatRef<'b> {
+pub(crate) struct RepeatRef<'b> {
     /// The Count.
-    pub count: IntValueRef<'b>,
+    pub(crate) count: IntValueRef<'b>,
     /// The Offset, if given.
-    pub offset: Option<IntValueRef<'b>>,
+    pub(crate) offset: Option<IntValueRef<'b>>,
 }
 
 impl<'b> RepeatRef<'b> {
@@ -2827,7 +2831,7 @@ impl<'b> RepeatRef<'b> {
     /// # Returns
     ///
     /// The view, if there is one.
-    pub fn of(r: Option<&'b x::RepeatType>) -> Option<Self> {
+    pub(crate) fn of(r: Option<&'b x::RepeatType>) -> Option<Self> {
         r.map(|r| RepeatRef {
             count: IntValueRef::P(&r.count),
             offset: r.offset.as_ref().map(IntValueRef::P),
@@ -2843,7 +2847,7 @@ impl<'b> RepeatRef<'b> {
     /// # Returns
     ///
     /// The view, if there is one.
-    pub fn arg(r: Option<&'b x::ArgumentRepeatType>) -> Option<Self> {
+    pub(crate) fn arg(r: Option<&'b x::ArgumentRepeatType>) -> Option<Self> {
         r.map(|r| RepeatRef {
             count: IntValueRef::A(&r.count),
             offset: r.offset.as_ref().map(IntValueRef::A),
@@ -2867,7 +2871,7 @@ impl<'b> RepeatRef<'b> {
 /// # Errors
 ///
 /// Always Unsupported, naming the cycle.
-pub fn checksum_size<T>(where_: &str, name: &str) -> Result<T> {
+pub(crate) fn checksum_size<T>(where_: &str, name: &str) -> Result<T> {
     unsupported(format!(
         "{where_}: size or count from checksum field {name}, a cycle: \
          encoding needs the size to lay out the data, and the data to \

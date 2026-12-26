@@ -31,27 +31,27 @@ use crate::model::{
 use crate::pyfmt::repr;
 
 /// The tag of the issue of binary data's initialValue.
-pub const BINARY_ISSUE: &str = "initial-binary-size";
+pub(crate) const BINARY_ISSUE: &str = "initial-binary-size";
 
 /// The tag of the issue of a binary initialValue shorter than its size.
-pub const SHORT_ISSUE: &str = "initial-binary-short";
+pub(crate) const SHORT_ISSUE: &str = "initial-binary-short";
 
 /// The tag of the issue of an array's initialValue.
-pub const ARRAY_ISSUE: &str = "initial-array-count";
+pub(crate) const ARRAY_ISSUE: &str = "initial-array-count";
 
 /// The tag of the issue of a repeated value's initialValue.
-pub const REPEAT_ISSUE: &str = "repeat-initial";
+pub(crate) const REPEAT_ISSUE: &str = "repeat-initial";
 
 /// The tag of the issue of encoding the copies of a repeated value.
-pub const ENCODE_ISSUE: &str = "repeat-encode";
+pub(crate) const ENCODE_ISSUE: &str = "repeat-encode";
 
 /// The tag of the issue of the initialValue of an entry that holds part
 /// of an array.
-pub const SUBSET_ISSUE: &str = "subset-initial";
+pub(crate) const SUBSET_ISSUE: &str = "subset-initial";
 
 /// Gives the current value of what a size or count comes from, at the
 /// moment the initial values are set.
-pub trait Sources {
+pub(crate) trait Sources {
     /// Gives the value a DynSize uses, other than an earlier member of
     /// the same aggregate, which fitting finds itself.
     ///
@@ -88,10 +88,10 @@ pub trait Sources {
 
 /// The sources of a type's own initialValue, or a member's, which no
 /// packet gives: only an earlier member of the same aggregate has a value.
-pub struct InType {
+pub(crate) struct InType {
     /// Whether a binary value shorter than its size is padded with zeros
     /// at the front (`--resolve-open initial-binary-short:pad`).
-    pub pad: bool,
+    pub(crate) pad: bool,
 }
 
 impl Sources for InType {
@@ -118,19 +118,19 @@ impl Sources for InType {
 
 /// The sources of the initialValue of a value of a packet: the packet's
 /// other values.
-pub struct InPacket<'r> {
+pub(crate) struct InPacket<'r> {
     /// The records of the model.
-    pub recs: &'r Records,
+    pub(crate) recs: &'r Records,
     /// The packet's values that its inheritance fixes.
-    pub fixed: &'r Dict<Shared<Local>, Lit>,
+    pub(crate) fixed: &'r Dict<Shared<Local>, Lit>,
     /// The packet's values that encoding computes, each with the value
     /// whose size or count it gives.
-    pub derived: &'r Dict<Shared<Local>, (Shared<Local>, DynSize)>,
+    pub(crate) derived: &'r Dict<Shared<Local>, (Shared<Local>, DynSize)>,
     /// The value whose initialValue is fitted.
-    pub value: Shared<Local>,
+    pub(crate) value: Shared<Local>,
     /// Whether a binary value shorter than its size is padded with zeros
     /// at the front (`--resolve-open initial-binary-short:pad`).
-    pub pad: bool,
+    pub(crate) pad: bool,
 }
 
 impl InPacket<'_> {
@@ -482,7 +482,7 @@ fn number(v: &Lit) -> Option<f64> {
 /// # Returns
 ///
 /// Whether it has.
-pub fn varies(vt: &VType) -> bool {
+pub(crate) fn varies(vt: &VType) -> bool {
     match &vt.enc {
         Encoding::Binary(e) => e.dyn_.is_some(),
         Encoding::Array(a) => {
@@ -504,7 +504,7 @@ pub fn varies(vt: &VType) -> bool {
 /// # Returns
 ///
 /// The value, or `None` where the type gives none.
-pub fn starting(vt: &VType) -> Option<Lit> {
+pub(crate) fn starting(vt: &VType) -> Option<Lit> {
     if let Some(v) = &vt.initial {
         return Some(v.clone());
     }
@@ -551,7 +551,7 @@ pub fn starting(vt: &VType) -> Option<Lit> {
 ///
 /// Invalid, if a size isn't one the value can have, or what gives it has
 /// no current value; Unsupported, as `src` says.
-pub fn fit(
+pub(crate) fn fit(
     vt: &VType,
     v: &Lit,
     whole: bool,
@@ -579,7 +579,7 @@ pub fn fit(
 /// # Errors
 ///
 /// As [`fit`]'s.
-pub fn fit_members(
+pub(crate) fn fit_members(
     members: &[Member],
     vals: &[Option<Lit>],
     src: &dyn Sources,
@@ -957,7 +957,7 @@ fn size(
 /// # Errors
 ///
 /// Invalid, as `initial-binary-short:reject` rejects a shorter value.
-pub fn short(
+pub(crate) fn short(
     len: usize,
     n: usize,
     key: &str,

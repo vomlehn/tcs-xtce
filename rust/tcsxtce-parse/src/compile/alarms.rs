@@ -131,7 +131,11 @@ fn both_bounds(r: &Bounds, what: &str, where_: &str) -> Result<()> {
 /// # Errors
 ///
 /// Invalid, if one names a label it doesn't have.
-pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
+pub(crate) fn check_alarm_labels(
+    t: &XType,
+    vt: &VType,
+    where_: &str,
+) -> Result<()> {
     let (da, cl) = t.alarms();
     let owners = da
         .into_iter()
@@ -172,7 +176,7 @@ pub fn check_alarm_labels(t: &XType, vt: &VType, where_: &str) -> Result<()> {
 /// # Errors
 ///
 /// Invalid, if one has them.
-pub fn check_bounds(t: &XType, where_: &str) -> Result<()> {
+pub(crate) fn check_bounds(t: &XType, where_: &str) -> Result<()> {
     use super::xtype::ValidRanges;
     let bounds = |lo, lox, hi, hix| Bounds {
         min_inclusive: lo,
@@ -485,7 +489,7 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// The alarm, or `None` if the type has none.
-    pub fn alarm(
+    pub(crate) fn alarm(
         &mut self,
         key: &Key,
         t: &XType,

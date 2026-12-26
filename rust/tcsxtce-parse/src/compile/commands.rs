@@ -34,33 +34,33 @@ use crate::model::{Alt, Choice};
 
 /// The arguments visible in a meta-command: each one's name, with the key
 /// of the meta-command that has it and its definition.
-pub type ArgScope<'a> = HashMap<String, (Key, &'a x::ArgumentType)>;
+pub(crate) type ArgScope<'a> = HashMap<String, (Key, &'a x::ArgumentType)>;
 
 /// Argument assignments that hold for a meta-command, one for each
 /// argument assigned, in the order first assigned.
-pub type Assigned = Vec<Assignment>;
+pub(crate) type Assigned = Vec<Assignment>;
 
 /// What the ArgumentAssignments of a meta-command's BaseMetaCommands fix
 /// of one argument: its whole value, or every element and member of it
 /// (`x[0]`, `x.m`), each assigned by one ArgumentAssignment whose
 /// argumentName names that part.
 #[derive(Debug, Clone)]
-pub struct Assignment {
+pub(crate) struct Assignment {
     /// The argument's key: the qualified name of the meta-command that
     /// has it, `#` and its name.
-    pub akey: String,
+    pub(crate) akey: String,
     /// The argument's name.
-    pub name: String,
+    pub(crate) name: String,
     /// The value assigned, as written; for an argument assigned by
     /// parts, each part's argumentName and value, as `x[0] = 1, x[1] =
     /// 2`.
-    pub value: String,
+    pub(crate) value: String,
     /// For an argument assigned by parts, each part, in the order
     /// assigned; empty for one assigned whole.
-    pub parts: Vec<AssignedPart>,
+    pub(crate) parts: Vec<AssignedPart>,
     /// For an argument assigned by parts, its type, which the parts'
     /// steps start in; `None` for one assigned whole.
-    pub vtype: Option<Arc<VType>>,
+    pub(crate) vtype: Option<Arc<VType>>,
 }
 
 impl Assignment {
@@ -74,7 +74,7 @@ impl Assignment {
     /// # Returns
     ///
     /// Whether they do.
-    pub fn same(&self, other: &Assignment) -> bool {
+    pub(crate) fn same(&self, other: &Assignment) -> bool {
         self.akey == other.akey
             && self.value == other.value
             && self.parts.is_empty() == other.parts.is_empty()
@@ -83,32 +83,32 @@ impl Assignment {
 
 /// One ArgumentAssignment to an element or member of an argument.
 #[derive(Debug, Clone)]
-pub struct AssignedPart {
+pub(crate) struct AssignedPart {
     /// Its argumentName, as written, such as `x[0]` or `x.m`.
-    pub name: String,
+    pub(crate) name: String,
     /// The steps from the argument to the part: member names, and
     /// indexes, one for each of an array's dimensions.
-    pub steps: Vec<Step>,
+    pub(crate) steps: Vec<Step>,
     /// The value assigned, as written.
-    pub value: String,
+    pub(crate) value: String,
 }
 
 /// What compiling a meta-command finds of its argument assignments, for
 /// placing them among its criteria.
 #[derive(Debug, Default)]
-pub struct Assign {
+pub(crate) struct Assign {
     /// The assignments that hold for it.
-    pub assigned: Assigned,
+    pub(crate) assigned: Assigned,
     /// The keys of the values its bases encode.
-    pub before: HashSet<String>,
+    pub(crate) before: HashSet<String>,
     /// Its restriction criteria, which aren't assignments.
-    pub rc: Vec<Term>,
+    pub(crate) rc: Vec<Term>,
     /// Each assignment's criterion on the value its bases encode, by
     /// argument key.
-    pub gate: HashMap<String, Term>,
+    pub(crate) gate: HashMap<String, Term>,
     /// Each assignment's criterion on the last value it encodes, by
     /// argument key.
-    pub own: HashMap<String, Term>,
+    pub(crate) own: HashMap<String, Term>,
 }
 
 /// The tag of the issue of `lastEntryForThisArrayInstance`.
@@ -478,7 +478,7 @@ fn tc_entries(cc: &x::CommandContainerType) -> Vec<Entry<'_>> {
 /// # Errors
 ///
 /// Unsupported, if no such argument is visible.
-pub fn arg_key_of(
+pub(crate) fn arg_key_of(
     scope: &ArgScope<'_>,
     name: &str,
     where_: &str,
@@ -535,7 +535,7 @@ fn later_args(
 /// # Returns
 ///
 /// The node's key.
-pub fn mc_node_key(key: &Key) -> Key {
+pub(crate) fn mc_node_key(key: &Key) -> Key {
     let mut out = vec!["meta-command".to_string()];
     out.extend(key.iter().cloned());
     out
@@ -1047,7 +1047,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if it names none.
-    pub fn mc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
+    pub(crate) fn mc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let has = |k: &[String]| {
             self.mcs.contains(k) || self.mc_imports.contains_key(k)
         };
@@ -1071,7 +1071,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if it names none; Unsupported, if the nearest container of
     /// the name is a meta-command's CommandContainer.
-    pub fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
+    pub(crate) fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
         if !self.tc_containers.contains(&key) {
             return unsupported(format!(
@@ -1123,7 +1123,11 @@ impl<'a> Compiler<'a> {
     ///
     /// Cycle, if the inheritance chain is a loop; Unsupported, if a base
     /// doesn't resolve.
-    pub fn arg_scope(&self, key: &Key, seen: &[Key]) -> Result<ArgScope<'a>> {
+    pub(crate) fn arg_scope(
+        &self,
+        key: &Key,
+        seen: &[Key],
+    ) -> Result<ArgScope<'a>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         if seen.contains(key) {
             return Err(self.cycle(
@@ -1164,7 +1168,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if the argument isn't visible, its type isn't
     /// supported, or it has AncillaryData of a removed tcs-xtce extension.
-    pub fn arg_local(
+    pub(crate) fn arg_local(
         &mut self,
         scope: &ArgScope<'a>,
         name: &str,
@@ -1227,7 +1231,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Cycle, if compiling its container finds a loop.
-    pub fn msg_node(&mut self, key: &Key) -> Result<Shared<Node>> {
+    pub(crate) fn msg_node(&mut self, key: &Key) -> Result<Shared<Node>> {
         let (path, m) = self.messages.get(key).unwrap().clone();
         let node = Shared::new(
             &mut self.recs,
@@ -1495,7 +1499,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Cycle, if its inheritance chain is a loop, or a container includes
     /// itself.
-    pub fn tc_node(&mut self, key: &Key) -> Result<Shared<Node>> {
+    pub(crate) fn tc_node(&mut self, key: &Key) -> Result<Shared<Node>> {
         // Meta-commands are named apart from containers, which may have
         // the same names.
         let nkey = mc_node_key(key);
@@ -2366,7 +2370,7 @@ impl<'a> Compiler<'a> {
     /// # Arguments
     ///
     /// * `node` - The meta-command's node.
-    pub fn place_assignments(&mut self, node: &Shared<Node>) {
+    pub(crate) fn place_assignments(&mut self, node: &Shared<Node>) {
         let Some(a) = self.node_assign.get(&node.index()) else {
             return;
         };
@@ -4035,7 +4039,7 @@ fn settled(t: &Term, recs: &Records) -> bool {
 ///
 /// A Require that fixes the values, then one that checks the rest, each
 /// left out if it would have no criteria.
-pub fn asserted(
+pub(crate) fn asserted(
     terms: Vec<Term>,
     container: String,
     in_commands: bool,

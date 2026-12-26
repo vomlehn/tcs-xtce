@@ -104,8 +104,9 @@ fail; each says how to get the old behaviour back where there is a way.
   dependency, `tcsxtce`'s `Uint` and `Int` and C's `xtce_bn_` functions
   are replaced by Rust's own types and C's `xtce_u128` and `xtce_i128`.
   ([#126](https://github.com/vomlehn/tcs-xtce/pull/126))
-- Thirteen large public enums of `tcsxtce-parse`, `XType` among them, are
-  boxed; match an `XType` through `XType::view`.
+- Large variants of public enums of `tcsxtce-parse`, such as `Item`,
+  `Encoding`, `Count` and `AlarmCriteria`, are boxed, so a match on one
+  of them dereferences the box.
   ([#98](https://github.com/vomlehn/tcs-xtce/pull/98))
 - Every entry point that reads a document takes a name for it, which
   messages use in place of "document N", and each `Issue` carries its
@@ -144,6 +145,16 @@ fail; each says how to get the old behaviour back where there is a way.
 - tcs-xtcee keeps its settings in `~/.tcs/tcs-xtcee/settings`; a file in
   the old place, under `$XDG_CONFIG_HOME`, is not read, so move it.
   ([#118](https://github.com/vomlehn/tcs-xtce/pull/118))
+- In Rust, `tcsxtce_parse::compile` keeps its internals to itself: what
+  only it uses is no longer public. The modules `bind`, `checks`,
+  `commanding`, `commands`, `container_segments`, `containers`, `fit`,
+  `inherit`, `json`, `number_format`, `streams` and `xtype` (with
+  `XType`) are private, as are most items of
+  `criteria`, `layout`, `mission` and `types` and most of `Compiler`'s
+  fields. `Compiler`, `SourceDocument`, `compile_documents`, `scoped`
+  and the functions tcs-xtce's generators call stay public. Nothing
+  changes in what a document is read as.
+  ([#318](https://github.com/vomlehn/tcs-xtce/pull/318))
 
 ### Added
 
@@ -364,7 +375,16 @@ branch since are left out.
   ([#183](https://github.com/vomlehn/tcs-xtce/pull/183))
 - The run-time codec reported algorithm outputs and validity by the
   identifiers generated code gives them, not by their XTCE names, so a
-  lookup by name could silently find nothing.
+  lookup by name could silently find nothing. `Mission::derived`
+  (`xtce_dyn_derived` in C, `derived` in C++ and Python) reported each
+  algorithm output by its parameter's generated identifier, and
+  `Mission::validity` (`xtce_dyn_validity`, `validity`) each field by
+  its own. The two differ where a name is reserved in generated code,
+  such as `w`, `r`, `value` or `len` (reported as `w_`, `r_`, `value_`,
+  `len_`), or isn't in snake case, such as `seqCount` or `W` (reported
+  as `seq_count`, `w`, or a longer name where two collide). Each is now
+  reported by its name as the document gives it, as alarms already
+  were; generated code keeps its identifiers.
   ([#244](https://github.com/vomlehn/tcs-xtce/pull/244))
 - A container included once dropped its base containers' error checks
   and transform algorithms, so a corrupt packet decoded cleanly and

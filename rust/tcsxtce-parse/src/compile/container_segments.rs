@@ -20,7 +20,7 @@ use crate::model::{
 
 /// The items planned for the segments of a container that an entry list
 /// holds the whole of.
-pub struct Planned {
+pub(crate) struct Planned {
     /// The items in place of each of its segments, in packet order.
     pieces: Vec<Vec<Item>>,
     /// How many of them have been placed so far.
@@ -66,7 +66,7 @@ struct Field {
 /// entry list's kind includes containers: its items, starting with the
 /// Mark at its start. Its arguments are the compiler, the entry and the
 /// values read so far, which grow.
-pub type IncludeFn<'f, 'a> = dyn FnMut(
+pub(crate) type IncludeFn<'f, 'a> = dyn FnMut(
         &mut Compiler<'a>,
         SegRef<'a>,
         &mut Vec<Shared<Local>>,
@@ -155,7 +155,7 @@ impl<'a> Compiler<'a> {
     /// segment left short has, or a container with an entry a segment
     /// can't hold; Invalid, for
     /// orders missing or given twice; as `include` does.
-    pub fn plan_container_segments(
+    pub(crate) fn plan_container_segments(
         &mut self,
         entries: &[(SegRef<'a>, bool)],
         path: &Key,
@@ -602,7 +602,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if its RepeatEntry's Count is out of range.
-    pub fn planned_segment(
+    pub(crate) fn planned_segment(
         &mut self,
         e: SegRef<'_>,
         path: &Key,
