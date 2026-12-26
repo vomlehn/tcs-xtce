@@ -591,3 +591,30 @@ fn a_check_in_a_container_a_command_repeats_is_read_as_telemetrys() {
     assert_eq!(round_trip(&m, "/Sat/C", true, &good).unwrap(), good);
     assert!(round_trip(&m, "/Sat/C", true, &[2, 1, 1, 0x12, 0x13]).is_err());
 }
+
+// --- Undefined 168: a condition on a parameter the command doesn't carry --
+
+#[test]
+fn an_include_condition_on_a_parameter_not_carried_is_not_yet_supported() {
+    // C carries no K: the Green Book reads K's last recorded value, which
+    // tcs-xtce doesn't keep yet.
+    let doc = shared_doc(
+        "",
+        r#"<ArgumentRefEntry argumentRef="N"><IncludeCondition>
+        <Comparison value="1"><ParameterInstanceRef parameterRef="K"/>
+        </Comparison></IncludeCondition></ArgumentRefEntry>"#,
+        "",
+    );
+    let got = resolved(&doc, "").unwrap_err();
+    for part in [
+        "entry 1, an ArgumentRefEntry: its IncludeCondition tests \
+         parameter K (/Sat/K), which is not decoded before it in this \
+         packet",
+        "not yet supported",
+        "the document is valid",
+        "(undefined 168;",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+    assert!(!got.contains("--resolve-open"), "{got}");
+}

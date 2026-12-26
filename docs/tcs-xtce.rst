@@ -4761,6 +4761,34 @@ Commands
    An assignment holds for the commands derived from the one that makes
    it, unless one of them assigns the same argument: as the Green Book's
    Table 4-20 says, the derived command's assignment then replaces it.
+   An ``ArgumentAssignment``'s ``argumentName`` may name an element or
+   member of an argument rather than the whole of it -- ``x[0]``,
+   ``x.m``, ``x[1][2].m`` -- as the schema's
+   ``ExpandedNameReferenceNoPathType`` allows: an array's indexes in the
+   order of its type's ``DimensionList``, one for each dimension, each
+   from its ``StartingIndex`` to its ``EndingIndex``, and an aggregate's
+   members by name. The assignments of one ``ArgumentAssignmentList`` to
+   the parts of an argument must together give every element and member
+   of it, each part one whose value an ``argumentValue`` can give
+   (neither an array nor an aggregate); they then fix the argument
+   whole, as an assignment to it would, and decoding checks each part.
+   Where an ``ArrayArgumentRefEntry``'s ``DimensionList`` places part of
+   the argument, the packet holds the elements it places. A reference to
+   a part the argument hasn't -- a member its aggregate type hasn't, an
+   index outside its array type's, too few indexes, an index into a
+   value that isn't an array, or a member of one that isn't an
+   aggregate -- is refused as invalid. These are refused as not yet
+   supported, naming the case: an argument assigned only in part, the
+   rest left to the program (see `Not implemented`_); an element of an
+   array whose size or layout another value gives; an argument assigned
+   both whole and by parts in one list; parts of an argument assigned in
+   more than one meta-command of a chain, or the argument whole in one
+   and by parts in another; a part named in a ``BlockMetaCommand``
+   step's ``ArgumentAssignmentList``; and, under ``--resolve-open
+   included-assignment:fixed``, an argument assigned by parts in a
+   container included repeated. A verifier's or a transmission
+   constraint's ``ArgumentRestrictionList`` may name a part too: it is
+   checked the same way, and reported as written.
    An assignment applies wherever its argument is encoded, in a base
    meta-command's container, the command's own or a derived command's.
    Decoding checks it once the argument is read; one that a derived
@@ -6156,7 +6184,14 @@ High priority
    None left.
 
 Medium priority
-   None left.
+   * An argument that a meta-command's ``ArgumentAssignment``\ s assign
+     only in part, such as ``x.m`` of an aggregate ``x`` whose member
+     ``n`` is left to the program (see Commands under `Supported
+     XTCE`_), is refused as not yet supported: the run-time codec and
+     the generated code fix an argument only whole, and its field would
+     need to hold the parts left. Assign every element and member of the
+     argument, or none of it. Evidence: none; core; cost: medium, as
+     every generator's field for the argument changes.
 
 Low priority
    None left.
@@ -6209,6 +6244,22 @@ Medium priority
      the value each names from the last packet that held it, as Yamcs
      tests them (see `Issues with other XTCE implementations
      <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
+     cost: medium.
+   * The Green Book's reading of a condition on a parameter the packet
+     doesn't carry before it (`undefined 168`_): the parameter's last
+     recorded value, from "a conceptual value table", a value the
+     container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
+     3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
+     entry's ``IncludeCondition``, in a telemetry or a command container,
+     a container's ``RestrictionCriteria``, a context calibrator's
+     ``ContextMatch``, a ``DiscreteLookup``'s criteria, an alarm's
+     ``AlarmConditions`` or ``ContextMatch``, and a ``ValidityCondition``.
+     It needs the store of each parameter's last value across packets
+     that ``forward-condition:history`` needs. Until then, such a
+     condition is refused as not supported, though the document is
+     valid; ``--match-implementation
+     include-condition-outside-packet:yamcs`` reads a telemetry entry's
+     ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
      cost: medium.
    * ``--resolve-open inherited-size:own-packet``, a reading of
      `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
@@ -7093,6 +7144,29 @@ that depart differently.
        type with no units of its own has its base type's, as every
        ``--resolve-open base-type-merge`` reading has it
        (`contradictory 9`_).
+   * - ``include-condition-outside-packet``
+     - ``yamcs``
+     - Takes a comparison in a telemetry entry's ``IncludeCondition`` on a
+       parameter the packet doesn't carry as false, as Yamcs does
+       (``skip-entry``), so that an entry whose condition is then false
+       is left out; a warning, which Yamcs doesn't give, names each such
+       comparison's container, entry and parameter when the document is
+       read. Yamcs evaluates the ``Comparison`` with its
+       ``ParameterInstanceRef``'s default ``relativeTo``,
+       ``CURRENT_ENTRY_WITHIN_PACKET`` (``ParameterInstanceRef.java``,
+       line 53), for which ``ProcessingContext.get`` ignores the cache of
+       values from other packets (lines 211-217), so the result is
+       ``UNDEF``; its ``ANDedConditions`` and ``ORedConditions`` carry
+       ``UNDEF`` up, and ``SequenceContainerProcessor`` includes an entry
+       only where the result is ``OK`` (lines 48-50). As a condition has
+       no negation, that is the same as taking the comparison as false.
+       Checked at Yamcs 5.14.2. No XTCE source reads it so: the Green
+       Book takes the parameter's last recorded value (660.1-G-2, 3.4.4,
+       pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) and Figure
+       5-2, "Using IncludeConditions" (5.5, p. 5-17), give no outcome for
+       an unknown value; the schema only defines the element. Without
+       it, such a condition is refused as not supported yet
+       (`reading-undefined-168`_).
    * - ``spline-point-order``
      - ``yamcs``
      - Reads a spline's points as ``--resolve-open

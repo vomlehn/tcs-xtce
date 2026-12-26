@@ -5828,6 +5828,38 @@ impl Term {
         }
     }
 
+    /// Lists the comparisons of a term that holds when each of them
+    /// does: a Criterion itself, or those of an AllOf, through any AllOf
+    /// inside it, as an argument assignment to parts of an argument
+    /// makes (see `compile::commands::Assignment`).
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The comparisons, in the term's order; none for a term that is, or
+    /// holds, a Custom or AnyOf, which no list of comparisons each
+    /// holding stands for.
+    pub fn all_criteria(&self, recs: &Records) -> Vec<Shared<Criterion>> {
+        match self {
+            Term::Criterion(c) => vec![*c],
+            Term::AllOf(a) => {
+                let mut out = Vec::new();
+                for t in &a.get(recs).terms {
+                    let more = t.all_criteria(recs);
+                    if more.is_empty() {
+                        return Vec::new();
+                    }
+                    out.extend(more);
+                }
+                out
+            }
+            Term::Custom(_) | Term::AnyOf(_) => Vec::new(),
+        }
+    }
+
     /// Finds the values the term reads.
     ///
     /// # Arguments

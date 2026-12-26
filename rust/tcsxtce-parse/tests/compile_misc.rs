@@ -871,7 +871,18 @@ fn context_calibrators_pick_by_earlier_values() {
     let got = unsupported(
         &text.replace(r#"<ParameterRefEntry parameterRef="M"/>"#, ""),
     );
-    assert!(got.contains("not decoded before it"), "{got}");
+    // Without M in the packet, the Green Book reads M's last recorded
+    // value, which tcs-xtce doesn't keep yet (undefined 168).
+    assert!(
+        got.contains(
+            "a context calibrator's ContextMatch tests parameter M \
+             (/Sat/M), which is not decoded before it in this packet"
+        ),
+        "{got}"
+    );
+    assert!(got.contains("not yet supported"), "{got}");
+    assert!(got.contains("the document is valid"), "{got}");
+    assert!(got.contains("(undefined 168;"), "{got}");
 }
 
 #[test]

@@ -1224,6 +1224,11 @@ pub struct Compiler<'a> {
     /// The argument assignments of each meta-command compiled, by the
     /// node's address.
     pub(crate) node_assign: HashMap<usize, commands::Assign>,
+    /// The AllOf criteria that argument assignments to parts of
+    /// arguments make among meta-commands' criteria (see
+    /// [`commands::Assignment`]), by their records' places: each fixes the
+    /// whole value its comparisons compare.
+    pub(crate) part_assignments: HashSet<usize>,
     /// The place in its table of each container and meta-command adopted
     /// by its base, by the node's address.
     pub(crate) node_pos: HashMap<usize, usize>,
@@ -1247,6 +1252,10 @@ pub struct Compiler<'a> {
     /// forward-condition:reject` refuses it, which `decode-then-test`
     /// reads.
     pub(crate) restricting: bool,
+    /// The condition being compiled, for the refusal of one that tests a
+    /// parameter its packet doesn't carry before it as not yet supported
+    /// (undefined 168); `None` while anything else is compiled.
+    pub(crate) condition: Option<criteria::CondOf>,
     /// While a command entry's IncludeCondition is compiled, the keys of
     /// the arguments whose entries come after it in the same entry list,
     /// each with, under `--resolve-open forward-condition:given-value`,
@@ -1422,6 +1431,7 @@ impl<'a> Compiler<'a> {
             ahead: HashSet::new(),
             tc_family: false,
             restricting: false,
+            condition: None,
             later_args: HashMap::new(),
             chosen: HashSet::new(),
             claims: HashMap::new(),
@@ -1430,6 +1440,7 @@ impl<'a> Compiler<'a> {
             node_included: HashMap::new(),
             idle: HashSet::new(),
             node_assign: HashMap::new(),
+            part_assignments: HashSet::new(),
             node_pos: HashMap::new(),
             fitted: HashMap::new(),
         };

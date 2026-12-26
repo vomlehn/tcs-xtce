@@ -1965,7 +1965,15 @@ impl<'m> Cx<'m> {
             // reads the value received, which the record keeps.
             return format!("raw{}", self.local(lc).id);
         }
-        literal(self.local(lc).vt(), n.fixed.get(lc).expect("a fixed value"))
+        let vt = self.local(lc).vt();
+        match n.fixed.get(lc).expect("a fixed value") {
+            // An array or aggregate that argument assignments to its parts
+            // fix: a new list or object, as its field would hold.
+            v @ (Lit::Array(_) | Lit::Aggregate(_)) => {
+                start_value(vt, Some(v), false)
+            }
+            v => literal(vt, v),
+        }
     }
 
     /// Gives the start and end of the bits a check covers.
