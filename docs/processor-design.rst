@@ -184,7 +184,7 @@ Requirements
 
 The behaviours, by the groups of the conformance suite's plan for
 dynamic behaviour (A to H; "Rn" numbers them here). "XTCE 1.3" is the
-specification (OMG formal/18-10-04), "the schema" its ``xtce-1.3.xsd``
+specification (OMG formal/26-06-09), "the schema" its ``xtce-1.3.xsd``
 by line, and "the Green Book" CCSDS 660.1-G-2, the XTCE Element
 Description, by section. The gap numbers are the review session's list
 of what tcs-xtce lacks (`What exists`_).
