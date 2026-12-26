@@ -19,7 +19,8 @@
 # getting-started.rst walks a new user through installing tcs-xtce and a
 # first program, and troubleshooting.rst lists what goes wrong most often.
 # design.rst says the same of the design documents, tcs-xtce-design.rst
-# and tcs-xtcee-design.rst.
+# and tcs-xtcee-design.rst, and the designs of parts not yet built, such
+# as cvt-design.rst.
 
 RST2HTML ?= rst2html
 PYTHON ?= python3
@@ -42,7 +43,7 @@ all: html
 .PHONY: html
 html: index.html manual.html tcs-xtce.html tcs-xtcee.html design.html \
 	tcs-xtce-design.html tcs-xtcee-design.html runtime-codec-design.html \
-	rust-migration-design.html xtce-issues.html \
+	rust-migration-design.html cvt-design.html xtce-issues.html \
 	xtce-implementation-issues.html xtce-extensions.html \
 	xtce-version-differences.html getting-started.html \
 	troubleshooting.html
@@ -116,9 +117,12 @@ runtime-codec-design.html: runtime-codec-design.rst
 rust-migration-design.html: rust-migration-design.rst
 	$(RST2HTML) --halt=warning $< $@
 
+cvt-design.html: cvt-design.rst
+	$(RST2HTML) --halt=warning $< $@
+
 .PHONY: clean
 clean:
 	rm -f manual.html tcs-xtce.html tcs-xtcee.html design.html \
 		tcs-xtce-design.html tcs-xtcee-design.html \
 		runtime-codec-design.html rust-migration-design.html \
-		xtce-issues.html xtce-implementation-issues.html
+		cvt-design.html xtce-issues.html xtce-implementation-issues.html

@@ -1,0 +1,1394 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="generator" content="Docutils 0.22.4: https://docutils.sourceforge.io/" />
+<title>tcs-xtce Design: The Current Value Table</title>
+<style type="text/css">
+
+/*
+:Author: David Goodger (goodger@python.org)
+:Id: $Id: html4css1.css 9511 2024-01-13 09:50:07Z milde $
+:Copyright: This stylesheet has been placed in the public domain.
+
+Default cascading style sheet for the HTML output of Docutils.
+Despite the name, some widely supported CSS2 features are used.
+
+See https://docutils.sourceforge.io/docs/howto/html-stylesheets.html for how to
+customize this style sheet.
+*/
+
+/* used to remove borders from tables and images */
+.borderless, table.borderless td, table.borderless th {
+  border: 0 }
+
+table.borderless td, table.borderless th {
+  /* Override padding for "table.docutils td" with "! important".
+     The right padding separates the table cells. */
+  padding: 0 0.5em 0 0 ! important }
+
+.first {
+  /* Override more specific margin styles with "! important". */
+  margin-top: 0 ! important }
+
+.last, .with-subtitle {
+  margin-bottom: 0 ! important }
+
+.hidden {
+  display: none }
+
+.subscript {
+  vertical-align: sub;
+  font-size: smaller }
+
+.superscript {
+  vertical-align: super;
+  font-size: smaller }
+
+a.toc-backref {
+  text-decoration: none ;
+  color: black }
+
+blockquote.epigraph {
+  margin: 2em 5em ; }
+
+dl.docutils dd {
+  margin-bottom: 0.5em }
+
+object[type="image/svg+xml"], object[type="application/x-shockwave-flash"] {
+  overflow: hidden;
+}
+
+/* Uncomment (and remove this text!) to get bold-faced definition list terms
+dl.docutils dt {
+  font-weight: bold }
+*/
+
+div.abstract {
+  margin: 2em 5em }
+
+div.abstract p.topic-title {
+  font-weight: bold ;
+  text-align: center }
+
+div.admonition, div.attention, div.caution, div.danger, div.error,
+div.hint, div.important, div.note, div.tip, div.warning {
+  margin: 2em ;
+  border: medium outset ;
+  padding: 1em }
+
+div.admonition p.admonition-title, div.hint p.admonition-title,
+div.important p.admonition-title, div.note p.admonition-title,
+div.tip p.admonition-title {
+  font-weight: bold ;
+  font-family: sans-serif }
+
+div.attention p.admonition-title, div.caution p.admonition-title,
+div.danger p.admonition-title, div.error p.admonition-title,
+div.warning p.admonition-title, .code .error {
+  color: red ;
+  font-weight: bold ;
+  font-family: sans-serif }
+
+/* Uncomment (and remove this text!) to get reduced vertical space in
+   compound paragraphs.
+div.compound .compound-first, div.compound .compound-middle {
+  margin-bottom: 0.5em }
+
+div.compound .compound-last, div.compound .compound-middle {
+  margin-top: 0.5em }
+*/
+
+div.dedication {
+  margin: 2em 5em ;
+  text-align: center ;
+  font-style: italic }
+
+div.dedication p.topic-title {
+  font-weight: bold ;
+  font-style: normal }
+
+div.figure {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+div.footer, div.header {
+  clear: both;
+  font-size: smaller }
+
+div.line-block {
+  display: block ;
+  margin-top: 1em ;
+  margin-bottom: 1em }
+
+div.line-block div.line-block {
+  margin-top: 0 ;
+  margin-bottom: 0 ;
+  margin-left: 1.5em }
+
+div.sidebar {
+  margin: 0 0 0.5em 1em ;
+  border: medium outset ;
+  padding: 1em ;
+  background-color: #ffffee ;
+  width: 40% ;
+  float: right ;
+  clear: right }
+
+div.sidebar p.rubric {
+  font-family: sans-serif ;
+  font-size: medium }
+
+div.system-messages {
+  margin: 5em }
+
+div.system-messages h1 {
+  color: red }
+
+div.system-message {
+  border: medium outset ;
+  padding: 1em }
+
+div.system-message p.system-message-title {
+  color: red ;
+  font-weight: bold }
+
+div.topic {
+  margin: 2em }
+
+h1.section-subtitle, h2.section-subtitle, h3.section-subtitle,
+h4.section-subtitle, h5.section-subtitle, h6.section-subtitle {
+  margin-top: 0.4em }
+
+h1.title {
+  text-align: center }
+
+h2.subtitle {
+  text-align: center }
+
+hr.docutils {
+  width: 75% }
+
+img.align-left, .figure.align-left, object.align-left, table.align-left {
+  clear: left ;
+  float: left ;
+  margin-right: 1em }
+
+img.align-right, .figure.align-right, object.align-right, table.align-right {
+  clear: right ;
+  float: right ;
+  margin-left: 1em }
+
+img.align-center, .figure.align-center, object.align-center {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+table.align-center {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.align-left {
+  text-align: left }
+
+.align-center {
+  clear: both ;
+  text-align: center }
+
+.align-right {
+  text-align: right }
+
+/* reset inner alignment in figures */
+div.align-right {
+  text-align: inherit }
+
+/* div.align-center * { */
+/*   text-align: left } */
+
+.align-top    {
+  vertical-align: top }
+
+.align-middle {
+  vertical-align: middle }
+
+.align-bottom {
+  vertical-align: bottom }
+
+ol.simple, ul.simple {
+  margin-bottom: 1em }
+
+ol.arabic {
+  list-style: decimal }
+
+ol.loweralpha {
+  list-style: lower-alpha }
+
+ol.upperalpha {
+  list-style: upper-alpha }
+
+ol.lowerroman {
+  list-style: lower-roman }
+
+ol.upperroman {
+  list-style: upper-roman }
+
+p.attribution {
+  text-align: right ;
+  margin-left: 50% }
+
+p.caption {
+  font-style: italic }
+
+p.credits {
+  font-style: italic ;
+  font-size: smaller }
+
+p.label {
+  white-space: nowrap }
+
+p.rubric {
+  font-weight: bold ;
+  font-size: larger ;
+  color: maroon ;
+  text-align: center }
+
+p.sidebar-title {
+  font-family: sans-serif ;
+  font-weight: bold ;
+  font-size: larger }
+
+p.sidebar-subtitle {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+p.topic-title {
+  font-weight: bold }
+
+pre.address {
+  margin-bottom: 0 ;
+  margin-top: 0 ;
+  font: inherit }
+
+pre.literal-block, pre.doctest-block, pre.math, pre.code {
+  margin-left: 2em ;
+  margin-right: 2em }
+
+pre.code .ln { color: gray; } /* line numbers */
+pre.code, code { background-color: #eeeeee }
+pre.code .comment, code .comment { color: #5C6576 }
+pre.code .keyword, code .keyword { color: #3B0D06; font-weight: bold }
+pre.code .literal.string, code .literal.string { color: #0C5404 }
+pre.code .name.builtin, code .name.builtin { color: #352B84 }
+pre.code .deleted, code .deleted { background-color: #DEB0A1}
+pre.code .inserted, code .inserted { background-color: #A3D289}
+
+span.classifier {
+  font-family: sans-serif ;
+  font-style: oblique }
+
+span.classifier-delimiter {
+  font-family: sans-serif ;
+  font-weight: bold }
+
+span.interpreted {
+  font-family: sans-serif }
+
+span.option {
+  white-space: nowrap }
+
+span.pre {
+  white-space: pre }
+
+span.problematic, pre.problematic {
+  color: red }
+
+span.section-subtitle {
+  /* font-size relative to parent (h1..h6 element) */
+  font-size: 80% }
+
+table.citation {
+  border-left: solid 1px gray;
+  margin-left: 1px }
+
+table.docinfo {
+  margin: 2em 4em }
+
+table.docutils {
+  margin-top: 0.5em ;
+  margin-bottom: 0.5em }
+
+table.footnote {
+  border-left: solid 1px black;
+  margin-left: 1px }
+
+table.docutils td, table.docutils th,
+table.docinfo td, table.docinfo th {
+  padding-left: 0.5em ;
+  padding-right: 0.5em ;
+  vertical-align: top }
+
+table.docutils th.field-name, table.docinfo th.docinfo-name {
+  font-weight: bold ;
+  text-align: left ;
+  white-space: nowrap ;
+  padding-left: 0 }
+
+/* "booktabs" style (no vertical lines) */
+table.docutils.booktabs {
+  border: 0px;
+  border-top: 2px solid;
+  border-bottom: 2px solid;
+  border-collapse: collapse;
+}
+table.docutils.booktabs * {
+  border: 0px;
+}
+table.docutils.booktabs th {
+  border-bottom: thin solid;
+  text-align: left;
+}
+
+h1 tt.docutils, h2 tt.docutils, h3 tt.docutils,
+h4 tt.docutils, h5 tt.docutils, h6 tt.docutils {
+  font-size: 100% }
+
+ul.auto-toc {
+  list-style-type: none }
+
+</style>
+</head>
+<body>
+<div class="document" id="tcs-xtce-design-the-current-value-table">
+<h1 class="title">tcs-xtce Design: The Current Value Table</h1>
+
+<p>Status: a design for review, 2026-12-26. Nothing here is built. The
+user approved writing it on 2026-12-26. Its design choices
+(<a class="reference internal" href="#decisions-for-the-user">Decisions for the user</a>, D1-D9) each give a recommendation and wait
+for the user; its UAC points (<a class="reference internal" href="#open-points">Open points</a>, O1-O7: where XTCE is
+undefined, incomplete, ambiguous or contradictory) each give readings
+and a recommendation, and are decided by no one but the user. It
+belongs with the processor design of pull request #241
+(<tt class="docutils literal"><span class="pre">docs/processor-design.rst</span></tt> on its branch), and <a class="reference internal" href="#fit-with-the-processor-design">Fit with the
+processor design</a> says what that design would change.</p>
+<div class="contents local topic" id="contents">
+<p class="topic-title"><a class="reference internal" href="#top">Contents</a></p>
+<ul class="simple">
+<li><a class="reference internal" href="#what-it-is-for" id="toc-entry-1">What it is for</a></li>
+<li><a class="reference internal" href="#terms-in-use" id="toc-entry-2">Terms in use</a></li>
+<li><a class="reference internal" href="#what-xtce-asks-of-it" id="toc-entry-3">What XTCE asks of it</a></li>
+<li><a class="reference internal" href="#what-exists" id="toc-entry-4">What exists</a></li>
+<li><a class="reference internal" href="#design" id="toc-entry-5">Design</a><ul>
+<li><a class="reference internal" href="#where-it-lives" id="toc-entry-6">Where it lives</a></li>
+<li><a class="reference internal" href="#an-entry" id="toc-entry-7">An entry</a></li>
+<li><a class="reference internal" href="#sizing-and-allocation" id="toc-entry-8">Sizing and allocation</a></li>
+<li><a class="reference internal" href="#when-entries-change" id="toc-entry-9">When entries change</a></li>
+<li><a class="reference internal" href="#no-value-yet-and-initial-values" id="toc-entry-10">No value yet, and initial values</a></li>
+<li><a class="reference internal" href="#validity" id="toc-entry-11">Validity</a></li>
+<li><a class="reference internal" href="#instances-and-history" id="toc-entry-12">Instances and history</a></li>
+<li><a class="reference internal" href="#time" id="toc-entry-13">Time</a></li>
+<li><a class="reference internal" href="#thread-safety" id="toc-entry-14">Thread safety</a></li>
+<li><a class="reference internal" href="#persistence" id="toc-entry-15">Persistence</a></li>
+<li><a class="reference internal" href="#the-interface" id="toc-entry-16">The interface</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#refusals-it-lifts" id="toc-entry-17">Refusals it lifts</a></li>
+<li><a class="reference internal" href="#fit-with-the-processor-design" id="toc-entry-18">Fit with the processor design</a></li>
+<li><a class="reference internal" href="#decisions-for-the-user" id="toc-entry-19">Decisions for the user</a></li>
+<li><a class="reference internal" href="#open-points" id="toc-entry-20">Open points</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-21">Testing</a><ul>
+<li><a class="reference internal" href="#the-conformance-suite" id="toc-entry-22">The conformance suite</a></li>
+<li><a class="reference internal" href="#tcs-xtce-s-own-tests" id="toc-entry-23">tcs-xtce's own tests</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#phases" id="toc-entry-24">Phases</a></li>
+<li><a class="reference internal" href="#references" id="toc-entry-25">References</a></li>
+</ul>
+</div>
+<div class="section" id="what-it-is-for">
+<h1><a class="toc-backref" href="#toc-entry-1">What it is for</a></h1>
+<p>tcs-xtce decodes one packet at a time and forgets it once the program
+has the values. XTCE documents, though, often judge one packet by values
+that came in another: a context alarm whose context is a mode reported
+in a housekeeping packet; a <tt class="docutils literal">ValidityCondition</tt> that says a sensor's
+reading means nothing while its power switch, reported elsewhere, is
+off; a derived container told apart by a value from an earlier frame; a
+context calibrator chosen by a range setting; a session variable that
+no packet holds at all. Each of these is a reference to a parameter that
+the packet being decoded doesn't carry.</p>
+<p>On the main branch, tcs-xtce refuses every such condition as not yet
+supported. Pull request #310 lists the point as undefined 168 (&quot;A
+condition on a parameter its packet doesn't carry&quot;,
+<tt class="docutils literal"><span class="pre">docs/issues/undefined-168</span></tt> on its branch) and says why: the
+specification and the schemas leave open what such a reference gives,
+and the Green Book settles it, so the document is valid and the refusal
+is tcs-xtce's gap, not the document's fault. The settlement, in short:</p>
+<ul class="simple">
+<li>A <tt class="docutils literal">ParameterInstanceRef</tt> names a value that lives either in the
+container being processed or in a value table the Green Book calls
+conceptual (it describes no implementation), and the container's value
+wins where the container holds the parameter. An <tt class="docutils literal">instance</tt> of 0,
+the default, is the parameter's last recorded value; negative
+instances are values recorded before it (660.1-G-2, 3.4.4, pp. 3-17
+and 3-18).</li>
+<li>Its example of <tt class="docutils literal">AlarmConditions</tt> reads the compared parameter the
+same way, as instance 0, the last recorded value (4.3.2.3.6, p. 4-56).</li>
+<li>An unqualified reference of instance 0 in a container's
+<tt class="docutils literal">RestrictionCriteria</tt> looks first at the container's own entries,
+then at what the Green Book calls a conceptual received telemetry
+table, and may also name a session variable (5.8.3, p. 5-29); an
+<tt class="docutils literal">IncludeCondition</tt>'s references are scoped the same way, except that
+they may not reach forward past their own entry (5.8.4, p. 5-29).</li>
+</ul>
+<p>What all of these need is a table holding the latest value of every
+parameter, kept from one packet to the next: what ground systems call a
+current value table. This document designs it. Once it is built, the
+refusals of undefined 168 go, for every condition #310 lists:</p>
+<ul class="simple">
+<li>a telemetry entry's <tt class="docutils literal">IncludeCondition</tt> and a container's
+<tt class="docutils literal">RestrictionCriteria</tt>, as a packet is decoded;</li>
+<li>a command container entry's <tt class="docutils literal">IncludeCondition</tt> on a parameter, as a
+command is packed or decoded;</li>
+<li>a context calibrator's <tt class="docutils literal">ContextMatch</tt> and a <tt class="docutils literal">DiscreteLookup</tt>'s
+criteria;</li>
+<li>an alarm's <tt class="docutils literal">AlarmConditions</tt> and <tt class="docutils literal">ContextMatch</tt>, and a parameter's
+<tt class="docutils literal">ValidityCondition</tt>.</li>
+</ul>
+<p>It also gives storage to readings already planned that wait for values
+kept across packets: <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:history</span></tt>
+(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>),
+<tt class="docutils literal"><span class="pre">instance-past</span></tt>'s history reading (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>) and <tt class="docutils literal"><span class="pre">absent-initial</span></tt>'s planned
+last-value reading (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>);
+and it is the fix for known fault 13, a valid document refused because
+its alarm context, validity condition or criterion reads a parameter
+decoded in another container.</p>
+</div>
+<div class="section" id="terms-in-use">
+<h1><a class="toc-backref" href="#toc-entry-2">Terms in use</a></h1>
+<p>What the fields this touches already call the thing, before a name is
+chosen (<a class="reference internal" href="#d1">D1</a>):</p>
+<dl class="docutils">
+<dt>Conceptual value table; conceptual received telemetry table</dt>
+<dd>The Green Book's two names (660.1-G-2, 3.4.4, p. 3-18; 5.8.3, p.
+5-29). &quot;Conceptual&quot; says that XTCE describes the behaviour, not a
+data structure; no XTCE document names the structure itself.</dd>
+<dt>Last recorded value</dt>
+<dd>The Green Book's name for the value instance 0 refers to (3.4.4, p.
+3-18; 4.3.2.3.6, p. 4-56), which it also describes as the value
+decommutated last. A reader from data archiving may hear &quot;recorded&quot;
+as &quot;written to an archive&quot;; here it means only &quot;received and kept&quot;.</dd>
+<dt>Current value table (CVT)</dt>
+<dd>The usual ground-system name. OpenC3 COSMOS uses it in its telemetry
+documentation, where a packet marked as stored (replayed rather than
+live) leaves the current value table as it was, and its Ruby API's
+class for the table is <tt class="docutils literal">CvtModel</tt>. &quot;Current&quot; can mislead: the
+value is the latest one received, which may be old; nothing in XTCE
+makes a value expire.</dd>
+<dt>Parameter cache; last value cache</dt>
+<dd>Yamcs's names. Its server manual describes a parameter cache that
+keeps the most recently received values of parameters in memory,
+configured by <tt class="docutils literal">enabled</tt>, <tt class="docutils literal">cacheAll</tt>, <tt class="docutils literal">duration</tt> and
+<tt class="docutils literal">maxNumEntries</tt>; its Java class <tt class="docutils literal">LastValueCache</tt> keeps the last
+known value of each parameter, can keep several values for
+parameters that algorithms and match criteria need, guards its data
+with a read-write lock, and lists the values of parameters flagged
+to persist. &quot;Cache&quot; misleads here: a cache can drop an entry and
+fetch it again from somewhere else, but this table is the only place
+an earlier packet's values are kept, so nothing in it may be
+dropped.</dd>
+</dl>
+<p>The run-time codec already uses the idea: its <tt class="docutils literal">Store</tt> is documented
+as &quot;the current value of every slot of a mission, as a ground system's
+table of current values holds them&quot; (<tt class="docutils literal">dynxtce/api.rs</tt>), though no
+decoding reads it today.</p>
+</div>
+<div class="section" id="what-xtce-asks-of-it">
+<h1><a class="toc-backref" href="#toc-entry-3">What XTCE asks of it</a></h1>
+<p>Facts from XTCE's documents, in this document's words; the sources are
+under <a class="reference internal" href="#references">References</a>.</p>
+<ol class="arabic simple">
+<li><strong>Where a value comes from.</strong> A reference to a parameter reads the
+container being processed where the container holds the parameter,
+and the table otherwise (660.1-G-2, 3.4.4, p. 3-18; 5.8.3, p. 5-29).
+The XTCE 1.3 schema's annotation of <tt class="docutils literal">ParameterInstanceRefType</tt>
+(line 1035) calls instance 0 the parameter's current value, or its
+first value in a container; the Green Book calls it the value
+decommutated last. They differ for a parameter that one container
+holds twice, which is <a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a> (see <a class="reference internal" href="#o1">O1</a>).</li>
+<li><strong>Earlier values.</strong> A negative <tt class="docutils literal">instance</tt> is a value recorded
+before the latest; a positive one is a value still to come, which
+the Green Book advises against (3.4.4, p. 3-18). tcs-xtce refuses a
+positive instance; #241's U46 is the point.</li>
+<li><strong>Raw or calibrated.</strong> Every reference says, by
+<tt class="docutils literal">useCalibratedValue</tt> (default true), whether it reads the
+calibrated value or the raw one (schema line 1040; 660.1-G-2, 3.4.4,
+p. 3-18). So the table keeps both where a reference can ask for the
+raw one.</li>
+<li><strong>Session variables.</strong> A parameter whose type has no data encoding
+is a session variable, supplied by the processing system by means
+XTCE doesn't specify (660.1-G-2, 5.10, p. 5-30); <tt class="docutils literal">dataSource</tt> of
+<tt class="docutils literal">local</tt> marks one (4.3.3.6, p. 4-127). No packet carries it, so the
+table is the only place its value can be.</li>
+<li><strong>Initial values.</strong> A parameter's <tt class="docutils literal">initialValue</tt>, or its type's,
+is the value it starts with (660.1-G-2, 4.3.3.4, p. 4-125), applied
+first even for a <tt class="docutils literal">readOnly</tt> parameter (4.3.3.7, p. 4-127).</li>
+<li><strong>Who may set a value.</strong> A <tt class="docutils literal">readOnly</tt> parameter may be set only by
+what represents its data source (schema line 1077); tcs-xtce already
+refuses a <tt class="docutils literal">ParameterToSet</tt> of one (<a class="reference external" href="xtce-issues.html#incomplete-28">incomplete 28</a>).</li>
+<li><strong>Persistence.</strong> The <tt class="docutils literal">persistence</tt> attribute, true by default,
+asks that a parameter's latest value survive a reset or restart as
+far as the implementation can or defines (schema line 1080); the
+Green Book calls it implementation-specific (4.3.3.8, p. 4-128).</li>
+<li><strong>Validity.</strong> A <tt class="docutils literal">ValidityCondition</tt> is a condition that must hold
+for a parameter's value to be valid (schema line 1054; 660.1-G-2,
+4.3.3.10, p. 4-128); what an invalid value does to its readers is
+<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>.</li>
+<li><strong>Time.</strong> XTCE gives a parameter a time only through
+<tt class="docutils literal">TimeAssociation</tt>, an offset from a time parameter (660.1-G-2,
+4.3.3.12, p. 4-130), which tcs-xtce reads and ignores today. Nothing
+in XTCE gives the time a value was received; that is the program's.</li>
+</ol>
+<p>Two rulings by the user, recorded in the conformance suite's
+<tt class="docutils literal"><span class="pre">issue-names.toml</span></tt> under <tt class="docutils literal"><span class="pre">instance-past</span></tt> (2026-12-22, Q151 and
+Q206), settle more: outside the container's area a reference reads the
+table, with no option, as 3.4.4 says; and the table's history counts
+every recorded value, a value an algorithm gave or the ground set
+counting as one, as a packet's value does.</p>
+</div>
+<div class="section" id="what-exists">
+<h1><a class="toc-backref" href="#toc-entry-4">What exists</a></h1>
+<p>The run-time codec (<tt class="docutils literal"><span class="pre">tcsxtce_parse::dynxtce</span></tt>) has most of the
+storage already:</p>
+<ul class="simple">
+<li><tt class="docutils literal">Store</tt> (<tt class="docutils literal">dynxtce/api.rs</tt>): a value for every <em>slot</em> -- each
+scalar of each parameter and argument, a member or element of a
+structured value being a slot of its own -- including parameters no
+packet holds; the raw value beside the engineering value where
+unpacking or <tt class="docutils literal">set_raw</tt> gave one; whether each slot holds its
+<tt class="docutils literal">initialValue</tt>; and the whole values of fields that have no slots.
+<tt class="docutils literal"><span class="pre">Mission::store</span></tt> makes one, every slot holding its
+<tt class="docutils literal">initialValue</tt> where it has one.</li>
+<li><tt class="docutils literal">Scratch</tt>: a packet decoded and not yet committed, with the list of
+the slots it set; <tt class="docutils literal"><span class="pre">Mission::unpack</span></tt> fills it, setting nothing unless
+the whole packet decodes; <tt class="docutils literal"><span class="pre">Store::commit</span></tt> copies its values into the
+store.</li>
+<li>Room: a string or binary slot has room for its type's largest value,
+from its encoding, or the maximum field size where the size is
+dynamic; an array has a slot for each element of its largest size,
+and an array with no largest size has no slots and is kept whole.
+Under <tt class="docutils literal"><span class="pre">Options::dynamic_allocations</span></tt>, a designation made when the
+mission is read and off by default, values with no largest size start
+empty and grow (<a class="reference external" href="tcs-xtce.html#code-without-dynamic-allocation">the manual, Code without dynamic allocation</a>).</li>
+<li><tt class="docutils literal">Monitor</tt>: alarm state carried across packets, sized when it is
+made.</li>
+<li>The interpreter reads a condition's values through the <tt class="docutils literal">Look</tt>
+trait, which gives a value by the number of the packet's <tt class="docutils literal">Local</tt>
+holding it. Where no <tt class="docutils literal">Local</tt> of the packet holds a referenced
+parameter, the compiler refuses the condition; that is the refusal
+undefined 168 lists.</li>
+</ul>
+<p>What is missing: decoding never reads the store; nothing records when a
+value came, from where, or whether it was valid; nothing keeps an
+earlier value; and nothing says which thread may read while another
+commits.</p>
+</div>
+<div class="section" id="design">
+<h1><a class="toc-backref" href="#toc-entry-5">Design</a></h1>
+<div class="section" id="where-it-lives">
+<h2><a class="toc-backref" href="#toc-entry-6">Where it lives</a></h2>
+<p>In <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>, beside <tt class="docutils literal">Store</tt>, as part of the run-time codec.
+Decoding reads it, and decoding is the codec's; the processor of #241,
+in a crate of its own (#241's decision 2), depends on
+<tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> and so can use a type defined there, while the codec
+could not use one defined in the processor's crate. The table is
+behaviour in the sense of <a class="reference external" href="tcs-xtce.html#structure-and-behaviour-allow-behaviour">--allow-behaviour</a> only where it
+judges something (alarms and validity already are); holding values and
+reading them while decoding is structure, as the store is today.</p>
+<p>The proposal (<a class="reference internal" href="#d2">D2</a>) is a type of its own, called <tt class="docutils literal">ValueTable</tt> here
+pending <a class="reference internal" href="#d1">D1</a>, that holds a <tt class="docutils literal">Store</tt> for its values and adds what a
+store lacks. The values are kept once, in the store's storage, so
+nothing about storing a value is written twice; the table's own fields
+are the record of each value. A program that only packs and unpacks
+packets, as today, uses a <tt class="docutils literal">Store</tt> and never meets the table.</p>
+</div>
+<div class="section" id="an-entry">
+<h2><a class="toc-backref" href="#toc-entry-7">An entry</a></h2>
+<p>The table has one entry per slot. Each holds:</p>
+<table border="1" class="docutils">
+<colgroup>
+<col width="22%" />
+<col width="78%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Field</th>
+<th class="head">What it holds, and why</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>value</td>
+<td>The engineering (calibrated) value, as <tt class="docutils literal">Store</tt> holds it now:
+what a reference with <tt class="docutils literal">useCalibratedValue</tt> true reads.</td>
+</tr>
+<tr><td>raw value</td>
+<td>The raw value where one is known, as <tt class="docutils literal">Store</tt> holds it now:
+what a reference with <tt class="docutils literal">useCalibratedValue</tt> false reads. A value
+given by an algorithm, a <tt class="docutils literal">ParameterToSet</tt>, the program or an
+<tt class="docutils literal">initialValue</tt> has none until something encodes it; what a raw
+reference reads then is <a class="reference internal" href="#o5">O5</a>. Kept only for slots that some
+reference reads raw, or that a packet carries (packing needs it).</td>
+</tr>
+<tr><td>state</td>
+<td><tt class="docutils literal">Unset</tt> (no value yet), <tt class="docutils literal">Initial</tt> (its <tt class="docutils literal">initialValue</tt>,
+nothing having replaced it), or <tt class="docutils literal">Recorded</tt>. <tt class="docutils literal">Store</tt>'s
+<tt class="docutils literal">from_initial</tt> flag is the first two told apart.</td>
+</tr>
+<tr><td>origin</td>
+<td>What gave a <tt class="docutils literal">Recorded</tt> value: a packet (with the container's
+node), an algorithm's output, a <tt class="docutils literal">ParameterToSet</tt>, the program
+speaking for the data source, an operator, or a restore
+(<a class="reference internal" href="#persistence">Persistence</a>). Reported to programs; used by the readOnly
+check; never read by a condition.</td>
+</tr>
+<tr><td>time</td>
+<td>The time the program gave when the value was recorded
+(<a class="reference internal" href="#time">Time</a>), or none for <tt class="docutils literal">Unset</tt> and <tt class="docutils literal">Initial</tt>.</td>
+</tr>
+<tr><td>validity</td>
+<td><tt class="docutils literal">Valid</tt>, <tt class="docutils literal">Invalid</tt> or <tt class="docutils literal">Unjudged</tt>: the outcome of the
+parameter's <tt class="docutils literal">ValidityCondition</tt> for this value, <tt class="docutils literal">Unjudged</tt>
+where it has none or it wasn't evaluated. See <a class="reference internal" href="#validity">Validity</a>.</td>
+</tr>
+<tr><td>sequence</td>
+<td>A count of the values recorded in the slot, which grows by one
+with each; a reader compares two to see whether the slot
+changed, and the history (<a class="reference internal" href="#instances-and-history">Instances and history</a>) is indexed
+by it. 64 bits, which can't wrap in any mission's life.</td>
+</tr>
+</tbody>
+</table>
+<p>Of these, value, raw value and the <tt class="docutils literal">Initial</tt> state exist; origin,
+time, validity and sequence are new, about 24 bytes a slot, all in
+arrays sized when the table is made. As an estimate only, a mission of
+10,000 slots adds about 240 kB.</p>
+</div>
+<div class="section" id="sizing-and-allocation">
+<h2><a class="toc-backref" href="#toc-entry-8">Sizing and allocation</a></h2>
+<p>The user's rule: once the software runs, nothing allocates unless a
+designation made at setup allows it. The table follows the store:</p>
+<ul class="simple">
+<li><strong>One entry per slot, made with the table.</strong> The slots are the
+store's: every parameter, a packet's or not, with an entry for each
+member and each element of its largest size. A program carries a
+<tt class="docutils literal">SlotId</tt> (an index), never a name, and the conditions compiled
+into the mission carry slot indices too: a reference that reaches
+the table is bound to its slot when the mission is read, so nothing
+is looked up by name while packets are decoded.</li>
+<li><strong>Strings and binary values</strong> have the room their encoding gives,
+as now. A string or binary <em>session variable</em> has no encoding to
+give one; today its room is zero, so it can hold nothing. Room for
+it comes from, in order: its type's <tt class="docutils literal">SizeRangeInCharacters</tt>
+maximum, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt> only (four
+bytes a character in UTF-8); else a size the program states in the
+table's limits for that parameter; else dynamic allocations. Without
+any of them, a condition or set that reaches such a value is refused
+when the table is made, naming the parameter and the three ways
+(<a class="reference internal" href="#d5">D5</a>). A value longer than its room is refused when it is
+recorded, as <tt class="docutils literal"><span class="pre">Store::set</span></tt> refuses one now, and never cut short.</li>
+<li><strong>Arrays with no largest size</strong> have no slots and are kept whole, as
+now. A reference into one from outside its packet is refused when the
+mission is read unless the mission is read with dynamic allocations;
+with them, its whole value grows as it needs.</li>
+<li><strong>History</strong> (<a class="reference internal" href="#instances-and-history">Instances and history</a>): a ring per slot that needs
+one, of the depth the mission needs, made with the table.</li>
+<li><strong>Snapshots</strong> for readers (<a class="reference internal" href="#thread-safety">Thread safety</a>) are tables of the same
+mission, made at setup; copying into one allocates nothing.</li>
+</ul>
+<p>Making the table can fail -- a limit not given, a mission of another
+table -- and says why, as <tt class="docutils literal"><span class="pre">Mission::store</span></tt> cannot today; so it
+returns a <tt class="docutils literal">Result</tt> (<a class="reference internal" href="#the-interface">The interface</a>).</p>
+</div>
+<div class="section" id="when-entries-change">
+<h2><a class="toc-backref" href="#toc-entry-9">When entries change</a></h2>
+<div class="section" id="within-one-packet">
+<h3>Within one packet</h3>
+<p>The order follows from 3.4.4's rule that the container's value wins
+where the container holds the parameter, and from the codec's rule that
+nothing is set unless the whole packet decodes:</p>
+<ol class="arabic">
+<li><p class="first"><strong>Decode</strong> into a <tt class="docutils literal">Scratch</tt>. Each condition met on the way -- an
+<tt class="docutils literal">IncludeCondition</tt>, a derived container's <tt class="docutils literal">RestrictionCriteria</tt>,
+a <tt class="docutils literal">DiscreteLookup</tt>'s criteria, a context calibrator's
+<tt class="docutils literal">ContextMatch</tt> -- reads each parameter it names from one of three
+places, decided when the mission is read, not while decoding:</p>
+<ol class="loweralpha simple">
+<li>the packet, where an entry before the condition holds the
+parameter (<tt class="docutils literal"><span class="pre">instance-zero</span></tt> and <tt class="docutils literal"><span class="pre">instance-past</span></tt> say which
+copy, as now);</li>
+<li>a later entry of the same packet: <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>'s <tt class="docutils literal"><span class="pre">forward-condition</span></tt>,
+whose planned <tt class="docutils literal">history</tt> reading is the table's entry;</li>
+<li>the table, where nothing in the container holds it: undefined
+168, settled by the Green Book.</li>
+</ol>
+<p>The table is only read here. A packet whose decoding fails leaves it
+as it was.</p>
+</li>
+<li><p class="first"><strong>Judge validity and alarms</strong> for the packet's values, with the
+packet's values first and the table's behind them (a <tt class="docutils literal">Look</tt> over
+both). A <tt class="docutils literal">ValidityCondition</tt> or an alarm that reads a parameter of
+another packet reads the table's entry, when the alarm is evaluated
+as <tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>). Whether an output an algorithm
+computes from this packet is read before or after it is recorded is
+<a class="reference internal" href="#o6">O6</a>.</p>
+</li>
+<li><p class="first"><strong>Commit</strong>: every slot the packet set is recorded at once, with the
+time the program gives, the origin &quot;packet&quot;, the validity step 2
+found, and one more in its sequence. Slots the packet didn't set
+(an entry left out by its <tt class="docutils literal">IncludeCondition</tt>, a parameter of
+another packet) keep their entries; that a left-out entry keeps its
+old value is what <tt class="docutils literal"><span class="pre">absent-initial:absent</span></tt> already says. A
+parameter the packet holds more than once is <a class="reference internal" href="#o1">O1</a>.</p>
+</li>
+<li><p class="first"><strong>Afterwards</strong> -- algorithms triggered by the packet, alarms over
+time, verifiers -- is the processor's (#241); each output it records
+is a value like a packet's.</p>
+</li>
+</ol>
+<p>Committing after judging, rather than before, matters only for values
+the packet doesn't hold: for those it holds, the packet's value comes
+first either way.</p>
+</div>
+<div class="section" id="across-packets">
+<h3>Across packets</h3>
+<p>Instance 0 is the value decommutated last (660.1-G-2, 3.4.4, p. 3-18):
+the last committed, in the order the program commits, whatever the
+values' own times. The specification and schema say &quot;current value&quot;
+and no more; the Green Book's words decide it, so the table follows
+them with no option, as <a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">the manual says of such points</a>. A program
+reprocessing archived packets, which COSMOS keeps out of its current
+value table with its &quot;stored&quot; flag, uses a table of its own for them
+(<a class="reference internal" href="#d6">D6</a>).</p>
+</div>
+<div class="section" id="other-writers">
+<h3>Other writers</h3>
+<p>Besides a packet's commit, a value is recorded by:</p>
+<ul class="simple">
+<li>the program, for a session variable or as an operator's setting;
+a <tt class="docutils literal">readOnly</tt> parameter is refused unless the program says it
+speaks for the data source (schema line 1077);</li>
+<li>an algorithm's output, a <tt class="docutils literal">ParameterToSet</tt> and a restore, all
+through the processor (#241); the user's ruling under
+<tt class="docutils literal"><span class="pre">instance-past</span></tt> makes each a recorded value like a packet's. Which
+stands when a packet and an algorithm both write one parameter is
+#241's U11.</li>
+</ul>
+<p>Every write goes through one function of the table, so the record
+(origin, time, sequence, history) is kept in one place.</p>
+</div>
+</div>
+<div class="section" id="no-value-yet-and-initial-values">
+<h2><a class="toc-backref" href="#toc-entry-10">No value yet, and initial values</a></h2>
+<p>An entry is <tt class="docutils literal">Unset</tt> until something records a value, unless the
+parameter has an <tt class="docutils literal">initialValue</tt>, which the table starts with, as the
+store does (state <tt class="docutils literal">Initial</tt>). XTCE doesn't say what a condition reading
+an <tt class="docutils literal">Unset</tt> entry gives: <a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>. tcs-xtce's options for it, one per
+context, are <tt class="docutils literal"><span class="pre">no-value-yet-alarm</span></tt>, <tt class="docutils literal"><span class="pre">-criterion</span></tt>, <tt class="docutils literal"><span class="pre">-input</span></tt>,
+<tt class="docutils literal"><span class="pre">-constraint</span></tt>, <tt class="docutils literal"><span class="pre">-significance</span></tt> and <tt class="docutils literal"><span class="pre">-time</span></tt>; most of their
+readings other than <tt class="docutils literal">reject</tt> are refused today as needing a processor
+or values across packets, and the table is what they need. The
+conformance suite has, as the user decided on 2026-12-22 (Q179, with
+Q316 dividing them on 2026-12-23), two more not yet in tcs-xtce's list:
+<tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt> for an alarm's <tt class="docutils literal">ContextMatch</tt> and
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> for a <tt class="docutils literal">ValidityCondition</tt>, each with
+<tt class="docutils literal">reject</tt>, <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, <tt class="docutils literal">false</tt> and <tt class="docutils literal">true</tt>. They come with the
+table. The decode-time conditions -- <tt class="docutils literal">IncludeCondition</tt>,
+<tt class="docutils literal">RestrictionCriteria</tt>, a calibrator's <tt class="docutils literal">ContextMatch</tt>, a lookup --
+have no such option on either list: <a class="reference internal" href="#o2">O2</a>.</p>
+<p>Whether an <tt class="docutils literal">initialValue</tt> counts among the recorded values that a
+negative instance reaches is <a class="reference internal" href="#o4">O4</a>.</p>
+</div>
+<div class="section" id="validity">
+<h2><a class="toc-backref" href="#toc-entry-11">Validity</a></h2>
+<p>The entry keeps the outcome of the value's <tt class="docutils literal">ValidityCondition</tt> beside
+the value, so that a reader in a later packet can act on it as one in
+the same packet does. Under <tt class="docutils literal"><span class="pre">validity-effect:mark-only</span></tt> and
+<tt class="docutils literal"><span class="pre">no-alarm</span></tt> that is all; under <tt class="docutils literal">withhold</tt> and
+<tt class="docutils literal"><span class="pre">withhold-calibration</span></tt>, a withheld value is absent to its readers &quot;as
+though the packet didn't hold it&quot; (<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>); across packets that wording has
+two meanings, <a class="reference internal" href="#o3">O3</a>.</p>
+<p>A <tt class="docutils literal">ValidityCondition</tt> judged for a value no packet brings (one set by
+a command, or an <tt class="docutils literal">initialValue</tt>) is the suite's
+<tt class="docutils literal"><span class="pre">validity-without-packet</span></tt> point (Q472, Q480), the processor's to
+judge; the table records the outcome.</p>
+</div>
+<div class="section" id="instances-and-history">
+<h2><a class="toc-backref" href="#toc-entry-12">Instances and history</a></h2>
+<p>Instance 0 is the entry. An instance of -<em>k</em> is the value recorded <em>k</em>
+values before it, counting every recorded value from any origin (the
+user's ruling under <tt class="docutils literal"><span class="pre">instance-past</span></tt>). The table keeps a ring of
+earlier values only for the slots that need one, as deep as the most
+negative instance of any reference that reaches the table for that
+parameter, found when the mission is read; <tt class="docutils literal">ParameterValueChange</tt> and
+<tt class="docutils literal">ThisParameterOperand</tt> add their needs when the processor is built
+(#241's &quot;(c) Sizing everything at load&quot;, which this replaces for
+values). A ring holds values, raw values where kept, times and
+validity, each in room made with the table; a string or binary value
+has its slot's room in every place of the ring.</p>
+<p>A negative instance read before that many values have come has no
+value yet (<a class="reference internal" href="#no-value-yet-and-initial-values">No value yet, and initial values</a>). Inside a container,
+<tt class="docutils literal"><span class="pre">instance-past</span></tt>'s readings stay as they are; its planned <tt class="docutils literal">history</tt>
+reading, an earlier packet's value, reads the ring.</p>
+<p>Positive instances stay refused (#241's U46).</p>
+<p>The alarm monitor keeps its own samples, which count only the values
+an alarm judged; it does not share the ring, as the two count
+different things.</p>
+</div>
+<div class="section" id="time">
+<h2><a class="toc-backref" href="#toc-entry-13">Time</a></h2>
+<p>Each write carries the time the program gives, which the table stores
+and never reads a clock for: a live program passes the time a packet
+arrived, a program reprocessing an archive passes each packet's time,
+and a test passes a virtual clock. Its type is #241's <tt class="docutils literal">Time</tt>, integer
+nanoseconds from an epoch the program names (#241's decision 6), which
+moves into <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> so that the table and the processor share
+it (<a class="reference internal" href="#d7">D7</a>). A packet's slots all get the one time. When
+<tt class="docutils literal">TimeAssociation</tt> is built, a value's own time (from its time
+parameter and offset) becomes a second field; until then nothing
+claims a value's generation time.</p>
+</div>
+<div class="section" id="thread-safety">
+<h2><a class="toc-backref" href="#toc-entry-14">Thread safety</a></h2>
+<p><tt class="docutils literal">ValueTable</tt> is <tt class="docutils literal">Send</tt> and <tt class="docutils literal">Sync</tt>, with no <tt class="docutils literal">Rc</tt>, <tt class="docutils literal">Cell</tt>,
+<tt class="docutils literal">RefCell</tt> or raw pointer; a compile-time assertion keeps it so.</p>
+<ul class="simple">
+<li><strong>One writer.</strong> Recording takes <tt class="docutils literal">&amp;mut self</tt>: a packet's commit,
+each other write, a restore. So one thread at a time writes, which
+Rust's borrow rules enforce without a lock of the table's own.</li>
+<li><strong>Readers.</strong> Decoding with the table, judging validity and alarms,
+and reading entries take <tt class="docutils literal">&amp;self</tt>, so any number of threads read at
+once while nothing writes.</li>
+<li><strong>Sharing.</strong> A program that reads on other threads while one thread
+decodes and commits wraps the table in <tt class="docutils literal"><span class="pre">std::sync::RwLock</span></tt>, as
+Yamcs's <tt class="docutils literal">LastValueCache</tt> guards its own (see <a class="reference internal" href="#terms-in-use">Terms in use</a>). A
+reader then holds a commit off only while it reads. A reader that
+must not hold one off at all, such as a display, asks the writing
+thread to copy the table into a snapshot made at setup
+(<tt class="docutils literal">copy_into</tt>), and reads that; the copy allocates nothing.</li>
+<li><strong>Decoding in parallel.</strong> Two packets decoded against one table at
+once both see the table as it was before either; decoded one after
+the other, the second sees the first's values. To keep the results
+those of the order the packets came in, decode and commit each packet
+in one step on the writing thread, as #241's <tt class="docutils literal">packet</tt> step does.
+Decoding in parallel stays possible for packets whose conditions read
+nothing the others write; the table doesn't check that, and says so
+in its documentation.</li>
+</ul>
+<p>Why no lock inside the table: a lock per entry costs on every read,
+and a lock-free scheme for values of any size (a sequence lock, or
+swapping whole copies) needs either <tt class="docutils literal">unsafe</tt> code, which the run-time
+codec has none of, or an allocation per swap (<a class="reference internal" href="#d4">D4</a>).</p>
+<p>C: an <tt class="docutils literal">xtce_dyn_table</tt> may be read by several threads at once through
+the functions taking a <tt class="docutils literal">const</tt> pointer while no thread writes; a write
+needs the only reference. The C++ wrapper says the same.</p>
+</div>
+<div class="section" id="persistence">
+<h2><a class="toc-backref" href="#toc-entry-15">Persistence</a></h2>
+<p><tt class="docutils literal">persistence</tt>, true by default, asks for values to survive a restart
+as far as the implementation can or defines (schema line 1080; 660.1-G-2
+4.3.3.8). The table has no storage of its own and does no I/O, so its
+extent, which this document defines, is: the program may save the
+table into a buffer and restore it, and when it does,</p>
+<ul class="simple">
+<li>a save writes the entries of the parameters whose <tt class="docutils literal">persistence</tt> is
+true, with their state, origin, time, validity and sequence, after a
+header naming the format's version and the mission's digest
+(<tt class="docutils literal"><span class="pre">xtce-digest</span></tt>'s);</li>
+<li>a restore refuses bytes of another digest or format version, naming
+both, and bytes that don't parse exactly; restored entries have the
+origin &quot;restore&quot;; every other entry keeps its <tt class="docutils literal">initialValue</tt> or
+stays <tt class="docutils literal">Unset</tt>;</li>
+<li>the most bytes a save can take is known when the table is made, so a
+program can make the buffer at setup.</li>
+</ul>
+<p>Whether to build it with the table or later, and whether a save should
+survive a changed document, are <a class="reference internal" href="#d8">D8</a>. Yamcs's <tt class="docutils literal">LastValueCache</tt> lists
+the values of the parameters flagged to persist in the same way.</p>
+</div>
+<div class="section" id="the-interface">
+<h2><a class="toc-backref" href="#toc-entry-16">The interface</a></h2>
+<p>A sketch, not final; names follow <tt class="docutils literal">dynxtce</tt>'s and wait on <a class="reference internal" href="#d1">D1</a>.</p>
+<p>Rust:</p>
+<pre class="literal-block">
+/// What the mission can't say about the table's room.
+pub struct TableLimits {
+    /// Room for session strings and binary values (see D5),
+    /// given at setup.
+    pub session_room: Vec&lt;(SlotId, usize)&gt;,
+    ...
+}
+
+impl Mission {
+    /// Makes a table with every entry and ring it will need.
+    pub fn value_table(&amp;self, limits: &amp;TableLimits)
+        -&gt; Result&lt;ValueTable, TableError&gt;;
+    /// Decodes as unpack does, reading the table where the
+    /// packet doesn't hold a parameter.
+    pub fn unpack_with(&amp;self, node: NodeId, bytes: &amp;[u8],
+        table: &amp;ValueTable, scratch: &amp;mut Scratch)
+        -&gt; Result&lt;NodeId, RunError&gt;;
+    // and classify_with, pack_with, validity_with,
+    // alarms_with and monitor_alarms_with, the same way
+}
+
+impl ValueTable {
+    pub fn commit(&amp;mut self, scratch: &amp;Scratch, t: Time)
+        -&gt; Result&lt;(), TableError&gt;;
+    pub fn set(&amp;mut self, slot: SlotId, v: Datum&lt;'_&gt;, t: Time,
+        by: Origin) -&gt; Result&lt;(), TableError&gt;;
+    pub fn entry(&amp;self, slot: SlotId) -&gt; Entry&lt;'_&gt;;
+    pub fn earlier(&amp;self, slot: SlotId, back: u32)
+        -&gt; Option&lt;Entry&lt;'_&gt;&gt;;
+    pub fn copy_into(&amp;self, out: &amp;mut ValueTable)
+        -&gt; Result&lt;(), TableError&gt;;
+    pub fn save_into(&amp;self, out: &amp;mut [u8])
+        -&gt; Result&lt;usize, TableError&gt;;
+    pub fn restore(&amp;mut self, bytes: &amp;[u8])
+        -&gt; Result&lt;(), TableError&gt;;
+    pub fn store(&amp;self) -&gt; &amp;Store;
+}
+</pre>
+<p><tt class="docutils literal">Entry</tt> gives the value as a <tt class="docutils literal">Datum</tt> borrowed from the table, the
+raw value as a <tt class="docutils literal">RawValue</tt>, and the state, origin, time, validity and
+sequence. <tt class="docutils literal">TableError</tt> carries numbers and handles, never text
+(<tt class="docutils literal">Foreign</tt>, <tt class="docutils literal">ReadOnly { slot }</tt>, <tt class="docutils literal">TooLong { slot, room }</tt>,
+<tt class="docutils literal">Digest</tt>, <tt class="docutils literal">Format { at }</tt>), and <tt class="docutils literal"><span class="pre">Mission::describe_into</span></tt> writes
+its message into the caller's buffer, as for <tt class="docutils literal">RunError</tt>. <tt class="docutils literal">unpack</tt>
+and the other existing functions keep their signatures; given a
+packet whose conditions read the table, they fail with
+<tt class="docutils literal"><span class="pre">RunError::Unsupported</span></tt> naming the <tt class="docutils literal">_with</tt> function to use, so no
+existing program's results change silently.</p>
+<p>C, in <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>, declared in the one header <tt class="docutils literal">tcsxtce.h</tt>:
+every fallible function returns an <tt class="docutils literal">xtce_dyn_result</tt> by value, values
+through out-parameters, messages through <tt class="docutils literal">xtce_dyn_describe</tt> into the
+caller's buffer; no errno, no &quot;last error&quot;:</p>
+<pre class="literal-block">
+xtce_dyn_result xtce_dyn_table_new(const xtce_dyn_mission *m,
+        const xtce_dyn_table_limits *limits,
+        xtce_dyn_table **out);
+xtce_dyn_result xtce_dyn_unpack_with(const xtce_dyn_mission *m,
+        xtce_dyn_node n, const uint8_t *data, size_t len,
+        const xtce_dyn_table *t, xtce_dyn_scratch *s,
+        xtce_dyn_node *out);
+xtce_dyn_result xtce_dyn_table_commit(xtce_dyn_table *t,
+        const xtce_dyn_scratch *s, int64_t time);
+xtce_dyn_result xtce_dyn_table_entry(const xtce_dyn_table *t,
+        xtce_dyn_slot slot, xtce_dyn_entry *out);
+void xtce_dyn_table_free(xtce_dyn_table *t);
+</pre>
+<p>C++ wraps it as <tt class="docutils literal"><span class="pre">tcsxtce::ValueTable</span></tt>, each fallible call returning
+<tt class="docutils literal"><span class="pre">std::expected</span></tt> and never throwing. Python gets
+<tt class="docutils literal">tcsxtce_parse.dynxtce.ValueTable</tt> from the existing extension, a
+bridge to the Rust type, raising the package's existing exceptions as
+its other classes do (Python is not embedded).</p>
+</div>
+</div>
+<div class="section" id="refusals-it-lifts">
+<h1><a class="toc-backref" href="#toc-entry-17">Refusals it lifts</a></h1>
+<table border="1" class="docutils">
+<colgroup>
+<col width="24%" />
+<col width="76%" />
+</colgroup>
+<thead valign="bottom">
+<tr><th class="head">Issue</th>
+<th class="head">What changes</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>undefined 168 (#310)</td>
+<td>Every condition #310 refuses as not yet supported reads the
+table: telemetry <tt class="docutils literal">IncludeCondition</tt> and <tt class="docutils literal">RestrictionCriteria</tt>,
+a command container's <tt class="docutils literal">IncludeCondition</tt> on a parameter, a
+calibrator's <tt class="docutils literal">ContextMatch</tt>, a <tt class="docutils literal">DiscreteLookup</tt>'s criteria,
+<tt class="docutils literal">AlarmConditions</tt>, an alarm's <tt class="docutils literal">ContextMatch</tt> and a
+<tt class="docutils literal">ValidityCondition</tt>. Its &quot;Not implemented&quot; entry goes. The
+generated codecs keep refusing (<a class="reference internal" href="#d9">D9</a>).</td>
+</tr>
+<tr><td>contradictory 79</td>
+<td><tt class="docutils literal"><span class="pre">forward-condition:history</span></tt> becomes buildable: an
+<tt class="docutils literal">IncludeCondition</tt> on a later value reads the table, and, as
+planned, a derived container's <tt class="docutils literal">RestrictionCriteria</tt> on its
+own entries too.</td>
+</tr>
+<tr><td>incomplete 17</td>
+<td><tt class="docutils literal"><span class="pre">alarm-reevaluation:own-update</span></tt> reads the latest value of a
+parameter from another packet instead of refusing it (known
+fault 13). <tt class="docutils literal"><span class="pre">any-named</span></tt> still needs the processor, which
+evaluates again when another parameter changes; the sequence
+numbers tell it which did.</td>
+</tr>
+<tr><td>undefined 129</td>
+<td>The readings other than <tt class="docutils literal">reject</tt> of <tt class="docutils literal"><span class="pre">no-value-yet-alarm</span></tt> and
+<tt class="docutils literal"><span class="pre">no-value-yet-criterion</span></tt> can be built for values across
+packets; the suite's <tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt> and
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> join tcs-xtce's list. <tt class="docutils literal"><span class="pre">-input</span></tt>,
+<tt class="docutils literal"><span class="pre">-constraint</span></tt>, <tt class="docutils literal"><span class="pre">-significance</span></tt> and <tt class="docutils literal"><span class="pre">-time</span></tt> still wait for
+the processor, which evaluates those contexts.</td>
+</tr>
+<tr><td>undefined 90</td>
+<td><tt class="docutils literal"><span class="pre">instance-past</span></tt>'s planned history reading reads the rings.</td>
+</tr>
+<tr><td>undefined 37</td>
+<td><tt class="docutils literal"><span class="pre">absent-initial</span></tt>'s planned <tt class="docutils literal"><span class="pre">last-value</span></tt> reading reads the
+entry (and see <a class="reference internal" href="#o7">O7</a>).</td>
+</tr>
+<tr><td>known faults</td>
+<td>13 (alarm context, validity or criterion from another
+container); 16's <tt class="docutils literal"><span class="pre">seq-context-calibrator-other-packet</span></tt>; and the
+2026-12-25 fault in which an <tt class="docutils literal">IncludeCondition</tt> on a local
+parameter with no encoding is refused (suite
+<tt class="docutils literal"><span class="pre">named-raw-no-encoding</span></tt>).</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section" id="fit-with-the-processor-design">
+<h1><a class="toc-backref" href="#toc-entry-18">Fit with the processor design</a></h1>
+<p>#241's &quot;Proposed shape&quot; already has the parts: its <em>Values</em> module is
+&quot;the <tt class="docutils literal">Store</tt> with time, source and history per slot&quot;, read through a
+<tt class="docutils literal">Look</tt> with the packet on top, and its requirement R10 is this
+table's purpose. The table is that module, designed in full and built
+first, because the codec needs it before the processor exists. #241
+would change in these places, none of which this document edits:</p>
+<ol class="arabic simple">
+<li><strong>Where the values live.</strong> <em>Values</em> moves from the processor crate
+to <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> (<a class="reference internal" href="#where-it-lives">Where it lives</a>); the processor owns a
+<tt class="docutils literal">ValueTable</tt> and calls the codec's <tt class="docutils literal">_with</tt> functions. Its
+decision 2 stands for everything else.</li>
+<li><strong>Phase 1.</strong> &quot;The values with history&quot; leaves phase 1 for a phase
+before it, this table, which also lifts undefined 168 in the codec
+alone; the processor's phase 1 builds on it.</li>
+<li><strong>Time.</strong> <tt class="docutils literal">Time</tt> (decision 6) moves to <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt> with
+the table.</li>
+<li><strong>The step's order.</strong> #241 commits a packet's values, runs its
+algorithms, then checks alarms. Here validity and alarms are judged
+before the commit, with the packet over the table, which gives the
+same values for the packet's own parameters; for an algorithm's
+output derived from the same packet the two orders differ, which is
+<a class="reference internal" href="#o6">O6</a>, and #241's step should follow its decision.</li>
+<li><strong>U14</strong> (a value from another packet never received) is overtaken
+by undefined 129's options and the suite's <tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt>
+and <tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> (Q179, Q316), and, for decode-time
+conditions, by <a class="reference internal" href="#o2">O2</a>.</li>
+<li><strong>U15</strong> (a value the packet holds later) is <tt class="docutils literal"><span class="pre">forward-condition</span></tt>
+(contradictory 79), whose <tt class="docutils literal">history</tt> reading reads this table; and
+where the packet holds the value earlier, 3.4.4's container
+precedence settles it. U15 can point to those and close.</li>
+<li><strong>U16</strong> (what an instance counts across packets) is settled by the
+user's ruling under <tt class="docutils literal"><span class="pre">instance-past</span></tt> (Q151, Q206): every recorded
+value, from any origin. U16's &quot;reject where a parameter has more
+than one source&quot; no longer applies.</li>
+<li><strong>Its line &quot;the last recorded value&quot;</strong> (U32, <tt class="docutils literal">ParameterValueChange</tt>)
+and <strong>&quot;no current value&quot;</strong> (U50, <tt class="docutils literal">ThisParameterOperand</tt> in a
+<tt class="docutils literal">Derivation</tt>) read the table's <tt class="docutils literal">Unset</tt> state and ring; nothing
+in their readings changes.</li>
+<li><strong>(c) Sizing everything at load</strong>: the slot and the history per
+parameter are the table's, sized as <a class="reference internal" href="#sizing-and-allocation">Sizing and allocation</a> says,
+including room for session strings (<a class="reference internal" href="#d5">D5</a>).</li>
+</ol>
+</div>
+<div class="section" id="decisions-for-the-user">
+<h1><a class="toc-backref" href="#toc-entry-19">Decisions for the user</a></h1>
+<p>Design choices, not points of XTCE; each gives a recommendation.</p>
+<dl class="docutils" id="d1">
+<dt>D1. <strong>The name.</strong> (1) <tt class="docutils literal">ValueTable</tt>, &quot;the current value table&quot; in the</dt>
+<dd>documentation, with the Green Book's &quot;conceptual value table&quot; named
+beside it; (2) <tt class="docutils literal">CurrentValues</tt>; (3) <tt class="docutils literal">Cvt</tt>, short but opaque to a
+reader outside ground systems; (4) <tt class="docutils literal">LastValues</tt>, after Yamcs.
+Recommended: 1.</dd>
+</dl>
+<dl class="docutils" id="d2">
+<dt>D2. <strong>Its own type or more of Store.</strong> (1) A <tt class="docutils literal">ValueTable</tt> holding a</dt>
+<dd><tt class="docutils literal">Store</tt>, adding the record of each value; (2) the record added to
+<tt class="docutils literal">Store</tt> itself, every store keeping time and history; (3) a table
+with storage of its own. Recommended: 1: a store made to pack one
+command carries none of it, and no storage code is written twice.</dd>
+</dl>
+<dl class="docutils" id="d3">
+<dt>D3. <strong>The codec's functions.</strong> (1) New <tt class="docutils literal">_with</tt> functions taking the</dt>
+<dd>table, the existing ones unchanged and refusing what needs it; (2)
+a table argument, optional, added to the existing functions, which
+breaks every caller. Recommended: 1.</dd>
+</dl>
+<dl class="docutils" id="d4">
+<dt>D4. <strong>Sharing between threads.</strong> (1) No lock inside; the program's</dt>
+<dd><tt class="docutils literal">RwLock</tt>, and <tt class="docutils literal">copy_into</tt> snapshots for readers that mustn't
+hold off a commit; (2) a <tt class="docutils literal">RwLock</tt> inside the table; (3) a
+lock-free double buffer. Recommended: 1 (<a class="reference internal" href="#thread-safety">Thread safety</a> says
+why); 2 hides a cost every single-threaded program pays, and 3
+needs <tt class="docutils literal">unsafe</tt> or allocation.</dd>
+</dl>
+<dl class="docutils" id="d5">
+<dt>D5. <strong>Room for session strings and binary values</strong>: from</dt>
+<dd><tt class="docutils literal">SizeRangeInCharacters</tt> under <tt class="docutils literal"><span class="pre">size-range:characters</span></tt>, else a
+size in <tt class="docutils literal">TableLimits</tt>, else dynamic allocations, else refused when
+the table is made, the refusal naming all three. Recommended: as
+stated; the alternative, room for the longest literal the document
+gives the parameter, would let a later set fail at run time.</dd>
+</dl>
+<dl class="docutils" id="d6">
+<dt>D6. <strong>Archived data.</strong> (1) No flag: a program reprocessing archived</dt>
+<dd>packets makes a second table; (2) a &quot;stored&quot; flag on <tt class="docutils literal">commit</tt>
+that leaves the table as it was, as COSMOS's interface flag does.
+Recommended: 1; under 2, a stored packet's conditions would read
+live values, mixing two timelines.</dd>
+</dl>
+<dl class="docutils" id="d7">
+<dt>D7. <strong>Time.</strong> #241's <tt class="docutils literal">Time</tt>, moved into <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>, one per</dt>
+<dd>commit; <tt class="docutils literal">i64</tt> or <tt class="docutils literal">i128</tt> settled when it is built.
+Recommended: as stated.</dd>
+</dl>
+<dl class="docutils" id="d8">
+<dt>D8. <strong>Persistence.</strong> (1) Save and restore as <a class="reference internal" href="#persistence">Persistence</a></dt>
+<dd>describes, bound to the mission's digest, built in a phase after
+the table; (2) the same, built with the table; (3) none: the
+documentation says tcs-xtce keeps nothing across a restart.
+Recommended: 1. Keying saved entries by name, so that a save
+survives an edited document, is possible later; it needs rules for
+a parameter whose type changed, which are new design points.</dd>
+</dl>
+<dl class="docutils" id="d9">
+<dt>D9. <strong>Generated codecs.</strong> (1) They keep refusing a condition that</dt>
+<dd>reads the table, until #241's decision 8 (option 2, a processor fed
+the packet's bytes) gives them one; (2) a table in each generated
+runtime (Rust, C, Python). Recommended: 1; 2 is a second
+implementation of the table in each language.</dd>
+</dl>
+</div>
+<div class="section" id="open-points">
+<h1><a class="toc-backref" href="#toc-entry-20">Open points</a></h1>
+<p>Points where XTCE's documents leave the table's behaviour undefined,
+incomplete, ambiguous or contradictory, which the design needs read. None
+is decided: each waits for the user. &quot;Reject&quot; means the default refuses
+what the readings treat differently, naming the option that relaxes it.</p>
+<dl class="docutils" id="o1">
+<dt>O1. <strong>A parameter one packet holds more than once</strong>: which copy the</dt>
+<dd>table records, and whether the others enter its history. The
+schema's annotation makes instance 0 a container's first value, the
+Green Book the value decommutated last (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>, whose <tt class="docutils literal"><span class="pre">instance-zero</span></tt>
+reads only references inside the packet). Readings: (a) <tt class="docutils literal">reject</tt>
+such a packet's commit where a reference reaches the table for that
+parameter; (b) <tt class="docutils literal"><span class="pre">each-in-order</span></tt>: each copy is recorded in order,
+so the last is instance 0 and the earlier ones are its history, as
+the Green Book reads instance 0; (c) <tt class="docutils literal">first</tt>: only the first is
+recorded. Recommendation: reject by default; offer (b) and (c).
+Today a second copy has no slot and is kept whole, so the store
+holds the first.</dd>
+</dl>
+<dl class="docutils" id="o2">
+<dt>O2. <strong>A decode-time condition reading a parameter with no value yet.</strong></dt>
+<dd>An <tt class="docutils literal">IncludeCondition</tt>, <tt class="docutils literal">RestrictionCriteria</tt>, calibrator
+<tt class="docutils literal">ContextMatch</tt> or lookup reads a table entry that is <tt class="docutils literal">Unset</tt>:
+undefined 129, but none of its contexts covers these. Readings: (a)
+<tt class="docutils literal">reject</tt>: refuse a document where such a condition can read a
+parameter with no <tt class="docutils literal">initialValue</tt> from the table; (b) <tt class="docutils literal">false</tt>:
+the comparison doesn't hold (the entry is left out, the derived
+container doesn't match, the next context or the default calibrator
+applies, the lookup takes its next entry); (c) <tt class="docutils literal">true</tt>: it holds;
+(d) <tt class="docutils literal"><span class="pre">packet-error</span></tt>: decoding the packet fails, naming the
+parameter. A <tt class="docutils literal">wait</tt> reading doesn't fit: decoding can't wait for
+a later packet. Recommendation: reject by default; offer (b), (c)
+and (d), as a new context of undefined 129.</dd>
+</dl>
+<dl class="docutils" id="o3">
+<dt>O3. <strong>A withheld value across packets.</strong> Under <tt class="docutils literal"><span class="pre">validity-effect</span></tt>'s</dt>
+<dd>withhold readings, a value whose <tt class="docutils literal">ValidityCondition</tt> doesn't hold
+is absent to its readers as though the packet didn't hold it. A
+reader in another packet then reads the table, and &quot;as though the
+packet didn't hold it&quot; could mean either: (a) <tt class="docutils literal">reject</tt>: refuse
+a withhold reading where a reference from another packet reads
+such a parameter; (b) <tt class="docutils literal"><span class="pre">no-value</span></tt>: the entry reads as having no
+value, so that the context's <tt class="docutils literal"><span class="pre">no-value-yet</span></tt> option decides; (c)
+<tt class="docutils literal"><span class="pre">last-valid</span></tt>: the reader gets the latest value that was valid,
+the table keeping it beside the latest value. Recommendation: reject
+by default; offer (b) and (c). (c) needs a second value per slot
+with a <tt class="docutils literal">ValidityCondition</tt>, sized at setup.</dd>
+</dl>
+<dl class="docutils" id="o4">
+<dt>O4. <strong>An initialValue in the history.</strong> Before any value comes, instance</dt>
+<dd>0 is the <tt class="docutils literal">initialValue</tt> (it is the parameter's value, and
+undefined 129's <tt class="docutils literal">reject</tt> already treats it as one). Once one
+comes, nothing says whether instance -1 is the <tt class="docutils literal">initialValue</tt> or
+has no value. Readings: (a) <tt class="docutils literal">reject</tt>: refuse a negative instance
+from the table on a parameter with an <tt class="docutils literal">initialValue</tt>; (b)
+<tt class="docutils literal">counts</tt>: the <tt class="docutils literal">initialValue</tt> is the first recorded value; (c)
+<tt class="docutils literal"><span class="pre">not-counted</span></tt>: only values recorded after setup count.
+Recommendation: reject by default; offer (b) and (c).</dd>
+</dl>
+<dl class="docutils" id="o5">
+<dt>O5. <strong>The raw value of a value no packet gave.</strong> A reference with</dt>
+<dd><tt class="docutils literal">useCalibratedValue</tt> false reads the raw value; a value set by the
+program, an algorithm, a <tt class="docutils literal">ParameterToSet</tt> or an <tt class="docutils literal">initialValue</tt>
+has none until it is encoded (<tt class="docutils literal"><span class="pre">RawValue::NotYetEncoded</span></tt>). For a
+type with no encoding the suite's <tt class="docutils literal"><span class="pre">raw-no-encoding</span></tt> already
+decides; this is a type with one. Readings: (a) <tt class="docutils literal">reject</tt>: refuse
+such a reference where a value without a raw value can reach it;
+(b) <tt class="docutils literal">encode</tt>: work out the raw value as packing would, through the
+type's calibrator and encoding, refusing the value where that
+isn't exact; (c) <tt class="docutils literal"><span class="pre">no-value</span></tt>: read it as no value yet.
+Recommendation: reject by default; offer (b) and (c).</dd>
+</dl>
+<dl class="docutils" id="o6">
+<dt>O6. <strong>A packet's alarms and validity, and outputs derived from it.</strong></dt>
+<dd>An alarm or <tt class="docutils literal">ValidityCondition</tt> of a packet's parameter
+that reads a parameter an algorithm computes from that packet: XTCE
+doesn't say whether it reads the output computed from this packet
+or the one before. Readings: (a) <tt class="docutils literal">reject</tt>: refuse such an alarm
+or condition; (b) <tt class="docutils literal"><span class="pre">after-derivation</span></tt>: algorithms run, and their
+outputs are recorded, before the packet's alarms and validity are
+judged (#241's order); (c) <tt class="docutils literal"><span class="pre">before-derivation</span></tt>: judged first, with
+the outputs from earlier packets. Recommendation: reject by default;
+offer (b) and (c). Related to, but not the same as, #241's U3-U5.</dd>
+</dl>
+<dl class="docutils" id="o7">
+<dt>O7. <strong>A parameter of the container that this packet left out.</strong> A</dt>
+<dd>condition names a parameter that an entry before it holds, but the
+entry's <tt class="docutils literal">IncludeCondition</tt> left it out of this packet. 3.4.4 makes
+the container take precedence where it holds the parameter, which
+it doesn't this time. Readings: (a) <tt class="docutils literal">reject</tt>; (b) <tt class="docutils literal">absent</tt>: the
+packet's value is absent, as tcs-xtce reads it today; (c)
+<tt class="docutils literal"><span class="pre">last-value</span></tt>: the table's entry, the value from the last packet
+that held it. This extends <a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>, whose <tt class="docutils literal"><span class="pre">absent-initial</span></tt> plans a
+<tt class="docutils literal"><span class="pre">last-value</span></tt> reading for parameters with an <tt class="docutils literal">initialValue</tt>.
+Recommendation: reject by default, as an option of undefined 37's;
+offer (b) and (c). (b) is today's behaviour, which accepts such a
+document without a word; making reject the default would refuse
+documents accepted now, so it is the user's to choose.</dd>
+</dl>
+</div>
+<div class="section" id="testing">
+<h1><a class="toc-backref" href="#toc-entry-21">Testing</a></h1>
+<div class="section" id="the-conformance-suite">
+<h2><a class="toc-backref" href="#toc-entry-22">The conformance suite</a></h2>
+<p>The suite's tests that would change outcome for tcs-xtce, by group:</p>
+<ul class="simple">
+<li><strong>Values from another packet</strong> (undefined 168):
+<tt class="docutils literal"><span class="pre">alarm-context-other-packet</span></tt>, <tt class="docutils literal"><span class="pre">alarm-validity-other-packet</span></tt>,
+<tt class="docutils literal"><span class="pre">seq-context-calibrator-other-packet</span></tt>, and the parts of
+<tt class="docutils literal"><span class="pre">named-reevaluation-count</span></tt> under <tt class="docutils literal"><span class="pre">own-update</span></tt>: refused today,
+each to pass.</li>
+<li><strong>No value yet</strong>: <tt class="docutils literal"><span class="pre">named-no-value-yet-context</span></tt> and
+<tt class="docutils literal"><span class="pre">named-no-value-yet-validity</span></tt>, &quot;unstated&quot; for tcs-xtce today,
+selectable once the two options join tcs-xtce's list;
+<tt class="docutils literal"><span class="pre">named-no-value-yet-alarm</span></tt> and <tt class="docutils literal"><span class="pre">named-no-value-yet-criterion</span></tt>'s
+readings other than <tt class="docutils literal">reject</tt>.</li>
+<li><strong>Forward conditions</strong>: <tt class="docutils literal"><span class="pre">forward-condition</span></tt> and
+<tt class="docutils literal"><span class="pre">forward-condition-include</span></tt> under <tt class="docutils literal">history</tt>, which tcs-xtce lacks
+(<tt class="docutils literal"><span class="pre">ics/tcs-xtce.toml</span></tt>).</li>
+<li><strong>Session variables and local parameters</strong>: <tt class="docutils literal"><span class="pre">named-raw-no-encoding</span></tt>
+(the 2026-12-25 fault); <tt class="docutils literal"><span class="pre">excmd-local-no-encoding</span></tt> and
+<tt class="docutils literal"><span class="pre">named-validity-without-packet</span></tt> and <tt class="docutils literal"><span class="pre">-initial</span></tt> once the processor
+sets values. <tt class="docutils literal"><span class="pre">session-scope</span></tt> stays untestable, for the reason its
+test gives.</li>
+<li><strong>Instances</strong>: <tt class="docutils literal"><span class="pre">named-instance-past</span></tt> and <tt class="docutils literal"><span class="pre">alg-instance-past</span></tt> for
+references that reach the table, with the history reading.</li>
+<li><strong>Each open point</strong>: a test per reading of <a class="reference internal" href="#o1">O1</a>-<a class="reference internal" href="#o7">O7</a> once decided,
+each where its readings differ, and its <tt class="docutils literal">reject</tt>.</li>
+</ul>
+</div>
+<div class="section" id="tcs-xtce-s-own-tests">
+<h2><a class="toc-backref" href="#toc-entry-23">tcs-xtce's own tests</a></h2>
+<ul class="simple">
+<li><strong>Each entry field</strong>: state, origin, time, validity and sequence after
+a commit, a set, a left-out entry and a failed decode (which changes
+nothing).</li>
+<li><strong>Precedence</strong>: a condition reading a parameter the packet holds
+earlier, later (each <tt class="docutils literal"><span class="pre">forward-condition</span></tt> reading) and not at all,
+with the table holding a different value each time.</li>
+<li><strong>Order</strong>: two packets committed in either order give instance 0 of
+the later commit, whatever their times.</li>
+<li><strong>History</strong>: rings at their depth; a negative instance before enough
+values have come; the ring of a string at its room.</li>
+<li><strong>Room</strong>: a session string with each source of room, and refused with
+none, naming the three; a value too long refused, never cut.</li>
+<li><strong>No allocation</strong>: a counting allocator over every call after
+<tt class="docutils literal">value_table</tt>, as the run-time codec's check does, with and without
+dynamic allocations.</li>
+<li><strong>Threads</strong>: <tt class="docutils literal">Send</tt> and <tt class="docutils literal">Sync</tt> asserted at compile time; readers
+on several threads under a <tt class="docutils literal">RwLock</tt> while one commits, the results
+those of the commits' order.</li>
+<li><strong>Persistence</strong>: a save restored gives the same entries for
+<tt class="docutils literal">persistence</tt> true and initial ones for the rest; a save of another
+digest, another format version, or cut short, refused, naming why.</li>
+<li><strong>Existing functions</strong>: <tt class="docutils literal">unpack</tt> given a packet that needs the table
+fails, naming <tt class="docutils literal">unpack_with</tt>; every existing test's results
+unchanged.</li>
+<li><strong>Bridges</strong>: the same cases through C, C++ and Python.</li>
+</ul>
+<p>Each fault found gets a test that fails without its fix.</p>
+</div>
+</div>
+<div class="section" id="phases">
+<h1><a class="toc-backref" href="#toc-entry-24">Phases</a></h1>
+<p>A guess, from the size of the store and of #310:</p>
+<ol class="arabic simple">
+<li>The table: entries, room, commit, set, entry reading, <tt class="docutils literal">Time</tt>;
+decoding, packing, validity and alarms reading it; undefined 168's
+refusals lifted; the bridges. About 1.5 weeks.</li>
+<li>The readings: <tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt> and <tt class="docutils literal"><span class="pre">-validity</span></tt>,
+<tt class="docutils literal"><span class="pre">forward-condition:history</span></tt>, <tt class="docutils literal"><span class="pre">alarm-reevaluation:own-update</span></tt>
+across packets, and the open points as decided. About 1 week,
+depending on the decisions.</li>
+<li>History rings and <tt class="docutils literal"><span class="pre">instance-past</span></tt>'s history reading. About 3
+days.</li>
+<li>Snapshots and persistence (<a class="reference internal" href="#d8">D8</a>). About 3 days.</li>
+</ol>
+<p>About 3 weeks in all, a guess; phases 3 and 4 can run beside 2. The
+open points of each phase must be decided before it starts.</p>
+</div>
+<div class="section" id="references">
+<h1><a class="toc-backref" href="#toc-entry-25">References</a></h1>
+<ul class="simple">
+<li>CCSDS, <em>XML Telemetric and Command Exchange (XTCE)---Element
+Description</em>, CCSDS 660.1-G-2 (an Informational Report, the Green
+Book), issue of August 2021.
+<a class="reference external" href="https://public.ccsds.org/Pubs/660x1g2.pdf">https://public.ccsds.org/Pubs/660x1g2.pdf</a> (checked
+2026-12-26). Sections 3.4.4 (pp. 3-17, 3-18), 4.3.2.3.6 (p. 4-56),
+4.3.3.4 (p. 4-125), 4.3.3.6 and 4.3.3.7 (p. 4-127), 4.3.3.8 and
+4.3.3.10 (p. 4-128), 4.3.3.12 (p. 4-130), 5.8.3 and 5.8.4 (p. 5-29),
+5.10 (p. 5-30).</li>
+<li>CCSDS, <em>XML Telemetric and Command Exchange (XTCE)</em>, Recommended
+Standard CCSDS 660.0-B-2 (the Blue Book), issue of February 2020,
+which adopts XTCE 1.2.
+<a class="reference external" href="https://public.ccsds.org/Pubs/660x0b2.pdf">https://public.ccsds.org/Pubs/660x0b2.pdf</a> (checked 2026-12-26).</li>
+<li>Object Management Group, <em>XML Telemetric and Command Exchange
+(XTCE)</em>, version 1.3, formal/26-06-09, March 2026, and its schema
+<tt class="docutils literal">SpaceSystem.xsd</tt> of 20250214 (<tt class="docutils literal"><span class="pre">xtce-1.3.xsd</span></tt> here):
+<tt class="docutils literal">ParameterInstanceRefType</tt> (lines 1033-1043), <tt class="docutils literal">ValidityCondition</tt>
+(line 1054), <tt class="docutils literal">readOnly</tt> (line 1075), <tt class="docutils literal">persistence</tt> (line 1080).
+<a class="reference external" href="https://www.omg.org/spec/XTCE/1.3/About-XTCE">https://www.omg.org/spec/XTCE/1.3/About-XTCE</a> and
+<a class="reference external" href="https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd">https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd</a> (both checked
+2026-12-26).</li>
+<li>OpenC3, Inc., <em>Telemetry</em>, OpenC3 COSMOS documentation, section
+&quot;Received Time and Packet Time&quot;, on the current value table and the
+stored flag. <a class="reference external" href="https://docs.openc3.com/docs/configuration/telemetry">https://docs.openc3.com/docs/configuration/telemetry</a>
+(checked 2026-12-26).</li>
+<li>OpenC3, Inc., <em>Class: OpenC3::CvtModel</em>, API documentation of the
+<tt class="docutils literal">openc3</tt> Ruby gem, version 6.9.1.
+<a class="reference external" href="https://www.rubydoc.info/gems/openc3/6.9.1/OpenC3/CvtModel">https://www.rubydoc.info/gems/openc3/6.9.1/OpenC3/CvtModel</a> (checked
+2026-12-26).</li>
+<li>Space Applications Services, <em>Parameter Retrieval</em>, Yamcs Server
+Manual, &quot;Parameter Cache options&quot;: <a class="reference external" href="https://docs.yamcs.org/yamcs-server-manual/services/instance/parameter-retrieval/">the manual's page</a> (checked 2026-12-26).</li>
+<li>Space Applications Services, <em>Class LastValueCache</em>, Yamcs Java API
+documentation (<tt class="docutils literal">org.yamcs.parameter</tt>), latest version: <a class="reference external" href="https://docs.yamcs.org/javadoc/yamcs/latest/org/yamcs/parameter/LastValueCache.html">the
+class's page</a> (checked 2026-12-26).</li>
+<li>tcs-xtce pull request #241, <tt class="docutils literal"><span class="pre">docs/processor-design.rst</span></tt>, the
+processor design, and #310, undefined 168: open for review.
+<a class="reference external" href="https://github.com/vomlehn/tcs-xtce/pull/241">https://github.com/vomlehn/tcs-xtce/pull/241</a> and
+<a class="reference external" href="https://github.com/vomlehn/tcs-xtce/pull/310">https://github.com/vomlehn/tcs-xtce/pull/310</a>.</li>
+</ul>
+</div>
+</div>
+</body>
+</html>
