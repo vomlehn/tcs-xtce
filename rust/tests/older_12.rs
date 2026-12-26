@@ -115,7 +115,7 @@ fn a_1_2_crc_without_an_offset_reads_as_offset_0_under_zero_offset() {
         &[
             "--dump-model",
             "--resolve-open",
-            "v12-crc-offset:zero-offset",
+            "v12-crc-offset:zero-offset,check-location:ignore",
         ],
     );
 }
@@ -146,7 +146,7 @@ fn a_1_2_crc_without_a_width_has_8_bits_a_byte_under_from_polynomial() {
             &[
                 "--dump-model",
                 "--resolve-open",
-                "v12-crc-width:from-polynomial",
+                "v12-crc-width:from-polynomial,check-location:ignore",
             ],
         );
     }
@@ -494,8 +494,7 @@ fn a_1_2_empty_context_alarm_is_refused_by_default() {
 /// The readings of the open points the alarm tests meet besides
 /// empty-context-alarm.
 const ALARM_READINGS: &str =
-    "alarm-bounds:bound-in-alarm,alarm-context-count:one-count,\
-     context-alarms:first-active";
+    "alarm-context-count:one-count,context-alarms:first-active";
 
 #[test]
 fn a_1_2_empty_context_alarm_is_no_alarm_under_no_alarm() {
@@ -598,11 +597,7 @@ fn a_1_2_picoseconds_change_rate_reads_as_1_3() {
     same(
         &time(NS12, "picoSeconds"),
         &time(NS13, "picoseconds"),
-        &[
-            "--dump-model",
-            "--resolve-open",
-            "alarm-bounds:bound-in-alarm",
-        ],
+        &["--dump-model", "--resolve-open", "change-too-few:normal"],
     );
 }
 

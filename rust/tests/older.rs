@@ -1,16 +1,17 @@
-//! Tests of reading XTCE 1.2 and 1.1 documents: each is converted to XTCE
-//! 1.3 and read, an older document giving what its 1.3 equivalent gives;
+//! Tests of reading XTCE 1.2 documents: each is converted to XTCE 1.3 and
+//! read, a 1.2 document giving what its 1.3 equivalent gives;
 //! a point where the older version is open is refused under `reject` and
 //! read by its reading otherwise; messages name the lines of the document
 //! as it was written; and `--match-implementation
 //! element-namespace:yamcs` still reads one by its elements' names alone.
+//! An XTCE 1.1 document is refused: tcs-xtce reads 1.2 and 1.3 only.
 //!
 //! The conversion needs OMG's XTCE schemas, which `make test-rust` fetches
 //! into references/ first.
 
 mod support;
 
-use support::{cli, NS12, NS13};
+use support::{cli, NS11, NS12, NS13};
 use tcs_xtce::cli::run;
 
 /// A mission whose binary field's size a count gives, plus 8 bits.
@@ -94,7 +95,7 @@ fn a_1_2_slope_left_out_is_refused_by_default() {
     assert!(err.contains("slope-1"), "{err}");
     // The LinearAdjustment is on line 13 of the document as written.
     assert!(err.contains("13:8: "), "{err}");
-    assert!(err.contains("Reading XTCE 1.2 and 1.1"), "{err}");
+    assert!(err.contains("Reading XTCE 1.2"), "{err}");
 }
 
 #[test]
@@ -139,6 +140,17 @@ fn messages_name_the_line_as_written() {
     assert_eq!(status, 1, "{err}");
     assert!(err.contains("'missing'"), "{err}");
     assert!(err.contains(&format!(": {line}:4: ")), "{err}");
+}
+
+#[test]
+fn a_1_1_document_is_refused_naming_the_versions_read() {
+    let (status, _, err) = dump(&sized(NS11, r#" slope="2""#), &[]);
+    assert_eq!(status, 1, "{err}");
+    assert!(err.contains("in XTCE 1.1's namespace"), "{err}");
+    assert!(
+        err.contains("tcs-xtce reads XTCE 1.2 and 1.3 only"),
+        "{err}"
+    );
 }
 
 #[test]

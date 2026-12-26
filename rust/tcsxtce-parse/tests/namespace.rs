@@ -85,24 +85,36 @@ fn no_namespace_is_refused() {
 }
 
 #[test]
-fn earlier_xtce_names_its_version_and_the_tools_that_read_it() {
-    for (ns, v) in [
-        ("http://www.omg.org/space/xtce", "1.1"),
-        ("http://www.omg.org/spec/XTCE/20180204", "1.2"),
-    ] {
-        let text = doc(&format!(r#"xmlns="{ns}" name="S""#), "");
-        let e = read(&text, None).unwrap_err();
-        assert!(e.contains(&format!("in XTCE {v}'s namespace")), "{e}");
-        assert!(e.contains("this library reads XTCE 1.3 alone"), "{e}");
-        assert!(e.contains("tcs-xtce command"), "{e}");
-        assert!(e.contains("tcs-xtcee convert FILE --to 1.3"), "{e}");
-        assert_eq!(read(&text, Some("element-namespace:yamcs")), Ok(()));
-        // The tree reader refuses it too.
-        let e = tcsxtce_parse::Document::from_bytes(text.as_bytes())
-            .unwrap_err()
-            .to_string();
-        assert!(e.contains("tcs-xtcee convert FILE --to 1.3"), "{e}");
-    }
+fn xtce_1_2_names_its_version_and_the_tools_that_read_it() {
+    let ns = "http://www.omg.org/spec/XTCE/20180204";
+    let text = doc(&format!(r#"xmlns="{ns}" name="S""#), "");
+    let e = read(&text, None).unwrap_err();
+    assert!(e.contains("in XTCE 1.2's namespace"), "{e}");
+    assert!(e.contains("this library reads XTCE 1.3 alone"), "{e}");
+    assert!(e.contains("tcs-xtce command"), "{e}");
+    assert!(e.contains("tcs-xtcee convert FILE --to 1.3"), "{e}");
+    assert_eq!(read(&text, Some("element-namespace:yamcs")), Ok(()));
+    // The tree reader refuses it too.
+    let e = tcsxtce_parse::Document::from_bytes(text.as_bytes())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("tcs-xtcee convert FILE --to 1.3"), "{e}");
+}
+
+#[test]
+fn xtce_1_1_is_refused_as_a_version_not_read() {
+    let ns = "http://www.omg.org/space/xtce";
+    let text = doc(&format!(r#"xmlns="{ns}" name="S""#), "");
+    let e = read(&text, None).unwrap_err();
+    assert!(e.contains("in XTCE 1.1's namespace"), "{e}");
+    assert!(e.contains("tcs-xtce reads XTCE 1.2 and 1.3 only"), "{e}");
+    assert!(!e.contains("tcs-xtcee convert"), "{e}");
+    // Yamcs reads elements by their names alone, whatever the namespace.
+    assert_eq!(read(&text, Some("element-namespace:yamcs")), Ok(()));
+    let e = tcsxtce_parse::Document::from_bytes(text.as_bytes())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("tcs-xtce reads XTCE 1.2 and 1.3 only"), "{e}");
 }
 
 #[test]

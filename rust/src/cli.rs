@@ -159,12 +159,12 @@ options:
                         times counted from the TAI, GPS or J2000 epochs with,
                         instead of the table built in
   --download-schemas    download from OMG any XTCE schema that reading an
-                        XTCE 1.2 or 1.1 document needs and this machine
-                        hasn't, rather than stopping (see 'Reading XTCE 1.2
-                        and 1.1' in the manual)
-  --list-dropped        list each descriptive item of an XTCE 1.2 or 1.1
-                        document that XTCE 1.3 has no place for, and so is
-                        left out, instead of only counting them
+                        XTCE 1.2 document needs and this machine hasn't,
+                        rather than stopping (see 'Reading XTCE 1.2' in the
+                        manual)
+  --list-dropped        list each descriptive item of an XTCE 1.2 document
+                        that XTCE 1.3 has no place for, and so is left out,
+                        instead of only counting them
 ";
 
 /// The options that take a value, with the choices of those that have

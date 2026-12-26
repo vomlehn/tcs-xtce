@@ -283,7 +283,7 @@ pub fn unhex(h: &str) -> Vec<u8> {
         .collect()
 }
 
-/// The namespace of XTCE 1.1.
+/// The namespace of XTCE 1.1, which tcs-xtce refuses.
 pub const NS11: &str = "http://www.omg.org/space/xtce";
 
 /// The namespace of XTCE 1.2.
@@ -395,13 +395,12 @@ pub fn same<S: AsRef<str>>(older: &str, newer: &str, opts: &[S]) {
 ///
 /// The document.
 fn ordered(ns: &str, order: &str) -> String {
-    let unit = if ns == NS11 { "<UnitSet/>" } else { "" };
     doc(
         ns,
         &format!(
             r#" <TelemetryMetaData>
   <ParameterTypeSet>
-   <IntegerParameterType name="U8" signed="false">{unit}
+   <IntegerParameterType name="U8" signed="false">
     <IntegerDataEncoding sizeInBits="8"/>
    </IntegerParameterType>
   </ParameterTypeSet>
@@ -430,7 +429,7 @@ fn ordered(ns: &str, order: &str) -> String {
 ///
 /// # Arguments
 ///
-/// * `ns`   - The namespace of the older version, 1.1's or 1.2's.
+/// * `ns`   - The namespace of the older version, 1.2's.
 /// * `also` - Readings its version's other points need, each as
 ///            `ISSUE:RESOLUTION`.
 pub fn container_order(ns: &str, also: &[&str]) {

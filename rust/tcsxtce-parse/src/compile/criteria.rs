@@ -1521,8 +1521,8 @@ fn universal_char(
     }
 }
 
-/// Reads C's escapes in a string's initialValue, which the XTCE 1.1
-/// schema (line 2128) says may hold escape sequences in C's style, with
+/// Reads C's escapes in a string's initialValue, which the XTCE 1.3
+/// schema (line 3757) says may hold escape sequences in C's style, with
 /// `\n`, `\t`, `\"` and `\\` as examples (undefined 23), and in which
 /// 660.1-G-2 says `\u` gives a Unicode character (contradictory 41). It
 /// reads C's simple escapes, `\0` and `\u`, read as C reads a universal
@@ -1545,7 +1545,7 @@ fn universal_char(
 ///
 /// Unsupported, for an escape not read; Invalid, for one malformed, or
 /// code units that aren't text in the character set.
-pub fn c_unescape(
+fn c_unescape(
     text: &str,
     where_: &str,
     charset: &str,
@@ -1945,8 +1945,8 @@ pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
 /// (`0[xX][0-9a-fA-F]+`), `OctalType` (`0[oO][0-7]+`) and `BinaryType`
 /// (`0[bB][0-1]+`), which have no sign.
 ///
-/// XTCE 1.3 says such an integer "is base 10 form", and XTCE 1.1 and 1.2
-/// allowed the prefixes (contradictory 46): a prefixed form is read only
+/// XTCE 1.3 says such an integer "is base 10 form", and XTCE 1.2 allowed
+/// the prefixes (contradictory 46): a prefixed form is read only
 /// under `--resolve-open integer-prefix:prefixed`.
 ///
 /// # Arguments
@@ -1985,8 +1985,8 @@ fn xs_integer(
                     "integer-prefix",
                     where_,
                     &format!(
-                        "integer {} has a {} prefix, which XTCE 1.1 and \
-                         1.2 allowed, while XTCE 1.3 says an integer \
+                        "integer {} has a {} prefix, which XTCE 1.2 \
+                         allowed, while XTCE 1.3 says an integer \
                          \"is base 10 form\" (contradictory 46); write it \
                          in base 10",
                         repr(s),

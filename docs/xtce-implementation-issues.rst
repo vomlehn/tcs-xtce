@@ -59,7 +59,7 @@ Bit and byte layout
    ``byteOrder`` is read only on integer and float encodings, and only as
    ``mostSignificantByteFirst`` or ``leastSignificantByteFirst``; a byte
    order list, which XTCE 1.2 and 1.3 allow in the attribute and XTCE 1.1
-   as ``ByteOrderList`` (`contradictory 3
+   (which tcs-xtce doesn't read) as ``ByteOrderList`` (`contradictory 3
    <xtce-issues.html#contradictory-3>`__), is refused ("Unsupported
    byteOrder").
 

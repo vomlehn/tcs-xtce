@@ -129,16 +129,23 @@ class Errors(unittest.TestCase):
         with self.assertRaises(XtceError):
             Document.from_bytes(b"<SpaceSystem name='a'>")
 
-    def test_earlier_xtce_names_the_tools_that_read_it(self):
-        for ns, v in [(b"http://www.omg.org/space/xtce", "1.1"),
-                      (b"http://www.omg.org/spec/XTCE/20180204", "1.2")]:
-            with self.assertRaises(XtceError) as cm:
-                Document.from_bytes(b"<SpaceSystem xmlns='" + ns
-                                    + b"' name='a'/>")
-            self.assertIn(f"XTCE {v}'s namespace", cm.exception.message)
-            self.assertIn("tcs-xtce command", cm.exception.message)
-            self.assertIn("tcs-xtcee convert FILE --to 1.3",
-                          cm.exception.message)
+    def test_xtce_1_2_names_the_tools_that_read_it(self):
+        with self.assertRaises(XtceError) as cm:
+            Document.from_bytes(b"<SpaceSystem xmlns="
+                                b"'http://www.omg.org/spec/XTCE/20180204'"
+                                b" name='a'/>")
+        self.assertIn("XTCE 1.2's namespace", cm.exception.message)
+        self.assertIn("tcs-xtce command", cm.exception.message)
+        self.assertIn("tcs-xtcee convert FILE --to 1.3", cm.exception.message)
+
+    def test_xtce_1_1_is_not_read(self):
+        with self.assertRaises(XtceError) as cm:
+            Document.from_bytes(b"<SpaceSystem xmlns="
+                                b"'http://www.omg.org/space/xtce'"
+                                b" name='a'/>")
+        self.assertIn("XTCE 1.1's namespace", cm.exception.message)
+        self.assertIn("tcs-xtce reads XTCE 1.2 and 1.3 only",
+                      cm.exception.message)
 
     def test_utf16_mismatch_has_line(self):
         text = "<?xml version='1.0' encoding='UTF-8'?><SpaceSystem name='a'/>"

@@ -692,6 +692,69 @@ mission read with its includes in place covers them. The editor,
 ``xi:include`` as written, reporting it as one it doesn't follow.
 
 
+Reading XTCE 1.2
+----------------
+
+The ``tcs-xtce`` command, and the ``tcs_xtce`` Rust library it is built
+on, read XTCE 1.2 documents as well as XTCE 1.3 ones. A document is
+taken to be of the version its root element's namespace names. An XTCE
+1.2 document is:
+
+1. checked against the XTCE 1.2 schema, and refused, each problem named
+   by its line, if it isn't valid;
+2. converted to XTCE 1.3 in memory, by the same rules ``tcs-xtcee
+   convert`` uses (see `converting between versions
+   <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
+   manual);
+3. read as XTCE 1.3, every message naming the line and column of the
+   document as it was written, not of the converted text.
+
+Nothing is written back: the document on disk stays as it is.
+
+**XTCE 1.1 isn't read.** A document in XTCE 1.1's namespace,
+``http://www.omg.org/space/xtce``, is refused, the message saying that
+tcs-xtce reads XTCE 1.2 and 1.3 only; tcs-xtcee refuses to open one too.
+Rewrite such a document in XTCE 1.3 by hand.
+
+**Schemas.** XTCE's schemas are OMG's, and tcs-xtce doesn't ship them.
+It looks for them where tcs-xtcee keeps them; where one is missing, it
+stops, naming the file, where to download it from and where to put it.
+``--download-schemas`` has tcs-xtce download it instead.
+
+**What the conversion can't decide.** Where XTCE 1.2's meaning differs
+from 1.3's and nothing says which a 1.2 document means, the point is a
+``--resolve-open`` issue of its own, its default, ``reject``, refusing
+the document and naming the readings that allow it (see `Resolving open
+issues: --resolve-open`_, the issues whose names start ``v12-``,
+``container-order`` and ``empty-context-alarm``). Each difference
+between the versions, and how it is read, is listed in `the differences
+between XTCE versions <xtce-version-differences.html>`__. A refusal also
+names ``tcs-xtcee convert FILE --to 1.3``, which converts the document
+for good, asking for what it can't decide.
+
+**Descriptive items left out.** Names, descriptions and ancillary data
+that XTCE 1.3 has no place for are left out, as they change no value.
+tcs-xtce says how many in a note on standard error; ``--list-dropped``
+lists each, where it was. Anything that would change a value is refused,
+never left out.
+
+**What stays as before.** ``--match-implementation
+element-namespace:yamcs`` reads an XTCE 1.2 document's elements by their
+names alone, as tcs-xtce did before it read XTCE 1.2, with no
+conversion. An ``xi:include`` in an XTCE 1.2 document is refused:
+convert the document and what it includes with ``tcs-xtcee convert``.
+
+**The parse libraries read XTCE 1.3 only.** ``tcsxtce-parse``, the
+operational library, and its C and Python bridges, ``libtcsxtce-parse``
+and ``tcsxtce_parse``, read XTCE 1.3 alone. Given an XTCE 1.2 document,
+they refuse it, naming ``tcs-xtce``, which reads it, and ``tcs-xtcee
+convert FILE --to 1.3``, which converts it.
+
+**Validation.** The check against the XTCE 1.2 schema is made, for now,
+by tcs-xtce-schema's own validator; libxml2 validation, being built
+separately, is to replace it.
+
+
 Issues in the documents
 -----------------------
 
@@ -3124,8 +3187,8 @@ Conformance to XTCE
 tcs-xtce implements XTCE, the XML Telemetric and Command Exchange standard. Its
 sources, in order of precedence, are:
 
-1. the OMG XTCE specification and its XML schema, version 1.3 (and 1.1 and 1.2,
-   for documents of those versions);
+1. the OMG XTCE specification and its XML schema, version 1.3 (and 1.2, for
+   documents of that version; tcs-xtce doesn't read XTCE 1.1);
 2. the CCSDS documents about XTCE, notably its Element Description, CCSDS
    660.1-G-2, which explains the specification and gives examples.
 
@@ -4253,8 +4316,8 @@ Error detection
    value. One without a ``parameterRef`` is refused as unsupported by
    default, as no XTCE document says which field then holds its value
    (`reading-undefined-104`_); ``--resolve-open check-location:ignore``
-   leaves it out, with a warning. A document converted from XTCE 1.1 or
-   1.2, which had no ``parameterRef``, needs one added for the check to be
+   leaves it out, with a warning. A document converted from XTCE 1.2,
+   which had no ``parameterRef``, needs one added for the check to be
    made. Decoding computes the check and fails with ``BadChecksum`` if the
    field differs. Who fills in the field when encoding is as
    ``--resolve-open check-encode`` says (`reading-undefined-93`_): by
@@ -5346,7 +5409,7 @@ Alarms
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
-   ``MatchCriteriaType`` in XTCE 1.1, 1.2 and 1.3: a ``Comparison``, a
+   ``MatchCriteriaType`` in XTCE 1.2 and 1.3: a ``Comparison``, a
    ``ComparisonList``, a ``BooleanExpression`` or a ``CustomAlgorithm``
    (a criterion hook, see Custom algorithms), on any values of the
    packet, before or after the field, compared as restriction criteria
@@ -6874,9 +6937,9 @@ that depart differently.
      - Reads every element by its name alone, whatever namespace it is
        in. Without it, an element outside XTCE 1.3's namespace,
        ``http://www.omg.org/spec/XTCE/20250214``, is an error that names
-       it, where it is, and the namespace it is in; for XTCE 1.1's or
-       1.2's, it says that ``tcs-xtcee`` converts the document to XTCE
-       1.3.
+       it, where it is, and the namespace it is in; for XTCE 1.2's, it
+       says that ``tcs-xtcee`` converts the document to XTCE 1.3, and for
+       XTCE 1.1's, that tcs-xtce reads XTCE 1.2 and 1.3 only.
    * - ``bit-order``
      - ``yamcs``, ``spp``
      - Ignores ``bitOrder``, as both implementations do: a value is read

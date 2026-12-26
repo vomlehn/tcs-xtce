@@ -591,8 +591,7 @@ const DEPARTURES: [(&str, &str, &str); 9] = [
         "onesCompliment",
         "\"onesCompliment\" is the XTCE 1.1 schema's spelling and the XTCE \
          specification's text's (6.1.2.1); the XTCE 1.3 schema's is \
-         \"onesComplement\" (contradictory 47 in xtce-issues); tcs-xtcee \
-         converts a document from XTCE 1.1",
+         \"onesComplement\" (contradictory 47 in xtce-issues)",
     ),
     (
         "encoding",
@@ -616,8 +615,7 @@ const DEPARTURES: [(&str, &str, &str); 9] = [
         "twosCompliment",
         "\"twosCompliment\" is the XTCE 1.1 schema's spelling and the XTCE \
          specification's text's (6.1.2.1); the XTCE 1.3 schema's is \
-         \"twosComplement\" (contradictory 47 in xtce-issues); tcs-xtcee \
-         converts a document from XTCE 1.1",
+         \"twosComplement\" (contradictory 47 in xtce-issues)",
     ),
 ];
 
@@ -1620,8 +1618,9 @@ impl<'a> Reader<'a> {
             match self.take_token()? {
                 Token::Text(t) if t.trim().is_empty() => {}
                 Token::Start(tag) => {
-                    // This library reads XTCE 1.3 alone; an earlier
-                    // version's document is read by the tcs-xtce command.
+                    // This library reads XTCE 1.3 alone; an XTCE 1.2
+                    // document is read by the tcs-xtce command, and an
+                    // XTCE 1.1 one by nothing in tcs-xtce.
                     if !self.earlier_by_name {
                         if let Some(m) = crate::namespace::earlier(&tag) {
                             return Err(self.error_at(tag.offset(), m));

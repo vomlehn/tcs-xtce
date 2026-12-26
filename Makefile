@@ -104,7 +104,7 @@ CURL    ?= curl -fsSL --retry 3 --retry-delay 2
 XSD     := references/SpaceSystem.xsd
 # Each XTCE version's schema, as the editor and tcs-xtce-schema read it;
 # reading an XTCE 1.2 document needs them, and so test-rust fetches them.
-EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
+EDITOR_XSD := $(foreach v,1.2 1.3,references/xtce-$(v).xsd)
 RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 # The C binding of the XTCE tree, which libtcsxtce-parse gives C and C++:
 # the Rust of rust/tcsxtce-parse-c that defines it, and its declarations,

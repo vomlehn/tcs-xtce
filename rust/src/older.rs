@@ -1,9 +1,10 @@
-//! Reading XTCE 1.2 and 1.1 documents: each is converted to XTCE 1.3 by
+//! Reading XTCE 1.2 documents: each is converted to XTCE 1.3 by
 //! the rules tcs-xtcee, the editor, converts with (`tcs-xtce-schema`),
 //! taking the reading of every point where the older version is open from
 //! `--resolve-open`, and the result is read as any XTCE 1.3 document is,
 //! its messages naming the places in the document as it was written. See
-//! "Reading XTCE 1.2 and 1.1" in docs/tcs-xtce.rst.
+//! "Reading XTCE 1.2" in docs/tcs-xtce.rst. tcs-xtce doesn't read
+//! XTCE 1.1: a 1.1 document is left to the reader, which refuses it.
 //!
 //! The conversion checks the document against its own version's schema
 //! and the result against XTCE 1.3's, which OMG publishes and doesn't
@@ -23,10 +24,9 @@ use tcsxtce_parse::Document;
 
 /// The part of the manual on reading older versions, which every message
 /// about one points to.
-pub const MANUAL: &str =
-    "\"Reading XTCE 1.2 and 1.1\" in the tcs-xtce manual, \
+pub const MANUAL: &str = "\"Reading XTCE 1.2\" in the tcs-xtce manual, \
      https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html\
-     #reading-xtce-1-2-and-1-1";
+     #reading-xtce-1-2";
 
 /// A document of an earlier XTCE version, read.
 #[derive(Debug)]
@@ -41,7 +41,7 @@ pub struct Older {
     pub dropped: Vec<String>,
 }
 
-/// Reads a document if it is of XTCE 1.2 or 1.1.
+/// Reads a document if it is of XTCE 1.2.
 ///
 /// # Arguments
 ///

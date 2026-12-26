@@ -4455,8 +4455,7 @@ impl Compiler<'_> {
     /// absent, with `--resolve-open charset-byte-order:reject`.
     fn charset(&mut self, cs: &str, bo: &str, where_: &str) -> Result<String> {
         // Without a byteOrder, an encoding has the schema's default,
-        // mostSignificantByteFirst (XTCE 1.2 and 1.3; XTCE 1.1 has no
-        // character set with a byte order of its own), which UTF-16LE and
+        // mostSignificantByteFirst (XTCE 1.2 and 1.3), which UTF-16LE and
         // UTF-32LE contradict too (contradictory 1).
         let written = !bo.is_empty();
         let order = if written {
@@ -5547,8 +5546,8 @@ impl Compiler<'_> {
                     None => {
                         return invalid(format!(
                             "{where_}: ValueOperand {} is not a number in \
-                             {} (the form XTCE 1.1 gave it); write it in \
-                             that form",
+                             {} (XTCE 1.1's form, a double, which 1.2 and \
+                             1.3 leave unsaid); write it in that form",
                             repr(v),
                             tcsxtce::numtext::DOUBLE_FORM
                         ))

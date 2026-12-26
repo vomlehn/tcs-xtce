@@ -27,6 +27,3 @@ tcs-xtce's reading: `undefined 42 in the manual
 
 For a ``CustomAlarm``, ``--resolve-open custom-alarm-level`` gives a
 choice of readings.
-
-Differences between XTCE versions that bear on it: `1112-633
-<xtce-version-differences.html#v1112-633>`__.
