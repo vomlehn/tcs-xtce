@@ -3866,6 +3866,19 @@ impl<'a> Compiler<'a> {
                         if !inside {
                             continue;
                         }
+                        if fixing && matches!(c, Term::AllOf(_)) {
+                            // An assignment to parts of an argument.
+                            return unsupported(format!(
+                                "{what}: an ArgumentAssignment to parts of \
+                                 an argument ({}) in a container that is \
+                                 included repeated isn't yet supported \
+                                 under \x02--resolve-open \
+                                 included-assignment:fixed; give \
+                                 included-assignment:checked, or assign \
+                                 the argument whole",
+                                c.text(&self.recs)
+                            ));
+                        }
                         let simple = match c {
                             Term::Criterion(cr) => {
                                 cr.get(&self.recs).other.is_none()

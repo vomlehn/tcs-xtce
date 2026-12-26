@@ -364,7 +364,10 @@ impl Mission {
                 match it {
                     Item::Require(r) if is_assignment(r) => {
                         for (t, value) in r.criteria.iter().zip(&r.assigned) {
-                            let Term::Criterion(c) = t else {
+                            // An assignment to parts of an argument makes
+                            // an AllOf of comparisons of its parts.
+                            let Some(c) = t.all_criteria(recs).first().copied()
+                            else {
                                 continue;
                             };
                             let l = c.get(recs).local.get(recs);

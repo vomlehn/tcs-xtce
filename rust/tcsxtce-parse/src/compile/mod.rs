@@ -1224,6 +1224,11 @@ pub struct Compiler<'a> {
     /// The argument assignments of each meta-command compiled, by the
     /// node's address.
     pub node_assign: HashMap<usize, commands::Assign>,
+    /// The AllOf criteria that argument assignments to parts of
+    /// arguments make among meta-commands' criteria (see
+    /// [`commands::Assignment`]), by their records' places: each fixes the
+    /// whole value its comparisons compare.
+    pub part_assignments: HashSet<usize>,
     /// The place in its table of each container and meta-command adopted
     /// by its base, by the node's address.
     pub node_pos: HashMap<usize, usize>,
@@ -1430,6 +1435,7 @@ impl<'a> Compiler<'a> {
             node_included: HashMap::new(),
             idle: HashSet::new(),
             node_assign: HashMap::new(),
+            part_assignments: HashSet::new(),
             node_pos: HashMap::new(),
             fitted: HashMap::new(),
         };
