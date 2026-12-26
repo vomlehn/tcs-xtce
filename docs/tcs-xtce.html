@@ -4195,8 +4195,8 @@ earlier one.</p>
 <p>A spline whose points aren't given in increasing order of raw value
 is refused by default, as XTCE doesn't say how it is read
 (<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-point-order:sort</span></tt>
-sorts its points, and <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> reads two at one raw
-value as a step. A spline of order above 1, or whose points' orders
+sorts its points, and <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> and <tt class="docutils literal"><span class="pre">step-above</span></tt>
+read two at one raw value as a step. A spline of order above 1, or whose points' orders
 differ, is refused
 by default, as XTCE doesn't say how such a curve is drawn
 (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:per-segment</span></tt>, a
@@ -5138,9 +5138,12 @@ verifier's <tt class="docutils literal">ReturnParmRef</tt> and an execution veri
 <a class="reference internal" href="#reading-contradictory-66">reading-contradictory-66</a>); a <tt class="docutils literal">CheckWindow</tt> without
 <tt class="docutils literal">timeToStartChecking</tt> is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">check-window-start</span></tt> says (see <a class="reference internal" href="#reading-undefined-144">reading-undefined-144</a>).
-<tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each
-significance along the chain of base meta-commands, its own first,
-with its context's condition, <tt class="docutils literal">reasonForWarning</tt> (<tt class="docutils literal">None</tt> when
+<tt class="docutils literal"><span class="pre">Mission::significance</span></tt> gives each significance in force, as the
+Element Description's Table 4-20 says: the meta-command's own
+<tt class="docutils literal">DefaultSignificance</tt>, else its nearest base's (a base's that its
+own overrides isn't given), then each <tt class="docutils literal">ContextSignificance</tt> along
+the chain of base meta-commands, its own first; each with its
+context's condition, <tt class="docutils literal">reasonForWarning</tt> (<tt class="docutils literal">None</tt> when
 not given, which the schemas give no default, told from one given
 empty), <tt class="docutils literal">consequenceLevel</tt> (see <a class="reference internal" href="#reading-contradictory-63">reading-contradictory-63</a>), the
 SpaceSystem at risk (see <a class="reference internal" href="#reading-undefined-54">reading-undefined-54</a>) and whether sending
@@ -5206,9 +5209,12 @@ verifiers checks is reached when the stage before it is, as the
 Element Description has it for a parameter to set; an <tt class="docutils literal">Interlock</tt>
 or an alarm suspension that waits for one is refused unless
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier:assumed</span></tt> reads it so too,
-but for those of a meta-command with no verifiers at all, whose
-suspensions start at its release and whose <tt class="docutils literal">Interlock</tt> is
-released at once (see <a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>). Where every
+but for the alarm suspensions of a meta-command with no verifiers at
+all, which start at its release. Such a meta-command's
+<tt class="docutils literal">Interlock</tt> is refused like any other, and under <tt class="docutils literal">assumed</tt> is
+released when the command is; tcs-xtce 0.8.1 and earlier read it
+so, as they read every such wait (see <a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>).
+Where every
 verifier of such a stage, or every <tt class="docutils literal">FailedVerifier</tt> of a command
 with a parameter to set at <tt class="docutils literal">failed</tt>, has an
 <tt class="docutils literal">ArgumentRestrictionList</tt>, the command is refused unless
@@ -6550,7 +6556,10 @@ core; cost: small.</li>
 <tt class="docutils literal">ArgumentRestrictionList</tt> counts as absent for the argument values
 its list leaves out, the rules for a missing verifier then applying
 to those values (<a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>,
-<a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a>). It needs a way to report a result that
+<a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a>): an <tt class="docutils literal">Interlock</tt> whose stage those values
+leave with no verifier is refused under
+<tt class="docutils literal"><span class="pre">stage-without-verifier:reject</span></tt>, and under <tt class="docutils literal">assumed</tt> the stage
+is taken as reached when the stage before it is. It needs a way to report a result that
 depends on the values a command is sent with: a <tt class="docutils literal">failed_when</tt>
 for the values the list leaves out as well as for those it takes,
 and a flag on each verifier saying whether it counts as absent for
@@ -7800,7 +7809,7 @@ the terminator relies on the point, which the default refuses when it
 comes.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="118">
+<ol class="arabic" start="118">
 <li><p id="reading-undefined-118"><strong>Spline points out of raw order, or two at one raw value</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a>). By default tcs-xtce refuses as unsupported a
 <tt class="docutils literal">SplineCalibrator</tt> whose points aren't in increasing order of raw
@@ -7823,6 +7832,26 @@ the points where a raw value outside them has a value
 which of the two points that end is; those are refused as
 unsupported. Both readings are tcs-xtce's own, applied alike in the
 generated Rust, C and Python and in the run-time codec.</p>
+<p>Under <tt class="docutils literal"><span class="pre">spline-point-order:step-above</span></tt>, Yamcs's reading, the points
+are sorted so, and of two at one raw value, the earlier in the
+document gives the value at that raw value, and the later applies
+only above it: the points above give raw 9 the value 4.5, raw 10 the
+value 5 and raw 11 the value 21. With order 0, the earlier point's
+value holds at that raw value alone, and the later's from just above
+it to the next point. It is read for every order tcs-xtce reads with
+<tt class="docutils literal">step</tt>, with <tt class="docutils literal">step</tt>'s limits, and refuses as unsupported too a
+spline whose two lowest points share a raw value, where Yamcs gives
+no number (NaN, or an infinity) at that raw value and below it, as
+it draws a line between the two; tcs-xtce never copies behaviour
+that silently loses data. Encoding through such a spline fails with
+<tt class="docutils literal">NotInvertible</tt>, as under <tt class="docutils literal">step</tt>. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">spline-point-order:yamcs</span></tt> gives this reading too; it copies only
+how Yamcs orders the points, not its ignoring of <tt class="docutils literal">order</tt> and
+<tt class="docutils literal">extrapolate</tt> or its encoding (<a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with other XTCE
+implementations</a>). Checked
+in Yamcs's <tt class="docutils literal">SplineCalibrator</tt> (its constructor, which sorts the
+points stably) and <tt class="docutils literal">SplineCalibratorProc.calibrate</tt>, at Yamcs
+5.14.2.</p>
 </li>
 </ol>
 <ol class="arabic" start="151">
@@ -8907,7 +8936,12 @@ as left out.</p>
 from a base meta-command in another SpaceSystem is rejected;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">space-system-at-risk:defining</span></tt> takes the base's
 SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-command's. A base in
-the same SpaceSystem needs neither.</p>
+the same SpaceSystem needs neither. Only a significance in force is
+inherited, as the Element Description's Table 4-20 gives them: a
+base's <tt class="docutils literal">DefaultSignificance</tt> that the derived meta-command's own
+overrides puts no SpaceSystem at risk, and is never refused here;
+an inherited <tt class="docutils literal">DefaultSignificance</tt> that is in force, and every
+inherited <tt class="docutils literal">ContextSignificance</tt>, can be.</p>
 </li>
 </ol>
 <ol class="arabic" start="57">
@@ -10709,13 +10743,33 @@ stage, or one of whose alarm suspensions starts at one; <tt class="docutils lite
 reads the stage as a parameter to set's is read, and reports it as
 given. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">assumed</tt>. A suspension at
 <tt class="docutils literal">release</tt>, the default, is never refused, and nor is one, or an
-<tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>. Nor is anything of a meta-command
-with no verifiers at all, its bases' included: the Element
-Description (4.4.5.3.8, p. 4-179) takes such a command to have been
-released, and tcs-xtce follows it with no option, its suspensions
-starting at its release and its <tt class="docutils literal">Interlock</tt> released at once.
-For the <tt class="docutils literal">Interlock</tt> that is the same reading carried over: with
-no verifier, every stage it could wait for is reached at release.</p>
+<tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>. Nor is an alarm suspension of a
+meta-command with no verifiers at all, its bases' included: the
+Element Description (4.4.5.3.8, p. 4-179) takes such a command to
+have been released, and tcs-xtce follows it with no option, its
+suspensions starting at its release.</p>
+<p>The <tt class="docutils literal">Interlock</tt> of a meta-command with no verifiers at all, waiting
+for a stage after <tt class="docutils literal">release</tt> (<tt class="docutils literal">complete</tt> unless
+<tt class="docutils literal">verificationToWaitFor</tt> says otherwise), is read by the same
+setting. The Element Description has no passage on an <tt class="docutils literal">Interlock</tt>
+waiting for a stage that no verifier checks; it says only that the
+<tt class="docutils literal">Interlock</tt> &quot;is tied to a verifier&quot; (4.4.5.3.5.5, p. 4-174). So
+<tt class="docutils literal">reject</tt>, the default, refuses it, and <tt class="docutils literal">assumed</tt> reads it by
+analogy with the parameter to set (4.4.5.3.7) and the alarm
+suspension (4.4.5.3.8): each stage is reached in turn from
+<tt class="docutils literal">release</tt>, and so the <tt class="docutils literal">Interlock</tt> is released when the command
+is. tcs-xtce 0.8.1 and earlier read it so, as they read every such
+wait, and so read a document that <tt class="docutils literal">reject</tt> now refuses.</p>
+<p>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-restricted:per-values</span></tt>, not built
+yet (see <a class="reference internal" href="#not-implemented">Not implemented</a>), the same holds for argument values
+that leave the stage an <tt class="docutils literal">Interlock</tt> waits for with no verifier,
+where every verifier of that stage has an
+<tt class="docutils literal">ArgumentRestrictionList</tt>: <tt class="docutils literal">reject</tt> refuses the document, and
+<tt class="docutils literal">assumed</tt> takes the stage as reached, as above, when the command
+is sent with such values. A CompleteVerifier restricted to an
+argument <tt class="docutils literal">a</tt> of 1, with an <tt class="docutils literal">Interlock</tt> waiting for
+<tt class="docutils literal">complete</tt>, so leaves a command sent with <tt class="docutils literal">a</tt> = 2 with no
+verifier of <tt class="docutils literal">complete</tt>.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="28">
@@ -16747,7 +16801,10 @@ it is a whole number from 0 to the size's largest.</td>
 <td>A meta-command that inherits a <tt class="docutils literal">Significance</tt> without
 <tt class="docutils literal">spaceSystemAtRisk</tt> from a base meta-command in another
 SpaceSystem is rejected, as which SpaceSystem is &quot;the current
-SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xtce-issues.html#undefined-54">undefined 54</a>).</td>
+SpaceSystem&quot; there XTCE doesn't say (<a class="reference external" href="xtce-issues.html#undefined-54">undefined 54</a>). Only a
+significance in force is inherited (Table 4-20 of the Element
+Description): a base's <tt class="docutils literal">DefaultSignificance</tt> that the meta-command's
+own overrides is not, and is never rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">defining</tt></td>
@@ -16821,6 +16878,14 @@ the document applies from that value on, in a spline of order 0 or
 1 throughout, not at an end where a value outside the points is
 given. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">step-above</span></tt></td>
+<td>The points are sorted so, and of two at one raw value the earlier
+in the document gives the value at it, the later applying only
+above it, with <tt class="docutils literal">step</tt>'s limits; two at the lowest raw value are
+refused as unsupported. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">spline-point-order:yamcs</span></tt> gives it too. Source: Yamcs.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">stack-result</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">MathOperation</tt>, of a calibrator or an algorithm, that leaves
@@ -16841,16 +16906,23 @@ that none of its verifiers, its bases' included, checks is refused
 as unsupported, as XTCE says when such a stage is reached only for
 a parameter to set (<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). <tt class="docutils literal">release</tt>, which no
 verifier checks, and <tt class="docutils literal">failed</tt> are never refused under this
-setting, and nor is anything of a meta-command with no verifiers
-at all, whose suspensions start at its release and whose
-<tt class="docutils literal">Interlock</tt> is released at once.</td>
+setting, and nor is an alarm suspension of a meta-command with no
+verifiers at all, which starts at its release. Its <tt class="docutils literal">Interlock</tt> is
+refused like any other: the Element Description says nothing of an
+<tt class="docutils literal">Interlock</tt> waiting for a stage no verifier checks, and has the
+<tt class="docutils literal">Interlock</tt> &quot;tied to a verifier&quot; (4.4.5.3.5.5, p. 4-174).
+tcs-xtce 0.8.1 and earlier read every such wait as <tt class="docutils literal">assumed</tt> does,
+and so read a document this refuses.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">assumed</tt></td>
 <td>The stage is reported as given, to be taken as reached when the
 stage before it is, as the Element Description has it for a
-parameter to set. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
-takes it. Source: the Element Description, 4.4.5.3.7, p. 4-178.</td>
+parameter to set; an <tt class="docutils literal">Interlock</tt> of a meta-command with no
+verifiers is so released when the command is. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: by analogy with the
+Element Description, 4.4.5.3.7, p. 4-178, and, for a meta-command
+with no verifiers, 4.4.5.3.8, p. 4-179.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">starting-index</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17788,6 +17860,19 @@ type with no units of its own has its base type's, as every
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> reading has it
 (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-point-order</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Reads a spline's points as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:step-above</span></tt> does, Yamcs's reading of what
+XTCE leaves open (<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>): sorted by raw value,
+and of two at one raw value, the earlier in the document gives the
+value at it, the later only above it. It covers the order of the
+points alone: Yamcs's ignoring of a spline's <tt class="docutils literal">order</tt> and
+<tt class="docutils literal">extrapolate</tt>, and its encoding through a calibrator applied
+forwards, are not copied. Given with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:step-above</span></tt> it agrees; with another reading of
+<tt class="docutils literal"><span class="pre">spline-point-order</span></tt> it is an error.</td>
+</tr>
 </tbody>
 </table>
 <p>The generated code's header names the departures copied. The run-time
@@ -17892,6 +17977,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
 --resolve-open=calibrated-rounding:half-up,path-scope:upward
 --resolve-open=check-window-start:window-origin
+--resolve-open=spline-point-order:step-above
 </pre>
 <p>and space_packet_parser's with
 <tt class="docutils literal"><span class="pre">partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins</span></tt>.
@@ -17983,6 +18069,26 @@ reading of <a class="reference external" href="xtce-issues.html#ambiguous-3">amb
 </tr>
 <tr><td>Rounding to an integer</td>
 <td>Does the same by default (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>).</td>
+</tr>
+<tr><td>A spline that doesn't extrapolate</td>
+<td>Refuses a raw value outside such a spline's points, or with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-outside:clamp</span></tt> gives it the nearer end
+point's value (<a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>).</td>
+</tr>
+<tr><td>A spline's <tt class="docutils literal">order</tt> is never read</td>
+<td>Reads <tt class="docutils literal">order</tt>: order 0 is flat between the points, and a higher
+order is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order</span></tt> says
+(<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>).</td>
+</tr>
+<tr><td>Spline points sorted, and two at one raw value</td>
+<td>Takes Yamcs's reading of <a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:step-above</span></tt> or <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">spline-point-order:yamcs</span></tt>, but refuses the splines Yamcs gives
+NaN for.</td>
+</tr>
+<tr><td>A command's calibrator applied forwards</td>
+<td>Takes Yamcs's reading of <a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a> with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>.</td>
 </tr>
 <tr><td>The size of a string</td>
 <td>Reads it the same way: the size tag and terminator are inside

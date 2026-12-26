@@ -5371,8 +5371,9 @@ pub fn spline(
 /// * `x`           - The raw value.
 /// * `pts`         - The points, at least two, by increasing raw value;
 ///                   of two at one raw value, the later applies from that
-///                   value on (`--resolve-open spline-point-order:step`),
-///                   but not at an end when `extrapolate` is true.
+///                   value on (`--resolve-open spline-point-order:step`;
+///                   [`spline_step_above_of`] gives `step-above`), but
+///                   not at an end when `extrapolate` is true.
 /// * `point`       - Gives a point's raw and calibrated values.
 /// * `order`       - The spline's order, 0 or 1.
 /// * `extrapolate` - Whether to extrapolate beyond the points.
@@ -5419,6 +5420,84 @@ pub fn spline_of<T>(
         }
     }
     Ok(last.1)
+}
+
+/// Evaluates a spline calibrator, as [`spline`] does, but where points
+/// share a raw value, the earliest of them gives the value at that raw
+/// value, and the latest applies only above it (`--resolve-open
+/// spline-point-order:step-above`): points (0, 0), (10, 5), (10, 20) and
+/// (20, 30) of order 1 give raw 10 the value 5 and raw 11 the value 21.
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `points`      - The (raw, calibrated) points, at least two, sorted
+///                   stably by raw value.
+/// * `order`       - The spline's order, 0 or 1.
+/// * `extrapolate` - Whether to extrapolate beyond the points.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `Calibration` if `x` is outside the points and `extrapolate` is
+/// false.
+///
+/// # Panics
+///
+/// Can panic if `points` has fewer than two points, which XTCE does not
+/// allow.
+pub fn spline_step_above(
+    x: f64,
+    points: &[(f64, f64)],
+    order: u32,
+    extrapolate: bool,
+    field: &'static str,
+) -> Result<f64> {
+    spline_step_above_of(x, points, |&p| p, order, extrapolate, field)
+}
+
+/// Evaluates a spline calibrator, as [`spline_step_above`] does, on
+/// points of any type: the C interface's are C structs.
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `pts`         - The points, at least two, sorted stably by raw
+///                   value.
+/// * `point`       - Gives a point's raw and calibrated values.
+/// * `order`       - The spline's order, 0 or 1.
+/// * `extrapolate` - Whether to extrapolate beyond the points.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `Calibration` if `x` is outside the points and `extrapolate` is false.
+pub fn spline_step_above_of<T>(
+    x: f64,
+    pts: &[T],
+    point: impl Fn(&T) -> (f64, f64),
+    order: u32,
+    extrapolate: bool,
+    field: &'static str,
+) -> Result<f64> {
+    // The first of two points at x is the earliest point there, as the
+    // points are sorted stably.
+    let shared = pts.windows(2).find_map(|w| {
+        let (a, b) = (point(&w[0]), point(&w[1]));
+        (a.0 == x && b.0 == x).then_some(a.1)
+    });
+    match shared {
+        Some(y) => Ok(y),
+        None => spline_of(x, pts, point, order, extrapolate, field),
+    }
 }
 
 /// Evaluates a spline whose segments have their own orders: the segment

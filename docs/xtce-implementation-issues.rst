@@ -145,13 +145,53 @@ A spline that doesn't extrapolate
    A spline calibrator extends its first or last segment to a raw value
    outside its points whatever its ``extrapolate`` says
    (``SplineCalibratorProc.calibrate``, lines 22 to 47, which never reads
-   it, and draws every segment as a straight line whatever its
-   ``order``), so a spline with ``extrapolate`` false, its default, gives
+   it), so a spline with ``extrapolate`` false, its default, gives
    such a value one, where neither reading of `undefined 96
    <xtce-issues.html#undefined-96>`__, refusing it or taking the nearer
    end point's value, does; the Element Description says only that with
    ``extrapolate`` true "the values after the end points of the specified
    spline will be extrapolated" (660.1-G-2, 4.3.2.2.6.2.5, p. 4-41).
+
+A spline's ``order`` is never read
+   Every segment of a spline calibrator is a straight line between its
+   two points, whatever the spline's ``order`` or a point's own
+   ``order`` says: ``XtceStaxReader.readSplineCalibrator`` and
+   ``readSplinePoint`` read only each point's ``raw`` and
+   ``calibrated``. A spline of order 0, which the schema defines as
+   flat between its points, is interpolated linearly, and so is one of
+   order 2 or more, which `ambiguous 6
+   <xtce-issues.html#ambiguous-6>`__ leaves open. Checked at Yamcs
+   5.14.2.
+
+Spline points sorted, and two at one raw value
+   The points are sorted by raw value, stably, so that two at one raw
+   value keep their order in the document (the ``SplineCalibrator``
+   constructor; ``SplinePoint.compareTo`` compares raw values alone).
+   ``SplineCalibratorProc.calibrate`` takes the first point whose raw
+   value is at least the one calibrated, and draws a line from the point
+   before it. So of two points at one raw value, the earlier in the
+   document gives the value at it and the later applies only above it,
+   one reading of `undefined 118 <xtce-issues.html#undefined-118>`__,
+   which tcs-xtce gives with ``--resolve-open
+   spline-point-order:step-above`` or ``--match-implementation
+   spline-point-order:yamcs``. Where the two lowest points share a raw
+   value, the line drawn between them for that raw value and every one
+   below it divides by zero, giving NaN (or an infinity), and so does
+   the line for a raw value above the two highest points where they
+   share one; an
+   integer type then gets 0, or some other integer, from
+   ``Math.round``, with no error. tcs-xtce refuses such splines rather
+   than copy it. Checked at Yamcs 5.14.2.
+
+A command's calibrator applied forwards
+   Encoding a command's argument evaluates its type's calibrator on the
+   engineering value to give the raw value
+   (``ProcessorData.getDecalibrator`` gives the same calibrator decoding
+   uses, and
+   ``NumericCalibratorProc.decalibrate`` evaluates it), the Element
+   Description's side of `contradictory 57
+   <xtce-issues.html#contradictory-57>`__, which tcs-xtce gives with
+   ``--resolve-open command-calibrator:direct``. Checked at Yamcs 5.14.2.
 
 The size of a string
    Yamcs's manual says a string's ``maxSizeInBits`` "refers to the size
