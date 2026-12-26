@@ -10,7 +10,7 @@ use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
 use super::criteria::{
-    instance_of, walk_members, ArgKey, CritRef, ValueRules, XRef,
+    instance_of, walk_members, ArgKey, CondOf, CritRef, ValueRules, XRef,
 };
 use super::fit::{ENCODE_ISSUE, REPEAT_ISSUE, SUBSET_ISSUE};
 use super::layout::{span_of, static_end};
@@ -1589,13 +1589,20 @@ impl Compiler<'_> {
                         CalCase::Unbound(p, m, k) => (p, m, k),
                         CalCase::Bound(..) => unreachable!("an unbound case"),
                     };
+                    // One on a parameter the packet doesn't carry before
+                    // it is refused as not yet supported (undefined 168).
+                    let outer = self.condition.replace(CondOf::Named {
+                        what: "a context calibrator's ContextMatch".into(),
+                    });
                     let terms = self.match_(
                         CritRef::context(&mc.value),
                         path,
                         scope,
                         where_,
                         arg_key,
-                    )?;
+                    );
+                    self.condition = outer;
+                    let terms = terms?;
                     for lc in terms.iter().flat_map(|t| t.locals(&self.recs)) {
                         if lc.get(&self.recs).computed() {
                             return unsupported(format!(
@@ -2077,10 +2084,23 @@ impl Compiler<'_> {
                 ),
             };
             let mut lookup = Vec::new();
+            // One on a parameter the packet doesn't carry before it is
+            // refused as not yet supported (undefined 168).
+            let outer = self.condition.replace(CondOf::Named {
+                what: "a DiscreteLookup".into(),
+            });
+            let mut got = Ok(());
             for (c, value) in crits {
-                let terms = self.match_(c, path, scope, where_, arg_key)?;
-                lookup.push((terms, value));
+                match self.match_(c, path, scope, where_, arg_key) {
+                    Ok(terms) => lookup.push((terms, value)),
+                    Err(e) => {
+                        got = Err(e);
+                        break;
+                    }
+                }
             }
+            self.condition = outer;
+            got?;
             for (crit, _) in &lookup {
                 for lc in crit.iter().flat_map(|c| c.locals(&self.recs)) {
                     if lc.get(&self.recs).computed() {

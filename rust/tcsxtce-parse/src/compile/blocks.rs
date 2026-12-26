@@ -22,7 +22,7 @@ use crate::pyfmt::repr;
 use crate::resolve::rejected;
 use crate::xml::XmlElement;
 
-use super::commands::{ArgScope, Assigned};
+use super::commands::{ArgScope, Assigned, Assignment};
 use super::{invalid, qname, unsupported, Compiler, Key, Result};
 
 /// What a block's step names.
@@ -124,9 +124,19 @@ impl<'a> Compiler<'a> {
                 .flat_map(|l| l.argument_assignment.iter())
             {
                 let name = &a.argument_name;
+                // A NameType, an argument's name, holds none of these.
+                if name.contains(['.', '[', ']']) {
+                    return unsupported(format!(
+                        "{here}: it gives a value to {}, a part of an \
+                         argument, and a step's ArgumentAssignment to an \
+                         element or member of an argument isn't yet \
+                         supported: give the argument's value whole",
+                        repr(name)
+                    ));
+                }
                 self.check_argument(&scope, name, &a.argument_value, &here)?;
-                let assigned = fixed.iter().find(|f| f.1 == *name);
-                if let (Some((_, _, v)), "reject") =
+                let assigned = fixed.iter().find(|f| f.name == *name);
+                if let (Some(Assignment { value: v, .. }), "reject") =
                     (assigned, self.resolve.get("block-step-override"))
                 {
                     return rejected(
@@ -308,7 +318,7 @@ impl<'a> Compiler<'a> {
             if arguments.iter().any(|(n, _)| n == name) {
                 continue;
             }
-            let from = if fixed.iter().any(|f| f.1 == *name) {
+            let from = if fixed.iter().any(|f| f.name == *name) {
                 Some("an ArgumentAssignment")
             } else if a.initial_value.is_some() {
                 Some("its initialValue")

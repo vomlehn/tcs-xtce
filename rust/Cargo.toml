@@ -17,9 +17,18 @@ categories = [
     "encoding",
     "parser-implementations",
 ]
-# What crates.io gets. The tests and the examples need files from outside
-# this directory, so they stay in the repository.
-include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
+# What crates.io gets. The tests' and the examples' sources are shipped
+# for reference: they read XTCE documents and other files from the
+# repository, which the package leaves out, so they build and run only in
+# a checkout of it. Listing them also keeps `cargo publish` from warning
+# that it drops each one from the published manifest.
+include = [
+    "src/**/*.rs",
+    "tests/**/*.rs",
+    "examples/**/*.rs",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+]
 
 [dependencies]
 # The packet runtime, which the definitions generated run on.

@@ -3701,6 +3701,25 @@ impl Mission {
                             mb.in_command_metadata,
                         ));
                     }
+                    // An assignment to every part of an argument, whose
+                    // comparisons fix it together.
+                    if let crate::model::Term::AllOf(a) = t {
+                        let parts = &a.get(recs).terms;
+                        let assigned = parts.iter().all(|p| {
+                            matches!(p, crate::model::Term::Criterion(c)
+                                if self.all_assignment_criteria
+                                    .contains(&c.index()))
+                        });
+                        for p in parts.iter().filter(|_| assigned) {
+                            if let crate::model::Term::Criterion(c) = p {
+                                whose.push((
+                                    mb.key.as_str(),
+                                    c,
+                                    mb.in_command_metadata,
+                                ));
+                            }
+                        }
+                    }
                 }
             }
             let items = crate::model::walk(&n.node.all_items(recs), true, recs);
@@ -3713,6 +3732,18 @@ impl Mission {
                                 c,
                                 r.in_command_metadata,
                             ));
+                        }
+                        // An assignment to every part of an argument.
+                        if let crate::model::Term::AllOf(a) = t {
+                            for p in &a.get(recs).terms {
+                                if let crate::model::Term::Criterion(c) = p {
+                                    whose.push((
+                                        r.container.as_str(),
+                                        c,
+                                        r.in_command_metadata,
+                                    ));
+                                }
+                            }
                         }
                     }
                 }
@@ -3727,33 +3758,62 @@ impl Mission {
             let mut by_assignment = Vec::new();
             let mut by_restriction = Vec::new();
             for (l, lit) in &nb.fixed.0 {
-                let Some((slot, 1)) = self.slot_run(l.get(recs)) else {
+                let Some((first, count)) = self.slot_run(l.get(recs)) else {
                     continue;
                 };
-                if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
-                    continue;
+                // Each slot checked, with the criterion that fixes it and
+                // the value: the whole value's one slot; or, for an array
+                // or aggregate that an assignment to every part of it
+                // fixes, each part's slot, with its comparison.
+                let mut fixing = Vec::new();
+                let parts = matches!(lit, Lit::Array(_) | Lit::Aggregate(_));
+                if count == 1 && !parts {
+                    if let Some(w) =
+                        whose.iter().find(|(_, c, _)| c.get(recs).local.same(l))
+                    {
+                        fixing.push((first, w, lit));
+                    }
+                } else {
+                    for w in &whose {
+                        let c = w.1.get(recs);
+                        let (false, Some(value)) =
+                            (c.path.is_empty(), c.value.as_ref())
+                        else {
+                            continue;
+                        };
+                        if !c.local.same(l) {
+                            continue;
+                        }
+                        let vt = l.get(recs).vt();
+                        match slot_offset(vt, &c.path) {
+                            Some(at) if at < count => {
+                                fixing.push((first + at, w, value));
+                            }
+                            _ => {}
+                        }
+                    }
                 }
-                let Some((container, cs, in_commands)) =
-                    whose.iter().find(|(_, c, _)| c.get(recs).local.same(l))
-                else {
-                    continue;
-                };
-                let c = cs.get(recs);
-                self.plan.register(container);
-                let id = self.plan.register_mismatch(container, &c.text);
-                let mut v = self.slot_templates[slot].clone();
-                interp::lit_assign(&mut v, &self.slot_types[slot], lit);
-                checks.push((slot, v, id));
-                by_assignment
-                    .push(self.assignment_criteria.contains(&cs.index()));
-                // A RestrictionCriteria in CommandMetaData is an assertion
-                // whose values the system finds, as the Element
-                // Description says, so it is filled in under every
-                // reading; only telemetry's is left to restriction-encode.
-                by_restriction.push(
-                    !self.all_assignment_criteria.contains(&cs.index())
-                        && !in_commands,
-                );
+                for (slot, (container, cs, in_commands), lit) in fixing {
+                    if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
+                        continue;
+                    }
+                    let c = cs.get(recs);
+                    self.plan.register(container);
+                    let id = self.plan.register_mismatch(container, &c.text);
+                    let mut v = self.slot_templates[slot].clone();
+                    interp::lit_assign(&mut v, &self.slot_types[slot], lit);
+                    checks.push((slot, v, id));
+                    by_assignment
+                        .push(self.assignment_criteria.contains(&cs.index()));
+                    // A RestrictionCriteria in CommandMetaData is an assertion
+                    // whose values the system finds, as the Element
+                    // Description says, so it is filled in under every
+                    // reading; only telemetry's is left to restriction-encode.
+                    by_restriction.push(
+                        !self.all_assignment_criteria.contains(&cs.index())
+                            && !*in_commands,
+                    );
+                }
             }
             fixed_checks.push(checks);
             fixed_by_assignment.push(by_assignment);

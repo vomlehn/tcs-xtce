@@ -72,6 +72,7 @@ __pycache__/
 /rust/tests/mission/number_format.rs
 /rust/tests/mission/multi_range_inside.rs
 /rust/tests/mission/array_arg_subset*.rs
+/rust/tests/mission/assign_parts.rs
 /rust/tests/mission/binary_alarm*.rs
 /rust/tests/mission/repeat_encode_*.rs
 /rust/tests/mission/undefined_arithmetic_*.rs

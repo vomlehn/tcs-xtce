@@ -2043,7 +2043,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 13] = [
+pub const DEPARTURES: [Departure; 14] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -2115,6 +2115,17 @@ pub const DEPARTURES: [Departure; 13] = [
         statement: "a type with a baseType and no UnitSet of its own has \
                     its base type's, as every --resolve-open \
                     base-type-merge reading has it",
+    },
+    // The Green Book reads an IncludeCondition's reference that no entry
+    // of the packet answers as the parameter's last recorded value
+    // (undefined 168); Yamcs finds it undefined, includes the entry only
+    // where the condition holds, and so leaves it out.
+    Departure {
+        tag: "include-condition-outside-packet",
+        implementations: &[("yamcs", "skip-entry")],
+        statement: "an IncludeCondition's reference that no entry of the \
+                    packet answers is the parameter's last recorded value, \
+                    as the Green Book's 3.4.4, 5.8.3 and 5.8.4 say",
     },
     Departure {
         tag: "spline-point-order",

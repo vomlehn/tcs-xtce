@@ -22,7 +22,7 @@
     unqualified references "first refer to the entries in that
     container") and its example in 4.3.4.9.3 (p. 4-151) read them (see
     `reading-contradictory-17`_). A value the packet doesn't hold at all
-    is refused as unsupported (see `Not implemented`_). A
+    is `undefined 168`_'s (see `reading-undefined-168`_). A
     ``MathOperationCalibrator``'s operand naming a value decoded later is
     not a condition: it is an input with no value yet (see
     `reading-undefined-85`_).

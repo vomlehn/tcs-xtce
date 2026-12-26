@@ -469,6 +469,38 @@ fn fixed_literal(vt: &VType, v: &Lit) -> String {
     }
 }
 
+/// Writes the expression of a value that a packet fixes: a literal; for
+/// an array that argument assignments to its parts fix, an array of its
+/// elements; for an aggregate, the expression of a value of its field's
+/// type, in parentheses, so that a member can be taken of it anywhere.
+///
+/// # Arguments
+///
+/// * `vt`    - The type.
+/// * `v`     - The value.
+/// * `alloc` - Whether the code may allocate.
+///
+/// # Returns
+///
+/// The expression.
+fn fixed_expr(vt: &VType, v: &Lit, alloc: bool) -> String {
+    match (&vt.enc, v) {
+        // An array of a fixed size, as an array, which needs no
+        // allocation and is read as its field would be.
+        (Encoding::Array(a), Lit::Array(items)) => {
+            let items: Vec<String> = items
+                .iter()
+                .map(|x| start_expr(&a.elem, Some(x), alloc, false))
+                .collect();
+            format!("[{}]", items.join(", "))
+        }
+        (_, Lit::Aggregate(_)) => {
+            format!("({})", start_expr(vt, Some(v), alloc, false))
+        }
+        _ => fixed_literal(vt, v),
+    }
+}
+
 /// Writes a Rust literal of a value of a type.
 ///
 /// # Arguments
@@ -3286,7 +3318,8 @@ impl<'m> Cx<'m> {
             return format!("raw{}", self.local(lc).id);
         }
         let vt = self.vt(lc);
-        let x = fixed_literal(vt, n.fixed.get(lc).expect("a fixed value"));
+        let x =
+            fixed_expr(vt, n.fixed.get(lc).expect("a fixed value"), self.alloc);
         // A conditional copy's, which criteria compare as an Option.
         if self.local(lc).optional {
             format!("Some({x})")
@@ -7637,7 +7670,7 @@ impl<'m> RustWrite<'_, 'm> {
                     format!("(*o{id})")
                 }
             }
-            Source::Fixed(v) => fixed_literal(lc.vt(), v),
+            Source::Fixed(v) => fixed_expr(lc.vt(), v, cx.alloc),
             Source::Field { .. } | Source::Derived => {
                 written_place(cx, self.n, src.local, self.names, &self.copied)
             }

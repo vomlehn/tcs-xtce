@@ -1121,6 +1121,27 @@ fn count_from_a_lookup() {
 }
 
 #[test]
+fn a_lookup_on_a_value_not_carried_is_not_yet_supported() {
+    // N isn't in the packet: the Green Book reads its last recorded
+    // value, which tcs-xtce doesn't keep yet (undefined 168).
+    let text = array_mission(
+        &dim(&fixed(0), &lookup(&[("1", 2), ("2", 5)], -1)),
+        r#"<ParameterRefEntry parameterRef="Arr"/>"#,
+        "U8",
+        "U16",
+    );
+    for part in [
+        "a DiscreteLookup tests parameter N (/Sat/N), which is not decoded \
+         before it in this packet",
+        "not yet supported",
+        "the document is valid",
+        "(undefined 168;",
+    ] {
+        assert_unsupported(&text, part);
+    }
+}
+
+#[test]
 fn location_from_a_value() {
     let loc = r#"<LocationInContainerInBits referenceLocation="previousEntry">"#
         .to_string()
