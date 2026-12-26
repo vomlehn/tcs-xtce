@@ -192,6 +192,15 @@ branches of other issues edit. Copy the files of a neighbouring issue to
 start. (The committed HTML pages of the two documents are still made from
 all of them, so each branch's pages differ: remake them after a merge.)
 
+**Add a line to the change log.** A pull request that changes what
+tcs-xtce does, or a public API in any language, adds its line under
+`## [Unreleased]` in `CHANGELOG.md`, in the section that fits (Added,
+Changed, Deprecated, Removed, Fixed or Security): one or two plain
+sentences a user can act on, ending with the pull request as a link. A
+change that makes something accepted before fail goes under Changed and
+says how to get the old behaviour back. Changes to the tests, the build
+or the code's structure alone need no line.
+
 **Match the code around you.** Rust is formatted with `rustfmt`
 (`make fmt`, checked by `make rust`), C and C++ with `clang-format`, and
 Python with `make fmt` in the style above. Commit messages have a short summary
