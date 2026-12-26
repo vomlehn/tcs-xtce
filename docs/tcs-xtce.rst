@@ -6259,6 +6259,19 @@ Low priority
      document given as bytes. Each is refused, naming the
      ``xi:include``. Evidence: none (two documents declare the XInclude
      namespace without using it); not core; cost: small to medium.
+   * .. _planned-undefined-132:
+
+     ``--resolve-open enum-alarm-label``, for `undefined 132`_, an
+     ``EnumerationAlarm`` that names a label its type doesn't have: ``reject``
+     would refuse it, and ``never-matches`` would accept it and give no value
+     the level. Evidence: none; not core; cost: small.
+   * .. _planned-undefined-136:
+
+     ``--resolve-open change-rate-units``, for `undefined 136`_, the unit of a
+     ``ChangePerSecondAlarmRanges``' bounds: ``reject`` would refuse one,
+     ``units-per-second`` would read them as the parameter's units per second,
+     ``seconds-per-unit`` as seconds per unit, and ``dimensionless`` as pure
+     numbers. Evidence: none; not core; cost: small.
 
 Not planned
 ~~~~~~~~~~~
@@ -6284,6 +6297,71 @@ Not a codec's work
      that could fire faster, ``drop`` dropping such a firing, and
      ``defer`` running the algorithm once when the interval ends, with
      the inputs as they are then.
+   * .. _planned-ambiguous-102:
+
+     ``--resolve-open argument-restriction``, for `ambiguous 102`_, an
+     ``ArgumentRestrictionList`` of several entries: ``reject`` would refuse
+     more than one entry, ``all`` would apply the check when every entry
+     matches, and ``any`` when one does; an entry that names an argument a base
+     meta-command fixed, or an array or aggregate argument, would be refused
+     unless a reading covers it.
+   * .. _planned-contradictory-87:
+
+     ``--resolve-open interlock-extent``, for `contradictory 87`_, how far an
+     ``Interlock`` reaches: ``reject`` would refuse one, ``next-only`` would
+     hold back only the next command, and ``until-released`` every command until
+     the stage is reached.
+   * .. _planned-undefined-120:
+
+     ``--resolve-open interlock-on-failure``, for `undefined 120`_, what an
+     ``Interlock`` does when its command fails or the check window of the stage
+     it waits for closes: ``reject`` would refuse such an Interlock,
+     ``release-on-end`` would release it at any final outcome of the command,
+     and ``hold`` would hold it until an operator lifts it, only where it is
+     ``suspendable``; for ``verificationToWaitFor="failed"``, ``reject`` or
+     released only by a failure. tcs-xtce gives an Interlock to the application
+     as data and acts on none; a command's outcome is a processor's to watch.
+   * .. _planned-undefined-122:
+
+     ``--resolve-open window-origin``, for `undefined 122`_, what
+     ``timeLastVerifierPassed`` is for a ``CheckWindow`` when no verifier has
+     passed, when the stage before has no verifier or is left out by an
+     ``ArgumentRestrictionList``, or when several have passed: ``reject`` would
+     refuse such a window, and ``last-any`` would take the latest pass of any
+     stage, and the command's release if none. A verifier's window is given to
+     the application as data, and none is timed.
+   * .. _planned-undefined-123:
+
+     ``--resolve-open stage-order``, for `undefined 123`_, a verifier's
+     condition coming true before an earlier stage has passed: ``reject`` would
+     refuse a command whose verifiers it could differ for, ``independent`` would
+     give each stage its own window, and ``in-order`` would count a later stage
+     only after the earlier one has passed. Verifiers are given to the
+     application as data, and none is run.
+   * .. _planned-undefined-146:
+
+     ``--resolve-open suspension-trigger``, for `undefined 146`_, an alarm
+     suspension whose ``verifierToTriggerOn`` stage the command never reaches:
+     ``reject`` would refuse it, ``none`` would suspend nothing, and
+     ``from-release`` would count the time from the release; and, for when a
+     suspension ends, ``next-sample`` or ``at-once``. tcs-xtce gives suspensions
+     to the application as data and suspends no alarm.
+   * .. _planned-undefined-161:
+
+     ``--resolve-open value-change-direction``, for `undefined 161`_, what a
+     verifier's ``ParameterValueChange`` compares and in which direction:
+     ``reject`` would refuse it; ``decrease`` would read a negative ``Change``
+     as a fall, ``literal`` would compare the signed difference as written, and
+     ``magnitude`` the absolute difference; and its earlier value would be the
+     value ``at-release`` or ``at-window``, the window's start. A verifier is
+     given to the application as data, and none is run.
+   * .. _planned-undefined-162:
+
+     ``--resolve-open check-window-algorithms``, for `undefined 162`_, a
+     verifier's ``CheckWindowAlgorithms``: ``reject`` is the only resolution, as
+     no reading names a unit and an origin for what its ``StartCheck`` and
+     ``StopTime`` algorithms give; a verifier that has them is refused by a
+     processor.
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
      ``trigger-update:changed-value`` (`reading-ambiguous-104`_),

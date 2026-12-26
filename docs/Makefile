@@ -42,7 +42,7 @@ all: html
 .PHONY: html
 html: index.html manual.html tcs-xtce.html tcs-xtcee.html design.html \
 	tcs-xtce-design.html tcs-xtcee-design.html runtime-codec-design.html \
-	rust-migration-design.html xtce-issues.html \
+	rust-migration-design.html processor-design.html xtce-issues.html \
 	xtce-implementation-issues.html xtce-extensions.html \
 	xtce-version-differences.html getting-started.html \
 	troubleshooting.html
@@ -116,9 +116,13 @@ runtime-codec-design.html: runtime-codec-design.rst
 rust-migration-design.html: rust-migration-design.rst
 	$(RST2HTML) --halt=warning $< $@
 
+processor-design.html: processor-design.rst
+	$(RST2HTML) --halt=warning $< $@
+
 .PHONY: clean
 clean:
 	rm -f manual.html tcs-xtce.html tcs-xtcee.html design.html \
 		tcs-xtce-design.html tcs-xtcee-design.html \
 		runtime-codec-design.html rust-migration-design.html \
+		processor-design.html \
 		xtce-issues.html xtce-implementation-issues.html

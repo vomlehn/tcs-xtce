@@ -1104,6 +1104,21 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-119">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-120">120</a></td>
+<td>An Interlock when its command fails or its stage is never reached</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-120">planned</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-122">122</a></td>
+<td>The origin of a check window when no verifier has passed</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-122">planned</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-123">123</a></td>
+<td>A later stage's verifier true before an earlier stage has passed</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-123">planned</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-124">124</a></td>
 <td>The characters of a value shown by its <tt class="docutils literal">NumberFormat</tt></td>
 <td>Types and encodings</td>
@@ -1144,6 +1159,16 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-131">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-132">132</a></td>
+<td>An enumeration alarm that names a label its type doesn't have</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-132">planned</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-136">136</a></td>
+<td>The unit of a change per second's ranges</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-136">planned</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#undefined-138">138</a></td>
 <td>What <tt class="docutils literal">perContainerUpdate</tt> counts, and a rate with one bound</td>
 <td>Containers and streams</td>
@@ -1178,6 +1203,11 @@ number leads to the issue itself.</p>
 <td>A unit's <tt class="docutils literal">uncalibrated</tt> and <tt class="docutils literal">raw</tt> forms</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-145">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-146">146</a></td>
+<td>A suspension whose stage the command never reaches</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-146">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#undefined-150">150</a></td>
 <td>White space at the ends of a Unit's text</td>
@@ -1228,6 +1258,16 @@ number leads to the issue itself.</p>
 <td>Which entries a derived container's transform covers</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-160">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-161">161</a></td>
+<td>What a <tt class="docutils literal">ParameterValueChange</tt> compares, and in which direction</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-161">planned</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-162">162</a></td>
+<td>The unit and origin of a <tt class="docutils literal">CheckWindowAlgorithms</tt> window</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-162">planned</a></td>
 </tr>
 </tbody>
 </table>
@@ -1546,6 +1586,11 @@ parameter</td>
 normal</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-ambiguous-26">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#ambiguous-102">102</a></td>
+<td>What an <tt class="docutils literal">ArgumentRestrictionList</tt> of several entries restricts</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-ambiguous-102">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#ambiguous-103">103</a></td>
 <td>The fraction digits without <tt class="docutils literal">maximumFractionDigits</tt></td>
@@ -2030,6 +2075,11 @@ normal</td>
 <td>A polynomial's terms by place or by exponent</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-contradictory-86">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-87">87</a></td>
+<td>How far an Interlock reaches</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-contradictory-87">planned</a></td>
 </tr>
 <tr><td><a class="reference internal" href="#contradictory-88">88</a></td>
 <td><tt class="docutils literal">spanOfInterestInSamples</tt> above 1</td>
@@ -4988,6 +5038,63 @@ and <tt class="docutils literal">ParametersToSuspendAlarmsOnSet</tt> are inherit
 Description's Table 4-20 settles both (pp. 4-164 and 4-165), so tcs-xtce
 follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>).</p>
 </div>
+<div class="section" id="undefined-120-an-interlock-when-its-command-fails-or-its-stage-is-never-reached">
+<span id="undefined-120"></span><h3>Undefined 120: An Interlock when its command fails or its stage is never reached</h3>
+<p>An <tt class="docutils literal">Interlock</tt> holds back the next command until the command it belongs to has
+reached the verification stage <tt class="docutils literal">verificationToWaitFor</tt> names, <tt class="docutils literal">complete</tt> by
+default. Nothing says what it does when that stage is never reached: the command
+fails, or the check window of the verifier of that stage closes without a pass.
+The Interlock could be released, since the command has ended; held until the
+program suspends it, which the <tt class="docutils literal">suspendable</tt> attribute allows &quot;under special
+circumstances&quot; that nothing names; or held for good. For
+<tt class="docutils literal"><span class="pre">verificationToWaitFor=&quot;failed&quot;</span></tt> the question comes the other way: whether an
+Interlock that waits for a failure is released by any other end.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.7, p. 15, says an Interlock blocks successive
+telecommands until the telecommand has reached a certain stage, and nothing of
+a stage never reached.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">InterlockType</tt> (line 2228), its <tt class="docutils literal">verificationToWaitFor</tt>
+(line 2237) and <tt class="docutils literal">suspendable</tt> (line 2247).</li>
+<li>XTCE 1.2 specification: the same, 6.1.3.2.7.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">InterlockType</tt> (line 2164).</li>
+<li>XTCE 1.1 specification: the same, 7.1.3.2.6.</li>
+<li>XTCE 1.1 schema: the same, the <tt class="docutils literal">Interlock</tt> element (line 1064) and its
+<tt class="docutils literal">verificationToWaitFor</tt> (line 1074).</li>
+<li>660.1-G-2: 4.4.5.3.5, &quot;Interlock Element&quot;, p. 4-173, and 4.4.5.3.5.5, its
+<tt class="docutils literal">suspendable</tt> attribute, which say nothing of a command that fails.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">interlock-on-failure</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-120">Not implemented in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-146-a-suspension-whose-stage-the-command-never-reaches">
+<span id="undefined-146"></span><h3>Undefined 146: A suspension whose stage the command never reaches</h3>
+<p>A <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt> suspends a parameter's alarms for its
+<tt class="docutils literal">suspenseTime</tt>, starting at the stage <tt class="docutils literal">verifierToTriggerOn</tt> names,
+<tt class="docutils literal">release</tt> by default. Nothing says what happens when the command never reaches
+that stage, as when it fails first. No suspension may happen, or the suspension
+may start at the command's end. Nor does it say what ends a suspension that the
+program's own clock can't time, such as one in a processor that judges alarms
+only as samples arrive: at once at the end of the time, or when the next sample
+is judged.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.6, p. 15, says the suspension starts after the
+given verifier occurs, and not what follows if it never does.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterToSuspendAlarmsOnType</tt> (line 2290), its
+<tt class="docutils literal">suspenseTime</tt> and <tt class="docutils literal">verifierToTriggerOn</tt> (lines 2294 and 2295).</li>
+<li>XTCE 1.2 specification: the same, 6.1.3.2.6.</li>
+<li>XTCE 1.2 schema: the same, lines 2230 and 2231.</li>
+<li>XTCE 1.1 specification: the same, 7.1.3.2.5.</li>
+<li>XTCE 1.1 schema: the same, lines 1227 and 1228.</li>
+<li>660.1-G-2: 4.4.5.3.8, &quot;ParametersToSuspendAlarmsOnSet Element&quot;, which says
+nothing of a stage never reached.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">suspension-trigger</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-146">Not implemented in the manual</a>.</p>
+</div>
 <div class="section" id="undefined-154-when-a-parameter-to-set-at-the-failed-stage-is-set">
 <span id="undefined-154"></span><h3>Undefined 154: When a parameter to set at the failed stage is set</h3>
 <p>A <tt class="docutils literal">ParameterToSet</tt> is set once the command reaches the stage of
@@ -5031,6 +5138,34 @@ reached, and nothing of what reaches <tt class="docutils literal">failed</tt>.</
 command's verification ends in failure, a stage that timed out and
 failed it included. It rests on a reading of when a stage that times out
 fails the command, a point tcs-xtce doesn't list yet, and comes with it.</p>
+</div>
+<div class="section" id="undefined-122-the-origin-of-a-check-window-when-no-verifier-has-passed">
+<span id="undefined-122"></span><h3>Undefined 122: The origin of a check window when no verifier has passed</h3>
+<p>A verifier's <tt class="docutils literal">CheckWindow</tt> counts its <tt class="docutils literal">timeToStartChecking</tt> and
+<tt class="docutils literal">timeToStopChecking</tt> from the time <tt class="docutils literal">timeWindowIsRelativeTo</tt> names, and its
+default is <tt class="docutils literal">timeLastVerifierPassed</tt>. That time doesn't exist for the first
+verifier of a command, for a verifier whose stage before has no verifier, or
+whose stage before is left out by an <tt class="docutils literal">ArgumentRestrictionList</tt>, and it is not
+one time when several verifiers have passed, or have passed out of the order of
+the stages. Nothing says what the origin is then.</p>
+<p>A tool may refuse such a window, or count from the release of the command when
+none has passed, and from the latest pass of any stage when several have.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CheckWindowType</tt> (line 2146), its
+<tt class="docutils literal">timeWindowIsRelativeTo</tt> (line 2152), with the default
+<tt class="docutils literal">timeLastVerifierPassed</tt>.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, line 2088.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, line 1355.</li>
+<li>660.1-G-2: 4.4.5.3.6.9, &quot;CheckWindow Element&quot;, p. 4-177, which names
+<tt class="docutils literal">timeLastVerifierPassed</tt> and doesn't say what it is before a pass.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">window-origin</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-122">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-155-a-parameter-to-set-at-failed-with-no-failedverifier">
 <span id="undefined-155"></span><h3>Undefined 155: A parameter to set at failed with no <tt class="docutils literal">FailedVerifier</tt></h3>
@@ -5079,6 +5214,33 @@ command completes, so it doesn't settle the point (<a class="reference external"
 Description settles a point</a>). A
 proposal that the Element Description's assumption leave out the failed
 stage is to go to the XTCE committee.</p>
+</div>
+<div class="section" id="undefined-123-a-later-stage-s-verifier-true-before-an-earlier-stage-has-passed">
+<span id="undefined-123"></span><h3>Undefined 123: A later stage's verifier true before an earlier stage has passed</h3>
+<p>A command's verifiers each belong to a stage of its processing, and the schema
+names the stages in the order a command passes through them, but its
+<tt class="docutils literal">VerifierSet</tt> is described as a collection of unordered verifiers. Nothing
+says whether a verifier's condition, such as a <tt class="docutils literal">CompleteVerifier</tt>'s, counts
+when it comes true before the verifier of an earlier stage, such as
+<tt class="docutils literal">AcceptedVerifier</tt>, has passed. It could count in its own window, whatever the
+earlier stages did, or only once the earlier stage has passed.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.8, p. 15, names the eight verifiers and the
+states of command processing they belong to, and doesn't say whether the order
+of the states binds.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">VerifierSetType</tt> (line 2420), whose annotation calls the
+verifiers unordered.</li>
+<li>XTCE 1.2 specification: the same, 6.1.3.2.8.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">VerifierSetType</tt> (line 2342).</li>
+<li>XTCE 1.1 specification: the same, 7.1.3.2.7.</li>
+<li>XTCE 1.1 schema: the same, the <tt class="docutils literal">VerifierSet</tt> element (line 1087).</li>
+<li>660.1-G-2: 4.4.5.3.6, &quot;VerifierSet Element&quot; and the sections under it, which
+describe each verifier and not the order between them.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-order</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-123">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-156-whether-a-command-has-a-verifier-its-argument-values-leave-out">
 <span id="undefined-156"></span><h3>Undefined 156: Whether a command has a verifier its argument values leave out</h3>
@@ -5202,6 +5364,34 @@ as a failure when the verifier's check window closes, or the wait
 released then. Settling <a class="reference internal" href="#undefined-156">undefined 156</a> so that such a verifier is
 absent for those values would settle this point too, the rules for a
 stage with no verifier then applying.</p>
+</div>
+<div class="section" id="undefined-161-what-a-parametervaluechange-compares-and-in-which-direction">
+<span id="undefined-161"></span><h3>Undefined 161: What a <tt class="docutils literal">ParameterValueChange</tt> compares, and in which direction</h3>
+<p>A verifier may be a <tt class="docutils literal">ParameterValueChange</tt>, which compares a parameter's value
+with an earlier one and passes when the difference is &quot;greater than or equal to&quot;
+its <tt class="docutils literal">Change</tt> (660.1-G-2, 4.4.5.3.6.5). Two things are left open. The earlier
+value is &quot;the last recorded value&quot; of the parameter, and nothing says when that
+was: the previous sample, the value when the command was released, or the value
+when the check window opened. And a <tt class="docutils literal">Change</tt> may be negative, with no word on
+whether the difference is signed, so that a negative <tt class="docutils literal">Change</tt> asks for a fall,
+or an absolute value. The change alarm of a parameter has the same open question
+(<a class="reference internal" href="#contradictory-27">contradictory 27</a>), under its own rules.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterValueChangeType</tt> (line 2307), whose annotation
+says only &quot;A parameter change in value or specified delta change in value&quot;,
+and its <tt class="docutils literal">Change</tt>, <tt class="docutils literal">ChangeValueType</tt> (line 2839).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 2243 and 2696.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, the <tt class="docutils literal">ParameterValueChange</tt> element (line 1331).</li>
+<li>660.1-G-2: 4.4.5.3.6.5, &quot;ParameterValueChange Element&quot;, p. 4-177, as quoted
+above.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">value-change-direction</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-161">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-58-which-spacesystem-an-inherited-interlock-holds-back">
 <span id="undefined-58"></span><h3>Undefined 58: Which SpaceSystem an inherited Interlock holds back</h3>
@@ -5433,6 +5623,31 @@ leave it out in 4.4.5.3.5.5, p. 4-174, and 4.4.5.3.6.10, p. 4-177.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-144">undefined 144 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">check-window-start</span></tt>.</p>
 </div>
+<div class="section" id="undefined-162-the-unit-and-origin-of-a-checkwindowalgorithms-window">
+<span id="undefined-162"></span><h3>Undefined 162: The unit and origin of a <tt class="docutils literal">CheckWindowAlgorithms</tt> window</h3>
+<p>Instead of a <tt class="docutils literal">CheckWindow</tt>, a verifier may give <tt class="docutils literal">CheckWindowAlgorithms</tt>: a
+<tt class="docutils literal">StartCheck</tt> and a <tt class="docutils literal">StopTime</tt> algorithm, which say when checking starts and
+stops. Nothing says what values they give, in what unit they are counted, or
+from what origin, as <tt class="docutils literal">timeWindowIsRelativeTo</tt> gives a <tt class="docutils literal">CheckWindow</tt> its
+origin. No reading names a unit and an origin that every document could rely on,
+so refusing the element is the only choice.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CheckWindowAlgorithmsType</tt> (line 2154), its <tt class="docutils literal">StartCheck</tt>
+and <tt class="docutils literal">StopTime</tt> (lines 2159 and 2160), used in a verifier at line 1935.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 2090 and 1876.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, the <tt class="docutils literal">CheckWindowAlgorithms</tt> element (line 1365).</li>
+<li>660.1-G-2: 4.4.5.3.6.10, &quot;CheckWindowAlgorithm Element&quot;, p. 4-177, which
+describes the element only as a way to time a verifier by algorithms, with no
+unit or origin.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-window-algorithms</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-162">Not implemented in the manual</a>.</p>
+</div>
 </div>
 <div class="section" id="alarms-algorithms-and-names">
 <h2><a class="toc-backref" href="#toc-entry-11">Alarms, algorithms and names</a></h2>
@@ -5526,6 +5741,29 @@ algorithm is assumed to return a boolean value: true or false&quot;; its
 choice of readings.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-633">1112-633</a>.</p>
 </div>
+<div class="section" id="undefined-136-the-unit-of-a-change-per-second-s-ranges">
+<span id="undefined-136"></span><h3>Undefined 136: The unit of a change per second's ranges</h3>
+<p>A <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> gives the ranges of a rate of change. Nothing
+says in what unit its bounds are: units of the parameter per second, seconds per
+unit of the parameter, or a pure number, whatever unit the parameter has and
+whatever <tt class="docutils literal">timeUnits</tt> the type gives the time.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> (line 6279), of
+<tt class="docutils literal">TimeAlarmRangesType</tt> (line 6288).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 5857 and 5866.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, the <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> element (line
+3192).</li>
+<li>660.1-G-2: 4.3.2.3.7.5, &quot;ChangeAlarmRanges--Rate of Change&quot;, p. 4-62, which
+describes a rate and gives no unit for its ranges.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-units</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-136">Not implemented in the manual</a>.</p>
+</div>
 <div class="section" id="undefined-43-the-level-of-a-value-outside-every-alarmmultiranges-range">
 <span id="undefined-43"></span><h3>Undefined 43: The level of a value outside every <tt class="docutils literal">AlarmMultiRanges</tt> range</h3>
 <p>Values outside every range of <tt class="docutils literal">AlarmMultiRanges</tt> are &quot;non-normal&quot;, but
@@ -5550,6 +5788,31 @@ overlap, be of the same level, and so forth&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-43">undefined 43 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-132-an-enumeration-alarm-that-names-a-label-its-type-doesn-t-have">
+<span id="undefined-132"></span><h3>Undefined 132: An enumeration alarm that names a label its type doesn't have</h3>
+<p>An <tt class="docutils literal">EnumerationAlarm</tt> names the <tt class="docutils literal">enumerationValue</tt> it gives an alarm level
+to, and a type's <tt class="docutils literal">Enumeration</tt> elements give each label its value. Nothing
+says what an <tt class="docutils literal">EnumerationAlarm</tt> does when its label is one the enumerated type
+doesn't list. The alarm could be refused as naming something that isn't there,
+or accepted and never match, as no value of the type carries the label.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">EnumerationAlarmLevelType</tt> (line 6037) and its
+<tt class="docutils literal">EnumerationAlarm</tt> element (line 6054), whose label is a string with no tie
+to the type's labels.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 5619 and 5636.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: the same, the <tt class="docutils literal">EnumerationAlarm</tt> element (line 3068).</li>
+<li>660.1-G-2: 4.3.2.3.5, &quot;EnumerationAlarmList--EnumerationAlarm&quot;, and
+4.3.2.4.3.11, &quot;EnumerationAlarm Element&quot;, p. 4-79, whose examples name labels
+the types have.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-alarm-label</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-132">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-44-minviolations-and-minconformance-with-several-levels">
 <span id="undefined-44"></span><h3>Undefined 44: <tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt> with several levels</h3>
@@ -8899,6 +9162,35 @@ p. 3-2, lists neither.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-19">ambiguous 19 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-438">1112-438</a>.</p>
 </div>
+<div class="section" id="ambiguous-102-what-an-argumentrestrictionlist-of-several-entries-restricts">
+<span id="ambiguous-102"></span><h3>Ambiguous 102: What an <tt class="docutils literal">ArgumentRestrictionList</tt> of several entries restricts</h3>
+<p>A verifier and a transmission constraint may each give an
+<tt class="docutils literal">ArgumentRestrictionList</tt>: argument values that &quot;manifest&quot; the check, which
+applies to every command when the list is left out. Taken as the elements use
+it, the check applies only to a command sent with those values. The schema also
+defines an <tt class="docutils literal">ArgumentRestrictionListType</tt> that no element uses, whose
+annotation speaks of values that restrict a constraint &quot;from being realized&quot;,
+the opposite sense. Whichever sense is meant, nothing says whether a list of
+several entries needs every entry to match or any one, or what an entry means
+that names an argument a base meta-command fixed, or an array or aggregate
+argument.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentRestrictionList</tt> of a verifier (line 1941) and of
+<tt class="docutils literal">TransmissionConstraintType</tt> (line 2372), each an
+<tt class="docutils literal">ArgumentAssignmentListType</tt>; the unused <tt class="docutils literal">ArgumentRestrictionListType</tt>
+(line 1666).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: no such element.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: no such element.</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema, which has no such element.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-restriction</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-ambiguous-102">Not implemented in the manual</a>.</p>
+</div>
 <div class="section" id="ambiguous-110-whether-a-blockmetacommand-is-one-packet-or-one-per-step">
 <span id="ambiguous-110"></span><h3>Ambiguous 110: Whether a <tt class="docutils literal">BlockMetaCommand</tt> is one packet or one per step</h3>
 <p>A <tt class="docutils literal">BlockMetaCommand</tt> groups meta-commands into an ordered list of
@@ -11619,6 +11911,32 @@ required.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-24">contradictory 24 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1112-461">1112-461</a>, <a class="reference external" href="xtce-version-differences.html#v1213-089">1213-089</a>.</p>
+</div>
+<div class="section" id="contradictory-87-how-far-an-interlock-reaches">
+<span id="contradictory-87"></span><h3>Contradictory 87: How far an Interlock reaches</h3>
+<p>An <tt class="docutils literal">Interlock</tt> holds back commands until its own command has reached a
+verification stage. The schema's annotation says it applies &quot;only to the next
+command&quot;; the specification says it blocks &quot;successive telecommands&quot; until the
+stage is reached; and the Green Book's example blocks every command until it is
+released. The readings differ for a second command sent while the first is still
+held back: whether it waits, and whether the one after it does.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.7, p. 15, &quot;successive telecommands&quot;.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">InterlockType</tt> (line 2228), whose annotation says
+&quot;Interlocks apply only to the next command&quot; and also that it blocks
+&quot;successive commands&quot;.</li>
+<li>XTCE 1.2 specification: the same, 6.1.3.2.7.</li>
+<li>XTCE 1.2 schema: the same, line 2164.</li>
+<li>XTCE 1.1 specification: the same, 7.1.3.2.6.</li>
+<li>XTCE 1.1 schema: the same, the <tt class="docutils literal">Interlock</tt> element (line 1064), whose
+annotation says it applies &quot;to the next command&quot;.</li>
+<li>660.1-G-2: 4.4.5.3.5, &quot;Interlock Element&quot;, p. 4-173, whose example blocks
+every command until the stage is reached.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">interlock-extent</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-contradictory-87">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-25-inheriting-a-commandcontainer">
 <span id="contradictory-25"></span><h3>Contradictory 25: Inheriting a <tt class="docutils literal">CommandContainer</tt></h3>
