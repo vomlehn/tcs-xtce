@@ -848,11 +848,20 @@ fn leftover(vt: &VType) -> bool {
     }
 }
 
+/// The most ways of including a packet's conditional entries that
+/// [`fully_occupied`] looks at; beyond it, the packet is taken as one that
+/// may have bits no entry occupies.
+const MAX_INCLUSIONS: usize = 4096;
+
 /// Says whether every bit of a packet up to its last whole byte belongs
 /// to an entry, where the positions and sizes of its entries don't
 /// depend on the data, whatever the order the entries are listed in: a
 /// location may skip bits that a later entry, placed back over them,
-/// occupies.
+/// occupies. A packet with conditional entries must be so whichever of
+/// them are included: each Cond outside a group included or left out,
+/// and of each run of alternatives none or any one, as [`inclusions`]
+/// lists them, even where criteria that exclude one another make some of
+/// these impossible.
 ///
 /// # Arguments
 ///
@@ -861,9 +870,95 @@ fn leftover(vt: &VType) -> bool {
 ///
 /// # Returns
 ///
+/// Whether it is so; false where it depends on the data, the packet has
+/// padding, alternatives laid over one another
+/// (`--resolve-open dynamic-match:overlay`), or more than
+/// [`MAX_INCLUSIONS`] ways of including its conditional entries.
+fn fully_occupied(items: &[Item], recs: &Records) -> bool {
+    match inclusions(items) {
+        Some(ways) => ways.iter().all(|way| occupied(way, recs)),
+        None => false,
+    }
+}
+
+/// Lists the ways of including a packet's conditional entries, each the
+/// sequence of items, other than Conds, that encoding lays out when it
+/// includes some: each Cond outside a group included or left out, and of
+/// each run of alternatives (Conds with the same nonzero group) none or
+/// any one. Criteria are not looked at, so a way that they make
+/// impossible may be listed.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+///
+/// # Returns
+///
+/// The ways, or `None` if there are more than [`MAX_INCLUSIONS`], or
+/// the items hold alternatives laid over one another
+/// (`--resolve-open dynamic-match:overlay`), which don't follow one
+/// another as the items of a way do.
+fn inclusions(items: &[Item]) -> Option<Vec<Vec<&Item>>> {
+    let mut ways: Vec<Vec<&Item>> = vec![Vec::new()];
+    let mut i = 0;
+    while i < items.len() {
+        let Item::Cond(c) = &items[i] else {
+            for way in &mut ways {
+                way.push(&items[i]);
+            }
+            i += 1;
+            continue;
+        };
+        // Each choice is what may come here: nothing, or one of the
+        // ways of a Cond's own items.
+        let mut choices: Vec<Vec<&Item>> = vec![Vec::new()];
+        if c.group == 0 {
+            choices.extend(inclusions(&c.items)?);
+            i += 1;
+        } else {
+            if c.choice == Choice::Overlay {
+                return None;
+            }
+            while let Some(Item::Cond(d)) = items.get(i) {
+                if d.group != c.group {
+                    break;
+                }
+                choices.extend(inclusions(&d.items)?);
+                i += 1;
+            }
+        }
+        if ways.len().saturating_mul(choices.len()) > MAX_INCLUSIONS {
+            return None;
+        }
+        ways = ways
+            .iter()
+            .flat_map(|way| {
+                choices.iter().map(move |ch| {
+                    let mut w = way.clone();
+                    w.extend(ch.iter().copied());
+                    w
+                })
+            })
+            .collect();
+    }
+    Some(ways)
+}
+
+/// Says whether every bit of a packet up to its last whole byte belongs
+/// to an entry, for one way of including its conditional entries, as
+/// [`fully_occupied`] does.
+///
+/// # Arguments
+///
+/// * `items` - The items laid out, as [`inclusions`] gives them: no
+///             Conds.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
 /// Whether it is so; false where it depends on the data, or the packet
 /// has padding.
-fn fully_occupied(items: &[Item], recs: &Records) -> bool {
+fn occupied(items: &[&Item], recs: &Records) -> bool {
     let mut pos = 0i64;
     let mut marks: HashMap<i64, i64> = HashMap::from([(0, 0)]);
     let mut spans: Vec<(i64, i64)> = Vec::new();
