@@ -5,9 +5,12 @@
 use crate::generated as x;
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
+use tcsxtce::packet as pk;
 
 use super::bind::{checksum_size, plain_order};
-use super::layout::{conds, ends_on_byte, fixed_bits, max_bits, measure};
+use super::layout::{
+    conds, ends_on_byte, fixed_bits, max_bits, measure, static_end,
+};
 use super::mission::item_dyns;
 use super::types::hex_bytes;
 use super::{qname, AlgorithmDef, Bin, Compiler};
@@ -120,7 +123,7 @@ fn into_transform<T>(why: &str, runs: &str) -> Result<T> {
 /// # Arguments
 ///
 /// * `h`      - The digits, if given.
-/// * `mask`   - The width's mask.
+/// * `mask`   - The bits allowed.
 /// * `where_` - Where they are, for error messages.
 ///
 /// # Returns
@@ -140,7 +143,357 @@ fn hexnum(h: Option<&str>, mask: u64, where_: &str) -> Result<u64> {
     Ok(n.to_u64().expect("a masked number"))
 }
 
+/// Says whether a CRC parameter's hexadecimal digits set bits above those
+/// a mask allows: above the CRC's width, which XTCE gives no meaning
+/// (incomplete 26), or, for a Polynomial under
+/// `--resolve-open crc-parameter-bits:full-polynomial`, above bit
+/// `width`.
+///
+/// # Arguments
+///
+/// * `h`      - The digits, if given.
+/// * `mask`   - The bits allowed.
+/// * `where_` - Where they are, for error messages.
+///
+/// # Returns
+///
+/// Whether they do.
+///
+/// # Errors
+///
+/// Unsupported, if they aren't hexadecimal.
+fn above_width(h: Option<&str>, mask: u64, where_: &str) -> Result<bool> {
+    let Some(h) = h.filter(|h| !h.trim().is_empty()) else {
+        return Ok(false);
+    };
+    let b = hex_bytes(h, where_)?;
+    let n = BigInt::from_bytes_be(num_bigint::Sign::Plus, &b);
+    Ok(n > BigInt::from(mask))
+}
+
+/// Gives the value a direct register starts from that computes the CRC
+/// an augmented register gives from `init`: `init` times x to the power
+/// `width`, modulo the polynomial, which is what the augmented register
+/// holds once the first `width` bits of the message have reached its top
+/// (Williams, "A Painless Guide to CRC Error Detection Algorithms", 1993,
+/// sections 7 and 10). From zero the two are the same.
+///
+/// # Arguments
+///
+/// * `width` - The CRC's width in bits, 1 to 64.
+/// * `poly`  - Its polynomial, without the top term.
+/// * `init`  - The augmented register's initial value.
+///
+/// # Returns
+///
+/// The direct register's initial value.
+fn augmented_init(width: i64, poly: u64, init: u64) -> u64 {
+    let top = 1u64 << (width - 1);
+    let mask = if width == 64 {
+        u64::MAX
+    } else {
+        (1u64 << width) - 1
+    };
+    let mut reg = init;
+    for _ in 0..width {
+        let carry = reg & top != 0;
+        reg = (reg << 1) & mask;
+        if carry {
+            reg ^= poly;
+        }
+    }
+    reg
+}
+
 impl<'a> Compiler<'a> {
+    /// Gives the name in the model of a named checksum of XTCE's
+    /// `ChecksumType`, as `--resolve-open` reads what XTCE leaves open of
+    /// it. A reading is offered only where a published standard or a
+    /// reference implementation defines the checksum, and every other
+    /// use is refused:
+    ///
+    /// * `checksum-sum` (incomplete 24): `octets` reads `sum8` to `sum32`
+    ///   as Jacksum's Sum8 to Sum32 compute them, and `ones-complement`
+    ///   reads `sum16` as RFC 1071's Internet checksum.
+    /// * `checksum-unix-sum` (ambiguous 115): BSD's or System V's `sum`.
+    /// * `checksum-fletcher` (incomplete 25): `fletcher16` and
+    ///   `fletcher32` as RFC 1146 computes them (`a-first`), as the
+    ///   published values give them (`b-first`), or as the `fletcher`
+    ///   crate's Fletcher-32 values are of little-endian words
+    ///   (`b-first-little-endian`).
+    /// * `check-digit` (undefined 141): no reading.
+    ///
+    /// `adler32` is RFC 1950's, and no issue.
+    ///
+    /// # Arguments
+    ///
+    /// * `head`   - The XTCE name, less the bits of a sum or a Fletcher
+    ///              checksum: `sum`, `fletcher`, `unix_sum`, `adler32`,
+    ///              `luhn`, `verhoeff` or `damm`.
+    /// * `bits`   - The bits of a sum or a Fletcher checksum.
+    /// * `xtce`   - The whole XTCE name, for messages.
+    /// * `where_` - What the container is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The name in the model.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a checksum no reading chosen defines.
+    fn checksum_reading(
+        &self,
+        head: &str,
+        bits: Option<i64>,
+        xtce: &str,
+        where_: &str,
+    ) -> Result<String> {
+        use crate::resolve::{rejected, rejected_offering, rejected_only};
+        let what = format!("it has a Checksum named {xtce}");
+        match head {
+            "sum" => {
+                let why = format!(
+                    "{what}, and XTCE doesn't say what it adds or how \
+                     (incomplete 24)"
+                );
+                match self.resolve.get("checksum-sum") {
+                    "octets" => Ok("sum".into()),
+                    "ones-complement" if bits == Some(16) => {
+                        Ok("sum_ones".into())
+                    }
+                    "ones-complement" => rejected_offering(
+                        "checksum-sum",
+                        where_,
+                        &format!(
+                            "{why}; RFC 1071's ones' complement sum, which \
+                             checksum-sum:ones-complement reads, is of \
+                             16-bit words, and so defines sum16 only"
+                        ),
+                        &["octets"],
+                    ),
+                    _ if bits == Some(16) => {
+                        rejected("checksum-sum", where_, &why)
+                    }
+                    _ => rejected_offering(
+                        "checksum-sum",
+                        where_,
+                        &why,
+                        &["octets"],
+                    ),
+                }
+            }
+            "unix_sum" => match self.resolve.get("checksum-unix-sum") {
+                "bsd" => Ok("unix_sum".into()),
+                "sysv" => Ok("unix_sum_sysv".into()),
+                _ => rejected(
+                    "checksum-unix-sum",
+                    where_,
+                    &format!(
+                        "{what}, and the BSD and System V sum commands \
+                         compute different checksums, and XTCE doesn't \
+                         say which it is (ambiguous 115)"
+                    ),
+                ),
+            },
+            "fletcher" if !matches!(bits, Some(16 | 32)) => rejected_only(
+                "checksum-fletcher",
+                where_,
+                &format!(
+                    "{what}, and XTCE doesn't say which form of Fletcher's \
+                     checksum it is (incomplete 25); no published standard \
+                     or reference implementation that tcs-xtce knows of \
+                     defines {xtce}: those it knows define fletcher16 and \
+                     fletcher32 only"
+                ),
+            ),
+            "fletcher" => match self.resolve.get("checksum-fletcher") {
+                "a-first" => Ok("fletcher_a_first".into()),
+                "b-first" => Ok("fletcher".into()),
+                "b-first-little-endian" => Ok("fletcher_le".into()),
+                _ => rejected(
+                    "checksum-fletcher",
+                    where_,
+                    &format!(
+                        "{what}, and XTCE doesn't say which form of \
+                         Fletcher's checksum it is: how its two sums are \
+                         added, in which order they are given, and in \
+                         which byte order its words are (incomplete 25)"
+                    ),
+                ),
+            },
+            "luhn" | "verhoeff" | "damm" => rejected(
+                "check-digit",
+                where_,
+                &format!(
+                    "{what}, a check digit of decimal digits, and XTCE \
+                     doesn't say how the digits are held in binary data \
+                     (undefined 141); no published standard or reference \
+                     implementation that tcs-xtce knows of says either"
+                ),
+            ),
+            _ => Ok(head.into()),
+        }
+    }
+
+    /// Refuses a named checksum whose bits are not a whole number of the
+    /// octets it takes them in (undefined 142), where that is known from
+    /// the document; where it depends on the data, the runtimes refuse
+    /// the packet. RFC 1071 and RFC 1146 pad an odd octet to make a
+    /// 16-bit word, but nothing that defines one of these checksums says
+    /// what is done with a last partial octet.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `c`      - The check.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for such a check.
+    fn partial_word(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+        where_: &str,
+    ) -> Result<()> {
+        let Spec::Named(name, _) = &c.get(&self.recs).spec else {
+            return Ok(());
+        };
+        // The check digits take 4-bit digits and are refused anyway.
+        if matches!(name.as_str(), "luhn" | "verhoeff" | "damm") {
+            return Ok(());
+        }
+        let Some(n) = self.covered_bits(node, c).filter(|n| n % 8 != 0) else {
+            return Ok(());
+        };
+        let field = c.get(&self.recs).local.get(&self.recs).name.clone();
+        crate::resolve::rejected(
+            "checksum-partial-word",
+            where_,
+            &format!(
+                "the bits that the checksum in field {field} covers are {n} \
+                 bits, which aren't a whole number of octets, and neither \
+                 XTCE nor any published definition of the checksum says \
+                 what is done with a last partial octet (undefined 142); \
+                 make what it covers a whole number of octets"
+            ),
+        )
+    }
+
+    /// Finds how many bits a check covers, where that doesn't depend on
+    /// the data, as the generated code's regions take them (see
+    /// `region_skip` in the emitters).
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The packet.
+    /// * `c`    - The check.
+    ///
+    /// # Returns
+    ///
+    /// The bits, or `None` where they may depend on the data, or where
+    /// tcs-xtce doesn't work them out: a check of a field in a condition,
+    /// transformed data or a repeated container, or split into segments.
+    fn covered_bits(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+    ) -> Option<i64> {
+        let recs = &self.recs;
+        let c = c.get(recs);
+        if c.stop.is_some() || c.late.is_some() || !c.parts.is_empty() {
+            return None;
+        }
+        let items = node.all_items(recs);
+        let l = c.local;
+        let is_field =
+            |it: &Item| matches!(it, Item::Value(v) if v.local.same(&l));
+        // Where an item is, from the packet's start.
+        let at = |i: usize| static_end(&items[..i], 0, recs).map(|p| p.0);
+        if items.iter().filter(|it| is_field(it)).count() != 1 {
+            return None;
+        }
+        let field = at(items.iter().position(is_field)?)?;
+        let mark = |id: i64| {
+            if id == 0 {
+                return Some(0);
+            }
+            at(items
+                .iter()
+                .position(|it| matches!(it, Item::Mark(m) if m.id == id))?)
+        };
+        let fbits = fixed_bits(&l.get(recs).vt().clone())?;
+        let skip = if c.from_end { 0 } else { c.skip };
+        let start = mark(c.start)? + skip;
+        let end = match c.end {
+            Some(e) => mark(e)?,
+            // The packet's end is its last byte's.
+            None => (static_end(&items, 0, recs)?.0 + 7) / 8 * 8,
+        };
+        let n = if c.exclude {
+            let lo = field.clamp(start, end);
+            let hi = (field + fbits).clamp(start, end);
+            end - start - (hi - lo)
+        } else if c.from_end {
+            end - c.skip - start
+        } else if field >= start {
+            field - start
+        } else {
+            end - start
+        };
+        Some(n.max(0))
+    }
+
+    /// Gives the value a CRC's register starts from, its InitRemainder
+    /// read as `--resolve-open crc-init` says (ambiguous 21): as the
+    /// direct register's, which the computation uses, under
+    /// `direct-register`, or as an augmented register's, turned into the
+    /// direct register's, under `augmented-register`. The two differ only
+    /// where it isn't zero, and only there does `reject`, the default,
+    /// refuse it.
+    ///
+    /// # Arguments
+    ///
+    /// * `width`  - The CRC's width in bits, 1 to 64.
+    /// * `poly`   - Its polynomial, without the top term.
+    /// * `init`   - Its InitRemainder, 0 if none is given.
+    /// * `where_` - Where the CRC is, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The direct register's initial value.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for an InitRemainder other than zero under
+    /// `crc-init:reject`.
+    fn crc_init(
+        &self,
+        width: i64,
+        poly: u64,
+        init: u64,
+        where_: &str,
+    ) -> Result<u64> {
+        if init == 0 {
+            return Ok(0);
+        }
+        match self.resolve.get("crc-init") {
+            "direct-register" => Ok(init),
+            "augmented-register" => Ok(augmented_init(width, poly, init)),
+            _ => crate::resolve::rejected(
+                "crc-init",
+                where_,
+                &format!(
+                    "a CRC with the InitRemainder {init:X}, which the \
+                     direct register, of table-driven code, and the \
+                     augmented one, of long division, start from to give \
+                     different CRCs (ambiguous 21)"
+                ),
+            ),
+        }
+    }
+
     /// Handles each ErrorDetectCorrect item of a container's
     /// BinaryEncoding that names no parameter to hold its value, as
     /// `--resolve-open check-location` says (undefined 104): no XTCE
@@ -305,32 +658,85 @@ impl<'a> Compiler<'a> {
                 // Nothing says how direction and reflectData combine
                 // (undefined 51).
                 let reflect = c.reflect_data.unwrap_or(false);
-                // The readings differ only where both are given.
-                if reflect
-                    && c.direction.is_some()
-                    && self.resolve.is("crc-direction", "reject")
-                {
+                // Whether reflectData reflects the bits of each byte or
+                // names a byte order (ambiguous 11).
+                if reflect && self.resolve.is("data-reflect", "reject") {
                     return crate::resolve::rejected(
-                        "crc-direction",
+                        "data-reflect",
                         where_,
-                        "a CRC with both a direction and reflectData=\"true\" \
-                         reflects its data once, twice or as the direction \
-                         alone says, by the readings of undefined 51",
+                        "a CRC with reflectData=\"true\", which XTCE 1.3's \
+                         CRCType annotation says reverses the bit order of \
+                         the incoming data, the bits of each byte as in the \
+                         usual model of CRCs, while the attribute's own \
+                         annotation calls it the endianness of the input \
+                         data, a byte order (ambiguous 11)",
                     );
                 }
-                let reflect = match self.resolve.get("crc-direction") {
-                    "reflect-once" => reflect || lsb,
-                    "direction-wins" if c.direction.is_some() => lsb,
-                    "direction-wins" => reflect,
-                    _ => reflect != lsb,
+                // Under data-reflect:little-endian, reflectData is a byte
+                // order, and data-reflect-direction, not crc-direction,
+                // says how a direction goes with it (incomplete 23).
+                let little =
+                    reflect && self.resolve.is("data-reflect", "little-endian");
+                let (reflect, little_endian) = if little {
+                    let le = self.little_endian(width, c.direction, where_)?;
+                    (lsb, Some(le))
+                } else {
+                    (self.crc_direction(reflect, c.direction, where_)?, None)
                 };
+                // Under crc-parameter-bits:full-polynomial the Polynomial
+                // may include the x^width term, bit `width`, which is
+                // dropped, as crcmod writes polynomials.
+                let full =
+                    self.resolve.is("crc-parameter-bits", "full-polynomial");
+                let top = if width < 64 { (m << 1) | 1 } else { m };
+                let poly = Some(c.polynomial.as_str());
+                let given = [
+                    ("Polynomial", poly, if full { top } else { m }),
+                    ("InitRemainder", c.init_remainder.as_deref(), m),
+                    ("FinalXOR", c.final_xor.as_deref(), m),
+                ];
+                for (what, h, limit) in given {
+                    if !above_width(h, limit, where_)? {
+                        continue;
+                    }
+                    let text = format!(
+                        "the {width}-bit CRC's {what}, {}, sets bits above \
+                         its width, and XTCE doesn't say what they mean \
+                         (incomplete 26); give it in no more than {width} \
+                         bits",
+                        h.unwrap_or_default().trim()
+                    );
+                    // Only a Polynomial's bit `width` has a reading.
+                    let offered = what == "Polynomial"
+                        && !full
+                        && !above_width(h, top, where_)?;
+                    return if offered {
+                        crate::resolve::rejected(
+                            "crc-parameter-bits",
+                            where_,
+                            &text,
+                        )
+                    } else {
+                        crate::resolve::rejected_only(
+                            "crc-parameter-bits",
+                            where_,
+                            &text,
+                        )
+                    };
+                }
+                let poly = hexnum(Some(&c.polynomial), m, where_)?;
+                let init = hexnum(c.init_remainder.as_deref(), m, where_)?;
+                let (reflect_rem, swap_rem) =
+                    self.remainder(width, c.reflect_remainder, where_)?;
                 Spec::Crc(
                     width,
-                    hexnum(Some(&c.polynomial), m, where_)?,
-                    hexnum(c.init_remainder.as_deref(), m, where_)?,
+                    poly,
+                    self.crc_init(width, poly, init, where_)?,
                     hexnum(c.final_xor.as_deref(), m, where_)?,
                     reflect,
-                    c.reflect_remainder.unwrap_or(false),
+                    reflect_rem,
+                    swap_rem,
+                    little_endian,
                 )
             }
             E::Checksum(c) => {
@@ -393,17 +799,17 @@ impl<'a> Compiler<'a> {
                         .iter()
                         .find_map(|p| algo.strip_prefix(p).map(|d| (*p, d)))
                         .unwrap_or(("", ""));
-                    if !head.is_empty()
+                    let (head, bits) = if !head.is_empty()
                         && !digits.is_empty()
                         && digits.chars().all(|c| c.is_ascii_digit())
                     {
-                        Spec::Named(
-                            head.into(),
-                            Some(digits.parse().expect("digits")),
-                        )
+                        (head, Some(digits.parse().expect("digits")))
                     } else {
-                        Spec::Named(algo.into(), None)
-                    }
+                        (algo, None)
+                    };
+                    let name =
+                        self.checksum_reading(head, bits, algo, where_)?;
+                    Spec::Named(name, bits)
                 }
             }
             E::XOR(_) => Spec::Xor(vt.enc.bits()),
@@ -447,7 +853,12 @@ impl<'a> Compiler<'a> {
                 );
             }
         }
-        local.get_mut(&mut self.recs).checksum = true;
+        // Who fills in the field when encoding (undefined 93): computed,
+        // unless check-encode:caller-value has the program give it.
+        let caller = self.resolve.is("check-encode", "caller-value");
+        let l = local.get_mut(&mut self.recs);
+        l.checksum = true;
+        l.caller_value = caller;
         self.claims.insert(id, me);
         Ok(Shared::new(
             &mut self.recs,
@@ -723,6 +1134,8 @@ impl<'a> Compiler<'a> {
         let mut out = Vec::new();
         // Each check, with its algorithm and where it is written.
         let mut defs = Vec::new();
+        // The checks of each ErrorDetectCorrect, in document order.
+        let mut groups: Vec<Vec<Shared<Check>>> = Vec::new();
         let chain = node.chain(&self.recs);
         for (k, n) in chain.iter().enumerate() {
             let edc = self.node_edc.get(&n.index()).cloned().flatten();
@@ -741,13 +1154,16 @@ impl<'a> Compiler<'a> {
                 })
                 .collect();
             let key = n.get(&self.recs).key.clone();
+            let mut group = Vec::new();
             for (name, v) in edc_items(sc) {
                 let c = self.check(
                     name, v, &path, &below, 0, None, &key, where_, true,
                 )?;
                 defs.push((c, v, path.clone()));
                 out.push(c);
+                group.push(c);
             }
+            groups.push(group);
         }
         for n in &chain {
             let inc = self
@@ -756,6 +1172,7 @@ impl<'a> Compiler<'a> {
                 .cloned()
                 .unwrap_or_default();
             for i in inc {
+                let mut group = Vec::new();
                 for (name, v) in edc_items(i.container) {
                     let c = self.check(
                         name,
@@ -770,7 +1187,9 @@ impl<'a> Compiler<'a> {
                     )?;
                     defs.push((c, v, i.path.clone()));
                     out.push(c);
+                    group.push(c);
                 }
+                groups.push(group);
             }
         }
         // A check's field an indirect entry chooses would be in the packet
@@ -793,7 +1212,28 @@ impl<'a> Compiler<'a> {
         }
         for c in &out {
             self.check_span(node, c, where_)?;
-            self.exclude_limits(node, c, &out, where_)?;
+            self.partial_word(node, c, where_)?;
+        }
+        groups.retain(|g| g.len() > 1);
+        let orders: Vec<Vec<Shared<Check>>> = groups
+            .iter()
+            .map(|g| self.check_order(node, g, where_))
+            .collect::<Result<_>>()?;
+        for c in &out {
+            let mate = |o: &Shared<Check>| {
+                groups.iter().any(|g| {
+                    g.iter().any(|x| x.same(c)) && g.iter().any(|x| x.same(o))
+                })
+            };
+            // Under check-order's other readings, the order of the checks
+            // of one ErrorDetectCorrect is check_order's to settle.
+            let others: Vec<Shared<Check>> =
+                if self.resolve.is("check-order", "field-order") {
+                    out.clone()
+                } else {
+                    out.iter().filter(|o| !mate(o)).cloned().collect()
+                };
+            self.exclude_limits(node, c, &others, where_)?;
             self.early_check(node, c, &out, where_)?;
             self.segment_parts(node, c, where_)?;
         }
@@ -839,7 +1279,11 @@ impl<'a> Compiler<'a> {
             out.iter().chain(&ended).cloned().collect();
         for k in &ended {
             self.check_span(node, k, where_)?;
+            self.partial_word(node, k, where_)?;
             self.exclude_limits(node, k, &every, where_)?;
+        }
+        for k in &every {
+            self.data_tail(node, k, where_)?;
         }
         stale_checks(node, &all, where_, &self.recs)?;
         let fields: Vec<Shared<Local>> =
@@ -871,6 +1315,19 @@ impl<'a> Compiler<'a> {
                 .expect("a checked field")
         };
         out.sort_by_key(|c| pos(c));
+        // Each ErrorDetectCorrect's checks take the places its checks have
+        // in field order, in the order check-order gives them.
+        for order in &orders {
+            let places: Vec<usize> = out
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| order.iter().any(|o| o.same(c)))
+                .map(|(i, _)| i)
+                .collect();
+            for (i, c) in places.into_iter().zip(order) {
+                out[i] = *c;
+            }
+        }
         Ok(out)
     }
 
@@ -1090,6 +1547,293 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    /// Says whether a CRC's data is reflected, from its reflectData and
+    /// direction as `--resolve-open crc-direction` combines them
+    /// (undefined 51), where reflectData reflects the bits of each byte.
+    ///
+    /// # Arguments
+    ///
+    /// * `reflect`   - Whether reflectData is true.
+    /// * `direction` - Its direction, if the document gives one.
+    /// * `where_`    - What has the CRC, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether the bits of each byte are reflected.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `crc-direction:reject`, if both are given.
+    fn crc_direction(
+        &self,
+        reflect: bool,
+        direction: Option<x::BitOrderType>,
+        where_: &str,
+    ) -> Result<bool> {
+        let lsb = direction == Some(x::BitOrderType::LeastSignificantBitFirst);
+        // The readings differ only where both are given.
+        if reflect
+            && direction.is_some()
+            && self.resolve.is("crc-direction", "reject")
+        {
+            return crate::resolve::rejected(
+                "crc-direction",
+                where_,
+                "a CRC with both a direction and reflectData=\"true\" \
+                 reflects its data once, twice or as the direction alone \
+                 says, by the readings of undefined 51",
+            );
+        }
+        Ok(match self.resolve.get("crc-direction") {
+            "reflect-once" => reflect || lsb,
+            "direction-wins" if direction.is_some() => lsb,
+            "direction-wins" => reflect,
+            _ => reflect != lsb,
+        })
+    }
+
+    /// Says how a CRC with reflectData="true" takes its data as
+    /// little-endian words, under `--resolve-open
+    /// data-reflect:little-endian` (incomplete 23): the words
+    /// `data-reflect-word` gives, the tail `data-reflect-tail` gives, and
+    /// a direction only under `data-reflect-direction:independent`.
+    ///
+    /// # Arguments
+    ///
+    /// * `width`     - The CRC's width in bits.
+    /// * `direction` - Its direction, if the document gives one.
+    /// * `where_`    - What has the CRC, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// How it takes its data.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `data-reflect-word:reject`; under `crc-width`,
+    /// if the width isn't whole bytes; and under
+    /// `data-reflect-direction:reject`, if a direction is given.
+    fn little_endian(
+        &self,
+        width: i64,
+        direction: Option<x::BitOrderType>,
+        where_: &str,
+    ) -> Result<pk::LittleEndian> {
+        let word =
+            match self.resolve.get("data-reflect-word") {
+                "crc-width" if width % 8 != 0 => {
+                    return unsupported(format!(
+                    "{where_}: a {width}-bit CRC with reflectData=\"true\", \
+                     under --resolve-open data-reflect:little-endian and \
+                     data-reflect-word:crc-width, which take its data as \
+                     little-endian words of the CRC's width: {width} bits \
+                     aren't a whole number of bytes, so the words have no \
+                     byte order; use --resolve-open \
+                     data-reflect-word:whole-data to take the data as one \
+                     word, or data-reflect:reflect-bits if the bits of each \
+                     byte are meant to be reflected"
+                ))
+                }
+                "crc-width" => pk::DataWord::CrcWidth,
+                "whole-data" => pk::DataWord::WholeData,
+                _ => return crate::resolve::rejected(
+                    "data-reflect-word",
+                    where_,
+                    "a CRC with reflectData=\"true\", which --resolve-open \
+                     data-reflect:little-endian takes as little-endian \
+                     data, and XTCE doesn't say the size of the words whose \
+                     bytes are put in order (incomplete 23)",
+                ),
+            };
+        if direction.is_some()
+            && self.resolve.is("data-reflect-direction", "reject")
+        {
+            return crate::resolve::rejected(
+                "data-reflect-direction",
+                where_,
+                "a CRC with both a direction and reflectData=\"true\", \
+                 which --resolve-open data-reflect:little-endian takes as \
+                 little-endian data, and XTCE doesn't say how the direction \
+                 goes with the data's byte order (incomplete 23)",
+            );
+        }
+        let tail = match self.resolve.get("data-reflect-tail") {
+            "pad-front" => pk::DataTail::PadFront,
+            "pad-back" => pk::DataTail::PadBack,
+            "leave" => pk::DataTail::Leave,
+            _ => pk::DataTail::Reject,
+        };
+        Ok(pk::LittleEndian { word, tail })
+    }
+
+    /// Refuses, under `--resolve-open data-reflect-tail:reject`, a CRC
+    /// whose little-endian data always leaves bits that don't fill a word
+    /// (incomplete 23); where the bits it covers may vary, the packet is
+    /// refused instead when it has such bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `c`      - The check.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for such a CRC.
+    fn data_tail(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+        where_: &str,
+    ) -> Result<()> {
+        let k = c.get(&self.recs);
+        let Spec::Crc(width, .., Some(le)) = &k.spec else {
+            return Ok(());
+        };
+        if le.tail != pk::DataTail::Reject {
+            return Ok(());
+        }
+        let Some(bits) = self.fixed_cover(node, c) else {
+            return Ok(());
+        };
+        let word = match le.word {
+            pk::DataWord::CrcWidth => *width as usize,
+            _ => bits.next_multiple_of(8),
+        };
+        if bits == 0 || bits.is_multiple_of(word) {
+            return Ok(());
+        }
+        let name = k.local.get(&self.recs).name.clone();
+        let words = match le.word {
+            pk::DataWord::CrcWidth => {
+                format!("a whole number of its {word}-bit words")
+            }
+            _ => "whole bytes".to_string(),
+        };
+        crate::resolve::rejected(
+            "data-reflect-tail",
+            where_,
+            &format!(
+                "the CRC in field {name}, whose data --resolve-open \
+                 data-reflect:little-endian takes as little-endian words, \
+                 covers {bits} bits, which aren't {words}, and XTCE doesn't \
+                 say what is done with the bits left over (incomplete 23)"
+            ),
+        )
+    }
+
+    /// Finds how many bits a check covers, where that is the same in
+    /// every packet: its start, its end and its field are each at a place
+    /// no value moves, and none of its bits is left out or found apart.
+    /// Where are found as the run-time codec finds them, by
+    /// [`crate::dynxtce::interp::region`], with the packet's end that of
+    /// its last byte.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The packet.
+    /// * `c`    - The check.
+    ///
+    /// # Returns
+    ///
+    /// The bits, or `None` where they may vary or that isn't known.
+    fn fixed_cover(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+    ) -> Option<usize> {
+        let k = c.get(&self.recs);
+        if k.exclude
+            || k.stop.is_some()
+            || k.late.is_some()
+            || !k.parts.is_empty()
+        {
+            return None;
+        }
+        let items = node.packet_items(&self.recs);
+        let at = |i: usize| {
+            let (pos, _) = static_end(&items[..i], 0, &self.recs)?;
+            usize::try_from(pos).ok()
+        };
+        let field = items.iter().rposition(
+            |it| matches!(it, Item::Value(v) if v.local.same(&k.local)),
+        )?;
+        let pos = at(field)?;
+        let mark = |id: i64| -> Option<usize> {
+            if id == 0 {
+                return Some(0);
+            }
+            at(items
+                .iter()
+                .position(|it| matches!(it, Item::Mark(m) if m.id == id))?)
+        };
+        let last = usize::try_from(k.start.max(k.end.unwrap_or(0))).ok()?;
+        let mut marks = vec![0usize; last + 1];
+        marks[usize::try_from(k.start).ok()?] = mark(k.start)?;
+        if let Some(e) = k.end {
+            marks[usize::try_from(e).ok()?] = mark(e)?;
+        }
+        let (stop, extent) = static_end(&items, 0, &self.recs)?;
+        let end = usize::try_from(stop.max(extent)).ok()?.next_multiple_of(8);
+        let (from, to) = crate::dynxtce::interp::region(k, &marks, pos, end);
+        Some(to.saturating_sub(from))
+    }
+
+    /// Says what a CRC's `reflectRemainder` does to its remainder, by
+    /// `--resolve-open remainder-reflect` (ambiguous 109): XTCE 1.3 calls
+    /// it both reversing the bits of the result and the endianness of the
+    /// output, which differ on every CRC of 2 bits or more.
+    ///
+    /// # Arguments
+    ///
+    /// * `width`  - The CRC's width in bits.
+    /// * `given`  - Its `reflectRemainder`, if given.
+    /// * `where_` - What has the CRC, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether the remainder's bits are reflected, and whether its bytes
+    /// are swapped, each before the final XOR.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported for `reflectRemainder="true"` on a CRC of 2 bits or
+    /// more under `reject`, and on one that isn't whole bytes (but of 1
+    /// bit, where every reading leaves it as it is) under `byte-swap`.
+    fn remainder(
+        &self,
+        width: i64,
+        given: Option<bool>,
+        where_: &str,
+    ) -> Result<(bool, bool)> {
+        if !given.unwrap_or(false) || width < 2 {
+            // Nothing to do, or a 1-bit remainder, the same reversed.
+            return Ok((false, false));
+        }
+        match self.resolve.get("remainder-reflect") {
+            "bit-reflect" => Ok((true, false)),
+            "byte-swap" if width % 8 != 0 => unsupported(format!(
+                "{where_}: a {width}-bit CRC with reflectRemainder=\"true\", \
+                 under --resolve-open remainder-reflect:byte-swap, which \
+                 swaps the bytes of the remainder: {width} bits aren't a \
+                 whole number of bytes, so there are no bytes to swap; use \
+                 --resolve-open remainder-reflect:bit-reflect if the \
+                 remainder's bits are meant to be reversed"
+            )),
+            "byte-swap" => Ok((false, true)),
+            _ => crate::resolve::rejected(
+                "remainder-reflect",
+                where_,
+                &format!(
+                    "a {width}-bit CRC with reflectRemainder=\"true\" has \
+                     its remainder's bits reversed, or its bytes swapped, \
+                     which give different checksums, by the readings of \
+                     ambiguous 109"
+                ),
+            ),
+        }
+    }
+
     /// Takes a check under `--resolve-open check-span` (undefined 25)
     /// where its readings may give it different bits: refuses it under
     /// `reject`, and marks it `exclude` under `exclude-field`, which
@@ -1198,11 +1942,43 @@ impl<'a> Compiler<'a> {
             ));
         }
         // A field surely ended before the bits start is outside them
-        // either way. Where it is on the wire is that of what holds it:
-        // itself, or the outermost transformed data it is in.
+        // either way.
+        let before = self.ends_before(node, start, skip, &l);
+        if (after == 0 && !padded) || before {
+            return None;
+        }
+        Some(format!(
+            "up to {after} bits{pad} may follow its field {name} in what it \
+             covers, which check-span:to-field leaves out and \
+             check-span:exclude-field, to the end leaving out the field, \
+             takes in"
+        ))
+    }
+
+    /// Says whether a field surely ends within the first bits after a
+    /// Mark, and so before the bits of a check that skips them start.
+    /// Where it is on the wire is that of what holds it: itself, or the
+    /// outermost transformed data it is in.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The packet.
+    /// * `start` - The Mark, 0 for the packet's start.
+    /// * `skip`  - The bits skipped after it.
+    /// * `l`     - The field.
+    ///
+    /// # Returns
+    ///
+    /// Whether it surely ends within them; false where that isn't known.
+    fn ends_before(
+        &self,
+        node: &Shared<Node>,
+        start: i64,
+        skip: i64,
+        l: &Shared<Local>,
+    ) -> bool {
         let wire = walk(&node.all_items(&self.recs), false, &self.recs);
-        let field =
-            |it: &Item| matches!(it, Item::Value(v) if v.local.same(&l));
+        let field = |it: &Item| matches!(it, Item::Value(v) if v.local.same(l));
         let holds = |it: &Item| match it {
             Item::Transform(t) => {
                 walk(&t.get(&self.recs).items, true, &self.recs)
@@ -1217,21 +1993,214 @@ impl<'a> Compiler<'a> {
             wire.iter()
                 .position(|it| matches!(it, Item::Mark(m) if m.id == start))
         };
-        let before = match (from, wire.iter().rposition(holds)) {
+        match (from, wire.iter().rposition(holds)) {
             (Some(f), Some(h)) if f <= h => {
                 measure(&wire[f..=h], 0, &self.recs).0 <= skip
             }
             _ => false,
-        };
-        if (after == 0 && !padded) || before {
-            return None;
         }
-        Some(format!(
-            "up to {after} bits{pad} may follow its field {name} in what it \
-             covers, which check-span:to-field leaves out and \
-             check-span:exclude-field, to the end leaving out the field, \
-             takes in"
-        ))
+    }
+
+    /// Says whether a check's bits may hold another check's field, as the
+    /// check-span reading in force places them: with `reference="start"`
+    /// they start `bitsFromReference` bits after the start and run to the
+    /// field, or, left out, to the end; with `reference="end"` they run
+    /// from the start to the field, or, left out, to the end. A field the
+    /// copies of a repeated container hold more than once counts where
+    /// it is last.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The packet.
+    /// * `c`    - The check whose bits are looked at.
+    /// * `o`    - The check whose field is looked for.
+    ///
+    /// # Returns
+    ///
+    /// Whether they may hold it; false where they surely don't.
+    fn holds_field(
+        &self,
+        node: &Shared<Node>,
+        c: &Shared<Check>,
+        o: &Shared<Check>,
+    ) -> bool {
+        let (start, skip, from_end, exclude) = {
+            let k = c.get(&self.recs);
+            (k.start, k.skip, k.from_end, k.exclude)
+        };
+        let ol = o.get(&self.recs).local;
+        let Some((flat, at, stop)) = self.field_place(node, c) else {
+            return false;
+        };
+        let first = if start == 0 {
+            Some(0)
+        } else {
+            flat.iter()
+                .position(|it| matches!(it, Item::Mark(m) if m.id == start))
+        };
+        let Some(first) = first else {
+            return false;
+        };
+        let segment = |it: &Item| match it {
+            Item::Segment(g) => g.get(&self.recs).local.same(&ol),
+            _ => false,
+        };
+        let field =
+            |it: &Item| matches!(it, Item::Value(v) if v.local.same(&ol));
+        let Some(b) = flat
+            .iter()
+            .position(segment)
+            .or_else(|| flat.iter().rposition(field))
+        else {
+            return false;
+        };
+        let end = if exclude { stop } else { at };
+        if b < first || b >= end || b == at {
+            return false;
+        }
+        from_end || !self.ends_before(node, start, skip, &ol)
+    }
+
+    /// Orders the checks of one ErrorDetectCorrect as `--resolve-open
+    /// check-order` says, where one's bits may hold another's field
+    /// (undefined 140): `reject` refuses the checks where the readings
+    /// may compute them differently, that is, where a check's bits hold
+    /// the field of one that doesn't come before it both in the document
+    /// and in the packet; `field-order` keeps the order of their fields,
+    /// tcs-xtce 0's; `document-order` computes them in the order the
+    /// document lists them; and `as-received` computes each check whose
+    /// field another's bits hold before that one, so that each covers the
+    /// data as it is sent.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet.
+    /// * `group`  - The checks, in document order.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The order to compute them in, or an empty list to keep the order
+    /// of their fields.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject` where the readings differ; under
+    /// `document-order`, for a check whose bits hold the field of one
+    /// computed after it, which tcs-xtce can't verify; and under
+    /// `as-received`, for checks each of whose bits hold the other's
+    /// field.
+    fn check_order(
+        &self,
+        node: &Shared<Node>,
+        group: &[Shared<Check>],
+        where_: &str,
+    ) -> Result<Vec<Shared<Check>>> {
+        let reading = self.resolve.get("check-order");
+        if reading == "field-order" {
+            return Ok(Vec::new());
+        }
+        let name = |c: &Shared<Check>| {
+            c.get(&self.recs).local.get(&self.recs).name.clone()
+        };
+        let place = |c: &Shared<Check>| {
+            self.field_place(node, c).map_or(usize::MAX, |p| p.1)
+        };
+        // held[i] lists the checks whose fields check i's bits hold.
+        let held: Vec<Vec<usize>> = group
+            .iter()
+            .map(|c| {
+                (0..group.len())
+                    .filter(|&j| {
+                        !group[j].same(c)
+                            && self.holds_field(node, c, &group[j])
+                    })
+                    .collect()
+            })
+            .collect();
+        match reading {
+            "document-order" => {
+                for (i, hs) in held.iter().enumerate() {
+                    if let Some(&j) = hs.iter().find(|&&j| j > i) {
+                        return unsupported(format!(
+                            "{where_}: under \x02--resolve-open \
+                             check-order:document-order, the check in field \
+                             {} is computed before checksum field {}, which \
+                             its bits hold, is filled in, and tcs-xtce can't \
+                             verify a check over a field as it was before it \
+                             was filled in (see Limitations): list the \
+                             checks the other way round, or use \
+                             \x01--resolve-open check-order:as-received",
+                            name(&group[i]),
+                            name(&group[j])
+                        ));
+                    }
+                }
+                Ok(group.to_vec())
+            }
+            "as-received" => {
+                // Each check after those whose fields it holds; among those
+                // free to go, the one whose field comes first.
+                let mut done = vec![false; group.len()];
+                let mut order = Vec::new();
+                while order.len() < group.len() {
+                    let next = (0..group.len())
+                        .filter(|&i| !done[i])
+                        .filter(|&i| held[i].iter().all(|&j| done[j]))
+                        .min_by_key(|&i| place(&group[i]));
+                    let Some(i) = next else {
+                        let left: Vec<String> = (0..group.len())
+                            .filter(|&i| !done[i])
+                            .map(|i| name(&group[i]))
+                            .collect();
+                        return unsupported(format!(
+                            "{where_}: under \x02--resolve-open \
+                             check-order:as-received, the bits of the checks \
+                             in fields {} hold one another's fields, so no \
+                             order computes each over the data as it is sent",
+                            left.join(", ")
+                        ));
+                    };
+                    done[i] = true;
+                    order.push(group[i]);
+                }
+                Ok(order)
+            }
+            _ => {
+                for (i, hs) in held.iter().enumerate() {
+                    for &j in hs {
+                        if j < i && place(&group[j]) < place(&group[i]) {
+                            continue;
+                        }
+                        return crate::resolve::rejected(
+                            "check-order",
+                            where_,
+                            &format!(
+                                "the bits of the check in field {} may hold \
+                                 checksum field {}, of the same \
+                                 ErrorDetectCorrect, which comes {}, and \
+                                 XTCE doesn't say in which order several \
+                                 checks are computed (undefined 140): \
+                                 computed in the document's order, the \
+                                 order of their fields, or each over the \
+                                 data as it is sent, they may give \
+                                 different values; list the check whose \
+                                 field the other's bits hold first, and put \
+                                 its field first",
+                                name(&group[i]),
+                                name(&group[j]),
+                                if j > i {
+                                    "after it in the document"
+                                } else {
+                                    "after it in the packet"
+                                }
+                            ),
+                        );
+                    }
+                }
+                Ok(Vec::new())
+            }
+        }
     }
 
     /// Says whether, under `check-span:to-field`, a check with
@@ -1570,7 +2539,14 @@ impl<'a> Compiler<'a> {
                     }
                 }
                 c.get_mut(&mut self.recs).late = Some(outer);
-                outer.get_mut(&mut self.recs).keeps = true;
+                // Encoding keeps the bytes to compute the check from, but
+                // writes the value the program gives under
+                // check-encode:caller-value (undefined 93).
+                let computed =
+                    c.get(&self.recs).local.get(&self.recs).computed();
+                if computed {
+                    outer.get_mut(&mut self.recs).keeps = true;
+                }
                 return Ok(());
             }
         }
@@ -1724,7 +2700,7 @@ fn check_bits(spec: &Spec) -> Option<i64> {
         // A check digit is from 0 to 9.
         Spec::Named(name, None) => match name.as_str() {
             "adler32" => Some(32),
-            "unix_sum" => Some(16),
+            "unix_sum" | "unix_sum_sysv" => Some(16),
             "luhn" | "verhoeff" | "damm" => Some(4),
             _ => None,
         },

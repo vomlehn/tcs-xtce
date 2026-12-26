@@ -396,6 +396,62 @@ fn a_verify_of_one_frame_or_more_is_rejected() {
 }
 
 #[test]
+fn a_sync_pattern_longer_than_its_length_is_rejected() {
+    // Contradictory 43: the Element Description's example gives the
+    // 32-bit marker 1ACFFC1D a patternLengthInBits of 8, and the schema
+    // says to truncate the pattern from the left, keeping 1D.
+    let doc = |attrs: &str| stream_mission(&fixed(attrs, "", "", 64));
+    let fine = doc(r#"pattern="1ACFFC1D" patternLengthInBits="32""#);
+    for bad in [
+        // The example: three octets too many.
+        r#"pattern="1ACFFC1D" patternLengthInBits="8""#,
+        // One octet too many, though it is zero.
+        r#"pattern="001D" patternLengthInBits="8""#,
+        // A one bit above the length, in the octet that holds it.
+        r#"pattern="3F" patternLengthInBits="5""#,
+    ] {
+        assert_rejects(&doc(bad), &fine, "sync-pattern-length:reject");
+        let got = resolved(&doc(bad), "sync-pattern-length:reject");
+        let got = got.unwrap_err();
+        assert!(got.contains("(contradictory 43)"), "{got}");
+        assert!(got.contains("truncate-left"), "{got}");
+    }
+    let got = resolved(
+        &doc(r#"pattern="1ACFFC1D" patternLengthInBits="8""#),
+        "sync-pattern-length:reject",
+    )
+    .unwrap_err();
+    assert!(got.contains("written in 32 bits"), "{got}");
+    assert!(got.contains("keeping 1D"), "{got}");
+    // Zeros that only pad the last octet, as xs:hexBinary writes whole
+    // octets, hold no more than the length: every reading agrees.
+    for padded in [
+        r#"pattern="1D" patternLengthInBits="5""#,
+        r#"pattern="0ACF" patternLengthInBits="12""#,
+    ] {
+        assert_eq!(
+            resolved(&doc(padded), "sync-pattern-length:reject"),
+            Ok(()),
+            "{padded}"
+        );
+    }
+    // truncate-left, tcs-xtce 0's reading, keeps the low bits.
+    for flags in [
+        "sync-pattern-length:truncate-left",
+        "sync-pattern-length:tcsxtce-0",
+    ] {
+        let text = doc(r#"pattern="1ACFFC1D" patternLengthInBits="8""#);
+        assert_eq!(resolved(&text, flags), Ok(()), "{flags}");
+    }
+    let m = compile(&doc(r#"pattern="1ACFFC1D" patternLengthInBits="8""#));
+    let st = only(&m);
+    assert_eq!(
+        (format!("{:X}", st.pattern), st.pattern_bits),
+        ("1D".to_owned(), 8)
+    );
+}
+
+#[test]
 fn an_empty_sync_pattern_is_an_issue() {
     // Before, it was read as a pattern of zeros.
     assert_invalid(

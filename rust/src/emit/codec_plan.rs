@@ -898,7 +898,8 @@ pub struct WriteSegment<'m> {
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct WriteCond<'m> {
-    /// The checksum fields it holds, through the conditions and
+    /// The checksum fields it holds that encoding computes (not those of
+    /// `check-encode:caller-value`), through the conditions and
     /// transforms inside it, whose positions are declared before it,
     /// absent until it holds (see [`guarded`]); none for a condition
     /// inside another, whose outermost declares them.
@@ -1420,7 +1421,10 @@ pub fn walk_write<'m, W: WriteItems<'m>>(
             Item::Fill(f) => w.write_fill(at, f),
             Item::Cond(c) => {
                 let wc = WriteCond {
-                    positions: checksums(&cond_values(recs, c, at.nested)),
+                    positions: checksums(&cond_values(recs, c, at.nested))
+                        .into_iter()
+                        .filter(|l| l.computed())
+                        .collect(),
                     criteria: &c.criteria,
                     alternative: alternative(items, i, recs),
                     excluded: excluded(n, c, recs),

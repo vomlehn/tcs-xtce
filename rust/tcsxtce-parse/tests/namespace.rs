@@ -35,7 +35,7 @@ fn doc(root: &str, pre: &str) -> String {
 /// # Arguments
 ///
 /// * `text`    - The document.
-/// * `matched` - A `--match-implementation` value, or "".
+/// * `matched` - A `--match-implementation` value, or None for none.
 ///
 /// # Returns
 ///
@@ -45,9 +45,11 @@ fn doc(root: &str, pre: &str) -> String {
 ///
 /// What reading it says is wrong, naming settings as the tcs-xtce
 /// program's options.
-fn read(text: &str, matched: &str) -> Result<(), String> {
+fn read(text: &str, matched: Option<&str>) -> Result<(), String> {
     let mut r = Resolutions::default();
-    r.match_implementations([matched]).unwrap();
+    if let Some(m) = matched {
+        r.match_implementations([m]).unwrap();
+    }
     Mission::read_from_with(numbered([text.as_bytes()]), &r)
         .map(|_| ())
         .map_err(|e| e.render(Spelling::CommandLine))
@@ -56,17 +58,17 @@ fn read(text: &str, matched: &str) -> Result<(), String> {
 #[test]
 fn xtce_1_3_is_read() {
     assert_eq!(
-        read(&doc(&format!(r#"xmlns="{NS13}" name="S""#), ""), ""),
+        read(&doc(&format!(r#"xmlns="{NS13}" name="S""#), ""), None),
         Ok(())
     );
     // A prefix bound to it is the same namespace.
     let prefixed = doc(&format!(r#"xmlns:x="{NS13}" name="S""#), "x:");
-    assert_eq!(read(&prefixed, ""), Ok(()));
+    assert_eq!(read(&prefixed, None), Ok(()));
 }
 
 #[test]
 fn no_namespace_is_refused() {
-    let e = read(&doc(r#"name="S""#, ""), "").unwrap_err();
+    let e = read(&doc(r#"name="S""#, ""), None).unwrap_err();
     assert!(
         e.contains("document 1: 1:1: <SpaceSystem> is in no namespace"),
         "{e}"
@@ -77,7 +79,7 @@ fn no_namespace_is_refused() {
         "{e}"
     );
     assert_eq!(
-        read(&doc(r#"name="S""#, ""), "element-namespace:yamcs"),
+        read(&doc(r#"name="S""#, ""), Some("element-namespace:yamcs")),
         Ok(())
     );
 }
@@ -89,13 +91,13 @@ fn earlier_xtce_names_its_version_and_tcs_xtcee() {
         ("http://www.omg.org/spec/XTCE/20180204", "1.2"),
     ] {
         let text = doc(&format!(r#"xmlns="{ns}" name="S""#), "");
-        let e = read(&text, "").unwrap_err();
+        let e = read(&text, None).unwrap_err();
         assert!(e.contains(&format!("in XTCE {v}'s namespace, {ns}")), "{e}");
         assert!(
             e.contains("convert the document to XTCE 1.3 with tcs-xtcee"),
             "{e}"
         );
-        assert_eq!(read(&text, "element-namespace:yamcs"), Ok(()));
+        assert_eq!(read(&text, Some("element-namespace:yamcs")), Ok(()));
     }
 }
 
@@ -106,7 +108,7 @@ fn a_foreign_element_inside_is_named_where_it_is() {
         "<TelemetryMetaData>",
         r#"<TelemetryMetaData xmlns="urn:other">"#,
     );
-    let e = read(&text, "").unwrap_err();
+    let e = read(&text, None).unwrap_err();
     assert!(
         e.contains(
             "document 1: 2:1: <TelemetryMetaData> is in the namespace \

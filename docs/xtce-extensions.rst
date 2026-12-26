@@ -34,8 +34,8 @@ XTCE has one mechanism for extensions: ``AncillaryData``, a name and a
 value, in an ``AncillaryDataSet`` that most named elements may carry. The
 schema says such data captures "platform/program/implementation specific
 data about the parent element object that is non-standard and would not
-fit into the schema". Nothing else in the schema is open: it has no
-``xs:any``, so an element or attribute it doesn't define makes a
+fit into the schema" (XTCE 1.3 schema, line 4514). Nothing else in the schema is
+open: it has no ``xs:any``, so an element or attribute it doesn't define makes a
 document invalid.
 
 The extensions below are of three kinds, which a reader treats
@@ -131,8 +131,8 @@ document whole. Yamcs's own documents name the first three as its own.
    A float sent as text: the ``StringDataEncoding`` the
    ``FloatDataEncoding`` then holds extracts the string, which is parsed
    as a float or double by the encoding's ``sizeInBits``. The schema's
-   values are ``IEEE754_1985``, ``IEEE754``, ``MILSTD_1750A``, ``DEC``,
-   ``IBM`` and ``TI``.
+   values: ``IEEE754_1985``, ``IEEE754``, ``MILSTD_1750A``, ``DEC``,
+   ``IBM``, ``TI``.
 
 A ``StringDataEncoding`` inside a numeric data encoding
    An integer or float sent as text, extracted by a ``StringDataEncoding``

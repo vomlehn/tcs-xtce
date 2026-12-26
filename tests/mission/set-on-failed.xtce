@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Parameters to set at the failed stage, which the run-time codec's C,
+     C++ and Python bridges report with when each is made, as the open
+     points set-on-failed (undefined 154) and set-on-failed-unverified
+     (undefined 155) read it: Sat's meta-command Checked has a
+     FailedVerifier, and Unchecked has none, only a CompleteVerifier.
+     Each sets T at failed and F at complete, the default, for which
+     the reading doesn't apply. -->
+<SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="T" parameterTypeRef="U8"/>
+      <Parameter name="F" parameterTypeRef="U8"/>
+    </ParameterSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <MetaCommandSet>
+      <MetaCommand name="Checked">
+        <CommandContainer name="CheckedC"><EntryList/></CommandContainer>
+        <VerifierSet>
+          <FailedVerifier>
+            <Comparison parameterRef="T" value="9"/>
+            <CheckWindow timeToStartChecking="PT0S" timeToStopChecking="PT2S"/>
+          </FailedVerifier>
+        </VerifierSet>
+        <ParameterToSetList>
+          <ParameterToSet parameterRef="T" setOnVerification="failed">
+            <NewValue>4</NewValue></ParameterToSet>
+          <ParameterToSet parameterRef="F"><NewValue>1</NewValue>
+          </ParameterToSet>
+        </ParameterToSetList>
+      </MetaCommand>
+      <MetaCommand name="Unchecked">
+        <CommandContainer name="UncheckedC"><EntryList/></CommandContainer>
+        <VerifierSet>
+          <CompleteVerifier>
+            <Comparison parameterRef="T" value="1"/>
+            <CheckWindow timeToStartChecking="PT0S" timeToStopChecking="PT2S"/>
+          </CompleteVerifier>
+        </VerifierSet>
+        <ParameterToSetList>
+          <ParameterToSet parameterRef="T" setOnVerification="failed">
+            <NewValue>4</NewValue></ParameterToSet>
+          <ParameterToSet parameterRef="F"><NewValue>1</NewValue>
+          </ParameterToSet>
+        </ParameterToSetList>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

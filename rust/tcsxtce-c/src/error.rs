@@ -6,7 +6,7 @@ use core::fmt::Write;
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::Text;
-use tcsxtce::packet::PacketError;
+use tcsxtce::packet::{self, OutputError, PacketError};
 
 /// The name of a field, container or criterion, as C gives one: a
 /// NUL-terminated string constant, or NULL.
@@ -35,7 +35,8 @@ pub const XTCE_PK_INVALID_STRING: c_int = 6;
 pub const XTCE_PK_TOO_LONG: c_int = 7;
 /// A value is outside its calibration range.
 pub const XTCE_PK_CALIBRATION: c_int = 8;
-/// A calibrator can't be inverted.
+/// A calibrator isn't inverted for encoding: it can't be, or
+/// `--resolve-open calibrator-inverse:reject` refuses to (undefined 158).
 pub const XTCE_PK_NOT_INVERTIBLE: c_int = 9;
 /// A value its include condition needs is missing.
 pub const XTCE_PK_MISSING: c_int = 10;
@@ -78,10 +79,30 @@ pub const XTCE_PK_UNTERMINATED: c_int = 22;
 /// forward-condition:given-value`).
 pub const XTCE_PK_UNDECODABLE: c_int = 23;
 /// A value can't be shown as text as its type's NumberFormat asks: under
-/// a `reject` reading of `--resolve-open number-format-rounding` or
-/// `number-format-negative`, at a point of NumberFormat not implemented
-/// yet, or for a fraction in a base other than 10.
+/// a `reject` reading of one of the `--resolve-open` settings of
+/// NumberFormat, under `number-format-overflow:value-error`, or at a
+/// point tcs-xtce doesn't support, such as a fraction in a base other
+/// than 10.
 pub const XTCE_PK_UNFORMATTABLE: c_int = 24;
+/// An operation of a MathOperation that XTCE leaves undefined, such as `/`
+/// by 0, gives the value (`--resolve-open
+/// undefined-arithmetic:runtime-error`).
+pub const XTCE_PK_UNDEFINED: c_int = 25;
+/// An alarm monitor can't judge a value's ChangeAlarmRanges, whose change
+/// is a percentage of the earlier sample, as that sample is 0.
+pub const XTCE_PK_PERCENT_OF_ZERO: c_int = 26;
+/// When decoding a whole packet, the bytes given go on after the packet
+/// ends (`--resolve-open trailing-data:runtime-error`).
+pub const XTCE_PK_TRAILING: c_int = 27;
+/// A CRC that takes its data in little-endian words covers data that
+/// isn't a whole number of them, under `--resolve-open
+/// data-reflect-tail:reject` (incomplete 23): `bits` and `word` say how
+/// long each is.
+pub const XTCE_PK_PART_WORD: c_int = 28;
+/// The document gives the field a transform algorithm only the other
+/// way: a FromBinaryTransformAlgorithm and no ToBinaryTransformAlgorithm
+/// to encode it, or the reverse to decode it.
+pub const XTCE_PK_ONE_WAY: c_int = 29;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -94,9 +115,16 @@ pub struct xtce_pk_error {
     /// The field or container involved, a string constant, or NULL.
     pub field: Name,
     /// The criterion of a Mismatch, why an Excluded's field is left
-    /// out, the include condition an Undecodable can't test, or why an
-    /// Unformattable's value can't be shown, a string constant, or NULL.
+    /// out, the include condition an Undecodable can't test, why an
+    /// Unformattable's value can't be shown, or the operation an Undefined
+    /// applies, a string constant, or NULL.
     pub detail: Name,
+    /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; 0 for
+    /// the others.
+    pub bits: usize,
+    /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
+    /// data in; 0 for the others.
+    pub word: usize,
 }
 
 /// Gives the C name of a field name that the Rust runtime chose itself,
@@ -111,13 +139,18 @@ pub struct xtce_pk_error {
 /// The same name as a C string constant, or `None` if it isn't one the
 /// bridge knows.
 fn static_name(s: &str) -> Name {
-    match s {
-        tcsxtce::writer::PACKET => Some(c!("packet")),
-        _ => tcsxtce::numfmt::REASONS
-            .iter()
-            .find(|(text, _)| *text == s)
-            .and_then(|(_, nul)| char_p::Ref::try_from(*nul).ok()),
+    if s == tcsxtce::writer::PACKET {
+        return Some(c!("packet"));
     }
+    // An Undefined's operation, as the runtime's NUL-ended copy.
+    if let Some(i) = packet::UNDEFINED_OPERATIONS.iter().position(|o| *o == s) {
+        return char_p::Ref::try_from(packet::UNDEFINED_OPERATIONS_NUL[i]).ok();
+    }
+    // An Unformattable's reason.
+    tcsxtce::numfmt::REASONS
+        .iter()
+        .find(|(text, _)| *text == s)
+        .and_then(|(_, nul)| char_p::Ref::try_from(*nul).ok())
 }
 
 /// Gives the C name for a name in an error of the Rust runtime.
@@ -135,6 +168,28 @@ fn c_name(s: &str, f: Name) -> Name {
         f
     } else {
         static_name(s).or(f)
+    }
+}
+
+/// Gives the C code of the error that made an algorithm's output fail,
+/// the code of the [`PacketError`] of the same kind.
+///
+/// # Arguments
+///
+/// * `e` - Why the output failed.
+///
+/// # Returns
+///
+/// The `XTCE_PK_*` code whose kind is `e.kind()`.
+pub fn output_error_code(e: OutputError) -> c_int {
+    match e {
+        OutputError::InvalidValue => XTCE_PK_INVALID_VALUE,
+        OutputError::Calibration => XTCE_PK_CALIBRATION,
+        OutputError::Undefined => XTCE_PK_UNDEFINED,
+        // OutputError is non_exhaustive, so a kind added later reaches
+        // here until it is given its own arm; the test below checks
+        // every one in OutputError::ALL.
+        _ => XTCE_PK_OUT_OF_RANGE,
     }
 }
 
@@ -203,6 +258,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::Unterminated { field } => {
             (XTCE_PK_UNTERMINATED, field, None)
         }
+        PacketError::Trailing { container } => {
+            (XTCE_PK_TRAILING, container, None)
+        }
         PacketError::Undecodable {
             container,
             condition,
@@ -210,6 +268,14 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::Unformattable { field, reason } => {
             (XTCE_PK_UNFORMATTABLE, field, Some(reason))
         }
+        PacketError::Undefined { field, operation } => {
+            (XTCE_PK_UNDEFINED, field, Some(operation))
+        }
+        PacketError::PercentOfZero { field } => {
+            (XTCE_PK_PERCENT_OF_ZERO, field, None)
+        }
+        PacketError::PartWord { field, .. } => (XTCE_PK_PART_WORD, field, None),
+        PacketError::OneWay { field } => (XTCE_PK_ONE_WAY, field, None),
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -242,6 +308,7 @@ pub fn record(
         err.code = code;
         err.field = c_name(field, f);
         err.detail = detail.and_then(|d| c_name(d, None));
+        (err.bits, err.word) = e.numbers();
     }
     code
 }
@@ -332,8 +399,13 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_BAD_OVERLAY => c!("BadOverlay"),
         XTCE_PK_EXCLUDED => c!("Excluded"),
         XTCE_PK_UNTERMINATED => c!("Unterminated"),
+        XTCE_PK_TRAILING => c!("Trailing"),
         XTCE_PK_UNDECODABLE => c!("Undecodable"),
         XTCE_PK_UNFORMATTABLE => c!("Unformattable"),
+        XTCE_PK_UNDEFINED => c!("Undefined"),
+        XTCE_PK_PERCENT_OF_ZERO => c!("PercentOfZero"),
+        XTCE_PK_PART_WORD => c!("PartWord"),
+        XTCE_PK_ONE_WAY => c!("OneWay"),
         _ => c!("Unknown"),
     }
 }
@@ -377,6 +449,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             condition: e.detail.map_or("", |d| d.to_str()),
         },
         XTCE_PK_UNTERMINATED => PacketError::Unterminated { field },
+        XTCE_PK_TRAILING => PacketError::Trailing { container: field },
         XTCE_PK_UNDECODABLE => PacketError::Undecodable {
             container: field,
             condition: e.detail.map_or("", |d| d.to_str()),
@@ -385,6 +458,17 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             field,
             reason: e.detail.map_or("", |d| d.to_str()),
         },
+        XTCE_PK_UNDEFINED => PacketError::Undefined {
+            field,
+            operation: e.detail.map_or("", |d| d.to_str()),
+        },
+        XTCE_PK_PERCENT_OF_ZERO => PacketError::PercentOfZero { field },
+        XTCE_PK_PART_WORD => PacketError::PartWord {
+            field,
+            bits: e.bits,
+            word: e.word,
+        },
+        XTCE_PK_ONE_WAY => PacketError::OneWay { field },
         _ => return None,
     })
 }
@@ -424,8 +508,9 @@ pub fn xtce_pk_error_message(
 /// * `field`  - The field or container involved, a string constant.
 /// * `detail` - The criterion of a Mismatch, why an Excluded's field is
 ///              left out, the include condition an Undecodable can't
-///              test, or why an Unformattable's value can't be shown, a
-///              string constant, or NULL.
+///              test, why an Unformattable's value can't be shown, or the
+///              operation an Undefined applies, a string constant, or
+///              NULL.
 ///
 /// # Returns
 ///
@@ -441,6 +526,8 @@ pub fn xtce_pk_fail(
         e.code = code;
         e.field = field;
         e.detail = detail;
+        e.bits = 0;
+        e.word = 0;
     }
     code
 }
@@ -453,7 +540,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 24] = [
+        const MAPPED: [&str; 29] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -478,7 +565,20 @@ mod tests {
             "Unterminated",
             "Undecodable",
             "Unformattable",
+            "Undefined",
+            "PercentOfZero",
+            "Trailing",
+            "PartWord",
+            "OneWay",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
+    }
+
+    #[test]
+    fn every_output_error_has_the_code_of_its_kind() {
+        for e in OutputError::ALL {
+            let code = output_error_code(e);
+            assert_eq!(xtce_pk_error_kind(code).to_str(), e.kind(), "{e:?}");
+        }
     }
 }

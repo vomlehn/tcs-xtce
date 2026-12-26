@@ -21,14 +21,23 @@ time is its seconds), ``bool``, ``str`` and ``bytes``.  An enumeration's
 value is its label, a ``str``, as ``Store.get`` and ``Mission.decode``
 give it; ``Store.set`` and ``Mission.encode`` take its label or its
 number, and ``Store.get_raw`` gives its number.  A value with no label
-raises ``PacketError``.
+raises ``PacketError``.  A boolean's raw value is what its encoding holds:
+an ``int``, 0 or 1, or its ``str`` for a boolean held as text.  A
+calibrated value or a time set with ``Store.set``, or holding its
+initialValue, has no raw value until a packet holding it is unpacked
+into the store or ``Store.set_raw`` gives it one: ``Store.get_raw``
+gives ``NOT_YET_ENCODED``, which is false, as ``None`` is for a slot
+nothing has set, and isn't an error.
 
 ``Mission(docs, resolve_open=["overlap:runtime-error"])`` resolves what XTCE
 leaves undefined, incomplete, ambiguous or contradictory as the parser's
 ``--resolve-open`` does, and ``Mission(docs,
 match_implementation=["element-namespace:yamcs"])`` copies another
 implementation's departures from XTCE as its ``--match-implementation``
-does.
+does.  ``Mission(docs, allow_behaviour=["alarms"])`` takes the kinds of
+behaviour its ``--allow-behaviour`` takes, and refuses the same values;
+the bridge is built with behaviour, so every kind is evaluated whatever
+the list holds.
 
 ``Mission(docs, names=["sat.xtce"])`` gives each document the name
 messages give it, such as its file's path, one for each document in the
@@ -106,9 +115,9 @@ the call of the codec that called it.
 ``Mission.default_significances(node)``, ``Mission.constraints(node)``,
 ``Mission.interlock(node)``, ``Mission.parameters_to_set(node)`` and
 ``Mission.alarm_suspensions(node)`` give a meta-command's verifiers,
-significances (``default_significances`` a ``list`` of those that hold
-when no context's does, as ``--resolve-open significance-inheritance``
-reads inheritance), transmission constraints, Interlock (``None`` when it
+significances (``default_significances`` a ``list`` of the one that holds
+when no context's does, or none, as the Element Description's Table 4-20
+settles inheritance), transmission constraints, Interlock (``None`` when it
 has none), parameters to set and alarm suspensions as data, which tcs-xtce
 checks and doesn't evaluate.  Each is a ``dict`` keyed by the Rust
 codec's field names:
@@ -118,17 +127,29 @@ codec's field names:
   (a list of ``(argument, value)``), ``returns`` and ``percent``, these
   two ``None`` when not given;
 - a significance: ``by``, ``context`` (a condition, or ``None`` for a
-  default), ``reason``, ``level`` (``"normal"`` and so on) and
-  ``at_risk``;
+  default), ``reason`` (``None`` when not given, ``""`` when given
+  empty), ``level`` (``"normal"`` and so on), ``at_risk`` and
+  ``confirm_required`` (whether sending the command waits for someone
+  to confirm it, as ``--resolve-open significance-confirm`` reads it);
 - a transmission constraint: ``by``, ``condition``, ``arguments`` (a
   list of ``(argument, value)``), ``time_out`` (``None`` when not given),
-  ``suspendable`` and ``time_out_duration`` (a duration, ``None`` when
-  not given);
+  ``suspendable``, ``time_out_duration`` (a duration, ``None`` when
+  not given) and ``send_when_true`` (whether the command is held until
+  the condition is true, rather than while it is, as ``--resolve-open
+  constraint-sense`` reads it);
 - an Interlock: ``by``, ``scope``, ``wait_for`` (``"complete"`` and so
   on, as the schema's VerifierEnumerationType names them), ``percent``
   (``None`` when not given) and ``suspendable``;
-- a parameter to set: ``by``, ``parameter``, ``value`` and ``set_on`` (a
-  stage, as ``wait_for`` is);
+- a parameter to set: ``by``, ``parameter``, ``value``, ``set_on`` (a
+  stage, as ``wait_for`` is), ``failed_when``: for a ``set_on`` of
+  ``"failed"``, when it is made, as ``--resolve-open set-on-failed`` and
+  ``set-on-failed-unverified`` read it, ``"failed-verifier"`` (when the
+  command's FailedVerifier passes), ``"any-failure"`` (reserved for a
+  reading not yet built), ``"never"`` or ``"at-release"`` (at the
+  command's release, and not again if it then fails); ``None`` for any
+  other ``set_on``; and ``check_alarm`` (whether the program is to check
+  the parameter's alarm when it sets the value, as ``--resolve-open
+  command-alarm-check`` reads XTCE, undefined 153);
 - an alarm suspension: ``by``, ``parameter``, ``time``, ``trigger_on``
   (a stage, as ``wait_for`` is) and ``time_duration`` (a duration);
 - a parameter read: ``parameter``, ``path``, ``instance`` and
@@ -173,11 +194,107 @@ codec's field names:
 each a ``dict``: ``command``, the ``Node`` of the meta-command it sends
 (a MetaCommandRef it names followed to the meta-command it imports), and
 ``arguments``, the argument values the step gives of its own, a list of
-``(argument, value)``.  Sending them is the application's.
+``(argument, value)``.  Sending them is the application's;
+``Mission.pack_block(block)`` packs them, as a list of packets: one for
+each step under ``--resolve-open block-packets:per-step``, one joining
+them under ``block-packets:joined``.
+
+``Mission.units(slot)`` gives the Units of the UnitSet of a slot's type
+(for a member or element, its own type's), in document order, as
+inherited from a base type as ``--resolve-open base-type-merge`` reads it
+(contradictory 9); none for a type with no UnitSet or a time.  Each is a
+``dict``: ``text``, the Unit's content as written; ``power``, a
+``float``, 1.0 when not given; ``factor``, a ``str`` as written, ``"1"``
+when not given; ``form``, ``"calibrated"`` (when not given),
+``"uncalibrated"`` or ``"raw"``; and ``description``, ``None`` when not
+given.  Further properties of items will come as further methods, and
+further fields of them as further keys.
+
+    m.units(m.parameter(m.top, "/Demo/Temperature"))
+    # [{"text": "degC", "power": 1.0, "factor": "1",
+    #   "form": "calibrated", "description": None}]
+
+``Mission.space_system_info(space)`` gives what a SpaceSystem says of
+itself, with the XTCE 1.3 schema's defaults for what it leaves out: a
+``dict`` of ``classification``, its Header's (``"NotClassified"`` where
+the Header leaves it out; ``None`` where it has no Header, to which the
+default belongs), ``system_type`` (``"asset"``, ``"assetGroup"``,
+``"assetComponent"`` or ``"unknown"``, when not given) and
+``asset_type`` (``"unknown"`` when not given); ``None`` for
+``Mission.top``, which is no SpaceSystem of the documents.
+
+``Mission.item(base, kind, path)`` looks a named item up, as the other
+lookups do, giving an ``Item``; ``kind`` is one of ``"Algorithm"``,
+``"Argument"`` (its path a meta-command's followed by its name),
+``"ArgumentType"``, ``"BlockMetaCommand"``, ``"CommandContainer"``,
+``"Container"``, ``"Member"`` (its path an aggregate type's followed by
+its name), ``"Message"``, ``"MetaCommand"``, ``"Parameter"``,
+``"ParameterType"``, ``"Service"``, ``"SpaceSystem"`` and ``"Stream"``.
+``Mission.ancillary_data(item)`` gives the AncillaryData of its
+AncillaryDataSet in document order (a type's as inherited from its base
+type, as ``--resolve-open base-type-merge`` reads it; a container's,
+command container's or meta-command's its own and then each base's,
+nearest first, incomplete 33), each a ``dict``:
+``name``, ``value`` (its text, as written), ``mime_type``
+(``"text/plain"`` when not given) and ``href`` (``None`` when not
+given).  ``Mission.parameter_properties(item)`` gives a parameter's
+ParameterProperties, a ``dict`` of ``data_source`` (``None`` when not
+given, which has no default; else as the schema spells it, such as
+``"telemetered"``), ``read_only`` (``False`` when not given) and
+``persistence`` (``True`` when not given), or ``None`` where the
+parameter gives none; ``Mission.algorithm_info(item)`` an algorithm's,
+a ``dict`` of ``thread`` (``False`` when not given, ``None`` for a
+MathAlgorithm) and ``text``, ``None`` without an AlgorithmText, else a
+``dict`` of its ``language`` (``"pseudo"`` when not given) and
+``text``.  Each raises ``ValueError`` for an item of another kind.
+
+``Mission.integer_size(slot)`` gives the own ``sizeInBits`` of a slot's
+integer type (32 when not given), not its encoding's; and
+``Mission.character_width(slot)`` a string type's ``characterWidth`` in
+bits, or ``"unicode"`` where the type gives none, as the Green Book
+says such a type holds every character of Unicode (incomplete 32).
+Each raises ``ValueError`` for a slot of another kind of type.
+
+    m.integer_size(m.parameter(m.top, "/Demo/ScienceCount"))
+    # 64
+
+``Mission.container_checks(node)`` gives the checks a container's
+BinaryEncoding gives in its ErrorDetectCorrect -- the container's own,
+or a meta-command's CommandContainer's, not its bases' -- in document
+order, as written with the schema's defaults filled in, whether or not
+they are computed and verified: under ``--resolve-open
+check-location:ignore`` a check with no parameterRef is kept here, only
+unused (undefined 104).  Each is a ``dict``: ``algorithm`` (the
+element's name: ``"Checksum"``, ``"CRC"``, ``"XOR"`` or ``"Parity"``),
+``checksum`` (a Checksum's name as the schema spells it, such as
+``"sum8"``; ``None`` for another kind), ``reference`` (``"start"``, the
+default, or ``"end"``), ``reflect_data`` and ``reflect_remainder`` (a
+CRC's, ``False`` when not given; ``None`` for another kind) and
+``parameter`` (the slot of the parameter its parameterRef names, or
+``None``).
+
+``Mission.included_assignments(node)`` gives the values that the
+ArgumentAssignments of the containers a meta-command includes assign, one
+for each copy of each argument assigned, in the order of its entries, as
+``--resolve-open included-assignment`` reads them (undefined 39).  Each
+is a ``dict``: ``argument`` (its name through the includes, as messages
+name it, such as ``"LimitsContainer[1].LimitKind"``), ``by`` (the
+meta-command whose assignment it is), ``value`` (the argumentValue, as
+written), ``set_by`` and ``slot``.  ``set_by`` is ``"application"`` for
+a value in a conditional or repeated copy under ``checked``: a field the
+application sets, in ``slot``, which encoding checks against the value;
+and ``"codec"`` under ``fixed``, and for a plain copy's under every
+reading: encoding writes the value and decoding checks it, and ``slot``
+is ``None``.
+
+    m.included_assignments(m.meta_command(m.top, "/Demo/SetLimits"))[1]
+    # {"argument": "LimitsContainer[1].LimitKind", "by": "/Demo/Limits",
+    #  "value": "7", "set_by": "application", "slot": Slot(...)}
 
 ``Mission.format(type_or_slot, value)`` shows an int or a float as text,
 as the type's ``ToString`` ``NumberFormat`` asks, with the
-``--resolve-open`` readings the mission was read with (incomplete 11).
+``--resolve-open`` readings of NumberFormat the mission was read with
+(incomplete 11 and the issues after it).
 It raises ``ValueError`` for a type without a ``ToString``,
 ``TypeError`` for a value that isn't an int or a float, and
 ``PacketError`` where the format can't show the value.
@@ -192,6 +309,7 @@ Monitor = _dynxtce.Monitor
 Deframer = _dynxtce.Deframer
 SyncStatus = _dynxtce.SyncStatus
 Issue = _dynxtce.Issue
+Item = _dynxtce.Item
 Space = _dynxtce.Space
 Node = _dynxtce.Node
 Block = _dynxtce.Block
@@ -202,7 +320,10 @@ PacketError = _dynxtce.PacketError
 UnsupportedError = _dynxtce.UnsupportedError
 InvalidError = _dynxtce.InvalidError
 SetError = _dynxtce.SetError
+NotYetEncoded = _dynxtce.NotYetEncoded
+NOT_YET_ENCODED = _dynxtce.NOT_YET_ENCODED
 
-__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Mission", "Monitor",
-           "Node", "PacketError", "Scratch", "SetError", "Slot", "Space",
-           "Store", "SyncStatus", "Type", "UnsupportedError", "ValueSpace"]
+__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Item", "Mission",
+           "Monitor", "NOT_YET_ENCODED", "Node", "NotYetEncoded", "PacketError",
+           "Scratch", "SetError", "Slot", "Space", "Store", "SyncStatus",
+           "Type", "UnsupportedError", "ValueSpace"]

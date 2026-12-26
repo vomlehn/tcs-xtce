@@ -20,6 +20,8 @@ use tcsxtce_parse::setting::{render, Mention, Role, Setting, Spelling};
 use xd::{Algorithm, Datum};
 
 mod commanding;
+mod metadata;
+mod node_meta;
 
 create_exception!(
     dynxtce,
@@ -117,15 +119,15 @@ fn run_error_in(
         return k;
     }
     match e {
-        xd::RunError::Unsupported(w) => {
-            UnsupportedError::new_err(m.reason(w).to_string())
-        }
+        xd::RunError::Unsupported(w) => UnsupportedError::new_err(
+            m.reason_as(w, Spelling::Python).to_string(),
+        ),
         xd::RunError::Foreign => {
             PyValueError::new_err("a handle of another mission")
         }
         e => PacketError::new_err(match from {
-            Some(from) => m.describe_in(&e, from),
-            None => m.describe(&e),
+            Some(from) => m.describe_in_as(&e, from, Spelling::Python),
+            None => m.describe_as(&e, Spelling::Python),
         }),
     }
 }
@@ -166,6 +168,12 @@ fn output_py<'py>(
                 E::Calibration => {
                     " is one its output parameter type's calibrator gives \
                      no value for"
+                }
+                E::Undefined => {
+                    " is computed with an operation XTCE leaves undefined, \
+                     such as / by 0 (undefined 47); --resolve-open \
+                     undefined-arithmetic:float-result gives the \
+                     floating-point result instead"
                 }
                 _ => {
                     ", rounded, is outside the range of its output parameter's \
@@ -426,6 +434,16 @@ pub struct Block {
     index: usize,
 }
 
+/// A named item of a mission, as `Mission.item` looks one up.
+#[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Item {
+    /// The mission's number.
+    mission: u64,
+    /// Its place in the mission's list of items.
+    index: usize,
+}
+
 /// One scalar value of a mission.
 #[pyclass(frozen, eq, hash, module = "tcsxtce_parse.dynxtce")]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -472,6 +490,20 @@ fn py_space(h: xd::SpaceSystemId) -> Space {
 fn py_node(h: xd::NodeId) -> Node {
     let (mission, index) = xd::Mission::node_raw(h);
     Node { mission, index }
+}
+
+/// Gives an item's Python handle.
+///
+/// # Arguments
+///
+/// * `h` - The Rust handle.
+///
+/// # Returns
+///
+/// The Python handle.
+fn py_item(h: xd::ItemId) -> Item {
+    let (mission, index) = xd::Mission::item_raw(h);
+    Item { mission, index }
 }
 
 /// Gives a block's Python handle.
@@ -572,6 +604,25 @@ impl Mission {
     fn block_id(&self, h: &Block) -> PyResult<xd::BlockId> {
         self.m
             .block_from_raw(h.mission, h.index)
+            .ok_or_else(|| PyValueError::new_err(FOREIGN))
+    }
+
+    /// Gives the Rust handle of an item.
+    ///
+    /// # Arguments
+    ///
+    /// * `h` - The Python handle.
+    ///
+    /// # Returns
+    ///
+    /// The Rust handle.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, if it isn't the mission's.
+    fn item_id(&self, h: &Item) -> PyResult<xd::ItemId> {
+        self.m
+            .item_from_raw(h.mission, h.index)
             .ok_or_else(|| PyValueError::new_err(FOREIGN))
     }
 
@@ -1169,6 +1220,60 @@ pub struct Monitor {
     m: xd::Monitor,
 }
 
+/// What `Store.get_raw` gives for a slot that holds an engineering value
+/// whose raw value only encoding works out, a calibrated value's or a
+/// time's, set with `Store.set` or holding its initialValue: it has no
+/// raw value until a packet holding it is unpacked into the store, or
+/// `Store.set_raw` gives it one. The Rust store's
+/// `RawValue::NotYetEncoded`. Not a fault, so not an exception: the module's
+/// one instance, `NOT_YET_ENCODED`, which is false, as `None` is.
+#[pyclass(frozen, module = "tcsxtce_parse.dynxtce")]
+pub struct NotYetEncoded;
+
+#[pymethods]
+impl NotYetEncoded {
+    /// Gives its name.
+    ///
+    /// # Returns
+    ///
+    /// `NOT_YET_ENCODED`.
+    fn __repr__(&self) -> &'static str {
+        "NOT_YET_ENCODED"
+    }
+
+    /// Says it is false, as `None`, for no raw value, is.
+    ///
+    /// # Returns
+    ///
+    /// False.
+    fn __bool__(&self) -> bool {
+        false
+    }
+}
+
+/// The one instance of [`NotYetEncoded`], the module's `NOT_YET_ENCODED`.
+static NOT_YET_ENCODED: pyo3::sync::PyOnceLock<Py<NotYetEncoded>> =
+    pyo3::sync::PyOnceLock::new();
+
+/// Gives the one instance of [`NotYetEncoded`].
+///
+/// # Arguments
+///
+/// * `py` - The Python interpreter.
+///
+/// # Returns
+///
+/// It.
+///
+/// # Errors
+///
+/// Fails if Python can't make it.
+fn not_yet_encoded(py: Python<'_>) -> PyResult<Py<NotYetEncoded>> {
+    let u =
+        NOT_YET_ENCODED.get_or_try_init(py, || Py::new(py, NotYetEncoded))?;
+    Ok(u.clone_ref(py))
+}
+
 /// Where a FixedFrameStream's synchronizer stands between the bytes
 /// pushed to it, as `Deframer.status` gives it: the runtime's
 /// `SyncStatus`, as `tcsxtce.packet.SyncStatus` gives it too.
@@ -1347,12 +1452,18 @@ impl Mission {
     ///                            another.
     /// * `resolve_open`         - `--resolve-open` values, each a
     ///                            comma-separated list of
-    ///                            `issue:resolution`, or `None` for the
-    ///                            defaults.
+    ///                            `issue:resolution`, read in order, the
+    ///                            last for an issue winning; an empty
+    ///                            value or item is refused; or `None` for
+    ///                            the defaults.
     /// * `match_implementation` - `--match-implementation` values, each a
     ///                            comma-separated list of
     ///                            `departure:implementation`, or `None` for
     ///                            none; keyword-only.
+    /// * `allow_behaviour`      - `--allow-behaviour` values, each a
+    ///                            comma-separated list of kinds of
+    ///                            behaviour, or `all`, or `None` for none;
+    ///                            keyword-only.
     /// * `dynamic_allocations`  - Whether values whose size has no largest
     ///                            value may make the core codec allocate
     ///                            while it runs; keyword-only.
@@ -1382,13 +1493,17 @@ impl Mission {
     #[new]
     #[pyo3(signature = (docs, resolve_open = None, *,
                         match_implementation = None,
+                        allow_behaviour = None,
                         dynamic_allocations = false, leap_seconds = None,
                         names = None))]
+    // Python's keyword arguments, flat: each is part of the Python API.
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         docs: Vec<Bound<'_, PyAny>>,
         resolve_open: Option<Vec<String>>,
         match_implementation: Option<Vec<String>>,
+        allow_behaviour: Option<Vec<String>>,
         dynamic_allocations: bool,
         leap_seconds: Option<String>,
         names: Option<Vec<String>>,
@@ -1402,6 +1517,10 @@ impl Mission {
                 match_implementation.iter().flatten().map(String::as_str),
             )
             .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
+        let allow_behaviour = tcsxtce_parse::behaviour::Allowed::parse(
+            allow_behaviour.iter().flatten().map(String::as_str),
+        )
+        .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
         let mut texts: Vec<Vec<u8>> = Vec::new();
         for d in &docs {
             if let Ok(s) = d.extract::<String>() {
@@ -1425,8 +1544,9 @@ impl Mission {
             dynamic_allocations,
             leap_seconds,
             // This library is built with the behaviour feature, which
-            // evaluates every kind whatever is allowed.
-            allow_behaviour: tcsxtce_parse::behaviour::Allowed::NONE,
+            // evaluates every kind whatever is allowed; the kinds are
+            // kept for a build without it.
+            allow_behaviour,
         };
         let names: Vec<xd::DocumentName> = match names {
             None => (0..texts.len()).map(xd::DocumentName::numbered).collect(),
@@ -1685,6 +1805,253 @@ impl Mission {
         Err(PyTypeError::new_err("a Space, Node or Slot"))
     }
 
+    /// Gives the Units of a slot's type's UnitSet, in document order:
+    /// for a parameter or argument its type's, for a member or element
+    /// its own type's, as inherited from a base type, as `--resolve-open
+    /// base-type-merge` reads it (contradictory 9), with the schema's
+    /// defaults for the attributes not given.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// Each Unit, as a `dict` that `tcsxtce_parse.dynxtce` describes;
+    /// none for a type with no UnitSet or a time.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's slot; fails if Python can't
+    /// make a `dict`.
+    fn units<'py>(
+        &self,
+        py: Python<'py>,
+        slot: &Slot,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let s = self.slot(slot)?;
+        self.m
+            .units(s)
+            .iter()
+            .map(|u| metadata::unit(py, u))
+            .collect()
+    }
+
+    /// Gives what a SpaceSystem says of itself: its Header's
+    /// classification and its systemType and assetType, with the XTCE 1.3
+    /// schema's defaults for those not given.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `space` - The SpaceSystem.
+    ///
+    /// # Returns
+    ///
+    /// A `dict` that `tcsxtce_parse.dynxtce` describes, or `None` for the
+    /// top, which is no SpaceSystem of the documents.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's SpaceSystem; fails if Python
+    /// can't make a `dict`.
+    fn space_system_info<'py>(
+        &self,
+        py: Python<'py>,
+        space: &Space,
+    ) -> PyResult<Option<Bound<'py, PyDict>>> {
+        let s = self.space(space)?;
+        self.m
+            .space_system_info(s)
+            .map(|i| metadata::space_system(py, i))
+            .transpose()
+    }
+
+    /// Looks a named item up from a base: by its absolute path, or one
+    /// relative to the base.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `kind` - What kind of item it is, as `tcsxtce_parse.dynxtce`
+    ///            lists them, such as `"Parameter"`.
+    /// * `path` - The item's path.
+    ///
+    /// # Returns
+    ///
+    /// Its handle.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's base or a kind that isn't
+    /// one; `LookupError`, if no item of the kind has the path.
+    fn item(&self, base: &Space, kind: &str, path: &str) -> PyResult<Item> {
+        let b = self.space(base)?;
+        let k = metadata::item_kind(kind)?;
+        self.m.item(b, k, path).map(py_item).map_err(lookup_error)
+    }
+
+    /// Gives the AncillaryData of an item's AncillaryDataSet, in
+    /// document order; a type's as inherited from its base type, as
+    /// `--resolve-open base-type-merge` reads it (contradictory 9); a
+    /// container's, command container's or meta-command's its own and
+    /// then each base's, nearest first (incomplete 33).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `item` - The item.
+    ///
+    /// # Returns
+    ///
+    /// Each AncillaryData, as a `dict` that `tcsxtce_parse.dynxtce`
+    /// describes; none for an item with no AncillaryDataSet.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's item; fails if Python can't
+    /// make a `dict`.
+    fn ancillary_data<'py>(
+        &self,
+        py: Python<'py>,
+        item: &Item,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let i = self.item_id(item)?;
+        self.m
+            .ancillary_data(i)
+            .iter()
+            .map(|a| metadata::ancillary(py, a))
+            .collect()
+    }
+
+    /// Gives a parameter's ParameterProperties, with the schemas'
+    /// defaults for the attributes not given.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `item` - The parameter.
+    ///
+    /// # Returns
+    ///
+    /// A `dict` that `tcsxtce_parse.dynxtce` describes, or `None` where
+    /// the parameter gives no ParameterProperties.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's item or one that isn't a
+    /// parameter; fails if Python can't make a `dict`.
+    fn parameter_properties<'py>(
+        &self,
+        py: Python<'py>,
+        item: &Item,
+    ) -> PyResult<Option<Bound<'py, PyDict>>> {
+        let i = self.item_id(item)?;
+        if self.m.item_kind(i) != xd::ItemKind::Parameter {
+            return Err(PyValueError::new_err(format!(
+                "{} isn't a parameter, the only kind of item with \
+                 ParameterProperties",
+                self.m.path_of_item(i)
+            )));
+        }
+        self.m
+            .parameter_properties(i)
+            .map(|p| metadata::parameter_properties(py, p))
+            .transpose()
+    }
+
+    /// Gives what an algorithm of an AlgorithmSet says of itself, with
+    /// the schemas' defaults.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `item` - The algorithm.
+    ///
+    /// # Returns
+    ///
+    /// A `dict` that `tcsxtce_parse.dynxtce` describes.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's item or one that isn't an
+    /// algorithm; fails if Python can't make a `dict`.
+    fn algorithm_info<'py>(
+        &self,
+        py: Python<'py>,
+        item: &Item,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let i = self.item_id(item)?;
+        let a = self.m.algorithm_info(i).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "{} isn't an algorithm of an AlgorithmSet",
+                self.m.path_of_item(i)
+            ))
+        })?;
+        metadata::algorithm(py, a)
+    }
+
+    /// Gives the own sizeInBits of a slot's integer type, as inherited
+    /// from its base type, 32 where not given: the type's, not its
+    /// encoding's.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The size.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's slot or one whose type isn't
+    /// an integer type.
+    fn integer_size(&self, slot: &Slot) -> PyResult<i64> {
+        let s = self.slot(slot)?;
+        self.m.integer_size_in_bits(s).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "{}: its type isn't an integer type, the only kind with a \
+                 sizeInBits of its own",
+                self.m.path_of_slot(s)
+            ))
+        })
+    }
+
+    /// Gives the characterWidth of a slot's string type, as inherited
+    /// from its base type; where the type gives none, all of Unicode, as
+    /// the Green Book says (660.1-G-2, 4.3.2.4.2.5; incomplete 32).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `slot` - The slot.
+    ///
+    /// # Returns
+    ///
+    /// The width in bits, an `int`, or `"unicode"`.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's slot or one whose type isn't
+    /// a string type.
+    fn character_width<'py>(
+        &self,
+        py: Python<'py>,
+        slot: &Slot,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let s = self.slot(slot)?;
+        let w = self.m.character_width(s).map_err(|e| {
+            PyValueError::new_err(format!(
+                "{}: {}",
+                self.m.path_of_slot(s),
+                e.render(Spelling::Python)
+            ))
+        })?;
+        metadata::character_width(py, w)
+    }
+
     /// Gives the type of a slot.
     ///
     /// # Arguments
@@ -1867,6 +2234,30 @@ impl Mission {
         let t = self
             .m
             .parameter_type(self.space(base)?, path)
+            .map_err(lookup_error)?;
+        let (mission, index) = xd::Mission::type_raw(t.id());
+        Ok(Type { mission, index })
+    }
+
+    /// Looks an ArgumentType up by its own path, whether or not an
+    /// argument has it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The SpaceSystem the path is relative to.
+    /// * `path` - The path.
+    ///
+    /// # Returns
+    ///
+    /// The type.
+    ///
+    /// # Errors
+    ///
+    /// `LookupError`, if no ArgumentType has the path.
+    fn argument_type(&self, base: &Space, path: &str) -> PyResult<Type> {
+        let t = self
+            .m
+            .argument_type(self.space(base)?, path)
             .map_err(lookup_error)?;
         let (mission, index) = xd::Mission::type_raw(t.id());
         Ok(Type { mission, index })
@@ -2237,10 +2628,10 @@ impl Mission {
     }
 
     /// Gives the significances a meta-command has when no context's
-    /// holds, as `--resolve-open significance-inheritance` reads
-    /// inheritance (contradictory 74): under `override`, the one
-    /// `default_significance` gives; under `additive`, every
-    /// DefaultSignificance on its chain of bases, its own first.
+    /// holds: at most one, the one `default_significance` gives, as the
+    /// Element Description's Table 4-20 settles inheritance (incomplete
+    /// 27). It stays for programs written when `--resolve-open
+    /// significance-inheritance:additive` could give more than one.
     ///
     /// # Arguments
     ///
@@ -2300,8 +2691,9 @@ impl Mission {
     }
 
     /// Gives a meta-command's transmission constraints, as data: its own
-    /// first, then each base's in turn. Checking them before sending the
-    /// command is the application's.
+    /// and its bases', in the order `--resolve-open sending-inheritance`
+    /// reads (contradictory 90). Checking them before sending the command
+    /// is the application's.
     ///
     /// # Arguments
     ///
@@ -2422,6 +2814,73 @@ impl Mission {
             .collect()
     }
 
+    /// Gives the checks a container's BinaryEncoding gives in its
+    /// ErrorDetectCorrect, as the document writes them with the schema's
+    /// defaults filled in: those of the container itself, or of a
+    /// meta-command's CommandContainer, whether or not they are computed
+    /// and verified (under `--resolve-open check-location:ignore` one with
+    /// no parameterRef is neither; undefined 104).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The container or meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each check, in document order, as a `dict` that
+    /// `tcsxtce_parse.dynxtce` describes; none for a container that gives
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn container_checks<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .container_checks(n)
+            .iter()
+            .map(|c| node_meta::check(py, c))
+            .collect()
+    }
+
+    /// Gives the values the ArgumentAssignments of the containers a
+    /// meta-command includes assign, one for each copy of each argument
+    /// assigned, in the order of its entries, as `--resolve-open
+    /// included-assignment` reads them (undefined 39).
+    ///
+    /// # Arguments
+    ///
+    /// * `py`   - The Python interpreter.
+    /// * `node` - The meta-command.
+    ///
+    /// # Returns
+    ///
+    /// Each value, as a `dict` that `tcsxtce_parse.dynxtce` describes;
+    /// none for a container.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's node; fails if Python can't
+    /// make a `dict`.
+    fn included_assignments<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+    ) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let n = self.node(node)?;
+        self.m
+            .included_assignments(n)
+            .iter()
+            .map(|a| node_meta::included_assignment(py, a))
+            .collect()
+    }
+
     /// Looks a BlockMetaCommand up from a base, as `meta_command` looks a
     /// meta-command up.
     ///
@@ -2494,6 +2953,52 @@ impl Mission {
                 Ok(d)
             })
             .collect()
+    }
+
+    /// Packs a BlockMetaCommand's packets, as `--resolve-open
+    /// block-packets` reads a block (ambiguous 110): one for each step
+    /// under `per-step`, one joining them all under `joined`. Each step's
+    /// arguments are given its values, read from their text, and the
+    /// others what the meta-command gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `block` - The block.
+    ///
+    /// # Returns
+    ///
+    /// The packets, in the order they are sent.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError`, for another mission's block or a step's value that
+    /// its argument can't take, naming the step; `PacketError` or
+    /// `UnsupportedError`, as `pack` raises them, or what a supplied
+    /// function raised.
+    fn pack_block<'py>(
+        &self,
+        py: Python<'py>,
+        block: &Block,
+    ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+        let b = self.block_id(block)?;
+        let mut packets = Vec::new();
+        self.m.pack_block(b, |p| packets.push(p.to_vec())).map_err(
+            |e| match *e.error {
+                xd::BlockFault::Run(r) => run_error(&self.m, r),
+                xd::BlockFault::Value { error: v, .. } => {
+                    PyValueError::new_err(format!(
+                        "BlockMetaCommand {}, step {}: {v}",
+                        self.m.block_path(b),
+                        e.step + 1
+                    ))
+                }
+                // A kind of failure added later, in words.
+                f => PyValueError::new_err(format!("{f:?}")),
+            },
+        )?;
+        raise_kept()?;
+        Ok(packets.iter().map(|p| PyBytes::new(py, p)).collect())
     }
 
     /// Supplies the function for one of the mission's algorithms. It is
@@ -2779,11 +3284,51 @@ impl Mission {
         Ok(v)
     }
 
+    /// Gives the alarm level of each value the program has set in a store
+    /// for a container or meta-command whose type is a parameter type a
+    /// CommandMetaData defines, as `--resolve-open
+    /// command-alarm-check:on-set` checks it when it is set (undefined
+    /// 153), and as `alarms` gives a decoded packet's.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The container or meta-command.
+    /// * `store` - The values set.
+    ///
+    /// # Returns
+    ///
+    /// As `alarms`.
+    ///
+    /// # Errors
+    ///
+    /// `UnsupportedError` under any other reading of
+    /// `command-alarm-check`, naming the reading in force and `on-set`;
+    /// `PacketError` if a value set is of another shape than its field;
+    /// what a supplied function raised.
+    fn set_alarms(
+        &self,
+        node: &Node,
+        store: &Store,
+    ) -> PyResult<Vec<(String, Option<&'static str>)>> {
+        let n = self.node(node)?;
+        let mut v = Vec::new();
+        self.m
+            .set_alarms(n, &store.s, |name, ix, l| {
+                v.push((alarm_name(name, ix), l.map(|l| l.name())))
+            })
+            .map_err(|e| {
+                run_error_in(&self.m, e, Some(xd::Source::Store(&store.s)))
+            })?;
+        raise_kept()?;
+        Ok(v)
+    }
+
     /// Gives the alarm levels of the packet last unpacked into a scratch,
     /// counting the earlier samples a monitor keeps.
     ///
     /// # Arguments
     ///
+    /// * `py`      - The Python interpreter.
     /// * `scratch` - What unpacking gave.
     /// * `monitor` - The alarm monitor.
     /// * `t`       - The packet's time, in seconds.
@@ -2794,20 +3339,36 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised.
+    /// What a supplied function raised; `PacketError` when a change
+    /// range's change is a percentage of a sample of 0, which can't be
+    /// judged under `resolve_open=["percent-change-baseline-zero:error"]`,
+    /// naming the value (the first, when more than one can't be judged).
+    /// Its attribute `levels` holds what would have been returned: every
+    /// value's name and level, `None` for each that can't be judged, the
+    /// others judged as ever.
     fn monitor_alarms(
         &self,
+        py: Python<'_>,
         scratch: &Scratch,
         monitor: &mut Monitor,
         t: f64,
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
-        self.m
-            .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
-                v.push((alarm_name(n, ix), l.map(|l| l.name())))
-            })
-            .map_err(|e| run_error(&self.m, e))?;
+        let got =
+            self.m
+                .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
+                    v.push((alarm_name(n, ix), l.map(|l| l.name())))
+                });
+        // What a supplied function raised comes first.
         raise_kept()?;
+        if let Err(e) = got {
+            let packet = matches!(e, xd::RunError::Packet(_));
+            let err = run_error(&self.m, e);
+            if packet {
+                err.value(py).setattr("levels", v)?;
+            }
+            return Err(err);
+        }
         Ok(v)
     }
 
@@ -2962,7 +3523,7 @@ fn wide_datum<'a>(
 /// * `t`    - The type.
 /// * `v`    - The value.
 /// * `raw`  - Whether it is a raw value, which an integer or float
-///            encoding takes.
+///            encoding takes, or text for a boolean held as text.
 /// * `wide` - Where a wide integer goes.
 /// * `text` - Where a string goes.
 /// * `data` - Where bytes go.
@@ -2982,7 +3543,13 @@ fn datum<'a>(
     text: &'a mut String,
     data: &'a mut Vec<u8>,
 ) -> PyResult<Datum<'a>> {
-    let bad = || PyTypeError::new_err(format!("a {} value", t.kind()));
+    // A boolean under boolean-value:string takes a str, as a string does.
+    let want = if t.model().bool_text {
+        "string"
+    } else {
+        t.kind()
+    };
+    let bad = || PyTypeError::new_err(format!("a {want} value"));
     let int = |v: &Bound<'_, PyAny>| -> PyResult<Result<i128, Vec<u8>>> {
         if let Ok(i) = v.extract::<i128>() {
             return Ok(Ok(i));
@@ -2998,6 +3565,11 @@ fn datum<'a>(
         Ok(Err(b))
     };
     if raw {
+        // A boolean held as text: its text.
+        if let Ok(s) = v.extract::<String>() {
+            *text = s;
+            return Ok(Datum::Str(text));
+        }
         if let Ok(x) = v.extract::<f64>() {
             if v.is_instance_of::<pyo3::types::PyFloat>() {
                 return Ok(Datum::Float(x));
@@ -3009,6 +3581,13 @@ fn datum<'a>(
         };
     }
     match t.kind() {
+        // Under --resolve-open boolean-value:string (ambiguous 22) a
+        // boolean's value is the text of its oneStringValue or
+        // zeroStringValue, as the slot takes it.
+        "bool" if t.model().bool_text => {
+            *text = v.extract::<String>().map_err(|_| bad())?;
+            Ok(Datum::Str(text))
+        }
         "bool" => v.extract::<bool>().map(Datum::Bool).map_err(|_| bad()),
         "string" => {
             *text = v.extract::<String>().map_err(|_| bad())?;
@@ -3080,9 +3659,10 @@ impl Store {
         }
     }
 
-    /// Gives a slot's raw value: before its calibrator, a time's as the
-    /// count its integer or float encoding holds, not its seconds, and an
-    /// enumeration's as its number, not its label.
+    /// Gives a slot's raw value, as Rust's `Store::get_raw` does: before
+    /// its calibrator, a time's as the count its integer or float
+    /// encoding holds, not its seconds, and an enumeration's as its
+    /// number, not its label.
     ///
     /// # Arguments
     ///
@@ -3091,7 +3671,10 @@ impl Store {
     ///
     /// # Returns
     ///
-    /// The value, or `None` if nothing has set it.
+    /// The value; `None` if nothing has set it; or `NOT_YET_ENCODED` for a
+    /// calibrated value or a time set with `set`, or holding its
+    /// initialValue, which has none until a packet holding it is
+    /// unpacked into the store or `set_raw` gives it one.
     ///
     /// # Errors
     ///
@@ -3104,15 +3687,24 @@ impl Store {
     ) -> PyResult<Option<Py<PyAny>>> {
         let h = self.mission.borrow(py).slot(slot)?;
         match self.s.get_raw(h) {
-            Some(Datum::Enum(v)) => to_py(py, Datum::Int(v), None).map(Some),
-            Some(d) => to_py(py, d, None).map(Some),
-            None => Ok(None),
+            xd::RawValue::NotYetEncoded => {
+                Ok(Some(not_yet_encoded(py)?.into_any()))
+            }
+            r => match r.value() {
+                Some(Datum::Enum(v)) => {
+                    to_py(py, Datum::Int(v), None).map(Some)
+                }
+                Some(d) => to_py(py, d, None).map(Some),
+                None => Ok(None),
+            },
         }
     }
 
     /// Gives a slot a value, checked against its type: an int, float,
     /// bool, str or bytes as the slot's kind takes, an enumeration's
-    /// value or label, or a time's seconds.
+    /// value or label, a time's seconds, or, for a boolean under
+    /// `--resolve-open boolean-value:string`, the str of its
+    /// oneStringValue or zeroStringValue.
     ///
     /// # Arguments
     ///
@@ -3134,17 +3726,24 @@ impl Store {
             .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
     }
 
-    /// Gives a slot a raw value, which packing writes as it is.
+    /// Gives a slot a raw value, which packing writes as it is, not
+    /// calibrated. It is checked against its encoding and, unless
+    /// `skip_raw_range_check(True)` turned that off, against its type's
+    /// valid ranges, as Rust's `Store::set_raw` says: those that apply
+    /// to the raw value now, those that apply to the calibrated value
+    /// when the packet is packed.
     ///
     /// # Arguments
     ///
     /// * `slot`  - The slot.
-    /// * `value` - The raw value: an int, or a float for a float
-    ///             encoding; a time's count, not its seconds.
+    /// * `value` - The raw value: an int, a float for a float
+    ///             encoding, or a str for a boolean held as text; a
+    ///             time's count, not its seconds.
     ///
     /// # Errors
     ///
-    /// `TypeError` or `SetError`.
+    /// `TypeError` or `SetError`, such as for a value outside the valid
+    /// ranges.
     fn set_raw(
         &mut self,
         slot: &Slot,
@@ -3158,6 +3757,28 @@ impl Store {
         self.s
             .set_raw(h, d)
             .map_err(|e| SetError::new_err(mission.m.describe_set(&e, h)))
+    }
+
+    /// Says whether raw values given with `set_raw` are checked against
+    /// their types' valid ranges, when set and when packed. The check is
+    /// made by default; skipping it is the only way to send a raw value
+    /// outside them. The check against the encoding is made all the same.
+    ///
+    /// # Arguments
+    ///
+    /// * `skip` - True to skip the check, False to make it again.
+    fn skip_raw_range_check(&mut self, skip: bool) {
+        self.s.skip_raw_range_check(skip);
+    }
+
+    /// Says whether the check of raw values against their valid ranges
+    /// is skipped.
+    ///
+    /// # Returns
+    ///
+    /// True if it is.
+    fn skips_raw_range_check(&self) -> bool {
+        self.s.skips_raw_range_check()
     }
 
     /// Takes a slot's value away.
@@ -3217,9 +3838,12 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add_class::<Space>()?;
     m.add_class::<Node>()?;
     m.add_class::<Block>()?;
+    m.add_class::<Item>()?;
     m.add_class::<Slot>()?;
     m.add_class::<Type>()?;
     m.add_class::<Issue>()?;
+    m.add_class::<NotYetEncoded>()?;
+    m.add("NOT_YET_ENCODED", not_yet_encoded(py)?)?;
     m.add("PacketError", py.get_type::<PacketError>())?;
     m.add("UnsupportedError", py.get_type::<UnsupportedError>())?;
     m.add("InvalidError", py.get_type::<InvalidError>())?;

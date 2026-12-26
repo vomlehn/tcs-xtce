@@ -264,8 +264,10 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
     /// type; Rejected, where `--resolve-open verifier-inheritance`,
-    /// `space-system-at-risk` or `significance-inheritance` is left to
-    /// refuse what the document gives.
+    /// `space-system-at-risk`, `significance-confirm`,
+    /// `stage-without-verifier`, `set-on-failed` or
+    /// `set-on-failed-unverified` is left to refuse what the document
+    /// gives.
     pub(super) fn commanding(
         &mut self,
         key: &Key,
@@ -298,7 +300,28 @@ impl<'a> Compiler<'a> {
                 significance.push(s);
             }
         }
-        self.reject_significances(key, &significance)?;
+        // Whether sending a command with a significance waits for someone
+        // to confirm it (contradictory 91): a context's stands in for the
+        // default when its context holds, so each raises the question.
+        if !significance.is_empty()
+            && self.resolve.is("significance-confirm", "reject")
+        {
+            let mut by: Vec<&str> =
+                significance.iter().map(|s| s.by.as_str()).collect();
+            by.dedup();
+            return crate::resolve::rejected(
+                "significance-confirm",
+                &format!("meta-command {}", qname(key)),
+                &format!(
+                    "it has a significance, given by {}: the Element \
+                     Description has every command with a \
+                     DefaultSignificance wait for someone to confirm it \
+                     before it goes out, while the specification leaves \
+                     that to each commanding system (contradictory 91)",
+                    by.join(", ")
+                ),
+            );
+        }
         let mut verifiers: Vec<Verifier> = Vec::new();
         let first_found =
             self.resolve.departs("verifier-inheritance").is_some();
@@ -310,49 +333,10 @@ impl<'a> Compiler<'a> {
                 self.inherit_verifiers(key, verifiers, own)?
             };
         }
-        let sending = self.sending(&chain)?;
+        let mut sending = self.sending(&chain)?;
+        self.stages_without_verifiers(key, &verifiers, &sending)?;
+        self.failed_sets(key, &verifiers, &mut sending)?;
         Ok((significance, verifiers, sending))
-    }
-
-    /// Refuses, under `--resolve-open significance-inheritance:reject`, a
-    /// meta-command with more than one DefaultSignificance on its chain of
-    /// bases, its own included, where the readings of contradictory 74
-    /// differ: the nearest overrides the others, or they all hold.
-    ///
-    /// # Arguments
-    ///
-    /// * `key`          - The meta-command.
-    /// * `significance` - Its significances, its own first and then each
-    ///                    base's in turn.
-    ///
-    /// # Errors
-    ///
-    /// Rejected, where it has more than one, naming the first two.
-    fn reject_significances(
-        &self,
-        key: &Key,
-        significance: &[Significance],
-    ) -> Result<()> {
-        if !self.resolve.is("significance-inheritance", "reject") {
-            return Ok(());
-        }
-        let mut defaults = significance.iter().filter(|s| s.context.is_none());
-        let (Some(first), Some(second)) = (defaults.next(), defaults.next())
-        else {
-            return Ok(());
-        };
-        crate::resolve::rejected(
-            "significance-inheritance",
-            &format!("meta-command {}", qname(key)),
-            &format!(
-                "it has a DefaultSignificance from meta-command {} and \
-                 another from its base {}, and XTCE's documents disagree \
-                 on whether the nearest overrides the other, as the \
-                 Element Description says, or both hold, as the \
-                 specification's text may mean (contradictory 74)",
-                first.by, second.by
-            ),
-        )
     }
 
     /// Gives the SpaceSystem an inherited Significance without
@@ -488,13 +472,16 @@ impl<'a> Compiler<'a> {
             Significance {
                 by: qname(key),
                 context,
-                reason: s.reason_for_warning.clone().unwrap_or_default(),
+                reason: s.reason_for_warning.clone(),
                 level: s
                     .consequence_level
                     .unwrap_or_default()
                     .as_str()
                     .to_string(),
                 at_risk,
+                confirm_required: self
+                    .resolve
+                    .is("significance-confirm", "confirm-required"),
             },
             s.space_system_at_risk.is_some(),
         ))
@@ -566,13 +553,29 @@ impl<'a> Compiler<'a> {
             let window = match v.window {
                 WindowView::Times(w) => {
                     let start = match &w.time_to_start_checking {
-                        Some(d) => {
-                            Some(duration(d, "timeToStartChecking", &where_)?)
+                        Some(d) => duration(d, "timeToStartChecking", &where_)?,
+                        // The schema gives timeToStartChecking no default
+                        // (undefined 144).
+                        None if self
+                            .resolve
+                            .is("check-window-start", "window-origin") =>
+                        {
+                            duration("PT0S", "timeToStartChecking", &where_)?
                         }
-                        None => None,
+                        None => {
+                            return crate::resolve::rejected(
+                                "check-window-start",
+                                &where_,
+                                "its CheckWindow has no \
+                                 timeToStartChecking, which the schema \
+                                 makes optional without saying when \
+                                 checking starts then (undefined 144); \
+                                 give timeToStartChecking, such as PT0S",
+                            );
+                        }
                     };
                     Window::Times {
-                        start,
+                        start: Some(start),
                         stop: duration(
                             &w.time_to_stop_checking,
                             "timeToStopChecking",
@@ -1094,7 +1097,7 @@ impl<'a> Compiler<'a> {
                 let here =
                     format!("{where_}: comparison with {}", lref.parameter);
                 if let Some(lvt) = &lvt {
-                    check_value(lvt, calibrated, v, &lref, &here, self)?;
+                    check_value(lvt, lref.calibrated, v, &lref, &here, self)?;
                 }
                 Operand::Value(v.clone())
             }
@@ -1219,8 +1222,34 @@ impl<'a> Compiler<'a> {
         let (pkey, members) = self
             .param_ref(r, path)
             .map_err(|e| prefixed(e, &format!("{where_}: ")))?;
-        let (vt, _) = self.param_parts(&pkey)?;
+        // A value read needs no encoding where no packet lays the
+        // parameter out.
+        let (vt, _) = self.param_value_parts(&pkey)?;
         let (_, at) = walk_members(&vt, &members, where_)?;
+        // A raw value is what an encoding holds, and XTCE doesn't say what
+        // one without an encoding has (incomplete 31): under
+        // raw-no-encoding:calibrated-as-raw nothing converts it, and so
+        // its raw value is its calibrated value.
+        let unencoded = !calibrated && self.unencoded_value(&at);
+        if unencoded && !self.resolve.is("raw-no-encoding", "calibrated-as-raw")
+        {
+            return crate::resolve::rejected(
+                "raw-no-encoding",
+                where_,
+                &format!(
+                    "a raw comparison (useCalibratedValue=\"false\") of \
+                     {}, whose type {} has no data encoding, and so no raw \
+                     value: XTCE makes a raw value what an encoding holds, \
+                     and doesn't say what a value without an encoding has \
+                     (incomplete 31); compare its calibrated value (leave \
+                     useCalibratedValue out, or make it \"true\"), or give \
+                     the type a data encoding",
+                    r.trim(),
+                    at.key
+                ),
+            );
+        }
+        let calibrated = calibrated || unencoded;
         let (base, _) = member_path(r)?;
         let rest = r.trim()[base.trim().len()..].to_string();
         Ok((

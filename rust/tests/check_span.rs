@@ -29,6 +29,13 @@ use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, Options};
 
+/// The readings under `exclude-field`, with the CRC's InitRemainder read
+/// as the direct register's (ambiguous 21), as the Makefile gives them.
+const EXCLUDE: &str = "check-span:exclude-field,crc-init:direct-register";
+
+/// The readings under `to-field`, as [`EXCLUDE`]'s.
+const TO_FIELD: &str = "check-span:to-field,crc-init:direct-register";
+
 /// Reads the mission.
 ///
 /// # Returns
@@ -159,7 +166,10 @@ fn the_crcs_are_known_ones() {
 
 #[test]
 fn reject_refuses_where_the_readings_differ() {
-    let got = match xtce::try_compile_with(&[&doc()], &Options::current("")) {
+    let got = match xtce::try_compile_with(
+        &[&doc()],
+        &Options::current("crc-init:direct-register"),
+    ) {
         Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with the defaults"),
     };
@@ -176,13 +186,13 @@ fn reject_refuses_where_the_readings_differ() {
     );
     // exclude-field reads the whole mission, and to-field all of it but
     // EndMid.
-    compile_with(&[&doc()], &Options::current("check-span:exclude-field"));
-    compile_with(&[&doc_to_field()], &Options::current("check-span:to-field"));
+    compile_with(&[&doc()], &Options::current(EXCLUDE));
+    compile_with(&[&doc_to_field()], &Options::current(TO_FIELD));
 }
 
 #[test]
 fn to_field_refuses_a_check_that_would_cover_its_own_field() {
-    let opts = Options::current("check-span:to-field");
+    let opts = Options::current(TO_FIELD);
     let got = match xtce::try_compile_with(&[&doc()], &opts) {
         Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled EndMid under to-field"),
@@ -271,12 +281,12 @@ fn round_trip_at_run_time(flags: &str, packets: &[(&str, Vec<u8>)]) {
 
 #[test]
 fn the_run_time_codec_leaves_the_field_out_under_exclude_field() {
-    round_trip_at_run_time("check-span:exclude-field", &excluded());
+    round_trip_at_run_time(EXCLUDE, &excluded());
 }
 
 #[test]
 fn the_run_time_codec_stops_at_the_field_under_to_field() {
-    round_trip_at_run_time("check-span:to-field", &to_the_field());
+    round_trip_at_run_time(TO_FIELD, &to_the_field());
 }
 
 /// Checks a generated packet type: that the packet decodes to A to D,
@@ -363,12 +373,12 @@ except pk.PacketError as e:
 
 #[test]
 fn the_generated_python_leaves_the_field_out_under_exclude_field() {
-    python_round_trip("check-span:exclude-field", &excluded());
+    python_round_trip(EXCLUDE, &excluded());
 }
 
 #[test]
 fn the_generated_python_stops_at_the_field_under_to_field() {
-    python_round_trip("check-span:to-field", &to_the_field());
+    python_round_trip(TO_FIELD, &to_the_field());
 }
 
 #[test]

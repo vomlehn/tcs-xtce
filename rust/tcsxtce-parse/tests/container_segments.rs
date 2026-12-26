@@ -8,7 +8,7 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission};
 use xtce::{
-    assert_reject_only, assert_unsupported, command, compile, mission,
+    assert_rejected, assert_unsupported, command, compile, mission, resolved,
     round_trip, runtime, unsupported,
 };
 
@@ -155,7 +155,8 @@ fn ints(vs: &[i64]) -> Vec<String> {
 #[test]
 fn segments_in_order_make_up_the_container() {
     // The schema's annotation of ContainerSegmentRefEntryType: "the first
-    // part of a container is first". In's first 8 bits are A, the rest B.
+    // part of a container is first" (XTCE 1.3 schema, line 508). In's first 8
+    // bits are A, the rest B.
     let text = doc(
         &(p("A") + &p("B")),
         &(seg(8, None) + &p("X") + &seg(8, None)),
@@ -316,12 +317,131 @@ fn segments_with_more_bits_than_the_container_are_rejected() {
         &(seg(16, None) + &seg(16, None)),
     );
     let got = unsupported(&text);
-    assert_reject_only(&got, "container-segment-bits");
     assert!(got.contains("(ambiguous 20)"), "{got}");
     assert!(got.contains("have 32 bits, more than its 24"), "{got}");
+    assert!(
+        got.contains("one of its other resolutions, first-bits, last-bits"),
+        "{got}"
+    );
+    assert_rejected(&text, "container-segment-bits:reject");
     // More than one copy of it.
     let text = doc(&(p("A") + &p("B")), &seg(16, None).repeat(2));
     assert_unsupported(&text, "more than one copy of it");
+}
+
+/// The readings of ambiguous 20 for segments that add up to more than
+/// their container: the last segment short, or the first.
+const FIRST_BITS: &str = "container-segment-bits:first-bits";
+
+/// The reading of ambiguous 20 that leaves the first segment short.
+const LAST_BITS: &str = "container-segment-bits:last-bits";
+
+#[test]
+fn first_bits_leaves_the_last_segment_short() {
+    // In is A, B and N, 24 bits, in two 16-bit segments around X: the
+    // first holds A and B, the second only N, taking 8 bits of the packet.
+    let text = doc(
+        &(p("A") + &p("B") + &p("N")),
+        &(seg(16, None) + &p("X") + &seg(16, None)),
+    );
+    let m = runtime(&text, FIRST_BITS);
+    let data = [0xa1, 0xb2, 7, 0xc3];
+    let got = unpack(&m, &data, &["A", "B", "X", "N"]);
+    assert_eq!(got, ints(&[0xa1, 0xb2, 7, 0xc3]));
+    let set = [("A", 0xa1), ("B", 0xb2), ("X", 7), ("N", 0xc3)];
+    assert_eq!(pack(&m, &set), data);
+    assert_eq!(round_trip(&m, "/Sat/Out", false, &data).unwrap(), data);
+}
+
+#[test]
+fn last_bits_leaves_the_first_segment_short() {
+    // The same, counted back from In's end: the first segment holds only
+    // A, the second B and N.
+    let text = doc(
+        &(p("A") + &p("B") + &p("N")),
+        &(seg(16, None) + &p("X") + &seg(16, None)),
+    );
+    let m = runtime(&text, LAST_BITS);
+    let data = [0xa1, 7, 0xb2, 0xc3];
+    let got = unpack(&m, &data, &["A", "B", "X", "N"]);
+    assert_eq!(got, ints(&[0xa1, 0xb2, 7, 0xc3]));
+    let set = [("A", 0xa1), ("B", 0xb2), ("X", 7), ("N", 0xc3)];
+    assert_eq!(pack(&m, &set), data);
+    assert_eq!(round_trip(&m, "/Sat/Out", false, &data).unwrap(), data);
+}
+
+#[test]
+fn a_short_segment_follows_the_order_attributes() {
+    // The second segment in the packet is In's first part. Under
+    // first-bits it holds A and B and the first in the packet, the last
+    // part, only N; under last-bits it holds only A, and the first in the
+    // packet B and N.
+    let text = doc(
+        &(p("A") + &p("B") + &p("N")),
+        &(seg(16, Some(2)) + &p("X") + &seg(16, Some(1))),
+    );
+    let set = [("A", 0xa1), ("B", 0xb2), ("X", 7), ("N", 0xc3)];
+    for (flags, data) in [
+        (FIRST_BITS, [0xc3, 7, 0xa1, 0xb2]),
+        (LAST_BITS, [0xb2, 0xc3, 7, 0xa1]),
+    ] {
+        let m = runtime(&text, flags);
+        let got = unpack(&m, &data, &["A", "B", "X", "N"]);
+        assert_eq!(got, ints(&[0xa1, 0xb2, 7, 0xc3]), "{flags}");
+        assert_eq!(pack(&m, &set), data, "{flags}");
+    }
+}
+
+#[test]
+fn a_parameter_split_by_a_short_segment_is_assembled() {
+    // In is W then A, 24 bits, in a 12-bit and a 20-bit segment. Under
+    // first-bits the second holds W's low 4 bits and A, 12 bits; under
+    // last-bits the first holds W's top 4 bits, the second the rest.
+    let text = doc(&(p("W") + &p("A")), &(seg(12, None) + &seg(20, None)));
+    let data = [0xab, 0xcd, 0xef];
+    for flags in [FIRST_BITS, LAST_BITS] {
+        let m = runtime(&text, flags);
+        let got = unpack(&m, &data, &["W", "A"]);
+        assert_eq!(got, ints(&[0xabcd, 0xef]), "{flags}");
+        assert_eq!(pack(&m, &[("W", 0xabcd), ("A", 0xef)]), data);
+    }
+    // With X between them the packets differ: abc 5a def under
+    // first-bits, a 5a bcdef under last-bits.
+    let text = doc(
+        &(p("W") + &p("A")),
+        &(seg(12, None) + &p("X") + &seg(20, None)),
+    );
+    for (flags, data) in [
+        (FIRST_BITS, vec![0xab, 0xc5, 0xad, 0xef]),
+        (LAST_BITS, vec![0xa5, 0xab, 0xcd, 0xef]),
+    ] {
+        let m = runtime(&text, flags);
+        let got = unpack(&m, &data, &["W", "X", "A"]);
+        assert_eq!(got, ints(&[0xabcd, 0x5a, 0xef]), "{flags}");
+        let set = [("W", 0xabcd), ("X", 0x5a), ("A", 0xef)];
+        assert_eq!(pack(&m, &set), data, "{flags}");
+    }
+}
+
+#[test]
+fn a_segment_left_with_no_bits_is_refused() {
+    // 40 bits for In's 24: the segment left short would hold none of
+    // In's bits, and another would be short too, under either reading.
+    let text = doc(
+        &(p("A") + &p("B") + &p("N")),
+        &(seg(16, None) + &seg(8, None) + &seg(16, None)),
+    );
+    for flags in [FIRST_BITS, LAST_BITS] {
+        let got = resolved(&text, flags).unwrap_err();
+        assert!(got.contains("would hold none of the container's"), "{got}");
+    }
+    // Under first-bits the last segment, 8 bits, would hold none.
+    let text = doc(
+        &(p("A") + &p("B") + &p("N")),
+        &(seg(16, None) + &seg(16, None) + &seg(8, None)),
+    );
+    let got = resolved(&text, FIRST_BITS).unwrap_err();
+    assert!(got.contains("its last segment has, 8"), "{got}");
 }
 
 #[test]

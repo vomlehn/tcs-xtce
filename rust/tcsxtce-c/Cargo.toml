@@ -56,3 +56,11 @@ required-features = ["headers"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# The unit tests are built with the standard library (they use CStr
+# conversions and the test harness's unwinding panics), which the
+# library alone leaves off. Naming the crate here turns its `std` feature
+# on for tests, so that `cargo test -p tcsxtce-c` builds on its own and
+# not only when another crate's build has turned `std` on.
+tcsxtce-c = { path = ".", features = ["std"] }

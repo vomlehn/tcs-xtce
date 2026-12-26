@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Two error checks in one ErrorDetectCorrect, one of whose bits hold
+     the other's field, for the readings of the order they are computed
+     in (undefined 140), the resolve-open check-order. It is read with
+     check-span:to-field. The Makefile generates its Rust and C with
+     check-order:as-received; rust/tests/check_order.rs tests them, and
+     generates its Python and reads it into the run-time codec itself.
+
+     Each container holds A, B, C and D, one byte each, as '1', '2' and
+     '3', a CRC-8 (polynomial 07) in H1 or H2 after B, over A and B, and
+     a CRC-16 (CCITT-FALSE: polynomial 1021, initial remainder FFFF) in T1
+     or T2, last, over everything before it, H1 or H2 among it. Agree
+     lists the CRC-8 first, so that every reading computes it first;
+     CrcFirst lists the CRC-16 first, so that document-order would
+     compute it before the CRC-8 is filled in. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Order">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="C" parameterTypeRef="U8"/>
+      <Parameter name="H1" parameterTypeRef="U8"/>
+      <Parameter name="H2" parameterTypeRef="U8"/>
+      <Parameter name="T1" parameterTypeRef="U16"/>
+      <Parameter name="T2" parameterTypeRef="U16"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Agree">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="8" parameterRef="H1" reference="start">
+              <Polynomial>07</Polynomial>
+            </CRC>
+            <CRC width="16" parameterRef="T1" reference="end"
+                 bitsFromReference="16">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="H1"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="T1"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CrcFirst">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <CRC width="16" parameterRef="T2" reference="end"
+                 bitsFromReference="16">
+              <Polynomial>1021</Polynomial>
+              <InitRemainder>FFFF</InitRemainder>
+            </CRC>
+            <CRC width="8" parameterRef="H2" reference="start">
+              <Polynomial>07</Polynomial>
+            </CRC>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="H2"/>
+          <ParameterRefEntry parameterRef="C"/>
+          <ParameterRefEntry parameterRef="T2"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

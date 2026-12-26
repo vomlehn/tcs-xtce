@@ -711,7 +711,7 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Errors
     ///
-    /// `NotInvertible` if `f` is `None`, `NoSpace` if the buffer lacks
+    /// `OneWay` if `f` is `None`, `NoSpace` if the buffer lacks
     /// `cap` bytes more, `InvalidValue` if the transform can't encode the
     /// bytes, `TooLong` if it makes more than `cap`, and `BadSize` if it
     /// makes other than `raw`.
@@ -727,7 +727,7 @@ impl<S: Sink> Writer<S> {
         F: FnOnce(&[u8], &mut [u8]) -> Made,
     {
         let (a, b) = (start / 8, self.pos.div_ceil(8));
-        let f = f.ok_or(PacketError::NotInvertible { field })?;
+        let f = f.ok_or(PacketError::OneWay { field })?;
         self.buf.room(
             b.checked_add(cap)
                 .ok_or(PacketError::NoSpace { field: PACKET })?,
@@ -800,7 +800,7 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Errors
     ///
-    /// `NotInvertible` if `f` is `None`, `BadPosition` if the position is
+    /// `OneWay` if `f` is `None`, `BadPosition` if the position is
     /// not on a byte boundary, `NoSpace` if the buffer lacks `cap` bytes
     /// there, `InvalidValue` if the transform can't encode the time,
     /// `TooLong` if it makes more than `cap`, and `BadSize` if it makes
@@ -817,7 +817,7 @@ impl<S: Sink> Writer<S> {
         F: FnOnce(f64, &mut [u8]) -> Made,
     {
         let a = self.pos / 8;
-        let f = f.ok_or(PacketError::NotInvertible { field })?;
+        let f = f.ok_or(PacketError::OneWay { field })?;
         if !self.pos.is_multiple_of(8) {
             return Err(PacketError::BadPosition { field });
         }
@@ -976,7 +976,7 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Errors
     ///
-    /// `NotInvertible` if `f` is `None`; `NoSpace` if
+    /// `OneWay` if `f` is `None`; `NoSpace` if
     /// the buffer can't hold `plain` and what the transform makes after
     /// the packet; and `InvalidValue`, `TooLong` or `BadSize` as for
     /// [`Writer::transform`].
@@ -997,7 +997,7 @@ impl<S: Sink> Writer<S> {
     where
         F: FnOnce(&[u8], &mut [u8]) -> Made,
     {
-        let f = f.ok_or(PacketError::NotInvertible { field })?;
+        let f = f.ok_or(PacketError::OneWay { field })?;
         let (len, pos, n) = (self.len, self.pos, plain.len());
         self.buf.room(
             len.checked_add(n)

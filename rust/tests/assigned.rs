@@ -638,6 +638,37 @@ fn a_check_wider_than_its_field_is_cut_to_its_low_bits() {
 }
 
 #[test]
+fn a_check_narrower_than_its_field_needs_zeros_above_it() {
+    // check-size:low-bits: PadSum's low byte is the sum8 of PadA and
+    // PadB, 0xF0 + 0x20 = 0x110, its high byte zero, which decoding needs.
+    let p = Padded {
+        pad_a: 0xf0,
+        pad_b: 0x20,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [0xf0, 0x20, 0, 0x10]);
+    assert_eq!(Padded::decode(&[0xf0, 0x20, 0, 0x10]).unwrap(), p);
+    assert!(matches!(
+        Padded::decode(&[0xf0, 0x20, 1, 0x10]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
+fn reflect_data_counts_without_a_written_direction() {
+    // crc-direction:direction-wins: ReflCrc's CRC-8 has reflectData and
+    // no direction, so its data is reflected, data-reflect:reflect-bits
+    // reflecting the bits of each byte (ambiguous 11): 01 is taken as 80,
+    // whose CRC-8 (polynomial 07) is 89; unreflected it would be 07.
+    let p = Reflected { refl_data: 1 };
+    assert_eq!(p.to_bytes().unwrap(), [1, 0x89]);
+    assert_eq!(Reflected::decode(&[1, 0x89]).unwrap(), p);
+    assert!(matches!(
+        Reflected::decode(&[1, 0x07]),
+        Err(PacketError::BadChecksum { .. })
+    ));
+}
+
+#[test]
 fn a_base_size_is_shared_with_derived_packets() {
     // inherited-size:shared: Hdr's 32 bits size its own packet and Kid's.
     let hdr = Hdr { hdr_i: 2 };

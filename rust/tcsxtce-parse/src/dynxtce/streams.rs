@@ -401,6 +401,8 @@ fn synchronizer<'m>(
             verify: st.verify as u32,
             check: st.check as u32,
             invert_after: st.invert_after.max(0) as u64,
+            invert_fails: u32::try_from(st.invert_fails).unwrap_or(u32::MAX),
+            invert_revert: st.invert_revert,
             pcm: pcm(&st.pcm),
             inverted: st.inverted,
         };

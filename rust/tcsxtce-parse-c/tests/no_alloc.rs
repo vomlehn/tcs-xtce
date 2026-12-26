@@ -523,7 +523,7 @@ fn the_c_interface_packs_and_unpacks_without_allocating() {
         assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_TRUNCATED);
         let n =
             xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut text[..]));
-        assert_eq!(&text[..n], b"Blob: packet too short for field");
+        assert_eq!(&text[..n], b"packet too short for Blob");
     }
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");
@@ -738,11 +738,10 @@ fn verifiers_and_significances_are_given_without_allocating() {
 }
 
 #[test]
-fn additive_default_significances_are_given_without_allocating() {
+fn default_significances_are_given_without_allocating() {
     let path_of = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/mission/commanding.xtce");
-    let mut resolve = readings("commanding-resolve-open.txt").into_bytes();
-    resolve.extend_from_slice(b",significance-inheritance:additive");
+    let resolve = readings("commanding-resolve-open.txt").into_bytes();
     let resolve = std::ffi::CString::new(resolve).unwrap();
     let m = read_resolved(&fs::read(path_of).unwrap(), &resolve);
     let mut cmd = xtce_dyn_node {
@@ -759,18 +758,17 @@ fn additive_default_significances_are_given_without_allocating() {
     );
     assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
     let before = allocs();
-    // Its own, then its base's, by their places among all of them.
+    // Its own alone, which overrides its base's (incomplete 27), by its
+    // place among all of them.
     let n = xtce_dyn_default_significance_count(&m, cmd);
-    let mut places = [usize::MAX; 2];
-    for (k, place) in places.iter_mut().enumerate() {
-        let r = xtce_dyn_default_significance_at(&m, cmd, k, Some(place));
-        assert_eq!(r.status, 0);
-    }
-    let past = xtce_dyn_default_significance_at(&m, cmd, 2, None);
+    let mut place = usize::MAX;
+    let r = xtce_dyn_default_significance_at(&m, cmd, 0, Some(&mut place));
+    assert_eq!(r.status, 0);
+    let past = xtce_dyn_default_significance_at(&m, cmd, 1, None);
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");
-    assert_eq!(n, 2);
-    assert_eq!(places, [0, 2]);
+    assert_eq!(n, 1);
+    assert_eq!(place, 0);
     assert_eq!(past.error, XTCE_DYN_ERROR_NO_SIGNIFICANCE);
 }
 
@@ -960,6 +958,110 @@ fn constraints_interlocks_settings_and_suspensions_allocate_nothing() {
     assert!(has && seen > 0);
 }
 
+#[test]
+fn units_are_given_without_allocating() {
+    let m = demo();
+    let t = parameter(&m, c"/Demo/Temperature");
+    let mut buf = [0u8; 64];
+    let mut u = xtce_dyn_unit_info::default();
+    let mut len = 0;
+    let before = allocs();
+    let n = xtce_dyn_unit_count(&m, t);
+    let r = xtce_dyn_unit(&m, t, 0, Some(&mut u));
+    let w = xtce_dyn_unit_text(
+        &m,
+        t,
+        0,
+        XTCE_DYN_TEXT_UNIT,
+        c_slice::Mut::from(&mut buf[..]),
+        Some(&mut len),
+    );
+    // A failure, and its message, allocates nothing either.
+    let past = xtce_dyn_unit(&m, t, 1, None);
+    xtce_dyn_describe(&past, Some(&m), c_slice::Mut::from(&mut buf[32..]));
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    assert_eq!(w.status, 0, "{}", msg(&w, Some(&m)));
+    assert_eq!(n, 1);
+    assert_eq!(u.power, 1.0);
+    assert_eq!(u.form, XTCE_DYN_UNIT_FORM_CALIBRATED);
+    assert!(!u.has_description);
+    assert_eq!(&buf[..len], b"degC");
+    assert_eq!(past.error, XTCE_DYN_ERROR_NO_UNIT);
+}
+
+#[test]
+fn metadata_is_given_without_allocating() {
+    let m = demo();
+    let top = xtce_dyn_top(&m);
+    let origin = parameter(&m, c"/Demo/Origin");
+    let count = parameter(&m, c"/Demo/ScienceCount");
+    let mut ss = xtce_dyn_space {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_space_system(
+        &m,
+        top,
+        path(c"/Demo"),
+        Some(&mut ss),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    let mut alg = xtce_dyn_item::default();
+    let r = xtce_dyn_find_item(
+        &m,
+        top,
+        XTCE_DYN_ITEM_ALGORITHM,
+        path(c"/Demo/SpeedToKph"),
+        Some(&mut alg),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(&m)));
+    let mut buf = [0u8; 512];
+    let mut len = 0;
+    let mut info = xtce_dyn_space_system_info::default();
+    let mut a = xtce_dyn_algorithm_info::default();
+    let mut bits = 0i64;
+    let mut width = xtce_dyn_character_width_info::default();
+    let before = allocs();
+    let i = xtce_dyn_space_system_details(&m, ss, Some(&mut info));
+    let t = xtce_dyn_space_system_text(
+        &m,
+        ss,
+        XTCE_DYN_TEXT_ASSET_TYPE,
+        c_slice::Mut::from(&mut buf[..32]),
+        Some(&mut len),
+    );
+    let n = xtce_dyn_ancillary_count(&m, alg);
+    let d = xtce_dyn_algorithm_details(&m, alg, Some(&mut a));
+    let s = xtce_dyn_integer_size(&m, count, Some(&mut bits));
+    // The demo's string gives no characterWidth, so it holds all of
+    // Unicode; asking a width of an integer is refused, and the message
+    // allocates nothing either.
+    let w = xtce_dyn_character_width(&m, origin, Some(&mut width));
+    let no = xtce_dyn_character_width(&m, count, None);
+    let wrote =
+        xtce_dyn_describe(&no, Some(&m), c_slice::Mut::from(&mut buf[32..]));
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    for r in [&i, &t, &d, &s, &w] {
+        assert_eq!(r.status, 0, "{}", msg(r, Some(&m)));
+    }
+    assert_eq!(info.system_type, XTCE_DYN_SYSTEM_TYPE_UNKNOWN);
+    assert_eq!(&buf[..len], b"unknown");
+    assert_eq!(n, 0);
+    assert!(!a.has_thread, "a MathAlgorithm has no thread");
+    assert_eq!(bits, 64);
+    assert_eq!(width.kind, XTCE_DYN_CHARACTER_WIDTH_UNICODE);
+    assert_eq!(no.error, XTCE_DYN_ERROR_NOT_STRING);
+    let text = String::from_utf8_lossy(&buf[32..32 + wrote]);
+    assert!(text.contains("isn't a string type"), "{text}");
+}
+
 /// Gives no room for a message, for a call given none.
 ///
 /// # Returns
@@ -1127,14 +1229,24 @@ fn message(e: &xtce_dyn_read_error, i: usize) -> String {
 ///
 /// The text.
 fn text(e: &xtce_dyn_read_error) -> String {
-    let mut buf = vec![0u8; 4096];
+    // The first call, into no buffer, gives the text's length; the second
+    // writes the text into a buffer of that length and its NUL, as
+    // snprintf does.
     let mut len = 0;
+    let r = xtce_dyn_read_error_text(
+        e,
+        c_slice::Mut::from(&mut [][..]),
+        Some(&mut len),
+    );
+    assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    let mut buf = vec![0u8; len + 1];
     let r = xtce_dyn_read_error_text(
         e,
         c_slice::Mut::from(&mut buf[..]),
         Some(&mut len),
     );
     assert_eq!(r.status, XTCE_DYN_STATUS_OK);
+    assert_eq!(len + 1, buf.len());
     String::from_utf8_lossy(&buf[..len]).into_owned()
 }
 
@@ -1214,4 +1326,386 @@ fn an_argument_that_isnt_usable_says_why_in_no_document() {
     assert_eq!(name(&e, 0), "");
     assert!(text(&e).contains("no-such-issue"), "{}", text(&e));
     xtce_dyn_read_error_free(Some(e));
+}
+
+/// A document whose container `/Sat/P` holds `/Sat/X`, of type `/Sat/T`,
+/// an 8-bit raw value calibrated by 1x + 2 + 3x: two terms of exponent 1
+/// (contradictory 86).
+const TWO_LINEAR_TERMS: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <FloatParameterType name=\"T\"><IntegerDataEncoding sizeInBits=\"8\">\
+    <DefaultCalibrator><PolynomialCalibrator>\
+    <Term coefficient=\"1\" exponent=\"1\"/>\
+    <Term coefficient=\"2\" exponent=\"0\"/>\
+    <Term coefficient=\"3\" exponent=\"1\"/>\
+    </PolynomialCalibrator></DefaultCalibrator>\
+    </IntegerDataEncoding></FloatParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"X\" parameterTypeRef=\"T\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\"><EntryList>\
+    <ParameterRefEntry parameterRef=\"X\"/></EntryList>\
+    </SequenceContainer></ContainerSet>\
+    </TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn polynomial_terms_of_one_exponent_follow_the_reading() {
+    // Refused by default; float values held as integers round the
+    // inverse calibrator's raw value (undefined 14).
+    let docs = [xtce_dyn_document {
+        name: None,
+        text: c_slice::Ref::from(TWO_LINEAR_TERMS),
+    }];
+    let mut m = ManuallyDrop::new(None);
+    let mut e = ManuallyDrop::new(None);
+    let r = xtce_dyn_mission_read_resolved(
+        c_slice::Ref::from(&docs[..]),
+        Some(c"calibrated-rounding:half-up".into()),
+        (&mut m).into(),
+        Some((&mut e).into()),
+    );
+    assert!(ManuallyDrop::into_inner(m).is_none());
+    assert_eq!(r.error, XTCE_DYN_ERROR_MODEL_UNSUPPORTED);
+    let e = ManuallyDrop::into_inner(e).expect("a read error");
+    let why = text(&e);
+    xtce_dyn_read_error_free(Some(e));
+    assert!(why.contains("both have exponent 1"), "{why}");
+    assert!(why.contains("polynomial-terms"), "{why}");
+    // Raw 2 is 2 + 4 * 2 when the coefficients add, 2 + 3 * 2 when the
+    // last stands.
+    for (reading, want) in [
+        (
+            c"polynomial-terms:accumulate,calibrated-rounding:half-up",
+            10.0,
+        ),
+        (
+            c"polynomial-terms:override,calibrated-rounding:half-up",
+            8.0,
+        ),
+    ] {
+        let mission = read_resolved(TWO_LINEAR_TERMS, reading);
+        let mi = &*mission;
+        let t = parameter_type(mi, c"/Sat/T");
+        let mut space = made(|o| xtce_dyn_value_space_new(mi, t, o));
+        let mut got = [datum(XTCE_DYN_KIND_INT, 0, &[])];
+        let mut used = 0;
+        let r = xtce_dyn_decode(
+            mi,
+            t,
+            &mut space,
+            c_slice::Ref::from(&[2u8][..]),
+            c_slice::Mut::from(&mut got[..]),
+            Some(&mut used),
+        );
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(mi)));
+        assert_eq!((got[0].kind, got[0].f), (XTCE_DYN_KIND_FLOAT, want));
+    }
+}
+
+/// Reads a document that must be refused as unsupported, and gives why.
+///
+/// # Arguments
+///
+/// * `doc`     - The document.
+/// * `resolve` - The `--resolve-open` value.
+///
+/// # Returns
+///
+/// What the refusal says.
+fn refused_unsupported(doc: &[u8], resolve: &CStr) -> String {
+    let docs = [xtce_dyn_document {
+        name: None,
+        text: c_slice::Ref::from(doc),
+    }];
+    let mut m = ManuallyDrop::new(None);
+    let mut e = ManuallyDrop::new(None);
+    let r = xtce_dyn_mission_read_resolved(
+        c_slice::Ref::from(&docs[..]),
+        Some(resolve.into()),
+        (&mut m).into(),
+        Some((&mut e).into()),
+    );
+    assert!(ManuallyDrop::into_inner(m).is_none());
+    assert_eq!(r.error, XTCE_DYN_ERROR_MODEL_UNSUPPORTED);
+    let e = ManuallyDrop::into_inner(e).expect("a read error");
+    let why = text(&e);
+    xtce_dyn_read_error_free(Some(e));
+    why
+}
+
+/// A document of SpaceSystem `Sat` whose container `P` has an idlePattern
+/// and 4 bits no entry occupies (contradictory 21).
+const IDLE_PATTERN: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"U4\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"4\"/></IntegerParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"A\" parameterTypeRef=\"U4\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\" idlePattern=\"0xAA\">\
+    <EntryList><ParameterRefEntry parameterRef=\"A\"/></EntryList>\
+    </SequenceContainer></ContainerSet></TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn idle_pattern_follows_the_reading() {
+    // Refused under reject, naming the setting.
+    let why =
+        refused_unsupported(IDLE_PATTERN, c"all:tcsxtce-0,idle-pattern:reject");
+    assert!(why.contains("\"idle-pattern:reject\" rejects it"), "{why}");
+    // Read under whole-container, which ignores the pattern.
+    read_resolved(IDLE_PATTERN, c"all:tcsxtce-0,idle-pattern:whole-container");
+}
+
+/// A document whose FixedFrameStream `/Sat/S` carries container F, with
+/// the Element Description's sync pattern 1ACFFC1D and a
+/// patternLengthInBits of 8 (contradictory 43).
+const LONG_SYNC: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"U8\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"A\" parameterTypeRef=\"U8\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"F\"><EntryList>\
+    <ParameterRefEntry parameterRef=\"A\"/></EntryList>\
+    </SequenceContainer></ContainerSet><StreamSet>\
+    <FixedFrameStream name=\"S\" frameLengthInBits=\"16\">\
+    <ContainerRef containerRef=\"F\"/>\
+    <SyncStrategy verifyToLockGoodFrames=\"0\">\
+    <SyncPattern pattern=\"1ACFFC1D\" patternLengthInBits=\"8\"/>\
+    </SyncStrategy></FixedFrameStream></StreamSet>\
+    </TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn a_sync_pattern_longer_than_its_length_follows_the_reading() {
+    let why = refused_unsupported(LONG_SYNC, c"sync-pattern-length:reject");
+    assert!(why.contains("(contradictory 43)"), "{why}");
+    assert!(why.contains("sync-pattern-length"), "{why}");
+    read_resolved(LONG_SYNC, c"sync-pattern-length:truncate-left");
+}
+
+/// A document whose container `/Sat/P` holds A, an unsigned byte, and K,
+/// the CRC-8 (polynomial 07) of A with reflectData="true" (ambiguous 11).
+const REFLECTED_CRC: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"U8\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"8\"/></IntegerParameterType>\
+    </ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"A\" parameterTypeRef=\"U8\"/>\
+    <Parameter name=\"K\" parameterTypeRef=\"U8\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\"><BinaryEncoding>\
+    <ErrorDetectCorrect><CRC width=\"8\" parameterRef=\"K\" \
+    reflectData=\"true\"><Polynomial>07</Polynomial></CRC>\
+    </ErrorDetectCorrect></BinaryEncoding><EntryList>\
+    <ParameterRefEntry parameterRef=\"A\"/>\
+    <ParameterRefEntry parameterRef=\"K\"/></EntryList>\
+    </SequenceContainer></ContainerSet>\
+    </TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn a_crc_with_reflect_data_follows_the_reading() {
+    let why = refused_unsupported(REFLECTED_CRC, c"data-reflect:reject");
+    assert!(why.contains("(ambiguous 11)"), "{why}");
+    assert!(why.contains("data-reflect"), "{why}");
+    read_resolved(REFLECTED_CRC, c"data-reflect:reflect-bits");
+}
+
+/// A document whose container `/Sat/P` holds X, an unsigned byte whose
+/// alarm is the CustomAlarm Level (undefined 42).
+const CUSTOM_ALARM: &[u8] = b"<SpaceSystem \
+    xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
+    <TelemetryMetaData><ParameterTypeSet>\
+    <IntegerParameterType name=\"T\" signed=\"false\">\
+    <IntegerDataEncoding sizeInBits=\"8\"/><DefaultAlarm><CustomAlarm>\
+    <InputAlgorithm name=\"Level\"><InputSet>\
+    <InputParameterInstanceRef parameterRef=\"X\" inputName=\"x\"/>\
+    </InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>\
+    </IntegerParameterType></ParameterTypeSet><ParameterSet>\
+    <Parameter name=\"X\" parameterTypeRef=\"T\"/></ParameterSet>\
+    <ContainerSet><SequenceContainer name=\"P\"><EntryList>\
+    <ParameterRefEntry parameterRef=\"X\"/></EntryList>\
+    </SequenceContainer></ContainerSet>\
+    </TelemetryMetaData></SpaceSystem>";
+
+#[test]
+fn a_custom_alarm_follows_the_reading() {
+    let why = refused_unsupported(CUSTOM_ALARM, c"custom-alarm-level:reject");
+    assert!(why.contains("(undefined 42)"), "{why}");
+    assert!(why.contains("custom-alarm-level"), "{why}");
+    read_resolved(CUSTOM_ALARM, c"custom-alarm-level:hook-level");
+}
+
+/// Reads a mission file of tests/mission.
+///
+/// # Arguments
+///
+/// * `name` - The file's name.
+///
+/// # Returns
+///
+/// Its bytes.
+fn mission_file(name: &str) -> Vec<u8> {
+    let mission =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/mission");
+    fs::read(mission.join(name)).expect("a mission")
+}
+
+/// Unpacks a packet of a container with the C interface.
+///
+/// # Arguments
+///
+/// * `m`         - The mission.
+/// * `container` - The container's path.
+/// * `data`      - The packet.
+///
+/// # Returns
+///
+/// The result.
+fn unpack_as(
+    m: &xtce_dyn_mission,
+    container: &CStr,
+    data: &[u8],
+) -> xtce_dyn_result {
+    let mut packet = xtce_dyn_node {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_container(
+        m,
+        xtce_dyn_top(m),
+        path(container),
+        Some(&mut packet),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let mut scratch = made(|o| xtce_dyn_scratch_new(m, o));
+    xtce_dyn_unpack(m, packet, c_slice::Ref::from(data), &mut scratch, None)
+}
+
+#[test]
+fn a_crc_with_little_endian_data_follows_the_readings() {
+    // Incomplete 23: tests/mission/little-endian-crc.xtce, whose packets
+    // rust/tests/little_endian_crc.rs works out.
+    let doc = mission_file("little-endian-crc.xtce");
+    let why = refused_unsupported(
+        &doc,
+        c"data-reflect:little-endian,crc-init:direct-register",
+    );
+    assert!(why.contains("(incomplete 23)"), "{why}");
+    assert!(why.contains("data-reflect-word"), "{why}");
+    let why = refused_unsupported(
+        &doc,
+        c"data-reflect:little-endian,data-reflect-word:crc-width,\
+          check-span:to-field,crc-init:direct-register",
+    );
+    assert!(why.contains("data-reflect-direction"), "{why}");
+    assert!(why.contains("data-reflect-tail"), "{why}");
+    let common = "data-reflect:little-endian,check-span:to-field,\
+                  data-reflect-direction:independent,\
+                  crc-init:direct-register";
+    for (set, odd, bits) in [
+        (
+            "data-reflect-word:crc-width,data-reflect-tail:pad-front",
+            &[0x31, 0x32, 0x33, 0xe7, 0x12][..],
+            &[0x31, 0x5f, 0x70][..],
+        ),
+        (
+            "data-reflect-word:crc-width,data-reflect-tail:pad-back",
+            &[0x31, 0x32, 0x33, 0xb1, 0xe4],
+            &[0x31, 0x55, 0xb0],
+        ),
+        (
+            "data-reflect-word:whole-data,data-reflect-tail:leave",
+            &[0x31, 0x32, 0x33, 0x15, 0xec],
+            &[0x31, 0x55, 0x40],
+        ),
+    ] {
+        let flags = std::ffi::CString::new(format!("{common},{set}")).unwrap();
+        let mission = read_resolved(&doc, &flags);
+        let m = &*mission;
+        for (c, data) in [
+            (c"/Le/Odd", odd),
+            (c"/Le/Bits", bits),
+            (c"/Le/Dir", &[0x31, 0x32, 0x05, 0xaa]),
+        ] {
+            let r = unpack_as(m, c, data);
+            assert_eq!(r.status, 0, "{set} {c:?}: {}", msg(&r, Some(m)));
+            let mut bad = data.to_vec();
+            bad[0] ^= 1;
+            let r = unpack_as(m, c, &bad);
+            assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_BAD_CHECKSUM);
+        }
+    }
+    // Under the default data-reflect-tail:reject, data whose size varies
+    // is refused when a packet leaves bits over.
+    let tail = read_resolved(
+        &mission_file("little-endian-tail.xtce"),
+        c"data-reflect:little-endian,data-reflect-word:crc-width,\
+          crc-init:direct-register",
+    );
+    let m = &*tail;
+    let r = unpack_as(m, c"/Tail/Var", &[0x01, 0x41, 0x33, 0xd3]);
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let r = unpack_as(m, c"/Tail/Var", &[0x02, 0x41, 0x42, 0, 0]);
+    assert_eq!(r.status, XTCE_DYN_STATUS_PACKET);
+    assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_PART_WORD);
+    assert_eq!((r.n, r.got_i), (24, 16));
+    // A run-time message names settings as C writes them.
+    let spell = |s: &str| format!("the resolve argument \"{s}\"");
+    assert_eq!(
+        msg(&r, Some(m)),
+        format!(
+            "the CRC in Sum16 takes its data in little-endian order, 16 \
+             bits at a time ({}), but the data it covers is 24 bits long, \
+             not a whole number of 16-bit words, and {} refuses the bits \
+             left over (incomplete 23): see that the sizes in the packet \
+             are right, or take the bits left over with {}, {} or {}",
+            spell("data-reflect:little-endian"),
+            spell("data-reflect-tail:reject"),
+            spell("data-reflect-tail:pad-front"),
+            spell("data-reflect-tail:pad-back"),
+            spell("data-reflect-tail:leave"),
+        )
+    );
+}
+
+#[test]
+fn a_reason_naming_a_setting_is_cut_short_without_allocating() {
+    // The demo mission's abstract container is refused for packing, and
+    // the refusal names the setting that allows it.
+    let m = demo();
+    let m = &*m;
+    let mut node = xtce_dyn_node {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_container(
+        m,
+        xtce_dyn_top(m),
+        path(c"/Demo/CCSDSPacket"),
+        Some(&mut node),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let mut store = made(|o| xtce_dyn_store_new(m, o));
+    let (r, _) = through_out(|o| xtce_dyn_pack(m, node, &mut store, o));
+    assert_eq!(r.error, XTCE_DYN_ERROR_UNSUPPORTED);
+    let mut whole = vec![0u8; 2048];
+    let mut small = [0xffu8; 16];
+    let before = allocs();
+    let n = xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut whole[..]));
+    let k = xtce_dyn_describe(&r, Some(m), c_slice::Mut::from(&mut small[..]));
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
+    let text = String::from_utf8(whole[..n].to_vec()).unwrap();
+    // In C's terms, not the Rust library's.
+    assert!(text.contains("the resolve argument"), "{text}");
+    assert!(!text.contains("Resolutions::parse"), "{text}");
+    // The whole length is reported; what fits is kept, then a NUL.
+    assert_eq!(k, n);
+    assert_eq!(&small[..15], &text.as_bytes()[..15]);
+    assert_eq!(small[15], 0);
 }

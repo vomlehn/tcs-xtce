@@ -21,12 +21,14 @@
 #[cfg(feature = "alloc")]
 use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
+pub use crate::flat::algorithm::{ChangeRule, Delta, PercentZero, SpanUse};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
 pub use crate::flat::stream::{SyncState, SyncStatus};
 use crate::flat::swap_bytes;
 pub use crate::numfmt::{
-    format_float, format_int, format_uint, FractionRounding, NegativeBase,
-    Notation, NumberFormat, Radix,
+    format_float, format_int, format_uint, ExponentForm, FractionRounding,
+    IntegerOverflow, NegativeBase, NoInteger, Notation, NumberFormat, Radix,
+    Symbols, TwosAffixes, UnboundedFraction, ZeroSign,
 };
 pub use crate::numtext::{
     float_from_text, float_to_text, int_from_text, int_to_text, NUMBER_TEXT_MAX,
@@ -72,12 +74,24 @@ pub enum PacketError {
     TooLong { field: &'static str },
     /// The value is outside the range covered by its spline calibrator.
     Calibration { field: &'static str },
-    /// The field's calibrator cannot be inverted, so it cannot be encoded.
+    /// The field's engineering value can't be encoded, as that needs its
+    /// calibrator inverted, which tcs-xtce doesn't do: it can't be, or
+    /// it is a telemetry type's, which `--resolve-open
+    /// calibrator-inverse:reject` refuses to invert (undefined 158).
     NotInvertible { field: &'static str },
+    /// The document gives `field` a transform algorithm only the other
+    /// way: a FromBinaryTransformAlgorithm and no
+    /// ToBinaryTransformAlgorithm to encode it, or a
+    /// ToBinaryTransformAlgorithm and no FromBinaryTransformAlgorithm to
+    /// decode it.
+    OneWay { field: &'static str },
     /// An optional field is `None` although its include condition holds.
     Missing { field: &'static str },
     /// The size or count that another field gives `field` is not a whole
-    /// number in range, or `field` does not have that size or count.
+    /// number in range, or `field` does not have that size or count; or
+    /// the bits that the checksum in `field` covers aren't a whole number
+    /// of the octets it takes them in, which no definition of it pads
+    /// (undefined 142).
     BadSize { field: &'static str },
     /// The length `field` gives does not match the bytes: a batch's
     /// packets don't fill it.
@@ -138,19 +152,47 @@ pub enum PacketError {
         condition: &'static str,
     },
     /// The value of `field` can't be shown as text as its type's
-    /// NumberFormat asks, for `reason`: under a `reject` reading of
-    /// incomplete 11, a point of NumberFormat not implemented yet, or a
-    /// fraction in a base other than 10 (see [`crate::numfmt`]).
+    /// NumberFormat asks, for `reason`: under a `reject` reading of one
+    /// of the points of NumberFormat XTCE leaves open, under
+    /// `number-format-overflow:value-error`, or at a point tcs-xtce
+    /// doesn't support, such as a fraction in a base other than 10 (see
+    /// [`crate::numfmt`]).
     Unformattable {
         field: &'static str,
         reason: &'static str,
+    },
+    /// An operation of a MathOperation that XTCE leaves undefined, such as
+    /// `/` by 0, gives the value of `field`, under `--resolve-open
+    /// undefined-arithmetic:runtime-error` (undefined 47): `operation`,
+    /// one of [`UNDEFINED_OPERATIONS`], says which, and which operand.
+    Undefined {
+        field: &'static str,
+        operation: &'static str,
+    },
+    /// An alarm monitor can't judge `field`'s ChangeAlarmRanges, whose
+    /// change is a percentage of the earlier sample, as that sample is 0,
+    /// which has no percentage.
+    PercentOfZero { field: &'static str },
+    /// When decoding a whole packet, the bytes given go on after the
+    /// packet of `container` ends, under `--resolve-open
+    /// trailing-data:runtime-error` (undefined 92).
+    Trailing { container: &'static str },
+    /// The CRC in `field` takes its data in little-endian order, `word`
+    /// bits at a time, under `--resolve-open data-reflect:little-endian`,
+    /// but the data it covers is `bits` bits long, not a whole number of
+    /// such words, and `--resolve-open data-reflect-tail:reject` refuses
+    /// the bits left over (incomplete 23).
+    PartWord {
+        field: &'static str,
+        bits: usize,
+        word: usize,
     },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 24] = [
+    pub const KINDS: [&'static str; 29] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -175,6 +217,11 @@ impl PacketError {
         "Unterminated",
         "Undecodable",
         "Unformattable",
+        "Undefined",
+        "PercentOfZero",
+        "Trailing",
+        "PartWord",
+        "OneWay",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -207,8 +254,13 @@ impl PacketError {
             Self::BadOverlay { .. } => "BadOverlay",
             Self::Excluded { .. } => "Excluded",
             Self::Unterminated { .. } => "Unterminated",
+            Self::Trailing { .. } => "Trailing",
             Self::Undecodable { .. } => "Undecodable",
             Self::Unformattable { .. } => "Unformattable",
+            Self::Undefined { .. } => "Undefined",
+            Self::PercentOfZero { .. } => "PercentOfZero",
+            Self::PartWord { .. } => "PartWord",
+            Self::OneWay { .. } => "OneWay",
         }
     }
 
@@ -221,8 +273,9 @@ impl PacketError {
     /// * `first`  - The field, container or algorithm it is about.
     /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
     ///              field is left out, the include condition an
-    ///              `Undecodable` can't test, or why an `Unformattable`'s
-    ///              value can't be shown; ignored by the others.
+    ///              `Undecodable` can't test, why an `Unformattable`'s
+    ///              value can't be shown, or the operation an `Undefined`
+    ///              applies; ignored by the others.
     ///
     /// # Returns
     ///
@@ -246,6 +299,7 @@ impl PacketError {
             "TooLong" => Self::TooLong { field },
             "Calibration" => Self::Calibration { field },
             "NotInvertible" => Self::NotInvertible { field },
+            "OneWay" => Self::OneWay { field },
             "Missing" => Self::Missing { field },
             "BadSize" => Self::BadSize { field },
             "BadLength" => Self::BadLength { field },
@@ -262,6 +316,7 @@ impl PacketError {
                 condition: second,
             },
             "Unterminated" => Self::Unterminated { field },
+            "Trailing" => Self::Trailing { container: field },
             "Undecodable" => Self::Undecodable {
                 container: field,
                 condition: second,
@@ -269,6 +324,17 @@ impl PacketError {
             "Unformattable" => Self::Unformattable {
                 field,
                 reason: second,
+            },
+            "Undefined" => Self::Undefined {
+                field,
+                operation: second,
+            },
+            "PercentOfZero" => Self::PercentOfZero { field },
+            // The kind alone gives no lengths.
+            "PartWord" => Self::PartWord {
+                field,
+                bits: 0,
+                word: 0,
             },
             _ => return None,
         })
@@ -283,9 +349,9 @@ impl PacketError {
     ///
     /// The field, container or algorithm the error is about, and the
     /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
-    /// the include condition an `Undecodable` can't test, or why an
-    /// `Unformattable`'s value can't be shown (empty for every other
-    /// error).
+    /// the include condition an `Undecodable` can't test, why an
+    /// `Unformattable`'s value can't be shown, or the operation an
+    /// `Undefined` applies (empty for every other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Mismatch {
@@ -298,9 +364,11 @@ impl PacketError {
                 condition,
             } => (container, condition),
             Self::Unformattable { field, reason } => (field, reason),
+            Self::Undefined { field, operation } => (field, operation),
             Self::NoMatch { container: n }
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
+            | Self::Trailing { container: n }
             | Self::NoAlgorithm { name: n }
             | Self::Truncated { field: n }
             | Self::BadPosition { field: n }
@@ -310,6 +378,7 @@ impl PacketError {
             | Self::Unterminated { field: n }
             | Self::Calibration { field: n }
             | Self::NotInvertible { field: n }
+            | Self::OneWay { field: n }
             | Self::Missing { field: n }
             | Self::BadSize { field: n }
             | Self::BadLength { field: n }
@@ -317,7 +386,23 @@ impl PacketError {
             | Self::BadChecksum { field: n }
             | Self::Unset { field: n }
             | Self::Unused { field: n }
-            | Self::NoSpace { field: n } => (n, ""),
+            | Self::NoSpace { field: n }
+            | Self::PercentOfZero { field: n }
+            | Self::PartWord { field: n, .. } => (n, ""),
+        }
+    }
+
+    /// Gives the numbers the error's message holds, in the order it holds
+    /// them.
+    ///
+    /// # Returns
+    ///
+    /// The bits a `PartWord`'s CRC covers and the bits of each of its
+    /// words; 0 and 0 for every other error.
+    pub fn numbers(&self) -> (usize, usize) {
+        match *self {
+            Self::PartWord { bits, word, .. } => (bits, word),
+            _ => (0, 0),
         }
     }
 }
@@ -330,13 +415,17 @@ impl PacketError {
 ///
 /// # Arguments
 ///
-/// * `kind`   - The error's name, as [`PacketError::kind`] gives it.
-/// * `first`  - The field, container or algorithm it is about.
-/// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
-///              field is left out, the include condition an
-///              `Undecodable` can't test, or why an `Unformattable`'s
-///              value can't be shown; ignored by the others.
-/// * `f`      - Where the message is written.
+/// * `kind`    - The error's name, as [`PacketError::kind`] gives it.
+/// * `first`   - The field, container or algorithm it is about.
+/// * `second`  - The criterion of a `Mismatch`, why an `Excluded`'s
+///               field is left out, the include condition an
+///               `Undecodable` can't test, why an `Unformattable`'s
+///               value can't be shown, or the operation an `Undefined`
+///               applies; ignored by the others.
+/// * `numbers` - The numbers the message holds, as
+///               [`PacketError::numbers`] gives them: a `PartWord`'s
+///               bits covered and bits in a word; ignored by the others.
+/// * `f`       - Where the message is written.
 ///
 /// # Returns
 ///
@@ -345,9 +434,17 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
     kind: &str,
     first: &str,
     second: &str,
+    numbers: [&dyn fmt::Display; 2],
     f: &mut W,
 ) -> Option<fmt::Result> {
-    write_error_message_as(kind, first, second, Spelling::CommandLine, f)
+    write_error_message_as(
+        kind,
+        first,
+        second,
+        numbers,
+        Spelling::CommandLine,
+        f,
+    )
 }
 
 /// Writes the message of an error of a kind, as [`write_error_message`]
@@ -360,8 +457,13 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 /// * `first`    - The field, container or algorithm it is about.
 /// * `second`   - The criterion of a `Mismatch`, why an `Excluded`'s
 ///                field is left out, the include condition an
-///                `Undecodable` can't test, or why an `Unformattable`'s
-///                value can't be shown; ignored by the others.
+///                `Undecodable` can't test, why an `Unformattable`'s
+///                value can't be shown, or the operation an `Undefined`
+///                applies; ignored by the others.
+/// * `numbers`  - The numbers the message holds, as
+///                [`PacketError::numbers`] gives them: a `PartWord`'s
+///                bits covered and bits in a word; ignored by the
+///                others.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
 ///
@@ -372,11 +474,13 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
     kind: &str,
     first: &str,
     second: &str,
+    numbers: [&dyn fmt::Display; 2],
     spelling: Spelling,
     f: &mut W,
 ) -> Option<fmt::Result> {
     use core::fmt::Write as _;
     let n = first;
+    let [bits, word] = numbers;
     let f = &mut Rendering { out: f, spelling };
     Some(match kind {
         "Truncated" => write!(f, "packet too short for {n}"),
@@ -419,6 +523,27 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             "the value of {n} can't be shown as text as its type's \
              NumberFormat asks: {second}"
         ),
+        "Undefined" => write!(
+            f,
+            "{n} has no value: it is computed with {second}, which XTCE \
+             leaves undefined (undefined 47); give it data for which the \
+             operation is defined, or change the MathOperation; \
+             \u{1}--resolve-open undefined-arithmetic:float-result gives the \
+             floating-point result, such as an infinity or NaN, instead"
+        ),
+        "PercentOfZero" => write!(
+            f,
+            "the alarm of {n} can't be judged: its ChangeAlarmRanges \
+             takes the change as a percentage (changeBasis \
+             percentageChange) of the earlier sample, but that sample \
+             is 0, which has no percentage under \
+             \u{2}--resolve-open percent-change-baseline-zero:error \
+             (incomplete 22); give the alarm changeBasis absoluteChange if \
+             {n} may be 0, or give \u{1}--resolve-open \
+             percent-change-baseline-zero:no-alarm to let such a change \
+             raise nothing, or \u{1}--resolve-open \
+             percent-change-baseline-zero:infinite to take it as infinite"
+        ),
         "OutOfRange" => write!(
             f,
             "value of {n} is outside its valid range, its encoding, its \
@@ -434,15 +559,60 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              missing-terminator:fill-allocation takes the string to the end \
              of that size instead"
         ),
+        "Trailing" => write!(
+            f,
+            "the bytes given go on after the packet of {n} ends, which \
+             \u{2}--resolve-open trailing-data:runtime-error refuses: give \
+             the packet's bytes alone, or decode it with decode_prefix, \
+             which gives the bytes it took; \u{1}--resolve-open \
+             trailing-data:ignore-trailing ignores the bytes after it"
+        ),
         "Calibration" => write!(f, "{n} is outside its calibration range"),
-        "NotInvertible" => {
-            write!(f, "the calibrator of {n} cannot be inverted for encoding")
-        }
+        "NotInvertible" => write!(
+            f,
+            "the engineering value of {n} can't be packed, as that needs its \
+             calibrator inverted, which tcs-xtce doesn't do here (nor, under \
+             \u{2}--resolve-open command-calibrator:direct, which inverts a \
+             command's calibrator for decoding, can its raw value be \
+             decoded). Of a telemetry type's calibrator, XTCE doesn't say \
+             whether encoding inverts it (undefined 158): \
+             \u{2}--resolve-open calibrator-inverse:reject, the default, \
+             refuses to, and \u{1}--resolve-open calibrator-inverse:invert \
+             inverts it. Where it is inverted, tcs-xtce inverts a \
+             PolynomialCalibrator only of degree 1, a SplineCalibrator only \
+             of order 1 whose calibrated values steadily rise or fall, and \
+             never a MathOperationCalibrator, as XTCE doesn't say how to \
+             invert one (undefined 151; \u{2}--resolve-open \
+             math-calibrator-inverse:reject, its only reading so far). To \
+             encode it as it is, set its raw value instead, which packing \
+             writes unchanged"
+        ),
+        "OneWay" => write!(
+            f,
+            "{n} can't be packed, or can't be unpacked, as the document \
+             gives it a transform algorithm only the other way: a \
+             ToBinaryTransformAlgorithm encodes it and a \
+             FromBinaryTransformAlgorithm decodes it, and tcs-xtce doesn't \
+             make one from the other; give the document the one it lacks"
+        ),
         "Missing" => write!(
             f,
             "{n} has no value, but its include condition requires one"
         ),
         "BadSize" => write!(f, "invalid size or count for {n}"),
+        "PartWord" => write!(
+            f,
+            "the CRC in {n} takes its data in little-endian order, {word} \
+             bits at a time (\u{2}--resolve-open data-reflect:little-endian), \
+             but the data it covers is {bits} bits long, not a whole number \
+             of {word}-bit words, and \u{2}--resolve-open \
+             data-reflect-tail:reject refuses the bits left over \
+             (incomplete 23): see that the sizes in the packet are right, \
+             or take the bits left over with \u{1}--resolve-open \
+             data-reflect-tail:pad-front, \u{1}--resolve-open \
+             data-reflect-tail:pad-back or \u{1}--resolve-open \
+             data-reflect-tail:leave"
+        ),
         "BadLength" => {
             write!(f, "{n} does not match the length of the packet")
         }
@@ -480,8 +650,16 @@ impl PacketError {
         f: &mut W,
     ) -> fmt::Result {
         let (first, second) = self.names();
-        write_error_message_as(self.kind(), first, second, spelling, f)
-            .unwrap_or(Ok(()))
+        let (bits, word) = self.numbers();
+        write_error_message_as(
+            self.kind(),
+            first,
+            second,
+            [&bits, &word],
+            spelling,
+            f,
+        )
+        .unwrap_or(Ok(()))
     }
 }
 
@@ -505,10 +683,35 @@ pub trait Packet: Sized {
     /// Upper bound on the encoded size, used to preallocate buffers.
     const MAX_BYTES: usize;
 
-    /// Decodes a packet that starts at the first byte of `data`.  Bytes after
-    /// the packet are ignored.
+    /// Whether bytes after the packet are ignored when it is decoded, as
+    /// generated code made with `--resolve-open
+    /// trailing-data:ignore-trailing` says; otherwise they are refused
+    /// (undefined 92).
+    const IGNORE_TRAILING: bool = false;
+
+    /// Decodes a packet that starts at the first byte of `data` and, unless
+    /// [`Packet::IGNORE_TRAILING`], ends at its last.
+    ///
+    /// # Arguments
+    ///
+    /// * `data` - The packet.
+    ///
+    /// # Returns
+    ///
+    /// The packet.
+    ///
+    /// # Errors
+    ///
+    /// The [`PacketError`] that stopped decoding, or `Trailing` if `data`
+    /// goes on after the packet and its bytes aren't ignored.
     fn decode(data: &[u8]) -> Result<Self> {
-        Self::decode_prefix(data).map(|(p, _)| p)
+        let (p, used) = Self::decode_prefix(data)?;
+        if used < data.len() && !Self::IGNORE_TRAILING {
+            return Err(PacketError::Trailing {
+                container: Self::NAME,
+            });
+        }
+        Ok(p)
     }
 
     /// Decodes a packet that starts at the first byte of `data`.
@@ -1266,6 +1469,48 @@ impl<'a> BitReader<'a> {
     ///
     /// `Unused` if one of those bits is not zero.
     pub fn used_checked(&self, field: &'static str) -> Result<usize> {
+        self.checked_end(field, false)
+    }
+
+    /// The bytes of the packet read so far, as [`BitReader::used_checked`]
+    /// gives them, for a packet whose last byte, where it isn't whole,
+    /// holds a value read by [`BitReader::le_yamcs`], which fills each
+    /// byte from its least significant bit: the bits after the last entry
+    /// in that byte are then its most significant ones, and they are the
+    /// ones checked, when asked to, are zero.
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet's name, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if one of those bits is not zero.
+    pub fn used_checked_fill(&self, field: &'static str) -> Result<usize> {
+        self.checked_end(field, true)
+    }
+
+    /// Does the work of [`BitReader::used_checked`] and
+    /// [`BitReader::used_checked_fill`].
+    ///
+    /// # Arguments
+    ///
+    /// * `field` - The packet's name, for errors.
+    /// * `fill`  - Whether the last byte, where it isn't whole, is filled
+    ///             from its least significant bit.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// `Unused` if one of the bits checked is not zero.
+    fn checked_end(&self, field: &'static str, fill: bool) -> Result<usize> {
         if self.check_unused {
             let (mut gaps, mut n) = (self.gaps, self.ngaps.min(MAX_GAPS));
             if let Some((a, b)) =
@@ -1277,7 +1522,18 @@ impl<'a> BitReader<'a> {
                 self.unused(gaps[2 * i], gaps[2 * i + 1], field)?;
             }
         }
-        self.unused(self.end, self.end.div_ceil(8) * 8, field)?;
+        let tail = self.end.div_ceil(8) * 8;
+        if !fill {
+            self.unused(self.end, tail, field)?;
+        } else if self.check_unused && self.end < tail {
+            // Bit k of a filled byte is bit k % 8 counted from its least
+            // significant end, as `le_yamcs` reads it, so the bits after
+            // the last entry are the byte's most significant ones.
+            let byte = self.data.get(self.end / 8).copied().unwrap_or(0);
+            if byte >> (self.end % 8) != 0 {
+                return Err(PacketError::Unused { field });
+            }
+        }
         Ok(self.used())
     }
 
@@ -1878,7 +2134,7 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `NotInvertible` if `f` is `None`, `InvalidValue` if the transform
+    /// `OneWay` if `f` is `None`, `InvalidValue` if the transform
     /// fails, `TooLong` if it makes more than `out` holds, and the errors
     /// of offering and taking the bytes (`BadPosition`, `Truncated`,
     /// `BadSize`).
@@ -1966,7 +2222,7 @@ impl<'a> BitReader<'a> {
         F: FnOnce(&'a [u8]) -> Option<(usize, usize)>,
     {
         // None when the document gives only the other way.
-        let f = f.ok_or(PacketError::NotInvertible { field })?;
+        let f = f.ok_or(PacketError::OneWay { field })?;
         let data = self.offer(raw, field)?;
         let (k, n) = f(data).ok_or(PacketError::InvalidValue { field })?;
         if n > cap {
@@ -1993,7 +2249,7 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `NotInvertible` if `f` is `None`, `InvalidValue` if the transform
+    /// `OneWay` if `f` is `None`, `InvalidValue` if the transform
     /// fails, and the errors of offering and taking the bytes
     /// (`BadPosition`, `Truncated`, `BadSize`).
     pub fn time_from(
@@ -2034,7 +2290,7 @@ impl<'a> BitReader<'a> {
     where
         F: FnOnce(&'a [u8]) -> Option<(usize, f64)>,
     {
-        let f = f.ok_or(PacketError::NotInvertible { field })?;
+        let f = f.ok_or(PacketError::OneWay { field })?;
         let data = self.offer(raw, field)?;
         let (k, s) = f(data).ok_or(PacketError::InvalidValue { field })?;
         self.took(k, data.len(), raw, field)?;
@@ -2695,19 +2951,48 @@ pub fn group_shift(
 pub enum Checksum {
     /// A CRC of `width` (1 to 64) bits.
     Crc {
+        /// The bits of the shift register.
         width: u32,
+        /// The polynomial, without its top bit.
         poly: u64,
+        /// The shift register's value before the first bit.
         init: u64,
+        /// What the remainder is XORed with last.
         final_xor: u64,
+        /// Whether each byte of data is taken least significant bit
+        /// first; with `little_endian`, each byte after the bytes are put
+        /// in order (`--resolve-open data-reflect-direction:independent`).
         reflect_data: bool,
+        /// Whether the remainder's bits are reversed before the final
+        /// XOR.
         reflect_remainder: bool,
+        /// Whether the remainder's bytes are reversed before the final
+        /// XOR, after `reflect_remainder`'s reflection if both are set
+        /// (`--resolve-open remainder-reflect:byte-swap`); the width must
+        /// then be whole bytes.
+        swap_remainder: bool,
+        /// Whether the data is taken as little-endian words, and how
+        /// (`--resolve-open data-reflect:little-endian`, incomplete 23);
+        /// `None` takes its bytes in the order they come.
+        little_endian: Option<LittleEndian>,
     },
     /// The sum of the bytes, modulo 2 to the given number of bits.
     Sum(u32),
-    /// The BSD `sum` checksum.
+    /// The BSD `sum` checksum, the 16-bit value of GNU `sum -r`: it
+    /// rotates the sum right one bit before adding each octet
+    /// (`--resolve-open checksum-unix-sum:bsd`, ambiguous 115). The bits
+    /// it covers must be whole octets.
     UnixSum,
-    /// Fletcher's checksum of the given number of bits.
+    /// Fletcher's checksum of the given number of bits: the two sums of
+    /// words of half its bits, each taken most significant bit first,
+    /// modulo 2 to that half less 1, the second sum above the first, as
+    /// the published Fletcher-16 and Fletcher-32 values give them
+    /// (`--resolve-open checksum-fletcher:b-first`, incomplete 25, for 16
+    /// and 32 bits). The bits it covers must be whole octets; a last odd
+    /// octet of a 16-bit word is padded with a zero octet.
     Fletcher(u32),
+    /// Adler-32, as RFC 1950 defines it. The bits it covers must be whole
+    /// octets.
     Adler32,
     /// Check digits of decimal digits, one in every 4 bits.
     Luhn,
@@ -2720,6 +3005,144 @@ pub enum Checksum {
     /// The application's function, given the packet's bytes and the range
     /// of bits it covers.
     Custom(fn(&[u8], usize, usize) -> u64),
+    /// RFC 1071's Internet checksum, for `sum16` under `--resolve-open
+    /// checksum-sum:ones-complement` (incomplete 24): the ones'
+    /// complement of the ones' complement sum (each carry out of the top
+    /// bit added back in at the bottom) of words of the given number of
+    /// bits, each taken most significant octet first, a last odd octet
+    /// padded with a zero octet. The bits it covers must be whole octets.
+    SumOnes(u32),
+    /// The System V `sum` checksum, the value of GNU `sum -s`: the sum of
+    /// the octets, folded twice to 16 bits by adding its upper half to its
+    /// lower (`--resolve-open checksum-unix-sum:sysv`, ambiguous 115). The
+    /// bits it covers must be whole octets.
+    UnixSumSysv,
+    /// Fletcher's checksum of the given number of bits (16 or 32) as RFC
+    /// 1146 defines it, under `--resolve-open checksum-fletcher:a-first`
+    /// (incomplete 25): two ones' complement accumulators of half its
+    /// bits, A, the sum of the words, and B, the sum of A after each
+    /// word, A in the upper half and B in the lower. For 32 bits the
+    /// words are 16 bits, most significant octet first, a last odd octet
+    /// padded with a zero octet. The bits it covers must be whole octets.
+    FletcherAFirst(u32),
+    /// [`Checksum::Fletcher`] with each 16-bit word taken least
+    /// significant octet first, as the `fletcher` crate's Fletcher-32
+    /// values are of little-endian words (`--resolve-open
+    /// checksum-fletcher:b-first-little-endian`); for 16 bits, whose
+    /// words are octets, the same as it.
+    FletcherLe(u32),
+}
+
+/// How a CRC takes its data as little-endian words, its bytes put in
+/// order last byte first (`--resolve-open data-reflect:little-endian`,
+/// incomplete 23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LittleEndian {
+    /// What the data is cut into, whose bytes are put in order.
+    pub word: DataWord,
+    /// What is done with bits at the end that don't fill a word.
+    pub tail: DataTail,
+}
+
+/// The words a CRC's little-endian data is cut into, from its start
+/// (`--resolve-open data-reflect-word`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DataWord {
+    /// Words of the CRC's width, which must be whole bytes
+    /// (`crc-width`).
+    CrcWidth,
+    /// One word, every bit the CRC covers, rounded up to whole bytes
+    /// (`whole-data`).
+    WholeData,
+}
+
+impl DataWord {
+    /// Every word, in the order of their readings.
+    pub const ALL: [DataWord; 2] = [DataWord::CrcWidth, DataWord::WholeData];
+
+    /// Gives the word's reading, as `--resolve-open data-reflect-word`
+    /// names it.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn name(self) -> &'static str {
+        match self {
+            DataWord::CrcWidth => "crc-width",
+            DataWord::WholeData => "whole-data",
+        }
+    }
+
+    /// Finds the word a reading names.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The reading, as [`DataWord::name`] gives it.
+    ///
+    /// # Returns
+    ///
+    /// The word, or `None` if no word has the name.
+    pub fn from_name(name: &str) -> Option<DataWord> {
+        DataWord::ALL.into_iter().find(|w| w.name() == name)
+    }
+}
+
+/// What a CRC does with the bits at the end of its little-endian data
+/// that don't fill a word (`--resolve-open data-reflect-tail`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DataTail {
+    /// They are refused: the CRC fails with [`PacketError::PartWord`]
+    /// (`reject`).
+    Reject,
+    /// Zero bits are put before them to fill a word, whose bytes are
+    /// then put in order, as a binary value is right-aligned
+    /// (`pad-front`).
+    PadFront,
+    /// Zero bits are put after them to fill a word, whose bytes are then
+    /// put in order (`pad-back`).
+    PadBack,
+    /// They are taken in the order they come, after the words (`leave`).
+    Leave,
+}
+
+impl DataTail {
+    /// Every way, in the order of their readings.
+    pub const ALL: [DataTail; 4] = [
+        DataTail::Reject,
+        DataTail::PadFront,
+        DataTail::PadBack,
+        DataTail::Leave,
+    ];
+
+    /// Gives the way's reading, as `--resolve-open data-reflect-tail`
+    /// names it.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn name(self) -> &'static str {
+        match self {
+            DataTail::Reject => "reject",
+            DataTail::PadFront => "pad-front",
+            DataTail::PadBack => "pad-back",
+            DataTail::Leave => "leave",
+        }
+    }
+
+    /// Finds the way a reading names.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - The reading, as [`DataTail::name`] gives it.
+    ///
+    /// # Returns
+    ///
+    /// The way, or `None` if no way has the name.
+    pub fn from_name(name: &str) -> Option<DataTail> {
+        DataTail::ALL.into_iter().find(|t| t.name() == name)
+    }
 }
 
 const VERHOEFF_D: [[u8; 10]; 10] = [
@@ -2851,6 +3274,96 @@ fn for_words(bits: &Covered<'_>, width: u32, mut f: impl FnMut(u64, u32)) {
     }
 }
 
+/// Gives a CRC the bits it covers as little-endian words
+/// (`--resolve-open data-reflect:little-endian`, incomplete 23): the bits
+/// are cut into words from their start, and each word's bytes are given
+/// last byte first; bits at the end that don't fill a word are taken as
+/// `le.tail` says.
+///
+/// # Arguments
+///
+/// * `cov`   - The bits covered.
+/// * `width` - The CRC's width in bits.
+/// * `le`    - The words, and what is done with the bits left over.
+/// * `field` - The checksum field's name, for errors.
+/// * `feed`  - Called with each byte, or with fewer bits at the end under
+///             [`DataTail::Leave`], and how many bits it has, in the low
+///             bits of a word.
+///
+/// # Errors
+///
+/// `InvalidValue` if the words are the CRC's width and that isn't whole
+/// bytes, which have no byte order; `PartWord` if bits are left over
+/// under [`DataTail::Reject`].
+fn little_endian_bytes(
+    cov: &Covered<'_>,
+    width: u32,
+    le: LittleEndian,
+    field: &'static str,
+    feed: &mut impl FnMut(u64, u32),
+) -> Result<()> {
+    let len = cov.len;
+    // The unit the data must be a whole number of: a word, or a byte of
+    // the one word that is the whole data.
+    let unit = match le.word {
+        DataWord::CrcWidth => width as usize,
+        DataWord::WholeData => 8,
+    };
+    let word = match le.word {
+        DataWord::CrcWidth if !width.is_multiple_of(8) => {
+            return Err(PacketError::InvalidValue { field })
+        }
+        DataWord::CrcWidth => width as usize,
+        DataWord::WholeData => len.next_multiple_of(8),
+    };
+    if len == 0 {
+        return Ok(());
+    }
+    let whole = len / word;
+    // Gives a word's bytes, last first, the word's bit i being bit(i).
+    let mut put = |bit: &dyn Fn(usize) -> u64| {
+        for b in (0..word / 8).rev() {
+            let g = (0..8).fold(0u64, |g, i| (g << 1) | bit(8 * b + i));
+            feed(g, 8);
+        }
+    };
+    for k in 0..whole {
+        put(&|i| cov.bit(k * word + i));
+    }
+    let base = whole * word;
+    let rest = len - base;
+    if rest == 0 {
+        return Ok(());
+    }
+    match le.tail {
+        DataTail::Reject => {
+            return Err(PacketError::PartWord {
+                field,
+                bits: len,
+                word: unit,
+            })
+        }
+        DataTail::PadFront => {
+            let pad = word - rest;
+            put(&|i| if i < pad { 0 } else { cov.bit(base + i - pad) });
+        }
+        DataTail::PadBack => {
+            put(&|i| if i < rest { cov.bit(base + i) } else { 0 });
+        }
+        DataTail::Leave => {
+            let mut q = 0;
+            while q < rest {
+                let n = (rest - q).min(8);
+                let g =
+                    (0..n).fold(0u64, |g, i| (g << 1) | cov.bit(base + q + i));
+                feed(g, n as u32);
+                q += n;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Reverses the order of the low bits of a word.
 ///
 /// # Arguments
@@ -2898,6 +3411,45 @@ fn digits(
     }
 }
 
+/// Refuses bits a checksum covers that aren't a whole number of octets,
+/// for a checksum that takes its data in octets, or in 16-bit words of
+/// whole octets: nothing that defines it says what is done with a last
+/// partial octet (undefined 142).
+///
+/// # Arguments
+///
+/// * `cov`   - The bits.
+/// * `field` - The checksum field's name, for errors.
+///
+/// # Errors
+///
+/// `BadSize` if they aren't whole octets.
+fn whole_octets(cov: &Covered<'_>, field: &'static str) -> Result<()> {
+    if cov.len.is_multiple_of(8) {
+        Ok(())
+    } else {
+        Err(PacketError::BadSize { field })
+    }
+}
+
+/// Adds two numbers of a given number of bits in ones' complement: a
+/// carry out of the top bit is added back in at the bottom, as RFC 1071
+/// and RFC 1146 add.
+///
+/// # Arguments
+///
+/// * `a`    - One number, below 2 to `bits`.
+/// * `b`    - The other, below 2 to `bits`.
+/// * `bits` - The bits, 1 to 32.
+///
+/// # Returns
+///
+/// The sum, below 2 to `bits`.
+fn ones_add(a: u64, b: u64, bits: u32) -> u64 {
+    let c = a + b;
+    (c & mask(bits)) + (c >> bits)
+}
+
 /// Computes an XTCE ErrorDetectCorrect algorithm over a range of bits.
 ///
 /// # Arguments
@@ -2914,7 +3466,10 @@ fn digits(
 ///
 /// # Errors
 ///
-/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9.
+/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
+/// CRC swaps the bytes of a remainder, or takes its data in words of its
+/// width, that aren't whole bytes; `PartWord` if a CRC's little-endian
+/// data isn't a whole number of words under [`DataTail::Reject`].
 pub fn checksum(
     spec: &Checksum,
     data: &[u8],
@@ -2948,7 +3503,10 @@ pub fn checksum(
 ///
 /// # Errors
 ///
-/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, and
+/// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
+/// CRC swaps the bytes of a remainder, or takes its data in words of its
+/// width, that aren't whole bytes; `PartWord` if a CRC's little-endian
+/// data isn't a whole number of words under [`DataTail::Reject`]; and
 /// `NoAlgorithm` for a custom checksum with a hole, which it can't be
 /// given.
 #[allow(clippy::too_many_arguments)] // what generated code passes
@@ -2971,11 +3529,15 @@ pub fn checksum_skip(
             final_xor,
             reflect_data,
             reflect_remainder,
+            swap_remainder,
+            little_endian,
         } => {
+            if swap_remainder && width % 8 != 0 {
+                return Err(PacketError::InvalidValue { field });
+            }
             let (top, m) = (1u64 << (width - 1), mask(width));
             let mut reg = init;
-            for_words(&cov, 8, |g, n| {
-                let g = g >> (8 - n);
+            let mut feed = |g: u64, n: u32| {
                 let g = if reflect_data { reflect(g, n) } else { g };
                 for i in (0..n).rev() {
                     let carry = (reg & top != 0) != ((g >> i) & 1 == 1);
@@ -2984,9 +3546,18 @@ pub fn checksum_skip(
                         reg ^= poly;
                     }
                 }
-            });
+            };
+            match little_endian {
+                None => for_words(&cov, 8, |g, n| feed(g >> (8 - n), n)),
+                Some(le) => {
+                    little_endian_bytes(&cov, width, le, field, &mut feed)?
+                }
+            }
             if reflect_remainder {
                 reg = reflect(reg, width);
+            }
+            if swap_remainder {
+                reg = reg.swap_bytes() >> (64 - width);
             }
             reg ^ final_xor
         }
@@ -2996,23 +3567,29 @@ pub fn checksum_skip(
             c & mask(bits)
         }
         Checksum::UnixSum => {
+            whole_octets(&cov, field)?;
             let mut c = 0u64;
             for_words(&cov, 8, |b, _| {
                 c = ((c >> 1) + ((c & 1) << 15) + b) & 0xffff;
             });
             c
         }
-        Checksum::Fletcher(bits) => {
+        Checksum::Fletcher(bits) | Checksum::FletcherLe(bits) => {
+            whole_octets(&cov, field)?;
             let half = bits / 2;
             let m = mask(half);
+            let swap = matches!(*spec, Checksum::FletcherLe(32));
             let (mut a, mut b) = (0u64, 0u64);
             for_words(&cov, half, |w, _| {
+                // A 16-bit word's octets the other way round.
+                let w = if swap { w.swap_bytes() >> 48 } else { w };
                 a = (a + w) % m;
                 b = (b + a) % m;
             });
             (b << half) | a
         }
         Checksum::Adler32 => {
+            whole_octets(&cov, field)?;
             let (mut a, mut b) = (1u64, 0u64);
             for_words(&cov, 8, |w, _| {
                 a = (a + w) % 65521;
@@ -3063,6 +3640,30 @@ pub fn checksum_skip(
                 c = DAMM[c][(d as usize).min(9)] as usize;
             })?;
             c as u64
+        }
+        Checksum::SumOnes(bits) => {
+            whole_octets(&cov, field)?;
+            let m = mask(bits);
+            let mut c = 0u64;
+            for_words(&cov, bits, |w, _| c = ones_add(c, w, bits));
+            !c & m
+        }
+        Checksum::UnixSumSysv => {
+            whole_octets(&cov, field)?;
+            let mut c = 0u32;
+            for_words(&cov, 8, |b, _| c = c.wrapping_add(b as u32));
+            let r = (c & 0xffff) + (c >> 16);
+            ((r & 0xffff) + (r >> 16)) as u64
+        }
+        Checksum::FletcherAFirst(bits) => {
+            whole_octets(&cov, field)?;
+            let half = bits / 2;
+            let (mut a, mut b) = (0u64, 0u64);
+            for_words(&cov, half, |w, _| {
+                a = ones_add(a, w, half);
+                b = ones_add(b, a, half);
+            });
+            (a << half) | b
         }
         Checksum::Xor(bits) => {
             let mut c = 0u64;
@@ -5041,6 +5642,13 @@ pub enum MathOperator {
     /// C's `fmod`: the remainder takes the sign of the dividend. `Mod`
     /// is `%` read as floored, taking the sign of the divisor.
     Rem,
+    /// `+`, which the generated code writes as plain arithmetic except
+    /// where it checks for undefined operations.
+    Add,
+    /// `-`, as `+` is written.
+    Sub,
+    /// `*`, as `+` is written.
+    Mul,
 }
 
 impl MathOperator {
@@ -5131,6 +5739,9 @@ impl MathOperator {
             "min" => Min,
             "max" => Max,
             "rem" => Rem,
+            "+" => Add,
+            "-" => Sub,
+            "*" => Mul,
             _ => return None,
         })
     }
@@ -5190,6 +5801,9 @@ fn truth(b: bool) -> f64 {
 pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
     use MathOperator::*;
     match op {
+        Add => a + b,
+        Sub => a - b,
+        Mul => a * b,
         Div => a / b,
         Mod => {
             let mut m = if b != 0.0 && a.is_finite() {
@@ -5335,6 +5949,223 @@ pub fn correctly_rounded(op: MathOperator, a: f64, b: f64) -> f64 {
     } else {
         math(op, a, b)
     }
+}
+
+/// Declares each way a MathOperation's operation can be undefined, as a
+/// constant of [`undefined_operation`] holding its text, and
+/// [`UNDEFINED_OPERATIONS`] and [`UNDEFINED_OPERATIONS_NUL`] listing them.
+macro_rules! undefined_operations {
+    ($($(#[$doc:meta])* $name:ident = $text:literal,)*) => {
+        /// The ways an operation of a MathOperation can be undefined
+        /// (undefined 47), each naming the operator and the operand at
+        /// fault, as [`PacketError::Undefined`] gives them.
+        pub mod undefined_operation {
+            $($(#[$doc])* pub const $name: &str = $text;)*
+        }
+
+        /// Every one of [`undefined_operation`]'s texts.
+        pub const UNDEFINED_OPERATIONS: &[&str] = &[$($text),*];
+
+        /// The same texts, each ending in a NUL, as C reads them.
+        pub const UNDEFINED_OPERATIONS_NUL: &[&str] =
+            &[$(concat!($text, "\0")),*];
+    };
+}
+
+undefined_operations! {
+    /// `/` by 0.
+    DIV_ZERO = "/ with a divisor, x2, of 0",
+    /// `/` of an infinity by an infinity.
+    DIV_INFINITE = "/ of an infinity, x1, by an infinity, x2",
+    /// `%` by 0.
+    MOD_ZERO = "% with a divisor, x2, of 0",
+    /// `%` of an infinity.
+    MOD_INFINITE = "% of an infinity, x1",
+    /// `div` by 0.
+    EUCLID_ZERO = "div with a divisor, x2, of 0",
+    /// `div` with an infinite operand.
+    EUCLID_INFINITE = "div with an infinite operand, x1 or x2",
+    /// `^` or `y^x` of a number below 0 to a power that isn't whole.
+    POW_IMAGINARY = "^ or y^x of a base below 0 to a power that isn't a \
+                     whole number, whose result is imaginary",
+    /// `^` or `y^x` of 0 to a power below 0.
+    POW_ZERO = "^ or y^x of a base of 0 to a power below 0",
+    /// `ln` of 0 or a number below 0.
+    LN_DOMAIN = "ln of x, 0 or below",
+    /// `log` of 0 or a number below 0.
+    LOG_DOMAIN = "log of x, 0 or below",
+    /// `1/x` of 0.
+    INV_ZERO = "1/x of x, 0",
+    /// `1/x` of a number below 0, which the schema calls undefined.
+    INV_NEGATIVE = "1/x of x below 0, which the XTCE schema calls \
+                    undefined",
+    /// `x!` of a number below 0 or not whole.
+    FACTORIAL_DOMAIN = "x! of x below 0 or not a whole number",
+    /// `atan2` of two zeros.
+    ATAN2_ZEROS = "atan2 with x1 and x2 both 0",
+    /// `atanh` of -1, 1 or a number outside them.
+    ATANH_DOMAIN = "atanh of x, -1, 1 or outside them",
+    /// `acosh` of a number below 1.
+    ACOSH_DOMAIN = "acosh of x below 1",
+    /// `acos` or `asin` of a number outside -1 to 1.
+    ARC_DOMAIN = "acos or asin of x below -1 or above 1",
+    /// `sin`, `cos` or `tan` of an infinity.
+    TRIG_INFINITE = "sin, cos or tan of x, an infinity",
+    /// `+` of infinities of opposite signs.
+    ADD_INFINITIES = "+ of infinities of opposite signs, x1 and x2",
+    /// `-` of infinities of one sign.
+    SUB_INFINITIES = "- of infinities of one sign, x1 and x2",
+    /// `*` of 0 and an infinity.
+    MUL_ZERO_INFINITE = "* of 0 and an infinity, x1 and x2",
+    /// A bitwise operator on a number a 64-bit integer can't hold, or a
+    /// shift by a count outside 0 to 63.
+    BITWISE_RANGE = "a bitwise operator on x1 or x2 that a 64-bit integer \
+                     can't hold, or a shift by a count, x2, below 0 or \
+                     above 63",
+    /// Any other operation that gives NaN from operands that aren't.
+    OTHER = "an operation that gives no number for x1 and x2",
+}
+
+/// Says whether, and how, an operation of a MathOperation is undefined
+/// (undefined 47): where the XTCE schema calls it so, or where IEEE 754
+/// signals an invalid operation or a division by zero. An operand that is
+/// already NaN isn't counted, and neither is an overflow.
+///
+/// # Arguments
+///
+/// * `op` - The operator.
+/// * `a`  - The first operand, x1.
+/// * `b`  - The second operand, x2, 0.0 for one that takes one.
+/// * `r`  - The result [`math`] or `correctly_rounded` gave.
+///
+/// # Returns
+///
+/// One of [`UNDEFINED_OPERATIONS`], or `None` where it is defined.
+pub fn undefined(
+    op: MathOperator,
+    a: f64,
+    b: f64,
+    r: f64,
+) -> Option<&'static str> {
+    use undefined_operation as u;
+    use MathOperator::*;
+    if a.is_nan() || b.is_nan() {
+        return None;
+    }
+    let nan = r.is_nan();
+    Some(match op {
+        Div if b == 0.0 => u::DIV_ZERO,
+        Div if nan => u::DIV_INFINITE,
+        Mod | Rem if b == 0.0 => u::MOD_ZERO,
+        Mod | Rem if nan => u::MOD_INFINITE,
+        EuclidDiv if b == 0.0 => u::EUCLID_ZERO,
+        EuclidDiv if nan => u::EUCLID_INFINITE,
+        Pow if a == 0.0 && b < 0.0 => u::POW_ZERO,
+        RevPow if b == 0.0 && a < 0.0 => u::POW_ZERO,
+        Pow | RevPow if nan => u::POW_IMAGINARY,
+        Ln if a <= 0.0 => u::LN_DOMAIN,
+        Log10 if a <= 0.0 => u::LOG_DOMAIN,
+        Inv if a == 0.0 => u::INV_ZERO,
+        Inv if a < 0.0 => u::INV_NEGATIVE,
+        Factorial if nan => u::FACTORIAL_DOMAIN,
+        Atan2 if a == 0.0 && b == 0.0 => u::ATAN2_ZEROS,
+        Atanh if a.abs() >= 1.0 => u::ATANH_DOMAIN,
+        Acosh if a < 1.0 => u::ACOSH_DOMAIN,
+        Acos | Asin if nan => u::ARC_DOMAIN,
+        Sin | Cos | Tan if nan => u::TRIG_INFINITE,
+        Add if nan => u::ADD_INFINITIES,
+        Sub if nan => u::SUB_INFINITIES,
+        Mul if nan => u::MUL_ZERO_INFINITE,
+        Shl | Shr | BitAnd | BitOr | BitXor | BitNot if nan => u::BITWISE_RANGE,
+        _ if nan => u::OTHER,
+        _ => return None,
+    })
+}
+
+/// Gives the result of an operation, or fails where it is undefined, as
+/// `--resolve-open undefined-arithmetic:runtime-error` asks.
+///
+/// # Arguments
+///
+/// * `op`    - The operator.
+/// * `a`     - The first operand.
+/// * `b`     - The second operand, 0.0 for one that takes one.
+/// * `r`     - The result.
+/// * `field` - The field or algorithm, for the error.
+///
+/// # Returns
+///
+/// `r`.
+///
+/// # Errors
+///
+/// `Undefined`, if [`undefined`] says the operation is.
+pub fn defined(
+    op: MathOperator,
+    a: f64,
+    b: f64,
+    r: f64,
+    field: &'static str,
+) -> Result<f64> {
+    match undefined(op, a, b, r) {
+        Some(operation) => Err(PacketError::Undefined { field, operation }),
+        None => Ok(r),
+    }
+}
+
+/// Applies a MathOperationCalibrator operator, as [`math`] does, but fails
+/// where the operation is undefined, as `--resolve-open
+/// undefined-arithmetic:runtime-error` asks.
+///
+/// # Arguments
+///
+/// * `op`    - The operator.
+/// * `a`     - The first operand.
+/// * `b`     - The second operand, 0.0 for one that takes one.
+/// * `field` - The field or algorithm, for the error.
+///
+/// # Returns
+///
+/// The result.
+///
+/// # Errors
+///
+/// `Undefined`, where the operation is.
+pub fn math_defined(
+    op: MathOperator,
+    a: f64,
+    b: f64,
+    field: &'static str,
+) -> Result<f64> {
+    defined(op, a, b, math(op, a, b), field)
+}
+
+/// Applies a MathOperationCalibrator operator, as `correctly_rounded`
+/// does, but fails where the operation is undefined, as [`math_defined`]
+/// does: only with the coremath-c feature.
+///
+/// # Arguments
+///
+/// * `op`    - The operator.
+/// * `a`     - The first operand.
+/// * `b`     - The second operand, 0.0 for one that takes one.
+/// * `field` - The field or algorithm, for the error.
+///
+/// # Returns
+///
+/// The result.
+///
+/// # Errors
+///
+/// `Undefined`, where the operation is.
+#[cfg(feature = "coremath-c")]
+pub fn correctly_rounded_defined(
+    op: MathOperator,
+    a: f64,
+    b: f64,
+    field: &'static str,
+) -> Result<f64> {
+    defined(op, a, b, correctly_rounded(op, a, b), field)
 }
 
 /// Inverts a linear spline whose calibrated values are strictly monotonic.
@@ -7649,32 +8480,22 @@ impl<S: AsRef<[f64]> + AsMut<[f64]>> AlarmStateIn<S> {
         self.core.update(l, min_violations, min_conformance) as u8
     }
 
-    /// Works out how much a value changed since an earlier sample.
+    /// Works out how much a value changed since an earlier sample, as a
+    /// change range's rule says.
     ///
     /// # Arguments
     ///
-    /// * `x`          - The value.
-    /// * `t`          - Its time, in seconds.
-    /// * `k`          - How many samples back the earlier one is, 1 to
-    ///                  the most kept.
-    /// * `per_second` - Whether to divide the change by the time between.
-    /// * `percent`    - Whether the change is a percentage of the earlier
-    ///                  value.
+    /// * `x`    - The value.
+    /// * `t`    - Its time, in seconds.
+    /// * `rule` - How the change is worked out: its `span`, how many
+    ///            samples back the earlier one is, is 1 to the most kept.
     ///
     /// # Returns
     ///
-    /// The change, or `None` when there is no such sample or no change can
-    /// be worked out (no time between them, or a percentage of 0).
-    pub fn change(
-        &self,
-        x: f64,
-        t: f64,
-        k: usize,
-        per_second: bool,
-        percent: bool,
-    ) -> Option<f64> {
+    /// The change, or why there is none (see [`Delta`]).
+    pub fn change(&self, x: f64, t: f64, rule: ChangeRule) -> Delta {
         let (v, ts) = (self.values.as_ref(), self.times.as_ref());
-        self.core.change(v, ts, x, t, k, per_second, percent)
+        self.core.change(v, ts, x, t, rule)
     }
 
     /// Remembers a sample, for change ranges, forgetting the oldest once
@@ -7747,6 +8568,11 @@ pub struct FrameSpec<'a> {
     pub verify: u32,
     pub check: u32,
     pub invert_after: u64,
+    /// How many times Verify fails, since the stream was last locked or
+    /// inverted, before AutoInvert inverts it; 0 never.
+    pub invert_fails: u32,
+    /// Whether losing the lock undoes AutoInvert's inversion.
+    pub invert_revert: bool,
     pub pcm: Pcm,
     pub inverted: bool,
 }
@@ -7803,9 +8629,11 @@ pub const fn frame_sync_bits(
 /// locks; in Lock, it gives each frame whose pattern it found, and a missed
 /// pattern sends it to Check, where `check` good patterns in a row lock it
 /// again and a missed one sends it back to Search.  Searching `invert_after`
-/// bits (when not 0) without finding a pattern inverts the bits.  It keeps
-/// up to `BITS` bits and gives frames of `BYTES` bytes; the generated stream
-/// types choose both.
+/// bits (when not 0) without finding a pattern inverts the bits, as does
+/// failing Verify `invert_fails` times (when not 0) since the stream was last
+/// locked or inverted; with `invert_revert`, losing the lock undoes the
+/// inversion.  It keeps up to `BITS` bits and gives frames of `BYTES`
+/// bytes; the generated stream types choose both.
 pub type FrameSync<'a, const BITS: usize, const BYTES: usize> =
     FrameSyncIn<'a, [u8; BITS], [u8; BYTES]>;
 
@@ -8350,20 +9178,48 @@ pub enum OutputError {
     /// value: it is outside a spline's points, or no context calibrator's
     /// criteria hold.
     Calibration,
+    /// An operation computing the value is one XTCE leaves undefined,
+    /// such as `/` by 0, under `--resolve-open
+    /// undefined-arithmetic:runtime-error` (undefined 47).
+    Undefined,
 }
 
 impl OutputError {
+    /// Every failure of an output, in the order of the enum: a variant
+    /// added to it must be added here, which `from_kind` and the bridges'
+    /// tests read.
+    pub const ALL: [Self; 4] = [
+        Self::OutOfRange,
+        Self::InvalidValue,
+        Self::Calibration,
+        Self::Undefined,
+    ];
+
     /// Names the failure as [`PacketError::kind`] names the same one.
     ///
     /// # Returns
     ///
-    /// `OutOfRange`, `InvalidValue` or `Calibration`.
+    /// `OutOfRange`, `InvalidValue`, `Calibration` or `Undefined`.
     pub fn kind(self) -> &'static str {
         match self {
             Self::OutOfRange => "OutOfRange",
             Self::InvalidValue => "InvalidValue",
             Self::Calibration => "Calibration",
+            Self::Undefined => "Undefined",
         }
+    }
+
+    /// Finds the failure that [`OutputError::kind`] names so.
+    ///
+    /// # Arguments
+    ///
+    /// * `kind` - The name, such as `OutOfRange`.
+    ///
+    /// # Returns
+    ///
+    /// The failure, or `None` if no failure of an output has that name.
+    pub fn from_kind(kind: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|e| e.kind() == kind)
     }
 }
 
@@ -8472,7 +9328,8 @@ pub fn write_derived<W: fmt::Write + ?Sized>(
 /// # Returns
 ///
 /// What `then` makes of the calibrated value; `then(None)` when `x` is
-/// `None`; or `Failed(Calibration)` when the calibrator fails.
+/// `None`; `Failed(Undefined)` when an operation of the calibrator is
+/// undefined; or `Failed(Calibration)` when the calibrator fails otherwise.
 pub fn derive_calibrated<'a>(
     x: Option<f64>,
     cal: impl FnOnce(f64) -> Result<f64>,
@@ -8481,7 +9338,39 @@ pub fn derive_calibrated<'a>(
     match x.map(cal) {
         None => then(None),
         Some(Ok(y)) => then(Some(y)),
+        Some(Err(PacketError::Undefined { .. })) => {
+            Derived::Failed(OutputError::Undefined)
+        }
         Some(Err(_)) => Derived::Failed(OutputError::Calibration),
+    }
+}
+
+/// Makes the double an algorithm gave its output, as `then` does, or its
+/// failure where an operation computing it was undefined, under
+/// `--resolve-open undefined-arithmetic:runtime-error` (undefined 47).
+///
+/// # Arguments
+///
+/// * `x`    - The double, `None` when the output has no value, or the
+///            error computing it gave.
+/// * `then` - Makes the double the output, as [`Derived::float`],
+///            [`derive_int`], [`derive_enum`], [`derive_bool`] or
+///            [`derive_calibrated`] does.
+///
+/// # Returns
+///
+/// What `then` makes of the double; `Failed(Undefined)` for an
+/// `Undefined` error; or `Absent` for any other.
+pub fn derive_defined<'a>(
+    x: Result<Option<f64>>,
+    then: impl FnOnce(Option<f64>) -> Derived<'a>,
+) -> Derived<'a> {
+    match x {
+        Ok(x) => then(x),
+        Err(PacketError::Undefined { .. }) => {
+            Derived::Failed(OutputError::Undefined)
+        }
+        Err(_) => Derived::Absent,
     }
 }
 
@@ -8895,6 +9784,135 @@ mod tests {
     }
 
     #[test]
+    fn a_crc_swaps_or_reflects_its_remainder() {
+        // CRC-32 of "123456789", its remainder reflected (the usual
+        // CRC-32), its bytes swapped, or both; each worked out apart from
+        // this code.
+        let crc = |reflect_remainder, swap_remainder| Checksum::Crc {
+            width: 32,
+            poly: 0x04c1_1db7,
+            init: 0xffff_ffff,
+            final_xor: 0xffff_ffff,
+            reflect_data: true,
+            reflect_remainder,
+            swap_remainder,
+            little_endian: None,
+        };
+        let data = b"123456789";
+        let sum = |c: Checksum| checksum(&c, data, 0, 72, "f");
+        assert_eq!(sum(crc(true, false)), Ok(0xcbf4_3926));
+        assert_eq!(sum(crc(false, true)), Ok(0xd32f_9c64));
+        assert_eq!(sum(crc(true, true)), Ok(0xd9c6_0b34 ^ 0xffff_ffff));
+        // A 16-bit swap, before a FinalXOR whose bytes differ.
+        let c16 = Checksum::Crc {
+            width: 16,
+            poly: 0x1021,
+            init: 0xffff,
+            final_xor: 0x00ff,
+            reflect_data: false,
+            reflect_remainder: false,
+            swap_remainder: true,
+            little_endian: None,
+        };
+        assert_eq!(checksum(&c16, data, 0, 72, "f"), Ok(0xb129 ^ 0x00ff));
+        // A remainder that isn't whole bytes has none to swap.
+        let c12 = Checksum::Crc {
+            width: 12,
+            poly: 0x80f,
+            init: 0,
+            final_xor: 0,
+            reflect_data: false,
+            reflect_remainder: false,
+            swap_remainder: true,
+            little_endian: None,
+        };
+        assert_eq!(
+            checksum(&c12, data, 0, 72, "f"),
+            Err(PacketError::InvalidValue { field: "f" })
+        );
+    }
+
+    #[test]
+    fn a_crc_takes_little_endian_data() {
+        // Incomplete 23: each CRC worked out apart from this code, by
+        // polynomial division of the bytes as each reading orders them.
+        let crc = |width, poly, init, reflect_data, word, tail| Checksum::Crc {
+            width,
+            poly,
+            init,
+            final_xor: 0,
+            reflect_data,
+            reflect_remainder: false,
+            swap_remainder: false,
+            little_endian: Some(LittleEndian { word, tail }),
+        };
+        let c16 =
+            |reflect, word, tail| crc(16, 0x1021, 0xffff, reflect, word, tail);
+        let c8 = |word, tail| crc(8, 0x07, 0, false, word, tail);
+        use DataTail::{Leave, PadBack, PadFront, Reject};
+        use DataWord::{CrcWidth, WholeData};
+        let sum =
+            |c: Checksum, data: &[u8], bits| checksum(&c, data, 0, bits, "f");
+        // "1234": 2-byte words give 2143, the whole data 4321.
+        assert_eq!(sum(c16(false, CrcWidth, Reject), b"1234", 32), Ok(0x78b5));
+        assert_eq!(sum(c16(false, WholeData, Reject), b"1234", 32), Ok(0xbba8));
+        // "123": a word, 21, and a byte left over, 3, which pad-front
+        // makes 21 3 00, pad-back 21 00 3, and leave 21 3.
+        let odd = |tail| sum(c16(false, CrcWidth, tail), b"123", 24);
+        let part = |bits, word| {
+            Err(PacketError::PartWord {
+                field: "f",
+                bits,
+                word,
+            })
+        };
+        assert_eq!(odd(Reject), part(24, 16));
+        let e = odd(Reject).unwrap_err().to_string();
+        assert!(e.starts_with("the CRC in f takes its data in"), "{e}");
+        assert!(e.contains("is 24 bits long, not a whole number of 16-bit"));
+        assert!(e.contains("--resolve-open data-reflect-tail:pad-front"));
+        assert_eq!(odd(PadFront), Ok(0xe712));
+        assert_eq!(odd(PadBack), Ok(0xb1e4));
+        assert_eq!(odd(Leave), Ok(0x57cd));
+        // As one word, it is whole bytes: 321.
+        assert_eq!(sum(c16(false, WholeData, Reject), b"123", 24), Ok(0x15ec));
+        // "1" and the 4 bits 0101. In 8-bit words, pad-front makes 31 05,
+        // pad-back 31 50, and leave 31 0101; as one word of 16 bits,
+        // pad-front makes 0315, given as 15 03, pad-back 3150, given as
+        // 50 31, and leave takes them as they come.
+        let bits = [0x31, 0x50];
+        let b = |word, tail| sum(c8(word, tail), &bits, 12);
+        assert_eq!(b(CrcWidth, Reject), part(12, 8));
+        assert_eq!(b(CrcWidth, PadFront), Ok(0xf7));
+        assert_eq!(b(CrcWidth, PadBack), Ok(0x5b));
+        assert_eq!(b(CrcWidth, Leave), Ok(0x54));
+        // As one word, the data must be whole bytes.
+        assert_eq!(b(WholeData, Reject), part(12, 8));
+        assert_eq!(b(WholeData, PadFront), Ok(0x1f));
+        assert_eq!(b(WholeData, PadBack), Ok(0x9b));
+        assert_eq!(b(WholeData, Leave), Ok(0x54));
+        // With reflect_data, the bits of each byte are reflected after the
+        // bytes are put in order: "12" as 21, then 4C 8C.
+        assert_eq!(sum(c16(true, CrcWidth, Reject), b"12", 16), Ok(0x05aa));
+        // A width that isn't whole bytes has no byte order.
+        let c12 = crc(12, 0x80f, 0, false, CrcWidth, Leave);
+        assert_eq!(
+            checksum(&c12, b"123", 0, 24, "f"),
+            Err(PacketError::InvalidValue { field: "f" })
+        );
+        // No data is no words.
+        assert_eq!(sum(c16(false, WholeData, Reject), b"", 0), Ok(0xffff));
+        // The names are the readings'.
+        for w in DataWord::ALL {
+            assert_eq!(DataWord::from_name(w.name()), Some(w));
+        }
+        for t in DataTail::ALL {
+            assert_eq!(DataTail::from_name(t.name()), Some(t));
+        }
+        assert_eq!(DataTail::from_name("pad"), None);
+    }
+
+    #[test]
     fn a_hole_leaves_its_bits_out() {
         let crc = Checksum::Crc {
             width: 16,
@@ -8903,6 +9921,8 @@ mod tests {
             final_xor: 0,
             reflect_data: false,
             reflect_remainder: false,
+            swap_remainder: false,
+            little_endian: None,
         };
         // "123456789", with a 16-bit field of junk after the 3.
         let data = b"123\xAB\xCD456789";
@@ -8937,6 +9957,87 @@ mod tests {
             checksum_skip(&custom, &odd, 0, 24, 4, 8, "f"),
             Err(PacketError::NoAlgorithm { name: "f" })
         );
+    }
+
+    /// Computes a checksum over whole bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`    - The checksum.
+    /// * `data` - The bytes.
+    ///
+    /// # Returns
+    ///
+    /// What [`checksum`] gives.
+    fn over(c: Checksum, data: &[u8]) -> Result<u64> {
+        checksum(&c, data, 0, 8 * data.len(), "f")
+    }
+
+    #[test]
+    fn checksum_readings_give_published_values() {
+        // RFC 1071's example, section 3: the octets 00 01 f2 03 f4 f5 f6
+        // f7 sum to ddf2, and the checksum is its complement. An odd octet
+        // is padded: 0102 + 0300 = 0402, complemented fbfd.
+        let rfc1071 = [0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7];
+        assert_eq!(over(Checksum::SumOnes(16), &rfc1071), Ok(0x220d));
+        assert_eq!(over(Checksum::SumOnes(16), &[1, 2, 3]), Ok(0xfbfd));
+        // GNU sum -r and sum -s of "123456789" print 53615 and 477.
+        let nine = b"123456789";
+        assert_eq!(over(Checksum::UnixSum, nine), Ok(53615));
+        assert_eq!(over(Checksum::UnixSumSysv, nine), Ok(477));
+        // RFC 1146's 8-bit Fletcher of "abcde": A = 495 in ones'
+        // complement, f0, and B = c8; A first. RFC 1146 gives no check
+        // values: these are its loop worked by hand, and agree with the
+        // published Fletcher-16 values (c8f0, 2057, 0627) with the two
+        // sums the other way round.
+        for (s, v) in [
+            (&b"abcde"[..], 0xf0c8),
+            (b"abcdef", 0x5720),
+            (b"abcdefgh", 0x2706),
+        ] {
+            assert_eq!(over(Checksum::FletcherAFirst(16), s), Ok(v));
+        }
+        // Ones' complement keeps ff where a modulus of 255 gives 0.
+        assert_eq!(over(Checksum::FletcherAFirst(16), &[0xff]), Ok(0xffff));
+        assert_eq!(over(Checksum::Fletcher(16), &[0xff]), Ok(0));
+        // The 16-bit algorithm: words 6162 6364 6500, the odd octet padded.
+        assert_eq!(
+            over(Checksum::FletcherAFirst(32), b"abcde"),
+            Ok(0x29c7_4ff0)
+        );
+        assert_eq!(
+            over(Checksum::FletcherAFirst(32), &[0xff]),
+            Ok(0xff00_ff00)
+        );
+        // The published Fletcher-16 values, B above A, and Fletcher-32 of
+        // little-endian words, as the fletcher crate's tests give them.
+        for (s, v16, v32) in [
+            (&b"abcde"[..], 0xc8f0, 0xf04f_c729),
+            (b"abcdef", 0x2057, 0x5650_2d2a),
+            (b"abcdefgh", 0x0627, 0xebe1_9591),
+        ] {
+            assert_eq!(over(Checksum::Fletcher(16), s), Ok(v16));
+            assert_eq!(over(Checksum::FletcherLe(16), s), Ok(v16));
+            assert_eq!(over(Checksum::FletcherLe(32), s), Ok(v32));
+        }
+        assert_eq!(over(Checksum::Fletcher(32), b"abcdef"), Ok(0x5056_2a2d));
+        // Bits that aren't whole octets are refused.
+        for c in [
+            Checksum::SumOnes(16),
+            Checksum::UnixSum,
+            Checksum::UnixSumSysv,
+            Checksum::FletcherAFirst(16),
+            Checksum::FletcherAFirst(32),
+            Checksum::Fletcher(16),
+            Checksum::FletcherLe(32),
+            Checksum::Adler32,
+        ] {
+            assert_eq!(
+                checksum(&c, &[1, 2, 3], 0, 20, "f"),
+                Err(PacketError::BadSize { field: "f" }),
+                "{c:?}"
+            );
+        }
     }
 
     #[test]
@@ -8997,6 +10098,115 @@ mod tests {
         o.push("b", Derived::Bool(false));
         o.push("c", none);
         assert_eq!(o.to_string(), "a=7, b=false, c=error(InvalidValue)");
+    }
+
+    #[test]
+    fn output_errors_are_found_by_their_kinds() {
+        for e in OutputError::ALL {
+            assert_eq!(OutputError::from_kind(e.kind()), Some(e));
+        }
+        assert_eq!(OutputError::from_kind("Truncated"), None);
+    }
+
+    #[test]
+    fn undefined_operations() {
+        // Undefined 47: what the schema calls undefined, and what IEEE 754
+        // signals as an invalid operation or a division by zero.
+        use undefined_operation as u;
+        use MathOperator::*;
+        let inf = f64::INFINITY;
+        let cases = [
+            (Div, 1.0, 0.0, Some(u::DIV_ZERO)),
+            (Div, 0.0, 0.0, Some(u::DIV_ZERO)),
+            (Div, inf, inf, Some(u::DIV_INFINITE)),
+            (Div, 1.0, 4.0, None),
+            (Mod, 7.0, 0.0, Some(u::MOD_ZERO)),
+            (Rem, inf, 2.0, Some(u::MOD_INFINITE)),
+            (Mod, 7.0, -3.0, None),
+            (EuclidDiv, 7.0, 0.0, Some(u::EUCLID_ZERO)),
+            (EuclidDiv, inf, 2.0, Some(u::EUCLID_INFINITE)),
+            (Pow, -8.0, 0.5, Some(u::POW_IMAGINARY)),
+            (Pow, 0.0, -1.0, Some(u::POW_ZERO)),
+            (Pow, -8.0, 3.0, None),
+            (RevPow, -1.0, 0.0, Some(u::POW_ZERO)),
+            (RevPow, 0.5, -8.0, Some(u::POW_IMAGINARY)),
+            (Ln, 0.0, 0.0, Some(u::LN_DOMAIN)),
+            (Ln, -1.0, 0.0, Some(u::LN_DOMAIN)),
+            (Log10, 0.0, 0.0, Some(u::LOG_DOMAIN)),
+            (Log10, 10.0, 0.0, None),
+            (Inv, 0.0, 0.0, Some(u::INV_ZERO)),
+            (Inv, -2.0, 0.0, Some(u::INV_NEGATIVE)),
+            (Inv, 2.0, 0.0, None),
+            (Factorial, -1.0, 0.0, Some(u::FACTORIAL_DOMAIN)),
+            (Factorial, 2.5, 0.0, Some(u::FACTORIAL_DOMAIN)),
+            (Factorial, 171.0, 0.0, None),
+            (Atan2, 0.0, 0.0, Some(u::ATAN2_ZEROS)),
+            (Atan2, 0.0, 1.0, None),
+            (Atanh, 1.0, 0.0, Some(u::ATANH_DOMAIN)),
+            (Atanh, -2.0, 0.0, Some(u::ATANH_DOMAIN)),
+            (Atanh, 0.5, 0.0, None),
+            (Acosh, 0.5, 0.0, Some(u::ACOSH_DOMAIN)),
+            (Acos, 2.0, 0.0, Some(u::ARC_DOMAIN)),
+            (Asin, -2.0, 0.0, Some(u::ARC_DOMAIN)),
+            (Sin, inf, 0.0, Some(u::TRIG_INFINITE)),
+            (Tan, 1.0, 0.0, None),
+            (Add, inf, -inf, Some(u::ADD_INFINITIES)),
+            (Sub, inf, inf, Some(u::SUB_INFINITIES)),
+            (Mul, 0.0, inf, Some(u::MUL_ZERO_INFINITE)),
+            (Mul, 1e300, 1e300, None),
+            (Exp, 1000.0, 0.0, None),
+            (BitAnd, 1e30, 1.0, Some(u::BITWISE_RANGE)),
+            (Shl, 1.0, 64.0, Some(u::BITWISE_RANGE)),
+            (Shr, 8.0, -1.0, Some(u::BITWISE_RANGE)),
+            (Shl, 1.0, 63.0, None),
+            // An operand that is already NaN isn't counted.
+            (Div, f64::NAN, 0.0, None),
+            (Ln, f64::NAN, 0.0, None),
+        ];
+        for (op, a, b, want) in cases {
+            let r = math(op, a, b);
+            assert_eq!(undefined(op, a, b, r), want, "{op:?} {a} {b}");
+            let got = math_defined(op, a, b, "f");
+            match want {
+                Some(operation) => assert_eq!(
+                    got,
+                    Err(PacketError::Undefined {
+                        field: "f",
+                        operation
+                    })
+                ),
+                None => {
+                    assert_eq!(got.map(f64::to_bits), Ok(r.to_bits()), "{op:?}")
+                }
+            }
+        }
+        let e = PacketError::Undefined {
+            field: "Q",
+            operation: u::DIV_ZERO,
+        };
+        let text = e.to_string();
+        assert!(text.starts_with("Q has no value"), "{text}");
+        assert!(text.contains(u::DIV_ZERO), "{text}");
+        assert!(text.contains("undefined-arithmetic:float-result"), "{text}");
+        assert_eq!(UNDEFINED_OPERATIONS.len(), UNDEFINED_OPERATIONS_NUL.len());
+        for (t, n) in UNDEFINED_OPERATIONS.iter().zip(UNDEFINED_OPERATIONS_NUL)
+        {
+            assert_eq!(format!("{t}\0"), *n);
+        }
+        // An output fails with Undefined, and so does one whose
+        // calibrator has an operation that is.
+        let undefined = Derived::Failed(OutputError::Undefined);
+        assert_eq!(derive_defined(Err(e.clone()), Derived::float), undefined);
+        assert_eq!(
+            derive_defined(Ok(Some(2.0)), Derived::float),
+            Derived::Float(2.0)
+        );
+        let fails = |_: f64| -> Result<f64> { Err(e.clone()) };
+        assert_eq!(
+            derive_calibrated(Some(1.0), fails, Derived::float),
+            undefined
+        );
+        assert_eq!(undefined.to_string(), "error(Undefined)");
     }
 
     #[test]
@@ -9505,6 +10715,35 @@ mod tests {
         assert_eq!(buf.as_bytes(), &data);
     }
 
+    /// A 12-bit value filling bytes from their least significant bit, as
+    /// `--resolve-open partial-byte-order:lsb-first-fill` lays it out,
+    /// leaves the second byte's four most significant bits unused: those
+    /// are the bits `used_checked_fill` checks, not the four least
+    /// significant ones, which hold the value's.
+    #[test]
+    fn unused_bits_after_a_filled_value() {
+        let read = |data: &[u8], fill: bool| {
+            let mut r = BitReader::new(data);
+            r.set_check_unused(true);
+            let v = r.le_yamcs(12, "v").unwrap();
+            let used = if fill {
+                r.used_checked_fill("p")
+            } else {
+                r.used_checked("p")
+            };
+            (v, used)
+        };
+        assert_eq!(read(&[0xbc, 0x0a], true), (0xabc, Ok(2)));
+        let unused = || Err(PacketError::Unused { field: "p" });
+        assert_eq!(read(&[0xbc, 0x1a], true), (0xabc, unused()));
+        // Read most significant bit first, the value's own bits fail.
+        assert_eq!(read(&[0xbc, 0x0a], false).1, unused());
+        // Unchecked, nothing fails.
+        let mut r = BitReader::new(&[0xbc, 0xfa]);
+        r.le_yamcs(12, "v").unwrap();
+        assert_eq!(r.used_checked_fill("p"), Ok(2));
+    }
+
     #[test]
     fn spp_little_endian() {
         const SIZES: [u32; 8] = [3, 13, 12, 4, 8, 16, 5, 11];
@@ -9690,18 +10929,25 @@ mod tests {
             },
             PacketError::NoAlgorithm { name: "h" },
             PacketError::Unset { field: "f" },
+            PacketError::PartWord {
+                field: "f",
+                bits: 12,
+                word: 8,
+            },
         ];
         for e in errors {
             let (a, b) = e.names();
+            let (bits, word) = e.numbers();
             let mut text = String::new();
-            write_error_message(e.kind(), a, b, &mut text)
+            write_error_message(e.kind(), a, b, [&bits, &word], &mut text)
                 .unwrap()
                 .unwrap();
             assert_eq!(text, e.to_string());
             assert!(PacketError::KINDS.contains(&e.kind()));
         }
         let mut text = String::new();
-        assert!(write_error_message("Nonsense", "", "", &mut text).is_none());
+        assert!(write_error_message("Nonsense", "", "", [&0, &0], &mut text)
+            .is_none());
     }
 
     #[test]
@@ -9808,8 +11054,13 @@ mod tests {
             a.push(x, t);
             v.push(x, t);
         }
-        assert_eq!(a.change(8.0, 3.0, 2, true, false), Some(3.0));
-        assert_eq!(v.change(8.0, 3.0, 2, true, false), Some(3.0));
+        let rule = ChangeRule {
+            span: 2,
+            per_second: true,
+            ..ChangeRule::default()
+        };
+        assert_eq!(a.change(8.0, 3.0, rule), Delta::Change(3.0));
+        assert_eq!(v.change(8.0, 3.0, rule), Delta::Change(3.0));
         let kept: Vec<_> = v.samples().collect();
         assert_eq!(kept, [(2.0, 1.0), (4.0, 2.0)]);
         assert_eq!(v.update(2, 1, 1), 2);
@@ -9829,6 +11080,8 @@ mod tests {
             verify: 1,
             check: 1,
             invert_after: 0,
+            invert_fails: 0,
+            invert_revert: false,
             pcm: Pcm::Nrzl,
             inverted: false,
         };

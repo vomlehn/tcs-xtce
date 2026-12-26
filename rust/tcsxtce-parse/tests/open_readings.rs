@@ -265,7 +265,7 @@ fn bcd_of_6_10_or_14_bits_is_refused_by_every_codec() {
                 let text = bcd(bits, encoding);
                 let got = resolved(&text, resolve).unwrap_err();
                 assert!(got.contains("aren't whole 4-bit groups"), "{got}");
-                let flags = Resolutions::parse([resolve]).unwrap();
+                let flags = Resolutions::parse(xtce::given([resolve])).unwrap();
                 let read = Mission::read_from_with(
                     numbered([text.as_bytes()]),
                     &flags,
@@ -421,7 +421,9 @@ fn a_calibrated_integer_of_more_than_64_bits_is_rejected_by_default() {
 
 #[test]
 fn a_calibrated_integer_of_more_than_64_bits_is_calibrated_in_doubles() {
-    let m = runtime(&wide_calibrated(), "wide-calibration:double");
+    // Encoding inverts the calibrator (undefined 158).
+    let flags = "wide-calibration:double,calibrator-inverse:invert";
+    let m = runtime(&wide_calibrated(), flags);
     let mut raw = [0u8; 12];
     raw[4] = 0x10; // 2^60
     assert_eq!(decoded(&m, &raw), Ok(format!("Int({})", 1u128 << 100)));
@@ -1200,6 +1202,32 @@ fn partial_binary_data_follows_binary_partial() {
     assert_eq!(encoded(&m, Datum::Binary(&[0x0a, 0xbc])), Ok(sent.to_vec()));
 }
 
+#[test]
+fn a_lone_partial_binary_value_agrees_with_binary_partial() {
+    // Undefined 9: a value encoded outside any container is laid from bit
+    // 0 and padded with zeros at the end, tcs-xtce's own API convention.
+    // Under binary-partial:right-aligned the 12 bits ABC, held as 0A BC,
+    // must give the same bytes alone as they do as the only field of a
+    // container, and decode back to the same value.
+    let m = runtime(&bits12("Binary"), "binary-partial:right-aligned");
+    let ty = m.parameter_type(m.top(), "/Sat/S").unwrap();
+    let mut space = m.value_space(&ty);
+    let mut out = [0u8; 4];
+    let n = m
+        .encode(&ty, &[Datum::Binary(&[0x0a, 0xbc])], &mut space, &mut out)
+        .unwrap();
+    assert_eq!(&out[..n], &[0xab, 0xc0]);
+    assert_eq!(
+        encoded(&m, Datum::Binary(&[0x0a, 0xbc])),
+        Ok(out[..n].to_vec())
+    );
+    let mut space = m.value_space(&ty);
+    let mut got = [Datum::Int(0)];
+    let used = m.decode(&ty, &out[..n], &mut space, &mut got).unwrap();
+    assert_eq!(used, 2);
+    assert_eq!(format!("{:?}", got[0]), "Binary([10, 188])");
+}
+
 /// A mission whose packet P holds X, binary data of 12 bits, then, where
 /// `after` is true, Y, an 8-bit unsigned integer.
 ///
@@ -1430,19 +1458,29 @@ fn lsb_first_fill_shares_octets_only_with_its_own() {
         );
         assert!(got.contains("may overwrite"), "{got}");
     }
-    // Bits no entry occupies, a gap or after the end, are checked where
-    // the stream places them under unused-bits:must-be-zero, which may be
-    // where X's are, and so are refused; unchecked, they are left alone.
+    // A gap a location leaves in X's last octet is checked where the
+    // stream places it under unused-bits:must-be-zero, which may be where
+    // X's bits are, and so is refused. The bits after the packet's last
+    // entry are checked where the layout leaves them: the four most
+    // significant of X's second octet, X's being the four least
+    // significant. Unchecked, both are left alone.
     let gap = r#"<ParameterRefEntry parameterRef="B">
                  <LocationInContainerInBits referenceLocation="previousEntry">
                    <FixedValue>4</FixedValue></LocationInContainerInBits>
                </ParameterRefEntry>"#;
     let zero = "partial-byte-order:lsb-first-fill,unused-bits:must-be-zero";
     let unchecked = "partial-byte-order:lsb-first-fill,unused-bits:unchecked";
+    let got = resolved(&shared("", gap), zero).unwrap_err();
+    assert!(got.contains("bits checked may be X's"), "{got}");
+    let m = runtime(&shared("", ""), zero);
+    let p = [0xbc, 0x0a];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.to_vec()));
+    let node = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    let e = m.unpack(node, &[0xbc, 0x1a], &mut scratch).unwrap_err();
+    assert!(m.describe(&e).contains("aren't zero"), "{}", m.describe(&e));
     for after in ["", gap] {
         let text = shared("", after);
-        let got = resolved(&text, zero).unwrap_err();
-        assert!(got.contains("bits checked may be X's"), "{got}");
         let m = runtime(&text, unchecked);
         let p = [0xbc, 0x0a, 0x50];
         let p = &p[..if after.is_empty() { 2 } else { 3 }];
@@ -1483,15 +1521,22 @@ fn a_value_outside_a_spline_is_an_error_or_clamped() {
         assert_eq!(decoded(&m, &[5]), Ok("Float(10.0)".into()), "{r}");
     }
     // Outside them, refused at run time by default, as tcs-xtce always
-    // has, decoding and encoding alike; the document is taken.
-    for r in ["", "spline-outside:runtime-error"] {
+    // has, decoding and encoding alike; the document is taken. Encoding
+    // inverts the spline (undefined 158).
+    for r in [
+        "calibrator-inverse:invert",
+        "spline-outside:runtime-error,calibrator-inverse:invert",
+    ] {
         let m = runtime(&spline(""), r);
         assert_eq!(decoded(&m, &[0xfb]), Err("Calibration"), "{r}");
         assert_eq!(decoded(&m, &[15]), Err("Calibration"), "{r}");
         assert!(encoded(&m, Datum::Float(30.0)).is_err(), "{r}");
     }
     // clamp: the nearer end point's value.
-    let m = runtime(&spline(""), "spline-outside:clamp");
+    let m = runtime(
+        &spline(""),
+        "spline-outside:clamp,calibrator-inverse:invert",
+    );
     assert_eq!(decoded(&m, &[0xfb]), Ok("Float(0.0)".into()));
     assert_eq!(decoded(&m, &[15]), Ok("Float(20.0)".into()));
     assert_eq!(encoded(&m, Datum::Float(20.0)), Ok(vec![10]));

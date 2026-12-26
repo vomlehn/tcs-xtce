@@ -12,7 +12,9 @@
 //! ArgumentAssignment of the meta-command or its bases, or its
 //! initialValue; a step's value for one an ArgumentAssignment fixes is
 //! refused, or, under `block-step-override:step`, replaces it (undefined
-//! 60).
+//! 60). A block of more than one step is refused under
+//! `block-packets:reject`, as XTCE doesn't say whether it is one packet
+//! or one for each step (ambiguous 110).
 
 use crate::generated as x;
 use crate::model::{Block, BlockStep};
@@ -50,11 +52,25 @@ impl<'a> Compiler<'a> {
     /// description); Unsupported, if a step's meta-command is, the
     /// BlockMetaCommand holds AncillaryData kept for tcs-xtce, or a step
     /// relies on a point of undefined 60 its `--resolve-open` issue
-    /// rejects.
+    /// rejects, or the block has more than one step, its nested blocks'
+    /// counted, under `--resolve-open block-packets:reject` (ambiguous
+    /// 110).
     pub(super) fn block(&mut self, key: &Key) -> Result<Block> {
         self.refuse_block_loop(key, &mut Vec::new())?;
         let mut steps = Vec::new();
         self.block_steps(key, &mut steps)?;
+        if steps.len() > 1 && self.resolve.get("block-packets") == "reject" {
+            return rejected(
+                "block-packets",
+                &format!("BlockMetaCommand {}", qname(key)),
+                &format!(
+                    "it has {} steps, and XTCE doesn't say whether a block \
+                     is sent as one packet holding every step's or as a \
+                     packet for each step (ambiguous 110)",
+                    steps.len()
+                ),
+            );
+        }
         Ok(Block {
             key: key.clone(),
             path: qname(key),

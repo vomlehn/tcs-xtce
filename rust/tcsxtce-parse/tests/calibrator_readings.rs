@@ -330,8 +330,17 @@ fn a_command_parameter_types_calibrator_follows_command_calibrator() {
     // direct: raw is 1 + 2 * 7.
     let m = runtime(&text, "command-calibrator:direct");
     assert_eq!(sent_parameter(&m, 7.0), Ok(vec![15]));
-    // A TelemetryMetaData parameter type's is always inverted to encode.
-    let m = runtime(&telemetry, "command-calibrator:direct");
+    // A TelemetryMetaData parameter type's is read by calibrator-inverse
+    // instead (undefined 158): refused under reject, and inverted under
+    // invert, whatever command-calibrator says.
+    let m = runtime(
+        &telemetry,
+        "command-calibrator:direct,calibrator-inverse:reject",
+    );
+    let got = sent_parameter(&m, 7.0).unwrap_err();
+    assert!(got.contains("calibrator-inverse:invert"), "{got}");
+    let both = "command-calibrator:direct,calibrator-inverse:invert";
+    let m = runtime(&telemetry, both);
     assert_eq!(sent_parameter(&m, 7.0), Ok(vec![3]));
 }
 
@@ -493,6 +502,254 @@ fn modulo(divisor: &str) -> String {
          {divisor}</ValueOperand><Operator>%</Operator>\
          </MathOperationCalibrator>"
     )
+}
+
+/// A MathOperationCalibrator applying a bitwise operator to the raw value
+/// and a constant.
+///
+/// # Arguments
+///
+/// * `op`    - The operator, escaped for XML.
+/// * `value` - The constant.
+///
+/// # Returns
+///
+/// The calibrator.
+fn bitwise(op: &str, value: &str) -> String {
+    format!(
+        "<MathOperationCalibrator><ThisParameterOperand/><ValueOperand>\
+         {value}</ValueOperand><Operator>{op}</Operator>\
+         </MathOperationCalibrator>"
+    )
+}
+
+#[test]
+fn bitwise_signed_rejects_operands_that_may_be_negative() {
+    // Undefined 47: X's raw value is unsigned, so at least zero; a
+    // negative constant may not be used with a bitwise operator.
+    let reject = "bitwise-signed:reject";
+    for op in ["&lt;&lt;", "&gt;&gt;", "&amp;", "|", "xor"] {
+        assert_rejects(
+            &calibrated(&bitwise(op, "-1")),
+            &calibrated(&bitwise(op, "1")),
+            reject,
+        );
+    }
+    // ~ of a raw value at least zero is allowed; of a negative one not.
+    let not = "<MathOperationCalibrator><ThisParameterOperand/>\
+               <Operator>~</Operator></MathOperationCalibrator>";
+    let flags = "bitwise-signed:reject,complement:bitwise";
+    assert_eq!(resolved(&calibrated(not), flags), Ok(()));
+    let neg = "<MathOperationCalibrator><ValueOperand>-1</ValueOperand>\
+               <Operator>~</Operator></MathOperationCalibrator>";
+    assert!(resolved(&calibrated(neg), flags).is_err());
+    // &, |, xor and >> of operands at least zero are at least zero, so a
+    // bitwise operator after one is allowed; << may make one negative.
+    let chained = |first: &str| {
+        format!(
+            "<MathOperationCalibrator><ThisParameterOperand/>\
+             <ValueOperand>3</ValueOperand><Operator>{first}</Operator>\
+             <ValueOperand>1</ValueOperand><Operator>&amp;</Operator>\
+             </MathOperationCalibrator>"
+        )
+    };
+    for op in ["&amp;", "|", "xor", "&gt;&gt;"] {
+        assert_eq!(resolved(&calibrated(&chained(op)), reject), Ok(()));
+    }
+    assert!(resolved(&calibrated(&chained("&lt;&lt;")), reject).is_err());
+    // A parameter's value may be of either sign; so may a signed raw
+    // value.
+    let param = "<MathOperationCalibrator><ParameterInstanceRefOperand \
+                 parameterRef=\"X\"/><ValueOperand>3</ValueOperand>\
+                 <Operator>&amp;</Operator></MathOperationCalibrator>";
+    let got = resolved(&calibrated(param), reject).unwrap_err();
+    assert!(got.contains("may be of either sign"), "{got}");
+    let signed = typed(
+        &format!(
+            r#"<FloatParameterType name="F"><IntegerDataEncoding
+               sizeInBits="8" encoding="twosComplement"><DefaultCalibrator>
+               {}</DefaultCalibrator></IntegerDataEncoding>
+               </FloatParameterType>"#,
+            bitwise("&amp;", "3")
+        ),
+        "F",
+    );
+    assert!(resolved(&signed, reject).is_err());
+    assert_eq!(resolved(&signed, "bitwise-signed:twos-complement"), Ok(()));
+}
+
+/// A mission whose packet P holds U, an 8-bit unsigned integer whose
+/// calibrator subtracts 100, so that its value may be negative and its raw
+/// value may not; S, an 8-bit two's complement integer; D, an 8-bit
+/// packedBCD integer; and Y, whose MathOperationCalibrator is `operand`
+/// `&` 3. With `algorithm`, a MathAlgorithm, which U triggers, computes
+/// A, whose encoding is unsigned, as `algorithm` `&` 3.
+///
+/// # Arguments
+///
+/// * `operand`   - The calibrator's operand's XML.
+/// * `algorithm` - The MathAlgorithm's operand's XML; `None` for no
+///                 MathAlgorithm and no A.
+///
+/// # Returns
+///
+/// The document.
+fn bitwise_operands(operand: &str, algorithm: Option<&str>) -> String {
+    let (a, alg) = match algorithm {
+        Some(x) => (
+            r#"<Parameter name="A" parameterTypeRef="I"/>"#.to_string(),
+            format!(
+                r#"<AlgorithmSet><MathAlgorithm name="M">
+                   <MathOperation outputParameterRef="A">{x}
+                   <ValueOperand>3</ValueOperand><Operator>&amp;</Operator>
+                   <TriggerSet><OnParameterUpdateTrigger parameterRef="U"/>
+                   </TriggerSet></MathOperation></MathAlgorithm>
+                   </AlgorithmSet>"#
+            ),
+        ),
+        None => (String::new(), String::new()),
+    };
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <FloatParameterType name="U"><IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><PolynomialCalibrator>
+              <Term coefficient="-100" exponent="0"/>
+              <Term coefficient="1" exponent="1"/>
+            </PolynomialCalibrator></DefaultCalibrator>
+          </IntegerDataEncoding></FloatParameterType>
+          <IntegerParameterType name="S" signed="true"><IntegerDataEncoding
+            sizeInBits="8" encoding="twosComplement"/>
+          </IntegerParameterType>
+          <IntegerParameterType name="D" signed="false"><IntegerDataEncoding
+            sizeInBits="8" encoding="packedBCD"/>
+          </IntegerParameterType>
+          <IntegerParameterType name="I" signed="false"><IntegerDataEncoding
+            sizeInBits="8"/>
+          </IntegerParameterType>
+          <FloatParameterType name="F"><IntegerDataEncoding sizeInBits="8">
+            <DefaultCalibrator><MathOperationCalibrator>{operand}
+              <ValueOperand>3</ValueOperand><Operator>&amp;</Operator>
+            </MathOperationCalibrator></DefaultCalibrator>
+          </IntegerDataEncoding></FloatParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="U" parameterTypeRef="U"/>
+          <Parameter name="S" parameterTypeRef="S"/>
+          <Parameter name="D" parameterTypeRef="D"/>
+          {a}
+          <Parameter name="Y" parameterTypeRef="F"/>
+        </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="U"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <ParameterRefEntry parameterRef="D"/>
+          <ParameterRefEntry parameterRef="Y"/>
+        </EntryList></SequenceContainer></ContainerSet>
+        {alg}"#
+        ),
+        "",
+    )
+}
+
+/// A ParameterInstanceRefOperand naming a parameter.
+///
+/// # Arguments
+///
+/// * `name` - The parameter's name.
+/// * `raw`  - Whether it reads the raw value (useCalibratedValue false).
+///
+/// # Returns
+///
+/// The operand's XML.
+fn instance(name: &str, raw: bool) -> String {
+    let calibrated = if raw {
+        r#" useCalibratedValue="false""#
+    } else {
+        ""
+    };
+    format!(
+        r#"<ParameterInstanceRefOperand parameterRef="{name}"{calibrated}/>"#
+    )
+}
+
+#[test]
+fn bitwise_signed_takes_an_unsigned_raw_value() {
+    // Undefined 47: the raw value of a parameter whose encoding is
+    // unsigned is at least zero, whatever its calibrated value is.
+    let doc = bitwise_operands(&instance("U", true), None);
+    assert_eq!(resolved(&doc, "bitwise-signed:reject"), Ok(()));
+}
+
+#[test]
+fn bitwise_signed_takes_a_packed_bcd_raw_value() {
+    // Undefined 47: BCD and packedBCD digits make no negative number.
+    let doc = bitwise_operands(&instance("D", true), None);
+    let flags = "bitwise-signed:reject,bcd-size:nibbles";
+    assert_eq!(resolved(&doc, flags), Ok(()));
+}
+
+#[test]
+fn bitwise_signed_refuses_a_signed_raw_value() {
+    // Undefined 47: a two's complement raw value may be negative.
+    let doc = bitwise_operands(&instance("S", true), None);
+    let got = resolved(&doc, "bitwise-signed:reject").unwrap_err();
+    assert!(got.contains("(undefined 47)"), "{got}");
+}
+
+#[test]
+fn bitwise_signed_refuses_a_calibrated_value() {
+    // Undefined 47: U's calibrated value, its raw value less 100, may be
+    // negative though its encoding is unsigned.
+    let doc = bitwise_operands(&instance("U", false), None);
+    let got = resolved(&doc, "bitwise-signed:reject").unwrap_err();
+    assert!(got.contains("(undefined 47)"), "{got}");
+}
+
+#[test]
+fn bitwise_signed_refuses_an_algorithm_output() {
+    // Undefined 47: an algorithm, not decoding, gives A its value, so its
+    // unsigned encoding says nothing of the value's sign.
+    let one = "<ValueOperand>1</ValueOperand>";
+    let doc = bitwise_operands(&instance("A", true), Some(one));
+    let flags = "bitwise-signed:reject,algorithm-output:typed";
+    let got = resolved(&doc, flags).unwrap_err();
+    assert!(got.contains("(undefined 47)"), "{got}");
+}
+
+#[test]
+fn bitwise_signed_takes_an_unsigned_raw_value_in_an_algorithm() {
+    // Undefined 47: a MathAlgorithm's operands are known as a
+    // calibrator's are.
+    let one = "<ValueOperand>1</ValueOperand>";
+    let doc = bitwise_operands(one, Some(&instance("U", true)));
+    let flags = "bitwise-signed:reject,algorithm-output:typed";
+    assert_eq!(resolved(&doc, flags), Ok(()));
+}
+
+#[test]
+fn bitwise_signed_refuses_a_calibrated_value_in_an_algorithm() {
+    // Undefined 47: U's calibrated value may be negative.
+    let one = "<ValueOperand>1</ValueOperand>";
+    let doc = bitwise_operands(one, Some(&instance("U", false)));
+    let flags = "bitwise-signed:reject,algorithm-output:typed";
+    let got = resolved(&doc, flags).unwrap_err();
+    assert!(got.contains("(undefined 47)"), "{got}");
+}
+
+#[test]
+fn modulo_sign_knows_an_unsigned_raw_value() {
+    // Contradictory 30: U's raw value and 3 are both at least zero, so
+    // floored and truncated % agree; U's calibrated value may be negative.
+    let modulo = |operand: &str| {
+        bitwise_operands(operand, None)
+            .replace("<Operator>&amp;</Operator>", "<Operator>%</Operator>")
+    };
+    let reject = "modulo-sign:reject";
+    assert_eq!(resolved(&modulo(&instance("U", true)), reject), Ok(()));
+    let got = resolved(&modulo(&instance("U", false)), reject).unwrap_err();
+    assert!(got.contains("(contradictory 30)"), "{got}");
 }
 
 #[test]

@@ -359,6 +359,9 @@ impl xtce_pk_output {
             crate::error::XTCE_PK_CALIBRATION => {
                 return Derived::Failed(OutputError::Calibration)
             }
+            crate::error::XTCE_PK_UNDEFINED => {
+                return Derived::Failed(OutputError::Undefined)
+            }
             _ => return Derived::Failed(OutputError::OutOfRange),
         }
         if !self.present {
@@ -405,14 +408,8 @@ impl xtce_pk_output {
                     .find(|l| l.lo <= v && v <= l.hi)
                     .and_then(|l| l.label);
             }
-            Derived::Failed(OutputError::InvalidValue) => {
-                self.error = crate::error::XTCE_PK_INVALID_VALUE
-            }
-            Derived::Failed(OutputError::Calibration) => {
-                self.error = crate::error::XTCE_PK_CALIBRATION
-            }
-            Derived::Failed(_) => {
-                self.error = crate::error::XTCE_PK_OUT_OF_RANGE
+            Derived::Failed(e) => {
+                self.error = crate::error::output_error_code(e)
             }
             _ => {}
         }
@@ -536,6 +533,19 @@ pub fn xtce_pk_output_bool(o: &mut xtce_pk_output) {
 #[ffi_export]
 pub fn xtce_pk_output_uncalibrated(o: &mut xtce_pk_output, form: c_int) {
     o.set(form, Derived::Failed(OutputError::Calibration), &[]);
+}
+
+/// Makes an output one of whose operations XTCE leaves undefined, such as
+/// `/` by 0, under `--resolve-open undefined-arithmetic:runtime-error`
+/// (undefined 47): `error` `XTCE_PK_UNDEFINED` and `present` false.
+///
+/// # Arguments
+///
+/// * `o`    - The output.
+/// * `form` - What it would have been, an `XTCE_PK_OUTPUT_*`.
+#[ffi_export]
+pub fn xtce_pk_output_undefined(o: &mut xtce_pk_output, form: c_int) {
+    o.set(form, Derived::Failed(OutputError::Undefined), &[]);
 }
 
 /// Writes `name=value` for each output, `none` for one that is absent,

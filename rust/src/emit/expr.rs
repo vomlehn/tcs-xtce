@@ -8,7 +8,7 @@ use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
     ArrayEnc, CalCase, Calibrator, ContextCal, Count, Criterion, Custom,
     DynSize, Expr, Fixed, Local, Mission, PathStep, Records, Seek, Span,
-    Spline, TailSeek, Term,
+    Spline, TailSeek, Term, Validity,
 };
 
 use super::common::{
@@ -17,6 +17,40 @@ use super::common::{
 
 /// Gives how generated code reaches a Local, as a language's `A`.
 pub type PlaceOf<'a, A> = &'a (dyn Fn(&Shared<Local>) -> A + Sync + 'a);
+
+/// Gives how the code a writer is writing reaches a value, as absent when
+/// the writer reads it as withheld (see [`Exprs::holding`]) and its
+/// ValidityCondition doesn't hold: the condition is written in place,
+/// itself reading the other values so.
+///
+/// # Arguments
+///
+/// * `e`     - The writer.
+/// * `list`  - The ValidityConditions of the values that may be withheld,
+///             bound to the values `base` reaches.
+/// * `base`  - Gives how the code reaches a value itself.
+/// * `lc`    - The value.
+///
+/// # Returns
+///
+/// How the code reaches it.
+pub fn held_place<E: Exprs + Sync>(
+    e: &E,
+    list: &[Validity],
+    base: PlaceOf<'_, E::Acc>,
+    lc: &Shared<Local>,
+) -> E::Acc {
+    let acc = base(lc);
+    if !e.held_read(lc) {
+        return acc;
+    }
+    let invalid = list.iter().find(|v| v.1 == *lc).map(|v| {
+        let inner = e.holding(true, Some(*lc));
+        let p = |x: &Shared<Local>| held_place(&inner, list, base, x);
+        inner.invalid_expr(lc, &v.2, &p)
+    });
+    e.held_acc(acc, lc, invalid.as_deref())
+}
 
 /// A number of bits, or a count, that generated code computes: the
 /// arithmetic of sizes, spans and seeks, decided once for every
@@ -186,6 +220,28 @@ pub trait Exprs {
         path: &[PathStep],
     ) -> String;
 
+    /// Gives the expression for the raw value a value keeps beside it, or
+    /// that of a member or element of it (see `Local::raw`), for a
+    /// MathOperationCalibrator's operand with `useCalibratedValue` false.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`   - The value's Local.
+    /// * `acc`  - How the code reaches the value, in which an element is
+    ///            reached.
+    /// * `path` - The member names and Indexes leading to the part; empty
+    ///            for the whole value.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        acc: &Self::Acc,
+        path: &[PathStep],
+    ) -> String;
+
     /// Gives the runtime's call computing a MathOperator that isn't plain
     /// arithmetic.
     ///
@@ -199,6 +255,106 @@ pub trait Exprs {
     ///
     /// The call.
     fn math_call(&self, op: &str, a: &str, b: &str) -> String;
+
+    /// Gives the runtime's call computing a MathOperator, `+`, `-` and `*`
+    /// among them, that fails where XTCE leaves the operation undefined,
+    /// as `--resolve-open undefined-arithmetic:runtime-error` asks
+    /// (undefined 47).
+    ///
+    /// # Arguments
+    ///
+    /// * `op` - The operator, as XTCE writes it.
+    /// * `a`  - The expression for its first operand.
+    /// * `b`  - The expression for its second, `0.0` for one with one.
+    /// * `f`  - The field's or algorithm's name, as a string literal, for
+    ///          the error.
+    ///
+    /// # Returns
+    ///
+    /// The call, failing as the language's fallible calls do.
+    fn math_call_defined(&self, op: &str, a: &str, b: &str, f: &str) -> String;
+
+    /// Says whether an operation XTCE leaves undefined fails, as
+    /// `--resolve-open undefined-arithmetic:runtime-error` asks, rather
+    /// than giving its floating-point result.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    fn undefined_fails(&self) -> bool {
+        super::common::undefined_fails(self.mission())
+    }
+
+    /// Gives a copy of the writer whose criteria read each field marked
+    /// [`Local::withheld`] as absent when its ValidityCondition doesn't
+    /// hold, as `--resolve-open validity-effect:withhold` reads it
+    /// (undefined 119), but for one, which its own condition reads as it
+    /// is; or, with `on` false, one that reads every field as it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `on`     - Whether to read fields as withheld.
+    /// * `except` - The field read as it is.
+    ///
+    /// # Returns
+    ///
+    /// The writer.
+    fn holding(&self, on: bool, except: Option<Shared<Local>>) -> Self
+    where
+        Self: Sized;
+
+    /// Says whether the criteria being written read a value as withheld
+    /// when its ValidityCondition doesn't hold (see [`Exprs::holding`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// Whether they do.
+    fn held_read(&self, lc: &Shared<Local>) -> bool;
+
+    /// Gives how the code reaches a value that is absent when it is
+    /// withheld, as an optional value is reached.
+    ///
+    /// # Arguments
+    ///
+    /// * `acc`     - How the code reaches the value itself.
+    /// * `lc`      - The value.
+    /// * `invalid` - The boolean expression true when its ValidityCondition
+    ///               is evaluated and doesn't hold, or `None` when it has
+    ///               none the packet evaluates.
+    ///
+    /// # Returns
+    ///
+    /// How the code reaches it.
+    fn held_acc(
+        &self,
+        acc: Self::Acc,
+        lc: &Shared<Local>,
+        invalid: Option<&str>,
+    ) -> Self::Acc;
+
+    /// Gives the boolean expression true when a field's ValidityCondition
+    /// is evaluated, the field and every value it reads present, and
+    /// doesn't hold.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The field.
+    /// * `terms` - The condition's criteria, bound.
+    /// * `place` - Gives how the code reaches a Local.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn invalid_expr(
+        &self,
+        lc: &Shared<Local>,
+        terms: &[Term],
+        place: PlaceOf<'_, Self::Acc>,
+    ) -> String;
 
     /// Gives the operator joining terms of which all, or any, must hold.
     ///
@@ -247,15 +403,22 @@ pub trait Exprs {
     /// * `e`     - The tree.
     /// * `x`     - The expression for the value being calibrated, which
     ///             `Raw` stands for.
+    /// * `f`     - The field's or algorithm's name, as a string literal,
+    ///             for the error of an operation that is undefined.
     /// * `place` - Gives how the code reaches a Local the tree uses.
     ///
     /// # Returns
     ///
-    /// The expression, a double; it can't fail.
+    /// The expression, a double; it fails, as the language's fallible
+    /// calls do, where an operation is undefined, under [`undefined_fails`]
+    /// (undefined 47), and can't fail otherwise.
+    ///
+    /// [`undefined_fails`]: Exprs::undefined_fails
     fn math_expr(
         &self,
         e: &Expr,
         x: &str,
+        f: &str,
         place: PlaceOf<'_, Self::Acc>,
     ) -> String {
         match e {
@@ -264,15 +427,24 @@ pub trait Exprs {
             Expr::Value(r) => {
                 let r = r.get(self.recs());
                 let lc = r.local.expect("a bound value");
+                let x = if r.raw {
+                    self.kept_raw(&lc, &place(&lc), &r.member)
+                } else {
+                    self.member(&lc, &place(&lc), &r.member)
+                };
                 math_value(
                     r.vtype.as_ref().expect("a bound value's type"),
-                    &self.member(&lc, &place(&lc), &r.member),
+                    &x,
                     self.lang(),
                 )
             }
             Expr::Op(op, a) => {
                 let args: Vec<String> =
-                    a.iter().map(|a| self.math_expr(a, x, place)).collect();
+                    a.iter().map(|a| self.math_expr(a, x, f, place)).collect();
+                if self.undefined_fails() {
+                    let b = args.get(1).map_or("0.0", String::as_str);
+                    return self.math_call_defined(op, &args[0], b, f);
+                }
                 if matches!(op.as_str(), "+" | "-" | "*") {
                     return format!("({} {op} {})", args[0], args[1]);
                 }
@@ -312,7 +484,7 @@ pub trait Exprs {
 
 /// How a language whose calibrations and sizes are expressions writes
 /// them.
-pub trait ValueExprs: Exprs<Acc = String> {
+pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
     /// Quotes a field's name, as errors name it.
     ///
     /// # Arguments
@@ -615,7 +787,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
                 self.fallible(call)
             }
             Some(Calibrator::Math(m)) => {
-                self.bind("x", x, &self.math_expr(&m.expr, "x", place))
+                self.bind("x", x, &self.math_expr(&m.expr, "x", f, place))
             }
             Some(Calibrator::Context(c)) => {
                 let body = self.choose(
@@ -629,7 +801,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
             // Its curve gives the raw value, so the engineering value is
             // the curve's inverse.
             Some(Calibrator::Direct(d)) => {
-                self.invert_cal(Some(&d.curve), x, f, place)
+                self.invert_cal(Some(&d.curve), x, f, place, false)
             }
         }
     }
@@ -638,28 +810,35 @@ pub trait ValueExprs: Exprs<Acc = String> {
     ///
     /// # Arguments
     ///
-    /// * `cal`   - The calibrator, or `None` for none.
-    /// * `y`     - The expression for the engineering value, a double.
-    /// * `f`     - The field's name, as a string literal, for errors.
-    /// * `place` - Gives the expression for a Local that the calibrator
-    ///             uses.
+    /// * `cal`    - The calibrator, or `None` for none.
+    /// * `y`      - The expression for the engineering value, a double.
+    /// * `f`      - The field's name, as a string literal, for errors.
+    /// * `place`  - Gives the expression for a Local that the calibrator
+    ///              uses.
+    /// * `refuse` - Whether a calibrator the document gives is refused
+    ///              rather than inverted, as `--resolve-open
+    ///              calibrator-inverse:reject` asks of a telemetry type's
+    ///              (undefined 158); a context calibrator's criteria are
+    ///              still evaluated, and refuse only where they pick one.
     ///
     /// # Returns
     ///
     /// The expression for the raw value, `y` itself without a calibrator;
-    /// for a calibrator that can't be inverted, one failing with
-    /// NotInvertible.
+    /// for a calibrator that can't be inverted, or that `refuse` refuses,
+    /// one failing with NotInvertible.
     fn invert_cal(
         &self,
         cal: Option<&Calibrator>,
         y: &str,
         f: &str,
         place: PlaceOf<'_, String>,
+        refuse: bool,
     ) -> String {
         let Some(cal) = cal else {
             return y.into();
         };
-        if !cal.invertible() {
+        let context = matches!(cal, Calibrator::Context(_));
+        if !cal.invertible() || (refuse && !context) {
             return self.not_invertible(f);
         }
         match cal {
@@ -681,7 +860,10 @@ pub trait ValueExprs: Exprs<Acc = String> {
             Calibrator::Context(c) => {
                 let body = self.choose(
                     c,
-                    &|c| self.invert_cal(c, "y", f, place),
+                    &|k| {
+                        let refuse = refuse && c.given(k);
+                        self.invert_cal(k, "y", f, place, refuse)
+                    },
                     f,
                     place,
                 );
@@ -716,6 +898,10 @@ pub trait ValueExprs: Exprs<Acc = String> {
         f: &str,
         place: PlaceOf<'_, String>,
     ) -> String {
+        // Under validity-effect:withhold-calibration the cases read a
+        // value its ValidityCondition withholds as absent (undefined 119).
+        let hx = self.holding(!cal.held.is_empty(), None);
+        let hp = |x: &Shared<Local>| held_place(&hx, &cal.held, place, x);
         let cases: Vec<(String, String)> = cal
             .cases
             .iter()
@@ -724,7 +910,7 @@ pub trait ValueExprs: Exprs<Acc = String> {
                     panic!("a context calibrator bound to the packet")
                 };
                 let t: Vec<String> =
-                    terms.iter().map(|t| self.term(t, place)).collect();
+                    terms.iter().map(|t| hx.term(t, &hp)).collect();
                 (self.all(&t), body(Some(c)))
             })
             .collect();

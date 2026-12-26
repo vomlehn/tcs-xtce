@@ -120,7 +120,7 @@ fn unpack(m: &Mission, packet: &[u8], names: &[&str]) -> (String, Vec<Shown>) {
         .iter()
         .map(|name| {
             let slot = m.entry_slots(node, name).unwrap().get(0).unwrap();
-            (show(store.get_raw(slot)), show(store.get(slot)))
+            (show(store.get_raw(slot).value()), show(store.get(slot)))
         })
         .collect();
     (m.path_of_node(node).to_string(), values)
