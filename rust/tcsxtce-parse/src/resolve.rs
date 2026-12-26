@@ -2550,6 +2550,12 @@ pub struct Resolutions {
     /// The implementations `--match-implementation` named for each
     /// departure, in the order of [`DEPARTURES`], as given.
     matched: [Vec<&'static str>; DEPARTURES.len()],
+    /// The directory OMG's XTCE schemas are looked for in first, as
+    /// `--schema-dir` gives it; `None` to look only in the user's data
+    /// directory and a checkout's `references/`. It changes nothing a
+    /// document means, only where the schema it is checked against is
+    /// found.
+    schema_dir: Option<std::path::PathBuf>,
 }
 
 impl Default for Resolutions {
@@ -2564,11 +2570,34 @@ impl Default for Resolutions {
             pinned: [None; ISSUES.len()],
             given: [false; ISSUES.len()],
             matched: Default::default(),
+            schema_dir: None,
         }
     }
 }
 
 impl Resolutions {
+    /// Sets the directory OMG's XTCE schemas are looked for in first,
+    /// before the user's data directory and a checkout's `references/`:
+    /// what `--schema-dir` gives. Each version's schema is looked for
+    /// there as `xtce-<version>.xsd`, such as `xtce-1.3.xsd`.
+    ///
+    /// # Arguments
+    ///
+    /// * `dir` - The directory, or `None` to look only in the others.
+    pub fn set_schema_dir(&mut self, dir: Option<std::path::PathBuf>) {
+        self.schema_dir = dir;
+    }
+
+    /// Gives the directory OMG's XTCE schemas are looked for in first.
+    ///
+    /// # Returns
+    ///
+    /// The directory, as [`Resolutions::set_schema_dir`] set it, or
+    /// `None`.
+    pub fn schema_dir(&self) -> Option<&std::path::Path> {
+        self.schema_dir.as_deref()
+    }
+
     /// Parses `--resolve-open` values: each a comma-separated list of
     /// `issue:resolution`, `issue:tcsxtce-<major>` or
     /// `all:tcsxtce-<major>`. The values accumulate, read in the order

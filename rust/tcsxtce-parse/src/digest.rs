@@ -243,6 +243,30 @@ pub fn digest_files<P: AsRef<Path>>(paths: &[P]) -> Result<String> {
 /// Fails if the document isn't valid XTCE, as
 /// [`Document::from_bytes`](crate::Document::from_bytes) reads it.
 pub fn checked_digest(data: &[u8]) -> Result<String> {
+    checked_digest_with(data, &crate::resolve::Resolutions::default())
+}
+
+/// The digest of the XTCE document `data`, as [`checked_digest`] gives
+/// it, finding the schema the document is checked against first where
+/// `resolve` says.
+///
+/// # Arguments
+///
+/// * `data`    - The document's bytes, UTF-8 or UTF-16.
+/// * `resolve` - The settings; only where OMG's schema is looked for
+///               first, `--schema-dir`, is used.
+///
+/// # Returns
+///
+/// The digest.
+///
+/// # Errors
+///
+/// As [`checked_digest`]'s.
+pub fn checked_digest_with(
+    data: &[u8],
+    resolve: &crate::resolve::Resolutions,
+) -> Result<String> {
     // An include is refused as the digest refuses one, saying why, before
     // reading the document would refuse it as --resolve-open does.
     if let Ok(text) = crate::xml::decode(data) {
@@ -251,7 +275,9 @@ pub fn checked_digest(data: &[u8]) -> Result<String> {
             digest(data)?;
         }
     }
-    crate::Document::from_bytes(data)?;
+    let mut settings = crate::resolve::Resolutions::default();
+    settings.set_schema_dir(resolve.schema_dir().map(Into::into));
+    crate::Document::read_at(data, None, &settings)?;
     digest(data)
 }
 

@@ -294,9 +294,11 @@ impl<'b> HandlerEmitter<'b> {
             ],
             Some("What the handler makes of the root."),
             Some(&format!(
-                "An error if the XML is malformed, the root element is not \
-                 `{tag}`, an element breaks the schema, anything follows the \
-                 root, or the handler gives one."
+                "An error if the XML is malformed, the document breaks the \
+                 XTCE schema, which it is checked against first, or the \
+                 schema isn't on this machine (see `crate::validate`), the \
+                 root element is not `{tag}`, anything follows the root, or \
+                 the handler gives one."
             )),
             "    ",
         ));
@@ -306,24 +308,36 @@ impl<'b> HandlerEmitter<'b> {
              -> Result<H::{root}> {{"
         );
         w!(o, "        let text = crate::xml::decode(bytes)?;");
-        w!(o, "        let mut r = Reader::new(&text)?;");
-        w!(o, "        let root = r.root()?;");
-        w!(o, "        if root.local_name() != {} {{", lit(tag));
-        w!(o, "            return Err(crate::xml::Error::new(format!(");
         w!(
             o,
-            "                \"root element is <{{}}>, expected <{tag}>\","
+            "        let settings = crate::resolve::Resolutions::default();"
         );
-        w!(o, "                root.name");
-        w!(o, "            )));");
-        w!(o, "        }}");
         w!(
             o,
-            "        let v = read_{}(&mut r, &root, h)?;",
+            "        crate::validate::checked(&text, &settings, None, || {{"
+        );
+        w!(o, "            let mut r = Reader::new(&text)?;");
+        w!(o, "            let root = r.root()?;");
+        w!(o, "            if root.local_name() != {} {{", lit(tag));
+        w!(
+            o,
+            "                return Err(crate::xml::Error::new(format!("
+        );
+        w!(
+            o,
+            "                    \"root element is <{{}}>, expected <{tag}>\","
+        );
+        w!(o, "                    root.name");
+        w!(o, "                )));");
+        w!(o, "            }}");
+        w!(
+            o,
+            "            let v = read_{}(&mut r, &root, h)?;",
             snake(root)
         );
-        w!(o, "        r.finish()?;");
-        w!(o, "        Ok(v)");
+        w!(o, "            r.finish()?;");
+        w!(o, "            Ok(v)");
+        w!(o, "        }})");
         w!(o, "    }}");
         w!(o);
     }

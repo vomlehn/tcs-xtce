@@ -128,6 +128,46 @@ has changed since. The line given is where the element is. A document written fo
 doesn't have, which Yamcs accepts: `Extensions to XTCE in other
 implementations <xtce-extensions.html#outside-the-schema>`__ lists them.
 
+"the XTCE 1.3 schema ... isn't on this machine"
+-----------------------------------------------
+
+tcs-xtce checks every document against OMG's XTCE 1.3 schema before it
+reads it, and OMG doesn't allow the schema to be shipped with tcs-xtce,
+so it must be downloaded once. The message gives the address to
+download it from, where to save it, and every place it looked. Download
+it there:
+
+.. code-block:: sh
+
+   mkdir -p ~/.local/share/tcs-xtcee
+   curl -fsSL -o ~/.local/share/tcs-xtcee/xtce-1.3.xsd \
+       https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd
+
+or give ``--schema-dir`` naming a directory that holds it as
+``xtce-1.3.xsd`` (``schema_dir`` in Python, the ``schema_dir`` argument
+of ``xtce_dyn_mission_read_schema`` in C). A file there that isn't the
+schema, such as a web page saved in its place, is refused as one
+libxml2 can't use: download it again. `Finding OMG's schema
+<tcs-xtce.html#finding-omg-s-schema>`__ in the manual says more.
+
+"the XTCE 1.3 schema ... refuses"
+---------------------------------
+
+The document breaks a rule of the schema, such as::
+
+   tcs-xtce: mission.xtce: 27: attribute name of <Parameter> is "a b",
+   which isn't a name: ...
+
+Each message says what was found, where, what the schema expects there
+and how to put it right; where the schema refuses several places, the
+first is given with its line and the rest are listed after it. Versions
+of tcs-xtce before every document was checked read some documents the
+schema refuses, such as one with a value outside its type's range or
+pattern, or with an element where the schema allows none; correct the
+document as the message says. `Checking documents against OMG's schema
+<tcs-xtce.html#checking-documents-against-omg-s-schema>`__ in the manual
+says what is checked.
+
 "issues in the XTCE documents"
 ------------------------------
 
@@ -328,6 +368,36 @@ is out. Update it:
 .. code-block:: sh
 
    rustup update stable
+
+"libxml2 isn't installed" or "Unable to find libclang"
+------------------------------------------------------
+
+tcs-xtce checks documents with libxml2, and the ``libxml`` crate it
+reaches libxml2 through reads libxml2's headers with bindgen, which
+needs libclang. Install both, then build again:
+
+.. code-block:: sh
+
+   sudo apt-get install libxml2-dev libclang-dev pkg-config
+
+or, on Fedora and RHEL:
+
+.. code-block:: sh
+
+   sudo dnf install libxml2-devel clang-devel pkgconf-pkg-config
+
+``make install-tools`` installs them with the rest. Where libxml2 is
+installed somewhere pkg-config doesn't look, give its ``.pc`` file's
+directory in ``PKG_CONFIG_PATH``.
+
+"error while loading shared libraries: libxml2.so"
+--------------------------------------------------
+
+A program built with tcs-xtce, or tcs-xtce itself, was run on a machine
+without libxml2. Install the library (without its development files):
+``libxml2`` on Fedora and RHEL; ``libxml2`` or ``libxml2-16`` on Debian
+and Ubuntu, whichever the message's soname names, as ``apt-cache search
+libxml2`` lists them. The .deb and .rpm packages bring it in themselves.
 
 A missing tool, or a compiler too old
 -------------------------------------

@@ -74,4 +74,5 @@ jobs:
       - name: Check that the Rust crates package and build
         run: >-
           cd rust && cargo publish --dry-run --allow-dirty
-          -p tcsxtce -p tcsxtce-parse -p tcs-xtce-format -p tcs-xtce
+          -p tcsxtce -p tcsxtce-validate -p tcsxtce-parse -p tcs-xtce-format
+          -p tcs-xtce

@@ -305,3 +305,4 @@
 .. _contradictory 89: xtce-issues.html#contradictory-89
 .. _contradictory 90: xtce-issues.html#contradictory-90
 .. _contradictory 91: xtce-issues.html#contradictory-91
+.. _contradictory 92: xtce-issues.html#contradictory-92

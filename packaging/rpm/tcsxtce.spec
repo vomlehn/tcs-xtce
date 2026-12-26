@@ -32,8 +32,14 @@ License:	MIT OR Apache-2.0
 URL:		https://github.com/vomlehn/tcs-xtce
 %global tcs_maintainer David VomLehn <dvomlehn@gmail.com>
 Packager:	%{tcs_maintainer}
-# The Python package needs any Python 3.10 or later; the C and C++
-# libraries need only the C library.
+# The Python package needs any Python 3.10 or later. Reading XTCE, in C,
+# C++ and Python alike, checks each document against its schema with
+# libxml2, so libtcsxtce-parse and tcsxtce_parse need it; libtcsxtce, the
+# packet runtime, needs only the C library. RPM would find libxml2 from
+# the libraries' links too; it is named so that the need is plain. The
+# .deb's comes from dpkg-shlibdeps, through @SHLIBS@, since Debian and
+# Ubuntu name its package by its soname (libxml2, libxml2-16).
+Requires:	libxml2
 Recommends:	python3 >= 3.10
 Suggests:	pkgconf
 # The runtime's files were tcs-xtce's before 0.7.1.

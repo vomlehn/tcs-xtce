@@ -13812,6 +13812,60 @@ xtce_dyn_result xtce_dyn_mission_read_allow(xtce_dyn_documents docs,
 		(resolve), (matched), (allowed), (flags), (leap), (out),    \
 		(err))
 
+/** Reads and resolves a mission from documents in memory, as
+ * xtce_dyn_mission_read_allow does, looking for OMG's XTCE schema, which
+ * each document is checked against before it is read, first in a
+ * directory of the caller's, as --schema-dir names one; called as (docs,
+ * n, resolve, matched, allowed, flags, leap, schema_dir, out, err).
+ *
+ * @param docs        The documents, with their names, in the order they
+ *                    build on one another.
+ * @param resolve     A --resolve-open value: a comma-separated list of
+ *                    `issue:resolution`, or NULL for the defaults; an
+ *                    empty value or item is refused.
+ * @param matched     A --match-implementation value: a comma-separated
+ *                    list of `departure:implementation`, or NULL for
+ *                    none.
+ * @param allowed     An --allow-behaviour value: a comma-separated list
+ *                    of kinds of behaviour, or `all`, or NULL for none;
+ *                    an empty value or item is refused.
+ * @param flags       XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param leap        The text of a leap-seconds.list, as the IERS, NIST
+ *                    and IANA publish it, or NULL for the table built
+ *                    in.
+ * @param schema_dir  The directory to look for the schema in first, as
+ *                    xtce-1.3.xsd, before the user's data directory and
+ *                    a checkout's references/, or NULL to look only
+ *                    there.
+ * @param out         Where the mission goes, to free with
+ *                    xtce_dyn_mission_free; NULL on failure.
+ * @param err         Where why it couldn't be read goes on failure, to
+ *                    free with xtce_dyn_read_error_free, or NULL; NULL on
+ *                    success.
+ * @return            Success, XTCE_DYN_STATUS_ARGUMENT for a resolution,
+ *                    departure (XTCE_DYN_ERROR_MATCH), kind of behaviour
+ *                    (XTCE_DYN_ERROR_ALLOW) or flag that isn't known, a
+ *                    name or directory that isn't UTF-8 or a
+ *                    leap-seconds.list that isn't usable, or
+ *                    XTCE_DYN_STATUS_READ, which a document the schema
+ *                    doesn't allow, or a schema that isn't on this
+ *                    machine, gives. */
+xtce_dyn_result xtce_dyn_mission_read_schema(xtce_dyn_documents docs,
+					     const char* resolve,
+					     const char* matched,
+					     const char* allowed,
+					     uint32_t flags,
+					     const char* leap,
+					     const char* schema_dir,
+					     xtce_dyn_mission** out,
+					     xtce_dyn_read_error** err);
+#define xtce_dyn_mission_read_schema(docs, n, resolve, matched, allowed,    \
+				     flags, leap, schema_dir, out, err)     \
+	xtce_dyn_mission_read_schema(                                       \
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
+		(resolve), (matched), (allowed), (flags), (leap),           \
+		(schema_dir), (out), (err))
+
 /** Gives the number of issues a read error holds.
  *
  * @param e  The read error.
@@ -18398,6 +18452,10 @@ public:
 	 *                 its file's path, one for each in the same order;
 	 *                 none, or a nullptr, to name it "document N".
 	 * @param allowed  An --allow-behaviour value, or nullptr for none.
+	 * @param schemas  The directory to look for OMG's XTCE schema in
+	 *                 first, as --schema-dir names one, or nullptr to
+	 *                 look only in the user's data directory and a
+	 *                 checkout's references/.
 	 * @return         The mission, or why it couldn't be read, with
 	 *                 each issue and where it is. */
 	static Result<Mission>
@@ -18406,7 +18464,8 @@ public:
 	     DynamicAllocations dynamic = DynamicAllocations::Off,
 	     const char* matched = nullptr,
 	     std::span<const char* const> names = {},
-	     const char* allowed = nullptr) {
+	     const char* allowed = nullptr,
+	     const char* schemas = nullptr) {
 		std::vector<xtce_dyn_document> d;
 		for (std::size_t i = 0; i < docs.size(); i++)
 			d.push_back(XTCE_DYN_DOC(
@@ -18421,9 +18480,9 @@ public:
 			dynamic == DynamicAllocations::On
 				? XTCE_DYN_DYNAMIC_ALLOCATIONS
 				: 0;
-		xtce_dyn_result r = xtce_dyn_mission_read_allow(
+		xtce_dyn_result r = xtce_dyn_mission_read_schema(
 			d.empty() ? &none : d.data(), d.size(), resolve,
-			matched, allowed, flags, nullptr, &m, &e);
+			matched, allowed, flags, nullptr, schemas, &m, &e);
 		if (r.status != XTCE_DYN_STATUS_OK) {
 			Error err(r, e);
 			xtce_dyn_read_error_free(e);

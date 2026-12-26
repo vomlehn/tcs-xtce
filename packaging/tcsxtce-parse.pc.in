@@ -10,6 +10,9 @@
 # one alone, which, linked statically, keeps two copies of Rust's
 # standard library out of it. Linked statically, the library needs the
 # maths and threads libraries and libdl, as Rust's standard library does.
+# It checks each document against its XTCE schema with libxml2, which it
+# needs whether linked statically or dynamically: Requires.private names
+# it, so that pkg-config --static adds libxml2's own flags.
 prefix=@PREFIX@
 includedir=${prefix}/include
 libdir=${prefix}/lib
@@ -19,5 +22,6 @@ Description: Reading XTCE, digests and the run-time codec for C and C++ (tcs-xtc
 URL: https://github.com/vomlehn/tcs-xtce
 Version: @VERSION@
 Libs: -L${libdir} -ltcsxtce-parse -lm
+Requires.private: libxml-2.0
 Libs.private: -lpthread -ldl
 Cflags: -I${includedir}

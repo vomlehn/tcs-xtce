@@ -104,6 +104,11 @@ CURL    ?= curl -fsSL --retry 3 --retry-delay 2
 XSD     := references/SpaceSystem.xsd
 # Each XTCE version's schema, as the editor and tcs-xtce-schema read it.
 EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
+# The XTCE 1.3 schema, which tcsxtce-parse checks every document against
+# before reading it, with libxml2, and finds in references/ in a checkout.
+# Everything that runs tcs-xtce or the run-time codec needs it, so it is
+# fetched with $(XSD), which all of them have as a prerequisite.
+PARSER_XSD := references/xtce-1.3.xsd
 RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 # The C binding of the XTCE tree, which libtcsxtce-parse gives C and C++:
 # the Rust of rust/tcsxtce-parse-c that defines it, and its declarations,
@@ -184,8 +189,11 @@ references:
 	$(MAKE) -C references
 
 # Fetch only if nothing has been downloaded yet.
-$(XSD):
+$(XSD): | $(PARSER_XSD)
 	$(MAKE) -C references
+
+$(PARSER_XSD):
+	$(MAKE) -C references xtce-1.3.xsd
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
@@ -391,7 +399,7 @@ tcsxtce-h-check: $(C_GEN)
 # tester runs the Python codecs the parser writes on the tcsxtce package,
 # so they need that package's extension module.
 
-$(EDITOR_XSD):
+$(filter-out $(PARSER_XSD),$(EDITOR_XSD)):
 	$(MAKE) -C references editor
 
 # The editor is built on the Rust binding, so the binding is generated

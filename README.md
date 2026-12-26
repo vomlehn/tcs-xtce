@@ -547,8 +547,27 @@ code keeps its identifiers.
       supplied.
     - `tcsxtce`, the version it names exactly: crates.io; Cargo fetches
       it.
-    - `num-bigint`, `num-traits`, `regex-syntax` and `self_cell`:
-      crates.io; Cargo fetches them.
+    - `num-bigint`, `num-traits`, `regex-syntax`, `self_cell` and
+      `tcsxtce-validate`: crates.io; Cargo fetches them.
+    - libxml2 2.9 or later, with its development files, and libclang, to
+      build: the distribution (`libxml2-dev` and `libclang-dev`, or
+      `libxml2-devel` and `clang-devel`); not supplied. libxml2 itself is
+      needed to run too.
+    - OMG's XTCE 1.3 schema, which every document is checked against
+      before it is read: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`, or name its directory with
+      `--schema-dir` ([Finding OMG's schema](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#finding-omg-s-schema)).
+  - [`tcsxtce-validate`](https://crates.io/crates/tcsxtce-validate), which
+    checks a document against an XML schema with libxml2 for
+    `tcsxtce-parse`. Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+    - `libxml` and `pkg-config`: crates.io; Cargo fetches them.
+    - libxml2 2.9 or later, with its development files, and libclang, to
+      build: the distribution (`libxml2-dev` and `libclang-dev`, or
+      `libxml2-devel` and `clang-devel`); not supplied. libxml2 itself is
+      needed to run too.
   - [`tcs-xtce-format`](https://crates.io/crates/tcs-xtce-format), which
     lays out the C and Python that `tcs-xtce` generates, and `pyalign`,
     which checks hand-written Python against the same layout. Needs:
@@ -569,6 +588,15 @@ code keeps its identifiers.
       them.
     - rustfmt, for `--lang rust`: [rustup](https://rustup.rs) or the
       system; not supplied.
+    - libxml2 2.9 or later, with its development files, and libclang, to
+      build: the distribution (`libxml2-dev` and `libclang-dev`, or
+      `libxml2-devel` and `clang-devel`); not supplied. libxml2 itself is
+      needed to run too.
+    - OMG's XTCE 1.3 schema, which every document is checked against
+      before it is read: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`, or name its directory with
+      `--schema-dir` ([Finding OMG's schema](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#finding-omg-s-schema)).
   - [`tcsccsds`](https://crates.io/crates/tcsccsds), CCSDS CUC and CDS time
     codes, with TAI and UTC, in Rust. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
@@ -580,6 +608,13 @@ code keeps its identifiers.
     published). Needs:
     - Python 3.10 or later, for its Python packages: the distribution;
       recommended, so installed unless weak dependencies are off.
+    - libxml2, which reading XTCE checks documents with: the
+      distribution; installed with it.
+    - OMG's XTCE 1.3 schema, which reading XTCE checks every document
+      against: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`; the editor offers to
+      download it.
     - pkgconf: the distribution; suggested, not installed.
   - `tcs-xtce`, the tools: the `tcs-xtce` parser, `xtce-digest` and the
     `tcs-xtcee` editor, the documents and examples (not yet published).
@@ -598,6 +633,13 @@ code keeps its identifiers.
     published). Needs:
     - Python 3.10 or later, for its Python packages: the distribution;
       recommended, so installed unless recommends are off.
+    - libxml2, which reading XTCE checks documents with: the
+      distribution; installed with it.
+    - OMG's XTCE 1.3 schema, which reading XTCE checks every document
+      against: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`; the editor offers to
+      download it.
     - pkgconf: the distribution; suggested, not installed.
   - `tcs-xtce`, the tools: the `tcs-xtce` parser, `xtce-digest` and the
     `tcs-xtcee` editor, the documents and examples (not yet published).
@@ -615,8 +657,15 @@ code keeps its identifiers.
     crate (not yet published). Needs:
     - Python 3.10 or later: the system; not supplied.
     - `tcsxtce` 0.8: PyPI; pip installs it.
+    - libxml2, which it checks documents with: bundled in the wheel.
+    - OMG's XTCE 1.3 schema, which reading XTCE checks every document
+      against: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`.
     - to build from source, a Rust toolchain: [rustup](https://rustup.rs) or
       the system; not supplied.
+    - to build from source, libxml2 2.9 or later with its development
+      files, and libclang: the distribution; not supplied.
     - to build from source, maturin: PyPI; pip fetches it.
   - `tcsxtce`, the runtime that packs and unpacks the packets of generated
     Python, as a bridge to the Rust crate (not yet published). Needs:

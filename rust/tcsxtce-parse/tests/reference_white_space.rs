@@ -1,6 +1,7 @@
-//! Tests that a name reference holding white space is refused as it is
-//! read, for each of XTCE 1.3's name reference types, in an attribute
-//! and in an element's text, and that a reference without any is read.
+//! Tests that a name reference holding white space is refused when the
+//! document is checked against the XTCE 1.3 schema, for each of its name
+//! reference types, in an attribute and in an element's text, and that a
+//! reference without any is read.
 //!
 //! XTCE 1.3's schema restricts each name reference type, an
 //! `xs:normalizedString`, by a pattern none of whose parts matches a
@@ -103,19 +104,16 @@ fn refused(r: Refs<'_>) -> String {
 ///
 /// * `e`       - The error's text.
 /// * `where_`  - Its line and column, and what holds the reference.
-/// * `written` - The reference as written, quoted as the error quotes
-///               it.
+/// * `written` - The reference as written, as the error quotes it.
 ///
 /// # Panics
 ///
 /// If the error isn't that one.
 fn says_white_space(e: &str, where_: &str, written: &str) {
-    let want = format!(
-        "{where_}: the reference {written} holds white space (a space, a \
-         tab or a line break), which XTCE 1.3 allows in no reference"
-    );
+    let want = format!("{where_} is \"{written}\", which isn't a name");
     assert!(e.starts_with(&want), "expected {want}\nfound {e}");
-    assert!(e.ends_with("remove the white space"), "{e}");
+    assert!(e.contains("space or tab"), "{e}");
+    assert!(e.ends_with("correct the value"), "{e}");
 }
 
 #[test]
@@ -141,8 +139,8 @@ fn a_leading_space_is_refused() {
     });
     says_white_space(
         &e,
-        "5:21: attribute parameterTypeRef on <Parameter>",
-        "' T'",
+        "5:21: attribute parameterTypeRef of <Parameter>",
+        " T",
     );
 }
 
@@ -154,8 +152,8 @@ fn a_trailing_space_is_refused() {
     });
     says_white_space(
         &e,
-        "5:21: attribute parameterTypeRef on <Parameter>",
-        "'T '",
+        "5:21: attribute parameterTypeRef of <Parameter>",
+        "T ",
     );
 }
 
@@ -167,8 +165,8 @@ fn an_inner_space_is_refused() {
     });
     says_white_space(
         &e,
-        "8:20: attribute parameterRef on <ParameterRefEntry>",
-        "'/S/P Q'",
+        "8:20: attribute parameterRef of <ParameterRefEntry>",
+        "/S/P Q",
     );
 }
 
@@ -180,8 +178,8 @@ fn a_tab_is_refused() {
     });
     says_white_space(
         &e,
-        "17:19: attribute argumentRef on <ArgumentRefEntry>",
-        "'A&#9;'",
+        "17:19: attribute argumentRef of <ArgumentRefEntry>",
+        "A&#9;",
     );
 }
 
@@ -194,8 +192,8 @@ fn a_tab_written_as_itself_is_refused() {
     });
     says_white_space(
         &e,
-        "17:19: attribute argumentRef on <ArgumentRefEntry>",
-        "'A\\t'",
+        "17:19: attribute argumentRef of <ArgumentRefEntry>",
+        "A\\t",
     );
 }
 
@@ -207,8 +205,8 @@ fn a_line_feed_is_refused() {
     });
     says_white_space(
         &e,
-        "5:21: attribute parameterTypeRef on <Parameter>",
-        "'T&#10;'",
+        "5:21: attribute parameterTypeRef of <Parameter>",
+        "T&#10;",
     );
 }
 
@@ -218,7 +216,7 @@ fn white_space_in_an_elements_reference_is_refused() {
         meta_command_ref: "/S/M ",
         ..VALID
     });
-    says_white_space(&e, "20:1: <MetaCommandRef>", "'/S/M '");
+    says_white_space(&e, "20:1: the text of <MetaCommandRef>", "/S/M ");
 }
 
 #[test]
@@ -227,5 +225,5 @@ fn a_line_break_around_an_elements_reference_is_refused() {
         meta_command_ref: "\n/S/M\n",
         ..VALID
     });
-    says_white_space(&e, "20:1: <MetaCommandRef>", "'\\n/S/M\\n'");
+    says_white_space(&e, "20:1: the text of <MetaCommandRef>", "\\n/S/M\\n");
 }
