@@ -5761,6 +5761,56 @@ static void run_set_on_failed(const char *dir)
 	free(doc);
 }
 
+/** Checks --resolve-open stage-without-verifier (incomplete 12) on
+ * interlock-no-verifier.xtce, whose meta-command Hold has no verifiers
+ * and an Interlock waiting for complete: reject, the default, refuses it,
+ * naming the Interlock and the setting; assumed reads the Interlock as
+ * given.
+ *
+ * @param dir  The directory of the demo mission's files. */
+static void run_interlock_no_verifier(const char *dir)
+{
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_interlock_info il;
+	bool has = false;
+	bool said;
+	xtce_dyn_result r;
+
+	snprintf(path, sizeof path, "%s/interlock-no-verifier.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	r = xtce_dyn_mission_read(docs, 1, &m, &err);
+	said = read_error_says(err, "its Interlock (given by /Sat/Hold) "
+				    "waits for the stage "
+				    "verificationToWaitFor=\"complete\"");
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL && said,
+	      "stage-without-verifier:reject refuses an Interlock of a "
+	      "command without verifiers");
+	if (ok(xtce_dyn_mission_read_resolved(docs, 1,
+					      "stage-without-verifier:assumed",
+					      &m, NULL),
+	       NULL, "stage-without-verifier:assumed")) {
+		check(ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Hold",
+					       &cmd, NULL, 0, NULL),
+			 m, "/Sat/Hold")
+		      && ok(xtce_dyn_interlock(m, cmd, &il, &has), m,
+			    "the Interlock")
+		      && has && il.wait_for == XTCE_DYN_VERIFICATION_COMPLETE,
+		      "stage-without-verifier:assumed reads the Interlock");
+		xtce_dyn_mission_free(m);
+	}
+	free(doc);
+}
+
 /* The levels of X and Y in one packet of percent-change-baseline.xtce. */
 typedef int level_pair[2];
 
@@ -6216,6 +6266,7 @@ int main(int argc, char **argv)
 	run_interface(m);
 	run_commanding(argv[1]);
 	run_set_on_failed(argv[1]);
+	run_interlock_no_verifier(argv[1]);
 	if (failures != 0) {
 		fprintf(stderr, "dyn_test: %d checks failed\n", failures);
 		return 1;

@@ -1228,10 +1228,6 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
         let (m, c) = read(&doc(&other, il), &[assumed]).unwrap();
         assert_eq!(m.interlock(c).unwrap().wait_for, stage);
         assert!(m.warnings().is_empty(), "{:?}", m.warnings());
-        // A meta-command with no verifiers at all releases its Interlock
-        // at once, so none is refused.
-        let (m, c) = read(&doc("", il), &[reject]).unwrap();
-        assert_eq!(m.interlock(c).unwrap().wait_for, stage);
     }
     // A verifier of the stage, here the base's, lets it be read.
     let base = set(&simple("Queued", "", 1));
@@ -1268,6 +1264,89 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
     assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
     let failed = r#"<Interlock verificationToWaitFor="failed"/>"#;
     assert!(read(&doc(&other, failed), &[reject]).is_ok());
+}
+
+#[test]
+fn an_interlock_of_a_command_without_verifiers_is_refused_by_default() {
+    // Incomplete 12, for an Interlock of a meta-command with no verifiers
+    // at all, its bases' included (the user, 2026-12-25, Q478): the
+    // Element Description takes such a command to have been released
+    // (660.1-G-2 4.4.5.3.8) but says nothing of its Interlock, so one
+    // waiting for a stage after release is refused under
+    // stage-without-verifier:reject. The message says what was found,
+    // where, and what would let the document be read.
+    let reject = "stage-without-verifier:reject";
+    let assumed = "stage-without-verifier:assumed";
+    for (il, stage, element) in [
+        ("<Interlock/>", "complete", "CompleteVerifier"),
+        (
+            r#"<Interlock verificationToWaitFor="received"/>"#,
+            "received",
+            "ReceivedVerifier",
+        ),
+    ] {
+        let e = read(&doc("", il), &[reject]).err().unwrap();
+        for says in [
+            "stage-without-verifier:reject rejects it",
+            "other resolution, assumed",
+            "meta-command /Sat/Sub/Cmd",
+            "its Interlock (given by /Sat/Sub/Cmd)",
+            &format!("verificationToWaitFor=\"{stage}\""),
+            "VerifierSet with any verifier",
+            &format!("Give the meta-command a {element}"),
+            "wait for release",
+            "incomplete 12",
+        ] {
+            assert!(e.contains(says), "no verifiers: {il}: {says}: {e}");
+        }
+        // Under assumed it is released when the command is, and is
+        // reported as given.
+        let (m, c) = read(&doc("", il), &[assumed]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, stage);
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+    }
+    // reject is the default: with the readings file's setting of the
+    // point left out, the document is refused.
+    let resolve = Resolutions::parse(COMMANDING.lines().filter(|l| {
+        !l.starts_with('#')
+            && !l.trim().is_empty()
+            && !l.starts_with("stage-without-verifier:")
+    }))
+    .unwrap();
+    let opts = Options {
+        resolve,
+        ..Options::default()
+    };
+    let text = doc("", "<Interlock/>");
+    let e = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
+        .err()
+        .unwrap()
+        .render(Spelling::CommandLine);
+    assert!(
+        e.contains("stage-without-verifier:reject rejects it"),
+        "{e}"
+    );
+    // An Interlock of such a meta-command waiting for release, or for
+    // failed, waits for no verifier's stage, and is read.
+    for at in ["release", "failed"] {
+        let il = format!(r#"<Interlock verificationToWaitFor="{at}"/>"#);
+        let (m, c) = read(&doc("", &il), &[reject]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, at);
+    }
+}
+
+#[test]
+fn an_inherited_interlock_of_a_command_without_verifiers_is_refused() {
+    // As above, for an Interlock a meta-command with no verifiers takes
+    // from its base, the message naming the base that gives it.
+    let reject = "stage-without-verifier:reject";
+    let assumed = "stage-without-verifier:assumed";
+    let scope = "interlock-scope:defining";
+    let e = read(&doc("<Interlock/>", ""), &[reject, scope])
+        .err()
+        .unwrap();
+    assert!(e.contains("its Interlock (given by /Sat/Base)"), "{e}");
+    assert!(read(&doc("<Interlock/>", ""), &[assumed, scope]).is_ok());
 }
 
 /// Gives when each of `Cmd`'s parameters to set is made, for one at
