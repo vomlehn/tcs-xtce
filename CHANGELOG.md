@@ -151,7 +151,7 @@ fail; each says how to get the old behaviour back where there is a way.
   packet-data-source:decode-as-telemetered`, or
   `packet-data-source:tcsxtce-0`, reads it from the packet as 0.8.1 did, and `--match-implementation
   packet-data-source:yamcs` reads a `ground` parameter so, as Yamcs does.
-  (PRNUM)
+  ([#321](https://github.com/vomlehn/tcs-xtce/pull/321))
 
 ### Added
 
@@ -360,7 +360,7 @@ fail; each says how to get the old behaviour back where there is a way.
   By default such a condition is refused, as before, now naming the
   point; `--match-implementation condition-unplaced-argument:yamcs`
   leaves the condition of an `ArgumentRefEntry` or a `FixedValueEntry`
-  out, as Yamcs does, with a warning. (PRNUM)
+  out, as Yamcs does, with a warning. ([#321](https://github.com/vomlehn/tcs-xtce/pull/321))
 
 ### Fixed
 
