@@ -135,7 +135,15 @@ const WHOLE: &str = r#"<ArgumentRefEntry argumentRef="x"/>"#;
 ///
 /// # Returns
 ///
-/// The packet, or what packing says.
+/// The packet's bytes.
+///
+/// # Errors
+///
+/// The packing error's text, where D can't be packed.
+///
+/// # Panics
+///
+/// Panics if the mission has no meta-command `/Sat/D`.
 fn pack_d(m: &Mission) -> Result<Vec<u8>, String> {
     let c = m.meta_command(m.top(), "/Sat/D").unwrap();
     let store = m.store();
