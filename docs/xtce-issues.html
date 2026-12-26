@@ -1229,6 +1229,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-160">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-161">161</a></td>
+<td>A condition on a parameter its packet doesn't carry</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-161">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4902,6 +4907,76 @@ unfinished for the checksum.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-142">undefined 142 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-161-a-condition-on-a-parameter-its-packet-doesn-t-carry">
+<span id="undefined-161"></span><h3>Undefined 161: A condition on a parameter its packet doesn't carry</h3>
+<p>A condition -- an entry's <tt class="docutils literal">IncludeCondition</tt>, a container's
+<tt class="docutils literal">RestrictionCriteria</tt>, an alarm's <tt class="docutils literal">AlarmConditions</tt> or
+<tt class="docutils literal">ContextMatch</tt>, or a parameter's <tt class="docutils literal">ValidityCondition</tt> -- may compare a
+parameter that the packet being decoded doesn't carry: no entry of the
+packet, of a container it includes or of a base container holds it. It
+may be a parameter of another packet, or one whose type has no encoding,
+which no packet can hold. The schema allows such a reference, and the
+specification and the schema don't say what the comparison then gives.</p>
+<p>For an <tt class="docutils literal">IncludeCondition</tt> and a <tt class="docutils literal">RestrictionCriteria</tt> the Green Book
+says: an unqualified <tt class="docutils literal">ParameterInstanceRef</tt> of instance zero in a
+<tt class="docutils literal">RestrictionCriteria</tt> refers first to the container's entries, and,
+where none matches, to &quot;a conceptual received telemetry table&quot; -- the
+parameter's last value received, in any packet -- and may also name a
+session variable; the scope of an <tt class="docutils literal">IncludeCondition</tt> is &quot;similar&quot;. It
+says nothing of the other conditions.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.3.1, &quot;BaseContainer&quot;,
+p. 9, says only that <tt class="docutils literal">RestrictionCriteria</tt> identify a container's
+subtype, and 6.2.1, &quot;MatchCriteria&quot;, p. 16, what the criteria may
+hold.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SequenceEntryType</tt>'s <tt class="docutils literal">IncludeCondition</tt> (line
+687), whose annotation says the entry is included only when the
+condition is true; <tt class="docutils literal">BaseContainer</tt>'s <tt class="docutils literal">RestrictionCriteria</tt> (line
+447); <tt class="docutils literal">ParameterInstanceRefType</tt> (line 1033), whose annotation says
+an instance of zero is &quot;the current value of the parameter or the
+first value in a container&quot;; the <tt class="docutils literal">ValidityCondition</tt> (line 1054),
+<tt class="docutils literal">AlarmConditions</tt> (line 5806) and <tt class="docutils literal">ContextMatch</tt> (line 5892).
+None says what a reference to a parameter the packet doesn't carry
+gives.</li>
+<li>XTCE 1.2 specification and schema: the same elements, with the same
+annotations (<tt class="docutils literal">IncludeCondition</tt>, line 650; <tt class="docutils literal">RestrictionCriteria</tt>,
+line 410; <tt class="docutils literal">ParameterInstanceRefType</tt>, line 996).</li>
+<li>XTCE 1.1 specification and schema: the same (<tt class="docutils literal">IncludeCondition</tt>,
+line 390, whose annotation says an entry not included is &quot;treated as
+if it did not exist in the sequence at all&quot;; <tt class="docutils literal">ParameterInstanceRefType</tt>,
+line 674).</li>
+<li>660.1-G-2: 5.8.3, &quot;In RestrictionCriteria&quot;, and 5.8.4, &quot;In
+IncludeCondition&quot;, p. 5-29, give the reading above for those two;
+4.3.4.8.10.4, &quot;IncludeCondition Element&quot;, p. 4-149, and Figure 5-2,
+&quot;Using IncludeConditions&quot;, in 5.5, p. 5-17, say only that the entry is
+included when the condition holds.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-161">undefined 161 in the manual</a>.</p>
+<p>The <tt class="docutils literal">IncludeCondition</tt> and the <tt class="docutils literal">RestrictionCriteria</tt> are settled:
+the specification and the schemas leave them open, and the Green Book
+defines them, so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description
+settles a point</a>). It
+doesn't support that reading yet, as it keeps no values from one packet
+to the next, and refuses such a condition as not supported. An alarm's
+<tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt> and a <tt class="docutils literal">ValidityCondition</tt> stay
+open: <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">condition-outside-packet</span></tt>, with the one
+resolution <tt class="docutils literal">reject</tt> (the user, 2026-12-25), as no known implementation
+reads them otherwise. Not covered by this point: a command container's
+<tt class="docutils literal">IncludeCondition</tt>, which still gets the refusal of a value not
+decoded before it, as does a context calibrator's <tt class="docutils literal">ContextMatch</tt> and a
+lookup's criteria; a <tt class="docutils literal">TransmissionConstraint</tt>, a
+<tt class="docutils literal">ContextSignificance</tt> and an algorithm's or a custom alarm's inputs
+are evaluated against current values by design.</p>
+<p>Text to add, for a committee proposal: the annotations of
+<tt class="docutils literal">IncludeCondition</tt> and <tt class="docutils literal">RestrictionCriteria</tt> should say, as the
+Green Book's 5.8.3 and 5.8.4 do, that a reference no entry of the
+container answers is the parameter's last received value, or a session
+variable; and those of <tt class="docutils literal">AlarmConditions</tt>, <tt class="docutils literal">ContextMatch</tt> and
+<tt class="docutils literal">ValidityCondition</tt> should say whether such a reference is allowed,
+and what it gives.</p>
 </div>
 </div>
 <div class="section" id="commands">

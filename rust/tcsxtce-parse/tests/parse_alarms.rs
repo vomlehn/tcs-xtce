@@ -641,8 +641,14 @@ fn change_per_second_alarms_on_a_time_without_seconds_are_refused() {
     assert_reject_only(&e, "change-rate-text");
 }
 
-/// What says an alarm of A reads B, which isn't in the packet.
-const B_OUTSIDE: &str =
+/// What says an alarm of A's condition tests B, which isn't in the
+/// packet (undefined 161).
+const B_OUTSIDE: &str = "alarm of A: the condition tests parameter B \
+                         (/Sat/B), which this packet doesn't carry";
+
+/// What says a custom alarm of A reads B, which isn't in the packet: an
+/// algorithm's input, not a condition's comparison, so not undefined 161.
+const INPUT_OUTSIDE: &str =
     "alarm of A: criterion on /Sat/B, which is not decoded before it";
 
 /// Checks that an alarm of A that reads B, which isn't in a packet of A
@@ -671,6 +677,7 @@ fn alarm_conditions_that_cannot_be_evaluated_are_refused() {
         <Comparison parameterRef="B" value="1"/></WarningAlarm>
         </AlarmConditions></DefaultAlarm>"#;
     assert_alarm_dropped(alarm, B_OUTSIDE);
+    assert_reject_only(&unsupported(&alarm_mission(alarm, "A")), OUTSIDE_TAG);
 }
 
 #[test]
@@ -678,7 +685,7 @@ fn custom_alarms_that_cannot_be_evaluated_are_refused() {
     let alarm = r#"<DefaultAlarm><CustomAlarm><InputAlgorithm name="Level">
         <InputSet><InputParameterInstanceRef parameterRef="B"/></InputSet>
         </InputAlgorithm></CustomAlarm></DefaultAlarm>"#;
-    assert_alarm_dropped(alarm, B_OUTSIDE);
+    assert_alarm_dropped(alarm, INPUT_OUTSIDE);
 }
 
 /// A change alarm, warning when the value grows by more than 3 a sample.
@@ -841,14 +848,21 @@ fn errors_in_validity_conditions_fail_whatever_the_options() {
     assert_invalid(&text, "Nope");
 }
 
-/// What says an alarm context of A reads B, which isn't in the packet.
-const OUTSIDE: &str = "alarm of A: context 1: criterion on /Sat/B, \
-                       which is not decoded before it";
+/// What says an alarm context of A tests B, which isn't in the packet
+/// (undefined 161).
+const OUTSIDE: &str = "alarm of A: context 1: the condition tests \
+                       parameter B (/Sat/B), which this packet doesn't \
+                       carry";
+
+/// The tag of `--resolve-open` for a condition on a parameter the packet
+/// doesn't carry (undefined 161).
+const OUTSIDE_TAG: &str = "condition-outside-packet";
 
 #[test]
 fn alarm_contexts_that_cannot_be_evaluated_are_refused() {
     let e = unsupported(&alarm_mission(&format!("{RANGES}{CONTEXT}"), "A"));
     assert!(e.contains(OUTSIDE), "{e}");
+    assert_reject_only(&e, OUTSIDE_TAG);
 }
 
 #[test]

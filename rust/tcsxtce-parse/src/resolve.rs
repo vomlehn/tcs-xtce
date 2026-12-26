@@ -801,6 +801,19 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "bitwise", "logical"],
         &["bitwise"],
     ),
+    // An alarm's condition or context, or a ValidityCondition, that tests
+    // a parameter its packet doesn't carry: one that no entry before it,
+    // no container it includes and no base container's entries hold, such
+    // as a parameter of another packet or one with no encoding (undefined
+    // 161). Valid against the schema, it can never be evaluated, and the
+    // Green Book's reading of such a reference (5.8.3 and 5.8.4, p. 5-29)
+    // is of RestrictionCriteria and IncludeConditions alone: refused, the
+    // only resolution, as no known implementation reads these otherwise
+    // (the user, 2026-12-25). An IncludeCondition or RestrictionCriteria
+    // on such a parameter is no point of this issue: the Green Book
+    // settles it, and --match-implementation condition-outside-packet:yamcs
+    // reads a telemetry entry's IncludeCondition as Yamcs does.
+    issue("condition-outside-packet", &["reject"]),
     // Which way a meta-command's TransmissionConstraint works
     // (contradictory 64): refused; the command held while its condition is
     // true, as the specification and the schema say; or held until it is
@@ -1978,7 +1991,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 12] = [
+pub const DEPARTURES: [Departure; 13] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -2050,6 +2063,17 @@ pub const DEPARTURES: [Departure; 12] = [
         statement: "a type with a baseType and no UnitSet of its own has \
                     its base type's, as every --resolve-open \
                     base-type-merge reading has it",
+    },
+    // The Green Book reads an IncludeCondition's reference that no entry
+    // of the packet answers as the parameter's last received value
+    // (undefined 161); Yamcs finds it undefined, includes the entry only
+    // where the condition holds, and so leaves it out.
+    Departure {
+        tag: "condition-outside-packet",
+        implementations: &[("yamcs", "skip-entry")],
+        statement: "an IncludeCondition's reference that no entry of the \
+                    packet answers is the parameter's last received value, \
+                    as the Green Book's 5.8.3 and 5.8.4 say",
     },
 ];
 
