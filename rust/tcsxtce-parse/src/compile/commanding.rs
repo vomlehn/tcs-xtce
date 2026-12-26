@@ -769,18 +769,21 @@ impl<'a> Compiler<'a> {
     }
 
     /// Checks a verifier's argument restriction: that the meta-command has
-    /// the argument and the value fits its type.
+    /// the argument, or the element or member of it that the name gives
+    /// (`x[0]`, `x.m`), and the value fits its type.
     ///
     /// # Arguments
     ///
     /// * `scope`  - The meta-command's arguments, with its bases'.
-    /// * `name`   - The argument's name.
+    /// * `name`   - The argument's name, or the argumentName of a part.
     /// * `value`  - The value, as written.
     /// * `where_` - Where it is, for error messages.
     ///
     /// # Errors
     ///
-    /// Invalid, if it has no such argument or the value doesn't fit.
+    /// Invalid, if it has no such argument or part, or the value doesn't
+    /// fit; Unsupported, for an element of an array whose size another
+    /// value gives.
     pub(super) fn check_argument(
         &mut self,
         scope: &super::commands::ArgScope<'a>,
@@ -788,7 +791,15 @@ impl<'a> Compiler<'a> {
         value: &str,
         where_: &str,
     ) -> Result<()> {
-        let vt = self.arg_type(scope, name, where_)?;
+        // An argument's name, a NameType, holds none of these.
+        let vt = if name.contains(['.', '[', ']']) {
+            let (base, steps) = self.assignment_ref(scope, name, where_)?;
+            let vt =
+                self.assignment_part(scope, &base, name, &steps, where_)?;
+            super::criteria::walk_members(&vt, &steps, where_)?.1
+        } else {
+            self.arg_type(scope, name, where_)?
+        };
         literal(
             &vt,
             value,

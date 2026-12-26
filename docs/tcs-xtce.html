@@ -5038,6 +5038,34 @@ they fix the value when encoding and select the command when decoding.
 An assignment holds for the commands derived from the one that makes
 it, unless one of them assigns the same argument: as the Green Book's
 Table 4-20 says, the derived command's assignment then replaces it.
+An <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt> may name an element or
+member of an argument rather than the whole of it -- <tt class="docutils literal">x[0]</tt>,
+<tt class="docutils literal">x.m</tt>, <tt class="docutils literal"><span class="pre">x[1][2].m</span></tt> -- as the schema's
+<tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> allows: an array's indexes in the
+order of its type's <tt class="docutils literal">DimensionList</tt>, one for each dimension, each
+from its <tt class="docutils literal">StartingIndex</tt> to its <tt class="docutils literal">EndingIndex</tt>, and an aggregate's
+members by name. The assignments of one <tt class="docutils literal">ArgumentAssignmentList</tt> to
+the parts of an argument must together give every element and member
+of it, each part one whose value an <tt class="docutils literal">argumentValue</tt> can give
+(neither an array nor an aggregate); they then fix the argument
+whole, as an assignment to it would, and decoding checks each part.
+Where an <tt class="docutils literal">ArrayArgumentRefEntry</tt>'s <tt class="docutils literal">DimensionList</tt> places part of
+the argument, the packet holds the elements it places. A reference to
+a part the argument hasn't -- a member its aggregate type hasn't, an
+index outside its array type's, too few indexes, an index into a
+value that isn't an array, or a member of one that isn't an
+aggregate -- is refused as invalid. These are refused as not yet
+supported, naming the case: an argument assigned only in part, the
+rest left to the program (see <a class="reference internal" href="#not-implemented">Not implemented</a>); an element of an
+array whose size or layout another value gives; an argument assigned
+both whole and by parts in one list; parts of an argument assigned in
+more than one meta-command of a chain, or the argument whole in one
+and by parts in another; a part named in a <tt class="docutils literal">BlockMetaCommand</tt>
+step's <tt class="docutils literal">ArgumentAssignmentList</tt>; and, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">included-assignment:fixed</span></tt>, an argument assigned by parts in a
+container included repeated. A verifier's or a transmission
+constraint's <tt class="docutils literal">ArgumentRestrictionList</tt> may name a part too: it is
+checked the same way, and reported as written.
 An assignment applies wherever its argument is encoded, in a base
 meta-command's container, the command's own or a derived command's.
 Decoding checks it once the argument is read; one that a derived
@@ -6407,7 +6435,17 @@ codec's work is listed last, not ranked.</p>
 <dt>High priority</dt>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
-<dd>None left.</dd>
+<dd><ul class="first last simple">
+<li>An argument that a meta-command's <tt class="docutils literal">ArgumentAssignment</tt>s assign
+only in part, such as <tt class="docutils literal">x.m</tt> of an aggregate <tt class="docutils literal">x</tt> whose member
+<tt class="docutils literal">n</tt> is left to the program (see Commands under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>), is refused as not yet supported: the run-time codec and
+the generated code fix an argument only whole, and its field would
+need to hold the parts left. Assign every element and member of the
+argument, or none of it. Evidence: none; core; cost: medium, as
+every generator's field for the argument changes.</li>
+</ul>
+</dd>
 <dt>Low priority</dt>
 <dd><p class="first">None left.</p>
 <p class="last">Integers of more than 128 bits, CRCs of more than 64 and patterns too

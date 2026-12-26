@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Commands whose BaseMetaCommand's ArgumentAssignments name elements and
+     members of arguments (x.m, y[0]), as the XTCE 1.3 schema's
+     ExpandedNameReferenceNoPathType allows for argumentName. Assignments
+     that together give every element and member of an argument fix it
+     whole. tcs-xtce once refused each as an assignment to an unknown
+     argument. rust/tests/assign_parts.rs runs the generated Rust, C and
+     Python on it; rust/tcsxtce-parse/tests/assign_parts.rs the run-time
+     codec, on documents of its own.
+
+     Base, abstract, places op. Both places op, then the aggregate X (members
+     m and n) and the array Y (two 8-bit integers), each fixed by Both's
+     assignments to its parts. First places op, then the first element of Y
+     alone, by an ArrayArgumentRefEntry with a DimensionList, Y being fixed
+     by First's assignments to both its elements. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Asp">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+      <AggregateArgumentType name="AG">
+        <MemberList>
+          <Member name="m" typeRef="U8"/>
+          <Member name="n" typeRef="U8"/>
+        </MemberList>
+      </AggregateArgumentType>
+      <ArrayArgumentType name="AU" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+            <EndingIndex><FixedValue>1</FixedValue></EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Base" abstract="true">
+        <ArgumentList>
+          <Argument name="op" argumentTypeRef="U8"/>
+          <Argument name="X" argumentTypeRef="AG"/>
+          <Argument name="Y" argumentTypeRef="AU"/>
+        </ArgumentList>
+        <CommandContainer name="BaseC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="op"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Both">
+        <BaseMetaCommand metaCommandRef="Base">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="op" argumentValue="1"/>
+            <ArgumentAssignment argumentName="X.m" argumentValue="20"/>
+            <ArgumentAssignment argumentName="X.n" argumentValue="3"/>
+            <ArgumentAssignment argumentName="Y[0]" argumentValue="7"/>
+            <ArgumentAssignment argumentName="Y[1]" argumentValue="9"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="BothC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="X"/>
+            <ArgumentRefEntry argumentRef="Y"/>
+          </EntryList>
+          <BaseContainer containerRef="BaseC"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="First">
+        <BaseMetaCommand metaCommandRef="Base">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="op" argumentValue="2"/>
+            <ArgumentAssignment argumentName="Y[0]" argumentValue="5"/>
+            <ArgumentAssignment argumentName="Y[1]" argumentValue="6"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="FirstC">
+          <EntryList>
+            <ArrayArgumentRefEntry argumentRef="Y">
+              <DimensionList>
+                <Dimension>
+                  <StartingIndex><FixedValue>0</FixedValue></StartingIndex>
+                  <EndingIndex><FixedValue>0</FixedValue></EndingIndex>
+                </Dimension>
+              </DimensionList>
+            </ArrayArgumentRefEntry>
+          </EntryList>
+          <BaseContainer containerRef="BaseC"/>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>
