@@ -35,8 +35,3 @@ Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
 and the XTCE 1.3 schema's ``BaseCalibratorType`` (line 2791) has no
 ``AliasSet``; the Element Description describes XTCE 1.1's ``CalibratorType``,
 which matters only for XTCE 1.1 documents.
-
-Differences between XTCE versions that bear on it: `1112-160
-<xtce-version-differences.html#v1112-160>`__, `1112-161
-<xtce-version-differences.html#v1112-161>`__, `1112-163
-<xtce-version-differences.html#v1112-163>`__.

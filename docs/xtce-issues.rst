@@ -75,13 +75,17 @@ specification at ``https://www.omg.org/spec/XTCE/<version>/PDF``, and the
 schemas at https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd (1.3),
 https://www.omg.org/spec/XTCE/20180204/SpaceSystem.xsd (1.2) and
 https://www.omg.org/spec/XTCE/20061101/06-11-06.xsd (1.1). In a checkout
-of tcs-xtce, ``make editor`` in ``references/`` fetches all six into that
-directory, as ``XTCE-<version>.pdf`` and ``xtce-<version>.xsd``, and
+of tcs-xtce, ``make editor`` in ``references/`` fetches the four of 1.2
+and 1.3 into that directory, as ``XTCE-<version>.pdf`` and ``xtce-<version>.xsd``, and
 ``make references`` in the top directory fetches the latest
 specification and schema, as ``XTCE.pdf`` and ``SpaceSystem.xsd``. The
 CCSDS documents are at https://public.ccsds.org/Pubs/660x1g2.pdf and
 https://public.ccsds.org/Pubs/660x0b2.pdf; tcs-xtce's ``references/``
 keeps copies, ``CCSDS-660x1g2.pdf`` and ``CCSDS-660x0b2.pdf``.
+
+tcs-xtce doesn't read XTCE 1.1 documents. The XTCE 1.1 locations are
+kept as history: they show where each issue began, which a proposal to
+the committee needs.
 
 The XTCE 1.1 specification reprints its schema in Annex A.2, "Schema
 Text" (pp. 19 to 78). Where only the schema addresses an issue, the 1.1

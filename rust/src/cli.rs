@@ -36,7 +36,8 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
-                [--leap-seconds FILE]
+                [--leap-seconds FILE] [--download-schemas]
+                [--list-dropped]
                 INPUT... OUTPUT [INPUT... OUTPUT ...]
 ";
 
@@ -51,7 +52,8 @@ usage: tcs-xtce [-h] [--lang {c,c++,rust,python}] [--prefix PREFIX]
                 [--dump-containers]
                 [--dump-commands] [--dynamic-allocations {true,false}]
                 [--fatal-warnings] [--source-name SOURCE_NAME]
-                [--leap-seconds FILE]
+                [--leap-seconds FILE] [--download-schemas]
+                [--list-dropped]
                 INPUT... OUTPUT [INPUT... OUTPUT ...]
 
 Command line: ``tcs-xtce INPUT... OUTPUT --lang {c,c++,rust,python}``.
@@ -156,6 +158,13 @@ options:
                         publish it, to convert dates and times written for
                         times counted from the TAI, GPS or J2000 epochs with,
                         instead of the table built in
+  --download-schemas    download from OMG any XTCE schema that reading an
+                        XTCE 1.2 document needs and this machine hasn't,
+                        rather than stopping (see 'Reading XTCE 1.2' in the
+                        manual)
+  --list-dropped        list each descriptive item of an XTCE 1.2 document
+                        that XTCE 1.3 has no place for, and so is left out,
+                        instead of only counting them
 ";
 
 /// The options that take a value, with the choices of those that have
@@ -172,8 +181,10 @@ const VALUED: [(&str, Option<&[&str]>); 8] = [
 ];
 
 /// The options that take no value.
-const FLAGS: [&str; 7] = [
+const FLAGS: [&str; 9] = [
     "skip-unsupported",
+    "download-schemas",
+    "list-dropped",
     "size-report",
     "dump-model",
     "dump-types",
@@ -284,6 +295,8 @@ fn matching(prefix: &str) -> Vec<String> {
         "--fatal-warnings",
         "--source-name",
         "--leap-seconds",
+        "--download-schemas",
+        "--list-dropped",
     ];
     out.sort_by_key(|o| order.iter().position(|x| x == o));
     out
@@ -526,6 +539,45 @@ pub fn run(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     }
 }
 
+/// Tells what reading a document of an earlier XTCE version left out: a
+/// note counting the items, or each item under `--list-dropped`.
+///
+/// # Arguments
+///
+/// * `err`   - Standard error.
+/// * `name`  - The document's file, as given.
+/// * `older` - The document read.
+/// * `list`  - Whether `--list-dropped` asks for each item.
+fn dropped(
+    err: &mut dyn Write,
+    name: &str,
+    older: &crate::older::Older,
+    list: bool,
+) {
+    let n = older.dropped.len();
+    if n == 0 {
+        return;
+    }
+    if list {
+        for d in &older.dropped {
+            let _ = writeln!(err, "tcs-xtce: {name}: left out: {d}");
+        }
+        return;
+    }
+    let v = older.version;
+    let _ = writeln!(
+        err,
+        "tcs-xtce: {name}: note: {n} descriptive item{s} of this XTCE {v} \
+         document, such as names, descriptions and ancillary data, {have} \
+         no place in XTCE 1.3 and {were} left out; --list-dropped lists \
+         them (see {m})",
+        s = if n == 1 { "" } else { "s" },
+        have = if n == 1 { "has" } else { "have" },
+        were = if n == 1 { "was" } else { "were" },
+        m = crate::older::MANUAL
+    );
+}
+
 /// Says why the command failed, and gives its exit status, 1.
 ///
 /// # Arguments
@@ -688,15 +740,23 @@ fn main(
             }
         }
     };
+    let download = flag("download-schemas");
+    let list_dropped = flag("list-dropped");
     let mut docs = Vec::with_capacity(inputs.len());
     let mut sources = Vec::with_capacity(inputs.len());
     for name in inputs {
         let read = std::fs::read(name)
             .map_err(|e| os_error(&e, name))
             .and_then(|b| {
-                let path = Some(std::path::Path::new(name.as_str()));
-                Document::read_at(&b, path, &resolve)
-                    .map_err(|e| xtce_error(&e))
+                let file = std::path::Path::new(name.as_str());
+                match crate::older::read(&b, file, &resolve, download)? {
+                    Some(o) => {
+                        dropped(err, name, &o, list_dropped);
+                        Ok(o.doc)
+                    }
+                    None => Document::read_at(&b, Some(file), &resolve)
+                        .map_err(|e| xtce_error(&e)),
+                }
             });
         match read {
             Ok(d) => {

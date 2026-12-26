@@ -3,13 +3,7 @@
     **The names of the integer encodings** (`contradictory 47`_).
     tcs-xtce reads the XTCE 1.2 and 1.3 schemas' names, ``unsigned``,
     ``twosComplement``, ``signMagnitude``, ``onesComplement``, ``BCD`` and
-    ``packedBCD`` (see Integer encoding under `Supported XTCE`_). Its
-    editor, tcs-xtcee, writes XTCE 1.1's ``twosCompliment`` and
-    ``onesCompliment`` as ``twosComplement`` and ``onesComplement`` when
-    it converts a document from XTCE 1.1, and back when it converts one to
-    XTCE 1.1 (see `Converting between versions
-    <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
-    manual).
+    ``packedBCD`` (see Integer encoding under `Supported XTCE`_).
 
     tcs-xtce refuses the other spellings -- the Element Description's
     ``signedMagnitude`` (Tables 4-6 and 4-15) and ``signed`` (Table

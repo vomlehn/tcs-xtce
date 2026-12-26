@@ -48,6 +48,3 @@ they are sent, defining ``bitOrder`` by which bit comes first in the stream
 (4.3.2.2.5.2, p. 4-24), counting parity offsets from the first bit sent
 (4.3.2.2.5.3, p. 4-25) and placing entries one after another with no gap
 (4.3.4.8.10.2.2, pp. 4-147 and 4-148), so bit 0 can only be the first bit sent.
-
-Differences between XTCE versions that bear on it: `1112-406
-<xtce-version-differences.html#v1112-406>`__.

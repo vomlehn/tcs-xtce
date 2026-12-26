@@ -15,9 +15,12 @@ jobs:
       run:
         working-directory: tcs-xtce
     steps:
+      # The whole history, so that make changelog-check finds the merge
+      # base with main.
       - uses: actions/checkout@v7
         with:
           path: tcs-xtce
+          fetch-depth: 0
       - uses: actions/checkout@v7
         with:
           repository: vomlehn/tcs-helpers
@@ -56,6 +59,14 @@ jobs:
 
       - name: Build and test
         run: make
+
+      # A change to a public API must add its line under Unreleased in
+      # CHANGELOG.md. cargo-public-api, which install-tools installed,
+      # reads rustdoc's JSON, which only a nightly toolchain writes.
+      - name: Check that API changes are in the change log
+        run: |
+          rustup toolchain install nightly --profile minimal
+          make changelog-check
 
       - name: Check public XTCE documents
         run: make samples-check
