@@ -102,8 +102,9 @@ CARGO   ?= cargo
 CURL    ?= curl -fsSL --retry 3 --retry-delay 2
 
 XSD     := references/SpaceSystem.xsd
-# Each XTCE version's schema, as the editor and tcs-xtce-schema read it.
-EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
+# Each XTCE version's schema, as the editor and tcs-xtce-schema read it;
+# reading an XTCE 1.2 document needs them, and so test-rust fetches them.
+EDITOR_XSD := $(foreach v,1.2 1.3,references/xtce-$(v).xsd)
 RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 # The C binding of the XTCE tree, which libtcsxtce-parse gives C and C++:
 # the Rust of rust/tcsxtce-parse-c that defines it, and its declarations,
@@ -332,7 +333,7 @@ line-width:
 # Tests that run the C the parser generates link libtcsxtce, which
 # c-runtime builds first.
 .PHONY: test-rust
-test-rust: rust $(SAMPLES) $(RT_NATIVE) c-runtime
+test-rust: rust $(SAMPLES) $(RT_NATIVE) c-runtime $(EDITOR_XSD)
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
 	cd rust && $(CARGO) build --release -p tcsxtce --no-default-features

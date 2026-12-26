@@ -814,6 +814,10 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "block-when-true", "send-when-true"],
         &["send-when-true"],
     ),
+    // An XTCE 1.2 container's own bit or byte order, which the documents
+    // disagree on (contradictory 2): refused, or of no effect, each entry
+    // using its own, as the Green Book says.
+    issue("container-order", &["reject", "ignore"]),
     // Which bits of a container its ContainerSegmentRefEntry segments
     // hold when they add up to more than the container (ambiguous 20):
     // refused, or laid from the container's start, the last segment short,
@@ -950,6 +954,15 @@ pub const ISSUES: &[Issue] = &[
     // hold, or every derived container whose criteria hold, laid over one
     // another; the abstract container alone where none does.
     issue("dynamic-match", &["reject", "first", "overlay"]),
+    // An XTCE 1.2 ContextAlarm that defines no alarm, in a type whose
+    // DefaultAlarm defines one, which 1.3 reads as no alarm where its
+    // context matches and 1.2 doesn't say of (see docs/xtce-version-
+    // differences.rst, 1213-141, 1213-148 and 1213-157): refused, no alarm,
+    // or the DefaultAlarm's.
+    issue(
+        "empty-context-alarm",
+        &["reject", "no-alarm", "default-alarm"],
+    ),
     // A CRC, checksum or XOR ErrorDetectCorrect in a data encoding
     // (undefined 63): refused, the only reading.
     issue("encoding-check", &["reject"]),
@@ -1102,7 +1115,7 @@ pub const ISSUES: &[Issue] = &[
         &["last"],
     ),
     // An integer constant with a 0x, 0o or 0b prefix (contradictory 46),
-    // which XTCE 1.1 and 1.2 allow and XTCE 1.3, "base 10 form", doesn't:
+    // which XTCE 1.2 allows and XTCE 1.3, "base 10 form", doesn't:
     // refused, or read in the prefix's base, as tcs-xtce 0 read it.
     was("integer-prefix", &["reject", "prefixed"], &["prefixed"]),
     // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
@@ -1886,6 +1899,51 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "follow-byte-order", "always-big-endian"],
         &["follow-byte-order"],
     ),
+    // An XTCE 1.2 Argument's initialValue where its type is an
+    // array or aggregate type, for which 1.2 lists no form (see docs/xtce-
+    // version-differences.rst, 1213-093): refused, or read as 1.3's JSON.
+    issue("v12-argument-initial-value", &["reject", "json"]),
+    // An XTCE 1.2 argument reference that is a path, in an
+    // ArgumentAssignment's argumentName or an ArgumentRefEntry's or
+    // ArrayArgumentRefEntry's argumentRef, which 1.2 allows without saying
+    // what a path to an argument names (see docs/xtce-version-
+    // differences.rst, 1213-091 and 1213-094): refused, the only reading.
+    issue("v12-argument-path", &["reject"]),
+    // An XTCE 1.2 algorithm's Constant with no constantName, which 1.3
+    // requires and 1.2 never says how an unnamed constant reaches the
+    // algorithm (see docs/xtce-version-differences.rst, 1213-006): refused,
+    // the only reading.
+    issue("v12-constant-name", &["reject"]),
+    // An XTCE 1.2 CRC with no bitsFromReference, to which 1.2 gives no
+    // default (see docs/xtce-version-differences.rst, 1213-022): refused,
+    // or read as starting at the reference point itself, 1.3's default
+    // of 0.
+    issue("v12-crc-offset", &["reject", "zero-offset"]),
+    // An XTCE 1.2 CRC with no width, which 1.3 requires and 1.2 gives no
+    // rule for (see docs/xtce-version-differences.rst, 1213-029): refused,
+    // or 8 bits for each byte of the polynomial, which is wrong for a width
+    // that isn't a multiple of 8.
+    issue("v12-crc-width", &["reject", "from-polynomial"]),
+    // An XTCE 1.2 LinearAdjustment with no slope, to which 1.2 gives no
+    // default (see docs/xtce-version-differences.rst, 1213-049): refused,
+    // or read as slope 1, 1.3's default.
+    issue("v12-linear-slope", &["reject", "slope-1"]),
+    // An XTCE 1.2 DiscreteLookupList with no defaultValue, which 1.3
+    // requires, and 1.2 doesn't say what happens when no lookup matches (see
+    // docs/xtce-version-differences.rst, 1213-047): refused; the reading
+    // that fails the decoding or encoding then can't be written in 1.3 and
+    // isn't available yet.
+    issue("v12-lookup-default", &["reject"]),
+    // An XTCE 1.2 ServiceRef whose text names another service than its
+    // serviceRef attribute, which 1.3 keeps alone (see docs/xtce-version-
+    // differences.rst, 1213-175): refused, or the attribute's service, the
+    // text dropped. A matching text is read under both.
+    issue("v12-service-ref", &["reject", "attribute-wins"]),
+    // An XTCE 1.2 variable-size string with neither a LeadingSize nor a
+    // TerminationChar, which 1.2 doesn't say how to end (see docs/xtce-
+    // version-differences.rst, 1213-053): refused, or ended at a 00
+    // terminator.
+    issue("v12-variable-string", &["reject", "terminator-00"]),
     was(
         "valid-range",
         &["reject", "runtime-error", "accept"],
@@ -2239,8 +2297,29 @@ fn invalid(text: String) -> Error {
 /// # Panics
 ///
 /// If the issue is unknown.
-pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
+pub fn rejection(tag: &str, where_: &str, what: &str) -> String {
     rejection_as(tag, where_, what, false)
+}
+
+/// Words the refusal of an issue's `reject` resolution where no
+/// resolution of the issue reads the construct, as [`rejected_only`]
+/// does: the message says tcs-xtce has no reading of it, and offers none.
+///
+/// # Arguments
+///
+/// * `tag`    - The issue's tag, one of [`ISSUES`].
+/// * `where_` - What has the construct, for the message.
+/// * `what`   - The construct, and why no reading is reasonable.
+///
+/// # Returns
+///
+/// The message, naming the issue.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejection_only(tag: &str, where_: &str, what: &str) -> String {
+    worded(tag, where_, what, false, &[])
 }
 
 /// Words the refusal of an issue's `reject` resolution, or of its
@@ -2431,7 +2510,7 @@ pub fn rejected_only<T>(
     where_: &str,
     what: &str,
 ) -> Result<T, Error> {
-    crate::model::unsupported(worded(tag, where_, what, false, &[]))
+    crate::model::unsupported(rejection_only(tag, where_, what))
 }
 
 /// Refuses a construct as unsupported, as [`rejected`] does, where only

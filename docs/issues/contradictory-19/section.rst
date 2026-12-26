@@ -45,7 +45,3 @@ instance's value names a parameter, and the Element Description (4.3.4.8.8,
 pp. 4-144 and 4-145) all make it a dwell entry; only the element's
 one-line annotation (lines 562 and 1836) differs, and a previous value has no
 meaning as bits being decoded.
-
-Differences between XTCE versions that bear on it: `1112-422
-<xtce-version-differences.html#v1112-422>`__, `1112-501
-<xtce-version-differences.html#v1112-501>`__.

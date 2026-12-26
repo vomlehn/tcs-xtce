@@ -20,8 +20,9 @@ Introduction
 
 
 ``tcs-xtcee`` is a graphical editor for XTCE documents.  It holds a
-document to the XTCE version it is written in: XTCE 1.1, 1.2 or 1.3,
-each checked against the schema OMG published for it.  It changes a
+document to the XTCE version it is written in: XTCE 1.2 or 1.3, each
+checked against the schema OMG published for it.  tcs-xtce doesn't read
+XTCE 1.1, and the editor refuses a 1.1 document, saying so.  It changes a
 document only where it is edited, so a file it saves differs from the
 file it opened only in what was changed: comments, blank lines,
 indentation, quoting and the order of attributes are kept as written,
@@ -72,7 +73,7 @@ given ``--download``.
 
 What is downloaded is kept in ``~/.local/share/tcs-xtcee/``
 (``$XDG_DATA_HOME/tcs-xtcee`` if set), as ``xtce-1.3.xsd`` and
-``XTCE-1.3.pdf`` (or ``1.1``, ``1.2``), so each is asked about once.  A
+``XTCE-1.3.pdf`` (or ``1.2``), so each is asked about once.  A
 file you download yourself and save there under that name is used as it
 is.  In a checkout, the editor uses the copies in ``references/``
 instead, which ``make test-editor`` fetches (``make -C references
@@ -723,44 +724,42 @@ that window open.
 Converting between versions
 ===========================
 
-Version > Convert to XTCE *version* converts the document to another
-version, a version at a time, as one change that Undo undoes.  Before
+Version > Convert to XTCE *version* converts the document between XTCE
+1.2 and 1.3, either way, as one change that Undo undoes.  Before
 anything is changed the conversion dialog lists:
 
 * **Changed**: what is written another way in the other version, such
   as an element 1.3 renamed (``RelativeTimeAgumentType``, as 1.2 spells
-  it, becomes ``RelativeTimeArgumentType``), 1.1's byte order list
-  becoming 1.2's ``byteOrder`` attribute, or a default the versions read
+  it, becomes ``RelativeTimeArgumentType``), or a default the versions read
   differently written out so that its meaning is kept;
 * **Lost**: what the older version cannot say, on the way down, such as
   1.3's ``disabled`` on an alarm.  A conversion that loses anything is
   made only when the box agreeing to the loss is ticked;
 * **Needed**: what the document does not hold and the other version
-  requires, such as the sizes of an array's dimensions, which 1.1 does
-  not give, or a DiscreteLookupList's ``defaultValue``, which 1.3
-  requires.  Each is asked for in the dialog;
+  requires, such as a DiscreteLookupList's ``defaultValue``, which 1.3
+  requires and 1.2 doesn't.  Each is asked for in the dialog;
 * **Refused**: what cannot be converted at all, with why, such as a 1.3
   unit 1.2 has no word for.
 
 .. figure:: shots/tcs-xtcee-convert-1.png
    :alt: The Version menu open on simple_string.xtce, offering "Convert
-         to XTCE 1.1..." and "Convert to XTCE 1.2...".
+         to XTCE 1.2...".
 
-   **1.** The Version menu offers the versions the document is not in;
+   **1.** The Version menu offers the version the document is not in;
    ``simple_string.xtce`` is in 1.3.
 
 .. figure:: shots/tcs-xtcee-convert-2.png
    :alt: The conversion dialog: "The conversion can be made."; under
-         "Lost: what the other version cannot say (1)", the
-         TerminationChar of String8Type's encoding, and under "Changed
-         (2)", an empty LongDescription and an empty UnitSet that XTCE 1.1
-         requires; an unticked box "Convert anyway, losing what is listed
-         as lost"; the Convert button, not available, and Cancel.
+         "Lost: what the other version cannot say (1)", the SpaceSystem's
+         systemType="asset"; an unticked box "Convert anyway, losing what
+         is listed as lost"; the Convert button, not available, and
+         Cancel.
 
-   **2.** Convert to XTCE 1.1, by way of 1.2: 1.1 cannot say the string's
-   termination character, so Convert waits for the box agreeing to lose it.
+   **2.** Convert to XTCE 1.2, with the SpaceSystem given
+   ``systemType="asset"``: 1.2 has no systemType, so Convert waits for
+   the box agreeing to lose it.
 
-The rules come from comparing the three schemas element by element and
+The rules come from comparing the two schemas element by element and
 attribute by attribute; the design describes them.  A converted document
 is checked against its new version's schema before it is taken.
 
@@ -793,7 +792,7 @@ Tools > Specification of this element
 Tools > Readings
    Shows and changes the readings the parser is given (`Readings`_).
 
-A mission in XTCE 1.1 or 1.2 is converted to 1.3 in memory for the
+A mission in XTCE 1.2 is converted to 1.3 in memory for the
 parser's tools, which read 1.3; its files are not changed.
 
 Readings
@@ -987,4 +986,4 @@ See Also
 
 `XTCE, the OMG specification <https://www.omg.org/spec/XTCE/>`__
     The Object Management Group's XML Telemetric and Command Exchange
-    standard, whose versions 1.1, 1.2 and 1.3 the editor edits.
+    standard, whose versions 1.2 and 1.3 the editor edits.
