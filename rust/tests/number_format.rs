@@ -491,8 +491,12 @@ fn a_derived_type_takes_its_base_types_format_unless_it_has_one() {
 fn a_negative_count_of_digits_is_invalid() {
     let t = int_type(false, r#"minimumIntegerDigits="-1""#);
     let got = refused(&with_type(&t), "number-format-rounding:reject");
-    assert!(got.contains("minimumIntegerDigits is -1"), "{got}");
-    assert!(got.contains("make it 0 or more"), "{got}");
+    // The check against the schema refuses it, first.
+    assert!(
+        got.contains("minimumIntegerDigits of <NumberFormat> is -1"),
+        "{got}"
+    );
+    assert!(got.contains("write 0 or more"), "{got}");
 }
 
 #[test]

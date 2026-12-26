@@ -38,7 +38,8 @@ APT_BUILD="build-essential clang libclang-dev binutils pkg-config
 	ca-certificates git doxygen graphviz"
 DNF_BUILD="gcc gcc-c++ clang clang-devel make binutils pkgconf-pkg-config
 	fontconfig-devel libxml2-devel python3 python3-pip python3-setuptools
-	python3-docutils pandoc libxml2 curl ca-certificates git doxygen graphviz"
+	python3-docutils pandoc libxml2 curl ca-certificates git doxygen
+	graphviz"
 APT_RUST="rustup"
 DNF_RUST="cargo rust rustfmt"
 RUST_COMPONENTS="rustfmt"

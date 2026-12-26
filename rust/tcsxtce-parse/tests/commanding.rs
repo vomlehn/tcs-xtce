@@ -107,15 +107,21 @@ fn set(inner: &str) -> String {
 /// # Arguments
 ///
 /// * `stage` - The element's name without `Verifier`.
-/// * `name`  - Its name.
+/// * `name`  - Its name; empty for none, which the schema allows, as a
+///             verifier's name is optional (an empty one it refuses).
 /// * `value` - The value of `T` that passes it.
 ///
 /// # Returns
 ///
 /// The XML.
 fn simple(stage: &str, name: &str, value: u8) -> String {
+    let name = if name.is_empty() {
+        String::new()
+    } else {
+        format!(r#" name="{name}""#)
+    };
     format!(
-        r#"<{stage}Verifier name="{name}">
+        r#"<{stage}Verifier{name}>
           <Comparison parameterRef="/Sat/T" value="{value}"/>
           <CheckWindow timeToStopChecking="PT10S"/></{stage}Verifier>"#
     )
@@ -900,7 +906,7 @@ fn values_and_names_are_checked() {
     );
     bad(
         &simple("Accepted", "A", 1).replace("PT10S", "10 seconds"),
-        "xs:duration",
+        "which isn't a duration, such as PT1S",
     );
     bad(
         &simple("Accepted", "A", 1).replace(
@@ -1997,9 +2003,9 @@ fn durations_not_in_form_are_refused() {
         (["PT1S", "PT1S", "PT1S", "P1S"], "suspenseTime"),
     ] {
         let e = durations(args[0], args[1], args[2], args[3]).unwrap_err();
-        assert!(e.contains(&format!("{attr} ")), "{e}");
-        assert!(e.contains("is not an xs:duration"), "{e}");
-        assert!(!e.contains("CheckWindow time"), "{e}");
+        // The check against the schema refuses it, which comes first.
+        assert!(e.contains(&format!("attribute {attr} of <")), "{e}");
+        assert!(e.contains("which isn't a duration, such as PT1S"), "{e}");
     }
 }
 
@@ -2008,9 +2014,11 @@ fn durations_not_in_form_are_refused() {
 fn durations_beyond_limits_are_refused() {
     let e = durations("PT0.0000000001S", "PT1S", "PT1S", "PT1S").unwrap_err();
     assert!(e.contains("more than nine decimal places"), "{e}");
+    // Days beyond a long, which libxml2 holds them in, are refused as the
+    // document is checked against the schema.
     let e = durations("PT1S", "P18446744073709551616D", "PT1S", "PT1S")
         .unwrap_err();
-    assert!(e.contains("18446744073709551616 days"), "{e}");
+    assert!(e.contains("a duration too long for libxml2"), "{e}");
     let e =
         durations("PT1S", "PT1S", "PT2562047788015216H", "PT1S").unwrap_err();
     assert!(e.contains("below 2^63 seconds"), "{e}");

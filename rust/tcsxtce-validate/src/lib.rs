@@ -205,6 +205,9 @@ impl Problem {
 
 /// libxml2's `XML_FROM_PARSER`: a problem in reading the XML itself.
 pub const DOMAIN_PARSER: i32 = x::xmlErrorDomain_XML_FROM_PARSER as i32;
+/// The domain of a problem with XML namespaces, such as a prefix bound to
+/// no namespace, which libxml2 finds as it reads the document.
+pub const DOMAIN_NAMESPACE: i32 = x::xmlErrorDomain_XML_FROM_NAMESPACE as i32;
 /// libxml2's `XML_FROM_SCHEMASP`: a problem in reading a schema.
 pub const DOMAIN_SCHEMA: i32 = x::xmlErrorDomain_XML_FROM_SCHEMASP as i32;
 /// libxml2's `XML_FROM_SCHEMASV`: a place where a document breaks its

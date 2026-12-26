@@ -224,15 +224,6 @@ Both need libxml2, which the system's installer installs with them.
 Reading XTCE needs OMG's XTCE 1.3 schema too, which OMG doesn't allow
 them to carry: see `Finding OMG's schema`_.
 
-=======
-
-Requirements: the README's "Building" lists them all, and ``make
-install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
-3.11 or later (the packages themselves run on 3.10), a Rust toolchain
-1.92 or later with ``rustfmt``, a C11 and a C++23 compiler, fontconfig's
-headers, ``rst2html``, and a checkout of tcs-helpers beside this one;
-and clang, only for the examples' link-time optimized builds.
-=======
 Install the two together, of the same version, with the system's own
 installer, which fetches what they depend on:
 
@@ -581,7 +572,18 @@ document writes them. For example::
 
 So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
-schema allows. This refuses documents that earlier versions of
+schema allows. There is one exception, which is asked for: a
+``--resolve-open`` reading that takes a value the schema refuses has
+the reading, not the schema, decide it. That is
+``alias-refs:namespace``, which reads a reference with ``:`` as naming
+an item through an alias (`contradictory 70`_, and its reading in the
+list below).
+
+Where tcs-xtce's own reader refuses the document at an element the
+schema refuses too, its words are given for that place instead of the
+schema's, since they say more of what was found, such as where a
+spelling comes from or which form of XTCE it belongs to; every other
+place the schema refuses is listed after it. This refuses documents that earlier versions of
 tcs-xtce read, which broke the schema in ways their own reader didn't
 check.
 
@@ -601,8 +603,9 @@ their names alone, as Yamcs does; then it is read unchecked.
 libxml2 accepts a reference to an array's entry or an aggregate's member
 whose name is one character long, such as ``T[2]`` or ``T.m``, which the
 schema's pattern, read literally, refuses and the schema's description
-of the type allows; tcs-xtce follows the description (`contradictory 92
-<xtce-issues.html#contradictory-92>`__).
+of the type allows; the check leaves it to ``--resolve-open
+path-short-name``, which refuses it by default as the document is read
+(`contradictory 89`_).
 
 Nothing is fetched from the network while checking: libxml2 reads each
 document without network access, expands no entity and loads no DTD,

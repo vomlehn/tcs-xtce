@@ -29,15 +29,16 @@
 //! array's entry or an aggregate's member
 //! (`ExpandedNameReferenceWithPathType`), read literally, refuses a
 //! one-character name before an index or a member, such as `T[2]` or
-//! `T.m`, which its own description allows; libxml2 accepts them, and
-//! tcs-xtce follows the description, with no option (contradictory 92
-//! in docs/xtce-issues.rst).
+//! `T.m`, which its own description allows (contradictory 89 in
+//! docs/xtce-issues.rst). libxml2 accepts them, so the check here does
+//! too, and `--resolve-open path-short-name` decides, as the document is
+//! read, as it did before documents were checked.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use tcsxtce_validate::{Problem, Schema, DOMAIN_PARSER};
+use tcsxtce_validate::{Problem, Schema, DOMAIN_NAMESPACE, DOMAIN_PARSER};
 
 use crate::resolve::Resolutions;
 use crate::xinclude::Origins;
@@ -111,9 +112,96 @@ impl Version {
 pub enum Refusal {
     /// libxml2 couldn't read the document as XML; what it said.
     Unreadable(Error),
-    /// The document breaks its schema, or the schema couldn't be found
-    /// or read; what is wrong.
+    /// The document breaks its schema; every place it does.
+    Invalid(Invalid),
+    /// The schema couldn't be found or read; why.
     Refused(Error),
+}
+
+/// One place a document breaks its schema.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Found {
+    /// What is wrong there, at its place in the file it came from.
+    error: Error,
+    /// Where, in bytes in the checked text, the element's start tag and
+    /// its end tag are, each from its `<` to after its `>` (the same span
+    /// twice for an empty element); `None` where the element couldn't be
+    /// found.
+    tags: Option<[(usize, usize); 2]>,
+}
+
+/// Every place a document breaks its schema, in the order libxml2 found
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invalid {
+    /// Each place.
+    found: Vec<Found>,
+    /// The schema's version.
+    version: Version,
+    /// The schema's file.
+    path: PathBuf,
+}
+
+impl Invalid {
+    /// Gives the refusal as one error: the first place as its place, and
+    /// every other place after it.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    pub fn error(&self) -> Error {
+        let all = self.found.iter().map(|f| f.error.clone()).collect();
+        combine(all, self.version, &self.path)
+    }
+
+    /// Gives the refusal as one error led by this crate's own reader's
+    /// refusal, where that is at an element the schema refuses: the
+    /// reader's words say more of what it found than the schema's. The
+    /// schema's other places follow it.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The checked text.
+    /// * `own`  - The reader's refusal, at its place in `text`.
+    ///
+    /// # Returns
+    ///
+    /// The error, with `own` still at its place in `text`; `None` where
+    /// `own` isn't at an element the schema refuses.
+    pub fn led_by(&self, text: &str, own: &Error) -> Option<Error> {
+        if own.line == 0 {
+            return None;
+        }
+        let at = offset_of(text, own.line, own.column.max(1));
+        // In a tag of the element; else just after one, where the reader
+        // finds an element ends too soon; else, for a place libxml2 could
+        // give only by its line, on that line.
+        let within = |f: &Found| {
+            f.tags.is_some_and(|tags| {
+                tags.iter().any(|&(from, to)| from <= at && at < to)
+            })
+        };
+        let after = |f: &Found| {
+            f.tags
+                .is_some_and(|tags| tags.iter().any(|&(_, to)| at == to))
+        };
+        let on_line = |f: &Found| f.tags.is_none() && f.error.line == own.line;
+        let k = self
+            .found
+            .iter()
+            .position(within)
+            .or_else(|| self.found.iter().position(after))
+            .or_else(|| self.found.iter().position(on_line))?;
+        let mut all = vec![own.clone()];
+        all.extend(
+            self.found
+                .iter()
+                .enumerate()
+                .filter(|&(i, _)| i != k)
+                .map(|(_, f)| f.error.clone()),
+        );
+        Some(combine(all, self.version, &self.path))
+    }
 }
 
 /// Each schema read, by its file, kept while the program runs.
@@ -225,9 +313,7 @@ pub fn check_document(
 ) -> std::result::Result<(), Refusal> {
     let foreign = match origins {
         Some(o) => o.foreign().is_some(),
-        None => {
-            crate::namespace::first_foreign(doc.text().as_bytes()).is_some()
-        }
+        None => crate::namespace::first_foreign_in(doc).is_some(),
     };
     if foreign {
         return Ok(());
@@ -270,9 +356,13 @@ pub fn check(
     let unreadable = problems.iter().all(|p| p.domain == DOMAIN_PARSER);
     let lines = Lines::new(text);
     let prefix = xtce_prefix(doc);
-    let mut placed: Vec<Error> = Vec::new();
+    let excused = excused_by_readings(&problems, resolve);
+    let mut found: Vec<Found> = Vec::new();
     let mut seen: Vec<Option<String>> = Vec::new();
     for p in &problems {
+        if excused.contains(&(p.node_path.clone(), attribute_named(p))) {
+            continue;
+        }
         // An identity constraint's complaint at a node already refused,
         // such as a key whose field is the value refused, says nothing
         // more.
@@ -281,7 +371,14 @@ pub fn check(
         }
         seen.push(p.node_path.clone());
         let at = p.node_path.as_deref().and_then(|n| place(doc, n));
-        let message = words(p, at.as_ref(), &prefix, version);
+        let mut message = words(p, at.as_ref(), &prefix, version);
+        if alias_reading_takes(p) {
+            message.push_str(
+                "; or, if it names an item through an alias's namespace, \
+                 as namespace:alias, which XTCE 1.3 reserves ':' for, give \
+                 \x01--resolve-open alias-refs:namespace to read it so",
+            );
+        }
         let offset = at
             .as_ref()
             .map(|a| attribute(p, a).map_or(a.offset, |x| x.2))
@@ -301,17 +398,136 @@ pub fn check(
                 }
             }
         };
-        placed.push(match origins {
-            Some(o) => o.relocate(text, e),
-            None => e,
+        found.push(Found {
+            error: match origins {
+                Some(o) => o.relocate(text, e),
+                None => e,
+            },
+            tags: at.map(|a| a.tags),
         });
     }
-    let e = combine(placed, version, &path);
+    if found.is_empty() {
+        return Ok(());
+    }
+    let invalid = Invalid {
+        found,
+        version,
+        path,
+    };
     Err(if unreadable {
-        Refusal::Unreadable(e)
+        Refusal::Unreadable(invalid.error())
     } else {
-        Refusal::Refused(e)
+        Refusal::Invalid(invalid)
     })
+}
+
+/// Names the attribute a problem is about, as libxml2 writes it.
+///
+/// # Arguments
+///
+/// * `p` - The problem.
+///
+/// # Returns
+///
+/// The attribute's name, such as `parameterRef` or
+/// `{http://www.w3.org/XML/1998/namespace}lang`; `None` for an element's
+/// text or content.
+fn attribute_named(p: &Problem) -> Option<String> {
+    quoted(&p.message, ", attribute '").map(str::to_string)
+}
+
+/// Finds the values a chosen `--resolve-open` reading accepts though the
+/// schema refuses them, so that the reading, not the schema, decides.
+///
+/// Under `alias-refs:namespace` (contradictory 70), a reference may name
+/// an item by an alias, as `namespace:alias`, which no pattern of the
+/// schema's references allows, since none allows a `:`. A reference the
+/// schema's pattern refuses is excused when it holds a `:` and is one
+/// the pattern allows once each step's `namespace:` is read as one
+/// character of a name, so that the alias stands as the rest of the
+/// name: `ops:v2:T1` as `NT1`, and `/S/ops:A[2]` as `/S/NA[2]`. The
+/// reader then judges the alias, as it did before documents were
+/// checked.
+///
+/// # Arguments
+///
+/// * `problems` - What libxml2 reported.
+/// * `resolve`  - The readings chosen.
+///
+/// # Returns
+///
+/// Each excused value's node path and attribute, as [`attribute_named`]
+/// gives it; every problem there, the pattern's and the type's that
+/// follows it, is left out.
+fn excused_by_readings(
+    problems: &[Problem],
+    resolve: &Resolutions,
+) -> Vec<(Option<String>, Option<String>)> {
+    if !resolve.is("alias-refs", "namespace") {
+        return Vec::new();
+    }
+    problems
+        .iter()
+        .filter(|p| alias_reading_takes(p))
+        .map(|p| (p.node_path.clone(), attribute_named(p)))
+        .collect()
+}
+
+/// Says whether a value the schema's pattern refuses is one that
+/// `--resolve-open alias-refs:namespace` reads: it holds a `:`, and the
+/// pattern allows it once each step's `namespace:` is read as one
+/// character of a name (see
+/// [`excused_by_readings`]).
+///
+/// # Arguments
+///
+/// * `p` - What libxml2 reported.
+///
+/// # Returns
+///
+/// Whether it is such a pattern refusal.
+fn alias_reading_takes(p: &Problem) -> bool {
+    if p.code != PATTERN || p.domain == DOMAIN_PARSER {
+        return false;
+    }
+    let (Some(value), Some(pattern)) = (&p.str1, &p.str2) else {
+        return false;
+    };
+    if !value.contains(':') {
+        return false;
+    }
+    // Each step's namespace stands as one character of a name, so that
+    // the alias is judged as the rest of the name, and whether a name of
+    // one character may have an index or a member is left to
+    // path-short-name, as the reader leaves it (contradictory 89).
+    let names: Vec<String> = value
+        .split('/')
+        .map(|step| match step.rsplit_once(':') {
+            Some((_, alias)) => format!("N{alias}"),
+            None => step.to_string(),
+        })
+        .collect();
+    crate::regex::compile_pattern(pattern)
+        .is_ok_and(|dfa| dfa_accepts(&dfa, &names.join("/")))
+}
+
+/// Says whether an automaton accepts the whole of a string.
+///
+/// # Arguments
+///
+/// * `dfa` - The automaton.
+/// * `s`   - The string.
+///
+/// # Returns
+///
+/// Whether it does.
+fn dfa_accepts(dfa: &crate::model::Dfa, s: &str) -> bool {
+    crate::packet::dfa_accepts(
+        &dfa.starts,
+        &dfa.trans,
+        &dfa.accept,
+        s.as_bytes(),
+    )
 }
 
 /// Reads a document checked against its schema first, as reading a whole
@@ -347,6 +563,15 @@ pub fn checked<T>(
     match check_document(doc, resolve, origins) {
         Ok(()) => read().map_err(placed),
         Err(Refusal::Refused(e)) => Err(e),
+        // The reader's own refusal, where it is at an element the schema
+        // refuses, says more of what it found there: it leads.
+        Err(Refusal::Invalid(invalid)) => Err(match read() {
+            Err(own) => match invalid.led_by(doc.text(), &own) {
+                Some(e) => placed(e),
+                None => invalid.error(),
+            },
+            Ok(_) => invalid.error(),
+        }),
         Err(Refusal::Unreadable(e)) => match read() {
             Err(own) => Err(placed(own)),
             Ok(_) => Err(e),
@@ -357,6 +582,10 @@ pub fn checked<T>(
 /// libxml2's `XML_SCHEMAV_CVC_IDC`: an identity constraint (a key, a
 /// unique constraint or a key reference) broken.
 const IDC: i32 = 1877;
+
+/// libxml2's code for a value its type's pattern doesn't match,
+/// XML_SCHEMAV_CVC_PATTERN_VALID.
+const PATTERN: i32 = 1839;
 
 /// Makes one error of each place refused.
 ///
@@ -421,6 +650,9 @@ struct Place {
     /// Its text as written, with its references, where it holds text
     /// and no element; `None` otherwise.
     text: Option<String>,
+    /// Where its start tag and its end tag are, as [`Found::tags`] holds
+    /// them.
+    tags: [(usize, usize); 2],
 }
 
 /// Lists a start tag's attributes, as [`Place::attrs`] holds them.
@@ -500,6 +732,7 @@ fn place(doc: &Decoded<'_>, path: &str) -> Option<Place> {
         parent: None,
         attrs: attributes(text, &root),
         text: None,
+        tags: [(0, 0); 2],
     };
     // How deep the reader is, the root 1; the element found so far is at
     // `at`; each step counts the children of that element it names.
@@ -520,6 +753,7 @@ fn place(doc: &Decoded<'_>, path: &str) -> Option<Place> {
                             parent: Some(found.element),
                             attrs: attributes(text, &t),
                             text: None,
+                            tags: [(0, 0); 2],
                         };
                         at = depth;
                         count = 0;
@@ -536,6 +770,22 @@ fn place(doc: &Decoded<'_>, path: &str) -> Option<Place> {
             Event::Text(_) => {}
         }
     }
+    // Where its end tag ends: after the end of the element found.
+    while depth >= at {
+        match r.next_event().ok()? {
+            Event::Start(_) => depth += 1,
+            Event::End => depth -= 1,
+            Event::Text(_) => {}
+        }
+    }
+    let end = r.reached();
+    let start_end = found.offset + text[found.offset..].find('>')? + 1;
+    let end_start = if end <= start_end {
+        found.offset
+    } else {
+        text[..end].rfind("</")?
+    };
+    found.tags = [(found.offset, start_end), (end_start, end)];
     // The element's text as written, from the end of its start tag to
     // the start of its end tag, where it holds no element.
     if let Some(start) = text[found.offset..].find('>') {
@@ -720,7 +970,22 @@ fn type_words(ty: &str) -> String {
         "dateTime" => {
             "a date and time, such as 2026-12-25T12:00:00Z".to_string()
         }
-        "duration" => "a duration, such as PT1S or P1DT2H".to_string(),
+        "duration" | "RelativeTimeType" => {
+            "a duration, such as PT1S, PT0.5S or P1DT2H".to_string()
+        }
+        "ByteOrderType" => "mostSignificantByteFirst, \
+                            leastSignificantByteFirst, or byte numbers from \
+                            0 to 15 separated by commas with no spaces, such \
+                            as 3,2,1,0"
+            .to_string(),
+        "EpochType" => "a date, such as 1970-01-01, a date and time, such \
+                        as 1970-01-01T00:00:00Z, or one of TAI, J2000, UNIX \
+                        and GPS"
+            .to_string(),
+        "FixedIntegerValueType" => "a whole number, such as 12, or 0x then \
+                                    hexadecimal digits, 0o then octal \
+                                    digits, or 0b then binary digits"
+            .to_string(),
         "anyURI" => "a URI".to_string(),
         "language" => "a language tag, such as en or en-GB".to_string(),
         _ => format!("a value of the schema's type {}", written(ty, "")),
@@ -792,20 +1057,71 @@ fn pattern_words(pattern: &str) -> Option<&'static str> {
     })
 }
 
-/// Puts a problem libxml2 found into plain words: what was found, where,
-/// what the schema expects, and how to put it right, naming things as
-/// the document writes them.
+/// Says whether a value is written as XML Schema writes an
+/// `xs:duration`: an optional `-`, `P`, then years, months and days, then
+/// `T` and hours, minutes and seconds, each a number followed by its
+/// letter, in that order, with at least one, and a `T` only before a time
+/// (W3C, "XML Schema Definition Language (XSD) 1.1 Part 2: Datatypes",
+/// 2012, 3.3.6, <https://www.w3.org/TR/xmlschema11-2/#duration>).
+/// A number is digits, and only the seconds may have a fraction, with
+/// digits on at least one side of its `.`.
 ///
 /// # Arguments
 ///
-/// * `p`       - The problem.
-/// * `at`      - The element it is at, if it could be found.
-/// * `prefix`  - The prefix the document writes XTCE's elements with.
-/// * `version` - The version whose schema refuses it.
+/// * `v` - The value.
 ///
 /// # Returns
 ///
-/// The words.
+/// Whether it is so written, whatever its size.
+fn is_duration(v: &str) -> bool {
+    let v = v.strip_prefix('-').unwrap_or(v);
+    let Some(rest) = v.strip_prefix('P') else {
+        return false;
+    };
+    let (date, time) = match rest.split_once('T') {
+        Some((d, t)) if !t.is_empty() => (d, Some(t)),
+        Some(_) => return false,
+        None => (rest, None),
+    };
+    // Each part's numbers and letters, in order, each letter once.
+    let parts = |s: &str, letters: &[char], fraction: bool| -> Option<usize> {
+        let mut next = 0;
+        let mut count = 0;
+        let mut number = String::new();
+        for c in s.chars() {
+            if c.is_ascii_digit() || (fraction && c == '.') {
+                number.push(c);
+                continue;
+            }
+            let at = letters.iter().position(|&l| l == c)?;
+            let digits = number.chars().filter(char::is_ascii_digit).count();
+            let points = number.matches('.').count();
+            if at < next
+                || digits == 0
+                || points > 1
+                || (points == 1 && c != 'S')
+            {
+                return None;
+            }
+            next = at + 1;
+            count += 1;
+            number.clear();
+        }
+        number.is_empty().then_some(count)
+    };
+    let Some(d) = parts(date, &['Y', 'M', 'D'], false) else {
+        return false;
+    };
+    let t = match time {
+        None => 0,
+        Some(t) => match parts(t, &['H', 'M', 'S'], true) {
+            Some(n) if n > 0 => n,
+            _ => return false,
+        },
+    };
+    d + t > 0
+}
+
 /// Finds the attribute a problem is about among its element's.
 ///
 /// # Arguments
@@ -831,6 +1147,20 @@ fn attribute<'p>(
     })
 }
 
+/// Puts a problem libxml2 found into plain words: what was found, where,
+/// what the schema expects, and how to put it right, naming things as
+/// the document writes them.
+///
+/// # Arguments
+///
+/// * `p`       - The problem.
+/// * `at`      - The element it is at, if it could be found.
+/// * `prefix`  - The prefix the document writes XTCE's elements with.
+/// * `version` - The version whose schema refuses it.
+///
+/// # Returns
+///
+/// The words.
 fn words(
     p: &Problem,
     at: Option<&Place>,
@@ -865,6 +1195,11 @@ fn words(
     let fix_value = "correct the value";
     let bound = p.str2.as_deref().unwrap_or("");
     match p.code {
+        _ if p.domain == DOMAIN_NAMESPACE => format!(
+            "this breaks the rules of XML namespaces, which libxml2 checks \
+             as it reads the document: {m}; declare the namespace with an \
+             xmlns attribute, or correct the prefix"
+        ),
         _ if p.domain == DOMAIN_PARSER => format!(
             "this isn't XML that libxml2 can read: {m}; correct the XML \
              here"
@@ -872,6 +1207,19 @@ fn words(
         // XML_SCHEMAV_CVC_DATATYPE_VALID_1_2_1, _2 and _3.
         1824..=1826 => {
             let ty = quoted(m, " type '").unwrap_or("");
+            let local = ty.rsplit([':', '}']).next().unwrap_or(ty);
+            if matches!(local, "duration" | "RelativeTimeType")
+                && is_duration(value)
+            {
+                // libxml2 holds a duration's days in a long and its
+                // seconds in a double, and refuses one beyond them.
+                return format!(
+                    "{holder} is \"{value}\", a duration too long for \
+                     libxml2, which checks the document against {schema}, \
+                     to hold; tcs-xtce takes only times below 2^63 \
+                     seconds; write a shorter one"
+                );
+            }
             format!(
                 "{holder} is \"{value}\", which isn't {}: {schema} requires \
                  one there; {fix_value}",
@@ -1245,6 +1593,35 @@ mod tests {
         p.domain = DOMAIN_PARSER;
         let w = words(&p, None, "", Version::V1_3);
         assert!(w.contains("isn't XML that libxml2 can read"), "{w}");
+    }
+
+    #[test]
+    fn durations_are_recognised_as_xml_schema_writes_them() {
+        for d in [
+            "P1Y",
+            "PT1S",
+            "-P1DT2H",
+            "PT.25S",
+            "PT5.S",
+            "P1Y2M3DT4H5M6.5S",
+            "P18446744073709551616D",
+        ] {
+            assert!(is_duration(d), "{d}");
+        }
+        for d in [
+            "P",
+            "PT",
+            "1S",
+            "P1S",
+            "PT1H2D",
+            "P1M1Y",
+            "PT1.5M",
+            "PT.S",
+            "10 seconds",
+            "P1DT",
+        ] {
+            assert!(!is_duration(d), "{d}");
+        }
     }
 
     #[test]

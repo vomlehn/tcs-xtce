@@ -2,12 +2,13 @@
 //! with libxml2, before it is read: each kind of problem libxml2 reports
 //! is put into plain words, at its place, every place refused is listed,
 //! the schema is looked for first where `--schema-dir` says, and a
-//! reference to a one-character name's index or member is accepted, as
-//! the schema's description of the type says (contradictory 92).
+//! reference to a one-character name's index or member is left by the
+//! check to `--resolve-open path-short-name` (contradictory 89).
 
 mod xtce;
 
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::validate::{self, Version};
 use tcsxtce_parse::xml::Error;
 use tcsxtce_parse::Document;
 use xtce::{mission, NS};
@@ -46,7 +47,28 @@ fn with(from: &str, to: &str) -> String {
     mission(&BASE.replacen(from, to, 1), "")
 }
 
-/// Reads a document that must be refused.
+/// Checks a document that the schema must refuse against it, as reading
+/// it does first.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The refusal, in the schema's words.
+fn refused(text: &str) -> Error {
+    let doc = tcsxtce_parse::xml::decode(text.as_bytes()).unwrap();
+    match validate::check(&doc, Version::V1_3, &Resolutions::default(), None) {
+        Ok(()) => panic!("checked, though it breaks the schema:\n{text}"),
+        Err(validate::Refusal::Invalid(i)) => i.error(),
+        Err(
+            validate::Refusal::Unreadable(e) | validate::Refusal::Refused(e),
+        ) => e,
+    }
+}
+
+/// Reads a document that must be refused, as a program does.
 ///
 /// # Arguments
 ///
@@ -55,7 +77,7 @@ fn with(from: &str, to: &str) -> String {
 /// # Returns
 ///
 /// The error.
-fn refused(text: &str) -> Error {
+fn read_refused(text: &str) -> Error {
     match Document::read_at(text.as_bytes(), None, &Resolutions::default()) {
         Ok(_) => panic!("read, though it breaks the schema:\n{text}"),
         Err(e) => e,
@@ -262,10 +284,13 @@ fn every_place_refused_is_listed() {
     let e = refused(&text);
     assert!(e.message.contains("signed"), "{e}");
     assert!(e.message.contains("and 1 more place the XTCE 1.3"), "{e}");
+    // The second is at its attribute, on the line of its element.
     let second = line_of(&text, "<IntegerDataEncoding");
+    let line = text.lines().nth(second - 1).unwrap();
+    let column = line.find("sizeInBits").unwrap() + 1;
     assert!(
         e.message.contains(&format!(
-            "line {second}, column 9: attribute sizeInBits"
+            "line {second}, column {column}: attribute sizeInBits"
         )),
         "{e}"
     );
@@ -284,7 +309,7 @@ fn a_follow_on_complaint_at_a_place_already_refused_is_left_out() {
 fn malformed_xml_is_refused_in_the_readers_own_words() {
     // libxml2 can't read it; tcs-xtce's own reader says why, as before.
     let text = mission(BASE, "").replace("</SpaceSystem>", "</SpaceSystm>");
-    let e = refused(&text);
+    let e = read_refused(&text);
     assert!(e.message.contains("does not match"), "{e}");
 }
 
@@ -328,26 +353,29 @@ fn a_schema_libxml2_cant_use_is_refused_saying_what_to_do() {
 }
 
 #[test]
-fn a_one_character_name_may_have_an_index_or_a_member() {
-    // Contradictory 92: ExpandedNameReferenceWithPathType's pattern, read
-    // literally, refuses these; its description allows them, and
-    // tcs-xtce follows the description, as libxml2 does.
-    let check = |value: &str| {
-        let text =
-            with(r#"parameterRef="P""#, &format!(r#"parameterRef="{value}""#));
-        let doc = tcsxtce_parse::xml::decode(text.as_bytes()).unwrap();
-        tcsxtce_parse::validate::check(
-            &doc,
-            tcsxtce_parse::validate::Version::V1_3,
-            &Resolutions::default(),
-            None,
-        )
+fn a_one_character_name_with_an_index_or_a_member_is_left_to_a_reading() {
+    // Contradictory 89: ExpandedNameReferenceWithPathType's pattern, read
+    // literally, refuses these, and its description allows them. libxml2
+    // accepts them, so the check does, and path-short-name decides.
+    let text = |value: &str| {
+        with(r#"parameterRef="P""#, &format!(r#"parameterRef="{value}""#))
     };
-    for ok in ["T[2]", "T.m", "T[2].m", "T[2][3]"] {
-        assert!(check(ok).is_ok(), "{ok}: {:?}", check(ok));
+    let check = |value: &str| {
+        let t = text(value);
+        let doc = tcsxtce_parse::xml::decode(t.as_bytes()).unwrap();
+        validate::check(&doc, Version::V1_3, &Resolutions::default(), None)
+            .is_ok()
+    };
+    let any_name = Resolutions::parse(["path-short-name:any-name"]).unwrap();
+    for short in ["T[2]", "T.m", "T[2].m", "T[2][3]"] {
+        assert!(check(short), "{short} was refused by the check");
+        let e = read_refused(&text(short));
+        assert!(e.message.contains("path-short-name"), "{short}: {e}");
+        let read = Document::read_at(text(short).as_bytes(), None, &any_name);
+        assert!(read.is_ok(), "{short}: {:?}", read.err());
     }
     for bad in ["T[x]", "a:b"] {
-        assert!(check(bad).is_err(), "{bad} was accepted");
+        assert!(!check(bad), "{bad} was accepted by the check");
     }
 }
 
@@ -356,8 +384,7 @@ fn the_callback_reader_checks_too() {
     let text = with(r#"signed="false""#, r#"signed="yes""#);
     let mut tree = tcsxtce_parse::handler::Tree;
     let e = tcsxtce_parse::handler::parse(text.as_bytes(), &mut tree)
-        .err()
-        .expect("refused");
+        .expect_err("refused");
     assert!(e.message.contains("attribute signed"), "{e}");
 }
 
@@ -366,7 +393,10 @@ fn an_included_files_problem_is_given_in_that_file() {
     let dir = tempfile::tempdir().unwrap();
     let inner = format!(
         "<SpaceSystem xmlns=\"{NS}\" name=\"Inner\">\n\
-         <TelemetryMetaData>\n<Bogus/>\n</TelemetryMetaData>\n</SpaceSystem>\n"
+         <TelemetryMetaData><ParameterTypeSet>\n\
+         <IntegerParameterType name=\"T\"><IntegerDataEncoding \
+         sizeInBits=\"0\"/>\n</IntegerParameterType></ParameterTypeSet>\n\
+         </TelemetryMetaData></SpaceSystem>\n"
     );
     std::fs::write(dir.path().join("inner.xtce"), inner).unwrap();
     let top = format!(
@@ -378,9 +408,34 @@ fn an_included_files_problem_is_given_in_that_file() {
     std::fs::write(&path, &top).unwrap();
     let r = Resolutions::parse(["xinclude:xml"]).unwrap();
     let e = Document::read_at(top.as_bytes(), Some(&path), &r).unwrap_err();
-    assert!(e.message.contains("inner.xtce at 3:1"), "{e}");
-    assert!(e.message.contains("<Bogus> isn't allowed here"), "{e}");
+    assert!(e.message.contains("inner.xtce at 3:"), "{e}");
+    assert!(
+        e.message.contains("sizeInBits of <IntegerDataEncoding>"),
+        "{e}"
+    );
     assert_eq!(e.line, 2, "{e}");
+}
+
+#[test]
+fn the_readers_own_words_lead_where_it_refuses_the_same_element() {
+    // The reader refuses <Foo> as the schema does, in its own words; the
+    // schema's other refusal follows.
+    let text = with("<ContainerSet>", "<Foo/><ContainerSet>")
+        .replace(r#"sizeInBits="8""#, r#"sizeInBits="0""#);
+    let e = read_refused(&text);
+    assert!(e.message.starts_with("unexpected element <Foo>"), "{e}");
+    assert_eq!(e.line, line_of(&text, "<Foo/>"), "{e}");
+    assert!(e.message.contains("and 1 more place the XTCE 1.3"), "{e}");
+    assert!(e.message.contains("attribute sizeInBits"), "{e}");
+    assert!(!e.message.contains("<Foo> isn't allowed here"), "{e}");
+}
+
+#[test]
+fn the_schemas_words_stand_where_the_reader_refuses_elsewhere_or_not() {
+    // The reader takes sizeInBits="0" (a later check refuses it), so the
+    // schema's words are given.
+    let e = read_refused(&with(r#"sizeInBits="8""#, r#"sizeInBits="0""#));
+    assert!(e.message.contains("attribute sizeInBits of"), "{e}");
 }
 
 /// Each document from the ref-pattern branch's tests of the schema's
@@ -526,4 +581,38 @@ fn each_value_the_facets_allow_is_read() {
             Document::read_at(fixed.as_bytes(), None, &Resolutions::default());
         assert!(read.is_ok(), "{says}: {:?}", read.err());
     }
+}
+
+/// Encodes text as UTF-16, little-endian, with its byte order mark.
+///
+/// # Arguments
+///
+/// * `text` - The text.
+///
+/// # Returns
+///
+/// Its bytes.
+fn utf16(text: &str) -> Vec<u8> {
+    let mut b = vec![0xFF, 0xFE];
+    for u in text.encode_utf16() {
+        b.extend(u.to_le_bytes());
+    }
+    b
+}
+
+#[test]
+fn a_utf16_document_is_checked_as_its_utf8_twin_is() {
+    let decl = "<?xml version='1.0' encoding='UTF-16'?>";
+    let good = format!("{decl}{}", mission(BASE, ""));
+    let r = Resolutions::default();
+    let read = Document::read_at(&utf16(&good), None, &r);
+    assert!(read.is_ok(), "{:?}", read.err());
+    let bad = good.replace(r#"sizeInBits="8""#, r#"sizeInBits="0""#);
+    let e = Document::read_at(&utf16(&bad), None, &r).unwrap_err();
+    assert!(e.message.contains("is 0, less than 1"), "{e}");
+    // A document in no namespace isn't checked, whatever its encoding,
+    // as no schema says what it may hold.
+    let plain = format!("{decl}<SpaceSystem name='a'/>");
+    let read = Document::read_at(&utf16(&plain), None, &r);
+    assert!(read.is_ok(), "{:?}", read.err());
 }

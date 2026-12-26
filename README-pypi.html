@@ -287,7 +287,22 @@ href="https://pypi.org/project/tcsxtce/">tcsxtce</a>, the packet runtime
 that the generated Python code imports. It installs no commands. It
 needs Python 3.10 or later and nothing else from PyPI. Its wheels serve
 every Python from 3.10 on; where there is no wheel for the platform, pip
-builds it from source, which needs a Rust toolchain.</p>
+builds it from source, which needs a Rust toolchain, libxml2’s
+development files and libclang (<code>libxml2-dev</code> and
+<code>libclang-dev</code> on Debian and Ubuntu,
+<code>libxml2-devel</code> and <code>clang-devel</code> on Fedora and
+RHEL).</p>
+<p>Every document is checked against OMG’s XTCE 1.3 schema, with
+libxml2, before it is read. A wheel carries the libxml2 it was built
+with, which maturin copies into it, so libxml2 need not be installed to
+use one. The schema it can’t carry: OMG doesn’t allow it to be shipped.
+Download it once from <a
+href="https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd"
+class="uri">https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd</a>
+and save it as <code>~/.local/share/tcs-xtcee/xtce-1.3.xsd</code>, or
+give <code>Mission(..., schema_dir=...)</code> a directory holding it as
+<code>xtce-1.3.xsd</code>; a document read without it is refused, saying
+so.</p>
 <h2 id="using-it">Using it</h2>
 <p>Reading a document into a tree, and writing it:</p>
 <div class="sourceCode" id="cb2"><pre

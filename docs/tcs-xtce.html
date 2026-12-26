@@ -664,15 +664,7 @@ the <tt class="docutils literal">tcsxtce</tt> built with it.</dd>
 <p>Both need libxml2, which the system's installer installs with them.
 Reading XTCE needs OMG's XTCE 1.3 schema too, which OMG doesn't allow
 them to carry: see <a class="reference internal" href="#finding-omg-s-schema">Finding OMG's schema</a>.</p>
-<hr class="docutils" />
-<p>Requirements: the README's &quot;Building&quot; lists them all, and <tt class="docutils literal">make
-<span class="pre">install-tools</span></tt> installs them. In short: <tt class="docutils literal">curl</tt>, <tt class="docutils literal">xmllint</tt>, Python
-3.11 or later (the packages themselves run on 3.10), a Rust toolchain
-1.92 or later with <tt class="docutils literal">rustfmt</tt>, a C11 and a C++23 compiler, fontconfig's
-headers, <tt class="docutils literal">rst2html</tt>, and a checkout of tcs-helpers beside this one;
-and clang, only for the examples' link-time optimized builds.
-=======
-Install the two together, of the same version, with the system's own
+<p>Install the two together, of the same version, with the system's own
 installer, which fetches what they depend on:</p>
 <pre class="code sh literal-block">
 sudo<span class="whitespace"> </span>apt<span class="whitespace"> </span>install<span class="whitespace"> </span>./tcsxtce_&lt;version&gt;-1_amd64.deb<span class="whitespace"> </span>./tcs-xtce_&lt;version&gt;-1_amd64.deb<span class="whitespace">
@@ -1016,7 +1008,17 @@ a space or a tab, as the XTCE 1.3 schema requires there (its pattern
 </pre>
 <p>So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
-schema allows. This refuses documents that earlier versions of
+schema allows. There is one exception, which is asked for: a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading that takes a value the schema refuses has
+the reading, not the schema, decide it. That is
+<tt class="docutils literal"><span class="pre">alias-refs:namespace</span></tt>, which reads a reference with <tt class="docutils literal">:</tt> as naming
+an item through an alias (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>, and its reading in the
+list below).</p>
+<p>Where tcs-xtce's own reader refuses the document at an element the
+schema refuses too, its words are given for that place instead of the
+schema's, since they say more of what was found, such as where a
+spelling comes from or which form of XTCE it belongs to; every other
+place the schema refuses is listed after it. This refuses documents that earlier versions of
 tcs-xtce read, which broke the schema in ways their own reader didn't
 check.</p>
 <p>What is checked is the document with what it includes put in place
@@ -1033,7 +1035,9 @@ their names alone, as Yamcs does; then it is read unchecked.</p>
 <p>libxml2 accepts a reference to an array's entry or an aggregate's member
 whose name is one character long, such as <tt class="docutils literal">T[2]</tt> or <tt class="docutils literal">T.m</tt>, which the
 schema's pattern, read literally, refuses and the schema's description
-of the type allows; tcs-xtce follows the description (<a class="reference external" href="xtce-issues.html#contradictory-92">contradictory 92</a>).</p>
+of the type allows; the check leaves it to <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">path-short-name</span></tt>, which refuses it by default as the document is read
+(<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>).</p>
 <p>Nothing is fetched from the network while checking: libxml2 reads each
 document without network access, expands no entity and loads no DTD,
 and the schema of XML's own namespace, which OMG's schema imports, is
@@ -12987,6 +12991,17 @@ XTCE 1.3 schema and the Element Description: no reference names an
 item through an alias, and a reference with <tt class="docutils literal">:</tt> names nothing,
 which is an issue; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt> reads it
 as <tt class="docutils literal">namespace:alias</tt>, as the XTCE 1.3 specification allows.</p>
+<p>The check of every document against the XTCE 1.3 schema, which comes
+before reading it (see <a class="reference internal" href="#checking-documents-against-omg-s-schema">Checking documents against OMG's schema</a>),
+refuses a reference with <tt class="docutils literal">:</tt> by default, naming
+<tt class="docutils literal"><span class="pre">alias-refs:namespace</span></tt>. Under <tt class="docutils literal"><span class="pre">alias-refs:namespace</span></tt>, the check
+leaves to the reader each reference the schema's pattern refuses
+only for its aliases: one that has a <tt class="docutils literal">:</tt> and that the pattern
+allows once each step's <tt class="docutils literal">namespace:</tt> is read as one character of a
+name, so that <tt class="docutils literal">ops:v2:T1</tt> is judged as <tt class="docutils literal">NT1</tt>. Whether an alias of
+one character may have an index or a member after it is left to
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-short-name</span></tt> (<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>), as for any
+name.</p>
 </li>
 <li><p id="reading-contradictory-71"><tt class="docutils literal">spanOfInterestInSamples</tt> <strong>for a change per second</strong> (<a class="reference external" href="xtce-issues.html#contradictory-71">contradictory
 71</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-span:samples</span></tt>, tcs-xtce 0's
@@ -13144,21 +13159,6 @@ there do the readings differ (<tt class="docutils literal"><span class="pre">--r
 <span class="pre">alarm-context-count:reject</span></tt>). The reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">alarm-context-count:one-count</span></tt>, which
 <tt class="docutils literal"><span class="pre">alarm-context-count:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
-</li>
-</ol>
-<ol class="arabic" start="92">
-<li><p id="reading-contradictory-92"><strong>A one-character name before an index or a member in a reference</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-92">contradictory 92</a>). tcs-xtce follows the type's description: a
-reference such as <tt class="docutils literal">T[2]</tt>, <tt class="docutils literal">T.m</tt>, <tt class="docutils literal"><span class="pre">T[2].m</span></tt> or <tt class="docutils literal"><span class="pre">T[2][3]</span></tt> is
-valid, as one with a longer name is, and checking a document against
-the schema, which libxml2 does, accepts it. A reference the pattern
-refuses for any other reason, such as <tt class="docutils literal">T[x]</tt> or <tt class="docutils literal">a:b</tt>, is
-refused.</p>
-<p>Why no option: by the user's decision of 2026-12-25. The usual
-default, refusing the input that relies on the point, would refuse a
-reference to a member of any parameter whose name is one character
-long, which the description plainly allows; the user chose to follow
-the description alone, as libxml2 does.</p>
 </li>
 </ol>
 </div>
