@@ -5114,7 +5114,10 @@ doesn't arise.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-156">undefined 156 in the manual</a>.</p>
 <p>A reading to come: <tt class="docutils literal"><span class="pre">per-values</span></tt>, the verifier counted as absent for
 the argument values its list leaves out, the rules of incomplete 12 and
-undefined 155 then applying to those values. It waits for a way to
+undefined 155 then applying to those values: an <tt class="docutils literal">Interlock</tt> waiting
+for a stage that the values sent leave with no verifier is refused
+under <tt class="docutils literal"><span class="pre">stage-without-verifier:reject</span></tt>, and under <tt class="docutils literal">assumed</tt> is
+released when the stage before it is reached. It waits for a way to
 report a result that depends on the values a command is sent with,
 which tcs-xtce's reports, made when the document is read, can't give
 yet: a <tt class="docutils literal">failed_when</tt> that says when a parameter to set at <tt class="docutils literal">failed</tt>
@@ -7588,11 +7591,14 @@ reached; tcs-xtce takes it to be reached when the stage before it is, as
 nothing else marks it. For an alarm suspension it says only that a
 command with no verifiers at all is taken to have been released, which
 is the default stage and one no verifier checks. For an <tt class="docutils literal">Interlock</tt> it
-says nothing. tcs-xtce follows the Element Description, with no
-option, where it settles the point: for a parameter to set, and for an
-alarm suspension of a command with no verifiers at all. It carries the
-second over to an <tt class="docutils literal">Interlock</tt> of a command with no verifiers at all,
-which it releases at once.</p>
+says nothing of a stage no verifier checks, even for a command with no
+verifiers at all; it says only that the <tt class="docutils literal">Interlock</tt> &quot;is tied to a
+verifier&quot; (4.4.5.3.5.5). tcs-xtce follows the Element Description, with
+no option, where it settles the point: for a parameter to set, and for
+an alarm suspension of a command with no verifiers at all. For an
+<tt class="docutils literal">Interlock</tt>, of a command with verifiers or without, and for an alarm
+suspension of a command with some verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">stage-without-verifier</span></tt> chooses.</p>
 <p>A <tt class="docutils literal">failed</tt> stage where no <tt class="docutils literal">FailedVerifier</tt> is given isn't covered
 here: <tt class="docutils literal">failed</tt> isn't a step in the order the other stages follow, and
 a command reaches it in place of the stages after it. For a parameter to
@@ -7616,7 +7622,9 @@ pp. 16-17.</li>
 quoted, settles it for a parameter to set; 4.4.5.3.8,
 &quot;ParametersToSuspendAlarmsOnSet Element&quot;, p. 4-179, for a suspension
 at <tt class="docutils literal">release</tt> only; 4.4.5.3.5.3, &quot;verificationToWaitFor Attribute&quot;,
-p. 4-174, not addressed.</li>
+p. 4-174, not addressed; 4.4.5.3.5.5, &quot;suspendable Attribute&quot;,
+p. 4-174, says the <tt class="docutils literal">Interlock</tt> &quot;is tied to a verifier&quot;, and its
+example gives one of the stage it waits for.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-12">incomplete 12 in the manual</a>.</p>
@@ -7624,11 +7632,18 @@ p. 4-174, not addressed.</li>
 with no verifiers: the specification and the schemas leave the point
 open, and the Element Description settles it, so tcs-xtce follows it
 (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Why
-none for an <tt class="docutils literal">Interlock</tt> of a command with no verifiers: the same
-reading, that such a command has been released and every stage after
-release reached with it, leaves the <tt class="docutils literal">Interlock</tt> nothing to wait for.
-For an <tt class="docutils literal">Interlock</tt> or an alarm suspension of a command with some
-verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses.</p>
+an option for an <tt class="docutils literal">Interlock</tt> of a command with no verifiers, though
+the Element Description takes such a command to have been released: it
+says so of an alarm suspension, not of an <tt class="docutils literal">Interlock</tt>, which it ties
+to a verifier, and so leaves the point open; the default refuses it,
+and <tt class="docutils literal">assumed</tt> reads it by analogy with 4.4.5.3.7 and 4.4.5.3.8, the
+<tt class="docutils literal">Interlock</tt> released when the command is (the user, 2026-12-25). For
+an <tt class="docutils literal">Interlock</tt> or an alarm suspension of a command with some
+verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses too.</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">InterlockType</tt>'s <tt class="docutils literal">verificationToWaitFor</tt> should say when an
+<tt class="docutils literal">Interlock</tt> is released whose stage no verifier of the command
+checks, and in particular for a command with no verifiers at all.</p>
 </div>
 <div class="section" id="incomplete-28-a-readonly-parameter-in-a-parametertoset">
 <span id="incomplete-28"></span><h3>Incomplete 28: A <tt class="docutils literal">readOnly</tt> parameter in a <tt class="docutils literal">ParameterToSet</tt></h3>

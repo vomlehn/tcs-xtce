@@ -2441,6 +2441,25 @@ class CommandingTest(unittest.TestCase):
                              [("failed", when), ("complete", None)],
                              (name, unverified))
 
+    def test_interlock_without_verifiers(self):
+        """--resolve-open stage-without-verifier (incomplete 12) on
+        interlock-no-verifier.xtce, whose meta-command Hold has no
+        verifiers and an Interlock waiting for complete: reject, the
+        default, refuses it, naming the Interlock and the setting that
+        relaxes it; assumed reads the Interlock as given."""
+        doc = (MISSION / "interlock-no-verifier.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc])
+        for says in ["stage-without-verifier:reject", "meta-command /Sat/Hold",
+                     "its Interlock (given by /Sat/Hold)",
+                     "verificationToWaitFor=\"complete\"", "assumed"]:
+            self.assertIn(says, str(e.exception))
+        m = Mission([doc], resolve_open=["stage-without-verifier:assumed"])
+        self.assertEqual(m.interlock(m.meta_command(m.top, "/Sat/Hold")),
+                         {"by": "/Sat/Hold", "scope": "/Sat",
+                          "wait_for": "complete", "percent": None,
+                          "suspendable": False})
+
     def test_alarm_suspensions(self):
         self.assertEqual(
             self.m.alarm_suspensions(self.cmd),
