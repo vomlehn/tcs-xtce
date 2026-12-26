@@ -3884,6 +3884,21 @@ impl<'m> PythonEmitter<'m> {
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, 2);
         }
+        // An argument the program gives that no entry places (undefined
+        // 171): decoding never holds its value, so it fails before the
+        // packet below, never reached, would name it.
+        if let Some((_, text)) =
+            super::codec_plan::given_undecodable(ns, recs).first()
+        {
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Undecodable\", {}, {})",
+                    pstr(&n.key),
+                    pstr(text)
+                ),
+                2,
+            );
+        }
         self.scatter(n, 2);
         self.line(
             &format!("return {}, {}", self.construct(n), self.used(n)),

@@ -5846,8 +5846,56 @@ impl Dec<'_, '_, '_> {
     ///
     /// BadChecksum, if a check fails.
     fn finish(&self, n: &Shared<Node>) -> CodecResult<()> {
+        self.never_holds(n)?;
         for c in &n.get(self.plan.recs()).checks {
             self.verify(c.get(self.plan.recs()))?;
+        }
+        Ok(())
+    }
+
+    /// Fails with Undecodable for a meta-command that has an argument the
+    /// program gives that no entry places, which an include condition
+    /// compares, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171):
+    /// decoding never holds its value, even where it never reached the
+    /// condition, as the generated codecs fail too.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node decoded.
+    ///
+    /// # Errors
+    ///
+    /// Undecodable, naming the condition that compares such an argument.
+    fn never_holds(&self, n: &Shared<Node>) -> CodecResult<()> {
+        let recs = self.plan.recs();
+        let mut b = Some(*n);
+        while let Some(node) = b {
+            let m = node.get(recs);
+            if let Some(lc) = m.given.first() {
+                let key = &n.get(recs).key;
+                // The condition is in the node that has the argument, or
+                // in one derived from it, down to the one decoded.
+                let mut cond = None;
+                let mut d = Some(*n);
+                while let (Some(x), None) = (d, cond) {
+                    let xm = x.get(recs);
+                    cond = reading_cond(&xm.items, lc, recs)
+                        .or_else(|| reading_cond(&xm.own_items, lc, recs));
+                    d = xm.base;
+                }
+                return Err(CodecError {
+                    error: PacketError::Undecodable {
+                        container: F,
+                        condition: F,
+                    },
+                    field: self.plan.name_id(key),
+                    detail: cond.map_or(NO_DETAIL, |c| {
+                        self.plan.forward_id(&c.criteria)
+                    }),
+                });
+            }
+            b = m.base;
         }
         Ok(())
     }
@@ -9094,6 +9142,47 @@ pub fn describe_packet(d: &Decoded, ws: &Workspace) -> String {
     }
     out.push('}');
     out
+}
+
+/// Finds the include condition that a decoder fails with Undecodable on
+/// that compares a value, those inside others and inside transforms too,
+/// for [`Dec::never_holds`].
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `lc`    - The value.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The first such condition, in packet order, if there is one.
+fn reading_cond<'i>(
+    items: &'i [Item],
+    lc: &Shared<Local>,
+    recs: &'i Records,
+) -> Option<&'i Cond> {
+    for it in items {
+        let found = match it {
+            Item::Cond(c) => {
+                let reads = c.forward
+                    && c.criteria
+                        .iter()
+                        .flat_map(|t| t.locals(recs))
+                        .any(|l| l.same(lc));
+                if reads {
+                    return Some(c);
+                }
+                reading_cond(&c.items, lc, recs)
+            }
+            Item::Transform(t) => reading_cond(&t.get(recs).items, lc, recs),
+            _ => None,
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
 }
 
 #[cfg(test)]

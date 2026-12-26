@@ -144,6 +144,14 @@ fail; each says how to get the old behaviour back where there is a way.
 - tcs-xtcee keeps its settings in `~/.tcs/tcs-xtcee/settings`; a file in
   the old place, under `$XDG_CONFIG_HOME`, is not read, so move it.
   ([#118](https://github.com/vomlehn/tcs-xtce/pull/118))
+- A container entry that places a parameter whose `ParameterProperties`
+  give `dataSource` `derived`, `local` or `ground` is refused by default,
+  as XTCE doesn't say what it means (undefined 170, in
+  [the issues document][issues]): `--resolve-open
+  packet-data-source:decode-as-telemetered`, or
+  `packet-data-source:tcsxtce-0`, reads it from the packet as 0.8.1 did, and `--match-implementation
+  packet-data-source:yamcs` reads a `ground` parameter so, as Yamcs does.
+  (PRNUM)
 
 ### Added
 
@@ -345,6 +353,14 @@ fail; each says how to get the old behaviour back where there is a way.
   an entry whose condition is then false is skipped, with a warning
   naming it when the document is read.
   ([#310](https://github.com/vomlehn/tcs-xtce/pull/310))
+- `--resolve-open condition-unplaced-argument:argument-value`: a command
+  entry's `IncludeCondition` that compares an argument no entry places
+  tests the value the program gives it, and decoding such a command fails
+  with `Undecodable` (undefined 171, in [the issues document][issues]).
+  By default such a condition is refused, as before, now naming the
+  point; `--match-implementation condition-unplaced-argument:yamcs`
+  leaves the condition of an `ArgumentRefEntry` or a `FixedValueEntry`
+  out, as Yamcs does, with a warning. (PRNUM)
 
 ### Fixed
 

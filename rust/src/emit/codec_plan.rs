@@ -2037,3 +2037,78 @@ pub trait Dispatch<'m>: sealed::Sealed {
         self.first(at, true, depth);
     }
 }
+
+/// Lists the arguments of a meta-command that no entry places but an
+/// entry's IncludeCondition compares, which the program gives, under
+/// `--resolve-open condition-unplaced-argument:argument-value` (undefined
+/// 171): its own and its bases'. A decoder never holds their values, so it
+/// fails with Undecodable before it would give one, even where it never
+/// reaches the condition.
+///
+/// # Arguments
+///
+/// * `n`    - The meta-command's node.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Each argument's value, with the condition that compares it, as
+/// written, for the error; the argument's key where no condition does.
+pub fn given_undecodable(
+    n: &Shared<Node>,
+    recs: &Records,
+) -> Vec<(Shared<Local>, String)> {
+    let mut given: Vec<Shared<Local>> = Vec::new();
+    for b in n.chain(recs) {
+        for lc in &b.get(recs).given {
+            if !given.iter().any(|g| g.same(lc)) {
+                given.push(*lc);
+            }
+        }
+    }
+    if given.is_empty() {
+        return Vec::new();
+    }
+    let mut conds = Vec::new();
+    forward_conds(&n.packet_items(recs), recs, &mut conds);
+    given
+        .into_iter()
+        .map(|lc| {
+            let text = conds
+                .iter()
+                .find(|c| {
+                    c.criteria
+                        .iter()
+                        .flat_map(|t| t.locals(recs))
+                        .any(|l| l.same(&lc))
+                })
+                .map(|c| and_text(&c.criteria, recs))
+                .unwrap_or_else(|| lc.get(recs).key.clone());
+            (lc, text)
+        })
+        .collect()
+}
+
+/// Gathers the include conditions that a decoder fails with Undecodable
+/// on, those inside others and inside transforms too, in packet order,
+/// for [`given_undecodable`].
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+/// * `out`   - The conditions found so far.
+fn forward_conds(items: &[Item], recs: &Records, out: &mut Vec<Cond>) {
+    for it in items {
+        match it {
+            Item::Cond(c) => {
+                if c.forward {
+                    out.push(c.clone());
+                }
+                forward_conds(&c.items, recs, out);
+            }
+            Item::Transform(t) => forward_conds(&t.get(recs).items, recs, out),
+            _ => {}
+        }
+    }
+}

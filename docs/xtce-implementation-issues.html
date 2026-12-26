@@ -657,6 +657,27 @@ defined in a Base MetaCommand&quot;), and so do the schema, the
 specification and the Element Description, which differ only on how
 Complete and Execution verifiers combine (<a class="reference external" href="xtce-issues.html#contradictory-66">contradictory 66</a>). tcs-xtce offers each of
 those three readings, not Yamcs's.</dd>
+<dt>A ground parameter is a telemetered one</dt>
+<dd>Yamcs's <tt class="docutils literal">DataSource</tt> enumeration says that a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">ground</tt> is, from Yamcs's point of view, the same
+as a telemetered one (<tt class="docutils literal">DataSource.java</tt>, lines 14-18), and a
+container that places one decodes it as any other. XTCE doesn't say
+what a container that places a <tt class="docutils literal">ground</tt>, <tt class="docutils literal">derived</tt> or <tt class="docutils literal">local</tt>
+parameter means (<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>);
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">packet-data-source:yamcs</span></tt> copies Yamcs's
+reading of <tt class="docutils literal">ground</tt>. Checked at Yamcs 5.14.2.</dd>
+<dt>The condition of an argument's entry is never read</dt>
+<dd><tt class="docutils literal">XtceStaxReader</tt> skips the <tt class="docutils literal">IncludeCondition</tt> of an
+<tt class="docutils literal">ArgumentRefEntry</tt> and of a <tt class="docutils literal">FixedValueEntry</tt> unread (lines
+4018-4019 and 4050-4051), so the entry is always in the command,
+whatever its condition compares; it reads that of a
+<tt class="docutils literal">ParameterRefEntry</tt> or a <tt class="docutils literal">ContainerRefEntry</tt>, and skips an
+<tt class="docutils literal">ArrayArgumentRefEntry</tt> whole (line 2556). Where the condition
+compares an argument no entry places, what it gives is open in XTCE
+(<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>);
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">condition-unplaced-argument:yamcs</span></tt> copies
+Yamcs's leaving the condition out there, and only there. Checked at
+Yamcs 5.14.2.</dd>
 </dl>
 </div>
 <div class="section" id="alarms">

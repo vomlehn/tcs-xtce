@@ -1264,6 +1264,19 @@ pub struct Compiler<'a> {
     /// 79); `None` under the other readings, or for an entry that is
     /// repeated or holds part of an array. Empty at any other time.
     pub later_args: HashMap<String, Option<Shared<crate::model::Local>>>,
+    /// While a meta-command is compiled, the arguments its entries'
+    /// IncludeConditions compare that no entry before the condition, or
+    /// after it in its entry list, places (undefined 171), in the order
+    /// first met. Once the command is compiled, those that no entry places
+    /// at all are refused, or, under `--resolve-open
+    /// condition-unplaced-argument:argument-value`, given by the program.
+    pub unplaced: Vec<commands::Unplaced>,
+    /// While a meta-command is compiled, the keys of the arguments its
+    /// entries, and those of the containers it includes, place.
+    pub args_placed: HashSet<String>,
+    /// The keys of the arguments each meta-command's packet places, its
+    /// bases' too, by the address of its node.
+    pub placed_by_node: HashMap<usize, HashSet<String>>,
     /// The values an `IndirectParameterRefEntry` may choose, by their
     /// locals' places, which may not be checksum fields (undefined 76).
     pub chosen: HashSet<usize>,
@@ -1433,6 +1446,9 @@ impl<'a> Compiler<'a> {
             restricting: false,
             condition: None,
             later_args: HashMap::new(),
+            unplaced: Vec::new(),
+            args_placed: HashSet::new(),
+            placed_by_node: HashMap::new(),
             chosen: HashSet::new(),
             claims: HashMap::new(),
             derived: None,

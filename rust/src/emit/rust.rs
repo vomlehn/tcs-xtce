@@ -5380,6 +5380,24 @@ impl<'m> RustEmitter<'m> {
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, 2);
         }
+        // An argument the program gives that no entry places (undefined
+        // 171): an error, though not one the compiler sees always
+        // returns, so that the packet below is still made of values.
+        for (lc, text) in super::codec_plan::given_undecodable(ns, recs) {
+            let l = cx.local(&lc);
+            self.line(
+                &format!(
+                    "let {} = Err::<{}, PacketError>(\
+                     PacketError::Undecodable {{ container: {}, \
+                     condition: {} }})?;",
+                    cx.v(&lc),
+                    field_type(l.field_vt(), cx.alloc, l.optional),
+                    rstr(&n.key),
+                    rstr(&text)
+                ),
+                2,
+            );
+        }
         let used = if empty { "0".to_string() } else { self.used(n) };
         self.line(
             &format!("Ok(({}, {used}))", self.construct(n, &raws, &raws_name)),

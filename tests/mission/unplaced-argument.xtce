@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Commands whose entries' include conditions compare an argument that
+     no entry of the command places, for the readings of undefined 171
+     (resolve-open point condition-unplaced-argument). The Makefile
+     generates its Rust with condition-unplaced-argument:argument-value,
+     argument-no-value:zero and fixed-value-check:ignore
+     (mk/unplaced-argument.mk); rust/tests/condition_unplaced_argument.rs
+     tests that Rust, generates the C and the Python itself, and reads the
+     mission into the run-time codec.
+
+     Set sends Payload only when Mode, which no entry places, is 2: under
+     argument-value building it tests the Mode the program gives, so Set
+     with Mode 2 and Payload 7 is 07, and Set with Mode 1 is empty;
+     decoding any Set fails with Undecodable, as the packet never holds
+     Mode.
+
+     Mark sends a fixed byte AA, then Level, each only when Mode is 1:
+     with Mode 1 and Level 5 it is AA 05, and with Mode 2 it is empty.
+
+     Plain compares Count, an argument its first entry places, and is
+     read and decoded as before under every reading: 03 09 for Count 3
+     and Value 9. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Un">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Set">
+        <ArgumentList>
+          <Argument name="Payload" argumentTypeRef="U8"/>
+          <Argument name="Mode" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Payload">
+              <IncludeCondition>
+                <Comparison value="2">
+                  <ArgumentInstanceRef argumentRef="Mode"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Mark">
+        <ArgumentList>
+          <Argument name="Mode" argumentTypeRef="U8"/>
+          <Argument name="Level" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="MarkC">
+          <EntryList>
+            <FixedValueEntry binaryValue="AA" sizeInBits="8">
+              <IncludeCondition>
+                <Comparison value="1">
+                  <ArgumentInstanceRef argumentRef="Mode"/>
+                </Comparison>
+              </IncludeCondition>
+            </FixedValueEntry>
+            <ArgumentRefEntry argumentRef="Level">
+              <IncludeCondition>
+                <Comparison value="1">
+                  <ArgumentInstanceRef argumentRef="Mode"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Plain">
+        <ArgumentList>
+          <Argument name="Count" argumentTypeRef="U8"/>
+          <Argument name="Value" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="PlainC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Count"/>
+            <ArgumentRefEntry argumentRef="Value">
+              <IncludeCondition>
+                <Comparison value="3">
+                  <ArgumentInstanceRef argumentRef="Count"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

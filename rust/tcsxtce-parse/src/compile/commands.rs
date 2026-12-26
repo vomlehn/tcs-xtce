@@ -525,6 +525,161 @@ fn later_args(
     out
 }
 
+/// The tag of the point an IncludeCondition on an argument no entry of
+/// the command places is (undefined 171), for `--resolve-open` and
+/// `--match-implementation`.
+pub const UNPLACED_ISSUE: &str = "condition-unplaced-argument";
+
+/// An argument that a command entry's IncludeCondition compares by
+/// ArgumentInstanceRef and that no entry before the condition, or after
+/// it in its entry list, places (undefined 171). Whether any entry of the
+/// command places it is known only once all of the command is compiled.
+#[derive(Debug, Clone)]
+pub struct Unplaced {
+    /// The argument's key: the qualified name of the meta-command that
+    /// has it, `#` and its name.
+    pub key: String,
+    /// The argument's name, as the condition names it.
+    pub name: String,
+    /// The value the condition compares: under `--resolve-open
+    /// condition-unplaced-argument:argument-value`, the one the program
+    /// gives the argument.
+    pub local: Shared<Local>,
+    /// The command, as messages name it.
+    pub where_: String,
+    /// The entry whose condition compares it, as messages name it, such
+    /// as `entry 1, an ArgumentRefEntry`.
+    pub entry: String,
+    /// Whether the entry is one whose IncludeCondition Yamcs never reads,
+    /// an ArgumentRefEntry or a FixedValueEntry, which
+    /// `--match-implementation condition-unplaced-argument:yamcs` leaves
+    /// the condition of out.
+    pub skips: bool,
+    /// Whether a base meta-command's condition compares it, which the
+    /// meta-command being compiled inherits, settled with that base.
+    pub inherited: bool,
+}
+
+/// Lists the arguments a command's criteria compare by
+/// ArgumentInstanceRef, on either side of a comparison. A
+/// CustomAlgorithm's inputs are not comparisons, and are left out.
+///
+/// # Arguments
+///
+/// * `c` - The criteria.
+///
+/// # Returns
+///
+/// The arguments' names, as written, in document order, each once.
+fn compared_args<'c>(c: &CritRef<'c>) -> Vec<&'c str> {
+    let mut out = Vec::new();
+    match c {
+        CritRef::AComparison(c) => comparison_arg(c, &mut out),
+        CritRef::AList(l) => {
+            for c in &l.comparison {
+                comparison_arg(c, &mut out);
+            }
+        }
+        CritRef::ABoolean(b) => {
+            use x::ArgumentBooleanExpressionChoice as B;
+            match &b.choice {
+                B::Condition(c) => check_args(c, &mut out),
+                B::ANDedConditions(a) => and_args(a, &mut out),
+                B::ORedConditions(o) => or_args(o, &mut out),
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// Adds the argument an ArgumentComparison compares, if it compares one,
+/// for [`compared_args`].
+///
+/// # Arguments
+///
+/// * `c`   - The comparison.
+/// * `out` - The names found so far.
+fn comparison_arg<'c>(
+    c: &'c x::ArgumentComparisonType,
+    out: &mut Vec<&'c str>,
+) {
+    if let x::ArgumentComparisonChoice::ArgumentInstanceRef(a) = &c.choice {
+        add_name(&a.argument_ref, out);
+    }
+}
+
+/// Adds the arguments a Condition of an ArgumentBooleanExpression
+/// compares, on either side, for [`compared_args`].
+///
+/// # Arguments
+///
+/// * `c`   - The Condition.
+/// * `out` - The names found so far.
+fn check_args<'c>(
+    c: &'c x::ArgumentComparisonCheckType,
+    out: &mut Vec<&'c str>,
+) {
+    if let x::ArgumentComparisonCheckChoice1::ArgumentInstanceRef(a) =
+        &c.choice1
+    {
+        add_name(&a.argument_ref, out);
+    }
+    if let x::ArgumentComparisonCheckChoice2::ArgumentInstanceRef(a) =
+        &c.choice2
+    {
+        add_name(&a.argument_ref, out);
+    }
+}
+
+/// Adds the arguments ANDedConditions compare, for [`compared_args`].
+///
+/// # Arguments
+///
+/// * `a`   - The conditions.
+/// * `out` - The names found so far.
+fn and_args<'c>(a: &'c x::ArgumentANDedConditionsType, out: &mut Vec<&'c str>) {
+    for i in &a.items {
+        match i {
+            x::ArgumentANDedConditionsChoice::Condition(c) => {
+                check_args(c, out)
+            }
+            x::ArgumentANDedConditionsChoice::ORedConditions(o) => {
+                or_args(o, out)
+            }
+        }
+    }
+}
+
+/// Adds the arguments ORedConditions compare, for [`compared_args`].
+///
+/// # Arguments
+///
+/// * `o`   - The conditions.
+/// * `out` - The names found so far.
+fn or_args<'c>(o: &'c x::ArgumentORedConditionsType, out: &mut Vec<&'c str>) {
+    for i in &o.items {
+        match i {
+            x::ArgumentORedConditionsChoice::Condition(c) => check_args(c, out),
+            x::ArgumentORedConditionsChoice::ANDedConditions(a) => {
+                and_args(a, out)
+            }
+        }
+    }
+}
+
+/// Adds a name to a list unless it is there, for [`compared_args`].
+///
+/// # Arguments
+///
+/// * `name` - The name.
+/// * `out`  - The list.
+fn add_name<'c>(name: &'c str, out: &mut Vec<&'c str>) {
+    if !out.contains(&name) {
+        out.push(name);
+    }
+}
+
 /// Gives the key of a meta-command's node in `nodes`, apart from those
 /// of containers, which may have the same names.
 ///
@@ -1532,7 +1687,14 @@ impl<'a> Compiler<'a> {
         );
         self.nodes.insert(nkey, node);
         self.set_node_place(&node, key, mc.at);
-        match self.tc_build(&node, key, &path, mc) {
+        // What a meta-command being compiled has noted of the arguments
+        // its conditions compare (undefined 171), kept while this one is.
+        let outer_unplaced = std::mem::take(&mut self.unplaced);
+        let outer_placed = std::mem::take(&mut self.args_placed);
+        let built = self.tc_build(&node, key, &path, mc);
+        self.unplaced = outer_unplaced;
+        self.args_placed = outer_placed;
+        match built {
             Ok(()) => {}
             Err(e) => {
                 let m = self.node_failed(&node, e)?;
@@ -1660,6 +1822,22 @@ impl<'a> Compiler<'a> {
                     &format!("the CommandContainer of {key}"),
                     "ErrorDetectCorrect",
                 );
+            }
+        }
+        // The arguments its bases' conditions compare that no entry of
+        // theirs places, whose values the program gives (undefined 171).
+        for b in base.iter().flat_map(|b| b.chain(&self.recs)) {
+            for local in b.get(&self.recs).given.clone() {
+                let l = local.get(&self.recs);
+                self.unplaced.push(Unplaced {
+                    key: l.key.clone(),
+                    name: l.name.clone(),
+                    local,
+                    where_: where_.clone(),
+                    entry: String::new(),
+                    skips: false,
+                    inherited: true,
+                });
             }
         }
         self.included_checks = Vec::new();
@@ -1794,6 +1972,7 @@ impl<'a> Compiler<'a> {
                 node.get_mut(&mut self.recs).items.extend(pad);
             }
         }
+        self.settle_unplaced(node, &assigned, &where_)?;
         let inc = std::mem::take(&mut self.included_checks);
         self.node_included.insert(node.index(), inc);
         self.assignment_criteria(node, assigned, &where_)?;
@@ -2445,6 +2624,228 @@ impl<'a> Compiler<'a> {
         Ok(out)
     }
 
+    /// Notes, before a command entry's IncludeCondition is compiled, each
+    /// argument it compares that no entry before it, and none after it in
+    /// its entry list, places (undefined 171), with the Local the
+    /// condition then compares: the one noted for it before, a base
+    /// meta-command's among them, or a new one. Whether another entry of
+    /// the command places it is settled once the command is compiled
+    /// ([`Compiler::settle_unplaced`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `c`      - The condition.
+    /// * `kind`   - The entry's element, such as `ArgumentRefEntry`.
+    /// * `scope`  - The arguments visible, as `arg_scope` gives them.
+    /// * `values` - The values encoded before the entry.
+    /// * `where_` - What the command is, for error messages.
+    /// * `entry`  - The entry, as messages name it.
+    ///
+    /// # Returns
+    ///
+    /// Whether the condition is to be left out, the entry always there:
+    /// under `--match-implementation condition-unplaced-argument:yamcs`,
+    /// for an ArgumentRefEntry or a FixedValueEntry whose condition
+    /// compares such an argument, as Yamcs never reads their conditions.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if an argument has a type that can't be compiled.
+    fn note_unplaced(
+        &mut self,
+        c: CritRef<'a>,
+        kind: &str,
+        scope: &ArgScope<'a>,
+        values: &[Shared<Local>],
+        where_: &str,
+        entry: &str,
+    ) -> Result<bool> {
+        let mut met = false;
+        for name in compared_args(&c) {
+            // One that names no argument is refused as the condition is
+            // compiled.
+            let Ok(key) = arg_key_of(scope, name, where_) else {
+                continue;
+            };
+            let placed = values.iter().any(|l| l.get(&self.recs).key == key);
+            if placed || self.later_args.contains_key(&key) {
+                continue;
+            }
+            let local = match self.unplaced.iter().find(|u| u.key == key) {
+                Some(u) => u.local,
+                None => self.arg_local(scope, name, where_)?,
+            };
+            self.later_args.insert(key.clone(), Some(local));
+            self.unplaced.push(Unplaced {
+                key,
+                name: name.to_string(),
+                local,
+                where_: where_.to_string(),
+                entry: entry.to_string(),
+                skips: matches!(kind, "ArgumentRefEntry" | "FixedValueEntry"),
+                inherited: false,
+            });
+            met = true;
+        }
+        let yamcs = self.resolve.departs(UNPLACED_ISSUE).is_some();
+        Ok(met
+            && yamcs
+            && matches!(kind, "ArgumentRefEntry" | "FixedValueEntry"))
+    }
+
+    /// Settles, once a meta-command is compiled, each argument its
+    /// entries' IncludeConditions compare that no entry before the
+    /// condition placed (undefined 171). One that another entry of the
+    /// command places is refused as before, as not decoded before the
+    /// condition. One that no entry places is refused under
+    /// `--resolve-open condition-unplaced-argument:reject`; is given by
+    /// the program, a field of the command though not in its packet,
+    /// under `argument-value`; and needs nothing more under
+    /// `--match-implementation condition-unplaced-argument:yamcs`, which
+    /// left the condition out, but a warning.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`     - The meta-command's node, its items made.
+    /// * `assigned` - The argument assignments that hold for it.
+    /// * `where_`   - What it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the point or what isn't supported yet.
+    fn settle_unplaced(
+        &mut self,
+        node: &Shared<Node>,
+        assigned: &Assigned,
+        where_: &str,
+    ) -> Result<()> {
+        let list = std::mem::take(&mut self.unplaced);
+        let mut placed = std::mem::take(&mut self.args_placed);
+        for l in node.scope(&self.recs) {
+            placed.insert(l.get(&self.recs).key.clone());
+        }
+        if let Some(b) = node.get(&self.recs).base {
+            if let Some(p) = self.placed_by_node.get(&b.index()) {
+                placed.extend(p.iter().cloned());
+            }
+        }
+        self.placed_by_node.insert(node.index(), placed.clone());
+        let mut given: Vec<Shared<Local>> = Vec::new();
+        for u in &list {
+            let name = repr(&u.name);
+            if u.inherited {
+                if placed.contains(&u.key) {
+                    return unsupported(format!(
+                        "{where_}: it places argument {name}, which an \
+                         IncludeCondition of its base meta-command compares \
+                         with the value the program gives it, as \
+                         \u{2}--resolve-open {UNPLACED_ISSUE}:argument-value \
+                         reads one no entry places (undefined 171); that a \
+                         derived meta-command places such an argument is \
+                         not yet supported: change the document"
+                    ));
+                }
+                if assigned.iter().any(|a| a.akey == u.key) {
+                    return self.assigned_unplaced(where_, &name);
+                }
+                continue;
+            }
+            if placed.contains(&u.key) {
+                // Placed after the condition, by an entry of another
+                // entry list, as before this point.
+                return unsupported(format!(
+                    "{}: criterion on {}, which is not decoded before it",
+                    u.where_, u.key
+                ));
+            }
+            let what = format!(
+                "{}: {}: its IncludeCondition compares argument {name}, \
+                 which no entry of the command places",
+                u.where_, u.entry
+            );
+            if self.resolve.departs(UNPLACED_ISSUE).is_some() {
+                if u.skips {
+                    self.warn(format!(
+                        "{what} (undefined 171); under \
+                         \u{2}--match-implementation {UNPLACED_ISSUE}:yamcs \
+                         the condition is left out and the entry is always \
+                         there, as Yamcs never reads the IncludeCondition of \
+                         an ArgumentRefEntry or a FixedValueEntry"
+                    ));
+                    continue;
+                }
+                return unsupported(format!(
+                    "{what} (undefined 171). \u{2}--match-implementation \
+                     {UNPLACED_ISSUE}:yamcs leaves out only the condition \
+                     of an ArgumentRefEntry or a FixedValueEntry, the only \
+                     entries whose conditions Yamcs never reads, and \
+                     XTCE leaves what such a comparison gives open: change \
+                     the document, or give \u{1}--resolve-open \
+                     {UNPLACED_ISSUE}:argument-value in its place"
+                ));
+            }
+            if self.resolve.is(UNPLACED_ISSUE, "reject") {
+                return crate::resolve::rejected(
+                    UNPLACED_ISSUE,
+                    &u.where_,
+                    &format!(
+                        "{}: its IncludeCondition compares argument {name}, \
+                         which no entry of the command places, so the \
+                         command never holds its value. The XTCE schema \
+                         lets an ArgumentMatchCriteria compare any argument \
+                         by ArgumentInstanceRef, and no XTCE document says \
+                         what the comparison gives where no entry places \
+                         the argument (undefined 171). argument-value \
+                         compares the value the program gives it when the \
+                         command is built, and refuses to decode the \
+                         command; \u{1}--match-implementation \
+                         {UNPLACED_ISSUE}:yamcs leaves the condition of an \
+                         ArgumentRefEntry or a FixedValueEntry out, as \
+                         Yamcs does",
+                        u.entry
+                    ),
+                );
+            }
+            if assigned.iter().any(|a| a.akey == u.key) {
+                return self.assigned_unplaced(where_, &name);
+            }
+            if !given.iter().any(|l| l.same(&u.local)) {
+                given.push(u.local);
+            }
+        }
+        node.get_mut(&mut self.recs).given = given;
+        Ok(())
+    }
+
+    /// Refuses, as not yet supported, an ArgumentAssignment to an
+    /// argument that no entry places and an IncludeCondition compares,
+    /// under `--resolve-open condition-unplaced-argument:argument-value`
+    /// (undefined 171): the value assigned would have to be checked
+    /// against the one the program gives, which isn't built.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What the meta-command is, for the message.
+    /// * `name`   - The argument, quoted.
+    ///
+    /// # Returns
+    ///
+    /// Never.
+    ///
+    /// # Errors
+    ///
+    /// Always Unsupported.
+    fn assigned_unplaced<T>(&self, where_: &str, name: &str) -> Result<T> {
+        unsupported(format!(
+            "{where_}: an ArgumentAssignment assigns argument {name}, which \
+             no entry places and an IncludeCondition compares with the \
+             value the program gives it, as \u{2}--resolve-open \
+             {UNPLACED_ISSUE}:argument-value reads it (undefined 171); \
+             checking the value given against the one assigned is not yet \
+             supported: change the document"
+        ))
+    }
+
     /// Compiles a CommandContainer's entries, or those of a container it
     /// includes, into items.
     ///
@@ -2533,25 +2934,40 @@ impl<'a> Compiler<'a> {
                     // An argument whose entry comes later (contradictory
                     // 79), which given-value reads.
                     self.later_args = later_args(entries, i, &ahead, &ak);
-                    // One on a parameter the command doesn't carry before
-                    // it is refused as not yet supported (undefined 168).
-                    let outer = self.condition.replace(CondOf::Named {
-                        what: format!(
-                            "{}: its IncludeCondition",
-                            entry_text(i + 1, en.name, None)
-                        ),
-                    });
-                    let got = self.match_(c, path, values, where_, arg_key);
-                    self.condition = outer;
+                    let text = entry_text(i + 1, en.name, None);
+                    // One no entry before it places (undefined 171).
+                    let skip = self.note_unplaced(
+                        c, en.name, scope, values, where_, &text,
+                    );
+                    let got = match skip {
+                        Ok(true) => Ok(None),
+                        Ok(false) => {
+                            // One on a parameter the command doesn't carry
+                            // before it is refused as not yet supported
+                            // (undefined 168).
+                            let outer = self.condition.replace(CondOf::Named {
+                                what: format!("{text}: its IncludeCondition"),
+                            });
+                            let got =
+                                self.match_(c, path, values, where_, arg_key);
+                            self.condition = outer;
+                            got.map(Some)
+                        }
+                        Err(e) => Err(e),
+                    };
                     self.later_args.clear();
-                    Some(got?)
+                    got?
                 }
                 None => None,
             };
+            // A condition on a value decoding hasn't read where it is: an
+            // argument whose entry comes later (contradictory 79), or one
+            // no entry places (undefined 171).
             let forward = cond.as_ref().is_some_and(|c| {
-                c.iter()
-                    .flat_map(|t| t.locals(&self.recs))
-                    .any(|l| ahead.values().any(|a| a.same(&l)))
+                c.iter().flat_map(|t| t.locals(&self.recs)).any(|l| {
+                    ahead.values().any(|a| a.same(&l))
+                        || self.unplaced.iter().any(|u| u.local.same(&l))
+                })
             });
             let loc =
                 self.location(en.loc, start, path, values, where_, arg_key)?;
@@ -2689,6 +3105,13 @@ impl<'a> Compiler<'a> {
                             ),
                         );
                     }
+                    if matches!(en.kind, Kind::Arg { .. }) {
+                        // Placed, for settling the arguments conditions
+                        // compare (undefined 171).
+                        if let Ok(k) = ak(name) {
+                            self.args_placed.insert(k);
+                        }
+                    }
                     let local = if let Some(l) = ahead.remove(&i) {
                         // Made ahead, for a condition before it.
                         l
@@ -2746,6 +3169,17 @@ impl<'a> Compiler<'a> {
                         arg_key,
                     )?;
                 }
+            }
+            // A parameter whose dataSource isn't telemetered (undefined
+            // 170), once the entry is otherwise read.
+            let placed = match en.kind {
+                Kind::Param { name, .. } => Some(name),
+                Kind::Seg(seg) => seg.parameter_ref(),
+                _ => None,
+            };
+            if let Some(pref) = placed {
+                let entry = entry_text(i + 1, en.name, Some(pref));
+                self.placed_source(pref, path, where_, &entry)?;
             }
             self.tc_conditional = outer;
             let refuse = self.resolve.is("overlap", "runtime-error");
