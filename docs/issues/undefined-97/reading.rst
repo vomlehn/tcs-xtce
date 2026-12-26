@@ -12,7 +12,10 @@
     slot the program set, not one unpacking filled. Under
     ``excluded-value:ignore`` the value is dropped, and the packet is
     written without it. A size or count the packet works out, a value
-    the packet fixes, and a checksum field are never a value given. Only
+    the packet fixes, and a checksum field are never a value given;
+    nor are an argument's value that an ``ArgumentAssignment`` fixes
+    and an argument's or parameter's ``initialValue``, so leaving out an
+    entry that has one is never refused under either reading. Only
     a value that ends up nowhere in the packet is refused: a field that
     another entry of the packet writes, one whose own include conditions
     hold, isn't. With
