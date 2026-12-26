@@ -1854,8 +1854,8 @@ wrong.</p>
 <ul>
 <li><p class="first"><strong>XML binding:</strong></p>
 <ul class="simple">
-<li>The binding is strict XTCE 1.3. Supporting 1.1/1.2 would need a
-version-tolerant reading mode or one binding per schema version.</li>
+<li>The binding is strict XTCE 1.3. An XTCE 1.2 document is converted to
+1.3 before the binding reads it; XTCE 1.1 isn't read.</li>
 <li>Namespace URIs aren't checked.</li>
 <li>Facet and <tt class="docutils literal">xs:key</tt> constraints are left to <tt class="docutils literal">xmllint</tt>.</li>
 </ul>

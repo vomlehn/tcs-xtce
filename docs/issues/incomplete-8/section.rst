@@ -34,6 +34,3 @@ Locations:
 
 tcs-xtce's reading: `incomplete 8 in the manual
 <tcs-xtce.html#reading-incomplete-8>`__.
-
-Differences between XTCE versions that bear on it: `1112-179
-<xtce-version-differences.html#v1112-179>`__.

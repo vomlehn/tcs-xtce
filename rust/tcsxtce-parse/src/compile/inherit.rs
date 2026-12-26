@@ -863,9 +863,10 @@ fn green_book(
 }
 
 /// Bounds an argument type's ValidRanges further by its base type's, as
-/// the XTCE 1.1 schema's annotation of an argument type's ValidRangeSet
-/// says, "Used to further bound argument values inside the ValidRange for
-/// the overall Data Type" (line 903; `--resolve-open
+/// the XTCE 1.1 schema's annotation of an argument's ValidRangeSet said,
+/// "Used to further bound argument values inside the ValidRange for the
+/// overall Data Type" (line 903), cited as history, as where this
+/// reading comes from: 1.2 and 1.3 dropped the words (`--resolve-open
 /// valid-range-inheritance:intersect`): a value is valid where it lies in
 /// one of the type's ranges and in one of its base type's, so the ranges
 /// become the overlap of each of the type's with each of its base's.

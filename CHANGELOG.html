@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>tcs-xtce change log</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <!-- The head every TCS page pandoc makes includes, with pandoc's
+       --include-in-header: table cells are top-aligned, the user's strong
+       preference, where pandoc's own styles leave them to the browser,
+       which centres them. Pages made by docutils' rst2html top-align their
+       cells already. -->
+  <style>
+  td, th { vertical-align: top; }
+  </style>
+</head>
+<body>
+<h1 id="changelog">Changelog</h1>
+<p>All notable changes to this project are documented in this file.</p>
+<p>The format is based on <a
+href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>, and
+the project follows <a
+href="https://semver.org/spec/v2.0.0.html">Semantic Versioning</a>.</p>
+<p>The version here is the one the crates share: tcsxtce, tcsxtce-parse,
+tcs-xtce-format and tcs-xtce, and the C, C++ and Python bridges built
+from them. The readings of XTCE’s open points are versioned with it: a
+reading’s default changes only with a major version, and
+<code>--resolve-open all:tcsxtce-&lt;major&gt;</code> keeps the defaults
+a major version had (see “<code>--resolve-open</code>” in the <a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html">tcs-xtce
+manual</a>).</p>
+<h2 id="unreleased"><a
+href="https://github.com/vomlehn/tcs-xtce/compare/v0.8.1...HEAD">Unreleased</a></h2>
+<p>A 0.8.2, made on the <code>release-0.8.2</code> branch from 0.8.1
+with the fixes for values set raw and for the names of algorithm
+outputs, has not been published; its fixes are on the main branch too,
+and are listed below.</p>
+<h3 id="changed">Changed</h3>
+<p>These changes make a document, or a program’s call, that 0.8.1
+accepted fail; each says how to get the old behaviour back where there
+is a way.</p>
+<ul>
+<li>Every <code>--resolve-open</code> issue now refuses by default what
+its readings would read differently, and the message names the readings
+that relax it. Give <code>--resolve-open all:tcsxtce-0</code> for the
+defaults of 0.8.1, or <code>ISSUE:READING</code> for one issue. Two
+issues keep a reading as their default: <code>path-scope</code>
+(<code>upward</code>) and <code>signed-encoding</code>
+(<code>keep-raw</code>). (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/103">#103</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/143">#143</a>)</li>
+<li>The refusal of each issue is named <code>reject</code>, and a
+failure only at run time <code>runtime-error</code>. The names 0.8.x
+published, such as <code>little-endian:xtce</code> or
+<code>valid-range:refuse</code>, give an error naming their new names.
+(<a href="https://github.com/vomlehn/tcs-xtce/pull/103">#103</a>)</li>
+<li>Issue tags and readings are named by what they do, not by a tool or
+a document: <code>little-endian</code> is
+<code>partial-byte-order</code>, <code>lsb-partial</code>
+<code>partial-bit-order</code>, <code>byte-order-mark</code>
+<code>utf-byte-order</code>, <code>base-type</code>
+<code>base-type-merge</code>, <code>rounding</code>
+<code>calibrated-rounding</code> and <code>command-base</code>
+<code>command-container-base</code>, and readings such as
+<code>green-book</code> and <code>yamcs</code> are renamed after what
+they do. There are no aliases; the manual’s <code>--resolve-open</code>
+table gives each name. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/163">#163</a>)</li>
+<li>Where the XTCE specification and schema leave a point open and the
+Element Description (CCSDS 660.1-G-2) settles it, tcs-xtce follows the
+Element Description, with no <code>--resolve-open</code> option. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/277">#277</a>)</li>
+<li>Documents are read more strictly: a comment holding <code>--</code>
+or ending in <code>-</code> is refused, as XML 1.0 requires; numbers
+must be in XML Schema 1.0’s forms (no <code>inf</code>,
+<code>1_000.5</code>, <code>+INF</code> or <code>++5</code>); a name
+reference holding white space is refused; and an
+<code>xs:duration</code> whose seconds are too large for a double is
+refused. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/117">#117</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/192">#192</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/195">#195</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/272">#272</a>)</li>
+<li>Every definition is checked, whether or not a packet uses it, and is
+refused where a packet using it would be. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/258">#258</a>)</li>
+<li>Integers, signed and unsigned, are limited to 128 bits; an encoding
+or type wider is refused as unsupported. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/125">#125</a>)</li>
+<li>A container’s <code>CRC</code>, <code>Checksum</code>,
+<code>XOR</code> or <code>Parity</code> with no
+<code>parameterRef</code> is refused, where it was skipped without a
+word; <code>--resolve-open check-location</code> reads it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/216">#216</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/235">#235</a>)</li>
+<li>Two inputs of one <code>InputSet</code> with one name are refused as
+invalid. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/231">#231</a>)</li>
+<li>A telemetry <code>NextContainer</code> is refused by default;
+<code>--resolve-open next-container</code> reads it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/282">#282</a>)</li>
+<li>A meta-command’s <code>ParameterToSet</code> naming a
+<code>readOnly</code> parameter is always refused. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/307">#307</a>)</li>
+<li>The run-time codec checks a raw value set with <code>set_raw</code>
+against its type’s valid range by default, and refuses one outside it
+with <code>OutOfRange</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/222">#222</a>)</li>
+<li>Encoding fails with the new error <code>Excluded</code> where a
+program gives a value for an entry the packet leaves out, rather than
+dropping it; <code>--resolve-open excluded-value:ignore</code> drops it.
+(<a href="https://github.com/vomlehn/tcs-xtce/pull/198">#198</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/204">#204</a>)</li>
+<li>The lists given to <code>--resolve-open</code>,
+<code>--match-implementation</code> and <code>--allow-behaviour</code>
+separate items by a comma, or a comma and one space; an empty item or
+any other white space is refused. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/265">#265</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/269">#269</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/274">#274</a>)</li>
+<li>The digest of an XTCE document is SHA-256, 32 bytes, rather than
+MD5: every digest changes. In Rust, <code>digest::md5</code> is gone and
+<code>digest::sha256</code> and <code>DIGEST_SIZE</code> take its place;
+the C, C++ and Python calls change with it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/186">#186</a>)</li>
+<li>Integers wider than 64 bits are held as <code>u128</code> and
+<code>i128</code>: the <code>bnum</code> dependency,
+<code>tcsxtce</code>’s <code>Uint</code> and <code>Int</code> and C’s
+<code>xtce_bn_</code> functions are replaced by Rust’s own types and C’s
+<code>xtce_u128</code> and <code>xtce_i128</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/126">#126</a>)</li>
+<li>Thirteen large public enums of <code>tcsxtce-parse</code>,
+<code>XType</code> among them, are boxed; match an <code>XType</code>
+through <code>XType::view</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/98">#98</a>)</li>
+<li>Every entry point that reads a document takes a name for it, which
+messages use in place of “document N”, and each <code>Issue</code>
+carries its place as a <code>Location</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/176">#176</a>)</li>
+<li>What tcs-xtce refuses in a document is called an issue, not a
+mistake: the message header is
+<code>issues in the XTCE documents:</code>, and
+<code>tcsxtce_parse::compile::mistakes</code> is renamed. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/107">#107</a>)</li>
+<li>A refusal names the setting that relaxes it as the caller would give
+it, in Rust, C or Python, rather than always as a command-line option;
+the run-time codec’s <code>describe_as</code>, <code>reason_as</code>
+and the like take a spelling. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/207">#207</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/270">#270</a>)</li>
+<li><code>Mission::reason</code> and <code>reason_as</code> return
+<code>ReasonText</code>, which writes without allocating, rather than a
+<code>Cow&lt;str&gt;</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/276">#276</a>)</li>
+<li>Each run-time codec error message names the item by its XTCE name,
+and a one-way transform algorithm fails with the new error
+<code>OneWay</code> rather than <code>NotInvertible</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/304">#304</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/305">#305</a>)</li>
+<li><code>get_raw</code> gives a boolean’s encoded value, not true or
+false, and a time’s encoded count, in Rust, C and Python. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/217">#217</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/243">#243</a>)</li>
+<li>Custom algorithms get their inputs typed, as the packet holds them,
+rather than as doubles, in every language; checksum, transform and
+stream algorithms also get their <code>InputSet</code>’s values. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/109">#109</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/138">#138</a>)</li>
+<li>In generated code, an array of fixed size whose elements have a
+starting value starts full rather than empty. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/119">#119</a>)</li>
+<li>tcs-xtcee keeps its settings in
+<code>~/.tcs/tcs-xtcee/settings</code>; a file in the old place, under
+<code>$XDG_CONFIG_HOME</code>, is not read, so move it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/118">#118</a>)</li>
+</ul>
+<h3 id="added">Added</h3>
+<ul>
+<li>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
+19, each with its readings and a refusal by default, covering, by area:
+<ul>
+<li>bit and byte order: <code>bit-order-scope</code>,
+<code>string-bit-order</code>, <code>binary-partial</code>,
+<code>mixed-bit-order</code>, and
+<code>partial-byte-order:lsb-first-fill</code>, the layout of C bit
+fields; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/146">#146</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/167">#167</a>)</li>
+<li>strings: <code>size-range</code>, <code>size-tag-unit</code>,
+<code>string-size-includes</code>, <code>nul-width</code>,
+<code>missing-terminator</code> and <code>unused-bits</code> for space
+left after a string; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/114">#114</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/152">#152</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/185">#185</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/214">#214</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/223">#223</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/230">#230</a>)</li>
+<li>error checks and CRCs: <code>check-span</code>,
+<code>check-order</code>, <code>crc-init</code>,
+<code>remainder-reflect</code>, <code>data-reflect</code>, the named
+checksums and CRC parameters, and <code>derived-check-span</code> and
+<code>derived-transform-span</code>; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/147">#147</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/173">#173</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/224">#224</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/260">#260</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/264">#264</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/266">#266</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/271">#271</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/306">#306</a>)</li>
+<li>matching packets to containers: <code>dynamic-match</code>
+(<code>first</code>, <code>overlay</code>), <code>derived-match</code>
+(<code>first</code>, <code>most-derived</code>),
+<code>forward-condition</code> (<code>decode-then-test</code>,
+<code>given-value</code>), <code>abstract-packet</code>,
+<code>repeat-encode</code>, <code>trailing-data</code> and
+<code>container-segment-bits</code>; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/155">#155</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/157">#157</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/161">#161</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/187">#187</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/212">#212</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/213">#213</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/234">#234</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/266">#266</a>)</li>
+<li>calibrators and arithmetic: <code>calibrated-rounding</code>
+(<code>half-even</code>, <code>toward-zero</code>),
+<code>calibrator-inverse</code>, <code>spline-point-order</code>,
+<code>polynomial-terms</code>, <code>modulo-sign</code>,
+<code>bitwise-signed</code>, <code>undefined-arithmetic</code>,
+<code>float-overflow</code> and <code>double-overflow</code>; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/148">#148</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/153">#153</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/171">#171</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/187">#187</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/193">#193</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/229">#229</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/245">#245</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/252">#252</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/303">#303</a>)</li>
+<li>alarms: <code>alarm-kinds</code>, <code>context-alarms</code>,
+<code>alarm-context-count</code>, <code>change-rate-span</code>,
+<code>change-too-few</code>, <code>change-unjudged</code>,
+<code>change-sample-span</code>, <code>unlisted-enum-alarm</code>,
+<code>multi-range-inside</code> and <code>custom-alarm-level</code>; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/148">#148</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/153">#153</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/162">#162</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/210">#210</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/226">#226</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/233">#233</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/261">#261</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/264">#264</a>)</li>
+<li>algorithms: <code>algorithm-names</code>,
+<code>algorithm-output</code>, <code>algorithm-output-value</code>,
+<code>validity-effect</code> and <code>withheld-input</code>; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/111">#111</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/158">#158</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/199">#199</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/254">#254</a>)</li>
+<li>commands: <code>argument-no-value</code>,
+<code>command-criteria</code>, <code>sending-inheritance</code>, the
+block step issues, <code>stage-without-verifier</code> and
+<code>command-alarm-check</code>; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/149">#149</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/150">#150</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/294">#294</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/295">#295</a>)</li>
+<li>initial values: <code>initial-binary-size</code>,
+<code>initial-array-count</code>, <code>initial-binary-short</code>,
+<code>repeat-initial</code>, <code>subset-initial</code>,
+<code>absent-initial</code>, <code>assignment-initial</code> and
+<code>json-initial</code>; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/127">#127</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/128">#128</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/155">#155</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/220">#220</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/240">#240</a>)</li>
+<li>names and paths: <code>path-scope</code>, <code>name-scope</code>
+for aliases and run-time lookups, <code>parameter-set-ref</code>,
+<code>absolute-path</code>, <code>system-alias-path</code>,
+<code>self-name</code> and <code>path-short-name</code>; (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/129">#129</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/154">#154</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/169">#169</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/208">#208</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/275">#275</a>)</li>
+<li>other types and encodings: <code>float-type-size</code>,
+<code>binary-span</code>, <code>instance-past</code>,
+<code>negative-size</code>, <code>time-operand</code>,
+<code>string-escapes</code>, <code>alias-refs</code>, the
+<code>NumberFormat</code> settings and the batches of the XTCE review.
+(<a href="https://github.com/vomlehn/tcs-xtce/pull/100">#100</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/101">#101</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/104">#104</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/121">#121</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/130">#130</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/131">#131</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/132">#132</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/133">#133</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/168">#168</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/184">#184</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/205">#205</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/218">#218</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/251">#251</a>)</li>
+</ul>
+The manual’s <code>--resolve-open</code> table lists every issue and
+reading, and <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">Issues
+in the XTCE specifications</a> gives the issue each reads.</li>
+<li><code>--resolve-open ISSUE:tcsxtce-&lt;major&gt;</code> and
+<code>all:tcsxtce-&lt;major&gt;</code>, which take the readings a major
+version took by default, and are recorded in the generated header. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/103">#103</a>)</li>
+<li><code>--match-implementation DEPARTURE:IMPLEMENTATION</code>, which
+copies another implementation’s departure from XTCE, such as Yamcs’s
+verifier inheritance or its JSON initial values. It is never a default.
+(<a href="https://github.com/vomlehn/tcs-xtce/pull/105">#105</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/145">#145</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/155">#155</a>)</li>
+<li><code>--match-implementation polynomial-terms:yamcs</code>, which
+reads two terms of one exponent in a polynomial calibrator as Yamcs
+does, the later replacing the earlier; it agrees with
+<code>--resolve-open polynomial-terms:override</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/313">#313</a>)</li>
+<li>The <code>behaviour</code> Cargo feature, on by default, and
+<code>--allow-behaviour</code>: a build without the feature refuses
+calibrators, alarms, verifiers and algorithms unless their kinds are
+allowed. The C and Python bridges take it too. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/179">#179</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/274">#274</a>)</li>
+<li>XInclude 1.0, with <code>parse="xml"</code>, of local files, under
+<code>--resolve-open xinclude:xml</code>; a loop of includes is refused,
+naming each link. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/156">#156</a>)</li>
+<li>UTF-16 XTCE documents are read, and have the digest of their UTF-8
+copy; columns in messages count characters. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/144">#144</a>)</li>
+<li>An array’s or an aggregate’s <code>initialValue</code> in XTCE 1.3’s
+JSON is read. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/116">#116</a>)</li>
+<li>The run-time codec reports, as data it does not act on, a
+meta-command’s verifiers and significance; its transmission constraints,
+interlock, parameters to set and alarm suspensions; block commands and
+their steps; verifier windows and time-outs as durations; a container’s
+checks and included assignments; each slot’s units; and resolved
+metadata. Each has calls in Rust, C, C++ and Python. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/120">#120</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/122">#122</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/123">#123</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/249">#249</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/285">#285</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/288">#288</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/292">#292</a>)</li>
+<li>A fixed frame stream’s sync state and its transitions can be read
+between pushes. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/247">#247</a>)</li>
+<li>Values as text: <code>Mission::read_text</code> and
+<code>value_text</code> read and write a value in the form an
+<code>initialValue</code> holds, and a value can be shown by its type’s
+<code>NumberFormat</code>. Fields can be got by name, and packets read
+from strict hexadecimal. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/180">#180</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/246">#246</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/248">#248</a>)</li>
+<li>A container split into <code>ContainerSegmentRefEntry</code>
+segments that add up to it is put back together, and its parameters
+become fields. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/206">#206</a>)</li>
+<li>A <code>CommandContainerSet</code>’s containers can be decoded as
+packets of their own. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/194">#194</a>)</li>
+<li>The tcs-xtce package installs a check of its programs,
+<code>/opt/tcs/libexec/check/tcs-xtce</code>, and
+<code>tcs-xtcee --check FILE</code> checks a file without opening a
+window. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/106">#106</a>)</li>
+<li>tcs-xtcee takes readings, from its settings file, a Tools &gt;
+Readings dialog or its command line, and its references follow
+<code>name-scope</code> and <code>path-scope</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/172">#172</a>)</li>
+<li>Two examples in every language, echo-callbacks and echo-tree, read
+an XTCE document by callbacks and as a tree and write it back. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/89">#89</a>)</li>
+<li>Documents: the differences between XTCE 1.1, 1.2 and 1.3; what
+tcs-xtce does with every element and attribute of the three schemas; why
+a settled reading has no option; and the Not implemented list, ranked by
+priority. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/80">#80</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/129">#129</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/201">#201</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/219">#219</a>)</li>
+</ul>
+<h3 id="fixed">Fixed</h3>
+<p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
+branch since are left out.</p>
+<ul>
+<li>Values set raw with <code>set_raw</code> were read as engineering
+values while packing, so an entry’s <code>IncludeCondition</code> could
+pick the wrong case and data was silently dropped. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/183">#183</a>)</li>
+<li>The run-time codec reported algorithm outputs and validity by the
+identifiers generated code gives them, not by their XTCE names, so a
+lookup by name could silently find nothing. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/244">#244</a>)</li>
+<li>A container included once dropped its base containers’ error checks
+and transform algorithms, so a corrupt packet decoded cleanly and
+encoding wrote no check. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/132">#132</a>)</li>
+<li>A calibrated integer was bounded by its generated field’s width
+rather than its type’s own size, when decoded and when set; both now
+fail with <code>OutOfRange</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/181">#181</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/188">#188</a>)</li>
+<li>Under <code>calibrated-rounding:half-up</code>, a value that rounded
+below 0 for an unsigned encoding or type was made 0 without an error.
+(<a href="https://github.com/vomlehn/tcs-xtce/pull/202">#202</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/211">#211</a>)</li>
+<li>After unpacking, the values a packet’s inheritance fixes, such as a
+derived container’s identifier, had no value in the store. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/189">#189</a>)</li>
+<li>Under <code>check-span:to-field</code>, a check could cover its own
+field, so tcs-xtce refused packets it had written. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/175">#175</a>)</li>
+<li>A disabled <code>ContextAlarm</code> whose match held was skipped,
+so a later context or the default alarm applied; now no alarm is active,
+as the schema says. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/228">#228</a>)</li>
+<li>tcs-xtcee’s conversion from XTCE 1.1 to 1.2 rewrote a string’s
+hexadecimal <code>initialValue</code> as decimal, and its conversion to
+1.3 left a <code>CommandContainer</code>’s encoding orders in place,
+which tcs-xtce then refused. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/174">#174</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/209">#209</a>)</li>
+<li>Generated C calibrated an uninitialized value under
+<code>valid-range-domain:raw</code>; generated code panicked on a
+non-finite constant; generated Rust did not compile for an alarm on
+binary data. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/242">#242</a>)</li>
+<li>A <code>MathOperationCalibrator</code> operand naming its own raw
+value, or another parameter’s raw value, was refused. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/182">#182</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/279">#279</a>)</li>
+<li>A refused <code>set_raw</code> lost the raw value set before it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/243">#243</a>)</li>
+<li>The run-time codec refused to pack a command whose argument entry
+holds part of an array. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/256">#256</a>)</li>
+<li>A <code>ContainerSegmentRefEntry</code> larger than its container is
+refused, as a parameter segment already was. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/141">#141</a>)</li>
+<li>The C and C++ examples cut a long error message without saying so.
+(<a href="https://github.com/vomlehn/tcs-xtce/pull/273">#273</a>)</li>
+<li>Generated comments split readings such as
+<code>float-size:green-book</code> across lines. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/137">#137</a>)</li>
+</ul>
+<p>Fixes to the build, the tests and the documents that change nothing a
+user sees are left out; the git history has them.</p>
+<h2 id="section"><a
+href="https://github.com/vomlehn/tcs-xtce/compare/v0.8.0...v0.8.1">0.8.1</a>
+- 2026-12-08</h2>
+<h3 id="changed-1">Changed</h3>
+<ul>
+<li>The elementary functions a calibrator uses are computed with the
+libm crate by default, so the runtime builds for targets with no C
+library;
+<code>--resolve-open calibration-precision:correctly-rounded</code>,
+with the runtimes’ new <code>coremath-c</code> feature, uses CORE-MATH
+as 0.8.0 did.</li>
+<li>The project follows tcs-helpers’ release set.</li>
+</ul>
+<h2 id="section-1"><a
+href="https://github.com/vomlehn/tcs-xtce/compare/v0.7.1...v0.8.0">0.8.0</a>
+- 2026-12-08</h2>
+<p>The first version whose crates are all on crates.io: tcsxtce,
+tcsxtce-parse, tcs-xtce-format and tcs-xtce.</p>
+<h3 id="added-1">Added</h3>
+<ul>
+<li>The run-time codec, which packs and unpacks a mission’s packets from
+its XTCE at run time, with no generated code, in Rust, C, C++ and
+Python, allocating nothing after setup.</li>
+<li><code>--resolve-open</code>, which chooses how to read points XTCE
+leaves undefined, ambiguous or contradictory, and the record of those
+points.</li>
+<li><code>ValidityCondition</code>, alarms on aggregate members and
+array elements, included-container assignments, raw-value comparisons
+and hexadecimal, octal and binary integer constants.</li>
+<li><code>--dump-model</code>, the model as canonical text.</li>
+</ul>
+<h3 id="changed-2">Changed</h3>
+<ul>
+<li>The model and the readers are in Rust; Python, C and C++ read XTCE
+through the Rust crates, and the Rust code is thread-safe.</li>
+<li>tcs-xtce’s own extensions to XTCE are dropped, and a fault in a
+document always fails, saying where it is.</li>
+</ul>
+<p>Earlier versions are in the git history before
+<code>v0.8.0</code>.</p>
+</body>
+</html>

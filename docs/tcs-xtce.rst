@@ -692,6 +692,69 @@ mission read with its includes in place covers them. The editor,
 ``xi:include`` as written, reporting it as one it doesn't follow.
 
 
+Reading XTCE 1.2
+----------------
+
+The ``tcs-xtce`` command, and the ``tcs_xtce`` Rust library it is built
+on, read XTCE 1.2 documents as well as XTCE 1.3 ones. A document is
+taken to be of the version its root element's namespace names. An XTCE
+1.2 document is:
+
+1. checked against the XTCE 1.2 schema, and refused, each problem named
+   by its line, if it isn't valid;
+2. converted to XTCE 1.3 in memory, by the same rules ``tcs-xtcee
+   convert`` uses (see `converting between versions
+   <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
+   manual);
+3. read as XTCE 1.3, every message naming the line and column of the
+   document as it was written, not of the converted text.
+
+Nothing is written back: the document on disk stays as it is.
+
+**XTCE 1.1 isn't read.** A document in XTCE 1.1's namespace,
+``http://www.omg.org/space/xtce``, is refused, the message saying that
+tcs-xtce reads XTCE 1.2 and 1.3 only; tcs-xtcee refuses to open one too.
+Rewrite such a document in XTCE 1.3 by hand.
+
+**Schemas.** XTCE's schemas are OMG's, and tcs-xtce doesn't ship them.
+It looks for them where tcs-xtcee keeps them; where one is missing, it
+stops, naming the file, where to download it from and where to put it.
+``--download-schemas`` has tcs-xtce download it instead.
+
+**What the conversion can't decide.** Where XTCE 1.2's meaning differs
+from 1.3's and nothing says which a 1.2 document means, the point is a
+``--resolve-open`` issue of its own, its default, ``reject``, refusing
+the document and naming the readings that allow it (see `Resolving open
+issues: --resolve-open`_, the issues whose names start ``v12-``,
+``container-order`` and ``empty-context-alarm``). Each difference
+between the versions, and how it is read, is listed in `the differences
+between XTCE versions <xtce-version-differences.html>`__. A refusal also
+names ``tcs-xtcee convert FILE --to 1.3``, which converts the document
+for good, asking for what it can't decide.
+
+**Descriptive items left out.** Names, descriptions and ancillary data
+that XTCE 1.3 has no place for are left out, as they change no value.
+tcs-xtce says how many in a note on standard error; ``--list-dropped``
+lists each, where it was. Anything that would change a value is refused,
+never left out.
+
+**What stays as before.** ``--match-implementation
+element-namespace:yamcs`` reads an XTCE 1.2 document's elements by their
+names alone, as tcs-xtce did before it read XTCE 1.2, with no
+conversion. An ``xi:include`` in an XTCE 1.2 document is refused:
+convert the document and what it includes with ``tcs-xtcee convert``.
+
+**The parse libraries read XTCE 1.3 only.** ``tcsxtce-parse``, the
+operational library, and its C and Python bridges, ``libtcsxtce-parse``
+and ``tcsxtce_parse``, read XTCE 1.3 alone. Given an XTCE 1.2 document,
+they refuse it, naming ``tcs-xtce``, which reads it, and ``tcs-xtcee
+convert FILE --to 1.3``, which converts it.
+
+**Validation.** The check against the XTCE 1.2 schema is made, for now,
+by tcs-xtce-schema's own validator; libxml2 validation, being built
+separately, is to replace it.
+
+
 Issues in the documents
 -----------------------
 
@@ -3124,8 +3187,8 @@ Conformance to XTCE
 tcs-xtce implements XTCE, the XML Telemetric and Command Exchange standard. Its
 sources, in order of precedence, are:
 
-1. the OMG XTCE specification and its XML schema, version 1.3 (and 1.1 and 1.2,
-   for documents of those versions);
+1. the OMG XTCE specification and its XML schema, version 1.3 (and 1.2, for
+   documents of that version; tcs-xtce doesn't read XTCE 1.1);
 2. the CCSDS documents about XTCE, notably its Element Description, CCSDS
    660.1-G-2, which explains the specification and gives examples.
 
@@ -3822,8 +3885,8 @@ Calibrators
    A spline whose points aren't given in increasing order of raw value
    is refused by default, as XTCE doesn't say how it is read
    (`reading-undefined-118`_); ``--resolve-open spline-point-order:sort``
-   sorts its points, and ``spline-point-order:step`` reads two at one raw
-   value as a step. A spline of order above 1, or whose points' orders
+   sorts its points, and ``spline-point-order:step`` and ``step-above``
+   read two at one raw value as a step. A spline of order above 1, or whose points' orders
    differ, is refused
    by default, as XTCE doesn't say how such a curve is drawn
    (`ambiguous 6`_); under ``--resolve-open spline-order:per-segment``, a
@@ -4253,8 +4316,8 @@ Error detection
    value. One without a ``parameterRef`` is refused as unsupported by
    default, as no XTCE document says which field then holds its value
    (`reading-undefined-104`_); ``--resolve-open check-location:ignore``
-   leaves it out, with a warning. A document converted from XTCE 1.1 or
-   1.2, which had no ``parameterRef``, needs one added for the check to be
+   leaves it out, with a warning. A document converted from XTCE 1.2,
+   which had no ``parameterRef``, needs one added for the check to be
    made. Decoding computes the check and fails with ``BadChecksum`` if the
    field differs. Who fills in the field when encoding is as
    ``--resolve-open check-encode`` says (`reading-undefined-93`_): by
@@ -4802,9 +4865,12 @@ Verifiers and significance
    `reading-contradictory-66`_); a ``CheckWindow`` without
    ``timeToStartChecking`` is read as ``--resolve-open
    check-window-start`` says (see `reading-undefined-144`_).
-   ``Mission::significance`` gives each
-   significance along the chain of base meta-commands, its own first,
-   with its context's condition, ``reasonForWarning`` (``None`` when
+   ``Mission::significance`` gives each significance in force, as the
+   Element Description's Table 4-20 says: the meta-command's own
+   ``DefaultSignificance``, else its nearest base's (a base's that its
+   own overrides isn't given), then each ``ContextSignificance`` along
+   the chain of base meta-commands, its own first; each with its
+   context's condition, ``reasonForWarning`` (``None`` when
    not given, which the schemas give no default, told from one given
    empty), ``consequenceLevel`` (see `reading-contradictory-63`_), the
    SpaceSystem at risk (see `reading-undefined-54`_) and whether sending
@@ -4871,9 +4937,12 @@ Sending a command
    Element Description has it for a parameter to set; an ``Interlock``
    or an alarm suspension that waits for one is refused unless
    ``--resolve-open stage-without-verifier:assumed`` reads it so too,
-   but for those of a meta-command with no verifiers at all, whose
-   suspensions start at its release and whose ``Interlock`` is
-   released at once (see `reading-incomplete-12`_). Where every
+   but for the alarm suspensions of a meta-command with no verifiers at
+   all, which start at its release. Such a meta-command's
+   ``Interlock`` is refused like any other, and under ``assumed`` is
+   released when the command is; tcs-xtce 0.8.1 and earlier read it
+   so, as they read every such wait (see `reading-incomplete-12`_).
+   Where every
    verifier of such a stage, or every ``FailedVerifier`` of a command
    with a parameter to set at ``failed``, has an
    ``ArgumentRestrictionList``, the command is refused unless
@@ -5346,7 +5415,7 @@ Alarms
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
-   ``MatchCriteriaType`` in XTCE 1.1, 1.2 and 1.3: a ``Comparison``, a
+   ``MatchCriteriaType`` in XTCE 1.2 and 1.3: a ``Comparison``, a
    ``ComparisonList``, a ``BooleanExpression`` or a ``CustomAlgorithm``
    (a criterion hook, see Custom algorithms), on any values of the
    packet, before or after the field, compared as restriction criteria
@@ -6233,7 +6302,10 @@ Low priority
      ``ArgumentRestrictionList`` counts as absent for the argument values
      its list leaves out, the rules for a missing verifier then applying
      to those values (`reading-incomplete-12`_,
-     `reading-undefined-155`_). It needs a way to report a result that
+     `reading-undefined-155`_): an ``Interlock`` whose stage those values
+     leave with no verifier is refused under
+     ``stage-without-verifier:reject``, and under ``assumed`` the stage
+     is taken as reached when the stage before it is. It needs a way to report a result that
      depends on the values a command is sent with: a ``failed_when``
      for the values the list leaves out as well as for those it takes,
      and a flag on each verifier saying whether it counts as absent for
@@ -6874,9 +6946,9 @@ that depart differently.
      - Reads every element by its name alone, whatever namespace it is
        in. Without it, an element outside XTCE 1.3's namespace,
        ``http://www.omg.org/spec/XTCE/20250214``, is an error that names
-       it, where it is, and the namespace it is in; for XTCE 1.1's or
-       1.2's, it says that ``tcs-xtcee`` converts the document to XTCE
-       1.3.
+       it, where it is, and the namespace it is in; for XTCE 1.2's, it
+       says that ``tcs-xtcee`` converts the document to XTCE 1.3, and for
+       XTCE 1.1's, that tcs-xtce reads XTCE 1.2 and 1.3 only.
    * - ``bit-order``
      - ``yamcs``, ``spp``
      - Ignores ``bitOrder``, as both implementations do: a value is read
@@ -7036,6 +7108,18 @@ that depart differently.
        any other resolution of ``polynomial-terms``, ``reject`` too, it
        is refused. Without either, such a calibrator is refused as
        unsupported.
+   * - ``spline-point-order``
+     - ``yamcs``
+     - Reads a spline's points as ``--resolve-open
+       spline-point-order:step-above`` does, Yamcs's reading of what
+       XTCE leaves open (`reading-undefined-118`_): sorted by raw value,
+       and of two at one raw value, the earlier in the document gives the
+       value at it, the later only above it. It covers the order of the
+       points alone: Yamcs's ignoring of a spline's ``order`` and
+       ``extrapolate``, and its encoding through a calibrator applied
+       forwards, are not copied. Given with ``--resolve-open
+       spline-point-order:step-above`` it agrees; with another reading of
+       ``spline-point-order`` it is an error.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -7136,6 +7220,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
    --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
    --resolve-open=calibrated-rounding:half-up,path-scope:upward
    --resolve-open=check-window-start:window-origin
+   --resolve-open=spline-point-order:step-above
 
 and space_packet_parser's with
 ``partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins``.
@@ -7212,6 +7297,22 @@ page names it.
        <#reading-undefined-13>`__ of `undefined 13`_).
    * - Rounding to an integer
      - Does the same by default (`undefined 14`_).
+   * - A spline that doesn't extrapolate
+     - Refuses a raw value outside such a spline's points, or with
+       ``--resolve-open spline-outside:clamp`` gives it the nearer end
+       point's value (`undefined 96`_).
+   * - A spline's ``order`` is never read
+     - Reads ``order``: order 0 is flat between the points, and a higher
+       order is read as ``--resolve-open spline-order`` says
+       (`ambiguous 6`_).
+   * - Spline points sorted, and two at one raw value
+     - Takes Yamcs's reading of `undefined 118`_ with ``--resolve-open
+       spline-point-order:step-above`` or ``--match-implementation
+       spline-point-order:yamcs``, but refuses the splines Yamcs gives
+       NaN for.
+   * - A command's calibrator applied forwards
+     - Takes Yamcs's reading of `contradictory 57`_ with
+       ``--resolve-open command-calibrator:direct``.
    * - The size of a string
      - Reads it the same way: the size tag and terminator are inside
        ``maxSizeInBits`` (`undefined 12`_).

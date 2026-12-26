@@ -46,22 +46,22 @@ manual of its own:
     it supports, and last building and testing it yourself.
 
 `The tcs-xtcee manual <tcs-xtcee.html>`__
-    The XTCE editor. ``tcs-xtcee`` is a graphical editor for XTCE 1.1, 1.2
-    and 1.3 documents, holding each to the schema OMG published for its
+    The XTCE editor. ``tcs-xtcee`` is a graphical editor for XTCE 1.2 and
+    1.3 documents, holding each to the schema OMG published for its
     version and changing a file only where it is edited. It converts
     documents between versions, and shows a packet's layout and encodes
     and decodes packets with the code generator.
 
 `Issues in the XTCE specifications <xtce-issues.html>`__
     The points where XTCE's documents, the OMG specifications and
-    schemas of XTCE 1.1, 1.2 and 1.3 and the CCSDS Blue and Green Books,
+    schemas of XTCE 1.1, 1.2 and 1.3 and the CCSDS Blue and Green Books
+    (1.1's cited as history, as tcs-xtce doesn't read it),
     are undefined, incomplete, ambiguous or contradictory, each with
     every place it appears and a link to what tcs-xtce does about it.
 
 `Differences between XTCE versions <xtce-version-differences.html>`__
-    Every place where XTCE 1.1, 1.2 and 1.3 differ, found by comparing
-    their schemas, each sorted by what it means for reading an older
-    document: the same meaning, a different meaning 1.3 can state, an
+    Every place where XTCE 1.2 and 1.3 differ, found by comparing their
+    schemas, each sorted by what it means for reading a 1.2 document: the same meaning, a different meaning 1.3 can state, an
     open point, or something 1.3 can't state at all.
 
 `Issues with other XTCE implementations <xtce-implementation-issues.html>`__

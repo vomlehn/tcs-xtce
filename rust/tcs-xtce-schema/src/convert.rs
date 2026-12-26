@@ -1,7 +1,8 @@
 //! Moving a document from one XTCE version to another.
 //!
-//! A conversion goes one version at a time -- 1.1 to 1.2, 1.2 to 1.3, or
-//! back -- and each step is three things done to a copy of the document:
+//! A conversion goes between XTCE 1.2 and 1.3, the versions tcs-xtce
+//! reads, either way, and each step is three things done to a copy of the
+//! document:
 //!
 //! 1. its namespace, and the schema location if it gives one, become the
 //!    other version's;
@@ -14,10 +15,10 @@
 //!    stops the conversion and is reported as a refusal, saying why.
 //!
 //! Some things cannot be converted without knowing more than the document
-//! says: the sizes of an array's dimensions, which 1.1 does not hold, or a
-//! default 1.3 requires and 1.2 has no place for.  Each such thing is a
-//! [`Need`], with a key; the conversion is tried again with an answer for
-//! each key, and goes through only when every need is met.
+//! says, such as a default 1.3 requires and 1.2 has no place for.  Each
+//! such thing is a [`Need`], with a key; the conversion is tried again
+//! with an answer for each key, and goes through only when every need is
+//! met.
 //!
 //! The document's comments, layout and attribute order are kept: the
 //! conversion changes the tree the editor holds, not a reading of it into
@@ -45,6 +46,10 @@ pub struct Outcome {
     pub needs: Vec<Need>,
     /// Why the conversion cannot go through at all.
     pub refused: Vec<String>,
+    /// The element each refusal in `refused` is about, by its id, which
+    /// is the id it had in the document converted from; `None` where a
+    /// refusal is about no one element.
+    pub refused_at: Vec<Option<Id>>,
 }
 
 impl Outcome {
@@ -70,8 +75,77 @@ pub struct Need {
     pub suggestion: Option<String>,
 }
 
-/// The answers given to a conversion's needs, by key.
+/// The answers given to a conversion's needs, by key.  An answer whose
+/// key is `resolve-open:<tag>` chooses the reading of an open point, as
+/// tcs-xtce's `--resolve-open <tag>:<reading>` does.
 pub type Answers = BTreeMap<String, String>;
+
+/// What the caller of a conversion says about an open point: a place
+/// where the version converted from is undefined, incomplete, ambiguous
+/// or contradictory, so that converting it needs a reading the
+/// conversion must not choose by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading<'a> {
+    /// Convert it by this reading, one of the point's resolutions.
+    Chosen(&'a str),
+    /// Refuse the conversion where the readings differ, naming the point
+    /// and the readings that would allow it.
+    Refuse,
+    /// Ask: report a need whose answer is the reading.
+    Ask,
+}
+
+/// Gives the reading of each open point a conversion meets.  tcs-xtce
+/// gives its `--resolve-open` settings; the editor gives the answers the
+/// person has given, and asks for the rest.
+pub trait Readings: Send + Sync {
+    /// Gives what to do about an open point.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag` - The point's tag, one of tcs-xtce's `--resolve-open`
+    ///           issues.
+    ///
+    /// # Returns
+    ///
+    /// The reading, or whether to refuse or ask.
+    fn reading(&self, tag: &str) -> Reading<'_>;
+}
+
+/// The key of the answer that chooses an open point's reading.
+///
+/// # Arguments
+///
+/// * `tag` - The point's tag.
+///
+/// # Returns
+///
+/// The key, `resolve-open:<tag>`.
+pub fn reading_key(tag: &str) -> String {
+    format!("resolve-open:{tag}")
+}
+
+impl Readings for Answers {
+    /// Gives the answer for the point, refusing where it is `reject` and
+    /// asking where there is none.
+    fn reading(&self, tag: &str) -> Reading<'_> {
+        match self.get(&reading_key(tag)).map(String::as_str) {
+            Some("reject") => Reading::Refuse,
+            Some(r) => Reading::Chosen(r),
+            None => Reading::Ask,
+        }
+    }
+}
+
+impl Readings for tcsxtce_parse::resolve::Resolutions {
+    /// Gives the point's resolution, refusing under `reject`.
+    fn reading(&self, tag: &str) -> Reading<'_> {
+        match self.get(tag) {
+            "reject" => Reading::Refuse,
+            r => Reading::Chosen(r),
+        }
+    }
+}
 
 /// Converts a document to another version.
 ///
@@ -87,11 +161,34 @@ pub type Answers = BTreeMap<String, String>;
 /// nothing refused and every need answered.  The losses are what the
 /// person must agree to before the result replaces the document.
 pub fn convert(doc: &Document, target: Version, answers: &Answers) -> Outcome {
+    convert_with(doc, target, answers, answers)
+}
+
+/// Converts a document to another version, as [`convert`] does, taking
+/// the reading of each open point it meets from `readings`.
+///
+/// # Arguments
+///
+/// * `doc`      - The document, which is not changed.
+/// * `target`   - The version to convert it to.
+/// * `answers`  - Answers to needs a previous try reported.
+/// * `readings` - The reading of each open point.
+///
+/// # Returns
+///
+/// What the conversion did, as [`convert`] says.
+pub fn convert_with(
+    doc: &Document,
+    target: Version,
+    answers: &Answers,
+    readings: &dyn Readings,
+) -> Outcome {
     let mut out = Outcome::default();
     let from = match Version::of_document(doc) {
         Ok(v) => v,
         Err(e) => {
             out.refused.push(e);
+            out.refused_at.push(None);
             return out;
         }
     };
@@ -106,6 +203,7 @@ pub fn convert(doc: &Document, target: Version, answers: &Answers) -> Outcome {
                 .filter(|p| p.severity == Severity::Error)
                 .count()
         ));
+        out.refused_at.push(None);
         return out;
     }
     if from == target {
@@ -119,6 +217,7 @@ pub fn convert(doc: &Document, target: Version, answers: &Answers) -> Outcome {
         let mut step = Step {
             doc: &mut cur,
             answers,
+            readings,
             out: &mut out,
             from: at,
             to: next,
@@ -144,8 +243,8 @@ pub fn convert(doc: &Document, target: Version, answers: &Answers) -> Outcome {
 /// The next version up.
 fn up(v: Version) -> Version {
     match v {
-        Version::V1_1 => Version::V1_2,
-        _ => Version::V1_3,
+        Version::V1_2 => Version::V1_3,
+        Version::V1_3 => unreachable!("1.3 is the newest version"),
     }
 }
 
@@ -161,7 +260,7 @@ fn up(v: Version) -> Version {
 fn down(v: Version) -> Version {
     match v {
         Version::V1_3 => Version::V1_2,
-        _ => Version::V1_1,
+        Version::V1_2 => unreachable!("1.2 is the oldest version"),
     }
 }
 
@@ -171,6 +270,8 @@ struct Step<'a> {
     doc: &'a mut Document,
     /// The answers to needs.
     answers: &'a Answers,
+    /// The reading of each open point.
+    readings: &'a dyn Readings,
     /// What the conversion has done so far.
     out: &'a mut Outcome,
     /// The version the document is in.
@@ -284,27 +385,6 @@ fn rename(e: &mut Element, new: &str) {
         Some(p) => format!("{p}:{new}"),
         None => new.to_string(),
     };
-}
-
-/// Renames an attribute in place, keeping how it is written.
-///
-/// # Arguments
-///
-/// * `e`   - The element.
-/// * `old` - The attribute's name.
-/// * `new` - Its new name.
-///
-/// # Returns
-///
-/// True if the element had the attribute.
-fn rename_attr(e: &mut Element, old: &str, new: &str) -> bool {
-    match e.attrs.iter_mut().find(|a| a.name == old) {
-        Some(a) => {
-            a.name = new.to_string();
-            true
-        }
-        None => false,
-    }
 }
 
 /// Sets an attribute's value, keeping how it is written if it is there and
@@ -473,47 +553,8 @@ fn take_children(e: &mut Element, name: &str) -> Vec<Element> {
     out
 }
 
-/// The attributes of an element that XTCE 1.1 types as
-/// FixedIntegerValueType, which may be written in hexadecimal, octal or
-/// binary there and only in decimal in 1.2.
-///
-/// # Arguments
-///
-/// * `e`    - The element.
-/// * `path` - The places of it and its ancestors, outermost first.
-///
-/// # Returns
-///
-/// The names of those attributes; none for an element that has none.
-fn fixed_integer_attributes(
-    e: &Element,
-    path: &[String],
-) -> &'static [&'static str] {
-    // The nearest ancestor that is a type, skipping ValidRangeSet.
-    let integer_type = |p: &String| {
-        p.starts_with("IntegerParameterType")
-            || p.starts_with("IntegerArgumentType")
-    };
-    match e.local() {
-        "IntegerParameterType" | "IntegerArgumentType" => &["initialValue"],
-        "SizeRangeInCharacters" => &["minInclusive", "maxInclusive"],
-        "ValidRange" => {
-            let above = path[..path.len().saturating_sub(1)]
-                .iter()
-                .rev()
-                .find(|p| !p.starts_with("ValidRangeSet"));
-            if above.is_some_and(integer_type) {
-                &["minInclusive", "maxInclusive"]
-            } else {
-                &[]
-            }
-        }
-        _ => &[],
-    }
-}
-
-/// Writes a whole number given in 1.1's hexadecimal, octal or binary forms
-/// in decimal, as 1.2 requires.
+/// Writes a whole number given in hexadecimal, octal or binary, with a
+/// 0x, 0o or 0b prefix, in decimal, as 1.3 requires.
 ///
 /// # Arguments
 ///
@@ -567,9 +608,20 @@ impl Step<'_> {
     ///
     /// * `why` - Why the conversion cannot go through, and what to change.
     fn refuse(&mut self, why: String) {
+        self.refuse_at(why, None);
+    }
+
+    /// Records a refusal about one element.
+    ///
+    /// # Arguments
+    ///
+    /// * `why` - Why the conversion cannot go through, and what to change.
+    /// * `id`  - The element it is about, or `None`.
+    fn refuse_at(&mut self, why: String, id: Option<Id>) {
         self.out
             .refused
             .push(format!("{}->{}: {why}", self.from, self.to));
+        self.out.refused_at.push(id);
     }
 
     /// The answer to a need, or records the need if it has none.
@@ -604,8 +656,6 @@ impl Step<'_> {
     fn run(&mut self) {
         self.namespace();
         match (self.from, self.to) {
-            (Version::V1_1, Version::V1_2) => self.up_11_12(),
-            (Version::V1_2, Version::V1_1) => self.down_12_11(),
             (Version::V1_2, Version::V1_3) => self.up_12_13(),
             (Version::V1_3, Version::V1_2) => self.down_13_12(),
             _ => unreachable!("a step is between neighbouring versions"),
@@ -693,10 +743,10 @@ impl Step<'_> {
             }
             for p in errors {
                 let path = path_of(self.doc, p.id).unwrap_or_default();
-                self.refuse(format!(
-                    "{path}: {} in XTCE {}",
-                    p.message, self.to
-                ));
+                self.refuse_at(
+                    format!("{path}: {} in XTCE {}", p.message, self.to),
+                    Some(p.id),
+                );
             }
             return;
         }
@@ -897,8 +947,7 @@ impl Step<'_> {
     }
 
     /// Gives an element a child the older version requires and it lacks,
-    /// where the child may be empty -- 1.1's UnitSet, which 1.2 made
-    /// optional, is the case this is for -- at the place that most helps
+    /// where the child may be empty, at the place that most helps
     /// the element's children become a list the version allows.
     ///
     /// # Arguments
@@ -1058,34 +1107,6 @@ struct Renamed {
     newer: &'static [&'static str],
 }
 
-/// The elements 1.2 renamed from 1.1.
-const RENAMED_11_12: &[Renamed] = &[
-    Renamed {
-        older: &["Message", "ContainRef"],
-        newer: &["Message", "ContainerRef"],
-    },
-    Renamed {
-        older: &["InputSet", "ParameterInstanceRef"],
-        newer: &["InputSet", "InputParameterInstanceRef"],
-    },
-    Renamed {
-        older: &["BinaryParameterType", "ContextAlarmList"],
-        newer: &["BinaryParameterType", "BinaryContextAlarmList"],
-    },
-    Renamed {
-        older: &["MetaCommandStep", "ArgumentList"],
-        newer: &["MetaCommandStep", "ArgumentAssigmentList"],
-    },
-    Renamed {
-        older: &["MetaCommandStep", "ArgumentList", "Argument"],
-        newer: &[
-            "MetaCommandStep",
-            "ArgumentAssigmentList",
-            "ArgumentAssignment",
-        ],
-    },
-];
-
 /// The elements 1.3 renamed from 1.2.
 const RENAMED_12_13: &[Renamed] = &[
     Renamed {
@@ -1185,12 +1206,145 @@ impl Step<'_> {
             match r {
                 Record::Changed(s) => self.changed(s),
                 Record::Lost(s) => self.lost(s),
-                Record::Refused(s) => self.refuse(s),
+                Record::Refused(id, s) => self.refuse_at(s, Some(id)),
                 Record::Need(key, q, s) => {
                     self.need(key, q, s);
                 }
             }
         }
+    }
+}
+
+/// What a rule may consult: the answers to needs and the readings of
+/// open points.
+#[derive(Clone, Copy)]
+struct Ctx<'a> {
+    /// The answers to the conversion's needs.
+    answers: &'a Answers,
+    /// The reading of each open point.
+    readings: &'a dyn Readings,
+}
+
+impl Ctx<'_> {
+    /// Gives the reading of an open point met at a place, or records why
+    /// there is none: a refusal naming the point and the readings that
+    /// allow it, or a need whose answer is the reading.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`  - The point's tag, one of tcs-xtce's `--resolve-open`
+    ///            issues.
+    /// * `id`   - The element it is met at.
+    /// * `here` - Where it is met.
+    /// * `what` - The construct, and why the readings differ on it.
+    /// * `out`  - What the rules find, added to.
+    ///
+    /// # Returns
+    ///
+    /// The reading, or `None` if there is none.
+    fn point(
+        &self,
+        tag: &str,
+        id: Id,
+        here: &str,
+        what: &str,
+        out: &mut Vec<Record>,
+    ) -> Option<String> {
+        let resolutions = tcsxtce_parse::resolve::ISSUES
+            .iter()
+            .find(|i| i.tag == tag)
+            .map(|i| i.resolutions)
+            .unwrap_or_default();
+        match self.readings.reading(tag) {
+            Reading::Chosen(r) if resolutions.contains(&r) => {
+                Some(r.to_string())
+            }
+            // An answer the editor was given that is none of the
+            // point's readings.
+            Reading::Chosen(r) => {
+                out.push(Record::Refused(
+                    id,
+                    format!(
+                        "{here}: {r:?} isn't a reading of {tag}; give one \
+                         of {}",
+                        resolutions.join(", ")
+                    ),
+                ));
+                None
+            }
+            Reading::Refuse => {
+                out.push(Record::Refused(
+                    id,
+                    tcsxtce_parse::resolve::rejection(tag, here, what),
+                ));
+                None
+            }
+            Reading::Ask => {
+                let others = resolutions;
+                // A point whose only resolution is reject has nothing to
+                // choose, so asking would only offer the refusal.
+                if others.iter().all(|r| *r == "reject") {
+                    out.push(Record::Refused(
+                        id,
+                        tcsxtce_parse::resolve::rejection(tag, here, what),
+                    ));
+                    return None;
+                }
+                out.push(Record::Need(
+                    reading_key(tag),
+                    format!(
+                        "{here}: {what}.  Choose the reading of {tag}, one \
+                         of {}; reject refuses the conversion.",
+                        others.join(", ")
+                    ),
+                    None,
+                ));
+                None
+            }
+        }
+    }
+}
+
+impl Ctx<'_> {
+    /// The readings of `name-scope`, `path-scope` and `absolute-path`, by
+    /// which a reference is looked up as the reader looks it up; `reject`,
+    /// the most restrictive, where one isn't given.
+    ///
+    /// # Returns
+    ///
+    /// The three readings.
+    fn scopes(&self) -> (&str, &str, &str) {
+        let get = |tag: &str| match self.readings.reading(tag) {
+            Reading::Chosen(r) => r,
+            Reading::Refuse | Reading::Ask => "reject",
+        };
+        (get("name-scope"), get("path-scope"), get("absolute-path"))
+    }
+
+    /// Refuses a construct met at a place where an open point has no
+    /// reading: whatever the point's resolution, the refusal names the
+    /// point and says tcs-xtce has no reading of it, offering none.
+    ///
+    /// # Arguments
+    ///
+    /// * `tag`  - The point's tag, one of tcs-xtce's `--resolve-open`
+    ///            issues, whose only resolution is `reject`.
+    /// * `id`   - The element it is met at.
+    /// * `here` - Where it is met.
+    /// * `what` - The construct, and why no reading is reasonable.
+    /// * `out`  - What the rules find, added to.
+    fn refuse_only(
+        &self,
+        tag: &str,
+        id: Id,
+        here: &str,
+        what: &str,
+        out: &mut Vec<Record>,
+    ) {
+        out.push(Record::Refused(
+            id,
+            tcsxtce_parse::resolve::rejection_only(tag, here, what),
+        ));
     }
 }
 
@@ -1200,8 +1354,8 @@ enum Record {
     Changed(String),
     /// A loss, and where.
     Lost(String),
-    /// A refusal, and why.
-    Refused(String),
+    /// A refusal about the element the rule was applied to, and why.
+    Refused(Id, String),
     /// A need: its key, its question and a suggested answer.
     Need(String, String, Option<String>),
 }
@@ -1213,9 +1367,13 @@ impl Step<'_> {
     /// XTCE 1.2 to 1.3.
     fn up_12_13(&mut self) {
         self.renames(RENAMED_12_13, true);
-        let answers = self.answers.clone();
-        let records =
-            self.each(|e, path, out| rules_up_12_13(e, path, &answers, out));
+        let cx = Ctx {
+            answers: self.answers,
+            readings: self.readings,
+        };
+        let compound = compound_argument_types(self.doc);
+        let records = self
+            .each(|e, path, out| rules_up_12_13(e, path, &cx, &compound, out));
         self.renumber_new();
         self.record(records);
     }
@@ -1223,44 +1381,12 @@ impl Step<'_> {
     /// XTCE 1.3 to 1.2.
     fn down_13_12(&mut self) {
         self.renames(RENAMED_12_13, false);
-        let answers = self.answers.clone();
+        let cx = Ctx {
+            answers: self.answers,
+            readings: self.readings,
+        };
         let records =
-            self.each(|e, path, out| rules_down_13_12(e, path, &answers, out));
-        self.record(records);
-    }
-
-    /// XTCE 1.1 to 1.2.
-    fn up_11_12(&mut self) {
-        let answers = self.answers.clone();
-        // The argument lists of block steps change their attributes'
-        // names as well as their own.
-        let records = self.each(|e, path, out| {
-            if e.local() == "Argument"
-                && ends_with(
-                    path,
-                    &["MetaCommandStep", "ArgumentList", "Argument"],
-                )
-            {
-                rename_attr(e, "name", "argumentName");
-                rename_attr(e, "value", "argumentValue");
-                let _ = out;
-            }
-        });
-        self.record(records);
-        self.renames(RENAMED_11_12, true);
-        let records =
-            self.each(|e, path, out| rules_up_11_12(e, path, &answers, out));
-        self.renumber_new();
-        self.record(records);
-    }
-
-    /// XTCE 1.2 to 1.1.
-    fn down_12_11(&mut self) {
-        let answers = self.answers.clone();
-        self.renames(RENAMED_11_12, false);
-        let records =
-            self.each(|e, path, out| rules_down_12_11(e, path, &answers, out));
-        self.renumber_new();
+            self.each(|e, path, out| rules_down_13_12(e, path, &cx, out));
         self.record(records);
     }
 
@@ -1279,32 +1405,172 @@ impl Step<'_> {
     }
 }
 
-/// Puts a 1.1 ByteOrderList first in an encoding.
+/// The seconds in a Julian year, exactly 365.25 days.
+const JULIAN_YEAR: u32 = 31_557_600;
+
+/// Multiplies a number written in XML Schema's form for a double by a
+/// whole number exactly, in decimal, so that no rounding is added.
 ///
 /// # Arguments
 ///
-/// * `e`     - The encoding.
-/// * `order` - Each byte's significance, in the order they are sent.
-fn put_byte_list(e: &mut Element, order: &[String]) {
-    let mut list = sibling(e, "ByteOrderList", 0);
-    for s in order {
-        let mut b = sibling(e, "Byte", 0);
-        put_attr(&mut b, "byteSignificance", s);
-        list.empty = false;
-        list.children.push(Node::Element(b));
+/// * `v`  - The number as written: a sign, digits with an optional
+///          decimal point and an optional exponent; or INF, -INF or NaN.
+/// * `by` - The whole number to multiply it by, more than 0.
+///
+/// # Returns
+///
+/// The product in decimal, an infinity or NaN as written, or `None` if
+/// `v` isn't a number in that form or its exponent is out of range.
+fn times(v: &str, by: u32) -> Option<String> {
+    let t = v.trim();
+    if matches!(t, "INF" | "+INF" | "-INF" | "NaN") {
+        return Some(t.to_string());
     }
-    put_child(e, 0, Node::Element(list));
+    let (sign, t) = match t.as_bytes().first() {
+        Some(b'-') => ("-", &t[1..]),
+        Some(b'+') => ("", &t[1..]),
+        _ => ("", t),
+    };
+    let (mantissa, exp) = match t.find(['e', 'E']) {
+        Some(i) => (&t[..i], t[i + 1..].parse::<i32>().ok()?),
+        None => (t, 0),
+    };
+    let (whole, frac) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if (whole.is_empty() && frac.is_empty()) || !digits(whole) || !digits(frac)
+    {
+        return None;
+    }
+    // The product's digits, least significant first; the value is they
+    // times ten to the power of `point`.
+    let mut out: Vec<u8> = Vec::new();
+    let mut carry = 0u64;
+    for b in whole.bytes().chain(frac.bytes()).rev() {
+        let x = u64::from(b - b'0') * u64::from(by) + carry;
+        out.push((x % 10) as u8);
+        carry = x / 10;
+    }
+    while carry > 0 {
+        out.push((carry % 10) as u8);
+        carry /= 10;
+    }
+    let mut point = exp.checked_sub(i32::try_from(frac.len()).ok()?)?;
+    while point < 0 && out.first() == Some(&0) {
+        out.remove(0);
+        point += 1;
+    }
+    while out.len() > 1 && out.last() == Some(&0) {
+        out.pop();
+    }
+    if out == [0] {
+        return Some("0".to_string());
+    }
+    let text: String = out.iter().rev().map(|d| char::from(b'0' + d)).collect();
+    // Written plainly where that is short, and with an exponent where it
+    // would be mostly zeros.
+    let n = i32::try_from(text.len()).ok()?;
+    Some(if (0..=20).contains(&point) {
+        format!("{sign}{text}{}", "0".repeat(point as usize))
+    } else if point < 0 && -point < n {
+        let (i, f) = text.split_at((n + point) as usize);
+        format!("{sign}{i}.{f}")
+    } else if point < 0 && -point - n <= 20 {
+        format!("{sign}0.{}{text}", "0".repeat((-point - n) as usize))
+    } else {
+        format!("{sign}{text}E{point}")
+    })
 }
 
-/// Takes out the whitespace among an element's children that only laid
-/// them out, so that it can be laid out again where it is put.
+/// A document's argument types, each by key with whether it is an array
+/// or aggregate type.
+///
+/// # Arguments
+///
+/// * `doc` - The document.
+///
+/// # Returns
+///
+/// The types.
+fn compound_argument_types(doc: &mut Document) -> BTreeMap<Key, bool> {
+    let mut types = BTreeMap::new();
+    let mut f = |e: &mut Element, path: &[String]| {
+        let parent = path.len().checked_sub(2).map(|i| path[i].as_str());
+        if parent == Some("ArgumentTypeSet") {
+            let compound = matches!(
+                e.local(),
+                "ArrayArgumentType" | "AggregateArgumentType"
+            );
+            types.insert(key_of(e, path), compound);
+        }
+    };
+    visit(root_mut(doc), &mut Vec::new(), &mut f);
+    types
+}
+
+/// The attributes of an alarm that say when it is raised or cleared,
+/// which a ContextAlarm given its type's DefaultAlarm's conditions takes
+/// with them.
+const ALARM_ATTRS: [&str; 3] =
+    ["defaultAlarmLevel", "minConformance", "minViolations"];
+
+/// Whether an alarm, a DefaultAlarm or a ContextAlarm, defines any alarm
+/// condition: any content but its ContextMatch and its ancillary data,
+/// or a default level other than normal.
+///
+/// # Arguments
+///
+/// * `e` - The alarm.
+///
+/// # Returns
+///
+/// True if it defines one.
+fn defines_alarm(e: &Element) -> bool {
+    e.elements()
+        .any(|c| !matches!(c.local(), "ContextMatch" | "AncillaryDataSet"))
+        || e.get("defaultAlarmLevel")
+            .is_some_and(|l| l.trim() != "normal")
+}
+
+/// A copy of an element and everything in it, each element of it given
+/// id 0, for the step to number as new.
 ///
 /// # Arguments
 ///
 /// * `e` - The element.
-fn strip_space(e: &mut Element) {
-    if !e.has_text() {
-        e.children.retain(|c| !c.is_space());
+///
+/// # Returns
+///
+/// The copy.
+fn fresh_copy(e: &Element) -> Element {
+    let mut c = e.clone();
+    let mut f = |k: &mut Element, _: &[String]| k.id = 0;
+    visit(&mut c, &mut Vec::new(), &mut f);
+    c
+}
+
+/// Gives a ContextAlarm that defines no alarm its type's DefaultAlarm's
+/// conditions, in place of any it had, so that it gives what the
+/// DefaultAlarm gives and later contexts are not consulted.
+///
+/// # Arguments
+///
+/// * `ca`      - The ContextAlarm.
+/// * `default` - The type's DefaultAlarm.
+fn give_default_alarm(ca: &mut Element, default: &Element) {
+    for a in ALARM_ATTRS {
+        take_attr(ca, a);
+        if let Some(v) = default.get(a) {
+            put_attr(ca, a, &v);
+        }
+    }
+    // The DefaultAlarm's content comes in the order a ContextAlarm has
+    // it, before the ContextMatch, which ends a ContextAlarm in 1.2.
+    let mut at = child_index(ca, "ContextMatch").unwrap_or(0);
+    for c in default.elements() {
+        if c.local() != "AncillaryDataSet" {
+            put_child(ca, at, Node::Element(fresh_copy(c)));
+            at += 1;
+        }
     }
 }
 
@@ -1312,25 +1578,30 @@ fn strip_space(e: &mut Element) {
 ///
 /// # Arguments
 ///
-/// * `e`       - The element.
-/// * `path`    - The places of it and its ancestors, outermost first.
-/// * `answers` - The answers to the conversion's needs.
-/// * `out`     - What the rules find, added to.
+/// * `e`        - The element.
+/// * `path`     - The places of it and its ancestors, outermost first.
+/// * `cx`       - The answers to needs and the readings of open points.
+/// * `compound` - The document's argument types, by key, each with
+///                whether it is an array or aggregate type.
+/// * `out`      - What the rules find, added to.
 fn rules_up_12_13(
     e: &mut Element,
     path: &[String],
-    answers: &Answers,
+    cx: &Ctx<'_>,
+    compound: &BTreeMap<Key, bool>,
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
-    // 12-timeassoc-unit: the units are spelt as TimeUnitsType's.
+    // 12-timeassoc-unit: the units are spelt as TimeUnitsType's, and a
+    // Julian year, exactly 365.25 days, becomes seconds, as 1.3's years
+    // have no stated length.
     if e.local() == "TimeAssociation" {
         if let Some(u) = e.get("unit") {
             let new = match u.as_str() {
                 "si_nanosecond" => Some("nanoseconds"),
                 "si_microsecond" => Some("microseconds"),
                 "si_millsecond" => Some("milliseconds"),
-                "si_second" => Some("seconds"),
+                "si_second" | "julianYear" => Some("seconds"),
                 "minute" => Some("minutes"),
                 "day" => Some("days"),
                 _ => None,
@@ -1342,22 +1613,69 @@ fn rules_up_12_13(
                         "{here}: unit {u} -> {n}"
                     )));
                 }
-                None => out.push(Record::Refused(format!(
-                    "{here}: the unit {u} has no XTCE 1.3 \
+                None => out.push(Record::Refused(
+                    e.id,
+                    format!(
+                        "{here}: the unit {u} has no XTCE 1.3 \
                      equivalent; give the offset in another unit \
                      first"
-                ))),
+                    ),
+                )),
+            }
+            let offset = e.get("offset");
+            if let (true, Some(o)) = (u == "julianYear", offset) {
+                match times(&o, JULIAN_YEAR) {
+                    Some(t) => {
+                        put_attr(e, "offset", &t);
+                        out.push(Record::Changed(format!(
+                            "{here}: offset {o} Julian years -> {t} \
+                             seconds"
+                        )));
+                    }
+                    None => out.push(Record::Refused(
+                        e.id,
+                        format!(
+                            "{here}: the offset {o:?} isn't a number this \
+                             conversion can multiply by the {JULIAN_YEAR} \
+                             seconds of a Julian year; write it in \
+                             decimal digits"
+                        ),
+                    )),
+                }
             }
         }
     }
-    // 12-timeunits-picoseconds.
-    if e.local() == "Encoding"
-        && e.get("units").as_deref() == Some("picoSeconds")
-    {
-        put_attr(e, "units", "picoseconds");
-        out.push(Record::Changed(format!(
-            "{here}: picoSeconds -> picoseconds"
-        )));
+    // 12-timeunits-picoseconds: 1.2's TimeUnitsType spells picoseconds
+    // with a capital S, in a time encoding's units and in a
+    // ChangePerSecondAlarmRanges's timeUnits.
+    for (el, a) in [
+        ("Encoding", "units"),
+        ("ChangePerSecondAlarmRanges", "timeUnits"),
+    ] {
+        if e.local() == el && e.get(a).as_deref() == Some("picoSeconds") {
+            put_attr(e, a, "picoseconds");
+            out.push(Record::Changed(format!(
+                "{here}: @{a} picoSeconds -> picoseconds"
+            )));
+        }
+    }
+    // 12-fixedinteger-decimal: 1.2 lets a whole number of
+    // FixedIntegerValueType be written with a 0x, 0o or 0b prefix, and
+    // 1.3 says such numbers are base 10 (contradictory 46), so they are
+    // written in decimal.
+    for (el, a) in [
+        ("IntegerArgumentType", "initialValue"),
+        ("SequenceContainer", "idlePattern"),
+    ] {
+        if e.local() != el {
+            continue;
+        }
+        if let Some(v) = e.get(a) {
+            if let Some(d) = to_decimal(&v) {
+                put_attr(e, a, &d);
+                out.push(Record::Changed(format!("{here}: @{a} {v} -> {d}")));
+            }
+        }
     }
     // 12-container-binaryencoding: a container's BinaryEncoding
     // has no bit or byte order in 1.3.  1.2's ContainerType, which
@@ -1372,12 +1690,28 @@ fn rules_up_12_13(
             ("bitOrder", "mostSignificantBitFirst"),
             ("byteOrder", "mostSignificantByteFirst"),
         ] {
+            // Another order would change the values decoded if it
+            // applied, which XTCE's documents disagree on (contradictory
+            // 2): refused, or, under container-order:ignore, of no effect
+            // and so dropped as descriptive, as the Green Book has it.
             if let Some(v) = take_attr(e, a) {
-                if v != default {
-                    out.push(Record::Lost(format!(
-                        "{here}: @{a}=\"{v}\", which a container's \
-                         encoding cannot have in XTCE 1.3"
-                    )));
+                if v.trim() != default {
+                    let what = format!(
+                        "its {a} is {v}, and XTCE 1.2 gives a \
+                         container's BinaryEncoding an order that the \
+                         Green Book says has no effect, each entry using \
+                         its own, where XTCE 1.3 has no place for one \
+                         (contradictory 2)"
+                    );
+                    if cx
+                        .point("container-order", e.id, &here, &what, out)
+                        .is_some()
+                    {
+                        out.push(Record::Lost(format!(
+                            "{here}: @{a}=\"{v}\", of no effect under \
+                             container-order:ignore"
+                        )));
+                    }
                 }
             }
         }
@@ -1393,21 +1727,66 @@ fn rules_up_12_13(
             out.push(Record::Lost(format!("{here}: AncillaryDataSet")));
         }
     }
-    // FrameStreamType/ServiceRef: no text in 1.3.
+    // FrameStreamType/ServiceRef: no text in 1.3 (v12-service-ref).  One
+    // naming the attribute's service says nothing more; one naming another
+    // leaves open which service is meant.
     if e.local() == "ServiceRef" && e.has_text() {
         let t = e.text();
-        e.children.clear();
-        e.empty = true;
-        if Some(t.trim()) != e.get("serviceRef").as_deref() {
-            out.push(Record::Lost(format!("{here}: its text {t:?}")));
+        let attr = e.get("serviceRef").unwrap_or_default();
+        let differs = !t.trim().is_empty() && t.trim() != attr.trim();
+        let what = format!(
+            "the ServiceRef's text names the service {:?} and its \
+             serviceRef attribute names {attr:?}, and XTCE 1.2 doesn't \
+             say which is meant",
+            t.trim()
+        );
+        if !differs
+            || cx
+                .point("v12-service-ref", e.id, &here, &what, out)
+                .is_some()
+        {
+            e.children.clear();
+            e.empty = true;
+            if differs {
+                out.push(Record::Lost(format!(
+                    "{here}: its text {t:?}, by \
+                     v12-service-ref:attribute-wins"
+                )));
+            }
         }
     }
-    // 12-discretelookup-default: required in 1.3.
+    // v12-linear-slope: 1.2 gives an absent slope no default, and 1.3
+    // reads one as 1.
+    if e.local() == "LinearAdjustment" && e.get("slope").is_none() {
+        let what = "it has no slope, to which XTCE 1.2 gives no default";
+        if cx
+            .point("v12-linear-slope", e.id, &here, what, out)
+            .is_some()
+        {
+            put_attr(e, "slope", "1");
+            out.push(Record::Changed(format!(
+                "{here}: slope 1, by v12-linear-slope:slope-1"
+            )));
+        }
+    }
+    // v12-lookup-default: 1.3 requires a defaultValue, the value when no
+    // lookup matches, and 1.2 doesn't say what happens then.  The reading
+    // that fails the decoding or encoding then can't be written in 1.3,
+    // so it isn't available yet.  An answer the editor was given is the
+    // document's own value, not a reading.
     if e.local() == "DiscreteLookupList" && e.get("defaultValue").is_none() {
         let key = format!("{here}@defaultValue");
-        match answers.get(&key) {
-            Some(v) => put_attr(e, "defaultValue", v),
-            None => out.push(Record::Need(
+        match (
+            cx.answers.get(&key),
+            cx.readings.reading("v12-lookup-default"),
+        ) {
+            (Some(v), _) => {
+                put_attr(e, "defaultValue", v);
+                out.push(Record::Changed(format!(
+                    "{here}: defaultValue {v}, as given"
+                )));
+            }
+            (None, Reading::Ask) => out.push(Record::Need(
                 key,
                 format!(
                     "{here}: XTCE 1.3 needs a defaultValue, the \
@@ -1416,28 +1795,72 @@ fn rules_up_12_13(
                 ),
                 None,
             )),
+            (None, _) => {
+                cx.point(
+                    "v12-lookup-default",
+                    e.id,
+                    &here,
+                    "the DiscreteLookupList has no defaultValue, and XTCE \
+                     1.2 doesn't say what happens when no lookup matches; \
+                     the reading that fails the decoding or encoding then \
+                     isn't available yet, as XTCE 1.3 can't say it",
+                    out,
+                );
+            }
         }
     }
-    // CRC/@width: derived from the polynomial's hex digits.
+    // CRC/@width: required in 1.3, and 1.2 gives no rule for an absent
+    // one (v12-crc-width).  An answer the editor was given for it is the
+    // document's own value, not a reading.
     if e.local() == "CRC" && e.get("width").is_none() {
-        let digits = e
-            .elements()
-            .find(|c| c.local() == "Polynomial")
-            .map(|p| p.text().trim().len())
-            .unwrap_or(0);
-        let w = (digits * 4).to_string();
-        put_attr(e, "width", &w);
-        out.push(Record::Changed(format!(
-            "{here}: width {w}, from the polynomial's hex digits"
-        )));
+        let key = format!("{here}@width");
+        let what = "the CRC has no width, which XTCE 1.3 requires and \
+                    XTCE 1.2 gives no rule for";
+        if let Some(w) = cx.answers.get(&key) {
+            put_attr(e, "width", w);
+            out.push(Record::Changed(format!("{here}: width {w}, as given")));
+        } else if cx.point("v12-crc-width", e.id, &here, what, out).is_some() {
+            // hexBinary holds whole bytes, two digits each, so a valid
+            // polynomial has an even number of digits.
+            let digits = e
+                .elements()
+                .find(|c| c.local() == "Polynomial")
+                .map(|p| p.text().trim().len())
+                .unwrap_or(0);
+            let w = (digits.div_ceil(2) * 8).to_string();
+            put_attr(e, "width", &w);
+            out.push(Record::Changed(format!(
+                "{here}: width {w}, 8 bits for each byte of the \
+                 polynomial, by v12-crc-width:from-polynomial"
+            )));
+        }
     }
-    // 12-constant-name.
+    // v12-crc-offset: 1.3 reads an absent bitsFromReference as 0, and
+    // 1.2 gives it no default.
+    if e.local() == "CRC" && e.get("bitsFromReference").is_none() {
+        let what = "the CRC has no bitsFromReference, to which XTCE 1.2 \
+                    gives no default, so where it starts isn't stated";
+        if cx.point("v12-crc-offset", e.id, &here, what, out).is_some() {
+            put_attr(e, "bitsFromReference", "0");
+            out.push(Record::Changed(format!(
+                "{here}: bitsFromReference 0, by v12-crc-offset:zero-offset"
+            )));
+        }
+    }
+    // v12-constant-name: 1.2 lets an algorithm's Constant leave out
+    // the name the algorithm sees it by, which 1.3 requires, and never
+    // says how an unnamed one reaches the algorithm.
     if e.local() == "Constant" && e.get("constantName").is_none() {
-        let n = format!("constant{}", e.id);
-        put_attr(e, "constantName", &n);
-        out.push(Record::Changed(format!(
-            "{here}: constantName {n}, which 1.3 requires"
-        )));
+        cx.refuse_only(
+            "v12-constant-name",
+            e.id,
+            &here,
+            "the algorithm's Constant has no constantName, the name the \
+             algorithm sees its value by, and XTCE 1.2 doesn't say how a \
+             constant without one reaches the algorithm; give it a \
+             constantName",
+            out,
+        );
     }
     // minConformance reads as 1 in 1.3 where 1.2 read it as
     // minViolations.
@@ -1450,7 +1873,11 @@ fn rules_up_12_13(
             "{here}: minConformance {v}, as 1.2 read it"
         )));
     }
-    // 12-variable-string.
+    // 12-variable-string: 1.3 needs exactly one of LeadingSize and
+    // TerminationChar.  With both, 1.2 says the terminator has no
+    // function, so it goes; with neither, 1.2 doesn't say whether the
+    // string ends at a 00 terminator or fills its size
+    // (v12-variable-string).
     if e.local() == "Variable" {
         let has_lead = child_index(e, "LeadingSize").is_some();
         let has_term = child_index(e, "TerminationChar").is_some();
@@ -1461,27 +1888,101 @@ fn rules_up_12_13(
                  has no meaning beside a LeadingSize"
             )));
         } else if !has_lead && !has_term {
-            let mut t = sibling(e, "TerminationChar", 0);
-            t.empty = false;
-            t.children.push(Node::Text("00".to_string()));
-            let n = e.elements().count();
-            put_child(e, n, Node::Element(t));
-            out.push(Record::Changed(format!(
-                "{here}: TerminationChar 00, 1.2's default, which \
-                 1.3 needs written"
-            )));
-        }
-    }
-    // 12-argref-nopath: argument references may not be paths.
-    if e.local() == "ArgumentAssignment" {
-        if let Some(n) = e.get("argumentName") {
-            if n.contains('/') {
-                out.push(Record::Refused(format!(
-                    "{here}: the argument reference {n} has a path, \
-                     which XTCE 1.3 does not allow; name the \
-                     argument alone"
+            let what = "the variable-size string has neither a \
+                        LeadingSize nor a TerminationChar, and XTCE 1.2 \
+                        doesn't say whether it ends at a 00 terminator or \
+                        fills its size";
+            if cx
+                .point("v12-variable-string", e.id, &here, what, out)
+                .is_some()
+            {
+                let mut t = sibling(e, "TerminationChar", 0);
+                t.empty = false;
+                t.children.push(Node::Text("00".to_string()));
+                let n = e.elements().count();
+                put_child(e, n, Node::Element(t));
+                out.push(Record::Changed(format!(
+                    "{here}: TerminationChar 00, by \
+                     v12-variable-string:terminator-00"
                 )));
             }
+        }
+    }
+    // v12-argument-initial-value: 1.2 lists the forms of an argument's
+    // initialValue for scalar types alone; 1.3 adds JSON for arrays and
+    // aggregates.
+    if e.local() == "Argument" && e.get("initialValue").is_some() {
+        let t = e.get("argumentTypeRef").unwrap_or_default();
+        let has = |k: &Key| compound.contains_key(k);
+        let space = space_of(path);
+        match find_key(&t, &space, cx.scopes(), &has, "argument type") {
+            Ok(Some(k)) if compound[&k] => {
+                let what = format!(
+                    "the argument has an initialValue and its type, {t:?}, \
+                     is an array or aggregate type, and XTCE 1.2 lists no \
+                     form for such a value"
+                );
+                cx.point("v12-argument-initial-value", e.id, &here, &what, out);
+            }
+            Err(why) => {
+                out.push(Record::Refused(e.id, format!("{here}: {why}")));
+            }
+            Ok(_) => {}
+        }
+    }
+    // empty-context-alarm: 1.3 says a matching ContextAlarm that
+    // defines no alarm means no alarm; 1.2 says nothing of one, and may
+    // mean the DefaultAlarm.  Where the type has no DefaultAlarm that
+    // defines one, the two agree.
+    let default = e
+        .elements()
+        .find(|c| c.local() == "DefaultAlarm")
+        .filter(|d| defines_alarm(d))
+        .cloned();
+    if let (Some(default), Some(list)) =
+        (default, child_mut(e, "ContextAlarmList"))
+    {
+        for c in &mut list.children {
+            let Node::Element(ca) = c else { continue };
+            if ca.local() != "ContextAlarm" || defines_alarm(ca) {
+                continue;
+            }
+            let at = format!("{here}/ContextAlarmList/{}", label(ca));
+            let what = "the ContextAlarm defines no alarm, and XTCE 1.2 \
+                        doesn't say whether, when its context matches, \
+                        that means no alarm or the DefaultAlarm's";
+            let r = cx.point("empty-context-alarm", ca.id, &at, what, out);
+            if r.as_deref() == Some("default-alarm") {
+                give_default_alarm(ca, &default);
+                out.push(Record::Changed(format!(
+                    "{at}: given the DefaultAlarm's conditions, by \
+                     empty-context-alarm:default-alarm"
+                )));
+            }
+        }
+    }
+    // v12-argument-path: 1.2 lets an argument reference be a path, and
+    // arguments are no SpaceSystem's members, so it never says what one
+    // names; 1.3 allows the argument's name alone.
+    let argref = match e.local() {
+        "ArgumentAssignment" => Some("argumentName"),
+        "ArgumentRefEntry" | "ArrayArgumentRefEntry" => Some("argumentRef"),
+        _ => None,
+    };
+    if let Some(a) = argref {
+        if let Some(n) = e.get(a).filter(|n| n.contains('/')) {
+            cx.refuse_only(
+                "v12-argument-path",
+                e.id,
+                &here,
+                &format!(
+                    "the argument reference {a}={n:?} is a path, and \
+                     XTCE 1.2 never says what a path to an argument \
+                     names, as arguments aren't a SpaceSystem's members; \
+                     name the argument alone"
+                ),
+                out,
+            );
         }
     }
 }
@@ -1492,12 +1993,12 @@ fn rules_up_12_13(
 ///
 /// * `e`       - The element.
 /// * `path`    - The places of it and its ancestors, outermost first.
-/// * `answers` - The answers to the conversion's needs.
+/// * `cx`      - The answers to needs and the readings of open points.
 /// * `out`     - What the rules find, added to.
 fn rules_down_13_12(
     e: &mut Element,
     path: &[String],
-    answers: &Answers,
+    cx: &Ctx<'_>,
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
@@ -1514,9 +2015,10 @@ fn rules_down_13_12(
             if let Some(off) = e.get("offset") {
                 match off.trim().parse::<f64>() {
                     Ok(v) => put_attr(e, "offset", &(v * by).to_string()),
-                    Err(_) => out.push(Record::Refused(format!(
-                        "{here}: the offset {off} is not a number"
-                    ))),
+                    Err(_) => out.push(Record::Refused(
+                        e.id,
+                        format!("{here}: the offset {off} is not a number"),
+                    )),
                 }
             }
             put_attr(e, "unit", unit);
@@ -1541,11 +2043,14 @@ fn rules_down_13_12(
                         "{here}: unit {u} -> {o}"
                     )));
                 }
-                None => out.push(Record::Refused(format!(
-                    "{here}: the unit {u} has no XTCE 1.2 \
+                None => out.push(Record::Refused(
+                    e.id,
+                    format!(
+                        "{here}: the unit {u} has no XTCE 1.2 \
                      equivalent; give the offset in another unit \
                      first"
-                ))),
+                    ),
+                )),
             }
         }
     }
@@ -1562,11 +2067,14 @@ fn rules_down_13_12(
     if e.local() == "Derivation"
         && ends_with(path, &["ParameterToSet", "Derivation"])
     {
-        out.push(Record::Refused(format!(
-            "{here}: XTCE 1.2's schema makes a Derivation's type \
+        out.push(Record::Refused(
+            e.id,
+            format!(
+                "{here}: XTCE 1.2's schema makes a Derivation's type \
              abstract, so no 1.2 document can have one; take it out \
              first"
-        )));
+            ),
+        ));
     }
     // FrameStreamType/ServiceRef holds the service's name as its
     // text in 1.2 as well as in serviceRef.
@@ -1584,7 +2092,7 @@ fn rules_down_13_12(
         && child_index(e, "SizeInBits").is_none()
     {
         let key = format!("{here}/SizeInBits");
-        match answers.get(&key) {
+        match cx.answers.get(&key) {
             Some(v) => {
                 let mut size = sibling(e, "SizeInBits", 0);
                 let mut fv = sibling(e, "FixedValue", 0);
@@ -1626,10 +2134,13 @@ fn rules_down_13_12(
             if let Some(v) = e.get(a) {
                 let parts = v.split('/').next_back().unwrap_or("");
                 if parts.contains('[') || parts.contains('.') {
-                    out.push(Record::Refused(format!(
-                        "{here}: the reference {v} names a member or \
+                    out.push(Record::Refused(
+                        e.id,
+                        format!(
+                            "{here}: the reference {v} names a member or \
                          an array element, which XTCE 1.2 cannot"
-                    )));
+                        ),
+                    ));
                 }
             }
         }
@@ -1638,10 +2149,13 @@ fn rules_down_13_12(
         && child_index(e, "DynamicValue").is_none()
         && child_index(e, "DiscreteLookupList").is_none()
     {
-        out.push(Record::Refused(format!(
-            "{here}: XTCE 1.2 needs a DynamicValue or \
+        out.push(Record::Refused(
+            e.id,
+            format!(
+                "{here}: XTCE 1.2 needs a DynamicValue or \
              DiscreteLookupList in a variable string; add one first"
-        )));
+            ),
+        ));
     }
     // systemType and assetType are new; unknown is no loss.
     if e.local() == "SpaceSystem" {
@@ -1653,553 +2167,81 @@ fn rules_down_13_12(
     }
 }
 
-/// The rules of the step from XTCE 1.1 to 1.2, applied to one element.
+/// The key of a definition: the names of the SpaceSystems it is in,
+/// outermost first, then its own name, as the reader keys it.
+type Key = Vec<String>;
+
+/// The key of the SpaceSystem an element is in.
 ///
 /// # Arguments
 ///
-/// * `e`       - The element.
-/// * `path`    - The places of it and its ancestors, outermost first.
-/// * `answers` - The answers to the conversion's needs.
-/// * `out`     - What the rules find, added to.
-fn rules_up_11_12(
-    e: &mut Element,
-    path: &[String],
-    answers: &Answers,
-    out: &mut Vec<Record>,
-) {
-    let here = place(path);
-    if e.local() == "EnumerationAlarm"
-        && rename_attr(e, "enumerationValue", "enumerationLabel")
-    {
-        out.push(Record::Changed(format!(
-            "{here}: enumerationValue -> enumerationLabel"
-        )));
-    }
-    if e.local() == "ArrayArgumentRefEntry"
-        && rename_attr(e, "parameterRef", "argumentRef")
-    {
-        out.push(Record::Changed(format!(
-            "{here}: parameterRef -> argumentRef"
-        )));
-    }
-    // 11-integer encodings' spelling.
-    if let Some(enc) = e.get("encoding") {
-        let new = match enc.as_str() {
-            "twosCompliment" => Some("twosComplement"),
-            "onesCompliment" => Some("onesComplement"),
-            _ => None,
-        };
-        if let Some(n) = new {
-            put_attr(e, "encoding", n);
-            out.push(Record::Changed(format!("{here}: {enc} -> {n}")));
-        }
-    }
-    // 11-fixedinteger-lexical: only attributes 1.1 types as
-    // FixedIntegerValueType; strings and the like keep what they hold.
-    for &a in fixed_integer_attributes(e, path) {
-        if let Some(v) = e.get(a) {
-            if let Some(d) = to_decimal(&v) {
-                put_attr(e, a, &d);
-                out.push(Record::Changed(format!("{here}: @{a} {v} -> {d}")));
-            }
-        }
-    }
-    if e.local() == "FixedValue" {
-        let t = e.text();
-        if let Some(d) = to_decimal(&t) {
-            let comments: Vec<Node> = e
-                .children
-                .iter()
-                .filter(|c| matches!(c, Node::Comment(_)))
-                .cloned()
-                .collect();
-            e.children = vec![Node::Text(d.clone())];
-            e.children.extend(comments);
-            out.push(Record::Changed(format!("{here}: {} -> {d}", t.trim())));
-        }
-    }
-    // ThisParameterOperand: any content in 1.1, empty in 1.2.
-    if e.local() == "ThisParameterOperand" && !e.children.is_empty() {
-        let held = e.text();
-        e.children.clear();
-        e.empty = true;
-        if !held.trim().is_empty() || e.elements().next().is_some() {
-            out.push(Record::Lost(format!(
-                "{here}: what it held, {:?}, which 1.2 requires to \
-                 be empty",
-                held.trim()
-            )));
-        }
-    }
-    // 11-polynomial-exponent.
-    if e.local() == "Term" {
-        if let Some(x) = e.get("exponent") {
-            match x.trim().parse::<f64>() {
-                Ok(f) if f >= 0.0 && f.fract() == 0.0 => {
-                    let w = (f as u64).to_string();
-                    if w != x.trim() {
-                        put_attr(e, "exponent", &w);
-                    }
-                }
-                _ => out.push(Record::Refused(format!(
-                    "{here}: the exponent {x} is not a whole number \
-                     0 or more, which 1.2 requires"
-                ))),
-            }
-        }
-    }
-    // NumberFormat's thousands grouping: 1.1 defaulted it on.
-    if e.local() == "NumberFormat" && e.get("showThousandsGrouping").is_none() {
-        put_attr(e, "showThousandsGrouping", "true");
-        out.push(Record::Changed(format!(
-            "{here}: showThousandsGrouping true, 1.1's default, \
-             written out"
-        )));
-    }
-    // 11-linear-slope: an absent 1.1 slope is 0.
-    if e.local() == "LinearAdjustment" && e.get("slope").is_none() {
-        put_attr(e, "slope", "0");
-        out.push(Record::Changed(format!(
-            "{here}: slope 0, 1.1's default, written out; check \
-             that it is what was meant"
-        )));
-    }
-    // FixedValueEntry's sizeInBits became required.
-    if e.local() == "FixedValueEntry" && e.get("sizeInBits").is_none() {
-        let n = e.get("binaryValue").map_or(0, |b| b.trim().len()) * 4;
-        if n == 0 {
-            out.push(Record::Refused(format!(
-                "{here}: has neither sizeInBits nor a binaryValue \
-                 to take it from"
-            )));
-        } else {
-            put_attr(e, "sizeInBits", &n.to_string());
-            out.push(Record::Changed(format!(
-                "{here}: sizeInBits {n}, from binaryValue's digits"
-            )));
-        }
-    }
-    // lastEntryForThisArrayInstance has no 1.2 form.
-    if let Some(v) = take_attr(e, "lastEntryForThisArrayInstance") {
-        if v.trim() == "true" || v.trim() == "1" {
-            out.push(Record::Lost(format!(
-                "{here}: @lastEntryForThisArrayInstance=\"{v}\""
-            )));
-        }
-    }
-    // A calibrator's LongDescription and AliasSet.
-    if matches!(e.local(), "DefaultCalibrator" | "Calibrator") {
-        for n in ["LongDescription", "AliasSet"] {
-            if !take_children(e, n).is_empty() {
-                out.push(Record::Lost(format!("{here}: {n}")));
-            }
-        }
-    }
-    // consequenceLevel's values were replaced.
-    if let Some(c) = e.get("consequenceLevel") {
-        let key = format!("{here}@consequenceLevel");
-        let new = match c.as_str() {
-            "none" => Some("normal".to_string()),
-            "critical" => Some("critical".to_string()),
-            _ => answers.get(&key).cloned(),
-        };
-        match new {
-            Some(n) => {
-                if n != c {
-                    put_attr(e, "consequenceLevel", &n);
-                    out.push(Record::Changed(format!(
-                        "{here}: consequenceLevel {c} -> {n}"
-                    )));
-                }
-            }
-            None => out.push(Record::Need(
-                key,
-                format!(
-                    "{here}: consequenceLevel {c} has no XTCE 1.2 \
-                     equivalent.  Give one of normal, vital, \
-                     critical, forbidden, user1, user2."
-                ),
-                Some("normal".to_string()),
-            )),
-        }
-    }
-    // 11-timeassoc-offset: a date, which cannot be a number of
-    // seconds.
-    if e.local() == "TimeAssociation" && e.get("offset").is_some() {
-        out.push(Record::Refused(format!(
-            "{here}: its offset is a date in XTCE 1.1 and a number \
-             of seconds in 1.2; take it out, then give it again \
-             after converting"
-        )));
-    }
-    // 11-validrange-applies: onto the ValidRange.
-    if matches!(e.local(), "FloatParameterType" | "IntegerParameterType") {
-        if let Some(v) = take_attr(e, "validRangeAppliesToCalibrated") {
-            if let Some(r) = child_mut(e, "ValidRange") {
-                put_attr(r, "validRangeAppliesToCalibrated", &v);
-            }
-        }
-    }
-    // 11-argtype-validrange: into a ValidRangeSet, the one the type
-    // has or a new one, first.
-    if matches!(e.local(), "FloatArgumentType" | "IntegerArgumentType") {
-        let applies = take_attr(e, "validRangeAppliesToCalibrated");
-        let ranges = take_children(e, "ValidRange");
-        if !ranges.is_empty() {
-            if child_index(e, "ValidRangeSet").is_none() {
-                let set = sibling(e, "ValidRangeSet", 0);
-                // It is the last child 1.2 allows an argument type.
-                let at = e.elements().count();
-                put_child(e, at, Node::Element(set));
-            }
-            let set = child_mut(e, "ValidRangeSet").expect("put in above");
-            let had = set.get("validRangeAppliesToCalibrated");
-            match (&applies, &had) {
-                (Some(a), Some(h)) if a.trim() != h.trim() => {
-                    out.push(Record::Refused(format!(
-                        "{here}: its ValidRange and its ValidRangeSet \
-                         say differently whether they apply to the \
-                         calibrated value, which 1.2 cannot; make \
-                         them agree first"
-                    )));
-                }
-                (Some(a), None) => {
-                    put_attr(set, "validRangeAppliesToCalibrated", a)
-                }
-                _ => {}
-            }
-            for (i, r) in ranges.into_iter().enumerate() {
-                put_child(set, i, Node::Element(r));
-            }
-            out.push(Record::Changed(format!(
-                "{here}: ValidRange put in its ValidRangeSet"
-            )));
-        }
-    }
-    // 11-byteorder: the list becomes one attribute.
-    if let Some(i) = child_index(e, "ByteOrderList") {
-        let list = take_children(e, "ByteOrderList");
-        let _ = i;
-        let order: Vec<String> = list
-            .first()
-            .map(|l| {
-                l.elements()
-                    .filter_map(|b| b.get("byteSignificance"))
-                    .map(|s| s.trim().to_string())
-                    .collect()
-            })
-            .unwrap_or_default();
-        let n = order.len();
-        let msb: Vec<String> = (0..n).rev().map(|i| i.to_string()).collect();
-        let lsb: Vec<String> = (0..n).map(|i| i.to_string()).collect();
-        let value = if order == msb {
-            None
-        } else if order == lsb {
-            Some("leastSignificantByteFirst".to_string())
-        } else if order
-            .iter()
-            .all(|s| s.parse::<u32>().is_ok_and(|v| v <= 15))
-        {
-            Some(order.join(","))
-        } else {
-            out.push(Record::Refused(format!(
-                "{here}: the byte order {} names a byte above 15, \
-                 which XTCE 1.2 cannot",
-                order.join(",")
-            )));
-            None
-        };
-        if let Some(v) = value {
-            put_attr(e, "byteOrder", &v);
-        }
-        out.push(Record::Changed(format!(
-            "{here}: ByteOrderList -> byteOrder"
-        )));
-    }
-    // 11-crc-polynomial: Terms become hex and a width.
-    if e.local() == "CRC" {
-        if let Some(p) = child_mut(e, "Polynomial") {
-            let terms: Vec<(String, String)> = p
-                .elements()
-                .map(|t| {
-                    (
-                        t.get("coefficient").unwrap_or_default(),
-                        t.get("exponent").unwrap_or_default(),
-                    )
-                })
-                .collect();
-            if !terms.is_empty() {
-                let mut width = 0u32;
-                let mut bits = 0u128;
-                let mut ok = true;
-                for (c, x) in &terms {
-                    let x: u32 = match x.trim().parse::<f64>() {
-                        Ok(f) if f >= 0.0 && f.fract() == 0.0 && f < 128.0 => {
-                            f as u32
-                        }
-                        _ => {
-                            ok = false;
-                            0
-                        }
-                    };
-                    match c.trim() {
-                        "1" => {
-                            width = width.max(x);
-                            bits |= 1u128 << x;
-                        }
-                        "0" => {}
-                        _ => ok = false,
-                    }
-                }
-                if ok && width > 0 {
-                    bits &= !(1u128 << width);
-                    let digits = width.div_ceil(8) as usize * 2;
-                    let hex = format!("{bits:0digits$X}");
-                    p.children = vec![Node::Text(hex.clone())];
-                    p.empty = false;
-                    put_attr(e, "width", &width.to_string());
-                    out.push(Record::Changed(format!(
-                        "{here}: polynomial terms -> {hex}, width {width}"
-                    )));
-                } else {
-                    out.push(Record::Refused(format!(
-                        "{here}: the polynomial's terms are not each \
-                         a coefficient 0 or 1 and a whole exponent"
-                    )));
-                }
-            }
-        }
-    }
-    // 11-customalarm-wrap.
-    if e.local() == "CustomAlarm" && child_index(e, "InputAlgorithm").is_none()
-    {
-        let mut inner = sibling(e, "InputAlgorithm", 0);
-        inner.attrs = std::mem::take(&mut e.attrs);
-        if let Some(a) = inner.attrs.first_mut() {
-            a.lead = " ".to_string();
-        }
-        inner.children = std::mem::take(&mut e.children);
-        inner.empty = inner.children.is_empty();
-        strip_space(&mut inner);
-        e.children.clear();
-        put_child(e, 0, Node::Element(inner));
-        out.push(Record::Changed(format!(
-            "{here}: wrapped in an InputAlgorithm"
-        )));
-    }
-    // 11-array-dimensions.
-    if matches!(e.local(), "ArrayParameterType" | "ArrayArgumentType")
-        && child_index(e, "DimensionList").is_none()
-    {
-        if let Some(n) = take_attr(e, "numberOfDimensions") {
-            let dims: usize = n.trim().parse().unwrap_or(0);
-            let mut list = sibling(e, "DimensionList", 0);
-            for d in 0..dims {
-                let key = format!("{here}/Dimension[{d}]@size");
-                let Some(size) = answers.get(&key) else {
-                    out.push(Record::Need(
-                        key,
-                        format!(
-                            "{here}: XTCE 1.2 needs the size of \
-                             dimension {d}, which 1.1 does not \
-                             hold.  Give the number of elements."
-                        ),
-                        None,
-                    ));
-                    continue;
-                };
-                let last = size.trim().parse::<i64>().unwrap_or(1) - 1;
-                let mut dim = sibling(e, "Dimension", 0);
-                let mut start = sibling(e, "StartingIndex", 0);
-                let mut fv = sibling(e, "FixedValue", 0);
-                fv.empty = false;
-                fv.children.push(Node::Text("0".to_string()));
-                start.empty = false;
-                start.children.push(Node::Element(fv));
-                let mut end = sibling(e, "EndingIndex", 0);
-                let mut fv = sibling(e, "FixedValue", 0);
-                fv.empty = false;
-                fv.children.push(Node::Text(last.to_string()));
-                end.empty = false;
-                end.children.push(Node::Element(fv));
-                dim.empty = false;
-                dim.children.push(Node::Element(start));
-                dim.children.push(Node::Element(end));
-                list.empty = false;
-                list.children.push(Node::Element(dim));
-            }
-            let n = e.elements().count();
-            put_child(e, n, Node::Element(list));
-        }
-    }
+/// * `path` - The places of the element and its ancestors, outermost
+///            first, the element's last.
+///
+/// # Returns
+///
+/// The names of the SpaceSystems above the element, outermost first.
+fn space_of(path: &[String]) -> Key {
+    path[..path.len().saturating_sub(1)]
+        .iter()
+        .filter_map(|p| p.strip_prefix("SpaceSystem[")?.strip_suffix(']'))
+        .map(str::to_string)
+        .collect()
 }
 
-/// The rules of the step from XTCE 1.2 to 1.1, applied to one element.
+/// The key of a definition.
 ///
 /// # Arguments
 ///
-/// * `e`       - The element.
-/// * `path`    - The places of it and its ancestors, outermost first.
-/// * `answers` - The answers to the conversion's needs.
-/// * `out`     - What the rules find, added to.
-fn rules_down_12_11(
-    e: &mut Element,
-    path: &[String],
-    answers: &Answers,
-    out: &mut Vec<Record>,
-) {
-    // No rule of this step asks anything, so there is nothing to answer.
-    let _ = answers;
-    let here = place(path);
-    if e.local() == "ArgumentAssignment"
-        || (e.local() == "Argument"
-            && ends_with(
-                path,
-                &["MetaCommandStep", "ArgumentList", "Argument"],
-            ))
-    {
-        rename_attr(e, "argumentName", "name");
-        rename_attr(e, "argumentValue", "value");
-    }
-    if e.local() == "EnumerationAlarm"
-        && rename_attr(e, "enumerationLabel", "enumerationValue")
-    {
-        out.push(Record::Changed(format!(
-            "{here}: enumerationLabel -> enumerationValue"
-        )));
-    }
-    if e.local() == "ArrayArgumentRefEntry"
-        && rename_attr(e, "argumentRef", "parameterRef")
-    {
-        out.push(Record::Changed(format!(
-            "{here}: argumentRef -> parameterRef"
-        )));
-    }
-    if let Some(enc) = e.get("encoding") {
-        let old = match enc.as_str() {
-            "twosComplement" => Some("twosCompliment"),
-            "onesComplement" => Some("onesCompliment"),
-            _ => None,
-        };
-        if let Some(o) = old {
-            put_attr(e, "encoding", o);
+/// * `e`    - The definition's element.
+/// * `path` - The places of it and its ancestors, outermost first.
+///
+/// # Returns
+///
+/// The key: its SpaceSystem's, then its name.
+fn key_of(e: &Element, path: &[String]) -> Key {
+    let mut k = space_of(path);
+    k.push(e.get("name").unwrap_or_default());
+    k
+}
+
+/// Looks a reference up as the reader looks it up, under the readings of
+/// name-scope and path-scope (contradictory 29, undefined 91), so that a
+/// name defined in several SpaceSystems is never taken for the wrong one.
+///
+/// # Arguments
+///
+/// * `r`      - The reference.
+/// * `space`  - The key of the SpaceSystem it is written in.
+/// * `scopes` - The readings of name-scope, path-scope and absolute-path.
+/// * `has`    - Says whether a key names a definition of the kind it
+///              names.
+/// * `what`   - What it names, such as `parameter`, for the message.
+///
+/// # Returns
+///
+/// The key of what it names, or `None` if it names nothing.
+///
+/// # Errors
+///
+/// The refusal, naming the flag that relaxes it, where what it names is
+/// found only in a way the readings refuse.
+fn find_key(
+    r: &str,
+    space: &[String],
+    scopes: (&str, &str, &str),
+    has: &dyn Fn(&Key) -> bool,
+    what: &str,
+) -> Result<Option<Key>, String> {
+    use tcsxtce_parse::compile::{scope_refusal, scoped, Scoped};
+    let r = r.trim();
+    let found = |k: &Key| has(k).then(|| k.clone());
+    match scoped(r, space, scopes.0, scopes.1, scopes.2, found) {
+        Scoped::Found(k) => Ok(Some(k)),
+        Scoped::Refused { tag, tried, value } => {
+            Err(scope_refusal(tag, what, r, space, &tried, &value))
         }
-    }
-    if e.local() == "NumberFormat" && e.get("showThousandsGrouping").is_none() {
-        put_attr(e, "showThousandsGrouping", "false");
-    }
-    if e.local() == "LinearAdjustment" && e.get("slope").is_none() {
-        put_attr(e, "slope", "1");
-    }
-    if let Some(c) = e.get("consequenceLevel") {
-        match c.as_str() {
-            "normal" => put_attr(e, "consequenceLevel", "none"),
-            "critical" => {}
-            other => out.push(Record::Refused(format!(
-                "{here}: consequenceLevel {other} has no XTCE 1.1 \
-                 equivalent; make it normal or critical first"
-            ))),
-        }
-    }
-    if e.local() == "CustomAlarm" {
-        if let Some(inner) = take_children(e, "InputAlgorithm").pop() {
-            for a in ["name", "shortDescription"] {
-                if let Some(v) = take_attr(e, a) {
-                    out.push(Record::Lost(format!("{here}: @{a}=\"{v}\"")));
-                }
-            }
-            if !take_children(e, "AncillaryDataSet").is_empty() {
-                out.push(Record::Lost(format!("{here}: AncillaryDataSet")));
-            }
-            e.attrs = inner.attrs;
-            e.children = inner.children;
-            e.empty = e.children.is_empty();
-        }
-    }
-    if let Some(order) = take_attr(e, "byteOrder") {
-        match order.as_str() {
-            "mostSignificantByteFirst" => {}
-            "leastSignificantByteFirst" => {
-                let size = e
-                    .get("sizeInBits")
-                    .and_then(|s| s.trim().parse::<usize>().ok());
-                match size {
-                    Some(bits) if bits % 8 == 0 && bits >= 16 => {
-                        let list: Vec<String> =
-                            (0..bits / 8).map(|i| i.to_string()).collect();
-                        put_byte_list(e, &list);
-                    }
-                    _ => out.push(Record::Refused(format!(
-                        "{here}: least significant byte first needs \
-                         the size in bytes, which this encoding \
-                         does not give"
-                    ))),
-                }
-            }
-            list => {
-                let items: Vec<String> =
-                    list.split(',').map(|s| s.trim().to_string()).collect();
-                put_byte_list(e, &items);
-            }
-        }
-    }
-    if e.local() == "CRC" {
-        for n in ["InitRemainder", "FinalXOR"] {
-            if child_index(e, n).is_some() {
-                out.push(Record::Refused(format!(
-                    "{here}: XTCE 1.1 cannot give a CRC's {n}"
-                )));
-            }
-        }
-        let width = take_attr(e, "width");
-        if let Some(p) = child_mut(e, "Polynomial") {
-            let hex = p.text().trim().to_string();
-            let width: u32 = width
-                .and_then(|w| w.trim().parse().ok())
-                .unwrap_or(hex.len() as u32 * 4);
-            match u128::from_str_radix(&hex, 16) {
-                Ok(bits) => {
-                    p.children.clear();
-                    let mut terms = Vec::new();
-                    for x in (0..width).rev() {
-                        if x < 128 && bits & (1u128 << x) != 0 {
-                            terms.push(x);
-                        }
-                    }
-                    let mut t = sibling(p, "Term", 0);
-                    put_attr(&mut t, "coefficient", "1");
-                    put_attr(&mut t, "exponent", &width.to_string());
-                    p.children.push(Node::Element(t));
-                    for x in terms {
-                        let mut t = sibling(p, "Term", 0);
-                        put_attr(&mut t, "coefficient", "1");
-                        put_attr(&mut t, "exponent", &x.to_string());
-                        p.children.push(Node::Element(t));
-                    }
-                    p.empty = false;
-                }
-                Err(_) => out.push(Record::Refused(format!(
-                    "{here}: the polynomial {hex} is not hexadecimal"
-                ))),
-            }
-        }
-    }
-    if matches!(e.local(), "ArrayParameterType" | "ArrayArgumentType") {
-        if let Some(list) = take_children(e, "DimensionList").pop() {
-            let n = list.elements().count();
-            put_attr(e, "numberOfDimensions", &n.to_string());
-            out.push(Record::Lost(format!(
-                "{here}: the sizes of its {n} dimension(s), which \
-                 XTCE 1.1 cannot give"
-            )));
-        }
-    }
-    if matches!(e.local(), "FloatParameterType" | "IntegerParameterType") {
-        if let Some(v) = child_mut(e, "ValidRange")
-            .and_then(|r| take_attr(r, "validRangeAppliesToCalibrated"))
-        {
-            put_attr(e, "validRangeAppliesToCalibrated", &v);
-        }
+        Scoped::Missing(_) => Ok(None),
     }
 }
 
@@ -2328,10 +2370,12 @@ mod tests {
     }
 
     #[test]
-    fn drops_a_command_containers_bit_and_byte_order() {
+    fn asks_how_to_read_a_command_containers_own_bit_order() {
         // Both kinds of CommandContainer: a MetaCommand's, whose
         // BinaryEncoding needs a SizeInBits in 1.2, and a
-        // CommandContainerSet's.
+        // CommandContainerSet's.  The default order is only dropped;
+        // another is the open point container-order (contradictory 2),
+        // asked, refused under reject, and dropped under ignore.
         let enc = |bit: &str| {
             format!(
                 "<BinaryEncoding bitOrder=\"{bit}\" \
@@ -2352,52 +2396,131 @@ mod tests {
                 enc(bit),
                 enc(bit)
             );
-            let o = up_from_12(&inside);
-            let text = o.doc.as_ref().unwrap().write();
-            assert!(!text.contains("bitOrder"), "{text}");
-            assert!(!text.contains("byteOrder"), "{text}");
-            let lost = o.lost.iter().filter(|l| l.contains("@bitOrder"));
             if bit == "mostSignificantBitFirst" {
-                assert_eq!(lost.count(), 0, "{:?}", o.lost);
-            } else {
-                assert_eq!(lost.count(), 2, "{:?}", o.lost);
+                let o = up_from_12(&inside);
+                let text = o.doc.as_ref().unwrap().write();
+                assert!(!text.contains("bitOrder"), "{text}");
+                assert!(!text.contains("byteOrder"), "{text}");
+                assert!(o.lost.is_empty(), "{:?}", o.lost);
+                continue;
             }
+            let d = doc(Version::V1_2, &inside);
+            let key = reading_key("container-order");
+            let o = convert(&d, Version::V1_3, &Answers::new());
+            assert!(!o.done());
+            assert!(o.needs.iter().all(|n| n.key == key), "{:?}", o.needs);
+            let mut a = Answers::new();
+            a.insert(key.clone(), "reject".to_string());
+            let o = convert(&d, Version::V1_3, &a);
+            assert!(o.lost.is_empty(), "{:?}", o.lost);
+            let refused = o
+                .refused
+                .iter()
+                .filter(|r| r.contains("container-order"))
+                .count();
+            assert_eq!(refused, 2, "{:?}", o.refused);
+            a.insert(key, "ignore".to_string());
+            let o = convert(&d, Version::V1_3, &a);
+            assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
+            assert_eq!(o.lost.len(), 2, "{:?}", o.lost);
+            let text = o.doc.unwrap().write();
+            assert!(!text.contains("bitOrder"), "{text}");
         }
     }
 
     #[test]
-    fn writes_11_numbers_in_decimal() {
-        assert_eq!(to_decimal("0x1F").as_deref(), Some("31"));
-        assert_eq!(to_decimal("0b101").as_deref(), Some("5"));
-        assert_eq!(to_decimal("12"), None);
+    fn gives_a_12_crc_no_direction() {
+        // XTCE 1.3's direction is new, and its default is what 1.2 meant
+        // (1213-024), so the conversion writes none.
+        let inside = "<TelemetryMetaData><ContainerSet>\
+             <SequenceContainer name=\"p\"><BinaryEncoding>\
+             <ErrorDetectCorrect><CRC width=\"16\" \
+             bitsFromReference=\"0\"><Polynomial>1021</Polynomial>\
+             </CRC></ErrorDetectCorrect>\
+             <SizeInBits><FixedValue>16</FixedValue></SizeInBits>\
+             </BinaryEncoding><EntryList/></SequenceContainer>\
+             </ContainerSet></TelemetryMetaData>";
+        let o = up_from_12(inside);
+        let text = o.doc.as_ref().unwrap().write();
+        assert!(text.contains("<CRC"), "{text}");
+        assert!(!text.contains("direction"), "{text}");
+    }
+
+    /// Applies the 1.2 to 1.3 rules to a ServiceRef alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `text`    - Its text.
+    /// * `reading` - The reading of v12-service-ref, if one is given.
+    ///
+    /// # Returns
+    ///
+    /// The ServiceRef as converted, and what the rules found.
+    fn service_ref(
+        text: &str,
+        reading: Option<&str>,
+    ) -> (Element, Vec<Record>) {
+        let d = Document::parse(&format!(
+            "<ServiceRef serviceRef=\"a\">{text}</ServiceRef>"
+        ))
+        .unwrap();
+        let mut e = match &d.top[0] {
+            Node::Element(e) => e.clone(),
+            _ => unreachable!("the document is one element"),
+        };
+        let mut answers = Answers::new();
+        if let Some(r) = reading {
+            answers.insert(reading_key("v12-service-ref"), r.to_string());
+        }
+        let cx = Ctx {
+            answers: &answers,
+            readings: &answers,
+        };
+        let mut out = Vec::new();
+        let path = ["ServiceRef".to_string()];
+        rules_up_12_13(&mut e, &path, &cx, &BTreeMap::new(), &mut out);
+        (e, out)
     }
 
     #[test]
-    fn writes_only_11_integer_attributes_in_decimal() {
-        let inside = "<TelemetryMetaData><ParameterTypeSet>\
-            <StringParameterType name=\"s\" initialValue=\"0x41\">\
-            <UnitSet/><StringDataEncoding><SizeInBits><Fixed><FixedValue>8\
-            </FixedValue></Fixed></SizeInBits></StringDataEncoding>\
-            <SizeRangeInCharacters minInclusive=\"0x1\" \
-            maxInclusive=\"0x2\"/></StringParameterType>\
-            <IntegerParameterType name=\"i\" initialValue=\"0x41\">\
-            <UnitSet/><IntegerDataEncoding/><ValidRange minInclusive=\"0x10\" \
-            maxInclusive=\"0x20\"/></IntegerParameterType>\
-            </ParameterTypeSet></TelemetryMetaData>";
-        let d = doc(Version::V1_1, inside);
-        assert!(!check(&d).has_errors(), "{:?}", check(&d).problems);
-        let o = convert(&d, Version::V1_2, &Answers::new());
-        assert!(o.refused.is_empty(), "{:?}", o.refused);
-        let text = o.doc.unwrap().write();
-        assert!(text.contains("name=\"s\" initialValue=\"0x41\""), "{text}");
-        assert!(
-            text.contains("minInclusive=\"1\" maxInclusive=\"2\""),
-            "{text}"
-        );
-        assert!(text.contains("name=\"i\" initialValue=\"65\""), "{text}");
-        assert!(
-            text.contains("minInclusive=\"16\" maxInclusive=\"32\""),
-            "{text}"
-        );
+    fn reads_a_12_service_ref_whose_text_agrees() {
+        for text in ["", " a "] {
+            let (e, out) = service_ref(text, Some("reject"));
+            assert!(e.text().is_empty());
+            assert!(out.is_empty(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_12_service_ref_whose_text_differs() {
+        let (e, out) = service_ref("b", Some("reject"));
+        assert_eq!(e.text(), "b");
+        assert!(matches!(&out[..], [Record::Refused(_, m)]
+                if m.contains("v12-service-ref:reject")
+                    && m.contains("attribute-wins")),);
+        let (e, out) = service_ref("b", Some("attribute-wins"));
+        assert!(e.text().is_empty());
+        assert!(matches!(&out[..], [Record::Lost(m)] if m.contains("\"b\"")));
+    }
+
+    #[test]
+    fn multiplies_decimal_text_exactly() {
+        let j = JULIAN_YEAR;
+        assert_eq!(times("1", j).as_deref(), Some("31557600"));
+        assert_eq!(times("0.1", j).as_deref(), Some("3155760"));
+        assert_eq!(times("-1.5", j).as_deref(), Some("-47336400"));
+        assert_eq!(times("1e-9", j).as_deref(), Some("0.0315576"));
+        assert_eq!(times("2E3", j).as_deref(), Some("63115200000"));
+        assert_eq!(times("0.0", j).as_deref(), Some("0"));
+        assert_eq!(times("1e-40", j).as_deref(), Some("315576E-38"));
+        assert_eq!(times("-INF", j).as_deref(), Some("-INF"));
+        assert_eq!(times("1x", j), None);
+    }
+
+    #[test]
+    fn writes_prefixed_numbers_in_decimal() {
+        assert_eq!(to_decimal("0x1F").as_deref(), Some("31"));
+        assert_eq!(to_decimal("0b101").as_deref(), Some("5"));
+        assert_eq!(to_decimal("12"), None);
     }
 }

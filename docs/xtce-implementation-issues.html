@@ -431,7 +431,7 @@ that is each byte's or the whole value's).</dd>
 <dd><tt class="docutils literal">byteOrder</tt> is read only on integer and float encodings, and only as
 <tt class="docutils literal">mostSignificantByteFirst</tt> or <tt class="docutils literal">leastSignificantByteFirst</tt>; a byte
 order list, which XTCE 1.2 and 1.3 allow in the attribute and XTCE 1.1
-as <tt class="docutils literal">ByteOrderList</tt> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>), is refused (&quot;Unsupported
+(which tcs-xtce doesn't read) as <tt class="docutils literal">ByteOrderList</tt> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>), is refused (&quot;Unsupported
 byteOrder&quot;).</dd>
 <dt>Little-endian fields laid out as C bit fields</dt>
 <dd>A little-endian field is laid out as a C bit field on a little-endian
@@ -500,12 +500,47 @@ by a cast, which truncates (<a class="reference external" href="xtce-issues.html
 <dd>A spline calibrator extends its first or last segment to a raw value
 outside its points whatever its <tt class="docutils literal">extrapolate</tt> says
 (<tt class="docutils literal">SplineCalibratorProc.calibrate</tt>, lines 22 to 47, which never reads
-it, and draws every segment as a straight line whatever its
-<tt class="docutils literal">order</tt>), so a spline with <tt class="docutils literal">extrapolate</tt> false, its default, gives
+it), so a spline with <tt class="docutils literal">extrapolate</tt> false, its default, gives
 such a value one, where neither reading of <a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>, refusing it or taking the nearer
 end point's value, does; the Element Description says only that with
 <tt class="docutils literal">extrapolate</tt> true &quot;the values after the end points of the specified
 spline will be extrapolated&quot; (660.1-G-2, 4.3.2.2.6.2.5, p. 4-41).</dd>
+<dt>A spline's <tt class="docutils literal">order</tt> is never read</dt>
+<dd>Every segment of a spline calibrator is a straight line between its
+two points, whatever the spline's <tt class="docutils literal">order</tt> or a point's own
+<tt class="docutils literal">order</tt> says: <tt class="docutils literal">XtceStaxReader.readSplineCalibrator</tt> and
+<tt class="docutils literal">readSplinePoint</tt> read only each point's <tt class="docutils literal">raw</tt> and
+<tt class="docutils literal">calibrated</tt>. A spline of order 0, which the schema defines as
+flat between its points, is interpolated linearly, and so is one of
+order 2 or more, which <a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a> leaves open. Checked at Yamcs
+5.14.2.</dd>
+<dt>Spline points sorted, and two at one raw value</dt>
+<dd>The points are sorted by raw value, stably, so that two at one raw
+value keep their order in the document (the <tt class="docutils literal">SplineCalibrator</tt>
+constructor; <tt class="docutils literal">SplinePoint.compareTo</tt> compares raw values alone).
+<tt class="docutils literal">SplineCalibratorProc.calibrate</tt> takes the first point whose raw
+value is at least the one calibrated, and draws a line from the point
+before it. So of two points at one raw value, the earlier in the
+document gives the value at it and the later applies only above it,
+one reading of <a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a>,
+which tcs-xtce gives with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:step-above</span></tt> or <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">spline-point-order:yamcs</span></tt>. Where the two lowest points share a raw
+value, the line drawn between them for that raw value and every one
+below it divides by zero, giving NaN (or an infinity), and so does
+the line for a raw value above the two highest points where they
+share one; an
+integer type then gets 0, or some other integer, from
+<tt class="docutils literal">Math.round</tt>, with no error. tcs-xtce refuses such splines rather
+than copy it. Checked at Yamcs 5.14.2.</dd>
+<dt>A command's calibrator applied forwards</dt>
+<dd>Encoding a command's argument evaluates its type's calibrator on the
+engineering value to give the raw value
+(<tt class="docutils literal">ProcessorData.getDecalibrator</tt> gives the same calibrator decoding
+uses, and
+<tt class="docutils literal">NumericCalibratorProc.decalibrate</tt> evaluates it), the Element
+Description's side of <a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>, which tcs-xtce gives with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>. Checked at Yamcs 5.14.2.</dd>
 <dt>The size of a string</dt>
 <dd>Yamcs's manual says a string's <tt class="docutils literal">maxSizeInBits</tt> &quot;refers to the size
 of the buffer&quot;, so the size tag and terminator are inside it
