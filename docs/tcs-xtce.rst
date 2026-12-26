@@ -3879,8 +3879,8 @@ Calibrators
    0, and given in any order (`reading-contradictory-86`_). Two or more
    terms of one exponent are refused by default; ``--resolve-open
    polynomial-terms:accumulate`` counts every one, so their coefficients
-   add, and ``polynomial-terms:override`` lets a later term replace an
-   earlier one.
+   add, and ``polynomial-terms:override``, or ``--match-implementation
+   polynomial-terms:yamcs``, lets a later term replace an earlier one.
 
    A spline whose points aren't given in increasing order of raw value
    is refused by default, as XTCE doesn't say how it is read
@@ -7167,6 +7167,21 @@ that depart differently.
        an unknown value; the schema only defines the element. Without
        it, such a condition is refused as not supported yet
        (`reading-undefined-168`_).
+   * - ``polynomial-terms``
+     - ``yamcs``
+     - Reads a ``PolynomialCalibrator`` with two or more ``Term``
+       elements of one ``exponent`` as ``--resolve-open
+       polynomial-terms:override`` does: a later term replaces an
+       earlier one, so only the last counts, as Yamcs 5.14.2's
+       ``XtceStaxReader.readPolynomialCalibrator`` keeps the coefficients
+       in a map keyed by exponent. This is not a departure from XTCE,
+       which leaves the point open (`contradictory 86`_), but Yamcs's
+       reading of it, offered here too so that a document written for
+       Yamcs needs only this option. It agrees with
+       ``polynomial-terms:override``, so the two may both be given; with
+       any other resolution of ``polynomial-terms``, ``reject`` too, it
+       is refused. Without either, such a calibrator is refused as
+       unsupported.
    * - ``spline-point-order``
      - ``yamcs``
      - Reads a spline's points as ``--resolve-open

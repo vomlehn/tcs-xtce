@@ -272,6 +272,11 @@ fail; each says how to get the old behaviour back where there is a way.
   ([#105](https://github.com/vomlehn/tcs-xtce/pull/105),
   [#145](https://github.com/vomlehn/tcs-xtce/pull/145),
   [#155](https://github.com/vomlehn/tcs-xtce/pull/155))
+- `--match-implementation polynomial-terms:yamcs`, which reads two terms
+  of one exponent in a polynomial calibrator as Yamcs does, the later
+  replacing the earlier; it agrees with `--resolve-open
+  polynomial-terms:override`.
+  ([#313](https://github.com/vomlehn/tcs-xtce/pull/313))
 - The `behaviour` Cargo feature, on by default, and `--allow-behaviour`:
   a build without the feature refuses calibrators, alarms, verifiers and
   algorithms unless their kinds are allowed. The C and Python bridges

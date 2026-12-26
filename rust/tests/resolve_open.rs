@@ -8278,6 +8278,43 @@ fn polynomial_terms() {
         "(1.0, 1), (2.0, 0), (3.0, 1)",
     );
     rust_terms(&twice, "polynomial-terms:override", "(2.0, 0), (3.0, 1)");
+    // The refusal names the departure that copies Yamcs too.
+    let why = refused(&twice, "polynomial-terms:reject");
+    assert!(
+        why.contains("--match-implementation polynomial-terms:yamcs"),
+        "{why}"
+    );
+    // --match-implementation polynomial-terms:yamcs reads them as
+    // override, as Yamcs 5.14.2 does, alone or with override, which
+    // agrees with it.
+    for flags in [
+        "polynomial-terms:yamcs",
+        "polynomial-terms:override,polynomial-terms:yamcs",
+    ] {
+        spline_values(&twice, flags, &[0, 2], &["2.0", "8.0"]);
+        rust_terms(&twice, flags, "(2.0, 0), (3.0, 1)");
+    }
+    // It takes precedence over all:tcsxtce-0, which pins every issue at
+    // once, but a resolution given to polynomial-terms itself that
+    // disagrees with it is refused as giving the issue twice.
+    spline_values(
+        &twice,
+        "all:tcsxtce-0,polynomial-terms:yamcs",
+        &[0, 2],
+        &["2.0", "8.0"],
+    );
+    for flag in [
+        "polynomial-terms:reject",
+        "polynomial-terms:accumulate",
+        "polynomial-terms:tcsxtce-0",
+    ] {
+        let mut r = Resolutions::parse([flag]).unwrap();
+        let got = r
+            .match_implementations(["polynomial-terms:yamcs"])
+            .unwrap_err()
+            .render(Spelling::CommandLine);
+        assert!(got.contains("given to --resolve-open too"), "{flag}: {got}");
+    }
     // Each reading inverts its own line in encoding, where
     // calibrator-inverse:invert inverts it (undefined 158).
     for (flags, v) in [

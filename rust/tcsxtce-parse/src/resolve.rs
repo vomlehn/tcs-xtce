@@ -2043,7 +2043,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 14] = [
+pub const DEPARTURES: [Departure; 15] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -2128,6 +2128,13 @@ pub const DEPARTURES: [Departure; 14] = [
                     as the Green Book's 3.4.4, 5.8.3 and 5.8.4 say",
     },
     Departure {
+        tag: "polynomial-terms",
+        implementations: &[("yamcs", "override")],
+        statement: "nothing: what two terms of one exponent in a \
+                    polynomial mean is left open (contradictory 86), and \
+                    this copies the reading Yamcs takes",
+    },
+    Departure {
         tag: "spline-point-order",
         implementations: &[("yamcs", "step-above")],
         statement: "XTCE doesn't say which of two spline points at one \
@@ -2138,8 +2145,9 @@ pub const DEPARTURES: [Departure; 14] = [
 /// The issues whose resolution does what a departure's implementation
 /// does, so that `--resolve-open` and `--match-implementation` may both
 /// give them: each the tag, the resolution and the implementation.
-const AGREEING: [(&str, &str, &str); 2] = [
+const AGREEING: [(&str, &str, &str); 3] = [
     ("aggregate-array", "allow", "yamcs"),
+    ("polynomial-terms", "override", "yamcs"),
     ("spline-point-order", "step-above", "yamcs"),
 ];
 

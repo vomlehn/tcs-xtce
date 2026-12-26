@@ -24,6 +24,11 @@
     ``polynomial-terms:override`` a later term of an exponent replaces
     an earlier one, so only the last counts, as Yamcs 5.14.2 and
     COSMOS (OpenC3) 7.6.0 read a polynomial, keeping one coefficient for
-    each exponent: the same terms are 2 + 3x. Both readings are
-    applied alike in the generated Rust, C and Python and in the
-    run-time codec, encoding inverting the polynomial each gives.
+    each exponent: the same terms are 2 + 3x. ``--match-implementation
+    polynomial-terms:yamcs`` reads them as ``override`` does, as Yamcs
+    does; as the two agree, both may be given, and it takes precedence
+    over ``all:tcsxtce-0``, though ``polynomial-terms`` given another
+    resolution with it, ``reject`` too, is refused as giving the issue
+    twice. Both readings are applied alike in the generated Rust, C and
+    Python and in the run-time codec, encoding inverting the polynomial
+    each gives.
