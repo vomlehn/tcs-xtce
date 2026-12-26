@@ -163,7 +163,7 @@ fail; each says how to get the old behaviour back where there is a way.
   constant-changed:yamcs` delivers it as Yamcs does. C's `xtce_pk_error`
   gains a member, `found`, which holds the packet's value as text, so C
   code built against 0.8.1's header must be built again.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#322](https://github.com/vomlehn/tcs-xtce/pull/322))
 
 ### Added
 
