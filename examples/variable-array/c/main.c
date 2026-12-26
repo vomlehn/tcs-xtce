@@ -32,6 +32,7 @@
 #include <unistd.h>
 #include <variable_array.h>
 #include <tcsxtce.h>
+#include "../../error-text.h"
 
 /* The lorem ipsum paragraph in five lines, as two arrays: three lines, then
  * two.  Each array ends with NULL. */
@@ -191,7 +192,7 @@ static void* send_paragraphs(void* arg) {
 		if (variable_array_Paragraph_encode(
 			    &value, output, sizeof output, &len, &err)) {
 			char msg[128];
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			fail("serialize array %zu: %s", n + 1, msg);
 		}
 		variable_array_Length_init(&length);
@@ -200,7 +201,7 @@ static void* send_paragraphs(void* arg) {
 						 sizeof length_output,
 						 &length_len, &err)) {
 			char msg[128];
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			fail("serialize length: %s", msg);
 		}
 		send_all(fd, length_output, length_len);
@@ -280,7 +281,7 @@ static void receive_paragraphs(int listener) {
 		if (variable_array_Length_decode(&length, length_input,
 						 sizeof length_input, &err)) {
 			char msg[128];
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			fail("deserialize length: %s", msg);
 		}
 		len = length.byte_count;
@@ -296,7 +297,7 @@ static void receive_paragraphs(int listener) {
 		/* Deserialize from the input buffer. */
 		if (variable_array_Paragraph_decode(&got, input, len, &err)) {
 			char msg[128];
-			xtce_pk_error_message(&err, msg, sizeof msg);
+			example_error_text(&err, msg, sizeof msg);
 			fail("deserialize array %zu: %s", n + 1, msg);
 		}
 		paragraph(n, &want);

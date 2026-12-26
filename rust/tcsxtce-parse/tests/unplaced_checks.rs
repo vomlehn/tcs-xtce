@@ -222,7 +222,7 @@ fn a_check_with_no_parameter_beside_one_with_is_refused() {
     let text = packet(&encoding(checks));
     assert_unsupported(&text, "a XOR with");
     // Under ignore, the check that names its field is still made.
-    let m = ignored(&text, "check-location:ignore");
+    let m = ignored(&text, "check-location:ignore,checksum-sum:octets");
     assert_eq!(m.nodes[0].get(&m.recs).checks.len(), 1);
     assert_warned(&m, "a XOR with");
 }

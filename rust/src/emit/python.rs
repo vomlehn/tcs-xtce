@@ -12,8 +12,9 @@ use tcsxtce_parse::model::{
     Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook,
     Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, OutForm,
     PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
-    TailSeek, Term, Transform, VType,
+    TailSeek, Term, Transform, VType, WholeArgument,
 };
+use tcsxtce_parse::packet::{PercentZero, SpanUse};
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
@@ -29,17 +30,18 @@ use super::common::{
     bound_check, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
     field_comment, field_range, fixed_array, flt, format_fields, header_lines,
-    hook_doc, ident, inputs, int_role, invertible, items_hooks, late_requires,
-    le, lit_f64, lit_repr, lit_truth, lsb_bytes, mark, mask_hex,
-    member_sources, monitor_summary, notes, num_str, outward, patched_at,
-    pattern_name, pick_words, py_opt, raw_call, raw_what, raws_field,
-    raws_read, record_raws, refuses_excluded, refuses_overflow, region,
-    region_skip, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, stream_doc,
-    stream_fn, stream_inputs, string_spec, terms_hooks, unscaled_time,
-    validity_inputs, validity_of, Doc, FormatValue, IntRole, Lang, Place,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    MONITOR_PARAMS,
+    hook_doc, ident, ignores_trailing, inputs, int_role, invertible,
+    items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth, lsb_bytes,
+    mark, mask_hex, member_sources, monitor_summary, notes, num_str, outward,
+    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    skipped_by, starts_full, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, unscaled_time, used_checked_name, validity_inputs,
+    validity_of, withholds, Doc, FormatValue, IntRole, Lang, Place, RawCall,
+    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, MONITOR_FAILS_PY,
+    MONITOR_PARAMS, MONITOR_SITE_RETURNS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -274,14 +276,19 @@ pub fn field_type(vt: &VType) -> String {
 ///
 /// * `vt`      - The value's type.
 /// * `initial` - The value's initialValue, as the model holds it, if any.
+/// * `zero`    - Whether it is an argument that `--resolve-open
+///               argument-no-value:zero` sends as zero where the program
+///               sets nothing (see `Local::zero_fill`).
 ///
 /// # Returns
 ///
 /// The expression: the initialValue, or zero, empty or the enumeration's
 /// value 0, and a `dataclasses.field` factory for an array or an
 /// aggregate; a fixed-size array whose elements have starting values
-/// starts full, each element its type's starting value.
-fn default(vt: &VType, initial: Option<&Lit>) -> String {
+/// starts full, each element its type's starting value, and so does any
+/// fixed-size array under `zero`, its elements zero or empty where they
+/// have none.
+fn default(vt: &VType, initial: Option<&Lit>, zero: bool) -> String {
     let k = vt.kind.as_str();
     if let Some(v) = initial {
         if !matches!(k, "array" | "aggregate") {
@@ -289,16 +296,21 @@ fn default(vt: &VType, initial: Option<&Lit>) -> String {
         }
         return format!(
             "dataclasses.field(default_factory=lambda: {})",
-            start_value(vt, Some(v))
+            start_value(vt, Some(v), zero)
         );
     }
     match k {
         // A fixed-size array whose elements have starting values starts full,
         // each element with its type's starting value, a new one for each;
-        // any other starts empty.
-        "array" if fixed_array(vt) => format!(
+        // any other starts empty, but under zero, any of a fixed size starts
+        // full, and an aggregate's member arrays with it.
+        "array" if starts_full(vt, zero) => format!(
             "dataclasses.field(default_factory=lambda: {})",
-            start_value(vt, None)
+            start_value(vt, None, zero)
+        ),
+        "aggregate" if zero => format!(
+            "dataclasses.field(default_factory=lambda: {})",
+            start_value(vt, None, zero)
         ),
         "array" => "dataclasses.field(default_factory=list)".into(),
         "aggregate" => {
@@ -319,19 +331,22 @@ fn default(vt: &VType, initial: Option<&Lit>) -> String {
 ///
 /// # Arguments
 ///
-/// * `vt` - The value's type.
-/// * `v`  - Its initialValue, as the model holds it, if any.
+/// * `vt`   - The value's type.
+/// * `v`    - Its initialValue, as the model holds it, if any.
+/// * `zero` - Whether it is, or is part of, an argument that
+///            `--resolve-open argument-no-value:zero` sends as zero where
+///            the program sets nothing, whose fixed-size arrays start full.
 ///
 /// # Returns
 ///
 /// The expression, which makes a new list or object each time it runs.
-fn start_value(vt: &VType, v: Option<&Lit>) -> String {
+fn start_value(vt: &VType, v: Option<&Lit>, zero: bool) -> String {
     match (&vt.enc, v) {
         (Encoding::Array(a), Some(Lit::Array(items))) => format!(
             "[{}]",
             items
                 .iter()
-                .map(|x| start_value(&a.elem, Some(x)))
+                .map(|x| start_value(&a.elem, Some(x), zero))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -344,7 +359,8 @@ fn start_value(vt: &VType, v: Option<&Lit>) -> String {
                 .zip(vals)
                 .filter(|(m, _)| m.fixed.is_none() && !m.optional)
                 .map(|(m, x)| {
-                    format!("{}={}", m.ident, start_value(&m.vtype, x.as_ref()))
+                    let x = start_value(&m.vtype, x.as_ref(), zero);
+                    format!("{}={x}", m.ident)
                 })
                 .collect();
             format!("{}({})", ident(vt), args.join(", "))
@@ -353,17 +369,66 @@ fn start_value(vt: &VType, v: Option<&Lit>) -> String {
         (_, None) => match vt.kind.as_str() {
             "array" => match &vt.enc {
                 Encoding::Array(a) => match a.count {
-                    Count::Int(n) if fixed_array(vt) => format!(
+                    Count::Int(n) if starts_full(vt, zero) => format!(
                         "[{} for _ in range({n})]",
-                        start_value(&a.elem, a.elem.initial.as_ref())
+                        start_value(&a.elem, a.elem.initial.as_ref(), zero)
                     ),
                     _ => "[]".into(),
                 },
                 _ => "[]".into(),
             },
+            // Under zero, its members' arrays start full too.
+            "aggregate" if zero => match &vt.enc {
+                Encoding::Aggregate(e) => {
+                    let own = Lit::Aggregate(
+                        e.members.iter().map(|m| m.initial.clone()).collect(),
+                    );
+                    start_value(vt, Some(&own), zero)
+                }
+                _ => format!("{}()", ident(vt)),
+            },
             "aggregate" => format!("{}()", ident(vt)),
-            _ => default(vt, None),
+            _ => default(vt, None, zero),
         },
+    }
+}
+
+/// Writes a list of indexes into an array as a Python tuple.
+///
+/// # Arguments
+///
+/// * `at` - The indexes.
+///
+/// # Returns
+///
+/// The tuple's expression.
+fn index_tuple(at: &[usize]) -> String {
+    tuple(&at.iter().map(usize::to_string).collect::<Vec<_>>())
+}
+
+/// Gives the expression of the value the field holding a whole argument
+/// starts with when decoding puts the part a packet holds into it: the
+/// argument's starting value, or, where it has none, each element's.
+///
+/// # Arguments
+///
+/// * `w` - The whole argument.
+///
+/// # Returns
+///
+/// The expression, which makes a new list each time it runs.
+fn whole_start(w: &WholeArgument) -> String {
+    let Encoding::Array(a) = &w.vtype.enc else {
+        panic!("a whole argument that isn't an array")
+    };
+    if w.initial.is_some() || fixed_array(&w.vtype) {
+        start_value(&w.vtype, w.initial.as_ref(), false)
+    } else {
+        format!(
+            "[{} for _ in range({})]",
+            start_value(&a.elem, a.elem.initial.as_ref(), false),
+            w.count()
+        )
     }
 }
 
@@ -647,15 +712,23 @@ fn pspec(spec: &Spec, recs: &Records) -> String {
         Spec::Custom(h) => {
             format!("(\"custom\", HOOKS.get({}))", pstr(&h.get(recs).ident))
         }
-        Spec::Crc(w, p, i, x, rd, rr) => tuple(&[
-            s("crc"),
-            w.to_string(),
-            p.to_string(),
-            i.to_string(),
-            x.to_string(),
-            pb(*rd).into(),
-            pb(*rr).into(),
-        ]),
+        Spec::Crc(w, p, i, x, rd, rr, sr, le) => {
+            let mut parts = vec![
+                s("crc"),
+                w.to_string(),
+                p.to_string(),
+                i.to_string(),
+                x.to_string(),
+                pb(*rd).into(),
+                pb(*rr).into(),
+                pb(*sr).into(),
+            ];
+            // Left out for data whose bytes are taken in order.
+            if let Some(le) = le {
+                parts.extend([s(le.word.name()), s(le.tail.name())]);
+            }
+            tuple(&parts)
+        }
         Spec::Named(n, Some(b)) => tuple(&[s(n), b.to_string()]),
         Spec::Named(n, None) => tuple(&[s(n)]),
         Spec::Xor(b) => tuple(&[s("xor"), b.to_string()]),
@@ -862,6 +935,13 @@ struct Cx<'m> {
     /// Where the expressions being written stand among the members and
     /// elements whose raw values `keep` keeps.
     keep_at: Option<KeepAt>,
+    /// Whether the criteria being written read a field marked
+    /// [`Local::withheld`] as absent when its ValidityCondition doesn't
+    /// hold (see [`Exprs::holding`]).
+    held: bool,
+    /// The field they read as it is all the same: the one whose own
+    /// condition they are.
+    except: Option<Shared<Local>>,
 }
 
 impl<'m> Cx<'m> {
@@ -1062,6 +1142,21 @@ impl<'m> Cx<'m> {
     /// The Local.
     fn local(&self, lc: &Shared<Local>) -> &'m Local {
         lc.get(self.recs)
+    }
+
+    /// Says whether the criteria being written may find a value absent:
+    /// one with an IncludeCondition, or one they read as withheld by its
+    /// ValidityCondition.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value.
+    ///
+    /// # Returns
+    ///
+    /// Whether they may.
+    fn absent_able(&self, lc: &Shared<Local>) -> bool {
+        self.local(lc).optional || self.held_read(lc)
     }
 
     /// Gives the decoded value of a Local's local variable.
@@ -1494,6 +1589,7 @@ impl<'m> Cx<'m> {
                             &eng,
                             f,
                             r.place,
+                            vt.refuse_inverse,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         self.keep_int(
@@ -1521,6 +1617,7 @@ impl<'m> Cx<'m> {
                             x,
                             f,
                             r.place,
+                            vt.refuse_inverse,
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         self.keep_int(
@@ -1543,7 +1640,13 @@ impl<'m> Cx<'m> {
                 if !invertible(vt) {
                     return not_inv();
                 }
-                let y = self.invert_cal(vt.calibrator.as_ref(), x, f, r.place);
+                let y = self.invert_cal(
+                    vt.calibrator.as_ref(),
+                    x,
+                    f,
+                    r.place,
+                    vt.refuse_inverse,
+                );
                 let mut y = self.raw_checked(vt, &y, f, true);
                 let fmt = pyfmt::repr(&e.fmt);
                 let n = e.bits;
@@ -1738,7 +1841,6 @@ impl<'m> Cx<'m> {
             };
             return pstr(text);
         };
-        let l = self.local(lc);
         let f = self.name(lc);
         let x = place(lc);
         let one = |base: &str| match raw {
@@ -1754,7 +1856,7 @@ impl<'m> Cx<'m> {
             }
             None => reach(base, path, &f),
         };
-        if l.optional && !is_literal(&x) {
+        if self.absent_able(lc) && !is_literal(&x) {
             format!("(None if {x} is None else {})", one(&x))
         } else {
             one(&x)
@@ -1973,6 +2075,55 @@ impl Exprs for Cx<'_> {
         self.m
     }
 
+    fn holding(&self, on: bool, except: Option<Shared<Local>>) -> Self {
+        Cx {
+            held: on,
+            except,
+            ..*self
+        }
+    }
+
+    fn held_read(&self, lc: &Shared<Local>) -> bool {
+        self.held && self.local(lc).withheld && self.except != Some(*lc)
+    }
+
+    fn held_acc(
+        &self,
+        acc: String,
+        _lc: &Shared<Local>,
+        invalid: Option<&str>,
+    ) -> String {
+        match invalid {
+            Some(i) => format!("(None if {i} else {acc})"),
+            None => acc,
+        }
+    }
+
+    fn invalid_expr(
+        &self,
+        lc: &Shared<Local>,
+        terms: &[Term],
+        place: Place<'_>,
+    ) -> String {
+        let mut parts = Vec::new();
+        let reads = std::iter::once(*lc)
+            .chain(terms.iter().flat_map(|t| t.locals(self.recs)));
+        let mut seen = Vec::new();
+        for x in reads {
+            let p = place(&x);
+            if self.absent_able(&x) && !is_literal(&p) && !seen.contains(&x) {
+                seen.push(x);
+                parts.push(format!("{p} is not None"));
+            }
+        }
+        let t: Vec<String> = terms
+            .iter()
+            .map(|c| format!("({})", self.term(c, place)))
+            .collect();
+        parts.push(format!("not ({})", t.join(" and ")));
+        format!("({})", parts.join(" and "))
+    }
+
     fn member(
         &self,
         lc: &Shared<Local>,
@@ -1982,6 +2133,15 @@ impl Exprs for Cx<'_> {
         reach(acc, path, &self.name(lc))
     }
 
+    fn kept_raw(
+        &self,
+        lc: &Shared<Local>,
+        acc: &String,
+        path: &[PathStep],
+    ) -> String {
+        self.raw_at(lc, path, acc)
+    }
+
     fn math_call(&self, op: &str, a: &str, b: &str) -> String {
         let f = if super::common::op_rounds_correctly(self.m, op) {
             "correctly_rounded_op"
@@ -1989,6 +2149,15 @@ impl Exprs for Cx<'_> {
             "math_op"
         };
         format!("pk.{f}({}, {a}, {b})", pyfmt::repr(op))
+    }
+
+    fn math_call_defined(&self, op: &str, a: &str, b: &str, f: &str) -> String {
+        let g = if super::common::op_rounds_correctly(self.m, op) {
+            "correctly_rounded_defined_op"
+        } else {
+            "math_defined_op"
+        };
+        format!("pk.{g}({}, {a}, {b}, {f})", pyfmt::repr(op))
     }
 
     fn joiner(&self, any: bool) -> &'static str {
@@ -2023,7 +2192,7 @@ impl Exprs for Cx<'_> {
         // literal, never absent.
         let present = |lc: &Shared<Local>| {
             let p = place(lc);
-            (self.local(lc).optional && !is_literal(&p))
+            (self.absent_able(lc) && !is_literal(&p))
                 .then(|| format!("{p} is not None"))
         };
         if let Some(o) = c.other {
@@ -2055,7 +2224,7 @@ impl Exprs for Cx<'_> {
                 pb.as_deref().unwrap_or("True")
             );
         }
-        if self.local(&c.local).optional && !is_literal(&x) {
+        if self.absent_able(&c.local) && !is_literal(&x) {
             // An absent value compares as --resolve-open absent-compare
             // says: false, or as std::optional's does, less than any.
             return format!(
@@ -2439,7 +2608,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "super().__init__({}, 0x{:x}, 0x{:x}, {}, {}, {}, {}, {}, \
-                     {}, {}, {}, {})",
+                     {}, {}, {}, {}, {}, {})",
                     st.frame_bits,
                     st.pattern,
                     st.mask,
@@ -2451,7 +2620,9 @@ impl<'m> PythonEmitter<'m> {
                     st.check,
                     st.invert_after,
                     pstr(&st.pcm),
-                    pb(st.inverted)
+                    pb(st.inverted),
+                    st.invert_fails,
+                    pb(st.invert_revert)
                 ),
                 2,
             );
@@ -2807,7 +2978,7 @@ impl<'m> PythonEmitter<'m> {
             let (ty, init) = if m.optional {
                 (format!("Optional[{}]", field_type(&m.vtype)), "None".into())
             } else {
-                (field_type(&m.vtype), default(&m.vtype, own))
+                (field_type(&m.vtype), default(&m.vtype, own, false))
             };
             self.line(&format!("{}: {ty} = {init}", m.ident), 1);
             self.line(
@@ -2991,14 +3162,20 @@ impl<'m> PythonEmitter<'m> {
                 // Loop variables are numbered by depth: an aggregate
                 // element may hold another array.
                 let (i, el) = (format!("_i{depth}"), format!("_e{depth}"));
+                let n = self.cx.count(e, r, f);
+                // Copies that encoding writes one value into
+                // (repeat-encode:same-value) are given that one.
+                let each = if e.same {
+                    self.line(&format!("pk.check_size({x}, 1, {f})"), depth);
+                    format!("{x} * ({n})")
+                } else {
+                    self.line(&format!("pk.check_size({x}, {n}, {f})"), depth);
+                    x.to_string()
+                };
                 self.line(
-                    &format!(
-                        "pk.check_size({x}, {}, {f})",
-                        self.cx.count(e, r, f)
-                    ),
+                    &format!("for {i}, {el} in enumerate({each}):"),
                     depth,
                 );
-                self.line(&format!("for {i}, {el} in enumerate({x}):"), depth);
                 if !matches!(e.gap, Count::Int(0)) {
                     self.line(&format!("if {i}:"), depth + 1);
                     self.line(
@@ -3270,10 +3447,12 @@ impl<'m> PythonEmitter<'m> {
         early: bool,
         place: Place<'_>,
     ) {
-        if !patched_at(c, early) {
+        let lc = self.cx.local(&c.local);
+        // Under check-encode:caller-value the field holds what the
+        // program gives (undefined 93).
+        if !patched_at(c, early) || !lc.computed() {
             return;
         }
-        let lc = self.cx.local(&c.local);
         let (start, end) = self.cx.region(c, "w");
         // A field split into segments: each gets its bits of the value.
         for p in &c.parts {
@@ -3327,6 +3506,10 @@ impl<'m> PythonEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let recs = self.cx.recs;
         let lc = self.cx.local(&c.local);
+        if !lc.computed() {
+            // check-encode:caller-value: the program gives it.
+            return;
+        }
         let (start, end) = self.cx.region(c, "w");
         let t = c.late.expect("a late check").get(recs);
         let s = t.start;
@@ -3355,6 +3538,39 @@ impl<'m> PythonEmitter<'m> {
         );
     }
 
+    /// Writes the statements that put the part of each argument a packet
+    /// holds, decoded into `v<id>`, into the whole argument its field
+    /// holds (see [`tcsxtce_parse::model::WholeArgument`]), leaving the
+    /// whole in `v<id>`: the elements the packet doesn't hold are those
+    /// the field starts with, or each element type's starting value where
+    /// the argument has none. An absent optional one stays `None`.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The packet.
+    /// * `depth` - The indentation level.
+    fn scatter(&mut self, n: &Node, depth: usize) {
+        for (_, lc) in &n.fields {
+            let l = self.cx.local(lc);
+            let Some(w) = &l.whole else {
+                continue;
+            };
+            let v = self.cx.v(lc);
+            let mut d = depth;
+            if l.optional {
+                self.line(&format!("if {v} is not None:"), d);
+                d += 1;
+            }
+            self.line(&format!("whole = {}", whole_start(w)), d);
+            self.line(
+                &format!("for i, e in zip({}, {v}):", index_tuple(&w.at)),
+                d,
+            );
+            self.line("whole[i] = e", d + 1);
+            self.line(&format!("{v} = whole"), d);
+        }
+    }
+
     /// Gives the expression building a packet from its decoded values.
     ///
     /// # Arguments
@@ -3381,7 +3597,7 @@ impl<'m> PythonEmitter<'m> {
                         format!(
                             "({x} if {} is not None else {})",
                             self.cx.v(&r.local),
-                            default(&r.vt, None)
+                            default(&r.vt, None, false)
                         )
                     } else {
                         x
@@ -3427,7 +3643,7 @@ impl<'m> PythonEmitter<'m> {
                     "{}: {} = {}",
                     r.field,
                     field_type(&r.vt),
-                    default(&r.vt, None)
+                    default(&r.vt, None, false)
                 ),
                 1,
             );
@@ -3441,32 +3657,48 @@ impl<'m> PythonEmitter<'m> {
         }
     }
 
-    /// Binds the raw values that some criteria of a packet's record read
-    /// to the names criteria read them from, returning None from the
-    /// method when the record has none.
+    /// Binds the raw values that some criteria or algorithms of a
+    /// packet's record read to the names they read them from.
     ///
     /// # Arguments
     ///
     /// * `raws`  - Those read.
     /// * `name`  - The name of the record's field holding them.
     /// * `depth` - The indentation level.
-    fn bind_raws(&mut self, raws: &[&RecordRaw], name: &str, depth: usize) {
+    /// * `ret`   - Whether to return None from the method when the record
+    ///             has none; otherwise each name is bound to None then.
+    fn bind_raws(
+        &mut self,
+        raws: &[&RecordRaw],
+        name: &str,
+        depth: usize,
+        ret: bool,
+    ) {
         if raws.is_empty() {
             return;
         }
         self.line(&format!("kept = self.{name}"), depth);
-        self.line("if kept is None:", depth);
-        self.line("return None", depth + 1);
+        if ret {
+            self.line("if kept is None:", depth);
+            self.line("return None", depth + 1);
+        }
+        let at = |f: &str| {
+            if ret {
+                format!("kept.{f}")
+            } else {
+                format!("None if kept is None else kept.{f}")
+            }
+        };
         // A member's or element's are in `raws<id>`, by their numbers.
         let mut members: Vec<(i64, Vec<String>)> = Vec::new();
         for r in raws {
             let id = self.cx.local(&r.local).id;
             match r.member {
                 None => {
-                    self.line(&format!("raw{id} = kept.{}", r.field), depth)
+                    self.line(&format!("raw{id} = {}", at(&r.field)), depth)
                 }
                 Some(k) => {
-                    let x = format!("{k}: kept.{}", r.field);
+                    let x = format!("{k}: {}", at(&r.field));
                     match members.iter_mut().find(|m| m.0 == id) {
                         Some(m) => m.1.push(x),
                         None => members.push((id, vec![x])),
@@ -3523,7 +3755,7 @@ impl<'m> PythonEmitter<'m> {
                 1,
             );
         }
-        for note in notes(n) {
+        for note in notes(n, recs) {
             self.blank();
             for text in tcs_xtce_format::textwrap::wrap(&note, 72, "", "") {
                 self.line(&text, 1);
@@ -3533,12 +3765,15 @@ impl<'m> PythonEmitter<'m> {
         self.blank();
         self.line(&format!("NAME: ClassVar[str] = {}", pstr(&n.key)), 1);
         self.line(&format!("MAX_BYTES: ClassVar[int] = {}", n.max_bytes), 1);
+        if ignores_trailing(cx.m) {
+            self.line("IGNORE_TRAILING: ClassVar[bool] = True", 1);
+        }
         if !n.fields.is_empty() {
             self.blank();
         }
         for (name, lc) in &n.fields {
             let l = cx.local(lc);
-            let vt = l.vt();
+            let vt = l.field_vt();
             if l.optional {
                 self.line(
                     &format!("{name}: Optional[{}] = None", field_type(vt)),
@@ -3549,7 +3784,7 @@ impl<'m> PythonEmitter<'m> {
                     &format!(
                         "{name}: {} = {}",
                         field_type(vt),
-                        default(vt, l.initial.as_ref())
+                        default(vt, l.field_initial(), l.zero_fill)
                     ),
                     1,
                 );
@@ -3641,6 +3876,7 @@ impl<'m> PythonEmitter<'m> {
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, 2);
         }
+        self.scatter(n, 2);
         self.line(
             &format!("return {}, {}", self.construct(n), self.used(n)),
             2,
@@ -3796,9 +4032,18 @@ impl<'m> PythonEmitter<'m> {
             self.line("pass", 2);
         }
         self.blank();
-        self.alarms(n, &place);
+        // Under validity-effect:withhold (undefined 119) the algorithms,
+        // the alarms and the other fields' ValidityConditions read a field
+        // its condition withholds as absent.
+        let hx = cx.holding(withholds(n, cx.recs), None);
+        let invalid = |f: &str| format!("self._valid_{f}() is False");
+        let hplace =
+            |lc: &Shared<Local>| post_place(&hx, n, &place, lc, &invalid);
+        self.cx = hx;
+        self.alarms(n, &hplace);
         self.validity(n, &place);
-        self.algorithms(n, &place);
+        self.algorithms(n, &place, &hplace);
+        self.cx = cx;
         self.describe(n);
         self.scan(&n.ident, &n.key, None, &self.scan_fields(n));
     }
@@ -3818,7 +4063,7 @@ impl<'m> PythonEmitter<'m> {
             .iter()
             .map(|(name, lc)| {
                 let l = self.cx.local(lc);
-                (name.clone(), (**l.vt()).clone(), l.optional)
+                (name.clone(), (**l.field_vt()).clone(), l.optional)
             })
             .collect()
     }
@@ -3933,7 +4178,7 @@ impl<'m> PythonEmitter<'m> {
         );
         for (name, lc) in &n.fields {
             let l = self.cx.local(lc);
-            let func = describer(l.vt());
+            let func = describer(l.field_vt());
             let v = format!("self.{name}");
             let p = if l.optional {
                 format!("pk.describe_optional({v}, {func})")
@@ -3987,16 +4232,33 @@ impl<'m> PythonEmitter<'m> {
                 summary: &monitor_summary(Lang::Python, &n.key),
                 params: &MONITOR_PARAMS,
                 returns: Some(&returns),
+                raises: &[("PacketError", MONITOR_FAILS_PY)],
                 ..Doc::default()
             },
         );
         self.line("out: list = []", 2);
+        // A value that can't be judged doesn't stop the others: the first
+        // such error is raised once all are judged, carrying the levels.
+        let live = n.alarms.iter().any(|a| site_state(cx.m, a).is_some());
+        if live {
+            self.line("failed = None", 2);
+        }
         for a in &n.alarms {
             if site_state(cx.m, a).is_some() {
-                self.line(&format!("self._monitor_{}(m, t, out)", a.name), 2);
+                self.line(
+                    &format!("e = self._monitor_{}(m, t, out)", a.name),
+                    2,
+                );
+                self.line("if failed is None:", 2);
+                self.line("failed = e", 3);
             } else {
                 self.line(&format!("self._alarm_{}(out)", a.name), 2);
             }
+        }
+        if live {
+            self.line("if failed is not None:", 2);
+            self.line("failed.levels = out", 3);
+            self.line("raise failed", 3);
         }
         self.line("return out", 2);
         self.blank();
@@ -4039,7 +4301,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "def _monitor_{}(self, m: AlarmMonitor, t: float, out: \
-                     list) -> None:",
+                     list) -> pk.PacketError | None:",
                     a.name
                 ),
                 1,
@@ -4059,6 +4321,7 @@ impl<'m> PythonEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[2..] },
+                returns: live.then_some(MONITOR_SITE_RETURNS),
                 ..Doc::default()
             },
         );
@@ -4068,13 +4331,16 @@ impl<'m> PythonEmitter<'m> {
         };
         self.line(&format!("valid = {valid}"), 2);
         let pat = pstr(&a.pattern);
+        if live {
+            self.line("failed = None", 2);
+        }
         self.line(&format!("v0 = {}", place(&a.local)), 2);
         if l.optional {
             self.line("if v0 is None:", 2);
             if !a.in_array() {
                 self.line(&format!("out.append(({pat}, None))"), 3);
             }
-            self.line("return", 3);
+            self.line(if live { "return None" } else { "return" }, 3);
         }
         let plan = site_plan(l.vt(), a);
         let mut depth = 2usize;
@@ -4146,10 +4412,24 @@ impl<'m> PythonEmitter<'m> {
         } else {
             pat
         };
-        self.line(
-            &format!("out.append(({name}, {call} if valid else None))"),
-            depth,
-        );
+        if live {
+            // One that can't be judged has no level.
+            self.line("try:", depth);
+            self.line(&format!("lv = {call} if valid else None"), depth + 1);
+            self.line("except pk.PacketError as e:", depth);
+            self.line("if e.kind != \"PercentOfZero\":", depth + 1);
+            self.line("raise", depth + 2);
+            self.line("lv = None", depth + 1);
+            self.line("if failed is None:", depth + 1);
+            self.line("failed = e", depth + 2);
+            self.line(&format!("out.append(({name}, lv))"), depth);
+            self.line("return failed", 2);
+        } else {
+            self.line(
+                &format!("out.append(({name}, {call} if valid else None))"),
+                depth,
+            );
+        }
         self.blank();
     }
 
@@ -4203,7 +4483,13 @@ impl<'m> PythonEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(if raws.0.is_empty() {
+                returns: Some(if live && a.alarm.waits() {
+                    "The level, or None when its change ranges have too few \
+                     samples before this one to judge it (--resolve-open \
+                     change-too-few:no-level) or it falls between the \
+                     samples they judge (change-unjudged:no-level), or the \
+                     packet's raw values weren't kept."
+                } else if raws.0.is_empty() {
                     "The level."
                 } else {
                     "The level, or None when the packet's raw values weren't \
@@ -4212,12 +4498,21 @@ impl<'m> PythonEmitter<'m> {
                 ..Doc::default()
             },
         );
-        self.bind_raws(raws.0, raws.1, 2);
+        self.bind_raws(raws.0, raws.1, 2, true);
         if live {
             self.line("mv = mc = 1", 2);
         }
         self.line("lv = 0", 2);
         let al = &a.alarm;
+        if live && al.changes() {
+            self.line("zero = False", 2);
+        }
+        if live && al.waits() {
+            self.line("wait = False", 2);
+        }
+        if live && al.carries() {
+            self.line("carry = False", 2);
+        }
         let mut depth = 2;
         for step in context_steps(al, ContextMode::of(cx.m), live) {
             let cond = |t: &[Term]| {
@@ -4270,11 +4565,46 @@ impl<'m> PythonEmitter<'m> {
                 Step::Hit => self.line("hit = True", depth),
                 Step::ResetPersist => self.line("mv, mc = 1, 1", depth),
                 Step::Def(ad) => self.alarm_def(ad, kind, place, depth, live),
+                Step::Off => {
+                    if live {
+                        self.line(
+                            "mv, mc = 1, 1  # Disabled: no alarm is active.",
+                            depth,
+                        );
+                    } else {
+                        self.line(
+                            "pass  # Disabled: no alarm is active.",
+                            depth,
+                        );
+                    }
+                }
             }
         }
         if live {
             if al.history() != 0 {
                 self.line("s.push(pk.int_float(x), t)", 2);
+            }
+            if al.changes() {
+                // A change that can't be judged: recorded, but not
+                // counted.
+                self.line("if zero:", 2);
+                self.line(
+                    &format!(
+                        "raise pk.PacketError(\"PercentOfZero\", {})",
+                        pstr(&a.pattern)
+                    ),
+                    3,
+                );
+            }
+            if al.waits() {
+                // Recorded, but not counted.
+                self.line("if wait:", 2);
+                self.line("return None", 3);
+            }
+            if al.carries() {
+                // Recorded, not counted, keeping the level last reported.
+                self.line("if carry:", 2);
+                self.line("return pk.AlarmLevel(s.level)", 3);
             }
             self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
         } else {
@@ -4344,10 +4674,16 @@ impl<'m> PythonEmitter<'m> {
                     ..Doc::default()
                 },
             );
-            let absent: Vec<String> = validity_inputs(lc, terms, cx.recs)
-                .iter()
-                .map(|x| format!("{} is None", place(x)))
-                .collect();
+            // Under validity-effect:withhold it reads the other fields
+            // their conditions withhold as absent, and its own as it is.
+            let ex = cx.holding(cx.held, Some(*lc));
+            let invalid = |f: &str| format!("self._valid_{f}() is False");
+            let ep = |x: &Shared<Local>| post_place(&ex, n, place, x, &invalid);
+            let absent: Vec<String> =
+                validity_inputs(lc, terms, cx.recs, &|x| ex.absent_able(x))
+                    .iter()
+                    .map(|x| format!("{} is None", ep(x)))
+                    .collect();
             if !absent.is_empty() {
                 self.line(&format!("if {}:", absent.join(" or ")), 2);
                 self.line("return None", 3);
@@ -4356,9 +4692,9 @@ impl<'m> PythonEmitter<'m> {
             for t in terms {
                 t.raw_paths(cx.recs, &mut paths);
             }
-            self.bind_raws(&raws_read(&raws, &paths), &rn, 2);
+            self.bind_raws(&raws_read(&raws, &paths), &rn, 2, true);
             let t: Vec<String> =
-                terms.iter().map(|c| cx.term(c, place)).collect();
+                terms.iter().map(|c| ex.term(c, &ep)).collect();
             let cond = if t.is_empty() { "True".into() } else { and(&t) };
             self.line(&format!("return bool({cond})"), 2);
             self.blank();
@@ -4370,10 +4706,23 @@ impl<'m> PythonEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `n`     - The packet.
-    /// * `place` - Gives the expression for a Local.
-    fn algorithms(&mut self, n: &Node, place: Place<'_>) {
-        let cx = self.cx;
+    /// * `n`    - The packet.
+    /// * `base` - Gives the expression for a Local as decoded.
+    /// * `held` - Gives it as an algorithm sees it: absent while a
+    ///            withhold reading withholds it.
+    fn algorithms(&mut self, n: &Node, base: Place<'_>, held: Place<'_>) {
+        // Under withheld-input:skip an algorithm given a withheld value
+        // doesn't run, and so reads the others as they are.
+        let (cx, place) = if n.skip_withheld {
+            (self.cx.holding(false, None), base)
+        } else {
+            (self.cx, held)
+        };
+        // The output's calibrator reads the values as they are, but for
+        // the matches of a context calibrator under
+        // validity-effect:withhold-calibration, which its own conditions
+        // give.
+        let plain = self.cx.holding(false, None);
         let recs = cx.recs;
         self.line("def algorithms(self) -> list:", 1);
         self.doc(
@@ -4394,33 +4743,61 @@ impl<'m> PythonEmitter<'m> {
                 ..Doc::default()
             },
         );
+        // The raw values the algorithms read, which the record keeps only
+        // for a packet decoded: one the program builds has none, and an
+        // algorithm reading one is then absent.
+        let raws = record_raws(n, recs);
+        let mut paths = Vec::new();
+        for alg in &n.algorithms {
+            alg.raw_paths(recs, &mut paths);
+        }
+        let rn = raws_field(n);
+        self.bind_raws(&raws_read(&raws, &paths), &rn, 2, false);
         self.line("return [", 2);
         for alg in &n.algorithms {
             let name = pstr(&alg.name);
+            let mut skip: Vec<String> = skipped_by(n, alg, recs)
+                .iter()
+                .map(|f| format!("self._valid_{f}() is False"))
+                .collect();
+            let mut paths = Vec::new();
+            alg.raw_paths(recs, &mut paths);
+            if !paths.is_empty() {
+                skip.push(format!("self.{rn} is None"));
+            }
             if let Some(h) = &alg.hook {
                 let h = h.get(recs);
-                let x = format!(
+                let mut x = format!(
                     "pk.algorithm_hook(HOOKS, {}, {}, {}, {})",
                     pstr(&h.ident),
                     cx.hook_inputs(h, &alg.inputs, place),
                     h.outputs,
                     alg.index
                 );
-                let v = output(&cx, alg, &x, place);
+                if !skip.is_empty() {
+                    x = format!("(None if {} else {x})", skip.join(" or "));
+                }
+                let v = output(&plain, alg, &x, base);
                 self.line(&format!("({name}, {v}),"), 3);
                 continue;
             }
             let expr = alg.expr.as_ref().expect("a MathAlgorithm's expression");
-            let mut value = cx.math_expr(expr, "x", place);
-            let absent: Vec<String> = inputs(expr, recs)
+            let mut value = cx.math_expr(expr, "x", &name, place);
+            let mut absent: Vec<String> = inputs(expr, recs)
                 .iter()
-                .filter(|lc| cx.local(lc).optional)
+                .filter(|lc| cx.absent_able(lc))
                 .map(|lc| format!("{} is None", place(lc)))
                 .collect();
+            absent.extend(skip);
             if !absent.is_empty() {
                 value = format!("None if {} else {value}", absent.join(" or "));
             }
-            let v = output(&cx, alg, &value, place);
+            let mut v = output(&plain, alg, &value, base);
+            if cx.undefined_fails() {
+                // An operation XTCE leaves undefined fails the output
+                // (undefined 47).
+                v = format!("pk.undefined_output(lambda: {v})");
+            }
             self.line(&format!("({name}, {v}),"), 3);
         }
         self.line("]", 2);
@@ -4451,13 +4828,13 @@ impl<'m> PythonEmitter<'m> {
     ///
     /// # Arguments
     ///
-    /// * `ad`    - The alarm definition.
-    /// * `kind`  - The kind of value `x` is.
-    /// * `place` - Gives the expression for a Local.
-    /// * `depth` - The statements' indentation level.
-    /// * `live`  - Whether to apply its change ranges (on AlarmState `s`, at
-    ///             time `t`) and set `mv` and `mc` to its minViolations and
-    ///             minConformance.
+    /// * `ad`      - The alarm definition.
+    /// * `kind`    - The kind of value `x` is.
+    /// * `place`   - Gives the expression for a Local.
+    /// * `depth`   - The statements' indentation level.
+    /// * `live`    - Whether to apply its change ranges (on AlarmState `s`,
+    ///               at time `t`) and set `mv` and `mc` to its
+    ///               minViolations and minConformance.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -4470,16 +4847,70 @@ impl<'m> PythonEmitter<'m> {
         for r in raises(ad, kind, live) {
             match r {
                 Raise::Change(c) => {
+                    let rule = c.rule();
+                    let mut flags = Vec::new();
+                    if rule.per_second {
+                        flags.push("pk.CHANGE_PER_SECOND");
+                    }
+                    if rule.percent {
+                        flags.push("pk.CHANGE_PERCENT");
+                    }
+                    match rule.percent_zero {
+                        PercentZero::NoAlarm => {
+                            flags.push("pk.CHANGE_ZERO_NO_ALARM")
+                        }
+                        PercentZero::Infinite => {
+                            flags.push("pk.CHANGE_ZERO_INFINITE")
+                        }
+                        _ => {}
+                    }
+                    if rule.percent_signed {
+                        flags.push("pk.CHANGE_NEGATIVE_SIGNED");
+                    }
+                    match rule.span_use {
+                        SpanUse::PerSample => {
+                            flags.push("pk.CHANGE_PER_SAMPLE")
+                        }
+                        SpanUse::Decimate => flags.push("pk.CHANGE_DECIMATE"),
+                        _ => {}
+                    }
+                    let flags = if flags.is_empty() {
+                        "0".to_string()
+                    } else {
+                        flags.join(" | ")
+                    };
                     self.line(
                         &format!(
-                            "d = s.change(pk.int_float(x), t, {}, {}, {})",
-                            c.samples,
-                            pb(c.per_second),
-                            pb(c.percent)
+                            "got, d = s.change(pk.int_float(x), t, {}, \
+                             {flags})",
+                            rule.span
                         ),
                         depth,
                     );
-                    self.line("if d is not None:", depth);
+                    // Recorded, but not counted: the error comes after
+                    // the sample is recorded.
+                    self.line("if got == pk.DELTA_PERCENT_OF_ZERO:", depth);
+                    self.line("zero = True", depth + 1);
+                    if c.no_level {
+                        // Too few samples before it: no level, under
+                        // change-too-few:no-level.
+                        self.line("if got == pk.DELTA_WAIT:", depth);
+                        self.line("wait = True", depth + 1);
+                    }
+                    // Between the samples judged: no level, or the last
+                    // one, as change-unjudged says.
+                    if c.unjudged_none || c.unjudged_carry {
+                        self.line("if got == pk.DELTA_SKIP:", depth);
+                        self.line(
+                            if c.unjudged_none {
+                                "wait = True"
+                            } else {
+                                "carry = True"
+                            },
+                            depth + 1,
+                        );
+                    }
+                    self.line("if got == pk.DELTA_CHANGE:", depth);
                     if c.absolute {
                         // change-sign:absolute compares the change's size.
                         self.line("d = abs(d)", depth + 1);
@@ -4593,6 +5024,9 @@ impl<'m> PythonEmitter<'m> {
         self.blank();
         self.line(&format!("NAME: ClassVar[str] = {}", pstr(&root.key)), 1);
         self.line(&format!("MAX_BYTES: ClassVar[int] = {}", k.max_bytes), 1);
+        if ignores_trailing(cx.m) {
+            self.line("IGNORE_TRAILING: ClassVar[bool] = True", 1);
+        }
         let members: Vec<&str> = k
             .members
             .iter()
@@ -4652,7 +5086,8 @@ impl<'m> PythonEmitter<'m> {
     /// `--resolve-open unused-bits:must-be-zero`.
     fn used(&self, n: &Node) -> String {
         if check_unused(self.cx.m) {
-            return format!("r.used_checked({})", pstr(&n.key));
+            let f = used_checked_name(n, self.cx.recs());
+            return format!("r.{f}({})", pstr(&n.key));
         }
         "r.used()".into()
     }
@@ -4788,6 +5223,7 @@ impl<'m> Dispatch<'m> for PythonEmitter<'m> {
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, depth);
         }
+        self.scatter(n, depth);
         self.line(
             &format!("return {}, {}", self.construct(n), self.used(n)),
             depth,
@@ -4817,6 +5253,8 @@ pub fn emit(mission: &Mission, source: &str) -> Result<String, Error> {
             recs: &mission.recs,
             keep: None,
             keep_at: None,
+            held: false,
+            except: None,
         },
         source,
         dfas: Vec::new(),
@@ -5158,7 +5596,9 @@ impl<'m> PythonWrite<'_, 'm> {
 
     /// Gives the expression for a value that encoding writes, first
     /// writing the statement that fails with Missing if it must be there
-    /// and isn't.
+    /// and isn't, and, for a field holding a whole argument of which the
+    /// packet holds part, those taking the part from it, which fail with
+    /// BadSize unless the field holds every element of the argument.
     ///
     /// # Arguments
     ///
@@ -5167,8 +5607,8 @@ impl<'m> PythonWrite<'_, 'm> {
     ///
     /// # Returns
     ///
-    /// The expression: the field, the size or count worked out, or the
-    /// literal a copy is fixed at.
+    /// The expression: the field, or the part of it the packet holds; the
+    /// size or count worked out; or the literal a copy is fixed at.
     fn source(&mut self, src: &WriteSource<'m>, depth: usize) -> String {
         let cx = self.e.cx;
         let x = match self.copied.get(src.local) {
@@ -5185,7 +5625,31 @@ impl<'m> PythonWrite<'_, 'm> {
                 depth + 1,
             );
         }
-        x
+        let l = cx.local(src.local);
+        match (&l.whole, src.source) {
+            (Some(w), Source::Field { .. }) => {
+                // Take the part the packet holds from the whole argument.
+                let id = l.id;
+                self.e
+                    .line(&format!("if len({x}) != {}:", w.count()), depth);
+                self.e.line(
+                    &format!(
+                        "raise pk.PacketError(\"BadSize\", {})",
+                        pstr(&l.name)
+                    ),
+                    depth + 1,
+                );
+                self.e.line(
+                    &format!(
+                        "part{id} = [{x}[i] for i in {}]",
+                        index_tuple(&w.at)
+                    ),
+                    depth,
+                );
+                format!("part{id}")
+            }
+            _ => x,
+        }
     }
 }
 
@@ -5500,9 +5964,17 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
                 .then(|| cx.amount(&Amount::count(&e.gap), r, &f, true));
             (cx.count(e, r, &f), gap)
         });
-        self.e.line(&format!("pk.check_size({x}, {n}, {f})"), d);
+        // Copies that encoding writes one value into
+        // (repeat-encode:same-value) are given that one.
+        let each = if e.same {
+            self.e.line(&format!("pk.check_size({x}, 1, {f})"), d);
+            format!("{x} * ({n})")
+        } else {
+            self.e.line(&format!("pk.check_size({x}, {n}, {f})"), d);
+            x.clone()
+        };
         self.e
-            .line(&format!("for _i{id}, _c{id} in enumerate({x}):"), d);
+            .line(&format!("for _i{id}, _c{id} in enumerate({each}):"), d);
         if let Some(g) = gap {
             self.e.line(&format!("if _i{id}:"), d + 1);
             self.e.line(&format!("w.skip({g}, {f})"), d + 2);

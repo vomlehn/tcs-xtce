@@ -14,7 +14,8 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `calibrated-rounding:half-up`.
+/// The mission's Rust, generated with `calibrated-rounding:half-up` and
+/// `calibrator-inverse:invert`.
 #[path = "mission/negative_raw.rs"]
 mod neg;
 
@@ -33,6 +34,11 @@ const READINGS: [&str; 4] = [
     "calibrated-rounding:half-even",
     "calibrated-rounding:toward-zero",
 ];
+
+/// The reading packing these values from their engineering values
+/// needs: their calibrators inverted (undefined 158). The mission's
+/// Rust and C are generated with it too.
+const INVERT: &str = "calibrator-inverse:invert";
 
 /// Volts whose raw value, in counts of 0.01 V, rounds below 0 under every
 /// rounding: -0.3 V is raw -30 and -0.01 V raw -1. (-0.006 V, raw -0.6,
@@ -94,7 +100,12 @@ fn the_generated_python_refuses_a_raw_value_below_zero() {
 "#
     ));
     for flags in READINGS {
-        let m = compile_with(&[&doc()], &Options::current(flags));
+        let opts = Options {
+            resolve: vec![flags, INVERT],
+            current: true,
+            ..Options::default()
+        };
+        let m = compile_with(&[&doc()], &opts);
         let code = python::emit(&m, "negative-raw.xtce").unwrap();
         let Some(out) = support::run_python(&code, &script) else {
             return;
@@ -110,7 +121,7 @@ fn the_generated_python_refuses_a_raw_value_below_zero() {
 #[test]
 fn the_run_time_codec_refuses_a_raw_value_below_zero() {
     for flags in READINGS {
-        let r = Resolutions::parse([flags]).unwrap();
+        let r = Resolutions::parse([flags, INVERT]).unwrap();
         let m = dynxtce::Mission::read_from_with(
             [("negative-raw.xtce", doc().as_bytes())],
             &r,

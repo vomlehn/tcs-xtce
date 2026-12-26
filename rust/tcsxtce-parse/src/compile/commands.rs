@@ -14,7 +14,8 @@ use num_bigint::BigInt;
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::containers::{
-    check_tail, has_transform, included_sized, EndSized, Indirect, SegRef, Segs,
+    check_tail, has_transform, holds_entries, included_sized, inherits_entries,
+    EndSized, Indirect, SegRef, Segs,
 };
 use super::criteria::{literal, ArgKey, CritRef, ValueRules};
 use super::layout::check_aligned;
@@ -562,6 +563,7 @@ fn assignment_require(
     vx: ValueRules<'_>,
 ) -> Result<Vec<Item>> {
     let mut crit = Vec::new();
+    let mut written = Vec::new();
     let mut left = Vec::new();
     for (akey, name, value) in assigned.drain(..) {
         match values
@@ -571,7 +573,8 @@ fn assignment_require(
             .cloned()
         {
             Some(lc) => {
-                crit.push(assignment(lc, &name, &value, where_, recs, vx)?)
+                crit.push(assignment(lc, &name, &value, where_, recs, vx)?);
+                written.push(value);
             }
             None => left.push((akey, name, value)),
         }
@@ -587,6 +590,8 @@ fn assignment_require(
         text,
         fixes: true,
         late: false,
+        in_command_metadata: false,
+        assigned: written,
     })])
 }
 
@@ -860,6 +865,7 @@ impl<'a> Compiler<'a> {
                     "{where_}: MatchCriteria with no comparisons"
                 ));
             }
+            self.message_layout(key, &crit, &where_)?;
             node.get_mut(&mut self.recs).criteria = crit;
             base.get_mut(&mut self.recs).children.push(node);
             Ok(())
@@ -875,6 +881,151 @@ impl<'a> Compiler<'a> {
         }
         self.order.push(node);
         Ok(node)
+    }
+
+    /// Lists the keys of the messages a message is a candidate among: those
+    /// of its MessageSet, and those of each service whose MessageRefSet
+    /// names it.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The message's key.
+    ///
+    /// # Returns
+    ///
+    /// Each set of candidates, the message among them.
+    fn message_candidates(&self, key: &Key) -> Vec<Vec<Key>> {
+        let path = &key[..key.len() - 1];
+        let mut sets = vec![self
+            .messages
+            .keys()
+            .iter()
+            .filter(|k| &k[..k.len() - 1] == path)
+            .cloned()
+            .collect::<Vec<Key>>()];
+        let has = |k: &[String]| self.messages.contains(k);
+        for skey in self.services.keys().to_vec() {
+            let (spath, sv) = self.services.get(&skey).unwrap();
+            let x::ServiceChoice::MessageRefSet(set) = &sv.choice else {
+                continue;
+            };
+            let refs: Vec<Key> = set
+                .message_ref
+                .iter()
+                .filter_map(|m| {
+                    self.resolve(&m.message_ref, spath, &has, "message").ok()
+                })
+                .collect();
+            if refs.contains(key) {
+                sets.push(refs);
+            }
+        }
+        sets
+    }
+
+    /// Checks, as `--resolve-open message-match-layout` says (incomplete
+    /// 21), where the parameters a message's MatchCriteria compare are
+    /// among the messages it is a candidate among, when their containers
+    /// differ: `each-candidate` decodes a packet by each message's
+    /// container in turn and tests its criteria there, as tcs-xtce 0 did;
+    /// `shared-base` needs each parameter at one place in a container
+    /// that every candidate's container is or derives from, and refuses
+    /// a document where one isn't; `reject` refuses it too, as the
+    /// readings differ there. Where the candidates share one container,
+    /// or the parameters are in a base they all share, the readings
+    /// agree.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`    - The message's key.
+    /// * `crit`   - Its criteria.
+    /// * `where_` - What the message is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject` and `shared-base`, for a parameter not
+    /// in a base the candidates' containers all share.
+    fn message_layout(
+        &mut self,
+        key: &Key,
+        crit: &[Term],
+        where_: &str,
+    ) -> Result<()> {
+        if self.resolve.is("message-match-layout", "each-candidate") {
+            return Ok(());
+        }
+        for set in self.message_candidates(key) {
+            let mut chains: Vec<Vec<Shared<Node>>> = Vec::new();
+            let mut names: Vec<String> = Vec::new();
+            for m in &set {
+                let (mpath, msg) = self.messages.get(m).unwrap().clone();
+                let Ok(ckey) = self
+                    .container_key(&msg.container_ref.container_ref, &mpath)
+                else {
+                    continue;
+                };
+                let c = self.tm_node(&ckey)?;
+                let chain = c.chain(&self.recs);
+                if !chains.iter().any(|h| h.last() == chain.last()) {
+                    names.push(qname(m));
+                    chains.push(chain);
+                }
+            }
+            if chains.len() < 2 {
+                continue;
+            }
+            // The containers every candidate's container is or derives
+            // from.
+            let shared: Vec<Shared<Node>> = chains[0]
+                .iter()
+                .filter(|n| chains.iter().all(|h| h.contains(n)))
+                .cloned()
+                .collect();
+            let laid: Vec<Shared<Local>> = shared
+                .iter()
+                .flat_map(|n| walk(&n.get(&self.recs).items, true, &self.recs))
+                .filter_map(|i| match i {
+                    Item::Value(v) => Some(v.local),
+                    _ => None,
+                })
+                .collect();
+            for t in crit {
+                for l in t.locals(&self.recs) {
+                    if laid.iter().any(|x| x.same(&l)) {
+                        continue;
+                    }
+                    let what = format!(
+                        "its MatchCriteria compare {}, which the containers \
+                         of the messages that tell a packet apart with it \
+                         ({}) don't all lay out at one place in a container \
+                         they share",
+                        l.get(&self.recs).name,
+                        names.join(", ")
+                    );
+                    if self.resolve.is("message-match-layout", "shared-base") {
+                        return unsupported(format!(
+                            "{where_}: under \x02--resolve-open \
+                             message-match-layout:shared-base, {what}: lay it \
+                             out in a base container they all derive from, or \
+                             use \x01--resolve-open \
+                             message-match-layout:each-candidate"
+                        ));
+                    }
+                    return crate::resolve::rejected(
+                        "message-match-layout",
+                        where_,
+                        &format!(
+                            "{what}, and XTCE doesn't say where a message's \
+                             criteria find their values (incomplete 21): \
+                             in each message's own container, tried in turn, \
+                             or in a base they all share; lay it out in a \
+                             base container they all derive from"
+                        ),
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Refuses, under `--resolve-open message-container:reject`, a
@@ -961,6 +1112,7 @@ impl<'a> Compiler<'a> {
                 kind: "tc".into(),
                 key: qname(key),
                 name: mc.name.clone(),
+                in_command_metadata: true,
                 // Under abstract-packet:pack an abstract one is a packet
                 // of its own entries, so concrete from here on.
                 abstract_: mc.abstract_.unwrap_or(false) && !pack,
@@ -1130,7 +1282,7 @@ impl<'a> Compiler<'a> {
                         Some(&ak),
                     )?;
                     self.command_criteria(&terms, &qname(sh), &where_)?;
-                    prefix.extend(asserted(terms, qname(sh), &self.recs));
+                    prefix.extend(asserted(terms, qname(sh), true, &self.recs));
                 }
             } else if let (CcBase::Command(bc), None) = (&cb, &base) {
                 // Another meta-command's CommandContainer, which this
@@ -1152,7 +1304,7 @@ impl<'a> Compiler<'a> {
                         Some(&ak),
                     )?;
                     self.command_criteria(&terms, &qname(bc), &where_)?;
-                    prefix.extend(asserted(terms, qname(bc), &self.recs));
+                    prefix.extend(asserted(terms, qname(bc), true, &self.recs));
                 }
             } else if let CcBase::Command(_) = &cb {
                 // The container of its BaseMetaCommand, or, through bases
@@ -1179,6 +1331,14 @@ impl<'a> Compiler<'a> {
             // BaseContainer still extends the container of its
             // BaseMetaCommand, as Yamcs reads it.
             self.cc_unsupported(cc, &where_)?;
+            // Its checks cover the command from its start, and its
+            // transform only its own entries (undefined 159 and 160).
+            let inherits = holds_entries(&prefix, &self.recs)
+                || base.as_ref().is_some_and(|b| {
+                    holds_entries(&b.all_items(&self.recs), &self.recs)
+                });
+            self.derived_check_span(be, inherits, &what)?;
+            self.own_transform(be, inherits, false, false, &what)?;
             let entries = tc_entries(cc);
             let from = values.len();
             if has_transform(be) {
@@ -1232,7 +1392,10 @@ impl<'a> Compiler<'a> {
         self.check_rest(node, &where_)?;
         check_tail(node, &where_, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
-        self.reject_layout(node, &where_)?;
+        if let Err(e) = self.reject_layout(node, &where_) {
+            self.layout_refused.insert(node.index());
+            return Err(e);
+        }
         if !node.get(&self.recs).abstract_ {
             let checks = self.node_checks(node, &where_)?;
             node.get_mut(&mut self.recs).checks = checks;
@@ -1726,8 +1889,17 @@ impl<'a> Compiler<'a> {
                     } else {
                         self.param_local(name, path)?
                     };
+                    let (full, initial) = {
+                        let l = local.get(&self.recs);
+                        (l.vt().clone(), l.initial.clone())
+                    };
                     let local =
                         self.subset(local, dl.map(Dims::bounds), path, where_)?;
+                    // The program gives an argument whole, even where the
+                    // packet holds part of it.
+                    if matches!(en.kind, Kind::Arg { .. }) && rp.is_none() {
+                        self.whole_argument(local, &full, initial);
+                    }
                     let local = self.repeat(local, rp, path, where_)?;
                     let local = self.bind(local, values, where_, arg_key)?;
                     let mut after = Vec::new();
@@ -1862,6 +2034,18 @@ impl<'a> Compiler<'a> {
                 &owner, scope, where_, values, stack, reading,
             )?);
         }
+        let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
+        let be = inc.binary_encoding.as_ref();
+        let what = format!("{where_}: container {}", qname(ckey));
+        let inherits =
+            inherits_entries(&chain) || holds_entries(&inner, &self.recs);
+        if !base {
+            self.derived_check_span(be, inherits, &what)?;
+        }
+        // Under derived-transform-span:own-entries its transform covers its
+        // own entries only, as one a command extends always does
+        // (undefined 160).
+        let own = self.own_transform(be, inherits, false, !base, &what)?;
         for (i, (kpath, c, key)) in chain.iter().enumerate() {
             let kbe = c.binary_encoding.as_ref();
             self.check_locations(
@@ -1886,21 +2070,42 @@ impl<'a> Compiler<'a> {
             let mut st = stack.to_vec();
             st.push(key.clone());
             let entries = tm_entries(c);
-            inner.extend(self.tc_items(
-                &entries, kbe, scope, kpath, where_, values, m, &st,
-            )?);
+            if own && i + 1 == chain.len() {
+                inner.extend(self.own_entries_transformed(
+                    &entries, kbe, scope, kpath, where_, values, &st, key,
+                )?);
+            } else {
+                inner.extend(self.tc_items(
+                    &entries, kbe, scope, kpath, where_, values, m, &st,
+                )?);
+            }
             let rc = c
                 .base_container
                 .as_ref()
                 .and_then(|b| b.restriction_criteria.as_ref());
-            inner.extend(
-                self.asserted_criteria(rc, kpath, values, where_, &ak, key)?,
-            );
+            // A container of telemetry's, which a command may include,
+            // isn't in CommandMetaData.
+            let in_commands = self.containers.get(key).is_none();
+            inner.extend(self.asserted_criteria(
+                rc,
+                kpath,
+                values,
+                where_,
+                &ak,
+                key,
+                in_commands,
+            )?);
         }
-        let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
-        let be = inc.binary_encoding.as_ref();
         let mut out = self.pad_and_wrap(
-            be, inner, m, where_, values, &cpath, ckey, before, &ak,
+            if own { None } else { be },
+            inner,
+            m,
+            where_,
+            values,
+            &cpath,
+            ckey,
+            before,
+            &ak,
         )?;
         if !base {
             out.extend(
@@ -1915,12 +2120,15 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `rc`     - The criteria, if it has any.
-    /// * `path`   - The key of the SpaceSystem the container is in.
-    /// * `values` - The values encoded so far.
-    /// * `where_` - What the command is, for error messages.
-    /// * `ak`     - Finds an argument a criterion names.
-    /// * `key`    - The container's key, or its meta-command's.
+    /// * `rc`          - The criteria, if it has any.
+    /// * `path`        - The key of the SpaceSystem the container is in.
+    /// * `values`      - The values encoded so far.
+    /// * `where_`      - What the command is, for error messages.
+    /// * `ak`          - Finds an argument a criterion names.
+    /// * `key`         - The container's key, or its meta-command's.
+    /// * `in_commands` - Whether the container is in CommandMetaData, a
+    ///                   meta-command's or a CommandContainerSet's, not
+    ///                   telemetry's (incomplete 7).
     ///
     /// # Returns
     ///
@@ -1929,6 +2137,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::match_`].
+    #[allow(clippy::too_many_arguments)] // the criteria and their context
     fn asserted_criteria(
         &mut self,
         rc: Option<&x::RestrictionCriteriaType>,
@@ -1937,6 +2146,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
         ak: &dyn Fn(&str) -> Result<String>,
         key: &Key,
+        in_commands: bool,
     ) -> Result<Vec<Item>> {
         let Some(rc) = rc else {
             return Ok(Vec::new());
@@ -1949,7 +2159,7 @@ impl<'a> Compiler<'a> {
             Some(ak),
         )?;
         self.command_criteria(&terms, &qname(key), where_)?;
-        Ok(asserted(terms, qname(key), &self.recs))
+        Ok(asserted(terms, qname(key), in_commands, &self.recs))
     }
 
     /// Rejects, as `--resolve-open command-criteria:reject` asks, a
@@ -2044,6 +2254,62 @@ impl<'a> Compiler<'a> {
             &qname(key),
             before,
             &values[..start],
+        )
+    }
+
+    /// Compiles a container's own entries in a command, in a Transform of
+    /// their own, as `--resolve-open derived-transform-span:own-entries`
+    /// reads the transform algorithms of a container that inherits
+    /// entries (undefined 160): a Mark at their start, the entries, and
+    /// the container's checks, all in the Transform.
+    ///
+    /// # Arguments
+    ///
+    /// * `entries` - The container's own entries.
+    /// * `be`      - The container's BinaryEncoding.
+    /// * `scope`   - The arguments visible, as `arg_scope` gives them.
+    /// * `path`    - The key of the SpaceSystem the container is in.
+    /// * `where_`  - What the command is, for error messages.
+    /// * `values`  - The values encoded so far; grows as entries are added.
+    /// * `stack`   - The keys of the containers being included.
+    /// * `key`     - The container's key, or its meta-command's.
+    ///
+    /// # Returns
+    ///
+    /// The items: one Transform.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::tc_items`] and [`Compiler::wrap_transform`].
+    #[allow(clippy::too_many_arguments)] // a command's parts and context
+    fn own_entries_transformed(
+        &mut self,
+        entries: &[Entry<'a>],
+        be: Bin<'a>,
+        scope: &ArgScope<'a>,
+        path: &Key,
+        where_: &str,
+        values: &mut Vec<Shared<Local>>,
+        stack: &[Key],
+        key: &Key,
+    ) -> Result<Vec<Item>> {
+        let ak = |n: &str| arg_key_of(scope, n, where_);
+        let mk = self.next_id();
+        let at = values.len();
+        let mut mine = vec![Item::Mark(Mark { id: mk })];
+        mine.extend(
+            self.tc_items(entries, be, scope, path, where_, values, mk, stack)?,
+        );
+        let before = &values[..at];
+        self.wrap_transform(
+            be,
+            mine,
+            mk,
+            where_,
+            path,
+            &qname(key),
+            Some((before, Some(&ak))),
+            before,
         )
     }
 
@@ -2406,13 +2672,28 @@ impl<'a> Compiler<'a> {
             where_,
             &ak,
             key,
+            true,
         )?);
         self.cc_unsupported(cc, where_)?;
+        // A meta-command's container that a ContainerRefEntry includes may
+        // have its transform cover the whole of it; its BaseMetaCommand's,
+        // inherited, covers its own entries only (undefined 160).
+        let inherits = holds_entries(&inner, &self.recs);
+        if assign {
+            self.derived_check_span(be, inherits, &what)?;
+        }
+        let own = self.own_transform(be, inherits, false, assign, &what)?;
         let entries = tc_entries(cc);
         let mid = values.len();
-        inner.extend(self.tc_items(
-            &entries, be, &scope, &path, where_, values, m, &stack,
-        )?);
+        if own {
+            inner.extend(self.own_entries_transformed(
+                &entries, be, &scope, &path, where_, values, &stack, key,
+            )?);
+        } else {
+            inner.extend(self.tc_items(
+                &entries, be, &scope, &path, where_, values, m, &stack,
+            )?);
+        }
         inner.extend(assignment_require(
             &mut assigned,
             &values[mid..],
@@ -2425,7 +2706,15 @@ impl<'a> Compiler<'a> {
             },
         )?);
         let mut out = self.pad_and_wrap(
-            be, inner, m, where_, values, &path, key, start, &ak,
+            if own { None } else { be },
+            inner,
+            m,
+            where_,
+            values,
+            &path,
+            key,
+            start,
+            &ak,
         )?;
         if assign {
             // A container a command includes: its checks cover it.
@@ -2574,16 +2863,33 @@ impl<'a> Compiler<'a> {
             where_,
             &ak,
             owner,
+            true,
         )?);
         self.cc_unsupported(cc, where_)?;
+        // Extended, not included: its transform covers its own entries
+        // only (undefined 160).
+        let inherits = holds_entries(&inner, &self.recs);
+        let own = self.own_transform(be, inherits, false, false, &what)?;
         let entries = tc_entries(cc);
-        inner.extend(
-            self.tc_items(
+        if own {
+            inner.extend(self.own_entries_transformed(
+                &entries, be, scope, &path, &what, values, &stack, owner,
+            )?);
+        } else {
+            inner.extend(self.tc_items(
                 &entries, be, scope, &path, &what, values, m, &stack,
-            )?,
-        );
+            )?);
+        }
         self.pad_and_wrap(
-            be, inner, m, where_, values, &path, owner, start, &ak,
+            if own { None } else { be },
+            inner,
+            m,
+            where_,
+            values,
+            &path,
+            owner,
+            start,
+            &ak,
         )
     }
 
@@ -2795,7 +3101,7 @@ impl<'a> Compiler<'a> {
             );
         }
         // XTCE: "If the value is larger, the most significant unnecessary
-        // bits are dropped."
+        // bits are dropped" (XTCE 1.3 schema, line 346).
         let value: BigInt =
             BigInt::from_bytes_be(num_bigint::Sign::Plus, &bytes)
                 & ((BigInt::from(1) << (bits as usize)) - 1);
@@ -2909,9 +3215,13 @@ fn settled(t: &Term, recs: &Records) -> bool {
 ///
 /// # Arguments
 ///
-/// * `terms`     - The criteria, ANDed.
-/// * `container` - The container they restrict, for messages.
-/// * `recs`      - The records of the model.
+/// * `terms`       - The criteria, ANDed.
+/// * `container`   - The container they restrict, for messages.
+/// * `in_commands` - Whether they are a RestrictionCriteria in
+///                   CommandMetaData, whose values encoding fills in under
+///                   every reading of `--resolve-open restriction-encode`
+///                   (incomplete 7).
+/// * `recs`        - The records of the model.
 ///
 /// # Returns
 ///
@@ -2920,6 +3230,7 @@ fn settled(t: &Term, recs: &Records) -> bool {
 pub fn asserted(
     terms: Vec<Term>,
     container: String,
+    in_commands: bool,
     recs: &Records,
 ) -> Vec<Item> {
     let fixes = |t: &Term| match t {
@@ -2942,6 +3253,8 @@ pub fn asserted(
                 text,
                 fixes,
                 late: false,
+                in_command_metadata: in_commands && fixes,
+                assigned: Vec::new(),
             })
         })
         .collect()

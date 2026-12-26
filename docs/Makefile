@@ -22,6 +22,19 @@
 # and tcs-xtcee-design.rst.
 
 RST2HTML ?= rst2html
+PYTHON ?= python3
+
+# Each issue's files, which xtce-issues.rst and tcs-xtce.rst include (see
+# issue_includes.py), and the lists of them that program makes.  A new issue
+# is new files here and no edit to either document.
+ISSUE_FILES := $(wildcard issues/*/*.rst issues/*/*.txt) \
+	issues/table-header.rst issues/resolve-open-header.rst
+
+# Makes the lists the two documents include, when an issue's file is newer
+# than they are.  The stamp says when they were last made.
+issues/.indexes: $(ISSUE_FILES) issue_includes.py
+	$(PYTHON) -I issue_includes.py
+	touch $@
 
 .PHONY: all
 all: html
@@ -44,13 +57,17 @@ index.html: README.rst
 manual.html: manual.rst
 	$(RST2HTML) --halt=warning $< $@
 
-tcs-xtce.html: tcs-xtce.rst
-	$(RST2HTML) --halt=warning $< $@
+# The manual includes each issue's reading, and each --resolve-open name's
+# rows, from files under issues/ (see issue_includes.py), so it is behind
+# those files too. --strip-comments keeps the comments that say so out of
+# the page.
+tcs-xtce.html: tcs-xtce.rst $(ISSUE_FILES) issues/.indexes
+	$(RST2HTML) --halt=warning --strip-comments $< $@
 
 # Where XTCE's documents are undefined, ambiguous or contradictory, which
 # the manual's open points link to.
-xtce-issues.html: xtce-issues.rst
-	$(RST2HTML) --halt=warning $< $@
+xtce-issues.html: xtce-issues.rst $(ISSUE_FILES) issues/.indexes
+	$(RST2HTML) --halt=warning --strip-comments $< $@
 
 # Where other tools that read XTCE depart from its documents, which the
 # manual links to beside the issues in XTCE's documents.

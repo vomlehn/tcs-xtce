@@ -1,16 +1,27 @@
 # The --resolve-open readings commanding.xtce is read with: the readings
 # tcs-xtce 0 took by default for the issues it reaches, each named
-# explicitly, as reject is every issue's default now. One issue:reading
-# per line, joined with commas wherever they are given; lines starting
-# with # are comments. The tests of every language that read it, and the
-# Rust tests of rust/tcsxtce-parse/tests/commanding.rs, which read
-# documents like it, read this file.
+# explicitly, as reject is every issue's default now; and, for the
+# issues tcs-xtce 0 didn't have, the reading closest to what it did:
+# check-window-start:window-origin, as it gave no start and the
+# application took the window's origin;
+# significance-confirm:confirm-optional, as it left confirming to the
+# commanding system; and verifier-restricted:present-always, as it
+# counted a verifier whatever its ArgumentRestrictionList. One
+# issue:reading per line, joined with commas wherever they are given;
+# lines starting with # are comments. The tests of every language that
+# read it, and the Rust tests of rust/tcsxtce-parse/tests/commanding.rs,
+# which read documents like it, read this file.
 absolute-path:root-named
 argument-no-value:zero
 base-assignments:optional
+block-packets:per-step
 boolean-value:boolean
+check-window-start:window-origin
+constraint-sense:send-when-true
 fixed-value-check:ignore
 instance-past:from-latest
 sending-inheritance:inherit
-significance-inheritance:override
+significance-confirm:confirm-optional
+stage-without-verifier:assumed
 unlisted-enum:runtime-error
+verifier-restricted:present-always

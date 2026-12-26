@@ -196,8 +196,8 @@ fn a_binary_initial_value_whose_size_varies_is_rejected_by_default() {
 
 #[test]
 fn a_binary_initial_value_is_fitted_to_its_size_fields_initial_value() {
-    // "Extra bits are truncated from the MSB (leftmost)": the last N
-    // bytes are kept.
+    // "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3 schema, line
+    // 3351): the last N bytes are kept.
     let n2 = r#" initialValue="2""#;
     for (d, want) in [("ABCDEF", vec![0xcd, 0xef]), ("ABCD", vec![0xab, 0xcd])]
     {
@@ -247,8 +247,8 @@ fn a_binary_initial_value_is_fitted_to_a_lookups_first_match() {
         assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(want)), "{n}");
     }
     // No entry matches N's initial value 3: "In the event that no
-    // lookup condition evaluates to true, then this value will be used",
-    // the defaultValue, 1 byte.
+    // lookup condition evaluates to true, then this value will be used" (XTCE
+    // 1.3 schema, line 1481), the defaultValue, 1 byte.
     let text = sized(&looked_up(), r#" initialValue="3""#, d, true);
     assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(vec![0x01])));
     // N has no initial value to compare.

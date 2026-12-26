@@ -1973,6 +1973,7 @@ export component InputDialog inherits Window {
 export component ReadingsDialog inherits Window {
     in-out property <string> resolve-open;
     in-out property <string> match-implementation;
+    in-out property <string> allow-behaviour;
     in property <string> error;
     callback done(bool);
     title: "Readings for tcs-xtce";
@@ -1984,7 +1985,10 @@ export component ReadingsDialog inherits Window {
             text: "How the tcs-xtce parser reads what XTCE leaves open, "
                 + "as its --resolve-open flag says, and which other "
                 + "implementations it matches, as --match-implementation "
-                + "says.  With none, it refuses what XTCE leaves open.  "
+                + "says, and which kinds of behaviour it reads without "
+                + "evaluating, as --allow-behaviour says.  With none, it "
+                + "refuses what XTCE leaves open.  Separate items on a line "
+                + "with a comma, or a comma and one space.  "
                 + "The tcs-xtce manual lists the issues and their readings.";
             wrap: word-wrap;
         }
@@ -2000,6 +2004,12 @@ export component ReadingsDialog inherits Window {
         }
         TextEdit {
             text <=> root.match-implementation;
+            font-family: "monospace";
+            vertical-stretch: 1;
+        }
+        Text { text: "--allow-behaviour, one KIND a line:"; }
+        TextEdit {
+            text <=> root.allow-behaviour;
             font-family: "monospace";
             vertical-stretch: 1;
         }

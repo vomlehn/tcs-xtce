@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Messages told apart by a parameter their containers lay out, for the
+     readings of where a message's MatchCriteria find their values when
+     the messages' containers differ (incomplete 21), the resolve-open
+     message-match-layout. It is read with message-container:with-base.
+     The Makefile generates its Rust with
+     message-match-layout:each-candidate; rust/tests/message_match_layout.rs
+     tests it, and generates its C and Python and reads it into the
+     run-time codec itself.
+
+     Shared's messages SA and SB compare K, which their containers CA and
+     CB have from their base Hdr, at one place: every reading reads them
+     alike. CA takes K below 2 and CB the rest, so that they never both
+     match. Own's messages OX and OY compare L, which their containers CX
+     and CY each lay out themselves, CX first and CY second: only
+     each-candidate reads them. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Msg">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+  </TelemetryMetaData>
+  <SpaceSystem name="Shared">
+    <TelemetryMetaData>
+      <ParameterSet>
+        <Parameter name="K" parameterTypeRef="../U8"/>
+        <Parameter name="A" parameterTypeRef="../U8"/>
+        <Parameter name="B" parameterTypeRef="../U8"/>
+      </ParameterSet>
+      <ContainerSet>
+        <SequenceContainer name="Hdr" abstract="true">
+          <EntryList>
+            <ParameterRefEntry parameterRef="K"/>
+          </EntryList>
+        </SequenceContainer>
+        <SequenceContainer name="CA">
+          <EntryList>
+            <ParameterRefEntry parameterRef="A"/>
+          </EntryList>
+          <BaseContainer containerRef="Hdr">
+            <RestrictionCriteria>
+              <Comparison parameterRef="K" value="2" comparisonOperator="&lt;"/>
+            </RestrictionCriteria>
+          </BaseContainer>
+        </SequenceContainer>
+        <SequenceContainer name="CB">
+          <EntryList>
+            <ParameterRefEntry parameterRef="B"/>
+          </EntryList>
+          <BaseContainer containerRef="Hdr">
+            <RestrictionCriteria>
+              <Comparison parameterRef="K" value="2"
+                  comparisonOperator="&gt;="/>
+            </RestrictionCriteria>
+          </BaseContainer>
+        </SequenceContainer>
+      </ContainerSet>
+      <MessageSet>
+        <Message name="SA">
+          <MatchCriteria>
+            <Comparison parameterRef="K" value="1"/>
+          </MatchCriteria>
+          <ContainerRef containerRef="CA"/>
+        </Message>
+        <Message name="SB">
+          <MatchCriteria>
+            <Comparison parameterRef="K" value="2"/>
+          </MatchCriteria>
+          <ContainerRef containerRef="CB"/>
+        </Message>
+      </MessageSet>
+    </TelemetryMetaData>
+  </SpaceSystem>
+  <SpaceSystem name="Own">
+    <TelemetryMetaData>
+      <ParameterSet>
+        <Parameter name="L" parameterTypeRef="../U8"/>
+        <Parameter name="X" parameterTypeRef="../U8"/>
+        <Parameter name="Y" parameterTypeRef="../U8"/>
+      </ParameterSet>
+      <ContainerSet>
+        <SequenceContainer name="CX">
+          <EntryList>
+            <ParameterRefEntry parameterRef="L"/>
+            <ParameterRefEntry parameterRef="X"/>
+          </EntryList>
+        </SequenceContainer>
+        <SequenceContainer name="CY">
+          <EntryList>
+            <ParameterRefEntry parameterRef="Y"/>
+            <ParameterRefEntry parameterRef="L"/>
+          </EntryList>
+        </SequenceContainer>
+      </ContainerSet>
+      <MessageSet>
+        <Message name="OX">
+          <MatchCriteria>
+            <Comparison parameterRef="L" value="1"/>
+          </MatchCriteria>
+          <ContainerRef containerRef="CX"/>
+        </Message>
+        <Message name="OY">
+          <MatchCriteria>
+            <Comparison parameterRef="L" value="2"/>
+          </MatchCriteria>
+          <ContainerRef containerRef="CY"/>
+        </Message>
+      </MessageSet>
+    </TelemetryMetaData>
+  </SpaceSystem>
+</SpaceSystem>

@@ -19,13 +19,27 @@ It fails, naming the file, the line, the link and how to fix it, where:
    or a ``--resolve-open`` name that doesn't exist;
 6. a file links to the OMG issue tracker in a form other than an issue's
    or a specification's page, or to a GitHub repository of the project's
-   owner that isn't public.
+   owner that isn't public;
+7. an issue in docs/xtce-issues.rst, withdrawn or not, has no row in the
+   table of the issues of its kind (".. list-table:: The <kind> issues"),
+   or more than one, a row names an issue the list doesn't have, or the
+   rows aren't in the order of their numbers.
+
+8. a file in an issue's directory, docs/issues/<kind>-<n>/, is for a
+   different issue than the directory's, or names a loop of includes;
+   a section.rst's heading names an issue other than its anchor's.
+
+docs/xtce-issues.rst and docs/tcs-xtce.rst include the files of each
+issue, as docs/issue_includes.py says: the checks read them as one
+document, with the includes in place, and name the file and line a
+failure is in.
 
 Run as ``python3 -I tests/xref_check.py [ROOT]`` from the top of a
 checkout, ROOT being the checkout (by default, the directory above this
 file's); it prints each failure and exits 1 if there is one.
 """
 
+import importlib.util
 import io
 import re
 import subprocess
@@ -42,6 +56,15 @@ MANUAL = "docs/tcs-xtce.rst"
 ISSUE_LIST = "docs/xtce-issues.rst"
 VERSION_DIFFERENCES = "docs/xtce-version-differences.rst"
 RESOLVE = "rust/tcsxtce-parse/src/resolve.rs"
+
+# Where each issue's files are, and the program that makes the lists of
+# them that the documents include.
+ISSUE_FILES = "docs/issues/"
+ISSUE_INCLUDES = "docs/issue_includes.py"
+
+# An include of the other file in a document, such as ``.. include:: a.rst``,
+# possibly in the content of another directive.
+INCLUDE = re.compile(r"(\s*)\.\. include:: (\S+)\s*$")
 
 # The four kinds of issue in XTCE, in the order the issue list gives them.
 KINDS = ("undefined", "incomplete", "ambiguous", "contradictory")
@@ -101,8 +124,61 @@ class Failure:
         return f"{self.path}:{self.line}: {self.message}"
 
 
+def expand_includes(root, rel, stack=()):
+    """Reads a document with the files it includes put in their places.
+
+    Args:
+        root:  The top of the checkout.
+        rel:   The document's path, relative to it.
+        stack: The documents being read, the one that includes this one
+               last, to find a loop.
+
+    Returns:
+        (lines, origins): the lines, an included file's indented as the
+        directive that includes it is; and for each the file, relative to
+        root, and line, counted from 1, that it is from. A file with
+        a sidecar of the same name and suffix .origins has lines copied
+        from other files, which the sidecar names (see
+        docs/issue_includes.py).
+
+    Raises:
+        ValueError: A file includes itself, directly or through others, or
+            includes a file that isn't there; the message says which.
+    """
+    if rel in stack:
+        raise ValueError("includes loop: " + " includes ".join(stack + (rel,))
+                         + ": remove the include that closes the loop")
+    path = root / rel
+    if not path.is_file():
+        raise ValueError(f"{stack[-1] if stack else rel} includes {rel}, which "
+                         "doesn't exist: correct the name, or run "
+                         "docs/issue_includes.py, which makes the lists of "
+                         "the issues' files")
+    lines, origins = [], []
+    copied = path.with_suffix(".origins")
+    copied = (copied.read_text(encoding="utf-8").splitlines()
+              if copied.is_file() else [])
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        m = INCLUDE.match(line)
+        if m is None:
+            lines.append(line)
+            src = copied[n - 1] if n <= len(copied) else "-"
+            if src == "-":
+                origins.append((rel, n))
+            else:
+                name, _, at = src.rpartition(":")
+                origins.append((str(Path(rel).parent / name), int(at)))
+            continue
+        target = str((Path(rel).parent / m.group(2)).as_posix())
+        inner, inner_origins = expand_includes(root, target, stack + (rel,))
+        lines.extend(m.group(1) + t if t else t for t in inner)
+        origins.extend(inner_origins)
+    return lines, origins
+
+
 class Document:
-    """A reStructuredText document, read as docutils reads it."""
+    """A reStructuredText document, read as docutils reads it, with the
+    files it includes in their places."""
 
     def __init__(self, root, rel):
         """Reads a document.
@@ -110,11 +186,14 @@ class Document:
         Args:
             root: The top of the checkout.
             rel:  The document's path, relative to it.
+
+        Raises:
+            ValueError: See expand_includes.
         """
         self.rel = rel
         self.path = root / rel
-        self.text = self.path.read_text(encoding="utf-8")
-        self.lines = self.text.splitlines()
+        self.lines, self.origins = expand_includes(root, rel)
+        self.text = "\n".join(self.lines) + "\n"
         settings = {"report_level": 5, "halt_level": 5,
                     "warning_stream": io.StringIO()}
         self.tree = docutils.core.publish_doctree(
@@ -232,10 +311,32 @@ class Checker:
             root: The top of the checkout.
         """
         self.root = Path(root).resolve()
+        self.failures = []
+        self.make_issue_lists()
         self.files = tracked_files(self.root)
         self.docs = {}
         self.html_ids = {}
-        self.failures = []
+
+    def make_issue_lists(self):
+        """Makes the lists of the issues' files that the documents
+        include, where the checkout has issues' files (docs/issues): the
+        documents can't be read without them."""
+        if not (self.root / ISSUE_FILES).is_dir():
+            return
+        spec = importlib.util.spec_from_file_location(
+            "issue_includes", self.root / ISSUE_INCLUDES)
+        if not (self.root / ISSUE_INCLUDES).is_file():
+            self.fail(ISSUE_FILES, 1,
+                      f"{ISSUE_FILES} has files of issues but "
+                      f"{ISSUE_INCLUDES}, which makes the lists the documents "
+                      "include from them, is missing: restore it")
+            return
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        try:
+            module.write_all(self.root / "docs")
+        except module.IssueFileError as e:
+            self.fail(ISSUE_FILES, 1, str(e))
 
     def fail(self, path, line, message):
         """Records a failure.
@@ -245,6 +346,9 @@ class Checker:
             line:    The line, counted from 1.
             message: What was found, what is missing and how to fix it.
         """
+        doc = getattr(self, "docs", {}).get(path)
+        if doc is not None and 1 <= line <= len(doc.origins):
+            path, line = doc.origins[line - 1]
         self.failures.append(Failure(path, line, message))
 
     def doc(self, rel):
@@ -258,8 +362,14 @@ class Checker:
         """
         if rel not in self.docs:
             path = self.root / rel
-            self.docs[rel] = (Document(self.root, rel) if path.is_file()
-                              else None)
+            if not path.is_file():
+                self.docs[rel] = None
+            else:
+                try:
+                    self.docs[rel] = Document(self.root, rel)
+                except ValueError as e:
+                    self.docs[rel] = None
+                    self.fail(rel, 1, str(e))
         return self.docs[rel]
 
     def ids_of(self, rel):
@@ -299,6 +409,8 @@ class Checker:
         self.check_version_differences()
         self.check_messages()
         self.check_external_links()
+        self.check_issue_tables()
+        self.check_issue_files()
         return sorted(set(self.failures),
                       key=lambda f: (f.path, f.line, f.message))
 
@@ -316,6 +428,8 @@ class Checker:
         """
         if rel.endswith(".rst"):
             d = self.doc(rel)
+            if d is None:
+                return []
             out = []
             for uri in sorted(set(refuris(d.tree))):
                 for n in d.lines_of(uri):
@@ -334,7 +448,8 @@ class Checker:
         """Checks that every relative link in a document leads to a file
         and, where it names one, to an anchor in it."""
         for rel in self.files:
-            if not rel.endswith((".rst", ".md")):
+            if (not rel.endswith((".rst", ".md"))
+                    or rel.startswith(ISSUE_FILES)):
                 continue
             base = Path(rel).parent
             for uri, n in self.document_links(rel):
@@ -530,9 +645,11 @@ class Checker:
             for lit in section.findall(docutils.nodes.literal):
                 planned |= self.named_after_flag(lit.astext())
         for rel in self.files:
-            if not rel.endswith(".rst"):
+            if not rel.endswith(".rst") or rel.startswith(ISSUE_FILES):
                 continue
             d = self.doc(rel)
+            if d is None:
+                continue
             for lit in d.tree.findall(docutils.nodes.literal):
                 for name in self.named_after_flag(lit.astext()):
                     if name in tags or name == "all" or name in planned:
@@ -666,6 +783,121 @@ class Checker:
                                   "PUBLIC_REPOSITORIES in "
                                   "tests/xref_check.py): remove it, or add "
                                   "the repository there once it is public")
+
+
+    # 7. The tables of issues.
+
+    def check_issue_tables(self):
+        """Checks that each table of the issues of a kind has one row for
+        each issue of that kind, and no other, in the order of their
+        numbers."""
+        issues = self.doc(ISSUE_LIST)
+        if issues is None:
+            return
+        entries = self.issue_entries()
+        table = re.compile(r"\.\. list-table:: The (%s) issues$"
+                           % "|".join(KINDS))
+        row = re.compile(r"   \* - `(\d+) <(%s) (\d+)_>`__$" % "|".join(KINDS))
+        kind, rows = None, {}
+        for n, line in enumerate(issues.lines, 1):
+            m = table.match(line)
+            if m:
+                kind = m.group(1)
+                rows[kind] = []
+                continue
+            if kind is None:
+                continue
+            if line and not line.startswith(" "):
+                kind = None
+                continue
+            m = row.match(line)
+            if m is None:
+                continue
+            if m.group(2) != kind or m.group(1) != m.group(3):
+                self.fail(ISSUE_LIST, n,
+                          f"the row {line.strip()} in the table of the {kind} "
+                          "issues shows one number and links to another, or "
+                          f"to another kind: make it `N <{kind} N_>`__ for its "
+                          "issue N")
+                continue
+            rows[kind].append((int(m.group(3)), n))
+        for kind, found in sorted(rows.items()):
+            line = issues.line_of(f".. list-table:: The {kind} issues")
+            numbers = [k for k, _ in found]
+            for k, n in found:
+                if f"{kind}-{k}" not in entries:
+                    self.fail(ISSUE_LIST, n,
+                              f"the table of the {kind} issues has a row for "
+                              f"{kind} {k}, which the list doesn't have: "
+                              "correct the row's number, or remove it")
+                elif numbers.count(k) > 1:
+                    self.fail(ISSUE_LIST, n,
+                              f"the table of the {kind} issues has more than "
+                              f"one row for {kind} {k}: remove all but one")
+            for i in sorted(entries, key=lambda e: int(e.split("-")[1])):
+                k = int(i.split("-")[1])
+                if i.startswith(kind + "-") and k not in numbers:
+                    self.fail(ISSUE_LIST, line,
+                              f"the table of the {kind} issues has no row for "
+                              f"{kind} {k}: add one, in the order of the "
+                              "numbers, giving its title, area and reading as "
+                              "the other rows do")
+            for (a, n), (b, _) in zip(found[1:], found):
+                if a < b:
+                    self.fail(ISSUE_LIST, n,
+                              f"the table of the {kind} issues has its row for "
+                              f"{kind} {a} after the one for {kind} {b}: put "
+                              "the rows in the order of their numbers")
+
+
+    # 8. The issues' files.
+
+    def check_issue_files(self):
+        """Checks that each file in an issue's directory is for the issue
+        the directory is named for."""
+        first = {"table-row.rst": r"\* - `{n} <{kind} {n}_>`__",
+                 "section.rst": r"\.\. _{kind} {n}:",
+                 "reading.rst": r"{n}\. \.\. _reading-{kind}-{n}:"}
+        dirs = re.compile(re.escape(ISSUE_FILES) + r"(%s)-(\d+)/([^/]+)$"
+                          % "|".join(KINDS))
+        for rel in self.files:
+            m = dirs.match(rel)
+            if m is None or m.group(3) not in first:
+                continue
+            kind, n, name = m.group(1), m.group(2), m.group(3)
+            lines = (self.root / rel).read_text(encoding="utf-8").splitlines()
+            want = first[name].format(kind=kind, n=n)
+            if not lines or not re.fullmatch(want, lines[0]):
+                self.fail(rel, 1,
+                          f"{name} in the directory of {kind} {n} doesn't "
+                          "start with a line for that issue (matching "
+                          f"{want}): move the file to the directory of the "
+                          "issue it is for, or correct its first line")
+                continue
+            if name == "section.rst":
+                self.check_section_heading(rel, kind, n, lines)
+
+    def check_section_heading(self, rel, kind, n, lines):
+        """Checks that an issue's section heading names the issue its
+        anchor does: the first line that isn't blank after the anchor
+        must start "<Kind> <n>:".
+
+        Args:
+            rel:   The section's file, relative to the top of the checkout.
+            kind:  The issue's kind, as its directory names it.
+            n:     The issue's number, as text.
+            lines: The file's lines.
+        """
+        want = f"{kind.capitalize()} {n}:"
+        for i, line in enumerate(lines[1:], start=2):
+            if not line.strip():
+                continue
+            if not line.startswith(want):
+                self.fail(rel, i,
+                          f"the heading of {kind} {n}'s section reads "
+                          f"{line!r}, which doesn't start with {want!r} as its "
+                          "anchor says: correct the heading's number")
+            return
 
 
 def issue_refs(text):

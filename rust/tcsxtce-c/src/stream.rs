@@ -124,6 +124,11 @@ pub struct xtce_pk_frame_spec<'a> {
     pub pcm: c_int,
     /// Whether the levels are inverted first.
     pub inverted: bool,
+    /// How many times Verify fails, since the stream was last locked or
+    /// inverted, before AutoInvert inverts it; 0 never.
+    pub invert_fails: c_uint,
+    /// Whether losing the lock undoes AutoInvert's inversion.
+    pub invert_revert: bool,
 }
 
 /// Finds the frames of a FixedFrameStream; see
@@ -164,6 +169,9 @@ pub struct xtce_pk_frame_sync<'a> {
     pub good: c_uint,
     /// How many bits Search has passed since it inverted the stream.
     pub searched: u64,
+    /// How many times Verify has failed since the stream was last locked
+    /// or inverted.
+    pub fails: c_uint,
     /// 1 if AutoInvert has inverted the stream, else 0.
     pub flip: u8,
     /// How many times it has entered each state, indexed by
@@ -196,6 +204,8 @@ impl<'a> xtce_pk_frame_sync<'a> {
             verify: sp.verify,
             check: sp.check,
             invert_after: sp.invert_after,
+            invert_fails: sp.invert_fails,
+            invert_revert: sp.invert_revert,
             pcm: pcm_of(sp.pcm),
             inverted: sp.inverted,
         }
@@ -219,6 +229,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
             last: self.last,
             good: self.good,
             searched: self.searched,
+            fails: self.fails,
             flip: self.flip,
             entered: self.entered,
         }
@@ -241,6 +252,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
         self.last = st.last;
         self.good = st.good;
         self.searched = st.searched;
+        self.fails = st.fails;
         self.flip = st.flip;
         self.entered = st.entered;
     }
@@ -389,6 +401,7 @@ pub fn xtce_pk_frame_sync_init<'a>(
         last: 0,
         good: 0,
         searched: 0,
+        fails: 0,
         flip: 0,
         entered: [0; 4],
         invert: None,

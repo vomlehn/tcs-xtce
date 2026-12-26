@@ -6,24 +6,33 @@
 //! steps by index: each step's numbers -- the handle of the meta-command
 //! it sends and how many argument values it gives -- go into a struct the
 //! caller gives, and each (argument, value) pair is written into the
-//! caller's buffers, as `snprintf` does. Sending the steps is the
-//! application's.
+//! caller's buffers, as `snprintf` does. `xtce_dyn_pack_block` packs a
+//! block's packets, as `--resolve-open block-packets` reads a block, over
+//! [`Mission::pack_block`]; sending them is the application's.
 //!
 //! [`Mission::block`]: tcsxtce_parse::dynxtce::Mission::block
 //! [`Mission::block_path`]: tcsxtce_parse::dynxtce::Mission::block_path
 //! [`Mission::block_steps`]: tcsxtce_parse::dynxtce::Mission::block_steps
 //! [`Mission::block_step_command`]:
 //!     tcsxtce_parse::dynxtce::Mission::block_step_command
+//! [`Mission::pack_block`]: tcsxtce_parse::dynxtce::Mission::pack_block
+
+use core::ffi::c_void;
+use std::fmt;
 
 use safer_ffi::prelude::*;
-use tcsxtce_parse::dynxtce::{BlockId, BlockStep, Mission};
+use tcsxtce_parse::dynxtce::{
+    BlockFault, BlockId, BlockStep, Form, Mission, RunError,
+};
 
 use super::commanding::{answer, give, write_assignment, write_text};
 use super::{
-    c_node, fail, lookup, space, text, xtce_dyn_mission, xtce_dyn_node,
-    xtce_dyn_result, xtce_dyn_space, Missed, Told, FOREIGN, LOOK_BAD_PATH,
-    LOOK_FOREIGN, XTCE_DYN_ERROR_NO_STEP, XTCE_DYN_ERROR_NO_STEP_ARGUMENT,
-    XTCE_DYN_STATUS_ARGUMENT,
+    c_node, fail, guard, lookup, number, run_error, space, text,
+    xtce_dyn_mission, xtce_dyn_node, xtce_dyn_result, xtce_dyn_space, Missed,
+    Told, FOREIGN, LOOK_BAD_PATH, LOOK_FOREIGN, OK,
+    XTCE_DYN_ERROR_BLOCK_STEP_VALUE, XTCE_DYN_ERROR_NO_STEP,
+    XTCE_DYN_ERROR_NO_STEP_ARGUMENT, XTCE_DYN_STATUS_ARGUMENT,
+    XTCE_DYN_STATUS_SET,
 };
 
 /// A BlockMetaCommand of a mission.
@@ -262,4 +271,124 @@ pub fn xtce_dyn_block_step_argument(
         value,
         value_len,
     )
+}
+
+/// Called with each packet of a block: its bytes, `len` of them, which
+/// last only for the call.
+pub type xtce_dyn_packet_fn =
+    extern "C" fn(ctx: *mut c_void, packet: *const u8, len: usize);
+
+/// Packs a BlockMetaCommand's packets, as `--resolve-open block-packets`
+/// reads a block (ambiguous 110): under `per-step`, one for each step, in
+/// order; under `joined`, one holding each step's packet after the one
+/// before. A block of more than one step is refused when the mission is
+/// read under `reject`. Each step is packed with the values it gives, read
+/// from their text, and the others its meta-command gives. Every step is
+/// packed before `f` is called, so `f` is called with none if a step
+/// can't be packed. Packing a block allocates; it is for tools, not for
+/// programs that mustn't allocate.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `h`    - The block.
+/// * `f`    - Called with each packet, in the order it is to be sent.
+/// * `ctx`  - What `f` is given first.
+/// * `step` - Where the step that couldn't be packed goes, from 0, or
+///            NULL; `SIZE_MAX` on success, and for a failure of no step.
+///
+/// # Returns
+///
+/// Success; `XTCE_DYN_STATUS_SET` with `XTCE_DYN_ERROR_BLOCK_STEP_VALUE`
+/// for a value a step gives that can't be given to its argument; what
+/// `xtce_dyn_pack` gives for a step's meta-command that can't be packed;
+/// or `XTCE_DYN_STATUS_ARGUMENT` with `XTCE_DYN_ERROR_FOREIGN` for a
+/// handle that isn't the mission's.
+#[ffi_export]
+pub fn xtce_dyn_pack_block(
+    m: &xtce_dyn_mission,
+    h: xtce_dyn_block,
+    f: xtce_dyn_packet_fn,
+    ctx: *mut c_void,
+    step: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let mut at = usize::MAX;
+    let r = guard(|| {
+        let b = match block_of(m, h) {
+            Ok(b) => b,
+            Err(e) => return e,
+        };
+        let packed = m.m.pack_block(b, |p| f(ctx, p.as_ptr(), p.len()));
+        let Err(e) = packed else {
+            return OK;
+        };
+        at = e.step;
+        match *e.error {
+            BlockFault::Value { argument, .. } => xtce_dyn_result {
+                n: e.step,
+                mission: number(&m.m),
+                at: h.index,
+                member: argument,
+                ..fail(XTCE_DYN_STATUS_SET, XTCE_DYN_ERROR_BLOCK_STEP_VALUE)
+            },
+            BlockFault::Run(ref r) => {
+                let node = m.m.block_step_command(b, e.step);
+                run_error(&m.m, r, Some(node))
+            }
+            // A kind of failure added later, as a packing's.
+            _ => run_error(&m.m, &RunError::Foreign, None),
+        }
+    });
+    if let Some(step) = step {
+        *step = at;
+    }
+    r
+}
+
+/// Writes the message of an `XTCE_DYN_ERROR_BLOCK_STEP_VALUE`: given the
+/// mission, the block and step it is about and why the value can't be
+/// given, found by giving it again, as packing the block gave it.
+///
+/// # Arguments
+///
+/// * `r` - The result.
+/// * `m` - The mission the result is of, if it was given.
+/// * `f` - Where the message goes.
+///
+/// # Errors
+///
+/// Fails if writing fails, which writing to a buffer, as `describe`
+/// does, never does.
+pub(super) fn describe_step_value(
+    r: &xtce_dyn_result,
+    m: Option<&Mission>,
+    f: &mut dyn fmt::Write,
+) -> fmt::Result {
+    let found = m.and_then(|m| {
+        let b = m.block_from_raw(r.mission, r.at)?;
+        let (name, value) =
+            m.block_steps(b).get(r.n)?.arguments.get(r.member)?;
+        let node = m.block_step_command(b, r.n);
+        let mut store = m.store();
+        let why = m
+            .set_field_text(&mut store, node, name, Form::Engineering, value)
+            .err()?;
+        Some((m.block_path(b), why))
+    });
+    match found {
+        Some((path, why)) => write!(
+            f,
+            "BlockMetaCommand {path}, step {}: {why}",
+            r.n.saturating_add(1)
+        ),
+        None => write!(
+            f,
+            "a value step {} of a BlockMetaCommand gives can't be given to \
+             its argument (block number {} of the mission, value number \
+             {}; give the mission for their names)",
+            r.n.saturating_add(1),
+            r.at,
+            r.member.saturating_add(1)
+        ),
+    }
 }

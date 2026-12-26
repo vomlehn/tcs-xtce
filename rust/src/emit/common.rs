@@ -20,6 +20,8 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
 
+use super::expr::{Exprs, PlaceOf};
+
 pub use tcsxtce_parse::compile::mission::{
     checks_hooks, items_hooks, term_hooks, terms_hooks,
 };
@@ -465,6 +467,11 @@ pub fn math_op(op: &str) -> &'static str {
         "max" => "Max",
         // % read as truncated (--resolve-open modulo-sign:truncated).
         "rem" => "Rem",
+        // Written as plain arithmetic but where undefined operations fail
+        // (--resolve-open undefined-arithmetic:runtime-error).
+        "+" => "Add",
+        "-" => "Sub",
+        "*" => "Mul",
         o => panic!("unknown MathOperation operator {o}"),
     }
 }
@@ -762,6 +769,21 @@ pub fn refuses_excluded(mission: &Mission) -> bool {
     !resolved(mission, "excluded-value:ignore")
 }
 
+/// Says whether the generated `decode` functions ignore bytes after the
+/// packet, as `--resolve-open trailing-data:ignore-trailing` asks, rather
+/// than fail with `Trailing` (undefined 92).
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn ignores_trailing(mission: &Mission) -> bool {
+    resolved(mission, "trailing-data:ignore-trailing")
+}
+
 /// Says whether the generated decoders check that the bits no entry
 /// occupies are zero, as `--resolve-open unused-bits:must-be-zero` asks.
 ///
@@ -774,6 +796,34 @@ pub fn refuses_excluded(mission: &Mission) -> bool {
 /// Whether they do.
 pub fn check_unused(mission: &Mission) -> bool {
     resolved(mission, "unused-bits:must-be-zero")
+}
+
+/// Names the reader's function that gives the bytes a decoded packet took
+/// after checking, as `--resolve-open unused-bits:must-be-zero` asks, that
+/// the bits no entry occupies are zero: `used_checked_fill` where the
+/// packet's last byte, where it isn't whole, holds a value that fills
+/// octets from their least significant bit, whose unused bits are the
+/// byte's most significant ones (see `layout::tail_fill`), and
+/// `used_checked` otherwise.
+///
+/// # Arguments
+///
+/// * `n`    - The packet's node.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The function's name, as Rust and Python call it; C's is it after
+/// `xtce_pk_read_`.
+pub fn used_checked_name(n: &Node, recs: &Records) -> &'static str {
+    let mut items = n.base.map_or_else(Vec::new, |b| b.all_items(recs));
+    items.extend(n.items.iter().cloned());
+    items.extend(n.own_items.iter().cloned());
+    if tcsxtce_parse::compile::layout::tail_fill(&items, recs) == Some(true) {
+        "used_checked_fill"
+    } else {
+        "used_checked"
+    }
 }
 
 /// Says how the generated decoders pick the packet among the containers
@@ -1021,6 +1071,22 @@ pub fn correctly_rounded(mission: &Mission) -> bool {
     resolved(mission, "calibration-precision:correctly-rounded")
 }
 
+/// Says whether an operation of a MathOperation that XTCE leaves undefined,
+/// such as `/` by 0, fails, as `--resolve-open
+/// undefined-arithmetic:runtime-error`, the default, asks, rather than
+/// giving its floating-point result (undefined 47).
+///
+/// # Arguments
+///
+/// * `mission` - The compiled mission.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn undefined_fails(mission: &Mission) -> bool {
+    !resolved(mission, "undefined-arithmetic:float-result")
+}
+
 /// Says whether a MathOperation operator is computed correctly rounded:
 /// an elementary function, under [`correctly_rounded`].
 ///
@@ -1099,8 +1165,12 @@ pub fn raw_is_int(vt: &VType) -> bool {
     matches!(vt.enc, Encoding::Int(_))
 }
 
-/// Says whether a type's calibrator, if it has one, can be inverted for
-/// encoding.
+/// Says whether encoding may take a type's engineering value back
+/// through its calibrator, if it has one, for some value: whether the
+/// calibrator can be inverted, and, where the type's `refuse_inverse`
+/// refuses to invert one the document gives (`--resolve-open
+/// calibrator-inverse:reject`, undefined 158), whether some value
+/// reaches none, as a context calibrator's may.
 ///
 /// # Arguments
 ///
@@ -1108,9 +1178,33 @@ pub fn raw_is_int(vt: &VType) -> bool {
 ///
 /// # Returns
 ///
-/// Whether it has none, or one that can be.
+/// Whether it has none, or one that some value may be encoded through.
 pub fn invertible(vt: &VType) -> bool {
-    vt.calibrator.as_ref().is_none_or(|c| c.invertible())
+    vt.calibrator.as_ref().is_none_or(|c| {
+        c.invertible() && !(vt.refuse_inverse && always_given(c))
+    })
+}
+
+/// Says whether every value encoded through a calibrator meets one the
+/// document gives: always, but for a context calibrator, where none of
+/// whose cases holds there may be no calibrator, or only one made for a
+/// time's scale and offset, or an error that no case holds, which is
+/// kept, as the run-time codec gives it.
+///
+/// # Arguments
+///
+/// * `cal` - The calibrator.
+///
+/// # Returns
+///
+/// Whether it does.
+fn always_given(cal: &Calibrator) -> bool {
+    match cal {
+        Calibrator::Context(c) => {
+            !c.refuse_unmatched && c.given(c.default.as_deref())
+        }
+        _ => true,
+    }
 }
 
 /// Names Python's codec of an XTCE string encoding. UTF-16 and UTF-32
@@ -1677,21 +1771,36 @@ pub fn written(n: &Node, lc: &Shared<Local>, recs: &Records) -> Arc<VType> {
     vt.clone()
 }
 
-/// Says what the generated documentation of a packet says it leaves out.
+/// Says what the generated documentation of a packet says it leaves out,
+/// and which of its fields encoding writes one value of into every copy.
 ///
 /// # Arguments
 ///
-/// * `n` - The packet.
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
 ///
 /// # Returns
 ///
 /// A sentence for each alarm, alarm context and ValidityCondition left
-/// out.
-pub fn notes(n: &Node) -> Vec<String> {
-    n.dropped
+/// out, and for each field whose copies encoding writes one value into,
+/// as `--resolve-open repeat-encode:same-value` reads its RepeatEntry.
+pub fn notes(n: &Node, recs: &Records) -> Vec<String> {
+    let mut out: Vec<String> = n
+        .dropped
         .iter()
         .map(|x| format!("Skipped as unsupported: {x}."))
-        .collect()
+        .collect();
+    for (_, lc) in &n.fields {
+        let l = lc.get(recs);
+        if matches!(&l.vt().enc, Encoding::Array(a) if a.same) {
+            out.push(format!(
+                "Encoding writes the one value given for {} into every \
+                 copy (repeat-encode:same-value).",
+                l.name
+            ));
+        }
+    }
+    out
 }
 
 /// A raw value that a packet's record keeps when it is decoded, for the
@@ -1828,27 +1937,124 @@ pub fn raws_read<'a>(
 ///
 /// # Arguments
 ///
-/// * `lc`    - The field's Local.
-/// * `terms` - The condition's criteria, bound to the packet.
-/// * `recs`  - The records of the model.
+/// * `lc`     - The field's Local.
+/// * `terms`  - The condition's criteria, bound to the packet.
+/// * `recs`   - The records of the model.
+/// * `absent` - Says whether the code may find a value absent: one with
+///              an IncludeCondition, or one it reads as withheld by its
+///              own ValidityCondition (see [`Exprs::holding`]).
 ///
 /// # Returns
 ///
-/// The optional ones' Locals, each once, the field first.
+/// Those that may be absent, each once, the field first.
 pub fn validity_inputs(
     lc: &Shared<Local>,
     terms: &[Term],
     recs: &Records,
+    absent: &dyn Fn(&Shared<Local>) -> bool,
 ) -> Vec<Shared<Local>> {
     let mut out: Vec<Shared<Local>> = Vec::new();
     let all = std::iter::once(*lc)
         .chain(terms.iter().flat_map(|t| t.paths(recs)).map(|p| p.0));
     for x in all {
-        if x.get(recs).optional && !out.contains(&x) {
+        if absent(&x) && !out.contains(&x) {
             out.push(x);
         }
     }
     out
+}
+
+/// Gives how code evaluated after decoding (alarms, algorithms and
+/// validity) reaches a value: as absent, when the writer reads it as
+/// withheld (see [`Exprs::holding`]) and the packet's function evaluating
+/// its ValidityCondition says the condition doesn't hold.
+///
+/// # Arguments
+///
+/// * `e`       - The writer.
+/// * `n`       - The packet.
+/// * `base`    - Gives how the code reaches a value itself.
+/// * `lc`      - The value.
+/// * `invalid` - Gives the boolean expression calling the function of a
+///               field, by its name, and true when it says the condition
+///               doesn't hold.
+///
+/// # Returns
+///
+/// How the code reaches it.
+pub fn post_place<E: Exprs>(
+    e: &E,
+    n: &Node,
+    base: PlaceOf<'_, E::Acc>,
+    lc: &Shared<Local>,
+    invalid: &dyn Fn(&str) -> String,
+) -> E::Acc {
+    let acc = base(lc);
+    if !e.held_read(lc) {
+        return acc;
+    }
+    let inv = n
+        .validity
+        .iter()
+        .find(|v| v.1 == *lc)
+        .map(|v| invalid(&v.0));
+    e.held_acc(acc, lc, inv.as_deref())
+}
+
+/// Says whether a packet's fields include one that a false
+/// ValidityCondition withholds from what is evaluated after decoding,
+/// as `--resolve-open validity-effect:withhold` reads it.
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Whether they do.
+pub fn withholds(n: &Node, recs: &Records) -> bool {
+    n.validity.iter().any(|v| v.1.get(recs).withheld)
+}
+
+/// Lists the fields that a false ValidityCondition withholds which an
+/// algorithm is given, for `--resolve-open withheld-input:skip`, which
+/// doesn't run it when one is withheld.
+///
+/// # Arguments
+///
+/// * `n`    - The packet.
+/// * `alg`  - The algorithm.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// Their names in `n.validity`, each once; empty unless `n` skips such
+/// algorithms.
+pub fn skipped_by<'n>(
+    n: &'n Node,
+    alg: &tcsxtce_parse::model::Algorithm,
+    recs: &Records,
+) -> Vec<&'n str> {
+    if !n.skip_withheld {
+        return Vec::new();
+    }
+    let mut reads: Vec<Shared<Local>> = alg
+        .inputs
+        .iter()
+        .filter_map(|i| match i {
+            Input::Value(l, ..) => Some(*l),
+            Input::Const(_) => None,
+        })
+        .collect();
+    if let Some(e) = &alg.expr {
+        reads.extend(inputs(e, recs));
+    }
+    n.validity
+        .iter()
+        .filter(|v| v.1.get(recs).withheld && reads.contains(&v.1))
+        .map(|v| v.0.as_str())
+        .collect()
 }
 
 /// Gives the name of the field whose validity takes away an alarm's
@@ -2600,6 +2806,43 @@ pub fn mark(i: i64) -> String {
 /// Gives how generated code reaches a Local.
 pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
 
+/// When a packet's or a value's `monitor` method fails: a change range's
+/// change that can't be judged.
+pub const MONITOR_FAILS: &str =
+    "When a change range's change is a percentage of a sample of 0, which \
+     can't be judged under --resolve-open percent-change-baseline-zero:error \
+     (PercentOfZero, naming the value; the first, when more than one can't \
+     be judged): that value has no level, and its sample is recorded but \
+     not counted, while the other values are still judged and their levels \
+     given.";
+
+/// When a generated Python packet's `monitor` method raises: as
+/// [`MONITOR_FAILS`], with the levels on the exception.
+pub const MONITOR_FAILS_PY: &str =
+    "When a change range's change is a percentage of a sample of 0, which \
+     can't be judged under --resolve-open percent-change-baseline-zero:error \
+     (PercentOfZero, naming the value; the first, when more than one can't \
+     be judged): that value has no level, and its sample is recorded but \
+     not counted, while the other values are still judged. The exception's \
+     attribute `levels` holds the list that would have been returned.";
+
+/// What a generated Python `_monitor_<site>` method returns.
+pub const MONITOR_SITE_RETURNS: &str =
+    "None, or the PacketError PercentOfZero of the first of its values \
+     whose change range's change is a percentage of a sample of 0, which \
+     can't be judged under --resolve-open \
+     percent-change-baseline-zero:error: that value has no level, and its \
+     sample is recorded but not counted, while the others are still judged.";
+
+/// What a generated C `_monitor` function returns.
+pub const MONITOR_C_RETURNS: &str =
+    "XTCE_PK_OK, or XTCE_PK_PERCENT_OF_ZERO when a change range's change \
+     is a percentage of a sample of 0, which can't be judged under \
+     --resolve-open percent-change-baseline-zero:error; `err` names the \
+     value, the first when more than one can't be judged. That value's \
+     level is XTCE_PK_ABSENT, and its sample is recorded but not counted, \
+     while the other values are still judged and their levels stored.";
+
 /// The parameters of the generated monitor methods, in Rust and Python.
 pub const MONITOR_PARAMS: [(&str, &str); 2] = [
     (
@@ -2609,123 +2852,6 @@ pub const MONITOR_PARAMS: [(&str, &str); 2] = [
     ),
     ("t", "This sample's time, in seconds."),
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hyphenated_words_are_kept_whole() {
-        let got = wrap_words("aaa float-size:any-listed-size bbb", 20, "", "");
-        assert_eq!(got, ["aaa", "float-size:any-listed-size", "bbb"]);
-    }
-
-    #[test]
-    fn option_lists_break_only_after_commas() {
-        let items: Vec<String> = [
-            "partial-byte-order:padded-bytes-reversed",
-            "float-size:any-listed-size",
-        ]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-        let got = wrap_list("Read with --resolve-open=", &items, 70);
-        let first = "Read with --resolve-open=\
-                     partial-byte-order:padded-bytes-reversed,";
-        assert_eq!(got, [first, "float-size:any-listed-size"]);
-        assert_eq!(got.concat(), format!("{first}float-size:any-listed-size"));
-    }
-
-    #[test]
-    fn floats_are_literals_in_every_language() {
-        for lang in [Lang::Rust, Lang::C, Lang::Python] {
-            assert_eq!(flt(lang, 1.0), "1.0");
-            assert_eq!(flt(lang, 0.5), "0.5");
-            assert_eq!(flt(lang, 1e16), "1e+16");
-            assert_eq!(flt(lang, -2.0), "-2.0");
-        }
-    }
-
-    #[test]
-    fn non_finite_floats_are_named_in_each_language() {
-        // A constant read as infinity (double-overflow:infinity) was a
-        // panic, "non-finite constant inf", rather than code.
-        let named = |x: f64| {
-            [Lang::Rust, Lang::C, Lang::Python].map(|lang| flt(lang, x))
-        };
-        assert_eq!(
-            named(f64::INFINITY),
-            ["f64::INFINITY", "INFINITY", "float('inf')"]
-        );
-        assert_eq!(
-            named(f64::NEG_INFINITY),
-            ["f64::NEG_INFINITY", "-INFINITY", "float('-inf')"]
-        );
-        assert_eq!(named(f64::NAN), ["f64::NAN", "NAN", "float('nan')"]);
-    }
-
-    #[test]
-    fn c_operators_are_named_in_upper_snake_case() {
-        assert_eq!(c_op("y^x"), "XTCE_PK_OP_REV_POW");
-        assert_eq!(c_op("log"), "XTCE_PK_OP_LOG10");
-        assert_eq!(c_op("&"), "XTCE_PK_OP_BIT_AND");
-        assert_eq!(c_op("atan2"), "XTCE_PK_OP_ATAN2");
-    }
-
-    #[test]
-    fn rust_headers_align_their_parameters() {
-        let doc = Doc {
-            summary: "Does it.",
-            params: &[("a", "The first."), ("long", "The second.")],
-            returns: Some("Nothing much."),
-            ..Doc::default()
-        };
-        // The placeholder textwrap keeps each paragraph on one line.
-        assert_eq!(
-            doc_header(Lang::Rust, &doc, 0),
-            [
-                "/// Does it.",
-                "///",
-                "/// # Arguments",
-                "///",
-                "/// * `a`    - The first.",
-                "/// * `long` - The second.",
-                "///",
-                "/// # Returns",
-                "///",
-                "/// Nothing much.",
-            ]
-        );
-    }
-
-    #[test]
-    fn c_and_python_headers_close_where_they_fit() {
-        let doc = Doc {
-            summary: "Does it.",
-            params: &[("x", "The value.")],
-            returns: Some("0, or an error code."),
-            ..Doc::default()
-        };
-        assert_eq!(
-            doc_header(Lang::C, &doc, 0),
-            [
-                "/** Does it.",
-                " *",
-                " * @param x  The value.",
-                " * @return   0, or an error code. */",
-            ]
-        );
-        let only = Doc {
-            summary: "Does it.",
-            ..Doc::default()
-        };
-        assert_eq!(
-            doc_header(Lang::Python, &only, 4),
-            ["\"\"\"Does it.\"\"\""]
-        );
-        assert_eq!(doc_header(Lang::C, &only, 0), ["/** Does it. */"]);
-    }
-}
 
 /// How a language writes the parts of a check's region, the bits it
 /// covers, which [`region`] puts together.
@@ -3422,9 +3548,32 @@ pub fn copy_struct(
 ///
 /// Whether it is.
 pub fn fixed_array(vt: &tcsxtce_parse::model::VType) -> bool {
+    starts_full(vt, false)
+}
+
+/// Says whether a generated struct or class starts a value of a type
+/// full: an array of a fixed, nonzero size whose elements the document
+/// gives starting values (see [`fixed_array`]), or, in an argument that
+/// `--resolve-open argument-no-value:zero` sends as zero where the program
+/// sets nothing (see `Local::zero_fill`), any array of a fixed, nonzero
+/// size, its elements zero or empty where they have no starting value.
+///
+/// # Arguments
+///
+/// * `vt`   - The type.
+/// * `zero` - Whether the value is such an argument, or part of one.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn starts_full(vt: &tcsxtce_parse::model::VType, zero: bool) -> bool {
     use tcsxtce_parse::model::{Count, Encoding};
+    // The one value of copies that encoding writes one value into
+    // (repeat-encode:same-value) is the program's to give, unless the
+    // reading sends it as zero.
     matches!(&vt.enc, Encoding::Array(a)
-        if matches!(a.count, Count::Int(n) if n > 0) && given(&a.elem))
+        if matches!(a.count, Count::Int(n) if n > 0)
+            && (zero || (!a.same && given(&a.elem))))
 }
 
 /// Says whether the document gives a type a starting value: its own
@@ -3599,7 +3748,7 @@ pub enum FormatValue<'a> {
 /// Each field's name and value.
 pub fn format_fields(
     f: &tcsxtce_parse::model::NumberFormat,
-) -> [(&'static str, FormatValue<'_>); 14] {
+) -> [(&'static str, FormatValue<'_>); 22] {
     use FormatValue as V;
     /// Gives a value of one of the runtime's enumerations.
     macro_rules! named {
@@ -3647,7 +3796,30 @@ pub fn format_fields(
             "negative",
             named!("NegativeBase", "XTCE_PK_FORMAT_", f.negative),
         ),
+        ("symbols", named!("Symbols", "XTCE_PK_FORMAT_", f.symbols)),
+        (
+            "exponent",
+            named!("ExponentForm", "XTCE_PK_FORMAT_", f.exponent),
+        ),
+        (
+            "unbounded",
+            named!("UnboundedFraction", "XTCE_PK_FORMAT_", f.unbounded),
+        ),
+        ("zero", named!("ZeroSign", "XTCE_PK_FORMAT_", f.zero)),
+        (
+            "overflow",
+            named!("IntegerOverflow", "XTCE_PK_FORMAT_", f.overflow),
+        ),
+        (
+            "no_integer",
+            named!("NoInteger", "XTCE_PK_FORMAT_", f.no_integer),
+        ),
+        (
+            "twos_affixes",
+            named!("TwosAffixes", "XTCE_PK_FORMAT_", f.twos_affixes),
+        ),
         ("size_in_bits", V::Bits(f.size_in_bits)),
+        ("float_bits", V::Bits(f.float_bits)),
     ]
 }
 
@@ -3663,4 +3835,121 @@ pub fn format_fields(
 /// The constant's name, such as `XTCE_PK_FORMAT_HALF_EVEN`.
 pub fn format_c_name(c: &str, name: &str) -> String {
     format!("{c}{}", name.replace('-', "_").to_ascii_uppercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hyphenated_words_are_kept_whole() {
+        let got = wrap_words("aaa float-size:any-listed-size bbb", 20, "", "");
+        assert_eq!(got, ["aaa", "float-size:any-listed-size", "bbb"]);
+    }
+
+    #[test]
+    fn option_lists_break_only_after_commas() {
+        let items: Vec<String> = [
+            "partial-byte-order:padded-bytes-reversed",
+            "float-size:any-listed-size",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let got = wrap_list("Read with --resolve-open=", &items, 70);
+        let first = "Read with --resolve-open=\
+                     partial-byte-order:padded-bytes-reversed,";
+        assert_eq!(got, [first, "float-size:any-listed-size"]);
+        assert_eq!(got.concat(), format!("{first}float-size:any-listed-size"));
+    }
+
+    #[test]
+    fn floats_are_literals_in_every_language() {
+        for lang in [Lang::Rust, Lang::C, Lang::Python] {
+            assert_eq!(flt(lang, 1.0), "1.0");
+            assert_eq!(flt(lang, 0.5), "0.5");
+            assert_eq!(flt(lang, 1e16), "1e+16");
+            assert_eq!(flt(lang, -2.0), "-2.0");
+        }
+    }
+
+    #[test]
+    fn non_finite_floats_are_named_in_each_language() {
+        // A constant read as infinity (double-overflow:infinity) was a
+        // panic, "non-finite constant inf", rather than code.
+        let named = |x: f64| {
+            [Lang::Rust, Lang::C, Lang::Python].map(|lang| flt(lang, x))
+        };
+        assert_eq!(
+            named(f64::INFINITY),
+            ["f64::INFINITY", "INFINITY", "float('inf')"]
+        );
+        assert_eq!(
+            named(f64::NEG_INFINITY),
+            ["f64::NEG_INFINITY", "-INFINITY", "float('-inf')"]
+        );
+        assert_eq!(named(f64::NAN), ["f64::NAN", "NAN", "float('nan')"]);
+    }
+
+    #[test]
+    fn c_operators_are_named_in_upper_snake_case() {
+        assert_eq!(c_op("y^x"), "XTCE_PK_OP_REV_POW");
+        assert_eq!(c_op("log"), "XTCE_PK_OP_LOG10");
+        assert_eq!(c_op("&"), "XTCE_PK_OP_BIT_AND");
+        assert_eq!(c_op("atan2"), "XTCE_PK_OP_ATAN2");
+    }
+
+    #[test]
+    fn rust_headers_align_their_parameters() {
+        let doc = Doc {
+            summary: "Does it.",
+            params: &[("a", "The first."), ("long", "The second.")],
+            returns: Some("Nothing much."),
+            ..Doc::default()
+        };
+        // The placeholder textwrap keeps each paragraph on one line.
+        assert_eq!(
+            doc_header(Lang::Rust, &doc, 0),
+            [
+                "/// Does it.",
+                "///",
+                "/// # Arguments",
+                "///",
+                "/// * `a`    - The first.",
+                "/// * `long` - The second.",
+                "///",
+                "/// # Returns",
+                "///",
+                "/// Nothing much.",
+            ]
+        );
+    }
+
+    #[test]
+    fn c_and_python_headers_close_where_they_fit() {
+        let doc = Doc {
+            summary: "Does it.",
+            params: &[("x", "The value.")],
+            returns: Some("0, or an error code."),
+            ..Doc::default()
+        };
+        assert_eq!(
+            doc_header(Lang::C, &doc, 0),
+            [
+                "/** Does it.",
+                " *",
+                " * @param x  The value.",
+                " * @return   0, or an error code. */",
+            ]
+        );
+        let only = Doc {
+            summary: "Does it.",
+            ..Doc::default()
+        };
+        assert_eq!(
+            doc_header(Lang::Python, &only, 4),
+            ["\"\"\"Does it.\"\"\""]
+        );
+        assert_eq!(doc_header(Lang::C, &only, 0), ["/** Does it. */"]);
+    }
 }

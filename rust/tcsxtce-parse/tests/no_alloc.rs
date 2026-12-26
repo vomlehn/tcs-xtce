@@ -264,9 +264,12 @@ fn raw_values_pack_without_allocating() {
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",
     );
+    // The engineering values are packed through the calibrators inverted
+    // (undefined 158).
     let r = Resolutions::parse([
         "wide-calibration:double",
         "calibrated-rounding:half-up",
+        "calibrator-inverse:invert",
     ])
     .unwrap();
     let m = Mission::read_from_with(numbered([text.as_bytes()]), &r).unwrap();
@@ -308,7 +311,11 @@ fn raw_values_pack_without_allocating() {
         assert_eq!(packed, &raw[..], "raw values ({round})");
         assert_eq!(made, 0, "packing raw values ({round}) allocates");
         // The raw value set is given back as it was set.
-        assert_eq!(store.get_raw(us), Some(Datum::Big(&u_raw)), "({round})");
+        assert_eq!(
+            store.get_raw(us).value(),
+            Some(Datum::Big(&u_raw)),
+            "({round})"
+        );
         store.set(rs, Datum::Float(2f64.powi(62))).unwrap();
         store.set(ns, Datum::Int(12)).unwrap();
         store.set(ws, Datum::Int(14)).unwrap();
@@ -354,7 +361,7 @@ fn many_outputs_derive_without_allocating() {
         <AlgorithmSet><CustomAlgorithm name="Many">
           <InputSet><InputParameterInstanceRef parameterRef="X"/></InputSet>
           <OutputSet>{outs}</OutputSet>
-          <TriggerSet><OnParameterUpdateTrigger parameterRef="X"/>
+          <TriggerSet><OnContainerUpdateTrigger containerRef="P"/>
           </TriggerSet>
         </CustomAlgorithm></AlgorithmSet>"#
         ),

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Entries with a RepeatEntry whose count is above 1, for the readings of
+     repeat-encode (ambiguous 107): whether encoding takes a value for each
+     copy (each-copy) or one value written into every copy (same-value).
+     The Makefile generates its Rust and C with repeat-count:count-all and
+     each of the two; rust/tests/repeat_encode.rs tests the Rust,
+     generates its Python and reads it into the run-time codec itself, and
+     cpp/tests/repeat_encode_test.c tests the C. Under repeat-encode:reject,
+     the default, the mission is refused.
+
+     Fixed holds X three times, a byte apart, then Y. Counted holds N,
+     then X N times. Records holds N, then N copies of abstract container
+     Rec, which holds A and B. Command Set holds argument V twice. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Rep">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="N" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="Y" parameterTypeRef="U8"/>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Fixed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X">
+            <RepeatEntry>
+              <Count>
+                <FixedValue>3</FixedValue>
+              </Count>
+              <Offset>
+                <FixedValue>8</FixedValue>
+              </Offset>
+            </RepeatEntry>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="Y"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Counted">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="X">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="N"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Rec" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Records">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ContainerRefEntry containerRef="Rec">
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="N"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Set">
+        <ArgumentList>
+          <Argument name="V" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="V">
+              <RepeatEntry>
+                <Count>
+                  <FixedValue>2</FixedValue>
+                </Count>
+              </RepeatEntry>
+            </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

@@ -9,6 +9,7 @@ use tcsxtce_parse::dynxtce::{
     from_big, numbered, Datum, Form, Mission, Resolutions, SetError, Type,
     ValueError,
 };
+use tcsxtce_parse::setting::Spelling;
 use xtce::{dim, dynamic_with, fixed, mission};
 
 /// The types the tests use, one of each kind, and arrays and an
@@ -104,6 +105,7 @@ const PARAMS: &str = r#"
       <Parameter name="N" parameterTypeRef="U8"/>
       <Parameter name="Blob" parameterTypeRef="BinN"/>
       <Parameter name="List" parameterTypeRef="AN"/>
+      <Parameter name="Grid" parameterTypeRef="A23"/>
     </ParameterSet>
     <ContainerSet><SequenceContainer name="P"><EntryList>
       <ParameterRefEntry parameterRef="Num"/>
@@ -114,6 +116,7 @@ const PARAMS: &str = r#"
       <ParameterRefEntry parameterRef="N"/>
       <ParameterRefEntry parameterRef="Blob"/>
       <ParameterRefEntry parameterRef="List"/>
+      <ParameterRefEntry parameterRef="Grid"/>
     </EntryList></SequenceContainer></ContainerSet>"#;
 
 /// The readings the tests read the mission with, unless they say others:
@@ -609,5 +612,66 @@ fn sized_values_set_from_text_take_the_size_the_text_gives() {
                 },
             }
         }
+    }
+}
+
+#[test]
+fn a_json_refusal_names_the_setting_in_the_callers_terms() {
+    let v = |x: i128| Some(Datum::Int(x));
+    let six = [v(1), v(2), v(3), v(4), v(5), v(6)];
+    let m = read("all:tcsxtce-0");
+    let t = ty(&m, "A23");
+    let eng = Form::Engineering;
+    for (spelling, setting) in [
+        (
+            Spelling::Library,
+            "Resolutions::parse([\"json-dimensions:nested\"])",
+        ),
+        (
+            Spelling::C,
+            "the resolve argument \"json-dimensions:nested\"",
+        ),
+        (
+            Spelling::Python,
+            "resolve_open=[\"json-dimensions:nested\"]",
+        ),
+        (
+            Spelling::CommandLine,
+            "--resolve-open json-dimensions:nested",
+        ),
+    ] {
+        let mut text = String::new();
+        let e = m
+            .value_text_as(&t, &six, &mut text, spelling)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains(setting), "{spelling:?}: {e}");
+        assert!(!e.contains(['\u{1}', '\u{2}']), "{e}");
+    }
+    // Getting a field's text says the same.
+    let mut store = m.store();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let grid = m.entry_slots(p, "Grid").unwrap();
+    for i in 0..grid.len() {
+        store
+            .set(grid.get(i).unwrap(), Datum::Int(i as i128))
+            .unwrap();
+    }
+    for (spelling, setting) in [
+        (
+            Spelling::C,
+            "the resolve argument \"json-dimensions:nested\"",
+        ),
+        (
+            Spelling::Python,
+            "resolve_open=[\"json-dimensions:nested\"]",
+        ),
+    ] {
+        let mut text = String::new();
+        let e = m
+            .get_field_text_as(&store, p, "Grid", eng, &mut text, spelling)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains(setting), "{spelling:?}: {e}");
     }
 }
