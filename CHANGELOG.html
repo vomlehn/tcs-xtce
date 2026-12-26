@@ -573,7 +573,20 @@ pick the wrong case and data was silently dropped. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/183">#183</a>)</li>
 <li>The run-time codec reported algorithm outputs and validity by the
 identifiers generated code gives them, not by their XTCE names, so a
-lookup by name could silently find nothing. (<a
+lookup by name could silently find nothing.
+<code>Mission::derived</code> (<code>xtce_dyn_derived</code> in C,
+<code>derived</code> in C++ and Python) reported each algorithm output
+by its parameter’s generated identifier, and
+<code>Mission::validity</code> (<code>xtce_dyn_validity</code>,
+<code>validity</code>) each field by its own. The two differ where a
+name is reserved in generated code, such as <code>w</code>,
+<code>r</code>, <code>value</code> or <code>len</code> (reported as
+<code>w_</code>, <code>r_</code>, <code>value_</code>,
+<code>len_</code>), or isn’t in snake case, such as
+<code>seqCount</code> or <code>W</code> (reported as
+<code>seq_count</code>, <code>w</code>, or a longer name where two
+collide). Each is now reported by its name as the document gives it, as
+alarms already were; generated code keeps its identifiers. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/244">#244</a>)</li>
 <li>A container included once dropped its base containers’ error checks
 and transform algorithms, so a corrupt packet decoded cleanly and

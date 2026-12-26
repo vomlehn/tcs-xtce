@@ -355,7 +355,16 @@ branch since are left out.
   ([#183](https://github.com/vomlehn/tcs-xtce/pull/183))
 - The run-time codec reported algorithm outputs and validity by the
   identifiers generated code gives them, not by their XTCE names, so a
-  lookup by name could silently find nothing.
+  lookup by name could silently find nothing. `Mission::derived`
+  (`xtce_dyn_derived` in C, `derived` in C++ and Python) reported each
+  algorithm output by its parameter's generated identifier, and
+  `Mission::validity` (`xtce_dyn_validity`, `validity`) each field by
+  its own. The two differ where a name is reserved in generated code,
+  such as `w`, `r`, `value` or `len` (reported as `w_`, `r_`, `value_`,
+  `len_`), or isn't in snake case, such as `seqCount` or `W` (reported
+  as `seq_count`, `w`, or a longer name where two collide). Each is now
+  reported by its name as the document gives it, as alarms already
+  were; generated code keeps its identifiers.
   ([#244](https://github.com/vomlehn/tcs-xtce/pull/244))
 - A container included once dropped its base containers' error checks
   and transform algorithms, so a corrupt packet decoded cleanly and
