@@ -4802,9 +4802,12 @@ Verifiers and significance
    `reading-contradictory-66`_); a ``CheckWindow`` without
    ``timeToStartChecking`` is read as ``--resolve-open
    check-window-start`` says (see `reading-undefined-144`_).
-   ``Mission::significance`` gives each
-   significance along the chain of base meta-commands, its own first,
-   with its context's condition, ``reasonForWarning`` (``None`` when
+   ``Mission::significance`` gives each significance in force, as the
+   Element Description's Table 4-20 says: the meta-command's own
+   ``DefaultSignificance``, else its nearest base's (a base's that its
+   own overrides isn't given), then each ``ContextSignificance`` along
+   the chain of base meta-commands, its own first; each with its
+   context's condition, ``reasonForWarning`` (``None`` when
    not given, which the schemas give no default, told from one given
    empty), ``consequenceLevel`` (see `reading-contradictory-63`_), the
    SpaceSystem at risk (see `reading-undefined-54`_) and whether sending
@@ -4871,9 +4874,12 @@ Sending a command
    Element Description has it for a parameter to set; an ``Interlock``
    or an alarm suspension that waits for one is refused unless
    ``--resolve-open stage-without-verifier:assumed`` reads it so too,
-   but for those of a meta-command with no verifiers at all, whose
-   suspensions start at its release and whose ``Interlock`` is
-   released at once (see `reading-incomplete-12`_). Where every
+   but for the alarm suspensions of a meta-command with no verifiers at
+   all, which start at its release. Such a meta-command's
+   ``Interlock`` is refused like any other, and under ``assumed`` is
+   released when the command is; tcs-xtce 0.8.1 and earlier read it
+   so, as they read every such wait (see `reading-incomplete-12`_).
+   Where every
    verifier of such a stage, or every ``FailedVerifier`` of a command
    with a parameter to set at ``failed``, has an
    ``ArgumentRestrictionList``, the command is refused unless
@@ -6233,7 +6239,10 @@ Low priority
      ``ArgumentRestrictionList`` counts as absent for the argument values
      its list leaves out, the rules for a missing verifier then applying
      to those values (`reading-incomplete-12`_,
-     `reading-undefined-155`_). It needs a way to report a result that
+     `reading-undefined-155`_): an ``Interlock`` whose stage those values
+     leave with no verifier is refused under
+     ``stage-without-verifier:reject``, and under ``assumed`` the stage
+     is taken as reached when the stage before it is. It needs a way to report a result that
      depends on the values a command is sent with: a ``failed_when``
      for the values the list leaves out as well as for those it takes,
      and a flag on each verifier saying whether it counts as absent for

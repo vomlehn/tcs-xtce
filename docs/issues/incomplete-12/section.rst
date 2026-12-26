@@ -23,11 +23,14 @@ reached; tcs-xtce takes it to be reached when the stage before it is, as
 nothing else marks it. For an alarm suspension it says only that a
 command with no verifiers at all is taken to have been released, which
 is the default stage and one no verifier checks. For an ``Interlock`` it
-says nothing. tcs-xtce follows the Element Description, with no
-option, where it settles the point: for a parameter to set, and for an
-alarm suspension of a command with no verifiers at all. It carries the
-second over to an ``Interlock`` of a command with no verifiers at all,
-which it releases at once.
+says nothing of a stage no verifier checks, even for a command with no
+verifiers at all; it says only that the ``Interlock`` "is tied to a
+verifier" (4.4.5.3.5.5). tcs-xtce follows the Element Description, with
+no option, where it settles the point: for a parameter to set, and for
+an alarm suspension of a command with no verifiers at all. For an
+``Interlock``, of a command with verifiers or without, and for an alarm
+suspension of a command with some verifiers, ``--resolve-open
+stage-without-verifier`` chooses.
 
 A ``failed`` stage where no ``FailedVerifier`` is given isn't covered
 here: ``failed`` isn't a step in the order the other stages follow, and
@@ -53,7 +56,9 @@ Locations:
   quoted, settles it for a parameter to set; 4.4.5.3.8,
   "ParametersToSuspendAlarmsOnSet Element", p. 4-179, for a suspension
   at ``release`` only; 4.4.5.3.5.3, "verificationToWaitFor Attribute",
-  p. 4-174, not addressed.
+  p. 4-174, not addressed; 4.4.5.3.5.5, "suspendable Attribute",
+  p. 4-174, says the ``Interlock`` "is tied to a verifier", and its
+  example gives one of the stage it waits for.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `incomplete 12 in the manual
@@ -64,8 +69,16 @@ with no verifiers: the specification and the schemas leave the point
 open, and the Element Description settles it, so tcs-xtce follows it
 (`where the Element Description settles a point
 <tcs-xtce.html#where-the-element-description-settles-a-point>`__). Why
-none for an ``Interlock`` of a command with no verifiers: the same
-reading, that such a command has been released and every stage after
-release reached with it, leaves the ``Interlock`` nothing to wait for.
-For an ``Interlock`` or an alarm suspension of a command with some
-verifiers, ``--resolve-open stage-without-verifier`` chooses.
+an option for an ``Interlock`` of a command with no verifiers, though
+the Element Description takes such a command to have been released: it
+says so of an alarm suspension, not of an ``Interlock``, which it ties
+to a verifier, and so leaves the point open; the default refuses it,
+and ``assumed`` reads it by analogy with 4.4.5.3.7 and 4.4.5.3.8, the
+``Interlock`` released when the command is (the user, 2026-12-25). For
+an ``Interlock`` or an alarm suspension of a command with some
+verifiers, ``--resolve-open stage-without-verifier`` chooses too.
+
+Text to add, for a committee proposal: the annotation of
+``InterlockType``'s ``verificationToWaitFor`` should say when an
+``Interlock`` is released whose stage no verifier of the command
+checks, and in particular for a command with no verifiers at all.

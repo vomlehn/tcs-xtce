@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An Interlock on a meta-command with no verifiers, which the run-time
+     codec's C, C++ and Python bridges refuse or read as the open point
+     stage-without-verifier (incomplete 12) says: Sat's meta-command
+     Hold has no VerifierSet, and its Interlock waits for complete, the
+     default, a stage no verifier tells it of. -->
+<SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
+  <CommandMetaData>
+    <MetaCommandSet>
+      <MetaCommand name="Hold">
+        <CommandContainer name="HoldC"><EntryList/></CommandContainer>
+        <Interlock/>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

@@ -2296,13 +2296,15 @@ class CommandingTest(unittest.TestCase):
             {"kind": "all",
              "conditions": [compare(param("T"), ">=", value("9"))]})
 
-    def test_significances_along_the_chain_its_own_first(self):
+    def test_significances_in_force_the_default_first(self):
+        """Base's DefaultSignificance, which Cmd's own overrides, isn't
+        in force (the Element Description's Table 4-20), and so isn't
+        given."""
         s = self.m.significance(self.cmd)
         self.assertEqual(
             [(x["by"], x["level"], x["reason"], x["at_risk"]) for x in s],
             [("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub"),
-             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub"),
-             ("/Sat/Base", "vital", "base", "/Sat")])
+             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub")])
         self.assertIsNone(s[0]["context"])
         self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
         self.assertEqual(self.m.default_significance(self.cmd), s[0])
@@ -2341,8 +2343,7 @@ class CommandingTest(unittest.TestCase):
                         resolve_open=[*COMMANDING_READINGS,
                                       f"significance-confirm:{reading}"])
             s = m.significance(m.meta_command(m.top, "/Sat/Sub/Cmd"))
-            self.assertEqual([x["confirm_required"] for x in s],
-                             [want, want, want])
+            self.assertEqual([x["confirm_required"] for x in s], [want, want])
 
     def test_check_window_start_reject(self):
         """--resolve-open check-window-start:reject (undefined 144)
@@ -2439,6 +2440,25 @@ class CommandingTest(unittest.TestCase):
             self.assertEqual([(x["set_on"], x["failed_when"]) for x in s],
                              [("failed", when), ("complete", None)],
                              (name, unverified))
+
+    def test_interlock_without_verifiers(self):
+        """--resolve-open stage-without-verifier (incomplete 12) on
+        interlock-no-verifier.xtce, whose meta-command Hold has no
+        verifiers and an Interlock waiting for complete: reject, the
+        default, refuses it, naming the Interlock and the setting that
+        relaxes it; assumed reads the Interlock as given."""
+        doc = (MISSION / "interlock-no-verifier.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc])
+        for says in ["stage-without-verifier:reject", "meta-command /Sat/Hold",
+                     "its Interlock (given by /Sat/Hold)",
+                     "verificationToWaitFor=\"complete\"", "assumed"]:
+            self.assertIn(says, str(e.exception))
+        m = Mission([doc], resolve_open=["stage-without-verifier:assumed"])
+        self.assertEqual(m.interlock(m.meta_command(m.top, "/Sat/Hold")),
+                         {"by": "/Sat/Hold", "scope": "/Sat",
+                          "wait_for": "complete", "percent": None,
+                          "suspendable": False})
 
     def test_alarm_suspensions(self):
         self.assertEqual(

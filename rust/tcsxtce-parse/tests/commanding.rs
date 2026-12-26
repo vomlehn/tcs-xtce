@@ -600,10 +600,21 @@ fn yamcs_verifiers_and_a_reading_of_them_are_not_both_given() {
     assert!(e.contains("given to --resolve-open too"), "{e}");
 }
 
+/// Only the significances the Element Description's Table 4-20 puts in
+/// force are listed: the nearest DefaultSignificance, which overrides
+/// every base's, then each ContextSignificance along the chain of base
+/// meta-commands, its own first, as the table "prefixes" a derived
+/// meta-command's ContextSignificanceList to its parent's.
 #[test]
-fn significances_are_listed_along_the_chain_its_own_first() {
+fn significances_in_force_are_listed_the_default_then_contexts() {
     let base = r#"<DefaultSignificance consequenceLevel="vital"
-        reasonForWarning="base" spaceSystemAtRisk="/Sat"/>"#;
+        reasonForWarning="base" spaceSystemAtRisk="/Sat"/>
+      <ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="5"/>
+        </ContextMatch>
+        <Significance consequenceLevel="forbidden"
+          spaceSystemAtRisk="/Sat"/>
+      </ContextSignificance></ContextSignificanceList>"#;
     let cmd = r#"<DefaultSignificance reasonForWarning="own"/>
       <ContextSignificanceList><ContextSignificance>
         <ContextMatch><Comparison parameterRef="/Sat/T" value="4"/>
@@ -624,12 +635,14 @@ fn significances_are_listed_along_the_chain_its_own_first() {
             )
         })
         .collect();
+    // Base's DefaultSignificance is overridden by Cmd's, and so isn't
+    // listed.
     assert_eq!(
         seen,
         [
             ("/Sat/Sub/Cmd", "normal", Some("own"), "/Sat/Sub", false),
             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub", true),
-            ("/Sat/Base", "vital", Some("base"), "/Sat", false),
+            ("/Sat/Base", "forbidden", None, "/Sat", true),
         ]
     );
     assert_eq!(
@@ -644,8 +657,27 @@ fn significances_are_listed_along_the_chain_its_own_first() {
         m.default_significance(c).unwrap().reason.as_deref(),
         Some("own")
     );
-    // Without its own, the nearest base's is the default.
-    let (m, c) = read(&doc(base, ""), &[]).unwrap();
+    // Without its own, the nearest base's is the default, listed first,
+    // ahead of every context's.
+    let cmd = r#"<ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="4"/>
+        </ContextMatch>
+        <Significance consequenceLevel="critical"/>
+      </ContextSignificance></ContextSignificanceList>"#;
+    let (m, c) = read(&doc(base, cmd), &[]).unwrap();
+    let seen: Vec<(&str, &str)> = m
+        .significance(c)
+        .iter()
+        .map(|s| (s.by.as_str(), s.level.as_str()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("/Sat/Base", "vital"),
+            ("/Sat/Sub/Cmd", "critical"),
+            ("/Sat/Base", "forbidden"),
+        ]
+    );
     assert_eq!(
         m.default_significance(c).unwrap().reason.as_deref(),
         Some("base")
@@ -713,10 +745,9 @@ fn the_nearest_default_significance_overrides_the_others() {
     assert_eq!(defaults(&doc(base, "")), [given("base")]);
     assert_eq!(defaults(&doc("", own)), [given("own")]);
     assert!(defaults(&doc("", "")).is_empty());
-    // Every significance is still reported, and the default alone is the
-    // nearest's.
+    // The overridden default isn't in force, and so isn't reported.
     let (m, c) = read(&both, &[]).unwrap();
-    assert_eq!(m.significance(c).len(), 2);
+    assert_eq!(m.significance(c).len(), 1);
     assert_eq!(
         m.default_significance(c).unwrap().reason.as_deref(),
         Some("own")
@@ -778,6 +809,37 @@ fn an_inherited_space_system_at_risk_is_read_on_request() {
     };
     assert_eq!(at("space-system-at-risk:defining"), "/Sat");
     assert_eq!(at("space-system-at-risk:issuing"), "/Sat/Sub");
+    // An inherited ContextSignificance raises it too, though Cmd gives a
+    // DefaultSignificance of its own.
+    let base = r#"<ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="5"/>
+        </ContextMatch>
+        <Significance consequenceLevel="critical"/>
+      </ContextSignificance></ContextSignificanceList>"#;
+    let own = r#"<DefaultSignificance spaceSystemAtRisk="/Sat/Sub"/>"#;
+    let e = read(&doc(base, own), &[]).err().unwrap();
+    assert!(e.contains("undefined 54"), "{e}");
+    assert!(e.contains("space-system-at-risk"), "{e}");
+}
+
+/// A base's DefaultSignificance that a derived meta-command's own
+/// overrides is never in force (Table 4-20 of the Element Description),
+/// so it puts no SpaceSystem at risk: it is accepted under
+/// `space-system-at-risk:reject` though it has no spaceSystemAtRisk and
+/// its base is in another SpaceSystem.
+#[test]
+fn an_overridden_base_default_puts_nothing_at_risk() {
+    let base = r#"<DefaultSignificance consequenceLevel="vital"/>"#;
+    let own = r#"<DefaultSignificance reasonForWarning="own"/>"#;
+    let (m, c) =
+        read(&doc(base, own), &["space-system-at-risk:reject"]).unwrap();
+    let s = m.significance(c);
+    assert_eq!(s.len(), 1);
+    assert_eq!(s[0].by, "/Sat/Sub/Cmd");
+    assert_eq!(s[0].at_risk, "/Sat/Sub");
+    // An error in it is still found, though it isn't in force.
+    let base = r#"<DefaultSignificance spaceSystemAtRisk="/Nowhere"/>"#;
+    assert!(read(&doc(base, own), &[]).is_err());
 }
 
 #[test]
@@ -932,7 +994,9 @@ fn the_bridges_fixture_reads_as_they_expect() {
     );
     assert_eq!(v[4].returns, Some(p("F")));
     assert_eq!(v[2].percent, Some(Percent::Fixed(50.0)));
-    assert_eq!(m.significance(cmd).len(), 3);
+    // Its own default and its ContextSignificance; its base's default,
+    // which its own overrides, isn't in force.
+    assert_eq!(m.significance(cmd).len(), 2);
     assert_eq!(
         m.default_significance(cmd).unwrap().reason.as_deref(),
         Some("own")
@@ -1228,10 +1292,6 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
         let (m, c) = read(&doc(&other, il), &[assumed]).unwrap();
         assert_eq!(m.interlock(c).unwrap().wait_for, stage);
         assert!(m.warnings().is_empty(), "{:?}", m.warnings());
-        // A meta-command with no verifiers at all releases its Interlock
-        // at once, so none is refused.
-        let (m, c) = read(&doc("", il), &[reject]).unwrap();
-        assert_eq!(m.interlock(c).unwrap().wait_for, stage);
     }
     // A verifier of the stage, here the base's, lets it be read.
     let base = set(&simple("Queued", "", 1));
@@ -1268,6 +1328,89 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
     assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
     let failed = r#"<Interlock verificationToWaitFor="failed"/>"#;
     assert!(read(&doc(&other, failed), &[reject]).is_ok());
+}
+
+#[test]
+fn an_interlock_of_a_command_without_verifiers_is_refused_by_default() {
+    // Incomplete 12, for an Interlock of a meta-command with no verifiers
+    // at all, its bases' included (the user, 2026-12-25, Q478): the
+    // Element Description takes such a command to have been released
+    // (660.1-G-2 4.4.5.3.8) but says nothing of its Interlock, so one
+    // waiting for a stage after release is refused under
+    // stage-without-verifier:reject. The message says what was found,
+    // where, and what would let the document be read.
+    let reject = "stage-without-verifier:reject";
+    let assumed = "stage-without-verifier:assumed";
+    for (il, stage, element) in [
+        ("<Interlock/>", "complete", "CompleteVerifier"),
+        (
+            r#"<Interlock verificationToWaitFor="received"/>"#,
+            "received",
+            "ReceivedVerifier",
+        ),
+    ] {
+        let e = read(&doc("", il), &[reject]).err().unwrap();
+        for says in [
+            "stage-without-verifier:reject rejects it",
+            "other resolution, assumed",
+            "meta-command /Sat/Sub/Cmd",
+            "its Interlock (given by /Sat/Sub/Cmd)",
+            &format!("verificationToWaitFor=\"{stage}\""),
+            "VerifierSet with any verifier",
+            &format!("Give the meta-command a {element}"),
+            "wait for release",
+            "incomplete 12",
+        ] {
+            assert!(e.contains(says), "no verifiers: {il}: {says}: {e}");
+        }
+        // Under assumed it is released when the command is, and is
+        // reported as given.
+        let (m, c) = read(&doc("", il), &[assumed]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, stage);
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+    }
+    // reject is the default: with the readings file's setting of the
+    // point left out, the document is refused.
+    let resolve = Resolutions::parse(COMMANDING.lines().filter(|l| {
+        !l.starts_with('#')
+            && !l.trim().is_empty()
+            && !l.starts_with("stage-without-verifier:")
+    }))
+    .unwrap();
+    let opts = Options {
+        resolve,
+        ..Options::default()
+    };
+    let text = doc("", "<Interlock/>");
+    let e = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
+        .err()
+        .unwrap()
+        .render(Spelling::CommandLine);
+    assert!(
+        e.contains("stage-without-verifier:reject rejects it"),
+        "{e}"
+    );
+    // An Interlock of such a meta-command waiting for release, or for
+    // failed, waits for no verifier's stage, and is read.
+    for at in ["release", "failed"] {
+        let il = format!(r#"<Interlock verificationToWaitFor="{at}"/>"#);
+        let (m, c) = read(&doc("", &il), &[reject]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, at);
+    }
+}
+
+#[test]
+fn an_inherited_interlock_of_a_command_without_verifiers_is_refused() {
+    // As above, for an Interlock a meta-command with no verifiers takes
+    // from its base, the message naming the base that gives it.
+    let reject = "stage-without-verifier:reject";
+    let assumed = "stage-without-verifier:assumed";
+    let scope = "interlock-scope:defining";
+    let e = read(&doc("<Interlock/>", ""), &[reject, scope])
+        .err()
+        .unwrap();
+    assert!(e.contains("its Interlock (given by /Sat/Base)"), "{e}");
+    assert!(read(&doc("<Interlock/>", ""), &[assumed, scope]).is_ok());
 }
 
 /// Gives when each of `Cmd`'s parameters to set is made, for one at
