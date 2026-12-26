@@ -41,8 +41,8 @@ from ._native import (
     pattern_alarm, polynomial, polynomial_inverse, positive, read_string,
     round_to_int, rounded, segment_bits, segment_reader, segment_writer,
     size_source, sized, span_bits, spline, spline_inverse, spline_orders,
-    string_from_bytes, to_signed, write_binary, write_binary_bits, write_rest,
-    write_string)
+    spline_step_above, string_from_bytes, to_signed, write_binary,
+    write_binary_bits, write_rest, write_string)
 from ._native import ScanError, Scanner
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync

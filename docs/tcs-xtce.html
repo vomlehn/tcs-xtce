@@ -4141,8 +4141,8 @@ earlier one.</p>
 <p>A spline whose points aren't given in increasing order of raw value
 is refused by default, as XTCE doesn't say how it is read
 (<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-point-order:sort</span></tt>
-sorts its points, and <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> reads two at one raw
-value as a step. A spline of order above 1, or whose points' orders
+sorts its points, and <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> and <tt class="docutils literal"><span class="pre">step-above</span></tt>
+read two at one raw value as a step. A spline of order above 1, or whose points' orders
 differ, is refused
 by default, as XTCE doesn't say how such a curve is drawn
 (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:per-segment</span></tt>, a
@@ -7750,7 +7750,7 @@ the terminator relies on the point, which the default refuses when it
 comes.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="118">
+<ol class="arabic" start="118">
 <li><p id="reading-undefined-118"><strong>Spline points out of raw order, or two at one raw value</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a>). By default tcs-xtce refuses as unsupported a
 <tt class="docutils literal">SplineCalibrator</tt> whose points aren't in increasing order of raw
@@ -7773,6 +7773,26 @@ the points where a raw value outside them has a value
 which of the two points that end is; those are refused as
 unsupported. Both readings are tcs-xtce's own, applied alike in the
 generated Rust, C and Python and in the run-time codec.</p>
+<p>Under <tt class="docutils literal"><span class="pre">spline-point-order:step-above</span></tt>, Yamcs's reading, the points
+are sorted so, and of two at one raw value, the earlier in the
+document gives the value at that raw value, and the later applies
+only above it: the points above give raw 9 the value 4.5, raw 10 the
+value 5 and raw 11 the value 21. With order 0, the earlier point's
+value holds at that raw value alone, and the later's from just above
+it to the next point. It is read for every order tcs-xtce reads with
+<tt class="docutils literal">step</tt>, with <tt class="docutils literal">step</tt>'s limits, and refuses as unsupported too a
+spline whose two lowest points share a raw value, where Yamcs gives
+no number (NaN, or an infinity) at that raw value and below it, as
+it draws a line between the two; tcs-xtce never copies behaviour
+that silently loses data. Encoding through such a spline fails with
+<tt class="docutils literal">NotInvertible</tt>, as under <tt class="docutils literal">step</tt>. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">spline-point-order:yamcs</span></tt> gives this reading too; it copies only
+how Yamcs orders the points, not its ignoring of <tt class="docutils literal">order</tt> and
+<tt class="docutils literal">extrapolate</tt> or its encoding (<a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with other XTCE
+implementations</a>). Checked
+in Yamcs's <tt class="docutils literal">SplineCalibrator</tt> (its constructor, which sorts the
+points stably) and <tt class="docutils literal">SplineCalibratorProc.calibrate</tt>, at Yamcs
+5.14.2.</p>
 </li>
 </ol>
 <ol class="arabic" start="151">
@@ -16700,6 +16720,14 @@ the document applies from that value on, in a spline of order 0 or
 1 throughout, not at an end where a value outside the points is
 given. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">step-above</span></tt></td>
+<td>The points are sorted so, and of two at one raw value the earlier
+in the document gives the value at it, the later applying only
+above it, with <tt class="docutils literal">step</tt>'s limits; two at the lowest raw value are
+refused as unsupported. <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">spline-point-order:yamcs</span></tt> gives it too. Source: Yamcs.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">stack-result</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">MathOperation</tt>, of a calibrator or an algorithm, that leaves
@@ -17587,6 +17615,19 @@ type with no units of its own has its base type's, as every
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> reading has it
 (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">spline-point-order</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Reads a spline's points as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:step-above</span></tt> does, Yamcs's reading of what
+XTCE leaves open (<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>): sorted by raw value,
+and of two at one raw value, the earlier in the document gives the
+value at it, the later only above it. It covers the order of the
+points alone: Yamcs's ignoring of a spline's <tt class="docutils literal">order</tt> and
+<tt class="docutils literal">extrapolate</tt>, and its encoding through a calibrator applied
+forwards, are not copied. Given with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:step-above</span></tt> it agrees; with another reading of
+<tt class="docutils literal"><span class="pre">spline-point-order</span></tt> it is an error.</td>
+</tr>
 </tbody>
 </table>
 <p>The generated code's header names the departures copied. The run-time
@@ -17691,6 +17732,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
 --resolve-open=calibrated-rounding:half-up,path-scope:upward
 --resolve-open=check-window-start:window-origin
+--resolve-open=spline-point-order:step-above
 </pre>
 <p>and space_packet_parser's with
 <tt class="docutils literal"><span class="pre">partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins</span></tt>.
@@ -17782,6 +17824,26 @@ reading of <a class="reference external" href="xtce-issues.html#ambiguous-3">amb
 </tr>
 <tr><td>Rounding to an integer</td>
 <td>Does the same by default (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>).</td>
+</tr>
+<tr><td>A spline that doesn't extrapolate</td>
+<td>Refuses a raw value outside such a spline's points, or with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-outside:clamp</span></tt> gives it the nearer end
+point's value (<a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>).</td>
+</tr>
+<tr><td>A spline's <tt class="docutils literal">order</tt> is never read</td>
+<td>Reads <tt class="docutils literal">order</tt>: order 0 is flat between the points, and a higher
+order is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order</span></tt> says
+(<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>).</td>
+</tr>
+<tr><td>Spline points sorted, and two at one raw value</td>
+<td>Takes Yamcs's reading of <a class="reference external" href="xtce-issues.html#undefined-118">undefined 118</a> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-point-order:step-above</span></tt> or <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">spline-point-order:yamcs</span></tt>, but refuses the splines Yamcs gives
+NaN for.</td>
+</tr>
+<tr><td>A command's calibrator applied forwards</td>
+<td>Takes Yamcs's reading of <a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a> with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-calibrator:direct</span></tt>.</td>
 </tr>
 <tr><td>The size of a string</td>
 <td>Reads it the same way: the size tag and terminator are inside
