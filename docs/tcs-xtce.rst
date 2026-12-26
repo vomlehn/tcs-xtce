@@ -4761,6 +4761,34 @@ Commands
    An assignment holds for the commands derived from the one that makes
    it, unless one of them assigns the same argument: as the Green Book's
    Table 4-20 says, the derived command's assignment then replaces it.
+   An ``ArgumentAssignment``'s ``argumentName`` may name an element or
+   member of an argument rather than the whole of it -- ``x[0]``,
+   ``x.m``, ``x[1][2].m`` -- as the schema's
+   ``ExpandedNameReferenceNoPathType`` allows: an array's indexes in the
+   order of its type's ``DimensionList``, one for each dimension, each
+   from its ``StartingIndex`` to its ``EndingIndex``, and an aggregate's
+   members by name. The assignments of one ``ArgumentAssignmentList`` to
+   the parts of an argument must together give every element and member
+   of it, each part one whose value an ``argumentValue`` can give
+   (neither an array nor an aggregate); they then fix the argument
+   whole, as an assignment to it would, and decoding checks each part.
+   Where an ``ArrayArgumentRefEntry``'s ``DimensionList`` places part of
+   the argument, the packet holds the elements it places. A reference to
+   a part the argument hasn't -- a member its aggregate type hasn't, an
+   index outside its array type's, too few indexes, an index into a
+   value that isn't an array, or a member of one that isn't an
+   aggregate -- is refused as invalid. These are refused as not yet
+   supported, naming the case: an argument assigned only in part, the
+   rest left to the program (see `Not implemented`_); an element of an
+   array whose size or layout another value gives; an argument assigned
+   both whole and by parts in one list; parts of an argument assigned in
+   more than one meta-command of a chain, or the argument whole in one
+   and by parts in another; a part named in a ``BlockMetaCommand``
+   step's ``ArgumentAssignmentList``; and, under ``--resolve-open
+   included-assignment:fixed``, an argument assigned by parts in a
+   container included repeated. A verifier's or a transmission
+   constraint's ``ArgumentRestrictionList`` may name a part too: it is
+   checked the same way, and reported as written.
    An assignment applies wherever its argument is encoded, in a base
    meta-command's container, the command's own or a derived command's.
    Decoding checks it once the argument is read; one that a derived
@@ -6156,7 +6184,14 @@ High priority
    None left.
 
 Medium priority
-   None left.
+   * An argument that a meta-command's ``ArgumentAssignment``\ s assign
+     only in part, such as ``x.m`` of an aggregate ``x`` whose member
+     ``n`` is left to the program (see Commands under `Supported
+     XTCE`_), is refused as not yet supported: the run-time codec and
+     the generated code fix an argument only whole, and its field would
+     need to hold the parts left. Assign every element and member of the
+     argument, or none of it. Evidence: none; core; cost: medium, as
+     every generator's field for the argument changes.
 
 Low priority
    None left.

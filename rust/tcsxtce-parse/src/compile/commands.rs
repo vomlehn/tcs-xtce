@@ -26,9 +26,9 @@ use super::{qname, Bin, Compiler, TypeTable};
 use crate::dump::Shared;
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, Cond, Count, Criterion, DynSize, Fixed, Item,
-    Key, Local, Mark, Node, Require, Result, Seek, Term, VType, Value,
-    MAX_FIELD_BITS,
+    invalid, unsupported, walk, AllOf, Cond, Count, Criterion, DynSize,
+    Encoding, Fixed, Item, Key, Lit, Local, Mark, Node, PathStep, Require,
+    Result, Seek, Step, Term, VType, Value, MAX_FIELD_BITS,
 };
 use crate::model::{Alt, Choice};
 
@@ -36,9 +36,62 @@ use crate::model::{Alt, Choice};
 /// of the meta-command that has it and its definition.
 pub type ArgScope<'a> = HashMap<String, (Key, &'a x::ArgumentType)>;
 
-/// Argument assignments that hold for a meta-command: (argument key,
-/// argument name, value as written), in the order first assigned.
-pub type Assigned = Vec<(String, String, String)>;
+/// Argument assignments that hold for a meta-command, one for each
+/// argument assigned, in the order first assigned.
+pub type Assigned = Vec<Assignment>;
+
+/// What the ArgumentAssignments of a meta-command's BaseMetaCommands fix
+/// of one argument: its whole value, or every element and member of it
+/// (`x[0]`, `x.m`), each assigned by one ArgumentAssignment whose
+/// argumentName names that part.
+#[derive(Debug, Clone)]
+pub struct Assignment {
+    /// The argument's key: the qualified name of the meta-command that
+    /// has it, `#` and its name.
+    pub akey: String,
+    /// The argument's name.
+    pub name: String,
+    /// The value assigned, as written; for an argument assigned by
+    /// parts, each part's argumentName and value, as `x[0] = 1, x[1] =
+    /// 2`.
+    pub value: String,
+    /// For an argument assigned by parts, each part, in the order
+    /// assigned; empty for one assigned whole.
+    pub parts: Vec<AssignedPart>,
+    /// For an argument assigned by parts, its type, which the parts'
+    /// steps start in; `None` for one assigned whole.
+    pub vtype: Option<Arc<VType>>,
+}
+
+impl Assignment {
+    /// Says whether two assignments fix the same argument the same way:
+    /// the same parts, if any, to the same values as written.
+    ///
+    /// # Arguments
+    ///
+    /// * `other` - The other assignment.
+    ///
+    /// # Returns
+    ///
+    /// Whether they do.
+    pub fn same(&self, other: &Assignment) -> bool {
+        self.akey == other.akey
+            && self.value == other.value
+            && self.parts.is_empty() == other.parts.is_empty()
+    }
+}
+
+/// One ArgumentAssignment to an element or member of an argument.
+#[derive(Debug, Clone)]
+pub struct AssignedPart {
+    /// Its argumentName, as written, such as `x[0]` or `x.m`.
+    pub name: String,
+    /// The steps from the argument to the part: member names, and
+    /// indexes, one for each of an array's dimensions.
+    pub steps: Vec<Step>,
+    /// The value assigned, as written.
+    pub value: String,
+}
 
 /// What compiling a meta-command finds of its argument assignments, for
 /// placing them among its criteria.
@@ -490,41 +543,46 @@ pub fn mc_node_key(key: &Key) -> Key {
 
 pub(super) use crate::model::and_text;
 
-/// Makes the criterion that an argument assignment fixes.
+/// Makes the criterion that an argument assignment fixes: `name ==
+/// value` for one assigned whole; for one assigned by parts, all of a
+/// comparison of each element and member the value holds (see
+/// [`part_assignment`]).
 ///
 /// # Arguments
 ///
 /// * `local`  - The argument's value.
-/// * `name`   - The argument's name.
-/// * `text`   - The value assigned, as written.
+/// * `a`      - The assignment.
 /// * `where_` - What assigns it, for error messages.
 /// * `recs`   - The records of the model.
 /// * `vx`     - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
-/// The criterion `name == text`.
+/// The criterion.
 ///
 /// # Errors
 ///
-/// Unsupported, if the value doesn't fit the argument's type.
+/// Unsupported, if the value doesn't fit the argument's type, and as
+/// [`part_assignment`] says.
 fn assignment(
     local: Shared<Local>,
-    name: &str,
-    text: &str,
+    a: &Assignment,
     where_: &str,
     recs: &mut Records,
     vx: ValueRules<'_>,
 ) -> Result<Term> {
+    if !a.parts.is_empty() {
+        return part_assignment(local, a, where_, recs, vx);
+    }
     let vt = local.get(recs).vt().clone();
-    let value = literal(&vt, text, false, where_, vx)?;
+    let value = literal(&vt, &a.value, false, where_, vx)?;
     Ok(Term::Criterion(Shared::new(
         recs,
         Criterion {
             local,
             op: "==".into(),
             value: Some(value),
-            text: format!("{name} = {text}"),
+            text: format!("{} = {}", a.name, a.value),
             path: Vec::new(),
             target: None,
             other: None,
@@ -534,6 +592,286 @@ fn assignment(
             other_raw: false,
         },
     )))
+}
+
+/// Makes the criterion of an argument assigned by parts: all of a
+/// comparison of each element and member of the value its entry places
+/// with the value assigned to it. The parts, together, assign the whole
+/// argument (see [`Compiler::assigned`]); where the entry places part of
+/// an array argument (an ArrayArgumentRefEntry with a DimensionList),
+/// the criterion compares the elements it places.
+///
+/// # Arguments
+///
+/// * `local`  - The argument's value.
+/// * `a`      - The assignment.
+/// * `where_` - What assigns it, for error messages.
+/// * `recs`   - The records of the model.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
+///
+/// # Returns
+///
+/// The criterion: an AllOf of one `==` comparison for each element and
+/// member, each with its path into `local`.
+///
+/// # Errors
+///
+/// Invalid, if a value doesn't fit its part's type; Unsupported, if the
+/// entry places the argument repeated, or in a shape other than its
+/// type's.
+fn part_assignment(
+    local: Shared<Local>,
+    a: &Assignment,
+    where_: &str,
+    recs: &mut Records,
+    vx: ValueRules<'_>,
+) -> Result<Term> {
+    let argument = a.vtype.clone().expect("the type of an argument");
+    let mut leaves = Vec::with_capacity(a.parts.len());
+    for p in &a.parts {
+        let what = format!("{where_}: ArgumentAssignment {}", repr(&p.name));
+        let (path, vt) =
+            super::criteria::walk_members(&argument, &p.steps, &what)?;
+        leaves.push((path, literal(&vt, &p.value, false, &what, vx)?));
+    }
+    let whole = compose(&argument, &leaves, 0)
+        .expect("parts that assign every element and member");
+    let l = local.get(recs);
+    let (value, vt) = match &l.whole {
+        // The packet holds the elements of the argument at `at`.
+        Some(w) => {
+            let Lit::Array(all) = &whole else {
+                unreachable!("a whole argument that is an array");
+            };
+            let part = w.at.iter().map(|&k| all[k].clone()).collect();
+            (Lit::Array(part), l.vt().clone())
+        }
+        None if same_shape(l.vt(), &argument) => (whole, l.vt().clone()),
+        None => {
+            return unsupported(format!(
+                "{where_}: the ArgumentAssignments to parts of argument {} \
+                 (such as {}) aren't yet supported where its entry places \
+                 it repeated, by a RepeatEntry, or in a shape other than \
+                 its type's: assign the argument where its entry places \
+                 it once and whole",
+                repr(&a.name),
+                repr(&a.parts[0].name)
+            ));
+        }
+    };
+    let mut parts = Vec::new();
+    super::criteria::whole_leaves(
+        &vt,
+        Vec::new(),
+        &value,
+        &a.name,
+        where_,
+        &mut parts,
+    )?;
+    let text = a.value.clone();
+    let terms = parts
+        .into_iter()
+        .map(|(path, target, v)| {
+            Term::Criterion(Shared::new(
+                recs,
+                Criterion {
+                    local,
+                    op: "==".into(),
+                    value: Some(v),
+                    text: text.clone(),
+                    path,
+                    target: Some(target),
+                    other: None,
+                    other_path: Vec::new(),
+                    other_target: None,
+                    raw: false,
+                    other_raw: false,
+                },
+            ))
+        })
+        .collect();
+    Ok(Term::AllOf(Shared::new(recs, AllOf { terms, text })))
+}
+
+/// Puts together the value of an array or aggregate from values of each
+/// of its elements and members, each given by its path into the whole.
+///
+/// # Arguments
+///
+/// * `vt`     - The type of the whole.
+/// * `leaves` - Each value, with its path; a value whose path ends at
+///              `depth` is the whole's.
+/// * `depth`  - How many steps of the paths lead to the whole.
+///
+/// # Returns
+///
+/// The value, an array's elements in the order they are laid out; `None`
+/// if the values leave out an element or member, or an array's size
+/// varies.
+pub(super) fn compose(
+    vt: &VType,
+    leaves: &[(Vec<PathStep>, Lit)],
+    depth: usize,
+) -> Option<Lit> {
+    if let Some((_, v)) = leaves.iter().find(|(p, _)| p.len() == depth) {
+        return Some(v.clone());
+    }
+    let below =
+        |keep: &dyn Fn(&PathStep) -> bool| -> Vec<(Vec<PathStep>, Lit)> {
+            leaves
+                .iter()
+                .filter(|(p, _)| p.get(depth).is_some_and(keep))
+                .cloned()
+                .collect()
+        };
+    match &vt.enc {
+        Encoding::Array(e) => {
+            let Count::Int(n) = e.count else {
+                return None;
+            };
+            (0..n)
+                .map(|i| {
+                    let mine =
+                        below(&|s| matches!(s, PathStep::Index(x) if x.i == i));
+                    compose(&e.elem, &mine, depth + 1)
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(Lit::Array)
+        }
+        Encoding::Aggregate(e) => e
+            .members
+            .iter()
+            .map(|m| {
+                let mine = below(
+                    &|s| matches!(s, PathStep::Field(f) if *f == m.ident),
+                );
+                compose(&m.vtype, &mine, depth + 1).map(Some)
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(Lit::Aggregate),
+        _ => None,
+    }
+}
+
+/// Says whether two types have the same shape: arrays of the same fixed
+/// size and dimensions, of elements of the same shape; aggregates of
+/// members of the same shapes; or neither array nor aggregate.
+///
+/// # Arguments
+///
+/// * `a` - One type.
+/// * `b` - The other.
+///
+/// # Returns
+///
+/// Whether they do.
+fn same_shape(a: &VType, b: &VType) -> bool {
+    match (&a.enc, &b.enc) {
+        (Encoding::Array(x), Encoding::Array(y)) => {
+            matches!((&x.count, &y.count),
+                (Count::Int(m), Count::Int(n)) if m == n)
+                && x.dims == y.dims
+                && x.shape == y.shape
+                && same_shape(&x.elem, &y.elem)
+        }
+        (Encoding::Aggregate(x), Encoding::Aggregate(y)) => {
+            x.members.len() == y.members.len()
+                && x.members
+                    .iter()
+                    .zip(&y.members)
+                    .all(|(m, n)| same_shape(&m.vtype, &n.vtype))
+        }
+        (Encoding::Array(_) | Encoding::Aggregate(_), _)
+        | (_, Encoding::Array(_) | Encoding::Aggregate(_)) => false,
+        _ => true,
+    }
+}
+
+/// Lists the steps to every element and member of a type that holds no
+/// array or aggregate, as an ArgumentAssignment's argumentName gives
+/// them after the argument's name: member names, and indexes, one for
+/// each of an array's dimensions in the order its DimensionList gives
+/// them.
+///
+/// # Arguments
+///
+/// * `vt`     - The type.
+/// * `prefix` - The steps to it.
+/// * `out`    - Where the steps go, in the order the parts are laid out.
+///
+/// # Returns
+///
+/// `None` if an array's size varies, or several values give its layout,
+/// so that its elements can't be listed.
+fn part_steps(
+    vt: &VType,
+    prefix: &[Step],
+    out: &mut Vec<Vec<Step>>,
+) -> Option<()> {
+    match &vt.enc {
+        Encoding::Array(e) => {
+            if e.irregular || !matches!(e.count, Count::Int(_)) {
+                return None;
+            }
+            // The starts and sizes are listed in layout order, the last
+            // fastest: a column-major array's dimensions last first.
+            let sizes: Vec<i64> =
+                e.sizes.iter().map(|s| s.unwrap_or(0)).collect();
+            let total: i64 = sizes.iter().product();
+            for flat in 0..total {
+                let mut rest = flat;
+                let mut index = vec![0; sizes.len()];
+                for k in (0..sizes.len()).rev() {
+                    index[k] = e.starts[k] + rest % sizes[k];
+                    rest /= sizes[k];
+                }
+                if e.column_major {
+                    index.reverse();
+                }
+                let mut p = prefix.to_vec();
+                p.extend(index.into_iter().map(Step::Index));
+                part_steps(&e.elem, &p, out)?;
+            }
+            Some(())
+        }
+        Encoding::Aggregate(e) => {
+            for m in &e.members {
+                let mut p = prefix.to_vec();
+                p.push(Step::Name(m.name.clone()));
+                part_steps(&m.vtype, &p, out)?;
+            }
+            Some(())
+        }
+        _ => {
+            out.push(prefix.to_vec());
+            Some(())
+        }
+    }
+}
+
+/// Writes the steps to a part of an argument as an argumentName gives
+/// them, such as `x[0].m`.
+///
+/// # Arguments
+///
+/// * `name`  - The argument's name.
+/// * `steps` - The steps.
+///
+/// # Returns
+///
+/// The text.
+fn steps_text(name: &str, steps: &[Step]) -> String {
+    let mut out = name.to_string();
+    for s in steps {
+        match s {
+            Step::Name(m) => {
+                out.push('.');
+                out.push_str(m);
+            }
+            Step::Index(i) => out.push_str(&format!("[{i}]")),
+        }
+    }
+    out
 }
 
 /// Checks the argument assignments of an included meta-command whose
@@ -567,18 +905,18 @@ fn assignment_require(
     let mut crit = Vec::new();
     let mut written = Vec::new();
     let mut left = Vec::new();
-    for (akey, name, value) in assigned.drain(..) {
+    for a in assigned.drain(..) {
         match values
             .iter()
             .rev()
-            .find(|l| l.get(recs).key == akey)
+            .find(|l| l.get(recs).key == a.akey)
             .cloned()
         {
             Some(lc) => {
-                crit.push(assignment(lc, &name, &value, where_, recs, vx)?);
-                written.push(value);
+                crit.push(assignment(lc, &a, where_, recs, vx)?);
+                written.push(a.value);
             }
-            None => left.push((akey, name, value)),
+            None => left.push(a),
         }
     }
     *assigned = left;
@@ -595,6 +933,75 @@ fn assignment_require(
         in_command_metadata: false,
         assigned: written,
     })])
+}
+
+/// Says what an assignment assigns, for messages: an argument whole, or
+/// its parts.
+///
+/// # Arguments
+///
+/// * `a` - The assignment.
+///
+/// # Returns
+///
+/// The text, such as `argument 'x' whole` or `'x[0]'`.
+fn part_or_whole(a: &Assignment) -> String {
+    if a.parts.is_empty() {
+        format!("argument {} whole", repr(&a.name))
+    } else {
+        let names: Vec<String> =
+            a.parts.iter().map(|p| repr(&p.name)).collect();
+        format!("{} of argument {}", names.join(", "), repr(&a.name))
+    }
+}
+
+/// Refuses an ArgumentAssignmentList that assigns an argument whole and
+/// a part of it, which XTCE doesn't say how to read: this isn't yet
+/// supported.
+///
+/// # Arguments
+///
+/// * `where_`  - What it is in, for error messages.
+/// * `earlier` - The argument's assignment earlier in the list.
+/// * `written` - The later ArgumentAssignment's argumentName.
+///
+/// # Returns
+///
+/// Never: it always fails.
+///
+/// # Errors
+///
+/// Always Unsupported.
+fn both_whole_and_part<T>(
+    where_: &str,
+    earlier: &Assignment,
+    written: &str,
+) -> Result<T> {
+    unsupported(format!(
+        "{where_}: its ArgumentAssignmentList assigns {} and {}, and XTCE \
+         doesn't say whether the assignment to the whole or to the part \
+         holds for the part: this isn't yet supported; assign the argument \
+         either whole or by its parts",
+        part_or_whole(earlier),
+        repr(written)
+    ))
+}
+
+/// Gives a kind of type with its article, for messages.
+///
+/// # Arguments
+///
+/// * `kind` - The kind, such as `int` or `enum`.
+///
+/// # Returns
+///
+/// The text, such as `an int`.
+fn a_kind(kind: &str) -> String {
+    if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        format!("an {kind}")
+    } else {
+        format!("a {kind}")
+    }
 }
 
 impl<'a> Compiler<'a> {
@@ -1422,6 +1829,11 @@ impl<'a> Compiler<'a> {
     /// BaseMetaCommand's ArgumentAssignments, each replacing an inherited
     /// one to the same argument, as the Green Book's Table 4-20 says.
     ///
+    /// An ArgumentAssignment may name an element or member of an argument
+    /// (`x[0]`, `x.m`), as the schema's ExpandedNameReferenceNoPathType
+    /// allows; the ones to parts of one argument are gathered into one
+    /// assignment of it, which they must, together, assign whole.
+    ///
     /// # Arguments
     ///
     /// * `mc`        - The XTCE MetaCommand.
@@ -1435,36 +1847,421 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if one assigns an argument that isn't visible.
+    /// Invalid, if one assigns an argument that isn't visible, or names a
+    /// part the argument hasn't (see [`Compiler::assignment_part`]);
+    /// Unsupported, for what [`Compiler::own_assigned`] doesn't yet
+    /// support, or parts of one argument assigned in more than one
+    /// meta-command of a chain, or the argument whole in one and by parts
+    /// in another.
     fn assigned(
-        &self,
+        &mut self,
         mc: &x::MetaCommandType,
         scope: &ArgScope<'a>,
         inherited: Assigned,
         where_: &str,
     ) -> Result<Assigned> {
         let mut out = inherited;
+        for a in self.own_assigned(mc, scope, where_)? {
+            match out.iter_mut().find(|e| e.akey == a.akey) {
+                Some(e) if e.parts.is_empty() && a.parts.is_empty() => *e = a,
+                Some(e) => {
+                    let (base, own) = (part_or_whole(e), part_or_whole(&a));
+                    return unsupported(format!(
+                        "{where_}: it assigns {own} while a base meta-command \
+                         assigns {base}, and XTCE doesn't say what a derived \
+                         meta-command's ArgumentAssignment to an argument \
+                         does to one to a part of it, or to another part, \
+                         in its base: this isn't yet supported; assign the \
+                         argument in one meta-command of the chain"
+                    ));
+                }
+                None => out.push(a),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Gives a meta-command's own argument assignments, those of its
+    /// BaseMetaCommand's ArgumentAssignmentList: one for each argument,
+    /// those to parts of an argument gathered into one, which must
+    /// assign every element and member of it. One to an argument
+    /// assigned earlier in the list replaces it.
+    ///
+    /// # Arguments
+    ///
+    /// * `mc`     - The XTCE MetaCommand.
+    /// * `scope`  - Its arguments, as `arg_scope` gives them.
+    /// * `where_` - What it is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The assignments, in the order first assigned.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, as [`Compiler::assignment_part`] says, or if a value
+    /// doesn't fit its part's type; Unsupported, if the list assigns an
+    /// argument whole and a part of it, or leaves a part of an argument
+    /// it assigns by parts unassigned, or an argument assigned by parts
+    /// is an array whose size varies.
+    fn own_assigned(
+        &mut self,
+        mc: &x::MetaCommandType,
+        scope: &ArgScope<'a>,
+        where_: &str,
+    ) -> Result<Assigned> {
+        let mut out: Assigned = Vec::new();
         for asg in mc
             .base_meta_command
             .iter()
             .flat_map(|b| b.argument_assignment_list.iter())
             .flat_map(|l| l.argument_assignment.iter())
         {
-            let name = &asg.argument_name;
-            let Some((owner, _)) = scope.get(name) else {
-                return invalid(format!(
-                    "{where_}: assignment to unknown argument {}",
-                    crate::pyfmt::repr(name)
-                ));
-            };
+            let written = &asg.argument_name;
+            let (name, steps) = self.assignment_ref(scope, written, where_)?;
+            let owner = &scope[&name].0;
             let akey = format!("{}#{name}", qname(owner));
             let value = asg.argument_value.clone();
-            match out.iter_mut().find(|(k, _, _)| *k == akey) {
-                Some(e) => *e = (akey, name.clone(), value),
-                None => out.push((akey, name.clone(), value)),
+            let prev = out.iter().position(|e| e.akey == akey);
+            if steps.is_empty() {
+                let a = Assignment {
+                    akey,
+                    name,
+                    value,
+                    parts: Vec::new(),
+                    vtype: None,
+                };
+                match prev {
+                    Some(i) if !out[i].parts.is_empty() => {
+                        return both_whole_and_part(where_, &out[i], written)
+                    }
+                    Some(i) => out[i] = a,
+                    None => out.push(a),
+                }
+                continue;
+            }
+            let vt =
+                self.assignment_part(scope, &name, written, &steps, where_)?;
+            let part = AssignedPart {
+                name: written.clone(),
+                steps,
+                value,
+            };
+            match prev {
+                Some(i) if out[i].parts.is_empty() => {
+                    return both_whole_and_part(where_, &out[i], written)
+                }
+                Some(i) => {
+                    let parts = &mut out[i].parts;
+                    match parts.iter_mut().find(|p| p.steps == part.steps) {
+                        Some(p) => *p = part,
+                        None => parts.push(part),
+                    }
+                }
+                None => out.push(Assignment {
+                    akey,
+                    name,
+                    value: String::new(),
+                    parts: vec![part],
+                    vtype: Some(vt),
+                }),
             }
         }
+        for a in out.iter_mut().filter(|a| !a.parts.is_empty()) {
+            self.whole_by_parts(a, where_)?;
+        }
         Ok(out)
+    }
+
+    /// Checks that an argument's assignments to its parts assign every
+    /// element and member of it, and that each value fits its part's
+    /// type, and gives the assignment its value as written.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The assignment, its parts gathered.
+    /// * `where_` - What it is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a value doesn't fit its part's type; Unsupported, if a
+    /// part is left unassigned, or the argument is an array whose size
+    /// varies.
+    fn whole_by_parts(&self, a: &mut Assignment, where_: &str) -> Result<()> {
+        let vt = a.vtype.clone().expect("the type of an argument");
+        let vx = ValueRules {
+            leap: &self.leap,
+            resolve: &self.resolve,
+        };
+        let mut leaves = Vec::with_capacity(a.parts.len());
+        for p in &a.parts {
+            let what =
+                format!("{where_}: ArgumentAssignment {}", repr(&p.name));
+            let (path, pt) =
+                super::criteria::walk_members(&vt, &p.steps, &what)?;
+            leaves.push((path, literal(&pt, &p.value, false, &what, vx)?));
+        }
+        if compose(&vt, &leaves, 0).is_none() {
+            let mut all = Vec::new();
+            let missing: Vec<String> = match part_steps(&vt, &[], &mut all) {
+                Some(()) => all
+                    .iter()
+                    .filter(|s| !a.parts.iter().any(|p| p.steps == **s))
+                    .map(|s| repr(&steps_text(&a.name, s)))
+                    .collect(),
+                None => Vec::new(),
+            };
+            if missing.is_empty() {
+                return unsupported(format!(
+                    "{where_}: the ArgumentAssignments to parts of argument \
+                     {} (such as {}) aren't yet supported where it holds an \
+                     array whose size another value gives: assign the \
+                     argument's parts in the commands that send it",
+                    repr(&a.name),
+                    repr(&a.parts[0].name)
+                ));
+            }
+            return unsupported(format!(
+                "{where_}: the ArgumentAssignments to parts of argument {} \
+                 leave {} unassigned, and an argument assigned only in part \
+                 isn't yet supported: assign every element and member of \
+                 {}, or none of it",
+                repr(&a.name),
+                missing.join(", "),
+                repr(&a.name)
+            ));
+        }
+        a.value = a
+            .parts
+            .iter()
+            .map(|p| format!("{} = {}", p.name, p.value))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Ok(())
+    }
+
+    /// Reads an ArgumentAssignment's argumentName: the name of an argument
+    /// visible in a meta-command, then any steps to an element or member
+    /// of it, as the schema's ExpandedNameReferenceNoPathType allows
+    /// (`x`, `x[0]`, `x.m`, `x[1][2].m[0]`).
+    ///
+    /// # Arguments
+    ///
+    /// * `scope`   - The meta-command's arguments.
+    /// * `written` - The argumentName, as written.
+    /// * `where_`  - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The argument's name, and the steps.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the argumentName isn't of the form the schema allows,
+    /// or names no argument the meta-command has.
+    pub(super) fn assignment_ref(
+        &self,
+        scope: &ArgScope<'a>,
+        written: &str,
+        where_: &str,
+    ) -> Result<(String, Vec<Step>)> {
+        let form = || {
+            invalid(format!(
+                "{where_}: ArgumentAssignment argumentName {} isn't a name \
+                 the schema allows there (ExpandedNameReferenceNoPathType): \
+                 give an argument's name, with no SpaceSystem path, followed \
+                 by any [index] and .member steps to a part of it, such as \
+                 x, x[0] or x.m",
+                repr(written)
+            ))
+        };
+        if written.contains(['/', ':', ' ', '\t']) {
+            return form();
+        }
+        let Ok((name, steps)) = super::types::member_path(written) else {
+            return form();
+        };
+        if name.is_empty() || name.contains(['.', '[', ']']) {
+            return form();
+        }
+        if !scope.contains_key(&name) {
+            if steps.is_empty() {
+                return invalid(format!(
+                    "{where_}: assignment to unknown argument {}: name one \
+                     of the arguments of the meta-command or its bases",
+                    repr(&name)
+                ));
+            }
+            return invalid(format!(
+                "{where_}: assignment to unknown argument {}, in \
+                 argumentName {}: name one of the arguments of the \
+                 meta-command or its bases",
+                repr(&name),
+                repr(written)
+            ));
+        }
+        Ok((name, steps))
+    }
+
+    /// Checks the steps of an ArgumentAssignment to a part of an argument
+    /// against the argument's type: each index into an array, one for
+    /// each of its dimensions, inside its indexes; each member one its
+    /// aggregate has; and the part one that an argumentValue can give,
+    /// neither an array nor an aggregate.
+    ///
+    /// # Arguments
+    ///
+    /// * `scope`   - The meta-command's arguments.
+    /// * `name`    - The argument's name.
+    /// * `written` - The argumentName, as written.
+    /// * `steps`   - Its steps.
+    /// * `where_`  - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The argument's type.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a step doesn't fit the type it is applied to, or the
+    /// part is an array or aggregate; Unsupported, for an index into an
+    /// array whose size or layout another value gives.
+    pub(super) fn assignment_part(
+        &mut self,
+        scope: &ArgScope<'a>,
+        name: &str,
+        written: &str,
+        steps: &[Step],
+        where_: &str,
+    ) -> Result<Arc<VType>> {
+        let argument = self.arg_type(scope, name, where_)?;
+        let here = format!("{where_}: ArgumentAssignment {}", repr(written));
+        let mut vt = argument.clone();
+        let mut done: Vec<Step> = Vec::new();
+        let mut rest = steps;
+        while let Some(step) = rest.first() {
+            let so_far = repr(&steps_text(name, &done));
+            match step {
+                Step::Index(_) => {
+                    let Encoding::Array(e) = &vt.enc else {
+                        return invalid(format!(
+                            "{here}: it indexes {so_far}, whose type {} is \
+                             {}, not an array: remove the index, or name an \
+                             array",
+                            vt.key,
+                            a_kind(&vt.kind)
+                        ));
+                    };
+                    let n = usize::try_from(e.dims).unwrap_or(0);
+                    let given = rest
+                        .iter()
+                        .take_while(|s| matches!(s, Step::Index(_)))
+                        .count();
+                    if given < n {
+                        return invalid(format!(
+                            "{here}: it gives {given} index{} for {so_far}, \
+                             whose type {} has {n} dimension{}: give one \
+                             index for each dimension, such as {}",
+                            if given == 1 { "" } else { "es" },
+                            vt.key,
+                            if n == 1 { "" } else { "s" },
+                            steps_text(
+                                &steps_text(name, &done),
+                                &vec![Step::Index(0); n]
+                            )
+                        ));
+                    }
+                    if e.irregular || !matches!(e.count, Count::Int(_)) {
+                        return unsupported(format!(
+                            "{here}: an ArgumentAssignment to an element of \
+                             {so_far}, an array of type {} whose size or \
+                             layout another value gives, isn't yet \
+                             supported: assign the argument where its type \
+                             is an array of a fixed size",
+                            vt.key
+                        ));
+                    }
+                    // The starts and sizes are in layout order, a
+                    // column-major array's dimensions last first; the
+                    // indexes are in the DimensionList's.
+                    let mut dims: Vec<(i64, i64)> = e
+                        .starts
+                        .iter()
+                        .zip(&e.sizes)
+                        .map(|(s, z)| (*s, z.unwrap_or(0)))
+                        .collect();
+                    if e.column_major {
+                        dims.reverse();
+                    }
+                    for (k, (start, size)) in dims.iter().enumerate() {
+                        let Step::Index(i) = rest[k] else {
+                            unreachable!("an index");
+                        };
+                        if i < *start || i >= start + size {
+                            return invalid(format!(
+                                "{here}: index {i} of {so_far} is outside \
+                                 its type {}'s indexes{}, {start} to {}: \
+                                 give an index inside them",
+                                vt.key,
+                                if n == 1 {
+                                    String::new()
+                                } else {
+                                    format!(" in dimension {}", k + 1)
+                                },
+                                start + size - 1
+                            ));
+                        }
+                    }
+                    done.extend(rest[..n].iter().cloned());
+                    rest = &rest[n..];
+                    vt = e.elem.clone();
+                }
+                Step::Name(m) => {
+                    let Encoding::Aggregate(e) = &vt.enc else {
+                        return invalid(format!(
+                            "{here}: it names member {} of {so_far}, whose \
+                             type {} is {}, not an aggregate, and has no \
+                             members: remove .{m}, or name an aggregate",
+                            repr(m),
+                            vt.key,
+                            a_kind(&vt.kind)
+                        ));
+                    };
+                    let Some(mm) = e.members.iter().find(|x| x.name == *m)
+                    else {
+                        let names: Vec<String> =
+                            e.members.iter().map(|x| repr(&x.name)).collect();
+                        return invalid(format!(
+                            "{here}: {so_far}, of aggregate type {}, has no \
+                             member {}: name one of its members, {}",
+                            vt.key,
+                            repr(m),
+                            names.join(", ")
+                        ));
+                    };
+                    done.push(step.clone());
+                    rest = &rest[1..];
+                    vt = mm.vtype.clone();
+                }
+            }
+        }
+        if vt.kind == "array" || vt.kind == "aggregate" {
+            let (first, how) = if vt.kind == "array" {
+                ("[...]", "element")
+            } else {
+                (".member", "member")
+            };
+            return invalid(format!(
+                "{here}: it names {}, of {} type {}, and an argumentValue \
+                 can give no {} value: assign each {how} of it, as \
+                 {written}{first}",
+                repr(written),
+                vt.kind,
+                vt.key,
+                vt.kind
+            ));
+        }
+        Ok(argument)
     }
 
     /// Makes the criteria of a meta-command's argument assignments, once
@@ -1498,7 +2295,8 @@ impl<'a> Compiler<'a> {
             rc: node.get(&self.recs).criteria.clone(),
             ..Assign::default()
         };
-        for (akey, name, value) in &assigned {
+        for asg in &assigned {
+            let akey = &asg.akey;
             for (scope, gate) in [(&before, true), (&after, false)] {
                 let Some(lc) = scope
                     .iter()
@@ -1510,8 +2308,7 @@ impl<'a> Compiler<'a> {
                 };
                 let c = assignment(
                     lc,
-                    name,
-                    value,
+                    asg,
                     where_,
                     &mut self.recs,
                     ValueRules {
@@ -1519,6 +2316,9 @@ impl<'a> Compiler<'a> {
                         resolve: &self.resolve,
                     },
                 )?;
+                if let Term::AllOf(t) = &c {
+                    self.part_assignments.insert(t.index());
+                }
                 let out = if gate { &mut a.gate } else { &mut a.own };
                 out.insert(akey.clone(), c);
             }
@@ -1542,10 +2342,7 @@ impl<'a> Compiler<'a> {
     fn shared_assignment(&self, node: &Shared<Node>, akey: &str) -> bool {
         let value = |n: &Shared<Node>| {
             self.node_assign.get(&n.index()).and_then(|a| {
-                a.assigned
-                    .iter()
-                    .find(|(k, _, _)| k == akey)
-                    .map(|(_, _, v)| v.clone())
+                a.assigned.iter().find(|a| a.akey == akey).cloned()
             })
         };
         let Some(mine) = value(node) else {
@@ -1553,7 +2350,7 @@ impl<'a> Compiler<'a> {
         };
         node.descendants(&self.recs)
             .iter()
-            .all(|d| value(d).as_ref() == Some(&mine))
+            .all(|d| value(d).is_some_and(|v| v.same(&mine)))
     }
 
     /// Places a meta-command's argument assignments among its criteria.
@@ -1577,7 +2374,7 @@ impl<'a> Compiler<'a> {
         let abstract_ = node.get(&self.recs).abstract_;
         let mut gate = Vec::new();
         let mut own = Vec::new();
-        for (akey, _, _) in &a.assigned {
+        for akey in a.assigned.iter().map(|a| &a.akey) {
             let top = chain.iter().find(|m| {
                 self.node_assign
                     .get(&m.index())
@@ -2921,7 +3718,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if one assigns an argument that isn't visible; Cycle,
     /// if the inheritance chain is a loop.
     pub(super) fn chain_assigned(
-        &self,
+        &mut self,
         key: &Key,
         where_: &str,
     ) -> Result<Assigned> {

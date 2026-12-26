@@ -1792,17 +1792,18 @@ impl<'a> Compiler<'a> {
             return;
         };
         // Each assignment once, by the criterion it makes.
-        let found = a.assigned.iter().find_map(|(akey, _, _)| {
-            let t = a.gate.get(akey).or_else(|| a.own.get(akey))?;
-            let Term::Criterion(c) = t else {
-                return None;
-            };
-            let c = c.get(&self.recs);
-            let want = c.value.as_ref()?;
-            let l = c.local.get(&self.recs);
-            let start = start_at(l.vt(), l.initial.as_ref(), &c.path)?;
-            (!same_lit(&start, want))
-                .then(|| (l.key.clone(), brief_lit(&start), c.text.clone()))
+        // An assignment to parts of an argument makes a comparison for
+        // each element and member, each with its path.
+        let found = a.assigned.iter().find_map(|asg| {
+            let t = a.gate.get(&asg.akey).or_else(|| a.own.get(&asg.akey))?;
+            t.all_criteria(&self.recs).into_iter().find_map(|c| {
+                let c = c.get(&self.recs);
+                let want = c.value.as_ref()?;
+                let l = c.local.get(&self.recs);
+                let start = start_at(l.vt(), l.initial.as_ref(), &c.path)?;
+                (!same_lit(&start, want))
+                    .then(|| (l.key.clone(), brief_lit(&start), c.text.clone()))
+            })
         });
         let Some((akey, start, text)) = found else {
             return;
@@ -2122,6 +2123,16 @@ impl<'a> Compiler<'a> {
             f.0.iter().any(|e| e.0.same(l))
         };
         for c in n.all_criteria(&self.recs) {
+            // An assignment to every part of an argument fixes it whole.
+            if let Term::AllOf(a) = &c {
+                if self.part_assignments.contains(&a.index()) {
+                    if let Some((l, v)) = self.parts_fixed(&c) {
+                        if !has(&fixed, &l) {
+                            fixed.0.push((l, v));
+                        }
+                    }
+                }
+            }
             if let Term::Criterion(c) = c {
                 let c = c.get(&self.recs);
                 // A raw value fixes nothing the packet holds.
@@ -2151,6 +2162,16 @@ impl<'a> Compiler<'a> {
             if let Item::Require(r) = it {
                 if r.fixes {
                     for c in &r.criteria {
+                        // An assignment to every part of an argument.
+                        if let Some((lc, v)) = self.parts_fixed(c) {
+                            let l = lc.get(&self.recs);
+                            if !has(&fixed, &lc)
+                                && (conds || !l.optional)
+                                && !l.computed()
+                            {
+                                fixed.0.push((lc, v));
+                            }
+                        }
                         if let Term::Criterion(c) = c {
                             let c = c.get(&self.recs);
                             let l = c.local.get(&self.recs);
@@ -2168,6 +2189,46 @@ impl<'a> Compiler<'a> {
             }
         }
         fixed
+    }
+
+    /// Gives the value that an argument assignment to every part of an
+    /// argument fixes: an AllOf of an `==` comparison of each element and
+    /// member of one value with a constant.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The assignment's criterion.
+    ///
+    /// # Returns
+    ///
+    /// The value and what it is fixed at; `None` for any other term, or
+    /// one that leaves a part out, or a checksum's, which encoding
+    /// computes.
+    fn parts_fixed(&self, t: &Term) -> Option<(Shared<Local>, Lit)> {
+        let Term::AllOf(_) = t else {
+            return None;
+        };
+        let all = t.all_criteria(&self.recs);
+        let first = all.first()?.get(&self.recs).local;
+        let mut leaves = Vec::with_capacity(all.len());
+        for c in &all {
+            let c = c.get(&self.recs);
+            if c.op != "=="
+                || c.path.is_empty()
+                || c.other.is_some()
+                || c.raw
+                || !c.local.same(&first)
+            {
+                return None;
+            }
+            leaves.push((c.path.clone(), c.value.clone()?));
+        }
+        let l = first.get(&self.recs);
+        if l.computed() {
+            return None;
+        }
+        let v = super::commands::compose(l.vt(), &leaves, 0)?;
+        Some((first, v))
     }
 
     /// Completes a concrete packet: the values its inheritance fixes, the

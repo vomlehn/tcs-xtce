@@ -1049,13 +1049,12 @@ fn fixed_copies(n: &NodeEntry, recs: &Records) -> Vec<(String, String)> {
         .filter_map(|(l, lit)| {
             let l = l.get(recs);
             let name = copy_name(l)?;
+            // An assignment to parts of an argument makes an AllOf.
             let by = requires.iter().find(|r| {
-                r.criteria.iter().any(|t| match t {
-                    crate::model::Term::Criterion(c) => {
-                        c.get(recs).local.get(recs).id == l.id
-                    }
-                    _ => false,
-                })
+                r.criteria
+                    .iter()
+                    .flat_map(|t| t.all_criteria(recs))
+                    .any(|c| c.get(recs).local.get(recs).id == l.id)
             })?;
             let why = fixed_text(l.vt(), lit, by);
             Some((name.clone(), format!("{}#{name} {why}", n.path)))
@@ -2582,10 +2581,10 @@ impl Mission {
             .node_assign
             .values()
             .flat_map(|a| a.gate.values().chain(a.own.values()))
-            .filter_map(|t| match t {
-                crate::model::Term::Criterion(c) => Some(c.index()),
-                _ => None,
-            })
+            // An assignment to parts of an argument makes an AllOf of a
+            // comparison for each part.
+            .flat_map(|t| t.all_criteria(&c.recs))
+            .map(|c| c.index())
             .collect();
         let assignment_criteria = if wins {
             all_assignment_criteria.clone()

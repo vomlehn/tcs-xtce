@@ -3123,7 +3123,7 @@ fn label_term(
 ///
 /// Unsupported, for an array whose size varies, or whose layout several
 /// values give; Invalid, for a member the value leaves out.
-fn whole_leaves(
+pub(super) fn whole_leaves(
     vt: &Arc<VType>,
     path: Vec<PathStep>,
     value: &Lit,
