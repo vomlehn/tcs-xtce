@@ -818,9 +818,16 @@ cc<span class="whitespace">  </span>prog.c<span class="whitespace">   </span><sp
 </span>c++<span class="whitespace"> </span>prog.cpp<span class="whitespace"> </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>tcsxtce-parse<span class="keyword">)</span><span class="whitespace">
 </span>cc<span class="whitespace">  </span>prog.c<span class="whitespace">   </span><span class="keyword">$(</span>pkg-config<span class="whitespace"> </span>--cflags<span class="whitespace"> </span>--libs<span class="whitespace"> </span>--static<span class="whitespace"> </span>tcsxtce-parse<span class="keyword">)</span>
 </pre>
-<p><tt class="docutils literal"><span class="pre">tcsxtce-parse.pc</span></tt> names no other library: naming <tt class="docutils literal">libtcsxtce</tt> too
-would link a second copy of Rust's standard library into a static
-program.</p>
+<p><tt class="docutils literal"><span class="pre">tcsxtce-parse.pc</span></tt> names no other library of tcs-xtce: naming
+<tt class="docutils literal">libtcsxtce</tt> too would link a second copy of Rust's standard library
+into a static program. It does name libxml2, which <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>
+checks each document against its schema with, as a private requirement,
+so <tt class="docutils literal"><span class="pre">pkg-config</span></tt> needs libxml2's development files (<tt class="docutils literal"><span class="pre">libxml2-dev</span></tt> or
+<tt class="docutils literal"><span class="pre">libxml2-devel</span></tt>) to answer, and <tt class="docutils literal"><span class="pre">--static</span></tt> adds <tt class="docutils literal"><span class="pre">-lxml2</span></tt>: a static
+program can't be linked without it. A Makefile that doesn't use
+<tt class="docutils literal"><span class="pre">pkg-config</span></tt> links the static library with
+<tt class="docutils literal"><span class="pre">$(pkg-config</span> <span class="pre">--libs</span> <span class="pre">libxml-2.0)</span> <span class="pre">-lm</span> <span class="pre">-lpthread</span> <span class="pre">-ldl</span></tt> after it, as the
+examples do.</p>
 <p>The headers are straight in the include directory, each named with its
 library's prefix: <tt class="docutils literal">tcsxtce</tt> for both libraries of tcs-xtce, which share
 <tt class="docutils literal">tcsxtce.h</tt>, and <tt class="docutils literal">tcsccsds-</tt> for the CCSDS time codes.</p>

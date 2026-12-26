@@ -384,9 +384,16 @@ the run-time codec links ``libtcsxtce-parse`` alone, which carries
    c++ prog.cpp $(pkg-config --cflags --libs tcsxtce-parse)
    cc  prog.c   $(pkg-config --cflags --libs --static tcsxtce-parse)
 
-``tcsxtce-parse.pc`` names no other library: naming ``libtcsxtce`` too
-would link a second copy of Rust's standard library into a static
-program.
+``tcsxtce-parse.pc`` names no other library of tcs-xtce: naming
+``libtcsxtce`` too would link a second copy of Rust's standard library
+into a static program. It does name libxml2, which ``libtcsxtce-parse``
+checks each document against its schema with, as a private requirement,
+so ``pkg-config`` needs libxml2's development files (``libxml2-dev`` or
+``libxml2-devel``) to answer, and ``--static`` adds ``-lxml2``: a static
+program can't be linked without it. A Makefile that doesn't use
+``pkg-config`` links the static library with
+``$(pkg-config --libs libxml-2.0) -lm -lpthread -ldl`` after it, as the
+examples do.
 
 The headers are straight in the include directory, each named with its
 library's prefix: ``tcsxtce`` for both libraries of tcs-xtce, which share

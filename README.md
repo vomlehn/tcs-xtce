@@ -619,6 +619,9 @@ code keeps its identifiers.
       recommended, so installed unless weak dependencies are off.
     - libxml2, which reading XTCE checks documents with: the
       distribution; installed with it.
+    - libxml2's development files (`libxml2-devel`), to link a C or C++ program
+      with `libtcsxtce-parse`, whose `pkg-config` file names libxml2:
+      the distribution; not installed.
     - OMG's XTCE 1.3 schema, which reading XTCE checks every document
       against: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
       not supplied, since OMG doesn't allow it to be shipped. Save it as
@@ -644,6 +647,9 @@ code keeps its identifiers.
       recommended, so installed unless recommends are off.
     - libxml2, which reading XTCE checks documents with: the
       distribution; installed with it.
+    - libxml2's development files (`libxml2-dev`), to link a C or C++ program
+      with `libtcsxtce-parse`, whose `pkg-config` file names libxml2:
+      the distribution; not installed.
     - OMG's XTCE 1.3 schema, which reading XTCE checks every document
       against: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
       not supplied, since OMG doesn't allow it to be shipped. Save it as
