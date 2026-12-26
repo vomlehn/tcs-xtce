@@ -149,7 +149,7 @@ fail; each says how to get the old behaviour back where there is a way.
   default, and under `all:tcsxtce-0`, as the manual's reading of
   undefined 75 says; 0.8.1 took it. `check-field:raw-bits` reads it as
   0.8.1 did.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#325](https://github.com/vomlehn/tcs-xtce/pull/325))
 
 ### Added
 
@@ -361,7 +361,7 @@ branch since are left out.
   (`referenceLocation="nextEntry"`) was refused as having no entry after
   it, though one followed. It is now placed back from that entry when
   its condition holds, and left out, with its distance, when it doesn't.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#325](https://github.com/vomlehn/tcs-xtce/pull/325))
 - An `ArgumentAssignment` naming an element or member of an argument,
   such as `x[0]` or `x.m`, was refused as an assignment to an unknown
   argument, though XTCE allows such names. Assignments that together fix
