@@ -2101,10 +2101,15 @@ impl Polynomial {
 /// A spline calibrator.
 #[derive(Debug, Clone)]
 pub struct Spline {
-    /// Its points, each (raw, calibrated), sorted by raw; under
-    /// `--resolve-open spline-point-order:step` two may share a raw
-    /// value, the later applying from that value on.
+    /// Its points, each (raw, calibrated), sorted stably by raw; under
+    /// `--resolve-open spline-point-order:step` or `step-above` two may
+    /// share a raw value, as `earlier_at_shared` says.
     pub points: Vec<(f64, f64)>,
+    /// Whether, of points that share a raw value, the earliest gives the
+    /// value at that raw value, and the latest applies only above it
+    /// (`--resolve-open spline-point-order:step-above`); when false, the
+    /// latest applies from that raw value on (`step`).
+    pub earlier_at_shared: bool,
     /// The order of every segment, when `orders` is empty.
     pub order: i64,
     /// Whether a raw value outside its points extends the interpolation
@@ -2124,7 +2129,7 @@ pub struct Spline {
 value_record!(
     Spline,
     "Spline",
-    [points, order, extrapolate, clamp, orders]
+    [points, earlier_at_shared, order, extrapolate, clamp, orders]
 );
 
 impl Spline {
@@ -5565,9 +5570,11 @@ pub struct Node {
     pub algorithms: Vec<Algorithm>,
     /// The hooks decoding or encoding it calls.
     pub hooks: Vec<Shared<Hook>>,
-    /// A meta-command's significances: its own, then each base's in
-    /// turn, each marked with the meta-command that gives it. Not part
-    /// of the canonical text.
+    /// A meta-command's significances in force (Table 4-20 of the
+    /// Element Description): its DefaultSignificance, else its nearest
+    /// base's, then each ContextSignificance, its own and then each
+    /// base's in turn, each marked with the meta-command that gives it.
+    /// Not part of the canonical text.
     pub significance: Vec<Significance>,
     /// A meta-command's verifiers, its bases' combined with its own as
     /// `--resolve-open verifier-inheritance` reads them. Not part of the

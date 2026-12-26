@@ -2918,6 +2918,30 @@ int xtce_pk_spline(double x, xtce_pk_points_ref p, unsigned order,
 		       XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)), \
 		       (order), (extrapolate), (f), (err), (out))
 
+/** Evaluates a spline calibrator of order 0 or 1 as xtce_pk_spline does,
+ * but where points share a raw value, the earliest of them gives the value
+ * at that raw value, and the latest applies only above it (--resolve-open
+ * spline-point-order:step-above); called as (x, p, n, order, extrapolate,
+ * f, err, out).
+ *
+ * @param x            The raw value.
+ * @param p            The points, at least two, sorted stably by raw
+ *                     value.
+ * @param order        The spline's order, 0 or 1.
+ * @param extrapolate  Whether to extrapolate beyond the points.
+ * @param f            The field, for the error.
+ * @param err          The error to fill in, or NULL.
+ * @param out          Filled in with the calibrated value.
+ * @return             0, or XTCE_PK_CALIBRATION if `x` is outside the
+ *                     points and `extrapolate` is false. */
+int xtce_pk_spline_step_above(double x, xtce_pk_points_ref p, unsigned order,
+			      bool extrapolate, const char* f,
+			      xtce_pk_error* err, double* out);
+#define xtce_pk_spline_step_above(x, p, n, order, extrapolate, f, err, out) \
+	xtce_pk_spline_step_above(                                          \
+		(x), XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)),       \
+		(order), (extrapolate), (f), (err), (out))
+
 /** Evaluates a spline calibrator whose segments have their own orders:
  * the segment from point i has order `orders[i]`, and one of order k
  * interpolates through k + 1 points.  Called as (x, p, n, orders,
@@ -15446,8 +15470,10 @@ xtce_dyn_result xtce_dyn_verifier_window_input_text(
 	xtce_dyn_verifier_window_input_text((m), (h), (i), (check), (j),   \
 		(which), XTCE_MUTN_(buf, cap), (len))
 
-/** Gives how many significances a meta-command has: its own
- * DefaultSignificance and ContextSignificances, then each base's in turn.
+/** Gives how many significances a meta-command has in force, as the
+ * Element Description's Table 4-20 gives them: its DefaultSignificance,
+ * else its nearest base's, then each ContextSignificance, its own and then
+ * each base's in turn.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -15608,7 +15634,7 @@ size_t xtce_dyn_default_significance_count(const xtce_dyn_mission* m,
 
 /** Gives one of the significances a meta-command has when no context's
  * holds, as xtce_dyn_default_significance_count counts them, by its place
- * among xtce_dyn_significance's, its own first.
+ * among xtce_dyn_significance's.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -19367,8 +19393,10 @@ public:
 			[&](std::size_t i) { return verifier_at(h, i); });
 	}
 
-	/** Gives a meta-command's significances, as data: its own, then
-	 * each base's in turn.
+	/** Gives a meta-command's significances in force, as data, as the
+	 * Element Description's Table 4-20 gives them: its
+	 * DefaultSignificance, else its nearest base's, then each
+	 * ContextSignificance, its own and then each base's in turn.
 	 *
 	 * @param h  The meta-command.
 	 * @return   The significances, none for a container, or why they

@@ -29,6 +29,3 @@ Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
 which gives ``SystemName`` only to ``ParameterProperties`` and ``MetaCommand``
 (XTCE 1.3 schema, lines 1049 and 2049), so an argument with one is invalid, with
 nothing to read.
-
-Differences between XTCE versions that bear on it: `1112-534
-<xtce-version-differences.html#v1112-534>`__.

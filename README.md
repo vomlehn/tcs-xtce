@@ -155,8 +155,8 @@ generates the schema-coverage samples into `tests/samples/`
 <dd>
 
 `tcs-xtcee`, a graphical XTCE editor that keeps a document valid for its XTCE
-version (1.1, 1.2 or 1.3), its comments and layout as written, and converts
-between versions
+version (1.2 or 1.3), its comments and layout as written, and converts
+between them
 
 </dd>
 
@@ -648,8 +648,8 @@ code keeps its identifiers.
   documents that define XTCE say nothing, can be read more than one way or
   contradict each other, and how tcs-xtce reads each.
 * [Differences between XTCE versions](https://vomlehn.github.io/tcs-xtce/docs/xtce-version-differences.html):
-  where XTCE 1.1, 1.2 and 1.3 differ, and what each difference means for
-  reading an older document.
+  where XTCE 1.2 and 1.3 differ, and what each difference means for
+  reading a 1.2 document.
 * [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
   where other tools that read XTCE depart from those documents.
 * [Extensions to XTCE in other implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html):

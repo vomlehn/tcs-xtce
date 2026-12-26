@@ -1059,7 +1059,7 @@ fn times_too_large_say_so() {
 #[test]
 fn prefixed_integers_follow_integer_prefix() {
     // Contradictory 46: XTCE 1.3 says an integer "is base 10 form", and
-    // XTCE 1.1 and 1.2 allowed 0x, 0o and 0b. integer-prefix:reject
+    // XTCE 1.2 allowed 0x, 0o and 0b. integer-prefix:reject
     // refuses a prefixed integer, as a value, a raw value or an
     // enumeration's number; prefixed, as all:tcsxtce-0 gives, reads it.
     let text = mission(FORMS, "");

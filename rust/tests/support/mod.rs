@@ -1,5 +1,6 @@
 //! What the tcs-xtce crate's integration tests share: where the repository
-//! is, and running the C compiler and Python on generated code.
+//! is, running the C compiler and Python on generated code, and running
+//! the command line on a document of any XTCE version.
 //!
 //! Each test file that uses it says `mod support;`, and not every one uses
 //! all of it.
@@ -280,4 +281,192 @@ pub fn unhex(h: &str) -> Vec<u8> {
         .step_by(2)
         .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
         .collect()
+}
+
+/// The namespace of XTCE 1.1, which tcs-xtce refuses.
+pub const NS11: &str = "http://www.omg.org/space/xtce";
+
+/// The namespace of XTCE 1.2.
+pub const NS12: &str = "http://www.omg.org/spec/XTCE/20180204";
+
+/// The namespace of XTCE 1.3.
+pub const NS13: &str = "http://www.omg.org/spec/XTCE/20250214";
+
+/// Makes a document: a SpaceSystem in a namespace, holding some XTCE.
+///
+/// # Arguments
+///
+/// * `ns`     - The XTCE namespace.
+/// * `inside` - What the SpaceSystem holds.
+///
+/// # Returns
+///
+/// The document.
+pub fn doc(ns: &str, inside: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <SpaceSystem xmlns=\"{ns}\" name=\"Demo\">\n{inside}\n\
+         </SpaceSystem>\n"
+    )
+}
+
+/// Runs the tcs-xtce command line on a document written to a file.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+/// * `opts` - Options before the file, a dump option among them.
+///
+/// # Returns
+///
+/// The exit status, standard output and standard error.
+pub fn cli<S: AsRef<str>>(text: &str, opts: &[S]) -> (i32, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mission.xtce");
+    std::fs::write(&path, text).unwrap();
+    let mut argv: Vec<String> =
+        opts.iter().map(|o| o.as_ref().to_string()).collect();
+    argv.push(path.to_string_lossy().into_owned());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = tcs_xtce::cli::run(&argv, &mut out, &mut err);
+    (
+        status,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+/// Checks that an older document is refused, naming an open point.
+///
+/// # Arguments
+///
+/// * `text`    - The older document.
+/// * `opts`    - Options before the file.
+/// * `tag`     - The point's tag, which the refusal must name.
+/// * `offered` - The readings the refusal must offer; none for a point
+///               tcs-xtce has no reading of, which it must say.
+///
+/// # Panics
+///
+/// If the document is read, or the refusal doesn't say so.
+pub fn refused<S: AsRef<str>>(
+    text: &str,
+    opts: &[S],
+    tag: &str,
+    offered: &[&str],
+) {
+    let (status, _, err) = cli(text, opts);
+    assert_eq!(status, 1, "{err}");
+    assert!(err.contains(&format!("{tag}:reject")), "{err}");
+    if offered.is_empty() {
+        assert!(err.contains("tcs-xtce has no reading of it"), "{err}");
+    }
+    for r in offered {
+        assert!(err.contains(r), "{err}");
+    }
+}
+
+/// Checks that an older document reads as its 1.3 equivalent does.
+///
+/// # Arguments
+///
+/// * `older` - The older document.
+/// * `newer` - The 1.3 equivalent.
+/// * `opts`  - Options before the file, for both.
+///
+/// # Panics
+///
+/// If the older document isn't read, or reads otherwise.
+pub fn same<S: AsRef<str>>(older: &str, newer: &str, opts: &[S]) {
+    let a = cli(older, opts);
+    let b = cli(newer, opts);
+    assert_eq!(a.0, 0, "{}", a.2);
+    assert_eq!(a, b);
+}
+
+/// A telemetry packet whose container's BinaryEncoding has attributes.
+///
+/// # Arguments
+///
+/// * `ns`    - The namespace of the document's version.
+/// * `order` - The BinaryEncoding's attributes, written out.
+///
+/// # Returns
+///
+/// The document.
+fn ordered(ns: &str, order: &str) -> String {
+    doc(
+        ns,
+        &format!(
+            r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="n" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <BinaryEncoding{order}>
+     <SizeInBits><FixedValue>8</FixedValue></SizeInBits>
+    </BinaryEncoding>
+    <EntryList>
+     <ParameterRefEntry parameterRef="n"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+        ),
+    )
+}
+
+/// Checks a container's own bit order in an older version's document:
+/// refused by default, offering ignore, and under ignore read as the 1.3
+/// document without it, left out with a note that counts it, or listed
+/// under --list-dropped.
+///
+/// # Arguments
+///
+/// * `ns`   - The namespace of the older version, 1.2's.
+/// * `also` - Readings its version's other points need, each as
+///            `ISSUE:RESOLUTION`.
+pub fn container_order(ns: &str, also: &[&str]) {
+    let lsb = r#" bitOrder="leastSignificantBitFirst""#;
+    let with = |extra: &[&str]| -> Vec<String> {
+        let mut o = vec!["--dump-containers".to_string()];
+        for r in also.iter().chain(extra) {
+            o.push("--resolve-open".to_string());
+            o.push((*r).to_string());
+        }
+        o
+    };
+    refused(
+        &ordered(ns, lsb),
+        &with(&[]),
+        "container-order",
+        &["ignore"],
+    );
+    let o = with(&["container-order:ignore"]);
+    let (status, out, err) = cli(&ordered(ns, lsb), &o);
+    assert_eq!(status, 0, "{err}");
+    let (_, want, _) = cli(&ordered(NS13, ""), &o);
+    assert_eq!(out, want);
+    assert!(
+        err.contains("note: 1 descriptive item of this XTCE"),
+        "{err}"
+    );
+    assert!(err.contains("--list-dropped"), "{err}");
+    let mut listed = o.clone();
+    listed.push("--list-dropped".to_string());
+    let (status, _, err) = cli(&ordered(ns, lsb), &listed);
+    assert_eq!(status, 0, "{err}");
+    assert!(err.contains("left out: "), "{err}");
+    assert!(err.contains("leastSignificantBitFirst"), "{err}");
+    // The default order says nothing 1.3 doesn't.
+    let (status, out, err) =
+        cli(&ordered(ns, r#" bitOrder="mostSignificantBitFirst""#), &o);
+    assert_eq!(status, 0, "{err}");
+    assert_eq!(out, want);
 }
