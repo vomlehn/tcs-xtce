@@ -19,7 +19,7 @@ use crate::model::{
 /// # Returns
 ///
 /// The bits, or `None` if it varies.
-pub fn fixed_bits(vt: &VType) -> Option<i64> {
+pub(crate) fn fixed_bits(vt: &VType) -> Option<i64> {
     match &vt.enc {
         Encoding::Array(e) => {
             let b = fixed_bits(&e.elem)?;
@@ -98,7 +98,7 @@ pub fn own_bits(it: &Item, recs: &Records) -> i64 {
 ///
 /// (position, furthest bit) after them, in bits from the Mark, or `None`
 /// when they depend on the data.
-pub fn static_end(
+pub(crate) fn static_end(
     items: &[Item],
     start: i64,
     recs: &Records,
@@ -155,7 +155,7 @@ pub fn static_end(
 /// # Returns
 ///
 /// The terms, none for an item that isn't a Cond.
-pub fn conds(it: &Item) -> Vec<Term> {
+pub(crate) fn conds(it: &Item) -> Vec<Term> {
     let Item::Cond(c) = it else {
         return Vec::new();
     };
@@ -175,7 +175,7 @@ pub fn conds(it: &Item) -> Vec<Term> {
 /// # Returns
 ///
 /// The bytes, for the value and those inside it.
-pub fn work_bytes(vt: &VType) -> i64 {
+pub(crate) fn work_bytes(vt: &VType) -> i64 {
     if let Encoding::Aggregate(e) = &vt.enc {
         if let Some(b) = &e.body {
             return b.work;
@@ -207,7 +207,7 @@ pub fn work_bytes(vt: &VType) -> i64 {
 /// # Returns
 ///
 /// The Span, or `None` for a size that only decoding the value tells.
-pub fn span_of(vt: &VType) -> Option<Span> {
+pub(crate) fn span_of(vt: &VType) -> Option<Span> {
     match &vt.enc {
         Encoding::Array(e) => fixed_bits(&e.elem).map(|each| Span {
             count: e.count.clone(),
@@ -231,7 +231,7 @@ pub fn span_of(vt: &VType) -> Option<Span> {
 /// A position among items, or a list of alternatives, as `alternatives`
 /// groups them.
 #[derive(Debug, Clone)]
-pub enum Alt {
+pub(crate) enum Alt {
     /// One item.
     One(Item),
     /// Alternatives: each a branch of items.
@@ -249,7 +249,7 @@ pub enum Alt {
 /// The items as `walk(inner=false)` gives them, but with each run of
 /// Conds that are alternatives (the same nonzero group) as one list of
 /// branches.
-pub fn alternatives(items: &[Item]) -> Vec<Alt> {
+pub(crate) fn alternatives(items: &[Item]) -> Vec<Alt> {
     let mut out: Vec<Alt> = Vec::new();
     let mut group = 0;
     for it in items {
@@ -305,7 +305,11 @@ pub fn max_bits(items: &[Item], recs: &Records) -> i64 {
 ///
 /// The furthest position after them, and the most bits they may occupy
 /// and encoding may use while transforming data, in bits from the Mark.
-pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
+pub(crate) fn measure(
+    items: &[Item],
+    start: i64,
+    recs: &Records,
+) -> (i64, i64) {
     /// Where the walk is.
     struct State {
         /// The position.
@@ -417,7 +421,7 @@ pub fn overlay_bytes(items: &[Item], group: i64, recs: &Records) -> i64 {
 /// # Returns
 ///
 /// The most bytes any group needs; 0 if there is none.
-pub fn most_overlay_bytes(items: &[Item], recs: &Records) -> i64 {
+pub(crate) fn most_overlay_bytes(items: &[Item], recs: &Records) -> i64 {
     items
         .iter()
         .map(|it| match it {
@@ -462,7 +466,7 @@ pub fn most_overlay_bytes(items: &[Item], recs: &Records) -> i64 {
 ///
 /// Unsupported, if transformed data in it may not start on a byte
 /// boundary even when the copy does.
-pub fn copy_alignment(
+pub(crate) fn copy_alignment(
     items: &[Item],
     start: i64,
     where_: &str,
@@ -516,7 +520,7 @@ fn misaligned<T>(where_: &str, name: &str) -> Result<T> {
 /// # Errors
 ///
 /// Unsupported, if transformed data may not start on a byte boundary.
-pub fn check_aligned(
+pub(crate) fn check_aligned(
     items: &[Item],
     where_: &str,
     recs: &Records,
@@ -544,7 +548,7 @@ pub fn check_aligned(
 /// # Returns
 ///
 /// Whether they do; false where that depends on the data.
-pub fn ends_on_byte(items: &[Item], recs: &Records) -> bool {
+pub(crate) fn ends_on_byte(items: &[Item], recs: &Records) -> bool {
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
     let mut mix = Mix::default();
     let end = walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix);
@@ -569,7 +573,7 @@ pub fn ends_on_byte(items: &[Item], recs: &Records) -> bool {
 /// # Errors
 ///
 /// As [`check_aligned`]'s.
-pub fn mixed_bit_order(
+pub(crate) fn mixed_bit_order(
     items: &[Item],
     where_: &str,
     recs: &Records,
@@ -605,7 +609,7 @@ pub fn mixed_bit_order(
 /// # Errors
 ///
 /// As [`check_aligned`]'s.
-pub fn fill_clash(
+pub(crate) fn fill_clash(
     items: &[Item],
     where_: &str,
     recs: &Records,
@@ -943,7 +947,10 @@ fn fully_occupied(items: &[Item], recs: &Records) -> bool {
 /// # Returns
 ///
 /// What such bits are, or `None` if there are none.
-pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
+pub(crate) fn unused_bits(
+    items: &[Item],
+    recs: &Records,
+) -> Option<&'static str> {
     // Before the walk, which takes any location that may skip bits as a
     // gap, though a later entry may fill it.
     if fully_occupied(items, recs) {
@@ -960,7 +967,7 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
 
 /// What [`unused_bits`] calls the bits after a packet's last entry in its
 /// byte.
-pub const TAIL_BITS: &str = "bits after the last entry in its byte";
+pub(crate) const TAIL_BITS: &str = "bits after the last entry in its byte";
 
 /// Finds where a packet's items end, in bits after a byte boundary.
 ///
@@ -1061,8 +1068,8 @@ fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
 /// `--match-implementation partial-byte-order:yamcs` copies Yamcs, so
 /// that the bits after it are the byte's most significant ones, or bits
 /// placed from the byte's most significant bit, so that they are its
-/// least significant ones. [`fill_clash`] refuses a byte that may hold
-/// both.
+/// least significant ones. Compiling the document refuses a byte that
+/// may hold both.
 ///
 /// # Arguments
 ///
@@ -1073,7 +1080,7 @@ fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
 ///
 /// `Some(true)` if the byte holds such a value; `Some(false)` if it holds
 /// none, or the packet ends on a byte boundary; `None` if it may hold
-/// either, or if the walk fails, as [`check_aligned`] refuses.
+/// either, or if the walk fails, as compiling the document refuses.
 pub fn tail_fill(items: &[Item], recs: &Records) -> Option<bool> {
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
     let mut mix = Mix {
@@ -1151,7 +1158,10 @@ fn partial_binary_end(vt: &VType) -> Option<bool> {
 /// # Returns
 ///
 /// The name of the value that holds such data, or `None`.
-pub fn binary_span_differs(items: &[Item], recs: &Records) -> Option<String> {
+pub(crate) fn binary_span_differs(
+    items: &[Item],
+    recs: &Records,
+) -> Option<String> {
     /// Walks items.
     ///
     /// # Arguments
@@ -1210,7 +1220,10 @@ pub fn binary_span_differs(items: &[Item], recs: &Records) -> Option<String> {
 /// # Returns
 ///
 /// The name of the value that holds such data, or `None`.
-pub fn partial_binary_in(items: &[Item], recs: &Records) -> Option<String> {
+pub(crate) fn partial_binary_in(
+    items: &[Item],
+    recs: &Records,
+) -> Option<String> {
     for it in items {
         let found = match it {
             Item::Value(v) if v.assembled == 0 => {
@@ -1244,7 +1257,7 @@ pub fn partial_binary_in(items: &[Item], recs: &Records) -> Option<String> {
 /// # Returns
 ///
 /// Whether they may.
-pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
+pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> bool {
     /// Where the walk is.
     struct State {
         /// The position, when known.
@@ -1909,7 +1922,7 @@ impl super::Compiler<'_> {
 ///
 /// Invalid, if an entry follows such data; unsupported, if such data is
 /// in a transformed container's bytes.
-pub fn check_rest_last(
+pub(crate) fn check_rest_last(
     items: &[Item],
     where_: &str,
     recs: &Records,

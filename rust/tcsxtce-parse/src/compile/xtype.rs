@@ -7,7 +7,7 @@ use crate::generated as x;
 
 /// A parameter type or an argument type, owned, as `inherited` gives it.
 #[derive(Debug, Clone, PartialEq)]
-pub enum XType {
+pub(crate) enum XType {
     /// A parameter type.
     P(Box<x::ParameterTypeSetChoice>),
     /// An argument type.
@@ -17,7 +17,7 @@ pub enum XType {
 /// A parameter type or an argument type, borrowed from an [`XType`], so
 /// that a match can look inside it.
 #[derive(Debug, Clone, Copy)]
-pub enum XRef<'a> {
+pub(crate) enum XRef<'a> {
     /// A parameter type.
     P(&'a x::ParameterTypeSetChoice),
     /// An argument type.
@@ -30,7 +30,7 @@ impl XType {
     /// # Returns
     ///
     /// The type, borrowed.
-    pub fn view(&self) -> XRef<'_> {
+    pub(crate) fn view(&self) -> XRef<'_> {
         match self {
             XType::P(p) => XRef::P(p),
             XType::A(a) => XRef::A(a),
@@ -47,7 +47,7 @@ impl XType {
     /// # Errors
     ///
     /// Fails if the type breaks a constraint of the schema.
-    pub fn write_xml(
+    pub(crate) fn write_xml(
         &self,
         w: &mut crate::xml::Writer<'_>,
     ) -> crate::xml::Result<()> {
@@ -92,7 +92,7 @@ macro_rules! each {
 
 /// An encoding of a value, as a type's choice of data encoding gives it.
 #[derive(Debug, Clone, Copy)]
-pub enum EncRef<'a> {
+pub(crate) enum EncRef<'a> {
     /// An IntegerDataEncoding.
     Int(&'a x::IntegerDataEncodingType),
     /// A FloatDataEncoding.
@@ -113,7 +113,7 @@ impl<'a> EncRef<'a> {
     /// # Returns
     ///
     /// Such as `IntegerDataEncoding`.
-    pub fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             EncRef::Int(_) => "IntegerDataEncoding",
             EncRef::Float(_) => "FloatDataEncoding",
@@ -127,7 +127,7 @@ impl<'a> EncRef<'a> {
     /// # Returns
     ///
     /// The bit order, if it gives one.
-    pub fn bit_order(&self) -> Option<x::BitOrderType> {
+    pub(crate) fn bit_order(&self) -> Option<x::BitOrderType> {
         match self {
             EncRef::Int(e) => e.bit_order,
             EncRef::Float(e) => e.bit_order,
@@ -143,7 +143,7 @@ impl<'a> EncRef<'a> {
     /// # Returns
     ///
     /// The byte order as written, if it gives one.
-    pub fn byte_order(&self) -> Option<&'a str> {
+    pub(crate) fn byte_order(&self) -> Option<&'a str> {
         match self {
             EncRef::Int(e) => e.byte_order.as_deref(),
             EncRef::Float(e) => e.byte_order.as_deref(),
@@ -160,7 +160,7 @@ impl<'a> EncRef<'a> {
     /// # Returns
     ///
     /// The ErrorDetectCorrect, if it has one.
-    pub fn edc(&self) -> Option<&x::ErrorDetectCorrectType> {
+    pub(crate) fn edc(&self) -> Option<&x::ErrorDetectCorrectType> {
         match self {
             EncRef::Int(e) => e.error_detect_correct.as_ref(),
             EncRef::Float(e) => e.error_detect_correct.as_ref(),
@@ -194,7 +194,7 @@ macro_rules! enc_of {
 
 /// A ValidRange, or an argument type's ValidRangeSet.
 #[derive(Debug, Clone, Copy)]
-pub enum ValidRanges<'a> {
+pub(crate) enum ValidRanges<'a> {
     /// An integer parameter type's ValidRange.
     Int(&'a x::IntegerDataValidRangeType),
     /// A float parameter type's ValidRange.
@@ -207,21 +207,21 @@ pub enum ValidRanges<'a> {
 
 /// One range of a [`ValidRanges`], as the Python reads it.
 #[derive(Debug, Clone, Copy)]
-pub struct Range {
+pub(crate) struct Range {
     /// minInclusive, as an int for an integer range.
-    pub min_inclusive: Option<f64>,
+    pub(crate) min_inclusive: Option<f64>,
     /// minInclusive of an integer range.
-    pub min_inclusive_int: Option<i64>,
+    pub(crate) min_inclusive_int: Option<i64>,
     /// minExclusive.
-    pub min_exclusive: Option<f64>,
+    pub(crate) min_exclusive: Option<f64>,
     /// maxInclusive, as a float.
-    pub max_inclusive: Option<f64>,
+    pub(crate) max_inclusive: Option<f64>,
     /// maxInclusive of an integer range.
-    pub max_inclusive_int: Option<i64>,
+    pub(crate) max_inclusive_int: Option<i64>,
     /// maxExclusive.
-    pub max_exclusive: Option<f64>,
+    pub(crate) max_exclusive: Option<f64>,
     /// validRangeAppliesToCalibrated: the range's, or its set's.
-    pub applies_to_calibrated: Option<bool>,
+    pub(crate) applies_to_calibrated: Option<bool>,
 }
 
 impl ValidRanges<'_> {
@@ -231,7 +231,7 @@ impl ValidRanges<'_> {
     /// # Returns
     ///
     /// It, if written; left out, the schema's default, true, applies.
-    pub fn applies_to_calibrated(&self) -> Option<bool> {
+    pub(crate) fn applies_to_calibrated(&self) -> Option<bool> {
         match self {
             ValidRanges::Int(r) => r.valid_range_applies_to_calibrated,
             ValidRanges::Float(r) => r.valid_range_applies_to_calibrated,
@@ -247,7 +247,7 @@ impl ValidRanges<'_> {
     /// A ValidRange's one range, or a ValidRangeSet's ranges, each with
     /// the validRangeAppliesToCalibrated that applies to it: the range's
     /// own, or for a set the set's, which XTCE puts on the set.
-    pub fn ranges(&self) -> Vec<Range> {
+    pub(crate) fn ranges(&self) -> Vec<Range> {
         let int = |lo: Option<i64>, hi: Option<i64>, a| Range {
             min_inclusive: lo.map(|v| v as f64),
             min_inclusive_int: lo,
@@ -312,14 +312,14 @@ impl ValidRanges<'_> {
     /// # Returns
     ///
     /// Whether they are.
-    pub fn integer(&self) -> bool {
+    pub(crate) fn integer(&self) -> bool {
         matches!(self, ValidRanges::Int(_) | ValidRanges::IntSet(_))
     }
 }
 
 /// The static alarm ranges of an alarm: plain, or a time's, with units.
 #[derive(Debug, Clone, Copy)]
-pub enum RangesRef<'a> {
+pub(crate) enum RangesRef<'a> {
     /// AlarmRangesType.
     Plain(&'a x::AlarmRangesType),
     /// TimeAlarmRangesType.
@@ -334,7 +334,7 @@ impl<'a> RangesRef<'a> {
     /// # Returns
     ///
     /// It, if given.
-    pub fn range_form(&self) -> Option<x::RangeFormType> {
+    pub(crate) fn range_form(&self) -> Option<x::RangeFormType> {
         match self {
             RangesRef::Plain(r) => r.range_form,
             RangesRef::Time(r) => r.range_form,
@@ -348,7 +348,7 @@ impl<'a> RangesRef<'a> {
     ///
     /// Each level's range, if given, in the order of [`crate::model::LEVELS`]
     /// after `normal`.
-    pub fn levels(&self) -> [Option<&'a x::FloatRangeType>; 5] {
+    pub(crate) fn levels(&self) -> [Option<&'a x::FloatRangeType>; 5] {
         match self {
             RangesRef::Plain(r) => [
                 r.watch_range.as_ref(),
@@ -379,7 +379,7 @@ impl<'a> RangesRef<'a> {
     /// # Returns
     ///
     /// The units, if they are a time's and given.
-    pub fn time_units(&self) -> Option<x::TimeUnitsType> {
+    pub(crate) fn time_units(&self) -> Option<x::TimeUnitsType> {
         match self {
             RangesRef::Time(r) => r.time_units,
             _ => None,
@@ -389,33 +389,33 @@ impl<'a> RangesRef<'a> {
 
 /// What an alarm definition has, for any kind of alarm.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct AlarmView<'a> {
+pub(crate) struct AlarmView<'a> {
     /// minViolations.
-    pub min_violations: Option<i64>,
+    pub(crate) min_violations: Option<i64>,
     /// minConformance.
-    pub min_conformance: Option<i64>,
+    pub(crate) min_conformance: Option<i64>,
     /// disabled.
-    pub disabled: Option<bool>,
+    pub(crate) disabled: Option<bool>,
     /// The AlarmConditions, if it has them.
-    pub conditions: Option<&'a x::AlarmConditionsType>,
+    pub(crate) conditions: Option<&'a x::AlarmConditionsType>,
     /// The CustomAlarm, if it has one.
-    pub custom: Option<&'a x::CustomAlarmType>,
+    pub(crate) custom: Option<&'a x::CustomAlarmType>,
     /// ChangeAlarmRanges.
-    pub change: Option<&'a x::ChangeAlarmRangesType>,
+    pub(crate) change: Option<&'a x::ChangeAlarmRangesType>,
     /// ChangePerSecondAlarmRanges, a time's.
-    pub change_per_second: Option<&'a x::TimeAlarmRangesType>,
+    pub(crate) change_per_second: Option<&'a x::TimeAlarmRangesType>,
     /// StaticAlarmRanges.
-    pub static_ranges: Option<RangesRef<'a>>,
+    pub(crate) static_ranges: Option<RangesRef<'a>>,
     /// AlarmMultiRanges.
-    pub multi: Option<&'a x::AlarmMultiRangesType>,
+    pub(crate) multi: Option<&'a x::AlarmMultiRangesType>,
     /// defaultAlarmLevel.
-    pub default_level: Option<x::ConcernLevelsType>,
+    pub(crate) default_level: Option<x::ConcernLevelsType>,
     /// EnumerationAlarmList.
-    pub enum_list: Option<&'a x::EnumerationAlarmListType>,
+    pub(crate) enum_list: Option<&'a x::EnumerationAlarmListType>,
     /// StringAlarmList.
-    pub string_list: Option<&'a x::StringAlarmListType>,
+    pub(crate) string_list: Option<&'a x::StringAlarmListType>,
     /// A context alarm's ContextMatch.
-    pub context_match: Option<&'a x::ContextMatchType>,
+    pub(crate) context_match: Option<&'a x::ContextMatchType>,
 }
 
 /// Fills in the fields every kind of alarm has.
@@ -505,7 +505,7 @@ macro_rules! contexts {
 /// An initialValue as the reader gives it: a number for an integer or
 /// float type, else text.
 #[derive(Debug, Clone, Copy)]
-pub enum InitialValue<'a> {
+pub(crate) enum InitialValue<'a> {
     /// The text of any other type's, or of a parameter's or argument's.
     Text(&'a str),
     /// An integer type's.
@@ -520,7 +520,7 @@ impl XType {
     /// # Returns
     ///
     /// The position.
-    pub fn at(&self) -> crate::xml::Pos {
+    pub(crate) fn at(&self) -> crate::xml::Pos {
         each!(self, t => t.at)
     }
 
@@ -529,7 +529,7 @@ impl XType {
     /// # Returns
     ///
     /// It, if the type has one.
-    pub fn initial_value(&self) -> Option<InitialValue<'_>> {
+    pub(crate) fn initial_value(&self) -> Option<InitialValue<'_>> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         use InitialValue::{Float, Int, Text};
@@ -570,7 +570,7 @@ impl XType {
     /// # Returns
     ///
     /// Such as `IntegerParameterType`.
-    pub fn kind(&self) -> &'static str {
+    pub(crate) fn kind(&self) -> &'static str {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         match self.view() {
@@ -606,7 +606,7 @@ impl XType {
     /// # Returns
     ///
     /// Its name attribute.
-    pub fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         each!(self, t => &t.name)
     }
 
@@ -615,7 +615,7 @@ impl XType {
     /// # Returns
     ///
     /// It, if the type has one.
-    pub fn aliases(&self) -> Option<&x::AliasSetType> {
+    pub(crate) fn aliases(&self) -> Option<&x::AliasSetType> {
         each!(self, t => t.alias_set.as_ref())
     }
 
@@ -624,7 +624,7 @@ impl XType {
     /// # Returns
     ///
     /// It, if the type has one, empty or not.
-    pub fn base_type(&self) -> Option<&str> {
+    pub(crate) fn base_type(&self) -> Option<&str> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         match self.view() {
@@ -671,7 +671,7 @@ impl XType {
     /// # Panics
     ///
     /// If the base type is of another kind, which the caller checks first.
-    pub fn inherit(&self, base: &XType) -> XType {
+    pub(crate) fn inherit(&self, base: &XType) -> XType {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         /// Inherits within one kind of a choice.
@@ -723,7 +723,9 @@ impl XType {
     /// # Returns
     ///
     /// It, if the type has one.
-    pub fn ancillary_data_set(&self) -> Option<&x::AncillaryDataSetType> {
+    pub(crate) fn ancillary_data_set(
+        &self,
+    ) -> Option<&x::AncillaryDataSetType> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         match self.view() {
@@ -766,7 +768,7 @@ impl XType {
     ///
     /// The encoding, or `None` if it has none (or is a time, array or
     /// aggregate).
-    pub fn data_encoding(&self) -> Option<EncRef<'_>> {
+    pub(crate) fn data_encoding(&self) -> Option<EncRef<'_>> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         match self.view() {
@@ -820,7 +822,7 @@ impl XType {
     /// # Returns
     ///
     /// Each, if given; `None`s for other kinds.
-    pub fn int_size(&self) -> (Option<i64>, Option<bool>) {
+    pub(crate) fn int_size(&self) -> (Option<i64>, Option<bool>) {
         match self.view() {
             XRef::P(x::ParameterTypeSetChoice::IntegerParameterType(t)) => {
                 (t.size_in_bits, t.signed)
@@ -839,7 +841,7 @@ impl XType {
     /// # Returns
     ///
     /// The size, if written; `None` for other kinds.
-    pub fn float_size(&self) -> Option<i64> {
+    pub(crate) fn float_size(&self) -> Option<i64> {
         let size = match self.view() {
             XRef::P(x::ParameterTypeSetChoice::FloatParameterType(t)) => {
                 t.size_in_bits
@@ -858,7 +860,7 @@ impl XType {
     /// # Returns
     ///
     /// It, if the type has a ToString; `None` for other kinds.
-    pub fn number_format(&self) -> Option<&x::NumberFormatType> {
+    pub(crate) fn number_format(&self) -> Option<&x::NumberFormatType> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         match self.view() {
@@ -876,7 +878,7 @@ impl XType {
     /// # Returns
     ///
     /// It, for an integer or float type that has one.
-    pub fn valid_ranges(&self) -> Option<ValidRanges<'_>> {
+    pub(crate) fn valid_ranges(&self) -> Option<ValidRanges<'_>> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         match self.view() {
@@ -901,7 +903,7 @@ impl XType {
     /// # Returns
     ///
     /// It, for an enumerated type.
-    pub fn enumeration_list(&self) -> Option<&x::EnumerationListType> {
+    pub(crate) fn enumeration_list(&self) -> Option<&x::EnumerationListType> {
         match self.view() {
             XRef::P(x::ParameterTypeSetChoice::EnumeratedParameterType(t)) => {
                 Some(&t.enumeration_list)
@@ -918,7 +920,7 @@ impl XType {
     /// # Returns
     ///
     /// Each, if given.
-    pub fn bool_strings(&self) -> (Option<&str>, Option<&str>) {
+    pub(crate) fn bool_strings(&self) -> (Option<&str>, Option<&str>) {
         match self.view() {
             XRef::P(x::ParameterTypeSetChoice::BooleanParameterType(t)) => (
                 t.one_string_value.as_deref(),
@@ -938,7 +940,7 @@ impl XType {
     ///
     /// The UnitSet, or `None` if it gives none or its kind has none (a
     /// time, array or aggregate).
-    pub fn unit_set(&self) -> Option<&x::UnitSetType> {
+    pub(crate) fn unit_set(&self) -> Option<&x::UnitSetType> {
         use x::ArgumentTypeSetChoice as A;
         use x::ParameterTypeSetChoice as P;
         match self.view() {
@@ -969,7 +971,7 @@ impl XType {
     ///
     /// `Some` of the size given, or of `None` where it gives none, for an
     /// integer type; `None` for the other kinds.
-    pub fn integer_size_in_bits(&self) -> Option<Option<i64>> {
+    pub(crate) fn integer_size_in_bits(&self) -> Option<Option<i64>> {
         match self.view() {
             XRef::P(x::ParameterTypeSetChoice::IntegerParameterType(t)) => {
                 Some(t.size_in_bits)
@@ -987,7 +989,7 @@ impl XType {
     ///
     /// `Some` of the width in bits, or of `None` where it gives none,
     /// for a string type; `None` for the other kinds.
-    pub fn character_width(&self) -> Option<Option<u32>> {
+    pub(crate) fn character_width(&self) -> Option<Option<u32>> {
         let bits = |w: &Option<x::CharacterWidthType>| {
             w.map(|w| match w {
                 x::CharacterWidthType::V8 => 8,
@@ -1013,7 +1015,7 @@ impl XType {
     ///
     /// Its restrictionPattern and its SizeRangeInCharacters, each if it
     /// has one; `None`s for other kinds.
-    pub fn string_constraints(
+    pub(crate) fn string_constraints(
         &self,
     ) -> (Option<&str>, Option<&x::IntegerRangeType>) {
         match self.view() {
@@ -1034,7 +1036,7 @@ impl XType {
     /// # Returns
     ///
     /// Each, if given; `None`s for other kinds.
-    pub fn time(
+    pub(crate) fn time(
         &self,
     ) -> (Option<&x::EncodingType>, Option<&x::ReferenceTimeType>) {
         use x::ArgumentTypeSetChoice as A;
@@ -1061,7 +1063,7 @@ impl XType {
     /// # Returns
     ///
     /// It, for an aggregate type.
-    pub fn member_list(&self) -> Option<&x::MemberListType> {
+    pub(crate) fn member_list(&self) -> Option<&x::MemberListType> {
         match self.view() {
             XRef::P(x::ParameterTypeSetChoice::AggregateParameterType(t)) => {
                 Some(&t.member_list)
@@ -1079,7 +1081,7 @@ impl XType {
     ///
     /// The default alarm, and the context alarms; `None` for each the
     /// type doesn't give, and for argument types, which have no alarms.
-    pub fn alarms(
+    pub(crate) fn alarms(
         &self,
     ) -> (Option<AlarmView<'_>>, Option<Vec<AlarmView<'_>>>) {
         use x::ParameterTypeSetChoice as P;
@@ -1164,7 +1166,7 @@ impl XType {
 
 /// An array type: its element type's reference and its dimensions.
 #[derive(Debug, Clone, Copy)]
-pub enum ArrayRef<'a> {
+pub(crate) enum ArrayRef<'a> {
     /// An array parameter type.
     P(&'a x::ArrayParameterType),
     /// An array argument type.
@@ -1177,7 +1179,7 @@ impl XType {
     /// # Returns
     ///
     /// It, for an array type.
-    pub fn array(&self) -> Option<ArrayRef<'_>> {
+    pub(crate) fn array(&self) -> Option<ArrayRef<'_>> {
         match self.view() {
             XRef::P(x::ParameterTypeSetChoice::ArrayParameterType(t)) => {
                 Some(ArrayRef::P(t))

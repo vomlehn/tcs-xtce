@@ -17,7 +17,7 @@ use crate::pyfmt::repr;
 /// A JSON value, as RFC 8259 defines one, with an object's members kept
 /// in the order they are written.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Json {
+pub(crate) enum Json {
     /// `null`.
     Null,
     /// `true` or `false`.
@@ -147,7 +147,7 @@ impl<'de> Deserialize<'de> for Json {
 /// # Errors
 ///
 /// What is wrong with it and where, as serde_json says.
-pub fn parse(text: &str) -> std::result::Result<Json, String> {
+pub(crate) fn parse(text: &str) -> std::result::Result<Json, String> {
     let mut d = serde_json::Deserializer::from_str(text);
     let v = Json::deserialize(&mut d).map_err(|e| e.to_string())?;
     d.end().map_err(|e| e.to_string())?;
@@ -178,7 +178,7 @@ pub fn parse(text: &str) -> std::result::Result<Json, String> {
 /// `--resolve-open initial-array-count` says for an array whose count
 /// another value gives, and `--resolve-open json-dimensions` for an array
 /// of more than one dimension.
-pub fn compound_initial(
+pub(crate) fn compound_initial(
     vt: &VType,
     text: &str,
     base: Option<&Lit>,
@@ -208,7 +208,7 @@ pub fn compound_initial(
 /// # Errors
 ///
 /// As [`compound_initial`]'s.
-pub fn compound_value(
+pub(crate) fn compound_value(
     vt: &VType,
     text: &str,
     base: Option<&Lit>,

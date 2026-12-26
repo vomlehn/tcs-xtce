@@ -144,6 +144,15 @@ fail; each says how to get the old behaviour back where there is a way.
 - tcs-xtcee keeps its settings in `~/.tcs/tcs-xtcee/settings`; a file in
   the old place, under `$XDG_CONFIG_HOME`, is not read, so move it.
   ([#118](https://github.com/vomlehn/tcs-xtce/pull/118))
+- In Rust, `tcsxtce_parse::compile` keeps its internals to itself: what
+  only it uses is no longer public. The modules `bind`, `checks`,
+  `commanding`, `commands`, `container_segments`, `containers`, `fit`,
+  `inherit`, `json`, `number_format`, `streams` and `xtype` (with
+  `XType` and `XType::view`) are private, as are most items of
+  `criteria`, `layout`, `mission` and `types` and most of `Compiler`'s
+  fields. `Compiler`, `SourceDocument`, `compile_documents`, `scoped`
+  and the functions tcs-xtce's generators call stay public. Nothing
+  changes in what a document is read as.
 
 ### Added
 

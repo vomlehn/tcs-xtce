@@ -37,7 +37,7 @@ use crate::xml::Pos;
 /// Why `included-assignment:reject` rejects a value an argument
 /// assignment fixes in a conditional or repeated copy of an included
 /// container.
-pub const INCLUDED_ASSIGNMENT: &str =
+pub(crate) const INCLUDED_ASSIGNMENT: &str =
     "a value an argument assignment fixes is in a conditional or repeated \
      copy of a container another meta-command includes, where it is a field \
      the codec checks by one reading and written by the codec alone by \
@@ -252,7 +252,7 @@ fn span_dyns(s: &[crate::model::Span]) -> Vec<DynSize> {
 /// # Returns
 ///
 /// The DynSizes.
-pub fn item_dyns(it: &Item, recs: &Records) -> Vec<DynSize> {
+pub(crate) fn item_dyns(it: &Item, recs: &Records) -> Vec<DynSize> {
     let mut dyns: Vec<DynSize> = Vec::new();
     match it {
         Item::Transform(t) => dyns.extend(t.get(recs).dyn_.iter().cloned()),
@@ -1155,7 +1155,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// Their keys, in document order.
-    pub fn tc_only_keys(&self) -> Vec<Key> {
+    pub(crate) fn tc_only_keys(&self) -> Vec<Key> {
         self.tc_containers
             .keys()
             .iter()

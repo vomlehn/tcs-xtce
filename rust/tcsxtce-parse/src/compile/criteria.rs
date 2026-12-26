@@ -36,24 +36,24 @@ use crate::model::{
 use crate::pyfmt::repr;
 
 /// Gives the key of an argument from its name, in a command.
-pub type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
+pub(crate) type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
 
 /// What a criterion's or IncludeCondition's reference is, for
 /// [`Compiler::value_ref_whole`]'s messages.
-pub const CRITERION: &str = "a criterion or IncludeCondition on";
+pub(crate) const CRITERION: &str = "a criterion or IncludeCondition on";
 
 /// A reference to a value of the packet, as any of XTCE's reference
 /// elements gives it.
 #[derive(Debug, Clone)]
 pub struct XRef {
     /// Whether it names an argument rather than a parameter.
-    pub arg: bool,
+    pub(crate) arg: bool,
     /// The reference as written.
-    pub name: String,
+    pub(crate) name: String,
     /// Which instance: 0 the last decoded, -1 the one before.
-    pub instance: i64,
+    pub(crate) instance: i64,
     /// useCalibratedValue, if given.
-    pub calibrated: Option<bool>,
+    pub(crate) calibrated: Option<bool>,
 }
 
 impl XRef {
@@ -66,7 +66,7 @@ impl XRef {
     /// # Returns
     ///
     /// The reference.
-    pub fn param(r: &x::ParameterInstanceRefType) -> Self {
+    pub(crate) fn param(r: &x::ParameterInstanceRefType) -> Self {
         XRef {
             arg: false,
             name: r.parameter_ref.clone(),
@@ -84,7 +84,7 @@ impl XRef {
     /// # Returns
     ///
     /// The reference.
-    pub fn comparison(c: &x::ComparisonType) -> Self {
+    pub(crate) fn comparison(c: &x::ComparisonType) -> Self {
         XRef {
             arg: false,
             name: c.parameter_ref.clone(),
@@ -102,7 +102,7 @@ impl XRef {
     /// # Returns
     ///
     /// The reference.
-    pub fn argument(r: &x::ArgumentInstanceRefType) -> Self {
+    pub(crate) fn argument(r: &x::ArgumentInstanceRefType) -> Self {
         XRef {
             arg: true,
             name: r.argument_ref.clone(),
@@ -120,7 +120,7 @@ impl XRef {
     /// # Returns
     ///
     /// The reference: to a parameter or an argument.
-    pub fn arg_comparison(c: &x::ArgumentComparisonType) -> Self {
+    pub(crate) fn arg_comparison(c: &x::ArgumentComparisonType) -> Self {
         match &c.choice {
             x::ArgumentComparisonChoice::ParameterInstanceRef(p) => {
                 XRef::param(p)
@@ -134,7 +134,7 @@ impl XRef {
 
 /// An input of a custom algorithm, of either kind of InputSet.
 #[derive(Debug, Clone, Copy)]
-pub enum InputRef<'b> {
+pub(crate) enum InputRef<'b> {
     /// A Constant.
     Const(&'b x::ConstantType),
     /// An InputParameterInstanceRef.
@@ -171,7 +171,7 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
 /// # Arguments
 ///
 /// * `shape` - The inputs, in order; each one's `ident` is set.
-pub fn name_inputs(shape: &mut [HookInput]) {
+pub(crate) fn name_inputs(shape: &mut [HookInput]) {
     // C's struct also has `has_<x>` and `<x>_len` fields, and its caller
     // `in` and `out`: no input's names may be another's.
     let mut used: HashSet<String> =
@@ -225,7 +225,7 @@ fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
 /// # Returns
 ///
 /// The error, always.
-pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
+pub(crate) fn computed<T>(where_: &str, what: &str) -> Result<T> {
     unsupported(format!("{where_}: {what}, which the packet computes"))
 }
 
@@ -240,7 +240,7 @@ pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
 /// # Returns
 ///
 /// The name.
-pub fn input_name(ch: &InputRef<'_>) -> String {
+pub(crate) fn input_name(ch: &InputRef<'_>) -> String {
     match ch {
         InputRef::Param(v) => v
             .input_name
@@ -294,7 +294,7 @@ fn input_text(ch: &InputRef<'_>) -> String {
 /// # Errors
 ///
 /// Invalid, naming the first two inputs found with one name.
-pub fn distinct_input_names(
+pub(crate) fn distinct_input_names(
     inputs: &[InputRef<'_>],
     what: &str,
     where_: &str,
@@ -330,7 +330,7 @@ pub fn distinct_input_names(
 /// # Returns
 ///
 /// Its inputs, in order.
-pub fn inputs_of(alg: &x::InputAlgorithmType) -> Vec<InputRef<'_>> {
+pub(crate) fn inputs_of(alg: &x::InputAlgorithmType) -> Vec<InputRef<'_>> {
     set_inputs(alg.input_set.as_ref())
 }
 
@@ -343,7 +343,7 @@ pub fn inputs_of(alg: &x::InputAlgorithmType) -> Vec<InputRef<'_>> {
 /// # Returns
 ///
 /// Its inputs, in order; none without one.
-pub fn set_inputs(set: Option<&x::InputSetType>) -> Vec<InputRef<'_>> {
+pub(crate) fn set_inputs(set: Option<&x::InputSetType>) -> Vec<InputRef<'_>> {
     set.into_iter()
         .flat_map(|s| s.items.iter())
         .map(|ch| match ch {
@@ -364,7 +364,9 @@ pub fn set_inputs(set: Option<&x::InputSetType>) -> Vec<InputRef<'_>> {
 /// # Returns
 ///
 /// Its inputs, in order.
-pub fn arg_inputs_of(alg: &x::ArgumentInputAlgorithmType) -> Vec<InputRef<'_>> {
+pub(crate) fn arg_inputs_of(
+    alg: &x::ArgumentInputAlgorithmType,
+) -> Vec<InputRef<'_>> {
     use x::ArgumentInputSetChoice as I;
     alg.input_set
         .iter()
@@ -379,7 +381,7 @@ pub fn arg_inputs_of(alg: &x::ArgumentInputAlgorithmType) -> Vec<InputRef<'_>> {
 
 /// Match criteria of any of the forms XTCE gives them.
 #[derive(Debug, Clone, Copy)]
-pub enum CritRef<'b> {
+pub(crate) enum CritRef<'b> {
     /// A Comparison.
     Comparison(&'b x::ComparisonType),
     /// A ComparisonList.
@@ -408,7 +410,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn match_criteria(m: &'b x::MatchCriteriaType) -> Self {
+    pub(crate) fn match_criteria(m: &'b x::MatchCriteriaType) -> Self {
         match &m.choice {
             x::MatchCriteriaChoice::Comparison(c) => CritRef::Comparison(c),
             x::MatchCriteriaChoice::ComparisonList(c) => CritRef::List(c),
@@ -426,7 +428,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn restriction(m: &'b x::RestrictionCriteriaType) -> Self {
+    pub(crate) fn restriction(m: &'b x::RestrictionCriteriaType) -> Self {
         use x::RestrictionCriteriaChoice as R;
         match &m.choice {
             R::Comparison(c) => CritRef::Comparison(c),
@@ -445,7 +447,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn transmission(m: &'b x::TransmissionConstraintType) -> Self {
+    pub(crate) fn transmission(m: &'b x::TransmissionConstraintType) -> Self {
         use x::TransmissionConstraintChoice as C;
         match &m.choice {
             C::Comparison(c) => CritRef::Comparison(c),
@@ -464,7 +466,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn context(m: &'b x::ContextMatchType) -> Self {
+    pub(crate) fn context(m: &'b x::ContextMatchType) -> Self {
         use x::ContextMatchChoice as C;
         match &m.choice {
             C::Comparison(c) => CritRef::Comparison(c),
@@ -483,7 +485,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn lookup(m: &'b x::DiscreteLookupType) -> Self {
+    pub(crate) fn lookup(m: &'b x::DiscreteLookupType) -> Self {
         use x::DiscreteLookupChoice as D;
         match &m.choice {
             D::Comparison(c) => CritRef::Comparison(c),
@@ -502,7 +504,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn arg_match(m: &'b x::ArgumentMatchCriteriaType) -> Self {
+    pub(crate) fn arg_match(m: &'b x::ArgumentMatchCriteriaType) -> Self {
         use x::ArgumentMatchCriteriaChoice as A;
         match &m.choice {
             A::Comparison(c) => CritRef::AComparison(c),
@@ -521,7 +523,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn arg_lookup(m: &'b x::ArgumentDiscreteLookupType) -> Self {
+    pub(crate) fn arg_lookup(m: &'b x::ArgumentDiscreteLookupType) -> Self {
         use x::ArgumentDiscreteLookupChoice as A;
         match &m.choice {
             A::Comparison(c) => CritRef::AComparison(c),
@@ -535,7 +537,7 @@ impl<'b> CritRef<'b> {
 /// One alternative of a BooleanExpression, or of its ANDedConditions or
 /// ORedConditions.
 #[derive(Debug, Clone, Copy)]
-pub enum BoolRef<'b> {
+pub(crate) enum BoolRef<'b> {
     /// A Condition.
     Condition(&'b x::ComparisonCheckType),
     /// ANDedConditions.
@@ -567,7 +569,7 @@ pub enum BoolRef<'b> {
 ///
 /// Unsupported, if a step names no member or element of the type it is
 /// applied to, or an index is out of range.
-pub fn walk_members(
+pub(crate) fn walk_members(
     vt: &Arc<VType>,
     members: &[Step],
     what: &str,
@@ -715,7 +717,7 @@ pub fn walk_members(
 ///
 /// Unsupported, if the instance is negative and neither `instance-past`
 /// is `from-latest` nor `instance-zero` is `last`.
-pub fn check_past(
+pub(crate) fn check_past(
     instance: i64,
     name: &str,
     where_: &str,
@@ -772,7 +774,7 @@ pub fn check_past(
 ///
 /// Unsupported, if the instance is positive, or before the first; or
 /// where `instance-zero` or `instance-past` refuses it.
-pub fn instance_of(
+pub(crate) fn instance_of(
     scope: &[Shared<Local>],
     key: &str,
     instance: i64,
@@ -1225,7 +1227,7 @@ fn outside<T>(vt: &VType, text: &str, where_: &str) -> Result<T> {
 /// How a comparison with `useCalibratedValue` false reads a value: its
 /// raw value is what its encoding holds, before any calibrator.
 #[derive(Debug, Clone)]
-pub enum RawForm {
+pub(crate) enum RawForm {
     /// The value held is the raw value itself: an uncalibrated integer
     /// or enumeration on an integer encoding, an uncalibrated float on a
     /// float encoding, a string held as text and binary data.
@@ -1269,7 +1271,7 @@ fn is_time(vt: &VType) -> bool {
 /// # Returns
 ///
 /// Whether it is.
-pub fn raw_is_value(vt: &VType, resolve: &Resolutions) -> bool {
+pub(crate) fn raw_is_value(vt: &VType, resolve: &Resolutions) -> bool {
     matches!(vt.enc, Encoding::String(_))
         && matches!(vt.kind.as_str(), "int" | "float")
         && resolve.is("raw-text", "number")
@@ -1291,7 +1293,11 @@ pub fn raw_is_value(vt: &VType, resolve: &Resolutions) -> bool {
 ///
 /// Unsupported, for a raw value tcs-xtce doesn't keep: one of an
 /// aggregate or array as a whole.
-pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
+pub(crate) fn raw_form(
+    vt: &VType,
+    pkey: &str,
+    where_: &str,
+) -> Result<RawForm> {
     let kind = vt.kind.as_str();
     let plain = vt.calibrator.is_none();
     match &vt.enc {
@@ -1359,7 +1365,7 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
 /// `--resolve-open integer-prefix:reject`, the default, for an integer in
 /// a prefixed form (`0x`, `0o` or `0b`), and under `double-overflow:reject`
 /// for a float too large for a double.
-pub fn raw_literal(
+pub(crate) fn raw_literal(
     vt: &VType,
     form: &RawForm,
     text: &str,
@@ -1648,7 +1654,7 @@ fn c_unescape(
 /// # Returns
 ///
 /// The words, such as "1 to 256 characters".
-pub fn chars_text(lo: i64, hi: i64) -> String {
+pub(crate) fn chars_text(lo: i64, hi: i64) -> String {
     if hi == i64::MAX {
         format!("{lo} or more characters")
     } else {
@@ -1684,7 +1690,7 @@ pub fn chars_text(lo: i64, hi: i64) -> String {
 /// another value gives, as `--resolve-open initial-binary-size:reject`
 /// says; and as [`super::json::compound_initial`]'s for an array or an
 /// aggregate.
-pub fn initial(
+pub(crate) fn initial(
     vt: &VType,
     value: InitialValue<'_>,
     where_: &str,
@@ -1729,7 +1735,7 @@ pub fn initial(
 /// # Errors
 ///
 /// As [`initial`]'s.
-pub fn value_text(
+pub(crate) fn value_text(
     vt: &VType,
     text: &str,
     here: &str,
@@ -1765,7 +1771,7 @@ pub fn value_text(
 /// # Errors
 ///
 /// As [`initial`]'s.
-pub fn scalar_initial(
+pub(crate) fn scalar_initial(
     vt: &VType,
     value: InitialValue<'_>,
     where_: &str,
@@ -1869,7 +1875,7 @@ pub fn scalar_initial(
 ///
 /// Invalid, if it has a character its character set can't hold, doesn't
 /// fit, has too few or too many characters, or doesn't match the pattern.
-pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
+pub(crate) fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
     let charset = match &vt.enc {
         Encoding::String(e) => e.charset.as_str(),
         _ => "UTF-8",
@@ -2031,7 +2037,7 @@ fn digits(s: &str) -> (&str, &str) {
 ///          that order, each `None` where it has none.
 /// * `.2` - The digits of its seconds, with any fraction, or `None` where
 ///          it has none.
-pub type XsDuration<'a> = (bool, [Option<&'a str>; 5], Option<&'a str>);
+pub(crate) type XsDuration<'a> = (bool, [Option<&'a str>; 5], Option<&'a str>);
 
 /// Reads an xs:duration.
 ///
@@ -2043,7 +2049,7 @@ pub type XsDuration<'a> = (bool, [Option<&'a str>; 5], Option<&'a str>);
 ///
 /// Whether it is negative, the digits of its years, months, days, hours
 /// and minutes, and those of its seconds, or `None` if it isn't one.
-pub fn xs_duration(s: &str) -> Option<XsDuration<'_>> {
+pub(crate) fn xs_duration(s: &str) -> Option<XsDuration<'_>> {
     if s.ends_with('P') || s.ends_with('T') {
         return None;
     }
@@ -2747,7 +2753,7 @@ fn check_valid(vt: &VType, v: &Num, text: &str, where_: &str) -> Result<()> {
 
 /// The value a reference names: the Local that holds it, the path to it
 /// there, its type and its name for messages.
-pub type Found = (Shared<Local>, Vec<PathStep>, Arc<VType>, String);
+pub(crate) type Found = (Shared<Local>, Vec<PathStep>, Arc<VType>, String);
 
 /// Compares a value with an enumeration label that stands for more than
 /// one raw value: equal to it is equal to any of them, and unequal to it
@@ -3079,7 +3085,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it is of an unsupported form, or uses a value that
     /// isn't decoded before it.
-    pub fn match_(
+    pub(crate) fn match_(
         &mut self,
         mc: CritRef<'_>,
         path: &Key,
@@ -3211,7 +3217,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if it is of an unsupported form.
-    pub fn boolean(
+    pub(crate) fn boolean(
         &mut self,
         c: BoolRef<'_>,
         path: &Key,
@@ -3404,7 +3410,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if it isn't decoded before.
-    pub fn value_ref_whole(
+    pub(crate) fn value_ref_whole(
         &self,
         r: &XRef,
         path: &Key,
@@ -3589,7 +3595,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if the value isn't in the packet, or the reference
     /// doesn't resolve.
-    pub fn input_local(
+    pub(crate) fn input_local(
         &self,
         ch: &InputRef<'_>,
         path: &Key,
@@ -3635,7 +3641,7 @@ impl Compiler<'_> {
     /// of a raw value tcs-xtce doesn't keep, or it orders a label of more
     /// than one raw value.
     #[allow(clippy::too_many_arguments)] // a comparison and its context
-    pub fn comparison(
+    pub(crate) fn comparison(
         &mut self,
         r: &XRef,
         op: &str,
@@ -4525,7 +4531,7 @@ impl Compiler<'_> {
     /// whole, or is a raw value tcs-xtce doesn't keep; Invalid, if two
     /// inputs have one name ([`distinct_input_names`]).
     #[allow(clippy::too_many_arguments)] // the inputs and their context
-    pub fn hook_inputs(
+    pub(crate) fn hook_inputs(
         &mut self,
         hook: Shared<Hook>,
         inputs: &[InputRef<'_>],
@@ -4672,7 +4678,7 @@ impl Compiler<'_> {
     /// `--resolve-open checksum-input:reject`), or is refused as
     /// [`Compiler::hook_inputs`] refuses it.
     #[allow(clippy::too_many_arguments)] // the inputs and their context
-    pub fn bytes_hook_inputs(
+    pub(crate) fn bytes_hook_inputs(
         &mut self,
         hook: Shared<Hook>,
         inputs: &[InputRef<'_>],

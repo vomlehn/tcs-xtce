@@ -335,6 +335,20 @@ href="https://github.com/vomlehn/tcs-xtce/pull/119">#119</a>)</li>
 <code>~/.tcs/tcs-xtcee/settings</code>; a file in the old place, under
 <code>$XDG_CONFIG_HOME</code>, is not read, so move it. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/118">#118</a>)</li>
+<li>In Rust, <code>tcsxtce_parse::compile</code> keeps its internals to
+itself: what only it uses is no longer public. The modules
+<code>bind</code>, <code>checks</code>, <code>commanding</code>,
+<code>commands</code>, <code>container_segments</code>,
+<code>containers</code>, <code>fit</code>, <code>inherit</code>,
+<code>json</code>, <code>number_format</code>, <code>streams</code> and
+<code>xtype</code> (with <code>XType</code> and
+<code>XType::view</code>) are private, as are most items of
+<code>criteria</code>, <code>layout</code>, <code>mission</code> and
+<code>types</code> and most of <code>Compiler</code>’s fields.
+<code>Compiler</code>, <code>SourceDocument</code>,
+<code>compile_documents</code>, <code>scoped</code> and the functions
+tcs-xtce’s generators call stay public. Nothing changes in what a
+document is read as.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
