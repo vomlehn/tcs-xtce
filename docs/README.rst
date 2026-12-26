@@ -21,8 +21,8 @@ each covers.
 - `Issues in the XTCE specifications <xtce-issues.html>`__: where XTCE's
   documents are undefined, incomplete, ambiguous or contradictory, and where.
 - `Differences between XTCE versions <xtce-version-differences.html>`__:
-  where XTCE 1.1, 1.2 and 1.3 differ, and what each difference means for
-  reading an older document.
+  where XTCE 1.2 and 1.3 differ, and what each difference means for
+  reading a 1.2 document.
 - `Issues with other XTCE implementations
   <xtce-implementation-issues.html>`__: where other tools that read XTCE
   depart from XTCE's documents.

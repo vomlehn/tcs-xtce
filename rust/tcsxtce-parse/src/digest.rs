@@ -285,6 +285,8 @@ pub fn encoding(data: &[u8]) -> Result<Vec<u8>> {
         text.text().replace("\r\n", "\n").replace('\r', "\n"),
     );
     let mut r = Reader::new(&text)?;
+    // A digest is of the text, of whatever XTCE version.
+    r.allow_earlier();
     let root = r.root()?;
     let mut scopes = Vec::new();
     let encoded = element(&mut r, &root, true, &mut scopes)?;

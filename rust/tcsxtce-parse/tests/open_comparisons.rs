@@ -414,13 +414,17 @@ fn a_condition_on_a_value_decoded_after_it_is_an_issue() {
     assert_unsupported(&text, "(contradictory 79)");
     assert_unsupported(&text, "Green Book (5.8.4)");
     assert_rejected(&text, "forward-condition:reject");
-    // One on a value the packet doesn't hold is unsupported, as before.
+    // One on a value the packet doesn't hold at all is undefined 168,
+    // which the Green Book settles, not yet supported.
     let other = text.replace(
         r#"<Comparison parameterRef="B" value="1"/>"#,
         r#"<Comparison parameterRef="Z" value="1"/>"#,
     );
     let got = resolved(&other, "").unwrap_err();
-    assert!(got.contains("which is not decoded before it"), "{got}");
+    assert!(got.contains("which this packet doesn't carry"), "{got}");
+    assert!(got.contains("(undefined 168;"), "{got}");
+    assert!(got.contains("not yet supported"), "{got}");
+    assert!(!got.contains("--resolve-open"), "{got}");
 }
 
 #[test]

@@ -38,9 +38,6 @@ and the XTCE 1.3 schema's CRC ``Polynomial`` is ``hexBinary`` (line 3924); the
 Element Description describes XTCE 1.1's form, which matters only for XTCE 1.1
 documents.
 
-Differences between XTCE versions that bear on it: `1112-094
-<xtce-version-differences.html#v1112-094>`__, `1112-099
-<xtce-version-differences.html#v1112-099>`__, `1112-103
-<xtce-version-differences.html#v1112-103>`__, `1213-029
+Differences between XTCE versions that bear on it: `1213-029
 <xtce-version-differences.html#v1213-029>`__, `1213-033
 <xtce-version-differences.html#v1213-033>`__.

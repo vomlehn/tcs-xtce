@@ -385,75 +385,76 @@ ul.auto-toc {
 <li><a class="reference internal" href="#running-the-parser" id="toc-entry-12">Running the parser</a></li>
 <li><a class="reference internal" href="#missions-in-several-documents" id="toc-entry-13">Missions in several documents</a></li>
 <li><a class="reference internal" href="#including-documents-xinclude" id="toc-entry-14">Including documents: XInclude</a></li>
-<li><a class="reference internal" href="#issues-in-the-documents" id="toc-entry-15">Issues in the documents</a></li>
-<li><a class="reference internal" href="#values-as-text-fields-by-name-and-packets-in-hexadecimal" id="toc-entry-16">Values as text, fields by name, and packets in hexadecimal</a></li>
-<li><a class="reference internal" href="#showing-values-as-text-numberformat" id="toc-entry-17">Showing values as text: NumberFormat</a></li>
-<li><a class="reference internal" href="#code-without-dynamic-allocation" id="toc-entry-18">Code without dynamic allocation</a></li>
-<li><a class="reference internal" href="#size-report" id="toc-entry-19">Size report</a></li>
+<li><a class="reference internal" href="#reading-xtce-1-2" id="toc-entry-15">Reading XTCE 1.2</a></li>
+<li><a class="reference internal" href="#issues-in-the-documents" id="toc-entry-16">Issues in the documents</a></li>
+<li><a class="reference internal" href="#values-as-text-fields-by-name-and-packets-in-hexadecimal" id="toc-entry-17">Values as text, fields by name, and packets in hexadecimal</a></li>
+<li><a class="reference internal" href="#showing-values-as-text-numberformat" id="toc-entry-18">Showing values as text: NumberFormat</a></li>
+<li><a class="reference internal" href="#code-without-dynamic-allocation" id="toc-entry-19">Code without dynamic allocation</a></li>
+<li><a class="reference internal" href="#size-report" id="toc-entry-20">Size report</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#using-the-generated-code" id="toc-entry-20">Using the generated code</a><ul>
-<li><a class="reference internal" href="#generated-packet-types" id="toc-entry-21">Generated packet types</a></li>
-<li><a class="reference internal" href="#methods" id="toc-entry-22">Methods</a></li>
-<li><a class="reference internal" href="#the-codec" id="toc-entry-23">The codec</a></li>
-<li><a class="reference internal" href="#batches" id="toc-entry-24">Batches</a></li>
-<li><a class="reference internal" href="#errors" id="toc-entry-25">Errors</a></li>
-<li><a class="reference internal" href="#canonical-text" id="toc-entry-26">Canonical text</a></li>
-<li><a class="reference internal" href="#reading-canonical-text-back" id="toc-entry-27">Reading canonical text back</a></li>
-<li><a class="reference internal" href="#integers-of-more-than-64-bits" id="toc-entry-28">Integers of more than 64 bits</a></li>
-<li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-29">CCSDS time codes (tcsccsds)</a></li>
-<li><a class="reference internal" href="#xtce-digest" id="toc-entry-30">xtce-digest</a></li>
-<li><a class="reference internal" href="#runtime-reference" id="toc-entry-31">Runtime reference</a></li>
+<li><a class="reference internal" href="#using-the-generated-code" id="toc-entry-21">Using the generated code</a><ul>
+<li><a class="reference internal" href="#generated-packet-types" id="toc-entry-22">Generated packet types</a></li>
+<li><a class="reference internal" href="#methods" id="toc-entry-23">Methods</a></li>
+<li><a class="reference internal" href="#the-codec" id="toc-entry-24">The codec</a></li>
+<li><a class="reference internal" href="#batches" id="toc-entry-25">Batches</a></li>
+<li><a class="reference internal" href="#errors" id="toc-entry-26">Errors</a></li>
+<li><a class="reference internal" href="#canonical-text" id="toc-entry-27">Canonical text</a></li>
+<li><a class="reference internal" href="#reading-canonical-text-back" id="toc-entry-28">Reading canonical text back</a></li>
+<li><a class="reference internal" href="#integers-of-more-than-64-bits" id="toc-entry-29">Integers of more than 64 bits</a></li>
+<li><a class="reference internal" href="#ccsds-time-codes-tcsccsds" id="toc-entry-30">CCSDS time codes (tcsccsds)</a></li>
+<li><a class="reference internal" href="#xtce-digest" id="toc-entry-31">xtce-digest</a></li>
+<li><a class="reference internal" href="#runtime-reference" id="toc-entry-32">Runtime reference</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#examples" id="toc-entry-32">Examples</a><ul>
-<li><a class="reference internal" href="#housekeeping" id="toc-entry-33"><tt class="docutils literal">housekeeping</tt></a></li>
-<li><a class="reference internal" href="#simple-string" id="toc-entry-34"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></li>
-<li><a class="reference internal" href="#to-from" id="toc-entry-35"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></li>
-<li><a class="reference internal" href="#variable-array" id="toc-entry-36"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></li>
-<li><a class="reference internal" href="#enum-labels" id="toc-entry-37"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></li>
-<li><a class="reference internal" href="#split-mission" id="toc-entry-38"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></li>
+<li><a class="reference internal" href="#examples" id="toc-entry-33">Examples</a><ul>
+<li><a class="reference internal" href="#housekeeping" id="toc-entry-34"><tt class="docutils literal">housekeeping</tt></a></li>
+<li><a class="reference internal" href="#simple-string" id="toc-entry-35"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></li>
+<li><a class="reference internal" href="#to-from" id="toc-entry-36"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></li>
+<li><a class="reference internal" href="#variable-array" id="toc-entry-37"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></li>
+<li><a class="reference internal" href="#enum-labels" id="toc-entry-38"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></li>
+<li><a class="reference internal" href="#split-mission" id="toc-entry-39"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#troubleshooting" id="toc-entry-39">Troubleshooting</a></li>
-<li><a class="reference internal" href="#conformance-to-xtce" id="toc-entry-40">Conformance to XTCE</a></li>
-<li><a class="reference internal" href="#what-tcs-xtce-supports" id="toc-entry-41">What tcs-xtce supports</a><ul>
-<li><a class="reference internal" href="#limitations" id="toc-entry-42">Limitations</a></li>
-<li><a class="reference internal" href="#supported-xtce" id="toc-entry-43">Supported XTCE</a></li>
-<li><a class="reference internal" href="#not-implemented" id="toc-entry-44">Not implemented</a></li>
-<li><a class="reference internal" href="#known-limitations" id="toc-entry-45">Known limitations</a></li>
-<li><a class="reference internal" href="#xtce-extensions" id="toc-entry-46">XTCE extensions</a></li>
+<li><a class="reference internal" href="#troubleshooting" id="toc-entry-40">Troubleshooting</a></li>
+<li><a class="reference internal" href="#conformance-to-xtce" id="toc-entry-41">Conformance to XTCE</a></li>
+<li><a class="reference internal" href="#what-tcs-xtce-supports" id="toc-entry-42">What tcs-xtce supports</a><ul>
+<li><a class="reference internal" href="#limitations" id="toc-entry-43">Limitations</a></li>
+<li><a class="reference internal" href="#supported-xtce" id="toc-entry-44">Supported XTCE</a></li>
+<li><a class="reference internal" href="#not-implemented" id="toc-entry-45">Not implemented</a></li>
+<li><a class="reference internal" href="#known-limitations" id="toc-entry-46">Known limitations</a></li>
+<li><a class="reference internal" href="#xtce-extensions" id="toc-entry-47">XTCE extensions</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#where-xtce-is-undefined-incomplete-ambiguous-or-contradictory" id="toc-entry-47">Where XTCE is undefined, incomplete, ambiguous or contradictory</a><ul>
-<li><a class="reference internal" href="#undefined" id="toc-entry-48">Undefined</a></li>
-<li><a class="reference internal" href="#incomplete" id="toc-entry-49">Incomplete</a></li>
-<li><a class="reference internal" href="#ambiguous" id="toc-entry-50">Ambiguous</a></li>
-<li><a class="reference internal" href="#contradictory" id="toc-entry-51">Contradictory</a></li>
-<li><a class="reference internal" href="#resolving-open-issues-resolve-open" id="toc-entry-52">Resolving open issues: --resolve-open</a></li>
-<li><a class="reference internal" href="#matching-other-implementations-match-implementation" id="toc-entry-53">Matching other implementations: --match-implementation</a></li>
-<li><a class="reference internal" href="#structure-and-behaviour-allow-behaviour" id="toc-entry-54">Structure and behaviour: --allow-behaviour</a></li>
-<li><a class="reference internal" href="#documents-written-for-other-implementations" id="toc-entry-55">Documents written for other implementations</a></li>
-<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-56">How the implementations compare</a></li>
+<li><a class="reference internal" href="#where-xtce-is-undefined-incomplete-ambiguous-or-contradictory" id="toc-entry-48">Where XTCE is undefined, incomplete, ambiguous or contradictory</a><ul>
+<li><a class="reference internal" href="#undefined" id="toc-entry-49">Undefined</a></li>
+<li><a class="reference internal" href="#incomplete" id="toc-entry-50">Incomplete</a></li>
+<li><a class="reference internal" href="#ambiguous" id="toc-entry-51">Ambiguous</a></li>
+<li><a class="reference internal" href="#contradictory" id="toc-entry-52">Contradictory</a></li>
+<li><a class="reference internal" href="#resolving-open-issues-resolve-open" id="toc-entry-53">Resolving open issues: --resolve-open</a></li>
+<li><a class="reference internal" href="#matching-other-implementations-match-implementation" id="toc-entry-54">Matching other implementations: --match-implementation</a></li>
+<li><a class="reference internal" href="#structure-and-behaviour-allow-behaviour" id="toc-entry-55">Structure and behaviour: --allow-behaviour</a></li>
+<li><a class="reference internal" href="#documents-written-for-other-implementations" id="toc-entry-56">Documents written for other implementations</a></li>
+<li><a class="reference internal" href="#how-the-implementations-compare" id="toc-entry-57">How the implementations compare</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#the-xml-binding" id="toc-entry-57">The XML binding</a><ul>
-<li><a class="reference internal" href="#documents-1" id="toc-entry-58">Documents</a></li>
-<li><a class="reference internal" href="#generated-data-structures" id="toc-entry-59">Generated data structures</a></li>
-<li><a class="reference internal" href="#behaviour" id="toc-entry-60">Behaviour</a></li>
-<li><a class="reference internal" href="#managed-buffers" id="toc-entry-61">Managed buffers</a></li>
+<li><a class="reference internal" href="#the-xml-binding" id="toc-entry-58">The XML binding</a><ul>
+<li><a class="reference internal" href="#documents-1" id="toc-entry-59">Documents</a></li>
+<li><a class="reference internal" href="#generated-data-structures" id="toc-entry-60">Generated data structures</a></li>
+<li><a class="reference internal" href="#behaviour" id="toc-entry-61">Behaviour</a></li>
+<li><a class="reference internal" href="#managed-buffers" id="toc-entry-62">Managed buffers</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#building-and-testing" id="toc-entry-62">Building and testing</a><ul>
-<li><a class="reference internal" href="#requirements" id="toc-entry-63">Requirements</a></li>
-<li><a class="reference internal" href="#building" id="toc-entry-64">Building</a></li>
-<li><a class="reference internal" href="#installing-what-you-built" id="toc-entry-65">Installing what you built</a></li>
-<li><a class="reference internal" href="#packages" id="toc-entry-66">Packages</a></li>
-<li><a class="reference internal" href="#testing" id="toc-entry-67">Testing</a></li>
+<li><a class="reference internal" href="#building-and-testing" id="toc-entry-63">Building and testing</a><ul>
+<li><a class="reference internal" href="#requirements" id="toc-entry-64">Requirements</a></li>
+<li><a class="reference internal" href="#building" id="toc-entry-65">Building</a></li>
+<li><a class="reference internal" href="#installing-what-you-built" id="toc-entry-66">Installing what you built</a></li>
+<li><a class="reference internal" href="#packages" id="toc-entry-67">Packages</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-68">Testing</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#license" id="toc-entry-68">License</a></li>
-<li><a class="reference internal" href="#see-also" id="toc-entry-69">See Also</a></li>
+<li><a class="reference internal" href="#license" id="toc-entry-69">License</a></li>
+<li><a class="reference internal" href="#see-also" id="toc-entry-70">See Also</a></li>
 </ul>
 </div>
 <div class="section" id="summary">
@@ -1118,8 +1119,61 @@ mission read with its includes in place covers them. The editor,
 <tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt>, checks and edits each document by itself and keeps an
 <tt class="docutils literal">xi:include</tt> as written, reporting it as one it doesn't follow.</p>
 </div>
+<div class="section" id="reading-xtce-1-2">
+<h2><a class="toc-backref" href="#toc-entry-15">Reading XTCE 1.2</a></h2>
+<p>The <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> command, and the <tt class="docutils literal">tcs_xtce</tt> Rust library it is built
+on, read XTCE 1.2 documents as well as XTCE 1.3 ones. A document is
+taken to be of the version its root element's namespace names. An XTCE
+1.2 document is:</p>
+<ol class="arabic simple">
+<li>checked against the XTCE 1.2 schema, and refused, each problem named
+by its line, if it isn't valid;</li>
+<li>converted to XTCE 1.3 in memory, by the same rules <tt class="docutils literal"><span class="pre">tcs-xtcee</span>
+convert</tt> uses (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">converting between versions</a> in the tcs-xtcee
+manual);</li>
+<li>read as XTCE 1.3, every message naming the line and column of the
+document as it was written, not of the converted text.</li>
+</ol>
+<p>Nothing is written back: the document on disk stays as it is.</p>
+<p><strong>XTCE 1.1 isn't read.</strong> A document in XTCE 1.1's namespace,
+<tt class="docutils literal"><span class="pre">http://www.omg.org/space/xtce</span></tt>, is refused, the message saying that
+tcs-xtce reads XTCE 1.2 and 1.3 only; tcs-xtcee refuses to open one too.
+Rewrite such a document in XTCE 1.3 by hand.</p>
+<p><strong>Schemas.</strong> XTCE's schemas are OMG's, and tcs-xtce doesn't ship them.
+It looks for them where tcs-xtcee keeps them; where one is missing, it
+stops, naming the file, where to download it from and where to put it.
+<tt class="docutils literal"><span class="pre">--download-schemas</span></tt> has tcs-xtce download it instead.</p>
+<p><strong>What the conversion can't decide.</strong> Where XTCE 1.2's meaning differs
+from 1.3's and nothing says which a 1.2 document means, the point is a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> issue of its own, its default, <tt class="docutils literal">reject</tt>, refusing
+the document and naming the readings that allow it (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
+issues: --resolve-open</a>, the issues whose names start <tt class="docutils literal">v12-</tt>,
+<tt class="docutils literal"><span class="pre">container-order</span></tt> and <tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt>). Each difference
+between the versions, and how it is read, is listed in <a class="reference external" href="xtce-version-differences.html">the differences
+between XTCE versions</a>. A refusal also
+names <tt class="docutils literal"><span class="pre">tcs-xtcee</span> convert FILE <span class="pre">--to</span> 1.3</tt>, which converts the document
+for good, asking for what it can't decide.</p>
+<p><strong>Descriptive items left out.</strong> Names, descriptions and ancillary data
+that XTCE 1.3 has no place for are left out, as they change no value.
+tcs-xtce says how many in a note on standard error; <tt class="docutils literal"><span class="pre">--list-dropped</span></tt>
+lists each, where it was. Anything that would change a value is refused,
+never left out.</p>
+<p><strong>What stays as before.</strong> <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">element-namespace:yamcs</span></tt> reads an XTCE 1.2 document's elements by their
+names alone, as tcs-xtce did before it read XTCE 1.2, with no
+conversion. An <tt class="docutils literal">xi:include</tt> in an XTCE 1.2 document is refused:
+convert the document and what it includes with <tt class="docutils literal"><span class="pre">tcs-xtcee</span> convert</tt>.</p>
+<p><strong>The parse libraries read XTCE 1.3 only.</strong> <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>, the
+operational library, and its C and Python bridges, <tt class="docutils literal"><span class="pre">libtcsxtce-parse</span></tt>
+and <tt class="docutils literal">tcsxtce_parse</tt>, read XTCE 1.3 alone. Given an XTCE 1.2 document,
+they refuse it, naming <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, which reads it, and <tt class="docutils literal"><span class="pre">tcs-xtcee</span>
+convert FILE <span class="pre">--to</span> 1.3</tt>, which converts it.</p>
+<p><strong>Validation.</strong> The check against the XTCE 1.2 schema is made, for now,
+by tcs-xtce-schema's own validator; libxml2 validation, being built
+separately, is to replace it.</p>
+</div>
 <div class="section" id="issues-in-the-documents">
-<h2><a class="toc-backref" href="#toc-entry-15">Issues in the documents</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-16">Issues in the documents</a></h2>
 <p>What tcs-xtce reads as going against XTCE's rules is refused as invalid
 rather than as unsupported: <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips only what
 tcs-xtce can't do, never such an issue, and one fails the run with or
@@ -1290,7 +1344,7 @@ or numbers them. The exception reading raises, <tt class="docutils literal">Inva
 </div>
 </div>
 <div class="section" id="values-as-text-fields-by-name-and-packets-in-hexadecimal">
-<h2><a class="toc-backref" href="#toc-entry-16">Values as text, fields by name, and packets in hexadecimal</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-17">Values as text, fields by name, and packets in hexadecimal</a></h2>
 <p>Tools and tests that run the run-time codec, such as a conformance
 suite's adapter or a test script, give and take values as text and
 packets as hexadecimal digits. The Rust crates have what they need, so
@@ -1428,7 +1482,7 @@ text is good. This is apart from the <tt class="docutils literal">hexBinary</tt>
 values.</p>
 </div>
 <div class="section" id="showing-values-as-text-numberformat">
-<h2><a class="toc-backref" href="#toc-entry-17">Showing values as text: NumberFormat</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-18">Showing values as text: NumberFormat</a></h2>
 <p>An integer or float type's <tt class="docutils literal">ToString</tt> gives a <tt class="docutils literal">NumberFormat</tt>: how a
 value of the type is shown to people, as on a display. tcs-xtce reads
 it, and the runtimes show a value with it, writing the text into the
@@ -1538,7 +1592,7 @@ values with.</dd>
 </dl>
 </div>
 <div class="section" id="code-without-dynamic-allocation">
-<h2><a class="toc-backref" href="#toc-entry-18">Code without dynamic allocation</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-19">Code without dynamic allocation</a></h2>
 <p>Flight software often may not allocate heap memory once it has started.
 <tt class="docutils literal"><span class="pre">--dynamic-allocations</span> false</tt> generates code for those programs: it
 allocates nothing after initialization.</p>
@@ -1590,7 +1644,7 @@ call, so the option governs only the core codec beneath it. See
 </dl>
 </div>
 <div class="section" id="size-report">
-<h2><a class="toc-backref" href="#toc-entry-19">Size report</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-20">Size report</a></h2>
 <p><tt class="docutils literal"><span class="pre">tcs-xtce</span> <span class="pre">INPUT...</span> <span class="pre">--size-report</span></tt> writes no code. For each
 packet it lists every field with the bits it takes on the wire and the
 bits the XTCE document says its values need, to show where the mission
@@ -1667,12 +1721,12 @@ runtime, which <tt class="docutils literal">make python</tt> builds.</li>
 </div>
 </div>
 <div class="section" id="using-the-generated-code">
-<h1><a class="toc-backref" href="#toc-entry-20">Using the generated code</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-21">Using the generated code</a></h1>
 <p>What the generated code holds, in each language, and the runtime it
 runs on: the packet types and their methods, the codec that encodes and
 decodes them, the errors they report, and the libraries beside them.</p>
 <div class="section" id="generated-packet-types">
-<h2><a class="toc-backref" href="#toc-entry-21">Generated packet types</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-22">Generated packet types</a></h2>
 <p>Names are derived from XTCE names, and are the same in every language.
 In C and C++, every name the header defines also starts with the
 prefix (<tt class="docutils literal">demo_Housekeeping</tt>, <tt class="docutils literal">demo_Housekeeping_decode</tt>), because C
@@ -2095,7 +2149,7 @@ returns an instance of the matching member class.</li>
 </ul>
 </div>
 <div class="section" id="methods">
-<h2><a class="toc-backref" href="#toc-entry-22">Methods</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-23">Methods</a></h2>
 <p>Every packet struct and kind has the members below. Rust implements the
 <tt class="docutils literal"><span class="pre">tcsxtce::packet::Packet</span></tt> trait. Python classes derive from
 <tt class="docutils literal">tcsxtce.packet.Packet</tt> (structs) or <tt class="docutils literal">tcsxtce.packet.PacketKind</tt> (kinds).
@@ -2208,7 +2262,7 @@ demo's <tt class="docutils literal">Temperature &lt; 40</tt> for <tt class="docu
 fixed values and fails with <tt class="docutils literal">Mismatch</tt> if a criterion doesn't hold.</p>
 </div>
 <div class="section" id="the-codec">
-<h2><a class="toc-backref" href="#toc-entry-23">The codec</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-24">The codec</a></h2>
 <p>A <tt class="docutils literal">Codec</tt> owns one input and one output buffer, sized for the largest
 packet of its type. It reuses them for every packet until it is dropped.</p>
 <p>Rust:</p>
@@ -2273,7 +2327,7 @@ and the properties <tt class="docutils literal">input</tt>, <tt class="docutils 
 <tt class="docutils literal">output_capacity</tt>.</p>
 </div>
 <div class="section" id="batches">
-<h2><a class="toc-backref" href="#toc-entry-24">Batches</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-25">Batches</a></h2>
 <p>A batch sends several packets in one buffer: the number of bytes that
 follow, as a 32-bit big-endian integer, then the packets one after
 another. Because the length is always sent, a receiver needs only two
@@ -2384,7 +2438,7 @@ if bytes are left over</td>
 <p>Reading or loading a batch starts decoding again at its first packet.</p>
 </div>
 <div class="section" id="errors">
-<h2><a class="toc-backref" href="#toc-entry-25">Errors</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-26">Errors</a></h2>
 <p>Errors are <tt class="docutils literal"><span class="pre">tcsxtce::packet::PacketError</span></tt> (a Rust enum) and
 <tt class="docutils literal">tcsxtce.packet.PacketError</tt> (a Python <tt class="docutils literal">ValueError</tt>). In C and C++
 they are the code a function returns, plus the <tt class="docutils literal">xtce_pk_error</tt> it
@@ -2580,7 +2634,7 @@ from the other (<tt class="docutils literal">XTCE_PK_ONE_WAY</tt>, 29, in C)</td
 </table>
 </div>
 <div class="section" id="canonical-text">
-<h2><a class="toc-backref" href="#toc-entry-26">Canonical text</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-27">Canonical text</a></h2>
 <p><tt class="docutils literal">describe()</tt> / <tt class="docutils literal">Display</tt> produce text that is identical in every
 language. The cross-language tests compare it directly.</p>
 <pre class="literal-block">
@@ -2612,7 +2666,7 @@ names.</li>
 </ul>
 </div>
 <div class="section" id="reading-canonical-text-back">
-<h2><a class="toc-backref" href="#toc-entry-27">Reading canonical text back</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-28">Reading canonical text back</a></h2>
 <p>Every packet type and kind reads the text its <tt class="docutils literal">describe()</tt> writes back
 into a value: Rust's <tt class="docutils literal">FromStr</tt> (<tt class="docutils literal"><span class="pre">text.parse::&lt;Housekeeping&gt;()</span></tt>), C's
 <tt class="docutils literal">T_parse</tt> and Python's <tt class="docutils literal">parse(text)</tt> class method. A kind reads the
@@ -2682,7 +2736,7 @@ label written the other way is refused: <tt class="docutils literal">&quot;Safe&
 <tt class="docutils literal">LOW POWER</tt> unquoted.</p>
 </div>
 <div class="section" id="integers-of-more-than-64-bits">
-<h2><a class="toc-backref" href="#toc-entry-28">Integers of more than 64 bits</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-29">Integers of more than 64 bits</a></h2>
 <p>Integers are at most 128 bits (see <a class="reference internal" href="#limitations">Limitations</a>). Rust has integers of
 up to 128 bits, <tt class="docutils literal">u128</tt> and <tt class="docutils literal">i128</tt>, which generated Rust and the Rust
 runtime use. C and C++ have standard integers of up to 64 bits, so
@@ -2731,7 +2785,7 @@ or <tt class="docutils literal">XTCE_INT_NEG_OVERFLOW</tt>) and, for a bad chara
 the header.</p>
 </div>
 <div class="section" id="ccsds-time-codes-tcsccsds">
-<h2><a class="toc-backref" href="#toc-entry-29">CCSDS time codes (tcsccsds)</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-30">CCSDS time codes (tcsccsds)</a></h2>
 <div class="admonition warning">
 <p class="first admonition-title">Warning</p>
 <p class="last">tcsccsds is an alpha release. It is not fully tested, it is not
@@ -2883,7 +2937,7 @@ on random cases from <tt class="docutils literal">tests/ccsds_cases.py</tt> they
 other.</p>
 </div>
 <div class="section" id="xtce-digest">
-<h2><a class="toc-backref" href="#toc-entry-30">xtce-digest</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-31">xtce-digest</a></h2>
 <p><tt class="docutils literal"><span class="pre">xtce-digest</span></tt> prints a SHA-256 digest of what each XTCE document given to
 it means, so that a change to a mission database that would change the
 generated data structures and methods can be noticed, and an edit that
@@ -3044,7 +3098,7 @@ tcs-xtce ignores them. An attribute given its default value explicitly
 also changes the digest, though the meaning is the same.</p>
 </div>
 <div class="section" id="runtime-reference">
-<h2><a class="toc-backref" href="#toc-entry-31">Runtime reference</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-32">Runtime reference</a></h2>
 <p>Generated code calls these, and they are also available for hand-written
 codecs. The names are the same in every language unless noted.</p>
 <p>In C/C++ (<tt class="docutils literal">tcsxtce.h</tt>) every name has the prefix <tt class="docutils literal">xtce_pk_</tt>,
@@ -3183,7 +3237,7 @@ describe)</tt>, which the other languages generate inline.</dd>
 </div>
 </div>
 <div class="section" id="examples">
-<h1><a class="toc-backref" href="#toc-entry-32">Examples</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-33">Examples</a></h1>
 <p><tt class="docutils literal">examples/</tt> holds self-contained examples. Every example supports all
 four languages <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt> generates: C, C++, Rust and Python 3, one for
 each <tt class="docutils literal"><span class="pre">--lang</span></tt> value. <tt class="docutils literal">make examples</tt> fails if an example is missing
@@ -3235,7 +3289,7 @@ thread to another, each after its length.</li>
 </ul>
 <p>Each is summarized below; its README has the details.</p>
 <div class="section" id="housekeeping">
-<h2><a class="toc-backref" href="#toc-entry-33"><tt class="docutils literal">housekeeping</tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-34"><tt class="docutils literal">housekeeping</tt></a></h2>
 <p><tt class="docutils literal">examples/housekeeping/housekeeping.xtce</tt> describes a container,
 <tt class="docutils literal">Status</tt>:</p>
 <pre class="literal-block">
@@ -3271,7 +3325,7 @@ encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.
 more.</p>
 </div>
 <div class="section" id="simple-string">
-<h2><a class="toc-backref" href="#toc-entry-34"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-35"><tt class="docutils literal"><span class="pre">simple-string</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/simple-string/simple_string.xtce</span></tt> describes a container,
 <tt class="docutils literal">SimpleString</tt>, holding one parameter, <tt class="docutils literal">Text</tt>. <tt class="docutils literal">Text</tt> is a string
 that always occupies 64 bits and ends at a NUL byte, so it holds up to
@@ -3313,7 +3367,7 @@ buffers reused without reallocation: true
 for more.</p>
 </div>
 <div class="section" id="to-from">
-<h2><a class="toc-backref" href="#toc-entry-35"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-36"><tt class="docutils literal"><span class="pre">to-from</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/to-from/to_from.xtce</span></tt> describes a container, <tt class="docutils literal">Word</tt>,
 holding one parameter, <tt class="docutils literal">Text</tt>. <tt class="docutils literal">Text</tt> is a string of varying length
 with a 32-bit size tag before it. The tag and the string together occupy
@@ -3353,7 +3407,7 @@ same bytes, and runs all 16 pairs of reader and writer.</p>
 <p>See the <a class="reference external" href="../examples/to-from/index.html">to-from README</a> for more.</p>
 </div>
 <div class="section" id="variable-array">
-<h2><a class="toc-backref" href="#toc-entry-36"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-37"><tt class="docutils literal"><span class="pre">variable-array</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/variable-array/variable_array.xtce</span></tt> describes a container,
 <tt class="docutils literal">Paragraph</tt>, holding two dimensions that both vary: copies of a
 repeated container, <tt class="docutils literal">Line</tt>, each an array of words. A count before each
@@ -3422,7 +3476,7 @@ cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est la
 for more.</p>
 </div>
 <div class="section" id="enum-labels">
-<h2><a class="toc-backref" href="#toc-entry-37"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-38"><tt class="docutils literal"><span class="pre">enum-labels</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/enum-labels/modes.xtce</span></tt> describes a probe's <tt class="docutils literal">Status</tt>, whose
 <tt class="docutils literal">Mode</tt> is an enumeration (<tt class="docutils literal">SAFE</tt>, <tt class="docutils literal">IDLE</tt>, <tt class="docutils literal">SCIENCE</tt>,
 <tt class="docutils literal">DOWNLINK</tt>, and <tt class="docutils literal">TEST</tt> for the values 16 to 31). Everything that
@@ -3456,7 +3510,7 @@ decode 2850 -&gt; Status{mode=40, battery=80, target=none, station=none} | alarm
 more.</p>
 </div>
 <div class="section" id="split-mission">
-<h2><a class="toc-backref" href="#toc-entry-38"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></h2>
+<h2><a class="toc-backref" href="#toc-entry-39"><tt class="docutils literal"><span class="pre">split-mission</span></tt></a></h2>
 <p><tt class="docutils literal"><span class="pre">examples/split-mission</span></tt> describes a rover's PUS telemetry in three
 documents, as Yamcs's PUS example lays them out: <tt class="docutils literal">dt.xtce</tt> holds data
 types, <tt class="docutils literal">pus.xtce</tt> the CCSDS primary header and PUS telemetry secondary
@@ -3487,19 +3541,19 @@ for more.</p>
 </div>
 </div>
 <div class="section" id="troubleshooting">
-<h1><a class="toc-backref" href="#toc-entry-39">Troubleshooting</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-40">Troubleshooting</a></h1>
 <p><a class="reference external" href="troubleshooting.html">Troubleshooting</a> is a page of its own: what
 goes wrong most often, from installing to exchanging data with other
 programs, each entry starting with the message you see, then what it
 means and what to do.</p>
 </div>
 <div class="section" id="conformance-to-xtce">
-<h1><a class="toc-backref" href="#toc-entry-40">Conformance to XTCE</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-41">Conformance to XTCE</a></h1>
 <p>tcs-xtce implements XTCE, the XML Telemetric and Command Exchange standard. Its
 sources, in order of precedence, are:</p>
 <ol class="arabic simple">
-<li>the OMG XTCE specification and its XML schema, version 1.3 (and 1.1 and 1.2,
-for documents of those versions);</li>
+<li>the OMG XTCE specification and its XML schema, version 1.3 (and 1.2, for
+documents of that version; tcs-xtce doesn't read XTCE 1.1);</li>
 <li>the CCSDS documents about XTCE, notably its Element Description, CCSDS
 660.1-G-2, which explains the specification and gives examples.</li>
 </ol>
@@ -3543,12 +3597,12 @@ behaved when the option was written.</p>
 listed under <a class="reference internal" href="#what-tcs-xtce-supports">What tcs-xtce supports</a>.</p>
 </div>
 <div class="section" id="what-tcs-xtce-supports">
-<h1><a class="toc-backref" href="#toc-entry-41">What tcs-xtce supports</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-42">What tcs-xtce supports</a></h1>
 <p>The limits on sizes and numbers, which parts of XTCE tcs-xtce
 implements and how, what it doesn't implement, and other behaviour to
 know about.</p>
 <div class="section" id="limitations">
-<h2><a class="toc-backref" href="#toc-entry-42">Limitations</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-43">Limitations</a></h2>
 <p>These are the limits on sizes and numbers. The parts of XTCE that
 tcs-xtce doesn't implement are listed under <a class="reference internal" href="#not-implemented">Not implemented</a>, and
 other behaviour to know about under <a class="reference internal" href="#known-limitations">Known limitations</a>.</p>
@@ -3799,7 +3853,7 @@ more of a larger one than the length can count.</dd>
 </dl>
 </div>
 <div class="section" id="supported-xtce">
-<h2><a class="toc-backref" href="#toc-entry-43">Supported XTCE</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-44">Supported XTCE</a></h2>
 <p>The parser supports the subset below. Anything else is reported as
 unsupported, naming the construct and its location; <a class="reference internal" href="#not-implemented">Not implemented</a>
 lists it all.</p>
@@ -4557,8 +4611,8 @@ and <tt class="docutils literal">Parity</tt> whose <tt class="docutils literal">
 value. One without a <tt class="docutils literal">parameterRef</tt> is refused as unsupported by
 default, as no XTCE document says which field then holds its value
 (<a class="reference internal" href="#reading-undefined-104">reading-undefined-104</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-location:ignore</span></tt>
-leaves it out, with a warning. A document converted from XTCE 1.1 or
-1.2, which had no <tt class="docutils literal">parameterRef</tt>, needs one added for the check to be
+leaves it out, with a warning. A document converted from XTCE 1.2,
+which had no <tt class="docutils literal">parameterRef</tt>, needs one added for the check to be
 made. Decoding computes the check and fails with <tt class="docutils literal">BadChecksum</tt> if the
 field differs. Who fills in the field when encoding is as
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode</span></tt> says (<a class="reference internal" href="#reading-undefined-93">reading-undefined-93</a>): by
@@ -4984,6 +5038,34 @@ they fix the value when encoding and select the command when decoding.
 An assignment holds for the commands derived from the one that makes
 it, unless one of them assigns the same argument: as the Green Book's
 Table 4-20 says, the derived command's assignment then replaces it.
+An <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt> may name an element or
+member of an argument rather than the whole of it -- <tt class="docutils literal">x[0]</tt>,
+<tt class="docutils literal">x.m</tt>, <tt class="docutils literal"><span class="pre">x[1][2].m</span></tt> -- as the schema's
+<tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> allows: an array's indexes in the
+order of its type's <tt class="docutils literal">DimensionList</tt>, one for each dimension, each
+from its <tt class="docutils literal">StartingIndex</tt> to its <tt class="docutils literal">EndingIndex</tt>, and an aggregate's
+members by name. The assignments of one <tt class="docutils literal">ArgumentAssignmentList</tt> to
+the parts of an argument must together give every element and member
+of it, each part one whose value an <tt class="docutils literal">argumentValue</tt> can give
+(neither an array nor an aggregate); they then fix the argument
+whole, as an assignment to it would, and decoding checks each part.
+Where an <tt class="docutils literal">ArrayArgumentRefEntry</tt>'s <tt class="docutils literal">DimensionList</tt> places part of
+the argument, the packet holds the elements it places. A reference to
+a part the argument hasn't -- a member its aggregate type hasn't, an
+index outside its array type's, too few indexes, an index into a
+value that isn't an array, or a member of one that isn't an
+aggregate -- is refused as invalid. These are refused as not yet
+supported, naming the case: an argument assigned only in part, the
+rest left to the program (see <a class="reference internal" href="#not-implemented">Not implemented</a>); an element of an
+array whose size or layout another value gives; an argument assigned
+both whole and by parts in one list; parts of an argument assigned in
+more than one meta-command of a chain, or the argument whole in one
+and by parts in another; a part named in a <tt class="docutils literal">BlockMetaCommand</tt>
+step's <tt class="docutils literal">ArgumentAssignmentList</tt>; and, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">included-assignment:fixed</span></tt>, an argument assigned by parts in a
+container included repeated. A verifier's or a transmission
+constraint's <tt class="docutils literal">ArgumentRestrictionList</tt> may name a part too: it is
+checked the same way, and reported as written.
 An assignment applies wherever its argument is encoded, in a base
 meta-command's container, the command's own or a derived command's.
 Decoding checks it once the argument is read; one that a derived
@@ -5631,7 +5713,7 @@ what it can't be (such as an integer with <tt class="docutils literal">high</tt>
 </dd>
 <dt>Validity conditions</dt>
 <dd><p class="first">A parameter's <tt class="docutils literal">ParameterProperties/ValidityCondition</tt>, the same
-<tt class="docutils literal">MatchCriteriaType</tt> in XTCE 1.1, 1.2 and 1.3: a <tt class="docutils literal">Comparison</tt>, a
+<tt class="docutils literal">MatchCriteriaType</tt> in XTCE 1.2 and 1.3: a <tt class="docutils literal">Comparison</tt>, a
 <tt class="docutils literal">ComparisonList</tt>, a <tt class="docutils literal">BooleanExpression</tt> or a <tt class="docutils literal">CustomAlgorithm</tt>
 (a criterion hook, see Custom algorithms), on any values of the
 packet, before or after the field, compared as restriction criteria
@@ -6308,7 +6390,7 @@ refuses as unsupported and every one it ignores.</dd>
 </dl>
 </div>
 <div class="section" id="not-implemented">
-<h2><a class="toc-backref" href="#toc-entry-44">Not implemented</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-45">Not implemented</a></h2>
 <p>This is every part of XTCE that tcs-xtce doesn't implement. The points
 XTCE itself leaves undefined, incomplete, ambiguous or contradictory, and the
 reading tcs-xtce gives each, aren't here (see <a class="reference internal" href="#where-xtce-is-undefined-incomplete-ambiguous-or-contradictory">Where XTCE is undefined,
@@ -6353,7 +6435,17 @@ codec's work is listed last, not ranked.</p>
 <dt>High priority</dt>
 <dd>None left.</dd>
 <dt>Medium priority</dt>
-<dd>None left.</dd>
+<dd><ul class="first last simple">
+<li>An argument that a meta-command's <tt class="docutils literal">ArgumentAssignment</tt>s assign
+only in part, such as <tt class="docutils literal">x.m</tt> of an aggregate <tt class="docutils literal">x</tt> whose member
+<tt class="docutils literal">n</tt> is left to the program (see Commands under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>), is refused as not yet supported: the run-time codec and
+the generated code fix an argument only whole, and its field would
+need to hold the parts left. Assign every element and member of the
+argument, or none of it. Evidence: none; core; cost: medium, as
+every generator's field for the argument changes.</li>
+</ul>
+</dd>
 <dt>Low priority</dt>
 <dd><p class="first">None left.</p>
 <p class="last">Integers of more than 128 bits, CRCs of more than 64 and patterns too
@@ -6407,6 +6499,22 @@ container's <tt class="docutils literal">RestrictionCriteria</tt> on its own ent
 tested before the derived container's entries are decoded, against
 the value each names from the last packet that held it, as Yamcs
 tests them (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with other XTCE implementations</a>). Evidence: none; core;
+cost: medium.</li>
+<li>The Green Book's reading of a condition on a parameter the packet
+doesn't carry before it (<a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a>): the parameter's last
+recorded value, from &quot;a conceptual value table&quot;, a value the
+container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
+3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
+entry's <tt class="docutils literal">IncludeCondition</tt>, in a telemetry or a command container,
+a container's <tt class="docutils literal">RestrictionCriteria</tt>, a context calibrator's
+<tt class="docutils literal">ContextMatch</tt>, a <tt class="docutils literal">DiscreteLookup</tt>'s criteria, an alarm's
+<tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>, and a <tt class="docutils literal">ValidityCondition</tt>.
+It needs the store of each parameter's last value across packets
+that <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt> needs. Until then, such a
+condition is refused as not supported, though the document is
+valid; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">include-condition-outside-packet:yamcs</span></tt> reads a telemetry entry's
+<tt class="docutils literal">IncludeCondition</tt> as Yamcs does instead. Evidence: none; core;
 cost: medium.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size:own-packet</span></tt>, a reading of
 <a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>: a concrete base container's <tt class="docutils literal">SizeInBits</tt> gives its
@@ -6820,7 +6928,7 @@ as invalid, as the XTCE schema doesn't allow it.</p>
 </div>
 </div>
 <div class="section" id="known-limitations">
-<h2><a class="toc-backref" href="#toc-entry-45">Known limitations</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-46">Known limitations</a></h2>
 <ul>
 <li><p class="first">A packet length field is an ordinary field: the application sets it
 before encoding, and decoding neither uses nor checks it (see Packet
@@ -6884,7 +6992,7 @@ generated code</tt>, and <tt class="docutils literal"><span class="pre">tcs-xtce
 </ul>
 </div>
 <div class="section" id="xtce-extensions">
-<h2><a class="toc-backref" href="#toc-entry-46">XTCE extensions</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-47">XTCE extensions</a></h2>
 <p>Where tcs-xtce goes beyond what the XTCE documents state -- requiring
 what they leave optional, or giving a meaning they don't give -- it is
 listed here. Each is also the reading of an open point in <a class="reference internal" href="#where-xtce-is-undefined-incomplete-ambiguous-or-contradictory">Where XTCE
@@ -6941,7 +7049,7 @@ packet whose size varies, inside its distance from the end (see
 </div>
 </div>
 <div class="section" id="where-xtce-is-undefined-incomplete-ambiguous-or-contradictory">
-<span id="where-xtce-is-undefined-ambiguous-or-contradictory"></span><h1><a class="toc-backref" href="#toc-entry-47">Where XTCE is undefined, incomplete, ambiguous or contradictory</a></h1>
+<span id="where-xtce-is-undefined-ambiguous-or-contradictory"></span><h1><a class="toc-backref" href="#toc-entry-48">Where XTCE is undefined, incomplete, ambiguous or contradictory</a></h1>
 <p>XTCE's documents fall short in places in four ways:</p>
 <ul class="simple">
 <li><strong>undefined</strong>: XTCE says nothing, so a tool must choose;</li>
@@ -6973,7 +7081,7 @@ alarms, algorithms and names. <a class="reference internal" href="#resolving-ope
 says which readings can be changed, and the section after it how to
 read documents written for other implementations.</p>
 <div class="section" id="undefined">
-<h2><a class="toc-backref" href="#toc-entry-48">Undefined</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-49">Undefined</a></h2>
 <div class="section" id="conformance">
 <h3>Conformance</h3>
 <ol class="arabic" start="59">
@@ -7585,6 +7693,11 @@ them as issues in the document, and <tt class="docutils literal"><span class="pr
 implementations: --match-implementation</a>). A string that is neither
 of a boolean's strings, and a number that spells no label, are
 refused under every reading.</p>
+<p>An XTCE 1.2 <tt class="docutils literal">Argument</tt>'s <tt class="docutils literal">initialValue</tt>, where its type is an
+array or aggregate type, is refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-argument-initial-value:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading
+XTCE 1.2</a>), as XTCE 1.2 lists no form for it;
+<tt class="docutils literal"><span class="pre">v12-argument-initial-value:json</span></tt> reads it as the JSON above.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="62">
@@ -7922,6 +8035,32 @@ and the text. <tt class="docutils literal"><span class="pre">unit-text-space:as-
 written, and <tt class="docutils literal"><span class="pre">unit-text-space:trim</span></tt> drops the white space at
 either end. White space inside the text, as in <tt class="docutils literal">m / s</tt>, is kept
 under every reading.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="164">
+<li><p id="reading-undefined-164"><strong>An XTCE 1.2 CRC's start and width</strong> (<a class="reference external" href="xtce-issues.html#undefined-164">undefined 164</a>). By default
+tcs-xtce refuses as unsupported an XTCE 1.2 <tt class="docutils literal">CRC</tt> with no
+<tt class="docutils literal">bitsFromReference</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-crc-offset:reject</span></tt>; see
+<a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>); <tt class="docutils literal"><span class="pre">v12-crc-offset:zero-offset</span></tt> starts it at its
+reference point itself, XTCE 1.3's default of 0. An XTCE 1.2 <tt class="docutils literal">CRC</tt>
+with no <tt class="docutils literal">width</tt> is refused too (<tt class="docutils literal"><span class="pre">v12-crc-width:reject</span></tt>);
+<tt class="docutils literal"><span class="pre">v12-crc-width:from-polynomial</span></tt> gives it 8 bits for each byte its
+<tt class="docutils literal">Polynomial</tt>'s hexadecimal digits fill, which is wrong for a CRC
+whose width isn't a multiple of 8, such as CRC-5 or CRC-15.</p>
+</li>
+<li><p id="reading-undefined-165"><strong>An XTCE 1.2 discrete lookup that no condition matches</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-165">undefined 165</a>). tcs-xtce refuses as unsupported an XTCE 1.2
+<tt class="docutils literal">DiscreteLookupList</tt> with no <tt class="docutils literal">defaultValue</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v12-lookup-default:reject</span></tt>, its only resolution for now; see <a class="reference internal" href="#reading-xtce-1-2">Reading
+XTCE 1.2</a>). The reading that fails the decoding or encoding where no
+lookup holds can't be written in XTCE 1.3 and isn't available yet.</p>
+</li>
+<li><p id="reading-undefined-166"><strong>An XTCE 1.2 variable string with no leading size or terminator</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-166">undefined 166</a>). By default tcs-xtce refuses as unsupported an
+XTCE 1.2 <tt class="docutils literal">Variable</tt> string with neither a <tt class="docutils literal">LeadingSize</tt> nor a
+<tt class="docutils literal">TerminationChar</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-variable-string:reject</span></tt>;
+see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>). <tt class="docutils literal"><span class="pre">v12-variable-string:terminator-00</span></tt> ends
+it at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s default.</p>
 </li>
 </ol>
 </div>
@@ -8809,6 +8948,55 @@ bits; <tt class="docutils literal"><span class="pre">checksum-partial-word:tcsxt
 refuse it too, as nothing defines that.</p>
 </li>
 </ol>
+<ol class="arabic" start="168">
+<li><p id="reading-undefined-168"><strong>A condition on a parameter its packet doesn't carry</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a>). A parameter a packet carries before a condition
+is one that an entry before the condition, a container the packet
+includes or a base container's entries hold; one an entry after a
+telemetry entry's <tt class="docutils literal">IncludeCondition</tt> or a container's
+<tt class="docutils literal">RestrictionCriteria</tt> holds is <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>'s,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition</span></tt>. The Green Book settles a
+condition on any other parameter (660.1-G-2, 3.4.4, pp. 3-17 and
+3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29): the reference
+is the parameter's last recorded value, from &quot;a conceptual value
+table&quot;, a value the container holds taking precedence, and tcs-xtce
+follows it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a>
+says. Such a document is valid. tcs-xtce keeps no values from one
+packet to the next yet, which that needs, so the reading is listed
+under <a class="reference internal" href="#not-implemented">Not implemented</a>, beside <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt>, and
+each of these conditions on such a parameter is refused as not
+supported, the refusal saying that the document is valid:</p>
+<ul class="simple">
+<li>a telemetry entry's <tt class="docutils literal">IncludeCondition</tt>, and a container's
+<tt class="docutils literal">RestrictionCriteria</tt>;</li>
+<li>a command container entry's <tt class="docutils literal">IncludeCondition</tt> on a parameter
+(not on an argument, which is no point of this issue);</li>
+<li>a context calibrator's <tt class="docutils literal">ContextMatch</tt>, and a <tt class="docutils literal">DiscreteLookup</tt>'s
+criteria;</li>
+<li>an alarm's <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>, and a
+<tt class="docutils literal">ValidityCondition</tt>. <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> drops such an alarm
+or condition alone, and keeps the packet.</li>
+</ul>
+<p>There is no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for any of them.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">include-condition-outside-packet:yamcs</span></tt>
+reads a telemetry entry's <tt class="docutils literal">IncludeCondition</tt> as Yamcs does,
+departing from the Green Book: a comparison on such a parameter is
+false, so a <tt class="docutils literal">ComparisonList</tt> or <tt class="docutils literal">ANDedConditions</tt> that holds one
+is false, <tt class="docutils literal">ORedConditions</tt> are decided by their other terms, and
+an entry whose condition is then false is left out of the packet.
+Each such comparison gives a warning when the document is read,
+naming the container, the entry and the parameter, where Yamcs gives
+none; since the comparison is false whatever the packet holds, one
+warning at read time says all that decoding would. An entry left
+out carries nothing, so a later condition on one of its parameters
+is read the same way, as Yamcs finds it undefined too. A segment
+entry (<tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt>,
+<tt class="docutils literal">StreamSegmentEntry</tt>) that would be left out is refused, as
+leaving out one part of a value laid out in segments is not built.
+A <tt class="docutils literal">RestrictionCriteria</tt> and the other conditions above are
+refused under it as without it.</p>
+</li>
+</ol>
 <ol class="arabic" start="92">
 <li><p id="reading-undefined-92"><strong>A packet longer than its container</strong> (<a class="reference external" href="xtce-issues.html#undefined-92">undefined 92</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trailing-data:runtime-error</span></tt>, the default, decoding
@@ -8828,6 +9016,17 @@ meet a packet longer than itself, as a packet's length is known only
 when it arrives, so refusing the documents that could meet one would
 refuse every document. Only the bytes a program gives rely on the
 point, which the default refuses when they come.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="167">
+<li><p id="reading-undefined-167"><strong>An XTCE 1.2 service reference that names two services</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-167">undefined 167</a>). By default tcs-xtce refuses as unsupported an
+XTCE 1.2 <tt class="docutils literal">ServiceRef</tt> whose text names another service than its
+<tt class="docutils literal">serviceRef</tt> attribute (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-service-ref:reject</span></tt>;
+see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>). One whose text names the attribute's
+service is read. <tt class="docutils literal"><span class="pre">v12-service-ref:attribute-wins</span></tt> takes the
+attribute's service and drops the text, which the conversion reports
+as left out.</p>
 </li>
 </ol>
 </div>
@@ -9135,6 +9334,16 @@ application needs no reading of its own, and the C and Python
 bridges give the same. Yamcs reads it so: its verifier starts
 checking at once where a window has no start (Yamcs's
 <tt class="docutils literal">CommandVerificationHandler.scheduleVerifier</tt>).</p>
+</li>
+</ol>
+<ol class="arabic simple" start="162">
+<li><p id="reading-undefined-162"><strong>A path to an argument in XTCE 1.2</strong> (<a class="reference external" href="xtce-issues.html#undefined-162">undefined 162</a>). tcs-xtce
+refuses as unsupported an XTCE 1.2 argument reference that is a path,
+in an <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt> or an
+<tt class="docutils literal">ArgumentRefEntry</tt>'s or <tt class="docutils literal">ArrayArgumentRefEntry</tt>'s <tt class="docutils literal">argumentRef</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-argument-path:reject</span></tt>, its only resolution;
+see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>): arguments aren't a <tt class="docutils literal">SpaceSystem</tt>'s
+members, so no reading says what the path names.</p>
 </li>
 </ol>
 </div>
@@ -10022,10 +10231,18 @@ under any reading, and is refused as an issue in the document (see
 this issue, one that left more than one too.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="163">
+<li><p id="reading-undefined-163"><strong>An algorithm constant with no name in XTCE 1.2</strong> (<a class="reference external" href="xtce-issues.html#undefined-163">undefined
+163</a>). tcs-xtce refuses as unsupported an XTCE 1.2 algorithm's
+<tt class="docutils literal">Constant</tt> with no <tt class="docutils literal">constantName</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v12-constant-name:reject</span></tt>, its only resolution; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE
+1.2</a>): no reading says how the algorithm would reach it.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="incomplete">
-<h2><a class="toc-backref" href="#toc-entry-49">Incomplete</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-50">Incomplete</a></h2>
 <p>Points found before incomplete issues had a kind of their own are among
 the undefined ones, such as <a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>.</p>
 <div class="section" id="bit-layout-1">
@@ -10847,7 +11064,7 @@ runs, which tcs-xtce's monitors never do. A
 </div>
 </div>
 <div class="section" id="ambiguous">
-<h2><a class="toc-backref" href="#toc-entry-50">Ambiguous</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-51">Ambiguous</a></h2>
 <div class="section" id="bit-layout-2">
 <h3>Bit layout</h3>
 <ol class="arabic">
@@ -11585,7 +11802,7 @@ outputs. Leave it out. tcs-xtce 0 read it and did nothing with it.</p>
 </div>
 </div>
 <div class="section" id="contradictory">
-<h2><a class="toc-backref" href="#toc-entry-51">Contradictory</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-52">Contradictory</a></h2>
 <div class="section" id="bit-layout-3">
 <h3>Bit layout</h3>
 <ol class="arabic">
@@ -11622,20 +11839,19 @@ unsupported too (<tt class="docutils literal"><span class="pre">--resolve-open</
 above is <tt class="docutils literal"><span class="pre">utf-byte-order:follow-byte-order</span></tt>, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
-<li><p id="reading-contradictory-2"><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt> (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>). tcs-xtce
-reads only XTCE 1.3, whose <tt class="docutils literal">ContainerBinaryDataEncodingType</tt> has no
-<tt class="docutils literal">bitOrder</tt> or <tt class="docutils literal">byteOrder</tt>: it refuses either as an unexpected
-attribute, even where <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">element-namespace:yamcs</span></tt>
-reads an earlier version's elements, and refuses a document of XTCE 1.1
-or 1.2 otherwise, naming the converter, tcs-xtcee. Converting to 1.3,
-tcs-xtcee drops the <tt class="docutils literal">bitOrder</tt> and byte order of a
-<tt class="docutils literal">SequenceContainer</tt>'s or a <tt class="docutils literal">CommandContainer</tt>'s <tt class="docutils literal">BinaryEncoding</tt>
-(an XTCE 1.1 <tt class="docutils literal">ByteOrderList</tt> becoming <tt class="docutils literal">byteOrder</tt> first) where they
+<li><p id="reading-contradictory-2"><strong>A container's</strong> <tt class="docutils literal">BinaryEncoding</tt> (<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>). XTCE 1.3's
+<tt class="docutils literal">ContainerBinaryDataEncodingType</tt> has no <tt class="docutils literal">bitOrder</tt> or
+<tt class="docutils literal">byteOrder</tt>, and tcs-xtce refuses either in an XTCE 1.3 document as
+an unexpected attribute, even where <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">element-namespace:yamcs</span></tt> reads an earlier version's elements. Reading
+an XTCE 1.2 document (see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>), it drops a
+<tt class="docutils literal">SequenceContainer</tt>'s or a <tt class="docutils literal">CommandContainer</tt>'s orders where they
 are the defaults, <tt class="docutils literal">mostSignificantBitFirst</tt> and
-<tt class="docutils literal">mostSignificantByteFirst</tt>; any other it records as lost, which XTCE
-1.3 can't say, and refuses to convert without <tt class="docutils literal"><span class="pre">--allow-loss</span></tt>, with
-which it drops it (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">converting between versions</a> in the tcs-xtcee
-manual).</p>
+<tt class="docutils literal">mostSignificantByteFirst</tt>. Any other it refuses (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">container-order:reject</span></tt>); <tt class="docutils literal"><span class="pre">container-order:ignore</span></tt> takes them to
+have no effect, each entry using its own order, and leaves them out
+with the other descriptive items. <tt class="docutils literal"><span class="pre">tcs-xtcee</span> convert</tt> takes the same
+reading as an answer, <tt class="docutils literal"><span class="pre">--set</span> <span class="pre">resolve-open:container-order=ignore</span></tt>.</p>
 </li>
 <li><p id="reading-contradictory-3"><strong>The form of a byte order list</strong> (<a class="reference external" href="xtce-issues.html#contradictory-3">contradictory 3</a>). In an XTCE 1.2
 or 1.3 document tcs-xtce reads the <tt class="docutils literal">byteOrder</tt> attribute only, as
@@ -11645,7 +11861,7 @@ Element Description's example and note use, as the schema does.</p>
 p. 16), and the XTCE 1.3 schema has only the <tt class="docutils literal">byteOrder</tt> attribute
 (line 3992), into which the Element Description itself says the element was
 reworked (4.3.2.2.5.4, p. 4-25); XTCE 1.1's <tt class="docutils literal">ByteOrderList</tt> matters only
-for XTCE 1.1 documents.</p>
+for XTCE 1.1 documents, which tcs-xtce doesn't read.</p>
 </li>
 <li><p id="reading-contradictory-4"><strong>The character sets</strong> (<a class="reference external" href="xtce-issues.html#contradictory-4">contradictory 4</a>). tcs-xtce supports the
 schema's ten.</p>
@@ -11870,19 +12086,15 @@ the Element Description's <tt class="docutils literal">\u</tt> unless <tt class=
 a document against the XTCE 1.3 schema, and refuses these examples.</p>
 <p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
 p. 16), so an example the schema refuses is invalid, with nothing to read;
-those valid in XTCE 1.1 matter only for XTCE 1.1 documents.</p>
+those valid in XTCE 1.1 matter only for XTCE 1.1 documents, which
+tcs-xtce doesn't read.</p>
 </li>
 </ol>
 <ol class="arabic" start="47">
 <li><p id="reading-contradictory-47"><strong>The names of the integer encodings</strong> (<a class="reference external" href="xtce-issues.html#contradictory-47">contradictory 47</a>).
 tcs-xtce reads the XTCE 1.2 and 1.3 schemas' names, <tt class="docutils literal">unsigned</tt>,
 <tt class="docutils literal">twosComplement</tt>, <tt class="docutils literal">signMagnitude</tt>, <tt class="docutils literal">onesComplement</tt>, <tt class="docutils literal">BCD</tt> and
-<tt class="docutils literal">packedBCD</tt> (see Integer encoding under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Its
-editor, tcs-xtcee, writes XTCE 1.1's <tt class="docutils literal">twosCompliment</tt> and
-<tt class="docutils literal">onesCompliment</tt> as <tt class="docutils literal">twosComplement</tt> and <tt class="docutils literal">onesComplement</tt> when
-it converts a document from XTCE 1.1, and back when it converts one to
-XTCE 1.1 (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">Converting between versions</a> in the tcs-xtcee
-manual).</p>
+<tt class="docutils literal">packedBCD</tt> (see Integer encoding under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 <p>tcs-xtce refuses the other spellings -- the Element Description's
 <tt class="docutils literal">signedMagnitude</tt> (Tables 4-6 and 4-15) and <tt class="docutils literal">signed</tt> (Table
 4-18), and XTCE 1.1's <tt class="docutils literal">twosCompliment</tt> and <tt class="docutils literal">onesCompliment</tt> --
@@ -11910,15 +12122,16 @@ follows the schema: a time type may have a <tt class="docutils literal">baseType
 <p>Why no option: the XTCE 1.2 and 1.3 schemas give the time types a
 <tt class="docutils literal">baseType</tt> on purpose, with an annotation saying what it is for (XTCE 1.3
 schema, <tt class="docutils literal">BaseTimeDataType</tt>, line 3337), so tcs-xtce accepts one in an XTCE
-1.3 document; XTCE 1.1's rule belongs to the reading of XTCE 1.1 and 1.2
-documents.</p>
+1.3 document; XTCE 1.1's rule matters only for XTCE 1.1 documents, which
+tcs-xtce doesn't read.</p>
 </li>
 <li><p id="reading-contradictory-52"><strong>Calibrators as named and aliased items</strong> (<a class="reference external" href="xtce-issues.html#contradictory-52">contradictory 52</a>). tcs-xtce
 follows the schema, whose reader refuses an <tt class="docutils literal">AliasSet</tt> on a calibrator.</p>
 <p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
 p. 16), and the XTCE 1.3 schema's <tt class="docutils literal">BaseCalibratorType</tt> (line 2791) has no
 <tt class="docutils literal">AliasSet</tt>; the Element Description describes XTCE 1.1's
-<tt class="docutils literal">CalibratorType</tt>, which matters only for XTCE 1.1 documents.</p>
+<tt class="docutils literal">CalibratorType</tt>, which matters only for XTCE 1.1 documents, which
+tcs-xtce doesn't read.</p>
 </li>
 <li><p id="reading-contradictory-53"><tt class="docutils literal">changeThreshold</tt> <strong>called a flag</strong> (<a class="reference external" href="xtce-issues.html#contradictory-53">contradictory 53</a>). tcs-xtce
 follows the schema, whose reader takes a number, and otherwise ignores
@@ -12099,6 +12312,15 @@ applied alike in the generated Rust, C and Python and in the
 run-time codec, encoding inverting the polynomial each gives.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="92">
+<li><p id="reading-contradictory-92"><strong>The slope of a LinearAdjustment that gives none</strong> (<a class="reference external" href="xtce-issues.html#contradictory-92">contradictory
+92</a>). By default tcs-xtce refuses as unsupported an XTCE 1.2
+<tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">v12-linear-slope:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>), and
+<tt class="docutils literal"><span class="pre">v12-linear-slope:slope-1</span></tt> takes 1, XTCE 1.3's default. An XTCE 1.3
+one has XTCE 1.3's default, 1.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams-3">
 <h3>Containers and streams</h3>
@@ -12120,7 +12342,7 @@ schema says, with no gap after the last repeat.</p>
 <p>Why no option: an XTCE 1.3 document's <tt class="docutils literal">Offset</tt> has the default its schema
 states, 0, with no space reserved after the last repeat (lines 5551 and
 5561); the <tt class="docutils literal">offsetSizeInBits</tt> with a default of 1 that the Element
-Description describes is XTCE 1.1's, and matters only for XTCE 1.1
+Description describes is XTCE 1.1's, and tcs-xtce doesn't read XTCE 1.1
 documents.</p>
 </li>
 <li><p id="reading-contradictory-17"><strong>Criteria on a derived container's own entries</strong>
@@ -12319,14 +12541,15 @@ sizes, and an entry's <tt class="docutils literal">DimensionList</tt> takes a su
 <p>Why no option: the XTCE 1.3 schema requires the type's <tt class="docutils literal">DimensionList</tt>
 (line 890) and lets an entry's only take a subset of it (lines 414 and 416),
 and the Element Description's own 2.3.2 (p. 2-2) lists the change; its
-description is XTCE 1.1's, which matters only for XTCE 1.1 documents.</p>
+description is XTCE 1.1's, which matters only for XTCE 1.1 documents,
+which tcs-xtce doesn't read.</p>
 </li>
 <li><p id="reading-contradictory-59"><strong>The form of a CRC's polynomial</strong> (<a class="reference external" href="xtce-issues.html#contradictory-59">contradictory 59</a>). tcs-xtce follows
 the schema: the polynomial is <tt class="docutils literal">hexBinary</tt>.</p>
 <p>Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
 p. 16), and the XTCE 1.3 schema's CRC <tt class="docutils literal">Polynomial</tt> is <tt class="docutils literal">hexBinary</tt>
 (line 3924); the Element Description describes XTCE 1.1's form, which
-matters only for XTCE 1.1 documents.</p>
+matters only for XTCE 1.1 documents, which tcs-xtce doesn't read.</p>
 </li>
 <li><p id="reading-contradictory-60"><strong>A message's container and its</strong> <tt class="docutils literal">BaseContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-60">contradictory 60</a>).
 By default tcs-xtce refuses as unsupported a message whose container
@@ -12397,7 +12620,7 @@ then tests its criteria, as the Green Book's 5.8.3 (p. 5-29:
 unqualified references &quot;first refer to the entries in that
 container&quot;) and its example in 4.3.4.9.3 (p. 4-151) read them (see
 <a class="reference internal" href="#reading-contradictory-17">reading-contradictory-17</a>). A value the packet doesn't hold at all
-is refused as unsupported (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A
+is <a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a>'s (see <a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>). A
 <tt class="docutils literal">MathOperationCalibrator</tt>'s operand naming a value decoded later is
 not a condition: it is an input with no value yet (see
 <a class="reference internal" href="#reading-undefined-85">reading-undefined-85</a>).</p>
@@ -13016,7 +13239,7 @@ parameter type may share a name.</p>
 argument types (lines 92 and 96), so an argument type and a parameter type
 may share a name, and a reference names which of the two it means
 (<tt class="docutils literal">argumentTypeRef</tt> or <tt class="docutils literal">parameterTypeRef</tt>), so no lookup is ambiguous;
-XTCE 1.2's key belongs to the reading of XTCE 1.1 and 1.2 documents.</p>
+XTCE 1.2's key belongs to the reading of XTCE 1.2 documents.</p>
 </li>
 <li><p id="reading-contradictory-73"><strong>A fixed string with neither a terminator nor a size tag</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>). By default tcs-xtce refuses such a string as
@@ -13082,6 +13305,13 @@ looks no further, so other criteria that exclude each other are
 refused too. The reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>, which <tt class="docutils literal"><span class="pre">context-alarms:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>An XTCE 1.2 <tt class="docutils literal">ContextAlarm</tt> that defines no alarm, in a type whose
+<tt class="docutils literal">DefaultAlarm</tt> defines one, is refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">empty-context-alarm:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE
+1.2</a>), as XTCE 1.2 doesn't say what it gives when its context
+matches. <tt class="docutils literal"><span class="pre">empty-context-alarm:no-alarm</span></tt> gives no alarm there, as
+XTCE 1.3 says; <tt class="docutils literal"><span class="pre">empty-context-alarm:default-alarm</span></tt> gives what the
+<tt class="docutils literal">DefaultAlarm</tt> gives. Under either, later contexts aren't consulted.</p>
 </li>
 <li><p id="reading-contradictory-83"><strong>Whether a run of alarm samples crosses a change of context</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -13109,7 +13339,7 @@ there do the readings differ (<tt class="docutils literal"><span class="pre">--r
 </div>
 </div>
 <div class="section" id="resolving-open-issues-resolve-open">
-<h2><a class="toc-backref" href="#toc-entry-52">Resolving open issues: --resolve-open</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-53">Resolving open issues: --resolve-open</a></h2>
 <p>Each point above that the table below lists has the default resolution
 <tt class="docutils literal">reject</tt>, the most restrictive reading (see <a class="reference internal" href="#conformance-to-xtce">Conformance to XTCE</a>):
 a document that relies on the point is refused, with a message naming
@@ -14580,6 +14810,19 @@ annotation of <tt class="docutils literal">TransmissionConstraintList</tt>.</td>
 condition is true. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the Element
 Description; Yamcs does the same.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">container-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 container whose <tt class="docutils literal">BinaryEncoding</tt> gives a
+<tt class="docutils literal">bitOrder</tt> or <tt class="docutils literal">byteOrder</tt> other than the most significant first
+is rejected, as XTCE's documents disagree on what it does
+(<a class="reference external" href="xtce-issues.html#contradictory-2">contradictory 2</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>The container's orders have no effect, and each entry is read in
+its own; they are left out, counted with the other descriptive
+items left out. Source: the Green Book, 4.3.4.7, note 1.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">container-segment-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td><tt class="docutils literal">ContainerSegmentRefEntry</tt> segments of a container that add up to
@@ -14928,6 +15171,24 @@ alone where none does. Encoding fails with <tt class="docutils literal">BadOverl
 their bits differ. Source: the Green Book, 4.3.4.8.5.2 c) (p.
 4-143) and 5.5 (pp. 5-15 and 5-16); refusing bits that differ is
 tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">ContextAlarm</tt> that defines no alarm is refused as
+unsupported where its type's <tt class="docutils literal">DefaultAlarm</tt> defines one, as XTCE 1.2
+doesn't say what it gives when its context matches (<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory
+82</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-alarm</span></tt></td>
+<td>Where its context matches, the value is in no alarm, as XTCE 1.3 says,
+and later contexts aren't consulted.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">default-alarm</span></tt></td>
+<td>Where its context matches, it gives what the <tt class="docutils literal">DefaultAlarm</tt> gives: the
+conversion copies the <tt class="docutils literal">DefaultAlarm</tt>'s conditions into it, and later
+contexts aren't consulted.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">encoding-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17224,6 +17485,93 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 says, as Java, and so Yamcs, writes <tt class="docutils literal"><span class="pre">UTF-16</span></tt>. Either way they are
 read in the order the mark gives.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-argument-initial-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">Argument</tt> with an <tt class="docutils literal">initialValue</tt> is refused as
+unsupported where its type is an array or aggregate type, as XTCE 1.2
+lists no form for such a value (<a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">json</tt></td>
+<td>It is written in JSON, as XTCE 1.3's are.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-argument-path</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 argument reference that is a path, in an
+<tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt> or an <tt class="docutils literal">ArgumentRefEntry</tt>'s
+or <tt class="docutils literal">ArrayArgumentRefEntry</tt>'s <tt class="docutils literal">argumentRef</tt>, is refused as
+unsupported: arguments aren't a <tt class="docutils literal">SpaceSystem</tt>'s members, XTCE 1.2
+never says what such a path names, and tcs-xtce has no reading of it
+(<a class="reference external" href="xtce-issues.html#undefined-162">undefined 162</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-constant-name</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 algorithm's <tt class="docutils literal">Constant</tt> with no <tt class="docutils literal">constantName</tt> is
+refused as unsupported: XTCE 1.2 doesn't say how a constant the
+algorithm has no name for reaches it, and tcs-xtce has no reading of
+it (<a class="reference external" href="xtce-issues.html#undefined-163">undefined 163</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-crc-offset</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">CRC</tt> with no <tt class="docutils literal">bitsFromReference</tt> is refused as
+unsupported, as XTCE 1.2 gives it no default (<a class="reference external" href="xtce-issues.html#undefined-164">undefined 164</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">zero-offset</span></tt></td>
+<td>It starts at its reference point itself: <tt class="docutils literal">bitsFromReference</tt> 0, XTCE
+1.3's default.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-crc-width</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">CRC</tt> with no <tt class="docutils literal">width</tt> is refused as unsupported, as
+XTCE 1.2 gives no rule for it (<a class="reference external" href="xtce-issues.html#undefined-164">undefined 164</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">from-polynomial</span></tt></td>
+<td>Its width is 8 bits for each byte the <tt class="docutils literal">Polynomial</tt>'s hexadecimal
+digits fill. This is wrong for a CRC whose width isn't a multiple of 8,
+such as CRC-5 or CRC-15; give such a CRC its width instead.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-linear-slope</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">LinearAdjustment</tt> with no <tt class="docutils literal">slope</tt> is refused as
+unsupported, as XTCE 1.2 gives the slope no default (<a class="reference external" href="xtce-issues.html#contradictory-92">contradictory
+92</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">slope-1</span></tt></td>
+<td>Its slope is 1, XTCE 1.3's default.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-lookup-default</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">DiscreteLookupList</tt> with no <tt class="docutils literal">defaultValue</tt> is refused
+as unsupported, as XTCE 1.2 doesn't say what happens when no lookup
+matches. A reading that fails the decoding or encoding then isn't
+available yet (<a class="reference external" href="xtce-issues.html#undefined-165">undefined 165</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-service-ref</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">ServiceRef</tt> whose text names another service than its
+<tt class="docutils literal">serviceRef</tt> attribute is refused as unsupported, as XTCE 1.2
+doesn't say which is meant. A text naming the attribute's service is
+read (<a class="reference external" href="xtce-issues.html#undefined-167">undefined 167</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">attribute-wins</span></tt></td>
+<td>The <tt class="docutils literal">serviceRef</tt> attribute names the service; the text is dropped, and
+the conversion reports it lost.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">v12-variable-string</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">Variable</tt> string with neither a <tt class="docutils literal">LeadingSize</tt> nor a
+<tt class="docutils literal">TerminationChar</tt> is refused as unsupported, as XTCE 1.2 doesn't say
+whether it ends at a 00 terminator or fills its size (<a class="reference external" href="xtce-issues.html#undefined-166">undefined
+166</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">terminator-00</span></tt></td>
+<td>It ends at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s default.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">valid-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A type whose encoding can hold a value outside its <tt class="docutils literal">ValidRange</tt> is
@@ -17413,7 +17761,7 @@ XInclude 1.0.</td>
 </table>
 </div>
 <div class="section" id="matching-other-implementations-match-implementation">
-<h2><a class="toc-backref" href="#toc-entry-53">Matching other implementations: --match-implementation</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-54">Matching other implementations: --match-implementation</a></h2>
 <p>Yamcs and space_packet_parser depart from some clear statements of XTCE
 and the Element Description, and documents written for them rely on it
 (<a class="reference internal" href="#documents-written-for-other-implementations">Documents written for other implementations</a>).
@@ -17455,9 +17803,9 @@ that depart differently.</p>
 <td>Reads every element by its name alone, whatever namespace it is
 in. Without it, an element outside XTCE 1.3's namespace,
 <tt class="docutils literal"><span class="pre">http://www.omg.org/spec/XTCE/20250214</span></tt>, is an error that names
-it, where it is, and the namespace it is in; for XTCE 1.1's or
-1.2's, it says that <tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> converts the document to XTCE
-1.3.</td>
+it, where it is, and the namespace it is in; for XTCE 1.2's, it
+says that <tt class="docutils literal"><span class="pre">tcs-xtcee</span></tt> converts the document to XTCE 1.3, and for
+XTCE 1.1's, that tcs-xtce reads XTCE 1.2 and 1.3 only.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bit-order</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt>, <tt class="docutils literal">spp</tt></td>
@@ -17615,6 +17963,30 @@ type with no units of its own has its base type's, as every
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> reading has it
 (<a class="reference external" href="xtce-issues.html#contradictory-9">contradictory 9</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">include-condition-outside-packet</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Takes a comparison in a telemetry entry's <tt class="docutils literal">IncludeCondition</tt> on a
+parameter the packet doesn't carry as false, as Yamcs does
+(<tt class="docutils literal"><span class="pre">skip-entry</span></tt>), so that an entry whose condition is then false
+is left out; a warning, which Yamcs doesn't give, names each such
+comparison's container, entry and parameter when the document is
+read. Yamcs evaluates the <tt class="docutils literal">Comparison</tt> with its
+<tt class="docutils literal">ParameterInstanceRef</tt>'s default <tt class="docutils literal">relativeTo</tt>,
+<tt class="docutils literal">CURRENT_ENTRY_WITHIN_PACKET</tt> (<tt class="docutils literal">ParameterInstanceRef.java</tt>,
+line 53), for which <tt class="docutils literal">ProcessingContext.get</tt> ignores the cache of
+values from other packets (lines 211-217), so the result is
+<tt class="docutils literal">UNDEF</tt>; its <tt class="docutils literal">ANDedConditions</tt> and <tt class="docutils literal">ORedConditions</tt> carry
+<tt class="docutils literal">UNDEF</tt> up, and <tt class="docutils literal">SequenceContainerProcessor</tt> includes an entry
+only where the result is <tt class="docutils literal">OK</tt> (lines 48-50). As a condition has
+no negation, that is the same as taking the comparison as false.
+Checked at Yamcs 5.14.2. No XTCE source reads it so: the Green
+Book takes the parameter's last recorded value (660.1-G-2, 3.4.4,
+pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) and Figure
+5-2, &quot;Using IncludeConditions&quot; (5.5, p. 5-17), give no outcome for
+an unknown value; the schema only defines the element. Without
+it, such a condition is refused as not supported yet
+(<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">spline-point-order</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>Reads a spline's points as <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -17640,7 +18012,7 @@ resolve, dynamic, matched)</tt>; in Python, <tt class="docutils literal">Mission
 --allow-behaviour</a>).</p>
 </div>
 <div class="section" id="structure-and-behaviour-allow-behaviour">
-<h2><a class="toc-backref" href="#toc-entry-54">Structure and behaviour: --allow-behaviour</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-55">Structure and behaviour: --allow-behaviour</a></h2>
 <p>An XTCE document says two things about a mission's data: its
 <em>structure</em>, how the data is laid out in packets, and its <em>behaviour</em>,
 what is done with the values once they are decoded. The names are
@@ -17720,7 +18092,7 @@ packet decoded or encoded while a program runs names settings in the
 Rust library's terms, whichever front end reads it.</p>
 </div>
 <div class="section" id="documents-written-for-other-implementations">
-<h2><a class="toc-backref" href="#toc-entry-55">Documents written for other implementations</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-56">Documents written for other implementations</a></h2>
 <p>Yamcs and space_packet_parser read some of XTCE otherwise than XTCE and
 the Element Description say, and documents written for them rely on it.
 <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a> lists each departure, and the XTCE
@@ -17949,7 +18321,7 @@ which it would otherwise leave uncompiled.</td>
 </table>
 </div>
 <div class="section" id="how-the-implementations-compare">
-<h2><a class="toc-backref" href="#toc-entry-56">How the implementations compare</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-57">How the implementations compare</a></h2>
 <p>A test document with every byte and bit order, at sizes of 1 to 32 bits
 starting on and off byte boundaries, decoded with all three, gives for
 the values tcs-xtce accepts:</p>
@@ -17972,9 +18344,9 @@ departures copied, as above, it gives the values Yamcs gave for every packet.</p
 </div>
 </div>
 <div class="section" id="the-xml-binding">
-<h1><a class="toc-backref" href="#toc-entry-57">The XML binding</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-58">The XML binding</a></h1>
 <div class="section" id="documents-1">
-<h2><a class="toc-backref" href="#toc-entry-58">Documents</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-59">Documents</a></h2>
 <p>A <tt class="docutils literal">Document</tt> holds a root <tt class="docutils literal">SpaceSystemType</tt> together with an input
 buffer and an output buffer.</p>
 <p>Rust (<tt class="docutils literal"><span class="pre">tcsxtce_parse::Document</span></tt>):</p>
@@ -18224,7 +18596,7 @@ Rust counterparts. Errors are raised as <tt class="docutils literal">tcsxtce.Xtc
 </div>
 </div>
 <div class="section" id="generated-data-structures">
-<h2><a class="toc-backref" href="#toc-entry-59">Generated data structures</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-60">Generated data structures</a></h2>
 <p>Every complex type in <tt class="docutils literal">SpaceSystem.xsd</tt> becomes a record. Type names
 match the schema (<tt class="docutils literal">SpaceSystemType</tt>, <tt class="docutils literal">IntegerParameterType</tt>, ...).
 Field names are the snake_case form of the XML names. Inherited content
@@ -18319,7 +18691,7 @@ writes whole documents. Usually you don't call these directly.</p>
 </pre>
 </div>
 <div class="section" id="behaviour">
-<h2><a class="toc-backref" href="#toc-entry-60">Behaviour</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-61">Behaviour</a></h2>
 <ul class="simple">
 <li>The binding follows XTCE 1.3 strictly. Documents written for older
 versions are rejected wherever the schema changed, and errors give the
@@ -18340,7 +18712,7 @@ style), identically in every language.</li>
 </ul>
 </div>
 <div class="section" id="managed-buffers">
-<h2><a class="toc-backref" href="#toc-entry-61">Managed buffers</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-62">Managed buffers</a></h2>
 <p>Every buffer the libraries serialize into, or parse from, is a managed
 buffer:</p>
 <ul class="simple">
@@ -18429,11 +18801,11 @@ leave as it is</td>
 </div>
 </div>
 <div class="section" id="building-and-testing">
-<h1><a class="toc-backref" href="#toc-entry-62">Building and testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-63">Building and testing</a></h1>
 <p>Building tcs-xtce yourself is for working on it, and for systems the
 packages don't install on. To use it, <a class="reference internal" href="#installing">Installing</a> is quicker.</p>
 <div class="section" id="requirements">
-<h2><a class="toc-backref" href="#toc-entry-63">Requirements</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-64">Requirements</a></h2>
 <ul class="simple">
 <li>git, make, <tt class="docutils literal"><span class="pre">pkg-config</span></tt> and binutils (<tt class="docutils literal">strip</tt>, <tt class="docutils literal">ar</tt>);</li>
 <li><tt class="docutils literal">curl</tt> and <tt class="docutils literal">xmllint</tt>;</li>
@@ -18482,7 +18854,7 @@ names a checkout somewhere else, and <tt class="docutils literal">make <span cla
 is there and new enough, which the targets that use it do first.</p>
 </div>
 <div class="section" id="building">
-<h2><a class="toc-backref" href="#toc-entry-64">Building</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-65">Building</a></h2>
 <ol class="arabic">
 <li><p class="first">Clone tcs-xtce, and tcs-helpers beside it:</p>
 <pre class="code sh literal-block">
@@ -18530,7 +18902,7 @@ namespace <tt class="docutils literal"><span class="pre">http://www.omg.org/spec
 is passed through <tt class="docutils literal">rustfmt</tt>. <tt class="docutils literal">make rust</tt> runs <tt class="docutils literal">cargo fmt <span class="pre">--check</span></tt>.</p>
 </div>
 <div class="section" id="installing-what-you-built">
-<h2><a class="toc-backref" href="#toc-entry-65">Installing what you built</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-66">Installing what you built</a></h2>
 <p><tt class="docutils literal">make install</tt> builds both packages, described under <a class="reference internal" href="#from-the-packages">From the
 packages</a>, as you, and then installs the one this system takes with its own installer: the
 .deb with <tt class="docutils literal"><span class="pre">apt-get</span></tt> on Debian and Ubuntu, the RPM with <tt class="docutils literal">dnf</tt>, or
@@ -18572,7 +18944,7 @@ yourself, comes first. The Rust crates, <tt class="docutils literal"><span class
 <tt class="docutils literal">tcsccsds</tt>, come from crates.io and are not installed.</p>
 </div>
 <div class="section" id="packages">
-<h2><a class="toc-backref" href="#toc-entry-66">Packages</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-67">Packages</a></h2>
 <p><tt class="docutils literal">make deb</tt> and <tt class="docutils literal">make rpm</tt> build the two packages that <a class="reference internal" href="#from-the-packages">From the
 packages</a> describes, version <tt class="docutils literal"><span class="pre">&lt;version&gt;-1</span></tt>, into
 <tt class="docutils literal">build/packages/</tt>. <tt class="docutils literal">make packages</tt> builds both kinds, the RPMs only
@@ -18623,7 +18995,7 @@ installed runtime. It downloads nothing. The packages need nothing but
 Python 3.10 or later.</p>
 </div>
 <div class="section" id="testing">
-<h2><a class="toc-backref" href="#toc-entry-67">Testing</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-68">Testing</a></h2>
 <p><tt class="docutils literal">make test</tt> runs:</p>
 <ul class="simple">
 <li>the unit tests of every language (<tt class="docutils literal">cargo test</tt>, <tt class="docutils literal">cpp/tests</tt>,
@@ -18728,7 +19100,7 @@ tests/samples_check.py <span class="pre">rust/target/release/tcs-xtce</span> <sp
 </div>
 </div>
 <div class="section" id="license">
-<h1><a class="toc-backref" href="#toc-entry-68">License</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-69">License</a></h1>
 <p>tcs-xtce -- the parser, the Rust crate, the C/C++ library and the Python
 package -- is licensed under either of the Apache License, Version 2.0
 (<tt class="docutils literal"><span class="pre">LICENSE-APACHE</span></tt>, or <a class="reference external" href="http://www.apache.org/licenses/LICENSE-2.0">http://www.apache.org/licenses/LICENSE-2.0</a>) or the MIT
@@ -18740,7 +19112,7 @@ for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.</p>
 </div>
 <div class="section" id="see-also">
-<h1><a class="toc-backref" href="#toc-entry-69">See Also</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-70">See Also</a></h1>
 <dl class="docutils">
 <dt><a class="reference external" href="https://www.omg.org/spec/XTCE/">XTCE, the OMG specification</a></dt>
 <dd>The Object Management Group's XML Telemetric and Command Exchange

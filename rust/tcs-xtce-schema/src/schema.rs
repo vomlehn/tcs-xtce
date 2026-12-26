@@ -33,8 +33,6 @@ use crate::tree::{local_name, Document, Element};
 /// An XTCE version the editor knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Version {
-    /// XTCE 1.1, of 2006.
-    V1_1,
     /// XTCE 1.2, of 2018.
     V1_2,
     /// XTCE 1.3, of 2025.
@@ -43,7 +41,7 @@ pub enum Version {
 
 impl Version {
     /// Every version, oldest first.
-    pub const ALL: [Version; 3] = [Version::V1_1, Version::V1_2, Version::V1_3];
+    pub const ALL: [Version; 2] = [Version::V1_2, Version::V1_3];
 
     /// The newest version.
     pub const NEWEST: Version = Version::V1_3;
@@ -55,7 +53,6 @@ impl Version {
     /// The namespace's URI.
     pub fn namespace(self) -> &'static str {
         match self {
-            Version::V1_1 => "http://www.omg.org/space/xtce",
             Version::V1_2 => "http://www.omg.org/spec/XTCE/20180204",
             Version::V1_3 => "http://www.omg.org/spec/XTCE/20250214",
         }
@@ -69,9 +66,6 @@ impl Version {
     /// The schema's URL.
     pub fn schema_url(self) -> &'static str {
         match self {
-            Version::V1_1 => {
-                "https://www.omg.org/spec/XTCE/20061101/06-11-06.xsd"
-            }
             Version::V1_2 => {
                 "https://www.omg.org/spec/XTCE/20180204/SpaceSystem.xsd"
             }
@@ -116,10 +110,12 @@ impl Version {
         }
         match doc.namespace_of(root.id) {
             Some(ns) => Version::of_namespace(&ns).ok_or_else(|| {
-                if ns == "http://www.omg.org/space/xtce/1.0" {
-                    "this is XTCE 1.0, whose schema OMG never published in a \
-                     form a program can read; the editor reads 1.1 and later"
-                        .to_string()
+                if let Some(old) = UNREAD.iter().find(|(n, _)| *n == ns) {
+                    format!(
+                        "this is XTCE {}, which the editor doesn't read: \
+                         tcs-xtce reads XTCE 1.2 and 1.3 only",
+                        old.1
+                    )
                 } else {
                     format!(
                         "the SpaceSystem is in the namespace {ns}, which is \
@@ -259,18 +255,23 @@ impl Version {
 }
 
 /// Each version's schema, once read.
-static SCHEMAS: [OnceLock<Schema>; 3] =
-    [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+static SCHEMAS: [OnceLock<Schema>; 2] = [OnceLock::new(), OnceLock::new()];
 
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Version::V1_1 => "1.1",
             Version::V1_2 => "1.2",
             Version::V1_3 => "1.3",
         })
     }
 }
+
+/// The namespaces of the XTCE versions before 1.2, which tcs-xtce doesn't
+/// read, each with its version, so that a refusal can name it.
+const UNREAD: [(&str, &str); 2] = [
+    ("http://www.omg.org/space/xtce/1.0", "1.0"),
+    ("http://www.omg.org/space/xtce", "1.1"),
+];
 
 /// Lists the namespaces of the versions the editor knows, for messages.
 ///
@@ -1761,6 +1762,19 @@ mod tests {
         assert!(check_builtin(Builtin::Double, "-2E3").is_ok());
         assert!(check_builtin(Builtin::Double, "two").is_err());
         assert!(check_builtin(Builtin::Boolean, " true ").is_ok());
+    }
+
+    #[test]
+    fn refuses_xtce_1_0_and_1_1_naming_the_versions_read() {
+        for (ns, v) in UNREAD {
+            let doc = Document::parse(&format!(
+                "<SpaceSystem xmlns=\"{ns}\" name=\"S\"/>"
+            ))
+            .unwrap();
+            let e = Version::of_document(&doc).unwrap_err();
+            assert!(e.contains(&format!("this is XTCE {v}")), "{e}");
+            assert!(e.contains("reads XTCE 1.2 and 1.3 only"), "{e}");
+        }
     }
 
     #[test]

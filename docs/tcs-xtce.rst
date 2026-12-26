@@ -692,6 +692,69 @@ mission read with its includes in place covers them. The editor,
 ``xi:include`` as written, reporting it as one it doesn't follow.
 
 
+Reading XTCE 1.2
+----------------
+
+The ``tcs-xtce`` command, and the ``tcs_xtce`` Rust library it is built
+on, read XTCE 1.2 documents as well as XTCE 1.3 ones. A document is
+taken to be of the version its root element's namespace names. An XTCE
+1.2 document is:
+
+1. checked against the XTCE 1.2 schema, and refused, each problem named
+   by its line, if it isn't valid;
+2. converted to XTCE 1.3 in memory, by the same rules ``tcs-xtcee
+   convert`` uses (see `converting between versions
+   <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
+   manual);
+3. read as XTCE 1.3, every message naming the line and column of the
+   document as it was written, not of the converted text.
+
+Nothing is written back: the document on disk stays as it is.
+
+**XTCE 1.1 isn't read.** A document in XTCE 1.1's namespace,
+``http://www.omg.org/space/xtce``, is refused, the message saying that
+tcs-xtce reads XTCE 1.2 and 1.3 only; tcs-xtcee refuses to open one too.
+Rewrite such a document in XTCE 1.3 by hand.
+
+**Schemas.** XTCE's schemas are OMG's, and tcs-xtce doesn't ship them.
+It looks for them where tcs-xtcee keeps them; where one is missing, it
+stops, naming the file, where to download it from and where to put it.
+``--download-schemas`` has tcs-xtce download it instead.
+
+**What the conversion can't decide.** Where XTCE 1.2's meaning differs
+from 1.3's and nothing says which a 1.2 document means, the point is a
+``--resolve-open`` issue of its own, its default, ``reject``, refusing
+the document and naming the readings that allow it (see `Resolving open
+issues: --resolve-open`_, the issues whose names start ``v12-``,
+``container-order`` and ``empty-context-alarm``). Each difference
+between the versions, and how it is read, is listed in `the differences
+between XTCE versions <xtce-version-differences.html>`__. A refusal also
+names ``tcs-xtcee convert FILE --to 1.3``, which converts the document
+for good, asking for what it can't decide.
+
+**Descriptive items left out.** Names, descriptions and ancillary data
+that XTCE 1.3 has no place for are left out, as they change no value.
+tcs-xtce says how many in a note on standard error; ``--list-dropped``
+lists each, where it was. Anything that would change a value is refused,
+never left out.
+
+**What stays as before.** ``--match-implementation
+element-namespace:yamcs`` reads an XTCE 1.2 document's elements by their
+names alone, as tcs-xtce did before it read XTCE 1.2, with no
+conversion. An ``xi:include`` in an XTCE 1.2 document is refused:
+convert the document and what it includes with ``tcs-xtcee convert``.
+
+**The parse libraries read XTCE 1.3 only.** ``tcsxtce-parse``, the
+operational library, and its C and Python bridges, ``libtcsxtce-parse``
+and ``tcsxtce_parse``, read XTCE 1.3 alone. Given an XTCE 1.2 document,
+they refuse it, naming ``tcs-xtce``, which reads it, and ``tcs-xtcee
+convert FILE --to 1.3``, which converts it.
+
+**Validation.** The check against the XTCE 1.2 schema is made, for now,
+by tcs-xtce-schema's own validator; libxml2 validation, being built
+separately, is to replace it.
+
+
 Issues in the documents
 -----------------------
 
@@ -3124,8 +3187,8 @@ Conformance to XTCE
 tcs-xtce implements XTCE, the XML Telemetric and Command Exchange standard. Its
 sources, in order of precedence, are:
 
-1. the OMG XTCE specification and its XML schema, version 1.3 (and 1.1 and 1.2,
-   for documents of those versions);
+1. the OMG XTCE specification and its XML schema, version 1.3 (and 1.2, for
+   documents of that version; tcs-xtce doesn't read XTCE 1.1);
 2. the CCSDS documents about XTCE, notably its Element Description, CCSDS
    660.1-G-2, which explains the specification and gives examples.
 
@@ -4253,8 +4316,8 @@ Error detection
    value. One without a ``parameterRef`` is refused as unsupported by
    default, as no XTCE document says which field then holds its value
    (`reading-undefined-104`_); ``--resolve-open check-location:ignore``
-   leaves it out, with a warning. A document converted from XTCE 1.1 or
-   1.2, which had no ``parameterRef``, needs one added for the check to be
+   leaves it out, with a warning. A document converted from XTCE 1.2,
+   which had no ``parameterRef``, needs one added for the check to be
    made. Decoding computes the check and fails with ``BadChecksum`` if the
    field differs. Who fills in the field when encoding is as
    ``--resolve-open check-encode`` says (`reading-undefined-93`_): by
@@ -4698,6 +4761,34 @@ Commands
    An assignment holds for the commands derived from the one that makes
    it, unless one of them assigns the same argument: as the Green Book's
    Table 4-20 says, the derived command's assignment then replaces it.
+   An ``ArgumentAssignment``'s ``argumentName`` may name an element or
+   member of an argument rather than the whole of it -- ``x[0]``,
+   ``x.m``, ``x[1][2].m`` -- as the schema's
+   ``ExpandedNameReferenceNoPathType`` allows: an array's indexes in the
+   order of its type's ``DimensionList``, one for each dimension, each
+   from its ``StartingIndex`` to its ``EndingIndex``, and an aggregate's
+   members by name. The assignments of one ``ArgumentAssignmentList`` to
+   the parts of an argument must together give every element and member
+   of it, each part one whose value an ``argumentValue`` can give
+   (neither an array nor an aggregate); they then fix the argument
+   whole, as an assignment to it would, and decoding checks each part.
+   Where an ``ArrayArgumentRefEntry``'s ``DimensionList`` places part of
+   the argument, the packet holds the elements it places. A reference to
+   a part the argument hasn't -- a member its aggregate type hasn't, an
+   index outside its array type's, too few indexes, an index into a
+   value that isn't an array, or a member of one that isn't an
+   aggregate -- is refused as invalid. These are refused as not yet
+   supported, naming the case: an argument assigned only in part, the
+   rest left to the program (see `Not implemented`_); an element of an
+   array whose size or layout another value gives; an argument assigned
+   both whole and by parts in one list; parts of an argument assigned in
+   more than one meta-command of a chain, or the argument whole in one
+   and by parts in another; a part named in a ``BlockMetaCommand``
+   step's ``ArgumentAssignmentList``; and, under ``--resolve-open
+   included-assignment:fixed``, an argument assigned by parts in a
+   container included repeated. A verifier's or a transmission
+   constraint's ``ArgumentRestrictionList`` may name a part too: it is
+   checked the same way, and reported as written.
    An assignment applies wherever its argument is encoded, in a base
    meta-command's container, the command's own or a derived command's.
    Decoding checks it once the argument is read; one that a derived
@@ -5352,7 +5443,7 @@ Alarms
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
-   ``MatchCriteriaType`` in XTCE 1.1, 1.2 and 1.3: a ``Comparison``, a
+   ``MatchCriteriaType`` in XTCE 1.2 and 1.3: a ``Comparison``, a
    ``ComparisonList``, a ``BooleanExpression`` or a ``CustomAlgorithm``
    (a criterion hook, see Custom algorithms), on any values of the
    packet, before or after the field, compared as restriction criteria
@@ -6093,7 +6184,14 @@ High priority
    None left.
 
 Medium priority
-   None left.
+   * An argument that a meta-command's ``ArgumentAssignment``\ s assign
+     only in part, such as ``x.m`` of an aggregate ``x`` whose member
+     ``n`` is left to the program (see Commands under `Supported
+     XTCE`_), is refused as not yet supported: the run-time codec and
+     the generated code fix an argument only whole, and its field would
+     need to hold the parts left. Assign every element and member of the
+     argument, or none of it. Evidence: none; core; cost: medium, as
+     every generator's field for the argument changes.
 
 Low priority
    None left.
@@ -6146,6 +6244,22 @@ Medium priority
      the value each names from the last packet that held it, as Yamcs
      tests them (see `Issues with other XTCE implementations
      <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
+     cost: medium.
+   * The Green Book's reading of a condition on a parameter the packet
+     doesn't carry before it (`undefined 168`_): the parameter's last
+     recorded value, from "a conceptual value table", a value the
+     container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
+     3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
+     entry's ``IncludeCondition``, in a telemetry or a command container,
+     a container's ``RestrictionCriteria``, a context calibrator's
+     ``ContextMatch``, a ``DiscreteLookup``'s criteria, an alarm's
+     ``AlarmConditions`` or ``ContextMatch``, and a ``ValidityCondition``.
+     It needs the store of each parameter's last value across packets
+     that ``forward-condition:history`` needs. Until then, such a
+     condition is refused as not supported, though the document is
+     valid; ``--match-implementation
+     include-condition-outside-packet:yamcs`` reads a telemetry entry's
+     ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
      cost: medium.
    * ``--resolve-open inherited-size:own-packet``, a reading of
      `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
@@ -6883,9 +6997,9 @@ that depart differently.
      - Reads every element by its name alone, whatever namespace it is
        in. Without it, an element outside XTCE 1.3's namespace,
        ``http://www.omg.org/spec/XTCE/20250214``, is an error that names
-       it, where it is, and the namespace it is in; for XTCE 1.1's or
-       1.2's, it says that ``tcs-xtcee`` converts the document to XTCE
-       1.3.
+       it, where it is, and the namespace it is in; for XTCE 1.2's, it
+       says that ``tcs-xtcee`` converts the document to XTCE 1.3, and for
+       XTCE 1.1's, that tcs-xtce reads XTCE 1.2 and 1.3 only.
    * - ``bit-order``
      - ``yamcs``, ``spp``
      - Ignores ``bitOrder``, as both implementations do: a value is read
@@ -7030,6 +7144,29 @@ that depart differently.
        type with no units of its own has its base type's, as every
        ``--resolve-open base-type-merge`` reading has it
        (`contradictory 9`_).
+   * - ``include-condition-outside-packet``
+     - ``yamcs``
+     - Takes a comparison in a telemetry entry's ``IncludeCondition`` on a
+       parameter the packet doesn't carry as false, as Yamcs does
+       (``skip-entry``), so that an entry whose condition is then false
+       is left out; a warning, which Yamcs doesn't give, names each such
+       comparison's container, entry and parameter when the document is
+       read. Yamcs evaluates the ``Comparison`` with its
+       ``ParameterInstanceRef``'s default ``relativeTo``,
+       ``CURRENT_ENTRY_WITHIN_PACKET`` (``ParameterInstanceRef.java``,
+       line 53), for which ``ProcessingContext.get`` ignores the cache of
+       values from other packets (lines 211-217), so the result is
+       ``UNDEF``; its ``ANDedConditions`` and ``ORedConditions`` carry
+       ``UNDEF`` up, and ``SequenceContainerProcessor`` includes an entry
+       only where the result is ``OK`` (lines 48-50). As a condition has
+       no negation, that is the same as taking the comparison as false.
+       Checked at Yamcs 5.14.2. No XTCE source reads it so: the Green
+       Book takes the parameter's last recorded value (660.1-G-2, 3.4.4,
+       pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) and Figure
+       5-2, "Using IncludeConditions" (5.5, p. 5-17), give no outcome for
+       an unknown value; the schema only defines the element. Without
+       it, such a condition is refused as not supported yet
+       (`reading-undefined-168`_).
    * - ``spline-point-order``
      - ``yamcs``
      - Reads a spline's points as ``--resolve-open

@@ -33,3 +33,9 @@
     implementations: --match-implementation`_). A string that is neither
     of a boolean's strings, and a number that spells no label, are
     refused under every reading.
+
+    An XTCE 1.2 ``Argument``'s ``initialValue``, where its type is an
+    array or aggregate type, is refused as unsupported by default
+    (``--resolve-open v12-argument-initial-value:reject``; see `Reading
+    XTCE 1.2`_), as XTCE 1.2 lists no form for it;
+    ``v12-argument-initial-value:json`` reads it as the JSON above.

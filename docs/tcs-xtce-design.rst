@@ -1561,8 +1561,8 @@ Limitations and future work
 
 * **XML binding:**
 
-  * The binding is strict XTCE 1.3. Supporting 1.1/1.2 would need a
-    version-tolerant reading mode or one binding per schema version.
+  * The binding is strict XTCE 1.3. An XTCE 1.2 document is converted to
+    1.3 before the binding reads it; XTCE 1.1 isn't read.
   * Namespace URIs aren't checked.
   * Facet and ``xs:key`` constraints are left to ``xmllint``.
 
