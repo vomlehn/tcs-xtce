@@ -3,12 +3,10 @@ tcs-xtce Design: The Current Value Table
 ===========================================
 
 Status: a design for review, 2026-12-26. Nothing here is built. The
-user approved writing it on 2026-12-26. Its design choices
-(`Decisions for the user`_, D1-D9) each give a recommendation and wait
-for the user; its UAC points (`Open points`_, O1-O7: where XTCE is
-undefined, incomplete, ambiguous or contradictory) each give readings
-and a recommendation, and are decided by no one but the user. It
-belongs with the processor design of pull request #241
+user approved writing it on 2026-12-26 and, the same day, decided its
+design choices (`Design decisions`_, D1-D9) and its UAC points
+(`Points decided`_, O1-O7: where XTCE is undefined, incomplete,
+ambiguous or contradictory). It belongs with the processor design of pull request #241
 (``docs/processor-design.rst`` on its branch), and `Fit with the
 processor design`_ says what that design would change.
 
@@ -30,9 +28,9 @@ no packet holds at all. Each of these is a reference to a parameter that
 the packet being decoded doesn't carry.
 
 On the main branch, tcs-xtce refuses every such condition as not yet
-supported. Pull request #310 lists the point as undefined 168 ("A
-condition on a parameter its packet doesn't carry",
-``docs/issues/undefined-168`` on its branch) and says why: the
+supported. Pull request #310, merged on 2026-12-26, lists the point as
+`undefined 168 <xtce-issues.html#undefined-168>`__ ("A condition on a
+parameter its packet doesn't carry") and says why: the
 specification and the schemas leave open what such a reference gives,
 and the Green Book settles it, so the document is valid and the refusal
 is tcs-xtce's gap, not the document's fault. The settlement, in short:
@@ -55,8 +53,10 @@ is tcs-xtce's gap, not the document's fault. The settlement, in short:
 
 What all of these need is a table holding the latest value of every
 parameter, kept from one packet to the next: what ground systems call a
-current value table. This document designs it. Once it is built, the
-refusals of undefined 168 go, for every condition #310 lists:
+current value table (CVT), and what the Green Book calls a conceptual
+value table. This document designs it, as the type ``Cvt`` (`D1`_).
+Once it is built, the refusals of undefined 168 go, for every condition
+#310 lists:
 
 - a telemetry entry's ``IncludeCondition`` and a container's
   ``RestrictionCriteria``, as a packet is decoded;
@@ -80,8 +80,8 @@ decoded in another container.
 Terms in use
 ============
 
-What the fields this touches already call the thing, before a name is
-chosen (`D1`_):
+What the fields this touches already call the thing; the name chosen
+from them is `D1`_'s:
 
 Conceptual value table; conceptual received telemetry table
     The Green Book's two names (660.1-G-2, 3.4.4, p. 3-18; 5.8.3, p.
@@ -100,7 +100,8 @@ Current value table (CVT)
     live) leaves the current value table as it was, and its Ruby API's
     class for the table is ``CvtModel``. "Current" can mislead: the
     value is the latest one received, which may be old; nothing in XTCE
-    makes a value expire.
+    makes a value expire. This document takes this name: the type is ``Cvt``,
+    and the documentation calls it "the current value table (CVT)".
 
 Parameter cache; last value cache
     Yamcs's names. Its server manual describes a parameter cache that
@@ -231,12 +232,12 @@ behaviour in the sense of `--allow-behaviour
 judges something (alarms and validity already are); holding values and
 reading them while decoding is structure, as the store is today.
 
-The proposal (`D2`_) is a type of its own, called ``ValueTable`` here
-pending `D1`_, that holds a ``Store`` for its values and adds what a
-store lacks. The values are kept once, in the store's storage, so
-nothing about storing a value is written twice; the table's own fields
-are the record of each value. A program that only packs and unpacks
-packets, as today, uses a ``Store`` and never meets the table.
+The table is a type of its own (`D2`_), ``Cvt`` (`D1`_), that holds a
+``Store`` for its values and adds what a store lacks. The values are
+kept once, in the store's storage, so nothing about storing a value is
+written twice; the table's own fields are the record of each value. A
+program that only packs and unpacks packets, as today, uses a ``Store``
+and never meets the table.
 
 An entry
 --------
@@ -257,8 +258,9 @@ The table has one entry per slot. Each holds:
        what a reference with ``useCalibratedValue`` false reads. A value
        given by an algorithm, a ``ParameterToSet``, the program or an
        ``initialValue`` has none until something encodes it; what a raw
-       reference reads then is `O5`_. Kept only for slots that some
-       reference reads raw, or that a packet carries (packing needs it).
+       reference reads then is ``raw-of-unencoded``'s (`O5`_). Kept only
+       for slots that some reference reads raw, or that a packet carries
+       (packing needs it).
    * - state
      - ``Unset`` (no value yet), ``Initial`` (its ``initialValue``,
        nothing having replaced it), or ``Recorded``. ``Store``'s
@@ -281,11 +283,17 @@ The table has one entry per slot. Each holds:
        with each; a reader compares two to see whether the slot
        changed, and the history (`Instances and history`_) is indexed
        by it. 64 bits, which can't wrap in any mission's life.
+   * - last valid value
+     - Only under ``withheld-across-packets:last-valid`` (`O3`_), and
+       only for a slot whose parameter has a ``ValidityCondition``: the
+       latest value that was ``Valid``, its raw value, time and
+       sequence, in room made with the table.
 
 Of these, value, raw value and the ``Initial`` state exist; origin,
 time, validity and sequence are new, about 24 bytes a slot, all in
 arrays sized when the table is made. As an estimate only, a mission of
-10,000 slots adds about 240 kB.
+10,000 slots adds about 240 kB. The last valid value, where it is kept,
+doubles the room of the slots that keep it.
 
 Sizing and allocation
 ---------------------
@@ -317,8 +325,9 @@ designation made at setup allows it. The table follows the store:
   with them, its whole value grows as it needs.
 - **History** (`Instances and history`_): a ring per slot that needs
   one, of the depth the mission needs, made with the table.
-- **Snapshots** for readers (`Thread safety`_) are tables of the same
-  mission, made at setup; copying into one allocates nothing.
+- **Snapshots** for readers (`Thread safety`_) are copies of the
+  table's entries and rings, made at setup; copying into one allocates
+  nothing.
 
 Making the table can fail -- a limit not given, a mission of another
 table -- and says why, as ``Mission::store`` cannot today; so it
@@ -342,33 +351,42 @@ nothing is set unless the whole packet decodes:
 
    a. the packet, where an entry before the condition holds the
       parameter (``instance-zero`` and ``instance-past`` say which
-      copy, as now);
+      copy, as now); where that entry's own ``IncludeCondition`` left
+      it out of this packet, ``left-out-read`` decides (`O7`_);
    b. a later entry of the same packet: `contradictory 79
       <xtce-issues.html#contradictory-79>`__'s ``forward-condition``,
       whose planned ``history`` reading is the table's entry;
    c. the table, where nothing in the container holds it: undefined
       168, settled by the Green Book.
 
-   The table is only read here. A packet whose decoding fails leaves it
-   as it was.
+   The table is only read here, under a read lock (`Thread safety`_).
+   A packet whose decoding fails leaves it as it was.
 2. **Judge validity and alarms** for the packet's values, with the
    packet's values first and the table's behind them (a ``Look`` over
    both). A ``ValidityCondition`` or an alarm that reads a parameter of
    another packet reads the table's entry, when the alarm is evaluated
    as ``alarm-reevaluation`` says (`incomplete 17
-   <xtce-issues.html#incomplete-17>`__). Whether an output an algorithm
-   computes from this packet is read before or after it is recorded is
-   `O6`_.
-3. **Commit**: every slot the packet set is recorded at once, with the
-   time the program gives, the origin "packet", the validity step 2
-   found, and one more in its sequence. Slots the packet didn't set
-   (an entry left out by its ``IncludeCondition``, a parameter of
-   another packet) keep their entries; that a left-out entry keeps its
-   old value is what ``absent-initial:absent`` already says. A
-   parameter the packet holds more than once is `O1`_.
-4. **Afterwards** -- algorithms triggered by the packet, alarms over
-   time, verifiers -- is the processor's (#241); each output it records
-   is a value like a packet's.
+   <xtce-issues.html#incomplete-17>`__). Where one reads an output that
+   an algorithm computes from this packet, ``derivation-order``
+   decides (`O6`_): under ``after-derivation`` the processor runs the
+   algorithms the packet triggers before this step, their outputs
+   placed over the table with the packet's values and committed with
+   them; under ``before-derivation`` this step reads the outputs the
+   table holds from earlier packets, and the algorithms run in step 4.
+   The codec alone runs no algorithms, so without the processor
+   ``after-derivation`` is refused as needing it.
+3. **Commit**: every slot the packet set is recorded at once, under the
+   write lock, with the time the program gives, the origin "packet",
+   the validity step 2 found, and one more in its sequence. Slots the
+   packet didn't set (an entry left out by its ``IncludeCondition``, a
+   parameter of another packet) keep their entries; that a left-out
+   entry keeps its old value is what ``absent-initial:absent`` already
+   says. A parameter the packet holds more than once is recorded as
+   ``instance-zero`` says (`O1`_).
+4. **Afterwards** -- algorithms triggered by the packet (all of them
+   under ``before-derivation``, those not run in step 2 otherwise),
+   alarms over time, verifiers -- is the processor's (#241); each output
+   it records is a value like a packet's.
 
 Committing after judging, rather than before, matters only for values
 the packet doesn't hold: for those it holds, the packet's value comes
@@ -382,8 +400,8 @@ the last committed, in the order the program commits, whatever the
 values' own times. The specification and schema say "current value"
 and no more; the Green Book's words decide it, so the table follows
 them with no option, as `the manual says of such points
-<tcs-xtce.html#where-the-element-description-settles-a-point>`__. A program
-reprocessing archived packets, which COSMOS keeps out of its current
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__. A
+program reprocessing archived packets, which COSMOS keeps out of its current
 value table with its "stored" flag, uses a table of its own for them
 (`D6`_).
 
@@ -423,10 +441,11 @@ Q316 dividing them on 2026-12-23), two more not yet in tcs-xtce's list:
 ``reject``, ``not-evaluated``, ``false`` and ``true``. They come with the
 table. The decode-time conditions -- ``IncludeCondition``,
 ``RestrictionCriteria``, a calibrator's ``ContextMatch``, a lookup --
-have no such option on either list: `O2`_.
+have no such option on either list; the user added
+``no-value-yet-decode`` for them (`O2`_).
 
 Whether an ``initialValue`` counts among the recorded values that a
-negative instance reaches is `O4`_.
+negative instance reaches is ``initial-in-history``'s point (`O4`_).
 
 Validity
 --------
@@ -438,7 +457,8 @@ the same packet does. Under ``validity-effect:mark-only`` and
 ``withhold-calibration``, a withheld value is absent to its readers "as
 though the packet didn't hold it" (`undefined 119
 <xtce-issues.html#undefined-119>`__); across packets that wording has
-two meanings, `O3`_.
+more than one meaning, which ``withheld-across-packets`` chooses among
+(`O3`_).
 
 A ``ValidityCondition`` judged for a value no packet brings (one set by
 a command, or an ``initialValue``) is the suite's
@@ -461,7 +481,9 @@ validity, each in room made with the table; a string or binary value
 has its slot's room in every place of the ring.
 
 A negative instance read before that many values have come has no
-value yet (`No value yet, and initial values`_). Inside a container,
+value yet (`No value yet, and initial values`_); whether an
+``initialValue`` is one of those values is ``initial-in-history``'s
+(`O4`_). Inside a container,
 ``instance-past``'s readings stay as they are; its planned ``history``
 reading, an earlier packet's value, reads the ring.
 
@@ -488,39 +510,72 @@ claims a value's generation time.
 Thread safety
 -------------
 
-``ValueTable`` is ``Send`` and ``Sync``, with no ``Rc``, ``Cell``,
-``RefCell`` or raw pointer; a compile-time assertion keeps it so.
+``Cvt`` is ``Send`` and ``Sync``, with no ``Rc``, ``Cell``,
+``RefCell`` or raw pointer; a compile-time assertion keeps it so. It
+holds its entries, rings and store behind one ``std::sync::RwLock`` of
+its own (`D4`_), so a program shares it between threads as an
+``Arc<Cvt>`` and needs no lock of its own; Yamcs's ``LastValueCache``
+guards its values with a read-write lock in the same way (see `Terms in
+use`_). Every method takes ``&self``; which lock each takes:
 
-- **One writer.** Recording takes ``&mut self``: a packet's commit,
-  each other write, a restore. So one thread at a time writes, which
-  Rust's borrow rules enforce without a lock of the table's own.
-- **Readers.** Decoding with the table, judging validity and alarms,
-  and reading entries take ``&self``, so any number of threads read at
-  once while nothing writes.
-- **Sharing.** A program that reads on other threads while one thread
-  decodes and commits wraps the table in ``std::sync::RwLock``, as
-  Yamcs's ``LastValueCache`` guards its own (see `Terms in use`_). A
-  reader then holds a commit off only while it reads. A reader that
-  must not hold one off at all, such as a display, asks the writing
-  thread to copy the table into a snapshot made at setup
-  (``copy_into``), and reads that; the copy allocates nothing.
-- **Decoding in parallel.** Two packets decoded against one table at
-  once both see the table as it was before either; decoded one after
-  the other, the second sees the first's values. To keep the results
-  those of the order the packets came in, decode and commit each packet
-  in one step on the writing thread, as #241's ``packet`` step does.
-  Decoding in parallel stays possible for packets whose conditions read
-  nothing the others write; the table doesn't check that, and says so
-  in its documentation.
+- **Readers take the read lock.** ``Cvt::read`` returns a guard,
+  ``CvtRead``, holding the read lock until it is dropped; reading
+  entries and earlier values, decoding a packet (``unpack_with`` and
+  the other ``_with`` functions take a ``CvtRead``) and judging
+  validity and alarms go through one. Any number of guards may be held
+  at once, on any threads. One guard for a whole decode means every
+  condition of the packet reads one state of the table, never a mix of
+  two commits.
+- **Writers take the write lock, for the write only.** ``commit``,
+  ``set`` and ``restore`` take it and give it back before they return.
+  Decoding a packet and committing it are two steps: the decode, under
+  a read lock, does all the work of reading the packet into its
+  ``Scratch``; the commit holds the write lock only while it copies
+  the scratch's values and their records into the table. So a reader
+  waits at most for one commit's copy, and a commit waits for the
+  readers holding guards at that moment.
+- **Snapshots stay, for one need.** A reader that wants a consistent
+  view of many entries -- a display drawing a page -- and must not hold
+  off commits while it works copies the table into a ``CvtSnapshot``
+  made at setup (``snapshot_into``, under one read lock, allocating
+  nothing), and reads the snapshot without locks. A reader of a few
+  entries takes a guard instead.
+- **Order between packets.** The lock keeps each commit whole; it does
+  not order commits. Instance 0 is the last committed (`Across
+  packets`_), so a program that wants results in the order its packets
+  came decodes and commits each packet in turn on one thread, as #241's
+  ``packet`` step does. Packets decoded at once on several threads all
+  see the table as it was before any of them commits; that is correct
+  only for packets whose conditions read nothing the others write,
+  which the table doesn't check, and its documentation says so.
+- **One thread, two locks.** A thread that holds a ``CvtRead`` and
+  then commits waits for itself: ``std::sync::RwLock`` may panic or
+  deadlock when the thread holding it locks it again (`Rust's
+  documentation of RwLock <rust-rwlock_>`_), and Rust's borrow rules
+  can't catch it, as both calls take ``&self``. A second guard taken
+  while one is held can deadlock too, where a writer is waiting
+  between them. The documentation of ``read`` and ``commit`` says to
+  hold one guard at a time and to drop it before writing. A lock left
+  poisoned by a panic while it was held is reported as
+  ``CvtError::Poisoned``, never by a panic.
 
-Why no lock inside the table: a lock per entry costs on every read,
-and a lock-free scheme for values of any size (a sequence lock, or
-swapping whole copies) needs either ``unsafe`` code, which the run-time
-codec has none of, or an allocation per swap (`D4`_).
+The cost, honestly: a program with one thread pays for a lock it
+doesn't need. Each guard and each write takes and gives back an
+uncontended lock, a few atomic operations -- on the order of tens of
+nanoseconds, an estimate, not measured -- once or twice per packet, small
+beside decoding it, but paid by every program, where a table without a
+lock inside would have cost such a program nothing. The lock's room is
+a few words. Which of a waiting reader and a waiting writer goes first
+is the operating system's choice: Rust's documentation of ``RwLock``
+promises no policy (`the same page <rust-rwlock_>`_), so the table's results don't depend on one. A
+program that must never wait for a commit reads a snapshot.
 
-C: an ``xtce_dyn_table`` may be read by several threads at once through
-the functions taking a ``const`` pointer while no thread writes; a write
-needs the only reference. The C++ wrapper says the same.
+C: every ``xtce_dyn_cvt`` function may be called from several threads
+at once; each takes the lock it needs and gives it back before it
+returns, so a C program holds no guard and can't wait for itself. A
+read of several entries that must agree uses a snapshot. The C++
+wrapper says the same, and Python's class, a bridge to the Rust type,
+may be shared between Python threads.
 
 Persistence
 -----------
@@ -549,12 +604,12 @@ the values of the parameters flagged to persist in the same way.
 The interface
 -------------
 
-A sketch, not final; names follow ``dynxtce``'s and wait on `D1`_.
+A sketch, not final; names follow ``dynxtce``'s and `D1`_'s.
 
 Rust::
 
     /// What the mission can't say about the table's room.
-    pub struct TableLimits {
+    pub struct CvtLimits {
         /// Room for session strings and binary values (see D5),
         /// given at setup.
         pub session_room: Vec<(SlotId, usize)>,
@@ -563,66 +618,73 @@ Rust::
 
     impl Mission {
         /// Makes a table with every entry and ring it will need.
-        pub fn value_table(&self, limits: &TableLimits)
-            -> Result<ValueTable, TableError>;
+        pub fn cvt(&self, limits: &CvtLimits) -> Result<Cvt, CvtError>;
         /// Decodes as unpack does, reading the table where the
         /// packet doesn't hold a parameter.
         pub fn unpack_with(&self, node: NodeId, bytes: &[u8],
-            table: &ValueTable, scratch: &mut Scratch)
+            cvt: &impl CvtLook, scratch: &mut Scratch)
             -> Result<NodeId, RunError>;
         // and classify_with, pack_with, validity_with,
         // alarms_with and monitor_alarms_with, the same way
     }
 
-    impl ValueTable {
-        pub fn commit(&mut self, scratch: &Scratch, t: Time)
-            -> Result<(), TableError>;
-        pub fn set(&mut self, slot: SlotId, v: Datum<'_>, t: Time,
-            by: Origin) -> Result<(), TableError>;
-        pub fn entry(&self, slot: SlotId) -> Entry<'_>;
-        pub fn earlier(&self, slot: SlotId, back: u32)
-            -> Option<Entry<'_>>;
-        pub fn copy_into(&self, out: &mut ValueTable)
-            -> Result<(), TableError>;
+    impl Cvt {
+        pub fn read(&self) -> Result<CvtRead<'_>, CvtError>;
+        pub fn commit(&self, scratch: &Scratch, t: Time)
+            -> Result<(), CvtError>;
+        pub fn set(&self, slot: SlotId, v: Datum<'_>, t: Time,
+            by: Origin) -> Result<(), CvtError>;
+        pub fn snapshot(&self) -> CvtSnapshot;  // at setup
+        pub fn snapshot_into(&self, out: &mut CvtSnapshot)
+            -> Result<(), CvtError>;
         pub fn save_into(&self, out: &mut [u8])
-            -> Result<usize, TableError>;
-        pub fn restore(&mut self, bytes: &[u8])
-            -> Result<(), TableError>;
-        pub fn store(&self) -> &Store;
+            -> Result<usize, CvtError>;
+        pub fn restore(&self, bytes: &[u8]) -> Result<(), CvtError>;
     }
 
-``Entry`` gives the value as a ``Datum`` borrowed from the table, the
-raw value as a ``RawValue``, and the state, origin, time, validity and
-sequence. ``TableError`` carries numbers and handles, never text
-(``Foreign``, ``ReadOnly { slot }``, ``TooLong { slot, room }``,
-``Digest``, ``Format { at }``), and ``Mission::describe_into`` writes
-its message into the caller's buffer, as for ``RunError``. ``unpack``
-and the other existing functions keep their signatures; given a
-packet whose conditions read the table, they fail with
-``RunError::Unsupported`` naming the ``_with`` function to use, so no
-existing program's results change silently.
+    /// Reading the table: a read guard, or a snapshot.
+    pub trait CvtLook {
+        fn entry(&self, slot: SlotId) -> Entry<'_>;
+        fn earlier(&self, slot: SlotId, back: u32)
+            -> Option<Entry<'_>>;
+        fn store(&self) -> &Store;
+    }
+    // implemented by CvtRead<'_> and CvtSnapshot
+
+``Entry`` gives the value as a ``Datum`` borrowed from the guard or
+snapshot, the raw value as a ``RawValue``, and the state, origin, time,
+validity and sequence. ``CvtError`` carries numbers and handles, never
+text (``Foreign``, ``ReadOnly { slot }``, ``TooLong { slot, room }``,
+``Digest``, ``Format { at }``, ``Poisoned``), and
+``Mission::describe_into`` writes its message into the caller's buffer,
+as for ``RunError``. ``unpack`` and the other existing functions keep
+their signatures; given a packet whose conditions read the table, they
+fail with ``RunError::Unsupported`` naming the ``_with`` function to
+use, so no existing program's results change silently.
 
 C, in ``libtcsxtce-parse``, declared in the one header ``tcsxtce.h``:
 every fallible function returns an ``xtce_dyn_result`` by value, values
 through out-parameters, messages through ``xtce_dyn_describe`` into the
-caller's buffer; no errno, no "last error"::
+caller's buffer; no errno, no "last error". Each function takes and
+gives back the lock it needs (`Thread safety`_); an entry is copied
+out, a string's or binary value's bytes into the caller's buffer::
 
-    xtce_dyn_result xtce_dyn_table_new(const xtce_dyn_mission *m,
-            const xtce_dyn_table_limits *limits,
-            xtce_dyn_table **out);
+    xtce_dyn_result xtce_dyn_cvt_new(const xtce_dyn_mission *m,
+            const xtce_dyn_cvt_limits *limits, xtce_dyn_cvt **out);
     xtce_dyn_result xtce_dyn_unpack_with(const xtce_dyn_mission *m,
             xtce_dyn_node n, const uint8_t *data, size_t len,
-            const xtce_dyn_table *t, xtce_dyn_scratch *s,
+            const xtce_dyn_cvt *t, xtce_dyn_scratch *s,
             xtce_dyn_node *out);
-    xtce_dyn_result xtce_dyn_table_commit(xtce_dyn_table *t,
+    xtce_dyn_result xtce_dyn_cvt_commit(const xtce_dyn_cvt *t,
             const xtce_dyn_scratch *s, int64_t time);
-    xtce_dyn_result xtce_dyn_table_entry(const xtce_dyn_table *t,
-            xtce_dyn_slot slot, xtce_dyn_entry *out);
-    void xtce_dyn_table_free(xtce_dyn_table *t);
+    xtce_dyn_result xtce_dyn_cvt_entry(const xtce_dyn_cvt *t,
+            xtce_dyn_slot slot, xtce_dyn_entry *out,
+            uint8_t *buf, size_t buf_len);
+    void xtce_dyn_cvt_free(xtce_dyn_cvt *t);
 
-C++ wraps it as ``tcsxtce::ValueTable``, each fallible call returning
+C++ wraps it as ``tcsxtce::Cvt``, each fallible call returning
 ``std::expected`` and never throwing. Python gets
-``tcsxtce_parse.dynxtce.ValueTable`` from the existing extension, a
+``tcsxtce_parse.dynxtce.Cvt`` from the existing extension, a
 bridge to the Rust type, raising the package's existing exceptions as
 its other classes do (Python is not embedded).
 
@@ -635,7 +697,7 @@ Refusals it lifts
 
    * - Issue
      - What changes
-   * - undefined 168 (#310)
+   * - undefined 168
      - Every condition #310 refuses as not yet supported reads the
        table: telemetry ``IncludeCondition`` and ``RestrictionCriteria``,
        a command container's ``IncludeCondition`` on a parameter, a
@@ -654,24 +716,35 @@ Refusals it lifts
        fault 13). ``any-named`` still needs the processor, which
        evaluates again when another parameter changes; the sequence
        numbers tell it which did.
+   * - contradictory 28
+     - ``instance-zero`` reaches the table too: which copies of a
+       parameter one packet holds more than once the commit records
+       (`O1`_).
    * - undefined 129
      - The readings other than ``reject`` of ``no-value-yet-alarm`` and
        ``no-value-yet-criterion`` can be built for values across
        packets; the suite's ``no-value-yet-context`` and
-       ``no-value-yet-validity`` join tcs-xtce's list. ``-input``,
+       ``no-value-yet-validity`` join tcs-xtce's list, and so does the
+       new ``no-value-yet-decode`` (`O2`_). ``-input``,
        ``-constraint``, ``-significance`` and ``-time`` still wait for
        the processor, which evaluates those contexts.
    * - undefined 90
      - ``instance-past``'s planned history reading reads the rings.
    * - undefined 37
      - ``absent-initial``'s planned ``last-value`` reading reads the
-       entry (and see `O7`_).
+       entry; the new ``left-out-read``'s ``last-value`` reading is
+       built (`O7`_).
    * - known faults
      - 13 (alarm context, validity or criterion from another
        container); 16's ``seq-context-calibrator-other-packet``; and the
        2026-12-25 fault in which an ``IncludeCondition`` on a local
        parameter with no encoding is refused (suite
        ``named-raw-no-encoding``).
+
+The three new points the user decided on 2026-12-26,
+``withheld-across-packets``, ``initial-in-history`` and
+``raw-of-unencoded`` (`O3`_-`O5`_), and ``derivation-order`` (`O6`_),
+come with the table, each refusing by default.
 
 Fit with the processor design
 =============================
@@ -685,7 +758,7 @@ would change in these places, none of which this document edits:
 
 1. **Where the values live.** *Values* moves from the processor crate
    to ``tcsxtce-parse`` (`Where it lives`_); the processor owns a
-   ``ValueTable`` and calls the codec's ``_with`` functions. Its
+   ``Cvt`` and calls the codec's ``_with`` functions. Its
    decision 2 stands for everything else.
 2. **Phase 1.** "The values with history" leaves phase 1 for a phase
    before it, this table, which also lifts undefined 168 in the codec
@@ -693,11 +766,19 @@ would change in these places, none of which this document edits:
 3. **Time.** ``Time`` (decision 6) moves to ``tcsxtce-parse`` with
    the table.
 4. **The step's order.** #241 commits a packet's values, runs its
-   algorithms, then checks alarms. Here validity and alarms are judged
-   before the commit, with the packet over the table, which gives the
-   same values for the packet's own parameters; for an algorithm's
-   output derived from the same packet the two orders differ, which is
-   `O6`_, and #241's step should follow its decision.
+   algorithms, then checks alarms, a fixed order. It must instead
+   follow ``derivation-order`` (`O6`_), the order being the user's
+   choice: by default (``reject``) it refuses an alarm or
+   ``ValidityCondition`` of a packet's parameter that reads an output
+   an algorithm computes from that packet; under ``after-derivation``
+   it runs the packet's algorithms first, their outputs placed over the
+   table with the packet's values, then judges, then commits all of
+   them; under ``before-derivation`` it judges with the outputs the
+   table holds from earlier packets, commits, then runs the algorithms,
+   as Yamcs does. Either way validity and alarms are judged before the
+   commit, with the packet over the table (`Within one packet`_), which
+   gives the same values for the packet's own parameters as #241's
+   commit-first order.
 5. **U14** (a value from another packet never received) is overtaken
    by undefined 129's options and the suite's ``no-value-yet-context``
    and ``no-value-yet-validity`` (Q179, Q316), and, for decode-time
@@ -718,194 +799,287 @@ would change in these places, none of which this document edits:
    parameter are the table's, sized as `Sizing and allocation`_ says,
    including room for session strings (`D5`_).
 
-Decisions for the user
-======================
+Design decisions
+================
 
-Design choices, not points of XTCE; each gives a recommendation.
+Design choices, not points of XTCE. The user decided all nine on
+2026-12-26; each gives the choice, then the options it was taken from.
 
 .. _D1:
 
-D1. **The name.** (1) ``ValueTable``, "the current value table" in the
-    documentation, with the Green Book's "conceptual value table" named
-    beside it; (2) ``CurrentValues``; (3) ``Cvt``, short but opaque to a
-    reader outside ground systems; (4) ``LastValues``, after Yamcs.
-    Recommended: 1.
+D1. **The name.** Decided 2026-12-26: ``Cvt`` (option 3). The
+    documentation calls it "the current value table (CVT)", naming
+    beside it the Green Book's "conceptual value table" and COSMOS's
+    "current value table" (`Terms in use`_), so that a reader outside
+    ground systems learns what the three letters stand for. The options
+    were (1) ``ValueTable``; (2) ``CurrentValues``; (3) ``Cvt``; (4)
+    ``LastValues``, after Yamcs. The types around it take the name too:
+    ``CvtLimits``, ``CvtError``, ``CvtRead``, ``CvtSnapshot``, and
+    ``xtce_dyn_cvt`` in C.
 
 .. _D2:
 
-D2. **Its own type or more of Store.** (1) A ``ValueTable`` holding a
-    ``Store``, adding the record of each value; (2) the record added to
-    ``Store`` itself, every store keeping time and history; (3) a table
-    with storage of its own. Recommended: 1: a store made to pack one
-    command carries none of it, and no storage code is written twice.
+D2. **Its own type or more of Store.** Decided 2026-12-26: (1), a
+    ``Cvt`` holding a ``Store`` and adding the record of each value: a
+    store made to pack one command carries none of it, and no storage
+    code is written twice. The other options were (2) the record added
+    to ``Store`` itself, every store keeping time and history, and (3) a
+    table with storage of its own.
 
 .. _D3:
 
-D3. **The codec's functions.** (1) New ``_with`` functions taking the
-    table, the existing ones unchanged and refusing what needs it; (2)
-    a table argument, optional, added to the existing functions, which
-    breaks every caller. Recommended: 1.
+D3. **The codec's functions.** Decided 2026-12-26: (1), new ``_with``
+    functions taking the table, the existing ones unchanged and refusing
+    what needs it. The other option was (2) a table argument, optional,
+    added to the existing functions, which breaks every caller.
 
 .. _D4:
 
-D4. **Sharing between threads.** (1) No lock inside; the program's
-    ``RwLock``, and ``copy_into`` snapshots for readers that mustn't
-    hold off a commit; (2) a ``RwLock`` inside the table; (3) a
-    lock-free double buffer. Recommended: 1 (`Thread safety`_ says
-    why); 2 hides a cost every single-threaded program pays, and 3
-    needs ``unsafe`` or allocation.
+D4. **Sharing between threads.** Decided 2026-12-26: (2), a
+    ``RwLock`` inside the table, which `Thread safety`_ describes with
+    its cost. The other options were (1) no lock inside, the program
+    wrapping the table in a ``RwLock`` of its own, which costs a
+    program with one thread nothing but leaves every program with
+    threads to lock correctly by itself; and (3) a lock-free double
+    buffer, which needs ``unsafe`` code, of which the run-time codec has
+    none, or an allocation per swap.
 
 .. _D5:
 
-D5. **Room for session strings and binary values**: from
-    ``SizeRangeInCharacters`` under ``size-range:characters``, else a
-    size in ``TableLimits``, else dynamic allocations, else refused when
-    the table is made, the refusal naming all three. Recommended: as
-    stated; the alternative, room for the longest literal the document
-    gives the parameter, would let a later set fail at run time.
+D5. **Room for session strings and binary values.** Decided 2026-12-26,
+    as recommended: from ``SizeRangeInCharacters`` under
+    ``size-range:characters``, else a size in ``CvtLimits``, else
+    dynamic allocations, else refused when the table is made, the
+    refusal naming all three. The alternative, room for the longest
+    literal the document gives the parameter, would let a later set
+    fail at run time.
 
 .. _D6:
 
-D6. **Archived data.** (1) No flag: a program reprocessing archived
-    packets makes a second table; (2) a "stored" flag on ``commit``
-    that leaves the table as it was, as COSMOS's interface flag does.
-    Recommended: 1; under 2, a stored packet's conditions would read
-    live values, mixing two timelines.
+D6. **Archived data.** Decided 2026-12-26: (1), no flag; a program
+    reprocessing archived packets makes a second table. The other option
+    was (2) a "stored" flag on ``commit`` that leaves the table as it
+    was, as COSMOS's packet flag does; under it a stored packet's
+    conditions would read live values, mixing two timelines.
 
 .. _D7:
 
-D7. **Time.** #241's ``Time``, moved into ``tcsxtce-parse``, one per
-    commit; ``i64`` or ``i128`` settled when it is built.
-    Recommended: as stated.
+D7. **Time.** Decided 2026-12-26, as recommended: #241's ``Time``,
+    moved into ``tcsxtce-parse``, one per commit; ``i64`` or ``i128``
+    settled when it is built.
 
 .. _D8:
 
-D8. **Persistence.** (1) Save and restore as `Persistence`_
-    describes, bound to the mission's digest, built in a phase after
-    the table; (2) the same, built with the table; (3) none: the
-    documentation says tcs-xtce keeps nothing across a restart.
-    Recommended: 1. Keying saved entries by name, so that a save
-    survives an edited document, is possible later; it needs rules for
-    a parameter whose type changed, which are new design points.
+D8. **Persistence.** Decided 2026-12-26: (1), save and restore as
+    `Persistence`_ describes, bound to the mission's digest, built in a
+    phase after the table. The other options were (2) the same, built
+    with the table, and (3) none, the documentation saying tcs-xtce
+    keeps nothing across a restart. Keying saved entries by name, so
+    that a save survives an edited document, is possible later; it
+    needs rules for a parameter whose type changed, which are new design
+    points.
 
 .. _D9:
 
-D9. **Generated codecs.** (1) They keep refusing a condition that
-    reads the table, until #241's decision 8 (option 2, a processor fed
-    the packet's bytes) gives them one; (2) a table in each generated
-    runtime (Rust, C, Python). Recommended: 1; 2 is a second
-    implementation of the table in each language.
+D9. **Generated codecs.** Decided 2026-12-26: (1), they keep refusing a
+    condition that reads the table, until #241's decision 8 (option 2, a
+    processor fed the packet's bytes) gives them one. The other option
+    was (2) a table in each generated runtime (Rust, C, Python), a
+    second implementation of the table in each language.
 
-Open points
-===========
+Points decided
+==============
 
 Points where XTCE's documents leave the table's behaviour undefined,
-incomplete, ambiguous or contradictory, which the design needs read. None
-is decided: each waits for the user. "Reject" means the default refuses
-what the readings treat differently, naming the option that relaxes it.
+incomplete, ambiguous or contradictory (UAC issues). Two words are used
+here as tcs-xtce's manual uses them:
+
+- A **point** is one place where XTCE leaves the behaviour open,
+  handled under one name that ``--resolve-open`` takes, such as
+  ``instance-zero``. One issue in ``xtce-issues`` may have several
+  points, one per context it reaches.
+- A **reading** is one way of handling a point, chosen as
+  ``--resolve-open <point>:<reading>``, such as
+  ``instance-zero:last``. Each point's default reading is the most
+  restrictive one, ``reject``: it refuses a document that relies on
+  the point, naming the option that relaxes it.
+
+The user decided all seven on 2026-12-26. Each below gives the point,
+its readings with the default first, and its sources. Points marked
+new get an issue number when they are built. What Yamcs does is from
+the sources of Yamcs 5.14.2 (tag ``yamcs-5.14.2``, `References`_),
+named by file and method, in this document's words; it is given as
+another implementation's behaviour, which tcs-xtce follows only where a
+reading the user chose agrees with it.
 
 .. _O1:
 
-O1. **A parameter one packet holds more than once**: which copy the
-    table records, and whether the others enter its history. The
-    schema's annotation makes instance 0 a container's first value, the
-    Green Book the value decommutated last (`contradictory 28
-    <xtce-issues.html#contradictory-28>`__, whose ``instance-zero``
-    reads only references inside the packet). Readings: (a) ``reject``
-    such a packet's commit where a reference reaches the table for that
-    parameter; (b) ``each-in-order``: each copy is recorded in order,
-    so the last is instance 0 and the earlier ones are its history, as
-    the Green Book reads instance 0; (c) ``first``: only the first is
-    recorded. Recommendation: reject by default; offer (b) and (c).
+O1. **A parameter one packet holds more than once.** No new point:
+    ``instance-zero`` (`contradictory 28
+    <xtce-issues.html#contradictory-28>`__), which today settles which
+    copy a reference inside the packet reads, extends to which copies
+    the commit records. The XTCE 1.3 schema's annotation of
+    ``ParameterInstanceRefType`` (line 1035) makes instance 0 a
+    container's first value; the Green Book makes it the value
+    decommutated last (660.1-G-2, 3.4.4, p. 3-18). Readings:
+
+    - ``reject`` (default): refuse such a packet's commit where a
+      reference reaches the table for that parameter.
+    - ``last``: every copy is recorded, in the packet's order, so the
+      last is instance 0 and the earlier copies are its history, as the
+      Green Book reads instance 0. Yamcs does the same:
+      ``LastValueCache.addAll`` adds a packet's values one by one, in
+      order, under one write lock, so a parameter with a history buffer
+      gets each copy and one without keeps the last.
+    - ``first-in-packet``: only the first copy is recorded, as the
+      schema's annotation has it.
+
     Today a second copy has no slot and is kept whole, so the store
     holds the first.
 
 .. _O2:
 
 O2. **A decode-time condition reading a parameter with no value yet.**
-    An ``IncludeCondition``, ``RestrictionCriteria``, calibrator
-    ``ContextMatch`` or lookup reads a table entry that is ``Unset``:
-    undefined 129, but none of its contexts covers these. Readings: (a)
-    ``reject``: refuse a document where such a condition can read a
-    parameter with no ``initialValue`` from the table; (b) ``false``:
-    the comparison doesn't hold (the entry is left out, the derived
-    container doesn't match, the next context or the default calibrator
-    applies, the lookup takes its next entry); (c) ``true``: it holds;
-    (d) ``packet-error``: decoding the packet fails, naming the
-    parameter. A ``wait`` reading doesn't fit: decoding can't wait for
-    a later packet. Recommendation: reject by default; offer (b), (c)
-    and (d), as a new context of undefined 129.
+    A new context of `undefined 129 <xtce-issues.html#undefined-129>`__,
+    ``no-value-yet-decode``: an ``IncludeCondition``,
+    ``RestrictionCriteria``, a calibrator's ``ContextMatch`` or a
+    ``DiscreteLookup``'s criteria reads a table entry that is ``Unset``.
+    None of undefined 129's other contexts covers these. Readings:
+
+    - ``reject`` (default): refuse a document where such a condition
+      can read a parameter with no ``initialValue`` from the table.
+    - ``false``: the comparison doesn't hold: the entry is left out, the
+      derived container doesn't match, the next context or the default
+      calibrator applies, the lookup takes its next entry. This is
+      Yamcs's reading for an ``IncludeCondition``:
+      ``MatchCriteriaEvaluatorFactory.resolveParameter`` finds no value
+      where neither the packet nor the last-value cache holds the
+      parameter, ``AbstractComparisonEvaluator.evaluate`` then gives
+      neither true nor false but undefined, and
+      ``SequenceContainerProcessor.extract`` leaves out an entry whose
+      condition is anything but true.
+    - ``true``: the comparison holds.
+    - ``packet-error``: decoding the packet fails, naming the
+      parameter.
+
+    A ``wait`` reading doesn't fit: decoding can't wait for a later
+    packet.
 
 .. _O3:
 
-O3. **A withheld value across packets.** Under ``validity-effect``'s
-    withhold readings, a value whose ``ValidityCondition`` doesn't hold
-    is absent to its readers as though the packet didn't hold it. A
-    reader in another packet then reads the table, and "as though the
-    packet didn't hold it" could mean either: (a) ``reject``: refuse
-    a withhold reading where a reference from another packet reads
-    such a parameter; (b) ``no-value``: the entry reads as having no
-    value, so that the context's ``no-value-yet`` option decides; (c)
-    ``last-valid``: the reader gets the latest value that was valid,
-    the table keeping it beside the latest value. Recommendation: reject
-    by default; offer (b) and (c). (c) needs a second value per slot
-    with a ``ValidityCondition``, sized at setup.
+O3. **A withheld value across packets.** New point
+    ``withheld-across-packets``. Under ``validity-effect``'s withhold
+    readings (`undefined 119 <xtce-issues.html#undefined-119>`__), a
+    value whose ``ValidityCondition`` doesn't hold is absent to its
+    readers "as though the packet didn't hold it". A reader in another
+    packet reads the table, and that wording doesn't say what it finds
+    there. Readings:
+
+    - ``reject`` (default): refuse a withhold reading where a reference
+      from another packet reads such a parameter.
+    - ``no-value``: the entry reads as having no value, and the
+      reader's context's ``no-value-yet-*`` point decides what that
+      gives.
+    - ``last-valid``: the reader gets the latest value that was valid.
+      The table keeps it beside the latest value, a second value per
+      slot of a parameter with a ``ValidityCondition``, sized at setup
+      (`An entry`_).
+
+    Yamcs gives no reading to follow: ``XtceStaxReader``'s
+    ``readParameterProperties`` reads a ``ValidityCondition`` and
+    discards it, and nothing in its processing judges one.
 
 .. _O4:
 
-O4. **An initialValue in the history.** Before any value comes, instance
-    0 is the ``initialValue`` (it is the parameter's value, and
-    undefined 129's ``reject`` already treats it as one). Once one
-    comes, nothing says whether instance -1 is the ``initialValue`` or
-    has no value. Readings: (a) ``reject``: refuse a negative instance
-    from the table on a parameter with an ``initialValue``; (b)
-    ``counts``: the ``initialValue`` is the first recorded value; (c)
-    ``not-counted``: only values recorded after setup count.
-    Recommendation: reject by default; offer (b) and (c).
+O4. **An initialValue in the history.** New point
+    ``initial-in-history``. Before any value comes, instance 0 is the
+    ``initialValue`` (660.1-G-2, 4.3.3.4, p. 4-125: it is the value the
+    parameter starts with). Once one comes, nothing says whether
+    instance -1 is the ``initialValue`` or has no value. Readings:
+
+    - ``reject`` (default): refuse a negative instance from the table
+      on a parameter with an ``initialValue``.
+    - ``counts``: the ``initialValue`` is the first recorded value. This
+      is Yamcs's reading: ``ProcessorData``'s constructor puts each
+      parameter's initial value (its own, else its type's) into the
+      last-value cache, and ``LastValueCache.enableBuffering`` keeps a
+      value already held as the first value of the history it starts.
+    - ``not-counted``: only values recorded after setup count; until
+      one has, a negative instance has no value yet.
 
 .. _O5:
 
-O5. **The raw value of a value no packet gave.** A reference with
-    ``useCalibratedValue`` false reads the raw value; a value set by the
-    program, an algorithm, a ``ParameterToSet`` or an ``initialValue``
-    has none until it is encoded (``RawValue::NotYetEncoded``). For a
-    type with no encoding the suite's ``raw-no-encoding`` already
-    decides; this is a type with one. Readings: (a) ``reject``: refuse
-    such a reference where a value without a raw value can reach it;
-    (b) ``encode``: work out the raw value as packing would, through the
-    type's calibrator and encoding, refusing the value where that
-    isn't exact; (c) ``no-value``: read it as no value yet.
-    Recommendation: reject by default; offer (b) and (c).
+O5. **The raw value of a value no packet gave.** New point
+    ``raw-of-unencoded``. A reference with ``useCalibratedValue`` false
+    reads the raw value (schema line 1040; 660.1-G-2, 3.4.4, p. 3-18); a
+    value set by the program, an algorithm, a ``ParameterToSet`` or an
+    ``initialValue`` has none until it is encoded
+    (``RawValue::NotYetEncoded``). For a type with no encoding the
+    suite's ``raw-no-encoding`` already decides; this is a type with
+    one. Readings:
+
+    - ``reject`` (default): refuse such a reference where a value
+      without a raw value can reach it.
+    - ``encode``: work out the raw value as packing would, through the
+      type's calibrator and encoding, refusing the value where that
+      isn't exact.
+    - ``no-value``: read it as no value yet, which the context's
+      ``no-value-yet-*`` point decides. This is how Yamcs comes out:
+      ``MatchCriteriaEvaluatorFactory.resolveParameter`` takes the raw
+      value for such a reference, and where there is none the
+      comparison is undefined (``AbstractComparisonEvaluator.evaluate``).
 
 .. _O6:
 
 O6. **A packet's alarms and validity, and outputs derived from it.**
-    An alarm or ``ValidityCondition`` of a packet's parameter
-    that reads a parameter an algorithm computes from that packet: XTCE
-    doesn't say whether it reads the output computed from this packet
-    or the one before. Readings: (a) ``reject``: refuse such an alarm
-    or condition; (b) ``after-derivation``: algorithms run, and their
-    outputs are recorded, before the packet's alarms and validity are
-    judged (#241's order); (c) ``before-derivation``: judged first, with
-    the outputs from earlier packets. Recommendation: reject by default;
-    offer (b) and (c). Related to, but not the same as, #241's U3-U5.
+    New point ``derivation-order``. An alarm or ``ValidityCondition`` of
+    a packet's parameter reads a parameter that an algorithm computes
+    from that packet; XTCE doesn't say whether it reads the output
+    computed from this packet or the one before. Readings:
+
+    - ``reject`` (default): refuse such an alarm or condition.
+    - ``after-derivation``: the packet's algorithms run first, their
+      outputs placed over the table with the packet's values, and the
+      alarms and validity are judged after (`Within one packet`_).
+    - ``before-derivation``: the alarms and validity are judged first,
+      with the outputs the table holds from earlier packets, and the
+      algorithms run after the commit. This is Yamcs's order:
+      ``ParameterProcessorManager.process`` checks the alarms of the
+      packet's values before it hands them to the parameter processors,
+      the algorithms among them, and adds everything to the last-value
+      cache at the end.
+
+    #241's processor follows the chosen reading (`Fit with the
+    processor design`_, item 4). The point is related to, but not the
+    same as, #241's U3-U5.
 
 .. _O7:
 
-O7. **A parameter of the container that this packet left out.** A
-    condition names a parameter that an entry before it holds, but the
-    entry's ``IncludeCondition`` left it out of this packet. 3.4.4 makes
-    the container take precedence where it holds the parameter, which
-    it doesn't this time. Readings: (a) ``reject``; (b) ``absent``: the
-    packet's value is absent, as tcs-xtce reads it today; (c)
-    ``last-value``: the table's entry, the value from the last packet
-    that held it. This extends `undefined 37
-    <xtce-issues.html#undefined-37>`__, whose ``absent-initial`` plans a
-    ``last-value`` reading for parameters with an ``initialValue``.
-    Recommendation: reject by default, as an option of undefined 37's;
-    offer (b) and (c). (b) is today's behaviour, which accepts such a
-    document without a word; making reject the default would refuse
-    documents accepted now, so it is the user's to choose.
+O7. **A parameter of the container that this packet left out.** A new
+    option of `undefined 37 <xtce-issues.html#undefined-37>`__,
+    ``left-out-read``. A condition names a parameter that an entry
+    before it holds, but that entry's ``IncludeCondition`` left it out
+    of this packet. 3.4.4 makes the container take precedence where it
+    holds the parameter (660.1-G-2, p. 3-18), which this time it
+    doesn't. Readings:
+
+    - ``reject`` (default): refuse a document where a condition can
+      read such a parameter. This is a change: today tcs-xtce reads the
+      value as absent without a word, so documents accepted now will be
+      refused. The change log entry that brings the option must name
+      the reading ``left-out-read:absent``, given to ``--resolve-open``,
+      as the way to keep the old behaviour.
+    - ``absent``: the packet's value is absent, today's behaviour.
+    - ``last-value``: the table's entry, the value from the last packet
+      that held it. This is Yamcs's reading:
+      ``MatchCriteriaEvaluatorFactory.resolveParameter`` looks for the
+      parameter first among the values of the packet being processed,
+      then in the last-value cache. It needs the table, so it is
+      refused as not yet implemented until the table is built.
+
+    ``absent-initial``'s planned ``last-value`` reading, for a
+    parameter with an ``initialValue``, is the same idea for the value
+    the packet itself gives such a parameter.
 
 Testing
 =======
@@ -935,8 +1109,10 @@ The suite's tests that would change outcome for tcs-xtce, by group:
   test gives.
 - **Instances**: ``named-instance-past`` and ``alg-instance-past`` for
   references that reach the table, with the history reading.
-- **Each open point**: a test per reading of `O1`_-`O7`_ once decided,
-  each where its readings differ, and its ``reject``.
+- **Each point decided**: a test per reading of `O1`_-`O7`_, each
+  where its readings differ, and its ``reject``; for ``left-out-read``,
+  a test that a document accepted today is refused by default and
+  accepted under ``left-out-read:absent``.
 
 tcs-xtce's own tests
 --------------------
@@ -954,11 +1130,14 @@ tcs-xtce's own tests
 - **Room**: a session string with each source of room, and refused with
   none, naming the three; a value too long refused, never cut.
 - **No allocation**: a counting allocator over every call after
-  ``value_table``, as the run-time codec's check does, with and without
+  ``Mission::cvt``, as the run-time codec's check does, with and without
   dynamic allocations.
 - **Threads**: ``Send`` and ``Sync`` asserted at compile time; readers
-  on several threads under a ``RwLock`` while one commits, the results
-  those of the commits' order.
+  on several threads holding ``CvtRead`` guards while one thread
+  commits, every guard seeing one whole commit or none, the results
+  those of the commits' order; a poisoned lock reported as
+  ``CvtError::Poisoned``; the C functions called from several threads
+  at once.
 - **Persistence**: a save restored gives the same entries for
   ``persistence`` true and initial ones for the rest; a save of another
   digest, another format version, or cut short, refused, naming why.
@@ -974,19 +1153,23 @@ Phases
 
 A guess, from the size of the store and of #310:
 
-1. The table: entries, room, commit, set, entry reading, ``Time``;
-   decoding, packing, validity and alarms reading it; undefined 168's
-   refusals lifted; the bridges. About 1.5 weeks.
-2. The readings: ``no-value-yet-context`` and ``-validity``,
-   ``forward-condition:history``, ``alarm-reevaluation:own-update``
-   across packets, and the open points as decided. About 1 week,
-   depending on the decisions.
-3. History rings and ``instance-past``'s history reading. About 3
-   days.
+1. The table: entries, room, its lock, commit, set, entry reading,
+   ``Time``; decoding, packing, validity and alarms reading it;
+   undefined 168's refusals lifted; the bridges. About 1.5 weeks.
+2. The readings: ``no-value-yet-context``, ``-validity`` and
+   ``-decode``, ``forward-condition:history``,
+   ``alarm-reevaluation:own-update`` across packets, and the points
+   decided that don't need history: ``instance-zero`` at the commit,
+   ``withheld-across-packets``, ``raw-of-unencoded``,
+   ``derivation-order`` and ``left-out-read``. About 1 week.
+   ``left-out-read``'s ``reject`` and ``absent`` don't need the table
+   and could come before phase 1, its ``last-value`` refused as not yet
+   implemented until then.
+3. History rings, ``instance-past``'s history reading and
+   ``initial-in-history``. About 3 days.
 4. Snapshots and persistence (`D8`_). About 3 days.
 
-About 3 weeks in all, a guess; phases 3 and 4 can run beside 2. The
-open points of each phase must be decided before it starts.
+About 3 weeks in all, a guess; phases 3 and 4 can run beside 2.
 
 References
 ==========
@@ -1025,12 +1208,29 @@ References
 - Space Applications Services, *Class LastValueCache*, Yamcs Java API
   documentation (``org.yamcs.parameter``), latest version: `the
   class's page <yamcs-lvc_>`_ (checked 2026-12-26).
+- Space Applications Services, Yamcs 5.14.2, source code, tag
+  ``yamcs-5.14.2``: `the tag's tree <yamcs-tag_>`_ (checked
+  2026-12-26). The files cited, under
+  ``yamcs-core/src/main/java/org/yamcs/``: ``parameter/``
+  ``LastValueCache.java`` (``addAll``, ``enableBuffering``),
+  ``parameter/ParameterProcessorManager.java`` (``process``),
+  ``mdb/ProcessorData.java`` (its constructor),
+  ``mdb/MatchCriteriaEvaluatorFactory.java`` (``resolveParameter``,
+  ``AbstractComparisonEvaluator.evaluate``) and
+  ``mdb/SequenceContainerProcessor.java`` (``extract``); and
+  ``yamcs-xtce/src/main/java/org/yamcs/xtce/xml/XtceStaxReader.java``
+  (``readParameterProperties``).
+- The Rust Project Developers, *Struct RwLock*, the Rust standard
+  library's documentation, ``std::sync``: `the struct's page
+  <rust-rwlock_>`_ (checked 2026-12-26).
 - tcs-xtce pull request #241, ``docs/processor-design.rst``, the
-  processor design, and #310, undefined 168: open for review.
-  https://github.com/vomlehn/tcs-xtce/pull/241 and
+  processor design, open for review, and #310, undefined 168, merged
+  on 2026-12-26. https://github.com/vomlehn/tcs-xtce/pull/241 and
   https://github.com/vomlehn/tcs-xtce/pull/310.
 
 .. _yamcs-cache: https://docs.yamcs.org/yamcs-server-manual/
    services/instance/parameter-retrieval/
 .. _yamcs-lvc: https://docs.yamcs.org/javadoc/yamcs/latest/
    org/yamcs/parameter/LastValueCache.html
+.. _yamcs-tag: https://github.com/yamcs/yamcs/tree/yamcs-5.14.2
+.. _rust-rwlock: https://doc.rust-lang.org/std/sync/struct.RwLock.html
