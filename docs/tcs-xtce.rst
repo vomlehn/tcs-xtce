@@ -6245,6 +6245,22 @@ Medium priority
      tests them (see `Issues with other XTCE implementations
      <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
      cost: medium.
+   * The Green Book's reading of a condition on a parameter the packet
+     doesn't carry before it (`undefined 168`_): the parameter's last
+     recorded value, from "a conceptual value table", a value the
+     container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
+     3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
+     entry's ``IncludeCondition``, in a telemetry or a command container,
+     a container's ``RestrictionCriteria``, a context calibrator's
+     ``ContextMatch``, a ``DiscreteLookup``'s criteria, an alarm's
+     ``AlarmConditions`` or ``ContextMatch``, and a ``ValidityCondition``.
+     It needs the store of each parameter's last value across packets
+     that ``forward-condition:history`` needs. Until then, such a
+     condition is refused as not supported, though the document is
+     valid; ``--match-implementation
+     include-condition-outside-packet:yamcs`` reads a telemetry entry's
+     ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
+     cost: medium.
    * ``--resolve-open inherited-size:own-packet``, a reading of
      `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
      own packet alone, padded to it when no derived container matches,
@@ -7128,6 +7144,29 @@ that depart differently.
        type with no units of its own has its base type's, as every
        ``--resolve-open base-type-merge`` reading has it
        (`contradictory 9`_).
+   * - ``include-condition-outside-packet``
+     - ``yamcs``
+     - Takes a comparison in a telemetry entry's ``IncludeCondition`` on a
+       parameter the packet doesn't carry as false, as Yamcs does
+       (``skip-entry``), so that an entry whose condition is then false
+       is left out; a warning, which Yamcs doesn't give, names each such
+       comparison's container, entry and parameter when the document is
+       read. Yamcs evaluates the ``Comparison`` with its
+       ``ParameterInstanceRef``'s default ``relativeTo``,
+       ``CURRENT_ENTRY_WITHIN_PACKET`` (``ParameterInstanceRef.java``,
+       line 53), for which ``ProcessingContext.get`` ignores the cache of
+       values from other packets (lines 211-217), so the result is
+       ``UNDEF``; its ``ANDedConditions`` and ``ORedConditions`` carry
+       ``UNDEF`` up, and ``SequenceContainerProcessor`` includes an entry
+       only where the result is ``OK`` (lines 48-50). As a condition has
+       no negation, that is the same as taking the comparison as false.
+       Checked at Yamcs 5.14.2. No XTCE source reads it so: the Green
+       Book takes the parameter's last recorded value (660.1-G-2, 3.4.4,
+       pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) and Figure
+       5-2, "Using IncludeConditions" (5.5, p. 5-17), give no outcome for
+       an unknown value; the schema only defines the element. Without
+       it, such a condition is refused as not supported yet
+       (`reading-undefined-168`_).
    * - ``spline-point-order``
      - ``yamcs``
      - Reads a spline's points as ``--resolve-open

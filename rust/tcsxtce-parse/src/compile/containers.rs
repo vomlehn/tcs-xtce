@@ -14,7 +14,10 @@ use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::commands::{and_text, asserted};
 use super::container_segments::Planned;
-use super::criteria::{set_inputs, ArgKey, CritRef, XRef};
+use super::criteria::{
+    entry_text, set_inputs, ArgKey, CondOf, CritRef, Pruned, XRef,
+    INCLUDE_OUTSIDE,
+};
 use super::layout::{
     check_aligned, copy_alignment, fixed_bits, max_bits, measure,
     partial_binary_in, span_of, static_end,
@@ -330,6 +333,11 @@ struct Entry<'b> {
     loc: Option<&'b x::LocationInContainerInBitsType>,
     /// Its IncludeCondition.
     cond: Option<&'b x::MatchCriteriaType>,
+    /// Its element, such as `ParameterRefEntry`.
+    kind: &'static str,
+    /// What it refers to, as written; `None` for an
+    /// IndirectParameterRefEntry.
+    name: Option<&'b str>,
 }
 
 /// Views an entry's common parts.
@@ -340,25 +348,41 @@ struct Entry<'b> {
 ///
 /// # Returns
 ///
-/// Its location and condition.
+/// Its location, condition, element and what it refers to.
 fn entry(ch: &x::EntryListChoice) -> Entry<'_> {
     use x::EntryListChoice as E;
     macro_rules! e {
-        ($v:expr) => {
+        ($v:expr, $kind:literal, $name:expr) => {
             Entry {
                 loc: $v.location_in_container_in_bits.as_ref(),
                 cond: $v.include_condition.as_ref(),
+                kind: $kind,
+                name: $name,
             }
         };
     }
     match ch {
-        E::ParameterRefEntry(v) => e!(v),
-        E::ParameterSegmentRefEntry(v) => e!(v),
-        E::ContainerRefEntry(v) => e!(v),
-        E::ContainerSegmentRefEntry(v) => e!(v),
-        E::StreamSegmentEntry(v) => e!(v),
-        E::IndirectParameterRefEntry(v) => e!(v),
-        E::ArrayParameterRefEntry(v) => e!(v),
+        E::ParameterRefEntry(v) => {
+            e!(v, "ParameterRefEntry", Some(&v.parameter_ref))
+        }
+        E::ParameterSegmentRefEntry(v) => {
+            e!(v, "ParameterSegmentRefEntry", Some(&v.parameter_ref))
+        }
+        E::ContainerRefEntry(v) => {
+            e!(v, "ContainerRefEntry", Some(&v.container_ref))
+        }
+        E::ContainerSegmentRefEntry(v) => {
+            e!(v, "ContainerSegmentRefEntry", Some(&v.container_ref))
+        }
+        E::StreamSegmentEntry(v) => {
+            e!(v, "StreamSegmentEntry", Some(&v.stream_ref))
+        }
+        E::IndirectParameterRefEntry(v) => {
+            e!(v, "IndirectParameterRefEntry", None)
+        }
+        E::ArrayParameterRefEntry(v) => {
+            e!(v, "ArrayParameterRefEntry", Some(&v.parameter_ref))
+        }
     }
 }
 
@@ -923,6 +947,143 @@ impl<'a> Compiler<'a> {
         Ok(Vec::new())
     }
 
+    /// Compiles a telemetry container's RestrictionCriteria. One that
+    /// tests a parameter the packet doesn't carry is refused as not
+    /// supported yet, as the Green Book reads it as the parameter's last
+    /// recorded value, which needs values kept across packets (undefined
+    /// 168).
+    ///
+    /// # Arguments
+    ///
+    /// * `rc`     - The criteria.
+    /// * `path`   - The key of the SpaceSystem they are written in.
+    /// * `scope`  - The values they may compare.
+    /// * `where_` - The container, for messages.
+    ///
+    /// # Returns
+    ///
+    /// Their terms.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported or Invalid, as compiling them refuses them.
+    fn restriction_terms(
+        &mut self,
+        rc: &x::RestrictionCriteriaType,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Vec<Term>> {
+        self.condition = Some(CondOf::Restriction);
+        let got =
+            self.match_(CritRef::restriction(rc), path, scope, where_, None);
+        self.condition = None;
+        got
+    }
+
+    /// Compiles a telemetry entry's IncludeCondition. One that tests a
+    /// parameter the packet doesn't carry is refused as not supported yet,
+    /// as the Green Book reads it as the parameter's last recorded value,
+    /// which needs values kept across packets (undefined 168); under
+    /// `--match-implementation include-condition-outside-packet:yamcs` it
+    /// is read as Yamcs reads it, each comparison on such a parameter
+    /// false, with a warning for each such parameter naming the container,
+    /// the entry and the parameter, where Yamcs says nothing. An entry so
+    /// left out carries nothing: its parameters are no longer laid out
+    /// later, so that a later condition on one is read the same way, as
+    /// Yamcs finds it undefined too.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`      - The condition.
+    /// * `ch`     - The entry.
+    /// * `entry`  - The entry, as messages name it.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `scope`  - The values decoded before it.
+    /// * `where_` - The container, for messages.
+    ///
+    /// # Returns
+    ///
+    /// The condition's terms, or `None` where the entry is left out.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, as compiling the condition refuses it, or for a
+    /// segment entry that would be left out, which isn't built.
+    fn include_condition(
+        &mut self,
+        c: &x::MatchCriteriaType,
+        ch: &'a x::EntryListChoice,
+        entry: &str,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Option<Vec<Term>>> {
+        use x::EntryListChoice as E;
+        let mut rest = None;
+        if self.resolve.departs(INCLUDE_OUTSIDE).is_some() {
+            let mut missing = Vec::new();
+            let pruned = self.prune_outside(c, path, scope, &mut missing);
+            let never = pruned == Pruned::Never;
+            let segment = matches!(
+                ch,
+                E::ParameterSegmentRefEntry(_)
+                    | E::ContainerSegmentRefEntry(_)
+                    | E::StreamSegmentEntry(_)
+            );
+            if never && segment {
+                return unsupported(format!(
+                    "{where_}: {entry}: its IncludeCondition tests parameter \
+                     {}, which this packet doesn't carry (undefined 168), \
+                     so \u{2}--match-implementation {INCLUDE_OUTSIDE}:yamcs \
+                     would leave the entry out; leaving out a segment entry, \
+                     one part of a value or container laid out in segments, \
+                     is not built: change the document",
+                    missing.join(", ")
+                ));
+            }
+            let then = if never {
+                "so the entry is left out"
+            } else {
+                "so the condition's other comparisons alone decide whether \
+                 the entry is included"
+            };
+            for name in &missing {
+                self.warn(format!(
+                    "{where_}: {entry}: its IncludeCondition tests parameter \
+                     {name}, which this packet doesn't carry (undefined \
+                     168); under \u{2}--match-implementation \
+                     {INCLUDE_OUTSIDE}:yamcs a comparison on it is false, as \
+                     Yamcs takes it, {then}"
+                ));
+            }
+            match pruned {
+                Pruned::Never => {
+                    let mut gone = HashSet::new();
+                    self.laid_out_entry(ch, path, &mut Vec::new(), &mut gone);
+                    for key in gone {
+                        let held =
+                            scope.iter().any(|l| l.get(&self.recs).key == key);
+                        if !held {
+                            self.ahead.remove(&key);
+                        }
+                    }
+                    return Ok(None);
+                }
+                Pruned::Kept => {}
+                Pruned::Rest(m) => rest = Some(m),
+            }
+        }
+        let c = rest.as_ref().unwrap_or(c);
+        self.condition = Some(CondOf::Entry {
+            entry: entry.to_string(),
+        });
+        let got =
+            self.match_(CritRef::match_criteria(c), path, scope, where_, None);
+        self.condition = None;
+        got.map(Some)
+    }
+
     /// Compiles a container's entries into items.
     ///
     /// # Arguments
@@ -998,17 +1159,22 @@ impl<'a> Compiler<'a> {
             )?;
         }
         let pending = self.tail_fills.len();
-        for ch in &sc.entry_list.items {
+        for (n, ch) in sc.entry_list.items.iter().enumerate() {
             let en = entry(ch);
             let entry_fills = self.tail_fills.len();
             let cond = match en.cond {
-                Some(c) => Some(self.match_(
-                    CritRef::match_criteria(c),
-                    path,
-                    scope,
-                    &where_,
-                    None,
-                )?),
+                Some(c) => {
+                    let text = entry_text(n + 1, en.kind, en.name);
+                    match self
+                        .include_condition(c, ch, &text, path, scope, &where_)?
+                    {
+                        Some(terms) => Some(terms),
+                        // Left out under --match-implementation
+                        // include-condition-outside-packet:yamcs
+                        // (undefined 168).
+                        None => continue,
+                    }
+                }
                 None => None,
             };
             let loc = self.location(
@@ -1489,13 +1655,7 @@ impl<'a> Compiler<'a> {
                 .as_ref()
                 .and_then(|b| b.restriction_criteria.as_ref())
             {
-                Some(rc) => self.match_(
-                    CritRef::restriction(rc),
-                    &kp,
-                    &before,
-                    where_,
-                    None,
-                )?,
+                Some(rc) => self.restriction_terms(rc, &kp, &before, where_)?,
                 None => Vec::new(),
             };
             let mut st = stack.to_vec();
@@ -1642,8 +1802,13 @@ impl<'a> Compiler<'a> {
             else {
                 continue;
             };
-            let terms =
-                self.match_(CritRef::restriction(rc), kp, scope, where_, None)?;
+            // A command's are not a telemetry packet's, which the Green
+            // Book's reading of a reference no entry answers is of.
+            let terms = if tc {
+                self.match_(CritRef::restriction(rc), kp, scope, where_, None)?
+            } else {
+                self.restriction_terms(rc, kp, scope, where_)?
+            };
             if tc {
                 self.command_criteria(&terms, &qname(kkey), where_)?;
                 // A container of a CommandContainerSet is in
@@ -4661,62 +4826,81 @@ impl<'a> Compiler<'a> {
         stack: &mut Vec<Key>,
         out: &mut HashSet<String>,
     ) {
-        use x::EntryListChoice as E;
         for ch in &sc.entry_list.items {
-            let pref = match ch {
-                E::ParameterRefEntry(e) => Some(&e.parameter_ref),
-                E::ArrayParameterRefEntry(e) => Some(&e.parameter_ref),
-                E::ParameterSegmentRefEntry(e) => Some(&e.parameter_ref),
-                _ => None,
-            };
-            if let Some(r) = pref {
-                if let Ok((k, _)) = self.param_ref(r, path) {
-                    out.insert(qname(&k));
-                }
-            }
-            // A repeated container's values are held in its copies, not
-            // as values of the packet a criterion can name.
-            let cref = match ch {
-                E::ContainerRefEntry(e) if e.repeat_entry.is_none() => {
-                    Some(&e.container_ref)
-                }
-                E::ContainerSegmentRefEntry(e) if e.repeat_entry.is_none() => {
-                    Some(&e.container_ref)
-                }
-                _ => None,
-            };
-            let Some(ckey) =
-                cref.and_then(|r| self.container_key(r, path).ok())
-            else {
-                continue;
-            };
-            if stack.contains(&ckey) {
-                continue;
-            }
-            let Some((cpath, inc)) =
-                self.container_table(false).get(&ckey).cloned()
-            else {
-                continue;
-            };
-            stack.push(ckey);
-            if let Some(bkey) = inc
-                .base_container
-                .as_ref()
-                .and_then(|b| self.container_key(&b.container_ref, &cpath).ok())
-            {
-                if let Some((bpath, b)) =
-                    self.container_table(false).get(&bkey).cloned()
-                {
-                    if !stack.contains(&bkey) {
-                        stack.push(bkey);
-                        self.laid_out(b, &bpath, stack, out);
-                        stack.pop();
-                    }
-                }
-            }
-            self.laid_out(inc, &cpath, stack, out);
-            stack.pop();
+            self.laid_out_entry(ch, path, stack, out);
         }
+    }
+
+    /// Lists the parameters one entry lays out, those of the container
+    /// it includes too, as [`Compiler::laid_out`] does for a container.
+    ///
+    /// # Arguments
+    ///
+    /// * `ch`    - The entry.
+    /// * `path`  - The key of the SpaceSystem it is in.
+    /// * `stack` - The keys of the containers being walked, to stop at a
+    ///             loop.
+    /// * `out`   - The parameters' qualified names.
+    fn laid_out_entry(
+        &self,
+        ch: &'a x::EntryListChoice,
+        path: &Key,
+        stack: &mut Vec<Key>,
+        out: &mut HashSet<String>,
+    ) {
+        use x::EntryListChoice as E;
+        let pref = match ch {
+            E::ParameterRefEntry(e) => Some(&e.parameter_ref),
+            E::ArrayParameterRefEntry(e) => Some(&e.parameter_ref),
+            E::ParameterSegmentRefEntry(e) => Some(&e.parameter_ref),
+            _ => None,
+        };
+        if let Some(r) = pref {
+            if let Ok((k, _)) = self.param_ref(r, path) {
+                out.insert(qname(&k));
+            }
+        }
+        // A repeated container's values are held in its copies, not as
+        // values of the packet a criterion can name.
+        let cref = match ch {
+            E::ContainerRefEntry(e) if e.repeat_entry.is_none() => {
+                Some(&e.container_ref)
+            }
+            E::ContainerSegmentRefEntry(e) if e.repeat_entry.is_none() => {
+                Some(&e.container_ref)
+            }
+            _ => None,
+        };
+        let Some(ckey) = cref.and_then(|r| self.container_key(r, path).ok())
+        else {
+            return;
+        };
+        if stack.contains(&ckey) {
+            return;
+        }
+        let Some((cpath, inc)) =
+            self.container_table(false).get(&ckey).cloned()
+        else {
+            return;
+        };
+        stack.push(ckey);
+        if let Some(bkey) = inc
+            .base_container
+            .as_ref()
+            .and_then(|b| self.container_key(&b.container_ref, &cpath).ok())
+        {
+            if let Some((bpath, b)) =
+                self.container_table(false).get(&bkey).cloned()
+            {
+                if !stack.contains(&bkey) {
+                    stack.push(bkey);
+                    self.laid_out(b, &bpath, stack, out);
+                    stack.pop();
+                }
+            }
+        }
+        self.laid_out(inc, &cpath, stack, out);
+        stack.pop();
     }
 
     /// Builds a SequenceContainer's node, for `tm_build`, with
@@ -4787,13 +4971,7 @@ impl<'a> Compiler<'a> {
                     }
                 }
                 self.restricting = true;
-                let crit = self.match_(
-                    CritRef::restriction(rc),
-                    path,
-                    &scope,
-                    &where_,
-                    None,
-                );
+                let crit = self.restriction_terms(rc, path, &scope, &where_);
                 self.restricting = false;
                 match crit {
                     Ok(crit) => node.get_mut(&mut self.recs).criteria = crit,
@@ -4865,13 +5043,7 @@ impl<'a> Compiler<'a> {
         if let Some(rc) = deferred {
             // Its criteria compare its own entries: they are tested once
             // those are decoded.
-            let crit = self.match_(
-                CritRef::restriction(rc),
-                path,
-                &scope,
-                &where_,
-                None,
-            )?;
+            let crit = self.restriction_terms(rc, path, &scope, &where_)?;
             let n = node.get_mut(&mut self.recs);
             n.criteria = crit;
             n.criteria_after = true;

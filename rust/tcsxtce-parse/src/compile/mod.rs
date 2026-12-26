@@ -1252,6 +1252,10 @@ pub struct Compiler<'a> {
     /// forward-condition:reject` refuses it, which `decode-then-test`
     /// reads.
     pub restricting: bool,
+    /// The condition being compiled, for the refusal of one that tests a
+    /// parameter its packet doesn't carry before it as not yet supported
+    /// (undefined 168); `None` while anything else is compiled.
+    pub condition: Option<criteria::CondOf>,
     /// While a command entry's IncludeCondition is compiled, the keys of
     /// the arguments whose entries come after it in the same entry list,
     /// each with, under `--resolve-open forward-condition:given-value`,
@@ -1427,6 +1431,7 @@ impl<'a> Compiler<'a> {
             ahead: HashSet::new(),
             tc_family: false,
             restricting: false,
+            condition: None,
             later_args: HashMap::new(),
             chosen: HashSet::new(),
             claims: HashMap::new(),

@@ -17,7 +17,9 @@ use super::containers::{
     check_tail, has_transform, holds_entries, included_sized, inherits_entries,
     EndSized, Indirect, SegRef, Segs,
 };
-use super::criteria::{literal, ArgKey, CritRef, ValueRules};
+use super::criteria::{
+    entry_text, literal, ArgKey, CondOf, CritRef, ValueRules,
+};
 use super::layout::check_aligned;
 use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
 use super::{qname, Bin, Compiler, TypeTable};
@@ -2531,7 +2533,16 @@ impl<'a> Compiler<'a> {
                     // An argument whose entry comes later (contradictory
                     // 79), which given-value reads.
                     self.later_args = later_args(entries, i, &ahead, &ak);
+                    // One on a parameter the command doesn't carry before
+                    // it is refused as not yet supported (undefined 168).
+                    let outer = self.condition.replace(CondOf::Named {
+                        what: format!(
+                            "{}: its IncludeCondition",
+                            entry_text(i + 1, en.name, None)
+                        ),
+                    });
                     let got = self.match_(c, path, values, where_, arg_key);
+                    self.condition = outer;
                     self.later_args.clear();
                     Some(got?)
                 }
