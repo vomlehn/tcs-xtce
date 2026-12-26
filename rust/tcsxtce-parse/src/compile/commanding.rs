@@ -257,8 +257,11 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// Its significances, its own first and then each base's in turn,
-    /// and its verifiers, its bases' combined with its own.
+    /// The significances in force, as the Element Description's Table
+    /// 4-20 gives them: its own DefaultSignificance, else its nearest
+    /// base's, then every ContextSignificance, its own first and then
+    /// each base's in turn; and its verifiers, its bases' combined with
+    /// its own.
     ///
     /// # Errors
     ///
@@ -290,16 +293,33 @@ impl<'a> Compiler<'a> {
             }
             chain.push(bkey);
         }
-        let mut significance = Vec::new();
+        // Only what the Element Description's Table 4-20 puts in force is
+        // listed: the nearest DefaultSignificance, which overrides every
+        // base's, then each ContextSignificance along the chain, its own
+        // first. An overridden default is still read, so an error in it is
+        // still found, but it is never in force, and so it puts no
+        // SpaceSystem at risk (undefined 54).
+        let mut default: Option<Significance> = None;
+        let mut contexts = Vec::new();
         for k in &chain {
             let (kpath, _) = self.mcs.get(k).unwrap().clone();
             for (mut s, given) in self.own_significance(k)? {
+                let overridden = s.context.is_none() && default.is_some();
+                if overridden {
+                    continue;
+                }
                 if !given && kpath != path {
                     s.at_risk = self.inherited_at_risk(key, k, &s)?;
                 }
-                significance.push(s);
+                if s.context.is_none() {
+                    default = Some(s);
+                } else {
+                    contexts.push(s);
+                }
             }
         }
+        let mut significance: Vec<Significance> = default.into_iter().collect();
+        significance.append(&mut contexts);
         // Whether sending a command with a significance waits for someone
         // to confirm it (contradictory 91): a context's stands in for the
         // default when its context holds, so each raises the question.

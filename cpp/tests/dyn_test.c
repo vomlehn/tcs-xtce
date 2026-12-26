@@ -5070,17 +5070,14 @@ static void check_algorithm_inputs(const xtce_dyn_mission *m,
  * @param cmd  The meta-command. */
 static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 {
-	static const xtce_dyn_level levels[3] = {
-		XTCE_DYN_LEVEL_NORMAL, XTCE_DYN_LEVEL_CRITICAL,
-		XTCE_DYN_LEVEL_VITAL
+	/* Its own default and its ContextSignificance: Base's default,
+	 * which its own overrides, isn't in force, and so isn't given. */
+	static const xtce_dyn_level levels[2] = {
+		XTCE_DYN_LEVEL_NORMAL, XTCE_DYN_LEVEL_CRITICAL
 	};
-	static const char *const by[3] = {
-		"/Sat/Sub/Cmd", "/Sat/Sub/Cmd", "/Sat/Base"
-	};
-	static const char *const reasons[3] = { "own", "", "base" };
-	static const char *const at_risk[3] = {
-		"/Sat/Sub", "/Sat/Sub", "/Sat"
-	};
+	static const char *const by[2] = { "/Sat/Sub/Cmd", "/Sat/Sub/Cmd" };
+	static const char *const reasons[2] = { "own", "" };
+	static const char *const at_risk[2] = { "/Sat/Sub", "/Sat/Sub" };
 	xtce_dyn_significance_info s;
 	xtce_dyn_condition_info c;
 	xtce_dyn_node ping;
@@ -5089,8 +5086,8 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	bool has = false;
 	xtce_dyn_result r;
 
-	check(xtce_dyn_significance_count(m, cmd) == 3, "three significances");
-	for (i = 0; i < 3; i++) {
+	check(xtce_dyn_significance_count(m, cmd) == 2, "two significances");
+	for (i = 0; i < 2; i++) {
 		int texts =
 			says(m, cmd, SIGNIFICANCE, i, 0, XTCE_DYN_TEXT_BY,
 			     by[i])
@@ -5128,7 +5125,7 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      "T == 4");
 	check(xtce_dyn_significance_condition(m, cmd, 0, 0, &c).error
 	      == XTCE_DYN_ERROR_NO_CONDITION, "a default has no condition");
-	check(xtce_dyn_significance(m, cmd, 3, &s).error
+	check(xtce_dyn_significance(m, cmd, 2, &s).error
 	      == XTCE_DYN_ERROR_NO_SIGNIFICANCE,
 	      "past the last significance");
 	check(xtce_dyn_significance_text(m, cmd, 0, XTCE_DYN_TEXT_NAME, NULL,

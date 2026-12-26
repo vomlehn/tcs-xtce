@@ -600,10 +600,21 @@ fn yamcs_verifiers_and_a_reading_of_them_are_not_both_given() {
     assert!(e.contains("given to --resolve-open too"), "{e}");
 }
 
+/// Only the significances the Element Description's Table 4-20 puts in
+/// force are listed: the nearest DefaultSignificance, which overrides
+/// every base's, then each ContextSignificance along the chain of base
+/// meta-commands, its own first, as the table "prefixes" a derived
+/// meta-command's ContextSignificanceList to its parent's.
 #[test]
-fn significances_are_listed_along_the_chain_its_own_first() {
+fn significances_in_force_are_listed_the_default_then_contexts() {
     let base = r#"<DefaultSignificance consequenceLevel="vital"
-        reasonForWarning="base" spaceSystemAtRisk="/Sat"/>"#;
+        reasonForWarning="base" spaceSystemAtRisk="/Sat"/>
+      <ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="5"/>
+        </ContextMatch>
+        <Significance consequenceLevel="forbidden"
+          spaceSystemAtRisk="/Sat"/>
+      </ContextSignificance></ContextSignificanceList>"#;
     let cmd = r#"<DefaultSignificance reasonForWarning="own"/>
       <ContextSignificanceList><ContextSignificance>
         <ContextMatch><Comparison parameterRef="/Sat/T" value="4"/>
@@ -624,12 +635,14 @@ fn significances_are_listed_along_the_chain_its_own_first() {
             )
         })
         .collect();
+    // Base's DefaultSignificance is overridden by Cmd's, and so isn't
+    // listed.
     assert_eq!(
         seen,
         [
             ("/Sat/Sub/Cmd", "normal", Some("own"), "/Sat/Sub", false),
             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub", true),
-            ("/Sat/Base", "vital", Some("base"), "/Sat", false),
+            ("/Sat/Base", "forbidden", None, "/Sat", true),
         ]
     );
     assert_eq!(
@@ -644,8 +657,27 @@ fn significances_are_listed_along_the_chain_its_own_first() {
         m.default_significance(c).unwrap().reason.as_deref(),
         Some("own")
     );
-    // Without its own, the nearest base's is the default.
-    let (m, c) = read(&doc(base, ""), &[]).unwrap();
+    // Without its own, the nearest base's is the default, listed first,
+    // ahead of every context's.
+    let cmd = r#"<ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="4"/>
+        </ContextMatch>
+        <Significance consequenceLevel="critical"/>
+      </ContextSignificance></ContextSignificanceList>"#;
+    let (m, c) = read(&doc(base, cmd), &[]).unwrap();
+    let seen: Vec<(&str, &str)> = m
+        .significance(c)
+        .iter()
+        .map(|s| (s.by.as_str(), s.level.as_str()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("/Sat/Base", "vital"),
+            ("/Sat/Sub/Cmd", "critical"),
+            ("/Sat/Base", "forbidden"),
+        ]
+    );
     assert_eq!(
         m.default_significance(c).unwrap().reason.as_deref(),
         Some("base")
@@ -713,10 +745,9 @@ fn the_nearest_default_significance_overrides_the_others() {
     assert_eq!(defaults(&doc(base, "")), [given("base")]);
     assert_eq!(defaults(&doc("", own)), [given("own")]);
     assert!(defaults(&doc("", "")).is_empty());
-    // Every significance is still reported, and the default alone is the
-    // nearest's.
+    // The overridden default isn't in force, and so isn't reported.
     let (m, c) = read(&both, &[]).unwrap();
-    assert_eq!(m.significance(c).len(), 2);
+    assert_eq!(m.significance(c).len(), 1);
     assert_eq!(
         m.default_significance(c).unwrap().reason.as_deref(),
         Some("own")
@@ -778,6 +809,37 @@ fn an_inherited_space_system_at_risk_is_read_on_request() {
     };
     assert_eq!(at("space-system-at-risk:defining"), "/Sat");
     assert_eq!(at("space-system-at-risk:issuing"), "/Sat/Sub");
+    // An inherited ContextSignificance raises it too, though Cmd gives a
+    // DefaultSignificance of its own.
+    let base = r#"<ContextSignificanceList><ContextSignificance>
+        <ContextMatch><Comparison parameterRef="/Sat/T" value="5"/>
+        </ContextMatch>
+        <Significance consequenceLevel="critical"/>
+      </ContextSignificance></ContextSignificanceList>"#;
+    let own = r#"<DefaultSignificance spaceSystemAtRisk="/Sat/Sub"/>"#;
+    let e = read(&doc(base, own), &[]).err().unwrap();
+    assert!(e.contains("undefined 54"), "{e}");
+    assert!(e.contains("space-system-at-risk"), "{e}");
+}
+
+/// A base's DefaultSignificance that a derived meta-command's own
+/// overrides is never in force (Table 4-20 of the Element Description),
+/// so it puts no SpaceSystem at risk: it is accepted under
+/// `space-system-at-risk:reject` though it has no spaceSystemAtRisk and
+/// its base is in another SpaceSystem.
+#[test]
+fn an_overridden_base_default_puts_nothing_at_risk() {
+    let base = r#"<DefaultSignificance consequenceLevel="vital"/>"#;
+    let own = r#"<DefaultSignificance reasonForWarning="own"/>"#;
+    let (m, c) =
+        read(&doc(base, own), &["space-system-at-risk:reject"]).unwrap();
+    let s = m.significance(c);
+    assert_eq!(s.len(), 1);
+    assert_eq!(s[0].by, "/Sat/Sub/Cmd");
+    assert_eq!(s[0].at_risk, "/Sat/Sub");
+    // An error in it is still found, though it isn't in force.
+    let base = r#"<DefaultSignificance spaceSystemAtRisk="/Nowhere"/>"#;
+    assert!(read(&doc(base, own), &[]).is_err());
 }
 
 #[test]
@@ -932,7 +994,9 @@ fn the_bridges_fixture_reads_as_they_expect() {
     );
     assert_eq!(v[4].returns, Some(p("F")));
     assert_eq!(v[2].percent, Some(Percent::Fixed(50.0)));
-    assert_eq!(m.significance(cmd).len(), 3);
+    // Its own default and its ContextSignificance; its base's default,
+    // which its own overrides, isn't in force.
+    assert_eq!(m.significance(cmd).len(), 2);
     assert_eq!(
         m.default_significance(cmd).unwrap().reason.as_deref(),
         Some("own")
