@@ -624,7 +624,7 @@ branch since are left out.
   takes them from the target directory cargo builds in, as the rest of
   the build does, and its link-time optimization builds use `lto`
   there.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#338](https://github.com/vomlehn/tcs-xtce/pull/338))
 
 Fixes to the build, the tests and the documents that change nothing a
 user sees are left out; the git history has them.
