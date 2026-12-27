@@ -17765,7 +17765,8 @@ void xtce_dyn_cvt_free(xtce_dyn_cvt* t);
  *             the entry's `need` give, the rest of the entry given all the
  *             same; XTCE_DYN_STATUS_TABLE for a poisoned table. */
 xtce_dyn_result xtce_dyn_cvt_entry(const xtce_dyn_cvt* t, xtce_dyn_slot h,
-				   xtce_dyn_table_entry* out, xtce_bytes_mut buf);
+				   xtce_dyn_table_entry* out,
+				   xtce_bytes_mut buf);
 #define xtce_dyn_cvt_entry(t, h, out, buf, cap) \
 	xtce_dyn_cvt_entry((t), (h), (out), XTCE_MUTN_(buf, cap))
 
@@ -21463,7 +21464,8 @@ public:
 	 *             bytes go; the entry's datums point into it.
 	 * @return     The entry, or why it can't be given. */
 	Result<xtce_dyn_table_entry> entry(xtce_dyn_slot h,
-				     std::span<std::uint8_t> buf = {}) const {
+					   std::span<std::uint8_t> buf = {})
+		const {
 		xtce_dyn_table_entry e{};
 		xtce_dyn_result r = xtce_dyn_cvt_entry(get(), h, &e, buf.data(),
 						       buf.size());
@@ -21479,8 +21481,10 @@ public:
 	 * @param buf   Where its bytes go, as entry() puts them.
 	 * @return      The entry, unset while fewer values than that have
 	 *              come, or why it can't be given. */
-	Result<xtce_dyn_table_entry> earlier(xtce_dyn_slot h, std::uint32_t back,
-				       std::span<std::uint8_t> buf = {}) const {
+	Result<xtce_dyn_table_entry> earlier(xtce_dyn_slot h,
+					     std::uint32_t back,
+					     std::span<std::uint8_t> buf = {})
+		const {
 		xtce_dyn_table_entry e{};
 		xtce_dyn_result r = xtce_dyn_cvt_earlier(get(), h, back, &e,
 							 buf.data(),

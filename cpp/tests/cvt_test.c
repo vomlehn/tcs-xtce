@@ -591,7 +591,8 @@ static void save_and_restore(void)
 		CHECK(e.time == 100 && e.sequence == 1);
 		CHECK(xtce_dyn_cvt_entry(back, slot("T"), &e, buf, sizeof buf)
 			      .status == XTCE_DYN_STATUS_OK);
-		CHECK(e.value.len == 4 && memcmp(e.value.bytes, "abcd", 4) == 0);
+		CHECK(e.value.len == 4
+		      && memcmp(e.value.bytes, "abcd", 4) == 0);
 		CHECK(int_of(back, "V") == -1);
 		CHECK(int_of(back, "S") == 5);
 	}

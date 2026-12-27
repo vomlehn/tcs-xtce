@@ -93,7 +93,9 @@ void commit_a(const tcsxtce::Mission& m, const tcsxtce::Cvt& t,
 	CHECK(t.commit(*s, time));
 }
 
-/** Entries, sets and the refusal of a readOnly parameter. */
+/** Entries, sets and the refusal of a readOnly parameter.
+ *
+ * @param m  The mission. */
 void entries_and_sets(const tcsxtce::Mission& m) {
 	auto t = tcsxtce::Cvt::make(m);
 	CHECK(t.has_value());
@@ -119,7 +121,9 @@ void entries_and_sets(const tcsxtce::Mission& m) {
 	      && got->origin == XTCE_DYN_ORIGIN_DATA_SOURCE);
 }
 
-/** Decoding, encoding and earlier values read the table. */
+/** Decoding, encoding and earlier values read the table.
+ *
+ * @param m  The mission. */
 void reading_the_table(const tcsxtce::Mission& m) {
 	auto t = tcsxtce::Cvt::make(m);
 	auto scratch = tcsxtce::Scratch::make(m);
@@ -147,7 +151,10 @@ void reading_the_table(const tcsxtce::Mission& m) {
 }
 
 /** A save makes the table again; another mission's is refused naming both
- * digests. */
+ * digests.
+ *
+ * @param m      The mission.
+ * @param other  The mission with one more parameter. */
 void saves(const tcsxtce::Mission& m, const tcsxtce::Mission& other) {
 	auto t = tcsxtce::Cvt::make(m);
 	CHECK(t.has_value());
@@ -160,8 +167,9 @@ void saves(const tcsxtce::Mission& m, const tcsxtce::Mission& other) {
 	buf.resize(*len);
 	auto back = tcsxtce::Cvt::restored(m, buf);
 	CHECK(back.has_value());
+	using Entry = tcsxtce::Result<xtce_dyn_table_entry>;
 	auto q = back ? back->entry(slot(m, "Q"))
-		      : tcsxtce::Result<xtce_dyn_table_entry>(xtce_dyn_table_entry{});
+		      : Entry(xtce_dyn_table_entry{});
 	CHECK(q && q->value.i == 7 && q->origin == XTCE_DYN_ORIGIN_RESTORE);
 	auto wrong = tcsxtce::Cvt::restored(other, buf);
 	CHECK(!wrong);
