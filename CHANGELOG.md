@@ -150,7 +150,7 @@ fail; each says how to get the old behaviour back where there is a way.
   parameter with no value. The demo's `RepTail` and `VarySeg` are now
   100 bits, so that their segments stay raw, and `EndPair` is put
   together from its two segments.
-  (PRLINK)
+  ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
 
 ### Added
 
@@ -356,13 +356,13 @@ fail; each says how to get the old behaviour back where there is a way.
   `IncludeCondition`, a single segment of the whole container among
   them, put the container back together under that condition; 0.8.1
   refused them. Segments whose conditions differ are still refused.
-  (PRLINK)
+  ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
 - An `IndirectParameterRefEntry` located from the next entry goes back
   from it when every parameter it can name has the same fixed size;
   0.8.1 refused it, calling it an included container or segment. One
   whose parameters differ in size is refused with a message that names
   the indirect entry and the parameters' sizes.
-  (PRLINK)
+  ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
 
 ### Fixed
 
@@ -378,7 +378,7 @@ branch since are left out.
   segment-order:reject` didn't refuse such copies, or the segments of a
   parameter under `IncludeCondition`s, as it refuses any value split
   into two or more segments; it does now.
-  (PRLINK)
+  ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
 - An `ArgumentAssignment` naming an element or member of an argument,
   such as `x[0]` or `x.m`, was refused as an assignment to an unknown
   argument, though XTCE allows such names. Assignments that together fix

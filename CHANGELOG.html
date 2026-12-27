@@ -341,7 +341,8 @@ value gives, for a parameter of at most 64 bits, is refused as not yet
 supported; 0.8.1 left its copies raw, and the parameter with no value.
 The demo’s <code>RepTail</code> and <code>VarySeg</code> are now 100
 bits, so that their segments stay raw, and <code>EndPair</code> is put
-together from its two segments. (PRLINK)</li>
+together from its two segments. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -571,13 +572,14 @@ href="https://github.com/vomlehn/tcs-xtce/pull/310">#310</a>)</li>
 <li>The segments of a container that make up all of it and share one
 <code>IncludeCondition</code>, a single segment of the whole container
 among them, put the container back together under that condition; 0.8.1
-refused them. Segments whose conditions differ are still refused.
-(PRLINK)</li>
+refused them. Segments whose conditions differ are still refused. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
 <li>An <code>IndirectParameterRefEntry</code> located from the next
 entry goes back from it when every parameter it can name has the same
 fixed size; 0.8.1 refused it, calling it an included container or
 segment. One whose parameters differ in size is refused with a message
-that names the indirect entry and the parameters’ sizes. (PRLINK)</li>
+that names the indirect entry and the parameters’ sizes. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
@@ -593,7 +595,8 @@ the run-time codec and the generated Rust, C and Python.
 <code>--resolve-open segment-order:reject</code> didn’t refuse such
 copies, or the segments of a parameter under
 <code>IncludeCondition</code>s, as it refuses any value split into two
-or more segments; it does now. (PRLINK)</li>
+or more segments; it does now. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
 <li>An <code>ArgumentAssignment</code> naming an element or member of an
 argument, such as <code>x[0]</code> or <code>x.m</code>, was refused as
 an assignment to an unknown argument, though XTCE allows such names.
