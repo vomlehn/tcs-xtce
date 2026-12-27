@@ -364,6 +364,12 @@ program linked statically against the C library needs
 <code>-lxml2</code>. The libxml2 wrapper is the new crate
 <code>tcsxtce-validate</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/315">#315</a>)</li>
+<li>A checksum field that isn’t in whole bytes, such as a parity’s 1-bit
+field, is refused under <code>--resolve-open check-field:reject</code>,
+the default, and under <code>all:tcsxtce-0</code>, as the manual’s
+reading of undefined 75 says; 0.8.1 took it.
+<code>check-field:raw-bits</code> reads it as 0.8.1 did. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/325">#325</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -612,6 +618,12 @@ holds, in the run-time codec and the generated Rust, C and Python alike;
 a size, an algorithm’s input or a selector that would need such a choice
 made as the packet is decoded is refused as not yet supported. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/326">#326</a>)</li>
+<li>An entry with an <code>IncludeCondition</code> located from the next
+entry (<code>referenceLocation="nextEntry"</code>) was refused as having
+no entry after it, though one followed. It is now placed back from that
+entry when its condition holds, and left out, with its distance, when it
+doesn’t. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/325">#325</a>)</li>
 <li>An <code>ArgumentAssignment</code> naming an element or member of an
 argument, such as <code>x[0]</code> or <code>x.m</code>, was refused as
 an assignment to an unknown argument, though XTCE allows such names.

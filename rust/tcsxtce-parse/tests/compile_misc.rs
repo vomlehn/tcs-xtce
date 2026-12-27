@@ -1392,7 +1392,10 @@ fn time_text_and_bytes() {
 
 // --- ContainerFeatureTests ----------------------------------------------
 
-/// Compiles the demo mission, `tests/mission/demo.xtce`.
+/// Compiles the demo mission, `tests/mission/demo.xtce`, with tcs-xtce
+/// 0's readings and `check-field:raw-bits`, which its checksum fields
+/// not of whole bytes, Par and SendCheck, need, as
+/// `tests/mission/demo-resolve-open.txt` gives it.
 ///
 /// # Returns
 ///
@@ -1401,7 +1404,12 @@ fn demo() -> Mission {
     let path =
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/mission/demo.xtce");
     let text = std::fs::read_to_string(path).expect("the demo mission");
-    compile(&text)
+    let opts = Options {
+        resolve: vec!["check-field:raw-bits"],
+        ..Options::default()
+    };
+    try_compile_with(&[&text], &opts)
+        .unwrap_or_else(|e| panic!("{}: {e}", e.class()))
 }
 
 /// Gives the value an item reads or writes, if it has one.

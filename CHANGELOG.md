@@ -167,6 +167,12 @@ fail; each says how to get the old behaviour back where there is a way.
   against the C library needs `-lxml2`. The libxml2 wrapper is the new
   crate `tcsxtce-validate`.
   ([#315](https://github.com/vomlehn/tcs-xtce/pull/315))
+- A checksum field that isn't in whole bytes, such as a parity's 1-bit
+  field, is refused under `--resolve-open check-field:reject`, the
+  default, and under `all:tcsxtce-0`, as the manual's reading of
+  undefined 75 says; 0.8.1 took it. `check-field:raw-bits` reads it as
+  0.8.1 did.
+  ([#325](https://github.com/vomlehn/tcs-xtce/pull/325))
 
 ### Added
 
@@ -391,6 +397,11 @@ branch since are left out.
   selector that would need such a choice made as the packet is decoded
   is refused as not yet supported.
   ([#326](https://github.com/vomlehn/tcs-xtce/pull/326))
+- An entry with an `IncludeCondition` located from the next entry
+  (`referenceLocation="nextEntry"`) was refused as having no entry after
+  it, though one followed. It is now placed back from that entry when
+  its condition holds, and left out, with its distance, when it doesn't.
+  ([#325](https://github.com/vomlehn/tcs-xtce/pull/325))
 - An `ArgumentAssignment` naming an element or member of an argument,
   such as `x[0]` or `x.m`, was refused as an assignment to an unknown
   argument, though XTCE allows such names. Assignments that together fix

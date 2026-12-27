@@ -681,7 +681,13 @@ fn included_assignment_rejects_a_value_fixed_in_a_conditional_copy() {
         got.contains("meta-command /Asg/SetLimits: a value"),
         "{got}"
     );
-    assert_rejected(include_str!("../../../tests/mission/demo.xtce"), reject);
+    // demo needs check-field:raw-bits besides tcs-xtce 0's readings, for
+    // its checksum fields not of whole bytes, so here too only the
+    // refusal is checked.
+    let demo = include_str!("../../../tests/mission/demo.xtce");
+    let got = resolved(demo, "check-field:raw-bits,included-assignment:reject")
+        .unwrap_err();
+    assert!(got.contains(&format!("{reject} rejects it")), "{got}");
     let plain = packet(UINTS, PARAMS, &entry("A", "", 0), "");
     assert_eq!(resolved(&plain, reject), Ok(()));
 }

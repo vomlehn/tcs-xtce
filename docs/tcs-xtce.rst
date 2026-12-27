@@ -3558,8 +3558,12 @@ Locations from the next entry
    the end of a packet whose size varies (where it ends when that entry
    is absent isn't known); and one before an
    ``IndirectParameterRefEntry`` located from its container's end, which
-   places each parameter it may name in another place. XTCE sets no such
-   limit.
+   places each parameter it may name in another place. Of entries with
+   an ``IncludeCondition`` located from the next entry, it refuses one
+   before an entry located from its container's end (it places only one
+   entry, with those located from it, from that end), and one in a chain
+   of entries located from the next entry (where the others are would
+   depend on whether it is there). XTCE sets no such limit.
 
 Checks in raw bits least significant bit first
    Under ``--resolve-open check-field:raw-bits``, a checksum field whose bits
@@ -4799,7 +4803,11 @@ Locations
    size varies, encoding writes it after the entry before it, then the
    distance's bits as zeros. Several entries in a row located from the
    next entry go back, one after another, from the first entry after them
-   located otherwise. Before an entry located from the entry before it,
+   located otherwise. An entry with an ``IncludeCondition`` is placed
+   this way when its condition holds; when it doesn't, the entry isn't
+   there (the XTCE 1.3 schema's ``IncludeCondition``, line 687), nor is
+   its distance: the entry after it is placed as though it weren't in
+   the list. Before an entry located from the entry before it,
    the distance is the gap between them, and the next entry's own
    ``previousEntry`` offset, if it gives one, must be the same; where
    values give either, tcs-xtce can't tell they are, and refuses it (see
