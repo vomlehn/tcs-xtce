@@ -2776,6 +2776,34 @@ impl<'m> PythonEmitter<'m> {
         self.line("),", depth);
     }
 
+    /// Writes, at the start of a decoder, the failure that decoding a
+    /// meta-command meets where it has an argument the program gives that
+    /// no entry places but an IncludeCondition compares (undefined 171):
+    /// the packet never holds its value. Decoding fails first, as the
+    /// run-time codec's does, before an assignment's criterion or a
+    /// derived packet would read it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The node decoded, or the root of the kind decoded.
+    /// * `key`   - The node's key, named as the container in the error.
+    /// * `depth` - The indentation of the statements.
+    fn given_bindings(&mut self, n: &Shared<Node>, key: &str, depth: usize) {
+        let cx = self.cx;
+        if let Some((_, text)) =
+            super::codec_plan::given_undecodable(n, cx.recs).first()
+        {
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Undecodable\", {}, {})",
+                    pstr(key),
+                    pstr(text)
+                ),
+                depth,
+            );
+        }
+    }
+
     /// Writes the statement raising NoAlgorithm unless each of some hooks is
     /// set.
     ///
@@ -3867,6 +3895,7 @@ impl<'m> PythonEmitter<'m> {
             },
         );
         self.need_hooks(&n.hooks, 2);
+        self.given_bindings(ns, &n.key, 2);
         self.line("r = pk.BitReader(data)", 2);
         if check_unused(cx.m) {
             self.line("r.set_check_unused(True)", 2);
@@ -3900,21 +3929,6 @@ impl<'m> PythonEmitter<'m> {
         }
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, 2);
-        }
-        // An argument the program gives that no entry places (undefined
-        // 171): decoding never holds its value, so it fails before the
-        // packet below, never reached, would name it.
-        if let Some((_, text)) =
-            super::codec_plan::given_undecodable(ns, recs).first()
-        {
-            self.line(
-                &format!(
-                    "raise pk.PacketError(\"Undecodable\", {}, {})",
-                    pstr(&n.key),
-                    pstr(text)
-                ),
-                2,
-            );
         }
         self.scatter(n, 2);
         self.line(
@@ -5127,6 +5141,7 @@ impl<'m> PythonEmitter<'m> {
             },
         );
         self.need_hooks(&items_hooks(&root.items, recs), 2);
+        self.given_bindings(&k.root, &root.key, 2);
         self.line("r = pk.BitReader(data)", 2);
         if check_unused(cx.m) {
             self.line("r.set_check_unused(True)", 2);

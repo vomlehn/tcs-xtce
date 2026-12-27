@@ -454,7 +454,6 @@ fn pick(m: &dynxtce::Mission, bytes: &str) -> String {
     if let Err(e) = m.unpack(p, &unhex(bytes), &mut scratch) {
         let kind = match &e {
             dynxtce::RunError::Packet(p) => p.kind(),
-            dynxtce::RunError::Requires { .. } => "Requires",
             e => panic!("{e}"),
         };
         return format!("error {kind}: {}", m.describe(&e));
@@ -492,7 +491,6 @@ fn pick_encoded(m: &dynxtce::Mission, name: &str) -> String {
     match m.pack(p, &store, &mut out) {
         Ok(b) => b.iter().map(|x| format!("{x:02x}")).collect(),
         Err(dynxtce::RunError::Packet(e)) => format!("error {}", e.kind()),
-        Err(dynxtce::RunError::Requires { .. }) => "error Requires".into(),
         Err(e) => panic!("{name}: {e}"),
     }
 }
@@ -512,8 +510,9 @@ fn pick_encoded(m: &dynxtce::Mission, name: &str) -> String {
 fn chosen_parts(name: &str, source: &str) -> Vec<String> {
     vec![
         format!(
-            "/Ds/N chooses parameter /Ds/{name}, whose ParameterProperties \
-             give dataSource=\"{source}\""
+            "container /Ds/Pick requires /Ds/N not to choose parameter \
+             /Ds/{name}, whose ParameterProperties give \
+             dataSource=\"{source}\""
         ),
         "(undefined 170)".into(),
         "--resolve-open packet-data-source:reject refuses it".into(),
@@ -534,7 +533,7 @@ fn an_indirect_choice_not_telemetered_fails_when_chosen() {
         ("G", "ground", "4705"),
     ] {
         let got = pick(&m, hex);
-        assert!(got.starts_with("error Requires: "), "{got}");
+        assert!(got.starts_with("error Mismatch: "), "{got}");
         for part in chosen_parts(name, source) {
             assert!(got.contains(&part), "{part}: {got}");
         }
@@ -637,8 +636,7 @@ static void decode(const char *hex)
 		sscanf(hex + 2 * i, "%2x", &v);
 		buf[i] = (uint8_t)v;
 	}
-	printf("%s
-", xtce_pk_error_kind(sat_Pick_decode(&p, buf,
+	printf("%s\n", xtce_pk_error_kind(sat_Pick_decode(&p, buf,
 		sizeof buf, &err)));
 }
 

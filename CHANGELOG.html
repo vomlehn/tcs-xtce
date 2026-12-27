@@ -449,6 +449,18 @@ entry with an <code>IncludeCondition</code> now says why:
 <code>fit</code> lets entries follow one located from the end, but not
 one with an <code>IncludeCondition</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
+<li>An <code>IndirectParameterRefEntry</code> that chooses a parameter
+whose <code>ParameterProperties</code> give <code>dataSource</code>
+<code>derived</code>, <code>local</code> or <code>ground</code> follows
+<code>--resolve-open packet-data-source</code> too (undefined 170, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): under <code>reject</code>, the default, the
+document is read, and decoding or encoding a packet whose selector
+chooses such a parameter fails, the error naming the selector, the
+parameter, its <code>dataSource</code> and the reading that relaxes it,
+in the run-time codec and in generated Rust, C and Python; 0.8.1 read it
+from the packet, as <code>decode-as-telemetered</code> does. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/330">#330</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -763,6 +775,18 @@ fixed size; 0.8.1 refused it, calling it an included container or
 segment. One whose parameters differ in size is refused with a message
 that names the indirect entry and the parameters’ sizes. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</p></li>
+<li><p>Under
+<code>--resolve-open condition-unplaced-argument:argument-value</code>
+(undefined 171), an <code>ArgumentAssignment</code> in a derived
+meta-command to an argument that no entry places and a base’s
+<code>IncludeCondition</code> compares fixes it, the condition comparing
+the value assigned; it was refused as not yet supported. A derived
+meta-command that places such an argument in an entry of its own is
+judged by its own packet, where the argument comes after the condition
+(contradictory 79): <code>forward-condition:reject</code> refuses it,
+offering <code>given-value</code>, which tests the value the program
+gives the argument, where the entry holds it whole and once. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/330">#330</a>)</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main

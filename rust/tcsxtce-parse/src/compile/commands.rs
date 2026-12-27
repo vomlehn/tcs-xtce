@@ -3757,7 +3757,8 @@ impl<'a> Compiler<'a> {
                             self.args_placed.insert(k);
                         }
                     }
-                    let whole = stack.is_empty() && rp.is_none() && dl.is_none();
+                    let whole =
+                        stack.is_empty() && rp.is_none() && dl.is_none();
                     let base_cond = match en.kind {
                         Kind::Arg { .. } if whole => {
                             self.inherited_given(name, &ak, values)

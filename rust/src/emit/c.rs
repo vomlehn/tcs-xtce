@@ -6391,6 +6391,36 @@ impl<'m> CEmitter<'m> {
         }
     }
 
+    /// Writes, at the start of a decoder, a failure for each argument the
+    /// program gives a meta-command that no entry places but an
+    /// IncludeCondition compares (undefined 171), and a declaration of
+    /// its value, never reached, for the criteria and the packet below.
+    /// Decoding fails first, as the run-time codec's does, since the
+    /// packet never holds the value, before an assignment's criterion or
+    /// a derived packet reads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The node decoded, or the root of the kind decoded.
+    /// * `key`   - The node's key, named as the container in the error.
+    /// * `depth` - The indentation of the statements.
+    fn given_bindings(&mut self, n: &Shared<Node>, key: &str, depth: usize) {
+        let cx = self.cx;
+        for (lc, text) in super::codec_plan::given_undecodable(n, cx.recs) {
+            self.line(
+                &format!(
+                    "XTCE_PK_TRY(xtce_pk_fail(r->err, XTCE_PK_UNDECODABLE, \
+                     {}, {}));",
+                    cs(key),
+                    cs(&text)
+                ),
+                depth,
+            );
+            let l = cx.local(&lc);
+            self.declare_local(l.vt(), &format!("v{}", l.id), depth);
+        }
+    }
+
     /// Declares a local holding a value, initialized to zero.
     ///
     /// # Arguments
@@ -7301,6 +7331,7 @@ impl<'m> CEmitter<'m> {
         self.reader();
         self.need_hooks(&n.hooks, "err", 1);
         self.line("(void)out;", 1);
+        self.given_bindings(ns, &n.key, 1);
         let read_acc = |lc: &Shared<Local>| cx.read_acc(lc);
         let chain = ns.chain(recs);
         // Criteria on checksum fields once the checks are verified.
@@ -7335,22 +7366,6 @@ impl<'m> CEmitter<'m> {
         }
         for r in late_requires(ns, recs) {
             self.require(&r, &read_acc, "r->err", 1);
-        }
-        // An argument the program gives that no entry places (undefined
-        // 171): an error, and the value, never reached, still declared for
-        // the packet below.
-        for (lc, text) in super::codec_plan::given_undecodable(ns, recs) {
-            self.line(
-                &format!(
-                    "XTCE_PK_TRY(xtce_pk_fail(r->err, XTCE_PK_UNDECODABLE, \
-                     {}, {}));",
-                    cs(&n.key),
-                    cs(&text)
-                ),
-                1,
-            );
-            let l = cx.local(&lc);
-            self.declare_local(l.vt(), &format!("v{}", l.id), 1);
         }
         self.construct(n, "out", 1);
         self.used(n, 1);
@@ -10311,6 +10326,7 @@ impl<'m> CEmitter<'m> {
         );
         self.reader();
         self.need_hooks(&items_hooks(&root.items, recs), "err", 1);
+        self.given_bindings(&k.root, &root.key, 1);
         self.read_items(&root.items, 1, &root.key, false);
         self.kind = t.clone();
         self.dispatch(&k.root, 1);

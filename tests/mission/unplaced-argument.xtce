@@ -3,7 +3,8 @@
      no entry of the command places, for the readings of undefined 171
      (resolve-open point condition-unplaced-argument). The Makefile
      generates its Rust with condition-unplaced-argument:argument-value,
-     argument-no-value:zero and fixed-value-check:ignore
+     argument-no-value:zero, fixed-value-check:ignore,
+     forward-condition:given-value and base-assignments:optional
      (mk/unplaced-argument.mk); rust/tests/condition_unplaced_argument.rs
      tests that Rust, generates the C and the Python itself, and reads the
      mission into the run-time codec.
@@ -19,7 +20,23 @@
 
      Plain compares Count, an argument its first entry places, and is
      read and decoded as before under every reading: 03 09 for Count 3
-     and Value 9. -->
+     and Value 9.
+
+     Gate sends Pay only when Sel, which no entry places, is 1. GateOn,
+     derived from it, assigns Sel 1: the condition compares the value
+     assigned, and GateOn has no field Sel, so GateOn with Pay 7 is 07;
+     decoding it fails with Undecodable, as the packet never holds Sel.
+     (A sibling assigning Sel 0 would be refused under
+     derived-match:reject, undefined 36, as no entry tells the two
+     apart.)
+
+     Head sends Hv only when Hk, which no entry of Head places, is 1:
+     alone, Hk is given by the program, as Mode is to Set. Tail, derived
+     from Head, places Hk after Head's entries: judged by Tail's own
+     packet, Hk's entry comes after the condition (contradictory 79),
+     which forward-condition:given-value reads by comparing the value
+     the program gives Hk, so Tail with Hk 1 and Hv 9 is 09 01, and with
+     Hk 0 it is 00. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Un">
   <CommandMetaData>
     <ArgumentTypeSet>
@@ -85,6 +102,60 @@
               </IncludeCondition>
             </ArgumentRefEntry>
           </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Gate">
+        <ArgumentList>
+          <Argument name="Pay" argumentTypeRef="U8"/>
+          <Argument name="Sel" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="GateC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Pay">
+              <IncludeCondition>
+                <Comparison value="1">
+                  <ArgumentInstanceRef argumentRef="Sel"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="GateOn">
+        <BaseMetaCommand metaCommandRef="Gate">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="Sel" argumentValue="1"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="GateOnC">
+          <EntryList/>
+          <BaseContainer containerRef="GateC"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Head">
+        <ArgumentList>
+          <Argument name="Hv" argumentTypeRef="U8"/>
+          <Argument name="Hk" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="HeadC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Hv">
+              <IncludeCondition>
+                <Comparison value="1">
+                  <ArgumentInstanceRef argumentRef="Hk"/>
+                </Comparison>
+              </IncludeCondition>
+            </ArgumentRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Tail">
+        <BaseMetaCommand metaCommandRef="Head"/>
+        <CommandContainer name="TailC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Hk"/>
+          </EntryList>
+          <BaseContainer containerRef="HeadC"/>
         </CommandContainer>
       </MetaCommand>
     </MetaCommandSet>

@@ -232,6 +232,16 @@ fail; each says how to get the old behaviour back where there is a way.
   `IncludeCondition` now says why: `fit` lets entries follow one located
   from the end, but not one with an `IncludeCondition`.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- An `IndirectParameterRefEntry` that chooses a parameter whose
+  `ParameterProperties` give `dataSource` `derived`, `local` or `ground`
+  follows `--resolve-open packet-data-source` too (undefined 170, in
+  [the issues document][issues]): under `reject`, the default, the
+  document is read, and decoding or encoding a packet whose selector
+  chooses such a parameter fails, the error naming the selector, the
+  parameter, its `dataSource` and the reading that relaxes it, in the
+  run-time codec and in generated Rust, C and Python; 0.8.1 read it from
+  the packet, as `decode-as-telemetered` does.
+  ([#330](https://github.com/vomlehn/tcs-xtce/pull/330))
 
 ### Added
 
@@ -510,6 +520,16 @@ fail; each says how to get the old behaviour back where there is a way.
   whose parameters differ in size is refused with a message that names
   the indirect entry and the parameters' sizes.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- Under `--resolve-open condition-unplaced-argument:argument-value`
+  (undefined 171), an `ArgumentAssignment` in a derived meta-command to
+  an argument that no entry places and a base's `IncludeCondition`
+  compares fixes it, the condition comparing the value assigned; it was
+  refused as not yet supported. A derived meta-command that places such
+  an argument in an entry of its own is judged by its own packet, where
+  the argument comes after the condition (contradictory 79):
+  `forward-condition:reject` refuses it, offering `given-value`, which
+  tests the value the program gives the argument, where the entry holds
+  it whole and once. ([#330](https://github.com/vomlehn/tcs-xtce/pull/330))
 
 ### Fixed
 

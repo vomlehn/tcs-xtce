@@ -47,5 +47,14 @@
     generated Rust, C and Python alike: it can be built, not decoded.
     Only an argument whose later entry holds it whole and once is read
     so; one whose entry is repeated or holds part of an array, one the
-    command's entries never hold, and one an included container or a
-    derived meta-command holds, stay refused under every resolution.
+    command's entries never hold, and one an included container holds,
+    stay refused under every resolution.
+
+    Each command is judged by its own packet. A derived meta-command
+    whose own entry places an argument that a base meta-command's
+    condition compares, and that no entry of the base places, holds the
+    argument after the condition: ``reject`` refuses it, offering
+    ``given-value``, which tests the condition against the value the
+    program gives the argument, as above, where that entry holds it
+    whole and once. The base meta-command alone, which never holds the
+    argument, is `undefined 171`_'s (see `reading-undefined-171`_).

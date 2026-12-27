@@ -744,7 +744,8 @@ impl<'a> Compiler<'a> {
 
     /// Gives the text of the run-time error of an IndirectParameterRefEntry
     /// that chooses a parameter whose ParameterProperties give dataSource
-    /// derived, local or ground, under `--resolve-open
+    /// derived, local or ground, worded as what its container requires
+    /// (that the selector not choose it), under `--resolve-open
     /// packet-data-source:reject` (undefined 170): the document is
     /// accepted, as which parameter is chosen is known only as the packet
     /// is decoded or encoded, and choosing such a one fails then.
@@ -768,12 +769,12 @@ impl<'a> Compiler<'a> {
             String::new()
         };
         Some(format!(
-            "{selector} chooses parameter {}, whose ParameterProperties give \
-             dataSource=\"{name}\", which the XTCE schema defines as \
-             {meaning}, and XTCE says nothing of one in a container \
-             (undefined 170), which --resolve-open {SOURCE_ISSUE}:reject \
-             refuses: give the selector a value that chooses another \
-             parameter, or give --resolve-open \
+            "{selector} not to choose parameter {}, whose \
+             ParameterProperties give dataSource=\"{name}\", which the XTCE \
+             schema defines as {meaning}; XTCE says nothing of such a \
+             parameter in a container (undefined 170), and --resolve-open \
+             {SOURCE_ISSUE}:reject refuses it: give the selector a value \
+             that chooses another parameter, or give --resolve-open \
              {SOURCE_ISSUE}:decode-as-telemetered to read such a parameter \
              from the packet as a telemetered one{also}",
             qname(pkey)
@@ -3039,18 +3040,14 @@ impl<'a> Compiler<'a> {
             // A parameter not telemetered (undefined 170), which fails
             // when it is chosen.
             if let Some(text) = self.chosen_source(&pkey, key) {
-                let never = self.comparison(
-                    &sel,
-                    "!=",
-                    Some(&texts[0]),
-                    path,
-                    &before,
-                    where_,
-                    arg_key,
-                    None,
-                )?;
                 out.push(never_chosen(
-                    crit, never, where_, text, group, &pkey, key,
+                    &mut self.recs,
+                    crit,
+                    where_,
+                    text,
+                    group,
+                    &pkey,
+                    key,
                 ));
                 sourced_out = true;
                 continue;
@@ -3074,19 +3071,15 @@ impl<'a> Compiler<'a> {
                         "{pkey} names {}, which can't be read here",
                         qname(key)
                     );
-                    let never = self.comparison(
-                        &sel,
-                        "!=",
-                        Some(&texts[0]),
-                        path,
-                        &before,
-                        where_,
-                        arg_key,
-                        None,
-                    )?;
                     let text = format!("{text} ({xmsg})");
                     out.push(never_chosen(
-                        crit, never, where_, text, group, &pkey, key,
+                        &mut self.recs,
+                        crit,
+                        where_,
+                        text,
+                        group,
+                        &pkey,
+                        key,
                     ));
                     continue;
                 }
@@ -6174,9 +6167,9 @@ fn float_unheld(vt: &VType, initial: &Lit) -> Option<String> {
 ///
 /// # Arguments
 ///
+/// * `recs`      - The records of the model, where the Require's
+///                 criterion, which never holds, is made.
 /// * `crit`      - The criterion that chooses it.
-/// * `never`     - A criterion that never holds where `crit` does, which
-///                 the Require tests.
 /// * `container` - What the container is, for the error.
 /// * `text`      - What the error says.
 /// * `group`     - The number of the entry's alternatives.
@@ -6187,14 +6180,24 @@ fn float_unheld(vt: &VType, initial: &Lit) -> Option<String> {
 ///
 /// The alternative.
 fn never_chosen(
+    recs: &mut Records,
     crit: Term,
-    never: Term,
     container: &str,
     text: String,
     group: i64,
     selector: &str,
     key: &Key,
 ) -> Item {
+    // An AnyOf of no terms, which never holds: the error then names the
+    // Require's text, which says why, rather than a value a criterion
+    // reads.
+    let never = Term::AnyOf(Shared::new(
+        recs,
+        AnyOf {
+            terms: Vec::new(),
+            text: String::new(),
+        },
+    ));
     Item::Cond(Cond {
         criteria: vec![crit],
         items: vec![Item::Require(Require {
