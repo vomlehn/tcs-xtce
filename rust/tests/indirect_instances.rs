@@ -16,7 +16,8 @@ mod xtce;
 mod support;
 
 /// The mission's Rust, generated with `instance-zero:last`,
-/// `absent-compare:absent-lowest` and `string-fixed-padding:keep-padding`.
+/// `absent-compare:absent-lowest`, `left-out-read:absent` and
+/// `string-fixed-padding:keep-padding`.
 #[path = "mission/indirect_instances.rs"]
 mod ind;
 
@@ -28,6 +29,7 @@ use xtce::{compile_with, Options};
 /// The readings the mission is generated with, as the Makefile's
 /// IND_RES gives them.
 const READINGS: &str = "instance-zero:last,absent-compare:absent-lowest,\
+                        left-out-read:absent,\
                         string-fixed-padding:keep-padding";
 
 /// Each packet tried: its container, its bytes, and Y's value, or `None`

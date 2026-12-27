@@ -4926,17 +4926,22 @@ Criteria
    ``300`` on an 8-bit value 44; tcs-xtce takes the first reading, which
    fails on invalid data.
 
-   A comparison of a value that may be absent, with a constant or with
-   another value of the packet, is refused unless ``--resolve-open
-   absent-compare`` says how (`undefined 34`_). Under
+   A condition reading a value that an entry before it holds, which the
+   packet may leave out, is refused unless ``--resolve-open
+   left-out-read`` says what it reads (`undefined 37`_): ``absent``
+   reads it as absent, and ``last-value`` reads the current value
+   table's value, in the run-time codec only. A comparison of a value
+   that may be absent, with a constant or with another value of the
+   packet, is refused unless ``--resolve-open absent-compare`` says how
+   (`undefined 34`_). Under
    ``absent-compare:absent-lowest``, as with C++'s ``std::optional``, an
    absent value is below every value: it is ``!=``, ``<`` and ``<=`` any
    constant, and not ``==``, ``>`` or ``>=`` it; under
    ``absent-compare:false`` every comparison with it is false.
    ``Compared``'s ``CmpFive`` is included when ``CmpOpt`` is present and
    5, and ``CmpNotFive`` otherwise, as the demo reads it with
-   ``absent-compare:absent-lowest``. Values that may be absent can't be used
-   by a calibrator. Only a plain ``==``
+   ``left-out-read:absent`` and ``absent-compare:absent-lowest``. Values
+   that may be absent can't be used by a calibrator. Only a plain ``==``
    comparison with a constant fixes a field's value, so derived packets
    chosen by other criteria keep those fields, and encoding checks them.
 

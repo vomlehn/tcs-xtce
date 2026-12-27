@@ -42,6 +42,40 @@ pub(crate) type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
 /// [`Compiler::value_ref_whole`]'s messages.
 pub(crate) const CRITERION: &str = "a criterion or IncludeCondition on";
 
+/// What a reference that [`Compiler::value_ref_pick`] finds is read for,
+/// which says how a value the packet may leave out is read and what
+/// messages call the reference.
+#[derive(Clone, Copy)]
+pub(crate) enum Reader<'a> {
+    /// A condition's comparison: a criterion, an IncludeCondition or a
+    /// context's match. A value the packet left out is read as
+    /// `left-out-read` says (undefined 37), and one the packet doesn't
+    /// carry from the current value table (undefined 168).
+    Condition,
+    /// A custom algorithm's input. A value the packet left out is given
+    /// to the algorithm absent; one the packet doesn't carry is read from
+    /// the current value table, as a condition's is.
+    Input,
+    /// Any other reference, named in messages by the text given, such as
+    /// a MathOperation's operand.
+    Other(&'a str),
+}
+
+impl<'a> Reader<'a> {
+    /// Gives what messages put before the value's name.
+    ///
+    /// # Returns
+    ///
+    /// [`CRITERION`] for a condition or an algorithm's input; the text
+    /// given for any other reference.
+    fn text(self) -> &'a str {
+        match self {
+            Reader::Condition | Reader::Input => CRITERION,
+            Reader::Other(what) => what,
+        }
+    }
+}
+
 /// A reference to a value of the packet, as any of XTCE's reference
 /// elements gives it.
 #[derive(Debug, Clone)]
@@ -3976,8 +4010,13 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         what: &str,
     ) -> Result<Found> {
+        let reader = if what == CRITERION {
+            Reader::Condition
+        } else {
+            Reader::Other(what)
+        };
         let (found, rest) =
-            self.value_ref_pick(r, path, scope, where_, arg_key, what)?;
+            self.value_ref_pick(r, path, scope, where_, arg_key, reader)?;
         if !rest.is_empty() {
             return not_yet_picked(where_, &found.3, found.0.get(&self.recs));
         }
@@ -3996,8 +4035,9 @@ impl Compiler<'_> {
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its name;
     ///               `None` elsewhere.
-    /// * `what`    - What the reference is, put before the value's name in
-    ///               a message, such as [`CRITERION`].
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
     ///
     /// # Returns
     ///
@@ -4015,8 +4055,10 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
-        what: &str,
+        reader: Reader<'_>,
     ) -> Result<(Found, Vec<Shared<Local>>)> {
+        let what = reader.text();
+        let crit = !matches!(reader, Reader::Other(_));
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
         let (found, rest) = match found {
@@ -4069,10 +4111,7 @@ impl Compiler<'_> {
             }
             // A condition's comparison on a parameter the packet doesn't
             // carry before it (undefined 168).
-            if let Some(of) = self
-                .condition
-                .clone()
-                .filter(|_| !r.arg && what == CRITERION)
+            if let Some(of) = self.condition.clone().filter(|_| !r.arg && crit)
             {
                 // Read from the current value table, for the run-time
                 // codec; refused otherwise.
@@ -4114,8 +4153,101 @@ impl Compiler<'_> {
                 ));
             }
         }
+        // A condition on a parameter that an entry before it holds, which
+        // the packet may leave out (undefined 37; docs/cvt-design.rst,
+        // O7): what it reads then is left-out-read's.
+        let mut rest = rest;
+        let last = rest.last().unwrap_or(&local);
+        let cond = matches!(reader, Reader::Condition);
+        if cond && !r.arg && last.get(&self.recs).optional {
+            if let Some(t) = self.left_out(r, path, &members, &pkey, where_)? {
+                rest.push(t);
+            }
+        }
         let pkey = ref_text(&pkey, &members);
         Ok(((local, member, vt, pkey), rest))
+    }
+
+    /// Reads a parameter that a condition names, which an entry before
+    /// the condition holds but which the packet may leave out, such as
+    /// one whose IncludeCondition doesn't hold, as `--resolve-open
+    /// left-out-read` says where the packet leaves it out (undefined 37;
+    /// `docs/cvt-design.rst`, O7): `absent`, the packet's value absent,
+    /// which `absent-compare` then reads; or `last-value`, the current
+    /// value table's, the value from the last packet that held it, as
+    /// Yamcs reads it, which only the run-time codec keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `members` - The member and index steps after the parameter's name.
+    /// * `pkey`    - The parameter's key.
+    /// * `where_`  - What the condition is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value read from the table in the packet's place, under
+    /// `last-value`; `None` under `absent`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, naming the readings that relax it;
+    /// under `last-value`, where no table is kept (the generated codecs),
+    /// for a member or element of the parameter, or as reading the
+    /// table refuses it (see `table_ref`).
+    fn left_out(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        members: &[Step],
+        pkey: &str,
+        where_: &str,
+    ) -> Result<Option<Shared<Local>>> {
+        let what = format!(
+            "it reads parameter {pkey}, which an entry before it holds, but \
+             the packet may leave that entry out, as an IncludeCondition \
+             that doesn't hold does, and XTCE doesn't say what the condition \
+             reads then (undefined 37): absent reads the packet's value as \
+             absent, which absent-compare then reads, and last-value reads \
+             the value from the last packet that held it, from the current \
+             value table"
+        );
+        match self.resolve.get("left-out-read") {
+            "absent" => Ok(None),
+            "last-value" => {
+                let (true, Some(node), Some(of)) =
+                    (self.table, self.table_node, self.condition.clone())
+                else {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reads the current value \
+                         table, which only the run-time codec keeps \
+                         (Mission::unpack_with): the generated codecs keep \
+                         none, so give \u{1}--resolve-open \
+                         left-out-read:absent for them"
+                    ));
+                };
+                if !members.is_empty() {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reading a member or \
+                         element of a parameter from the table, in the \
+                         packet's place, is not yet supported: compare a \
+                         parameter of its own"
+                    ));
+                }
+                let (l, ..) =
+                    self.table_ref(&of, node, r, path, members, where_)?;
+                Ok(Some(l))
+            }
+            _ => crate::resolve::rejected_offering(
+                "left-out-read",
+                where_,
+                &what,
+                &["absent", "last-value"],
+            ),
+        }
     }
 
     /// Makes the value a condition reads from the current value table
@@ -5024,11 +5156,19 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         whole: bool,
     ) -> Result<Side> {
-        let ((local, member, vt, name), fallback) = if whole {
-            self.value_ref_pick(r, path, scope, where_, arg_key, CRITERION)?
+        // A condition reads a value the packet left out as left-out-read
+        // says; an algorithm's input, the only side that may be whole, is
+        // given it absent.
+        let reader = if whole {
+            Reader::Input
         } else {
-            let found = self
-                .value_ref_pick(r, path, scope, where_, arg_key, CRITERION)?;
+            Reader::Condition
+        };
+        let ((local, member, vt, name), fallback) = if whole {
+            self.value_ref_pick(r, path, scope, where_, arg_key, reader)?
+        } else {
+            let found =
+                self.value_ref_pick(r, path, scope, where_, arg_key, reader)?;
             let (found, rest) = found;
             // Nothing says how a whole array or aggregate is compared
             // (undefined 77): refused, or with == and != only, as a JSON

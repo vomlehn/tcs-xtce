@@ -449,6 +449,18 @@ entry with an <code>IncludeCondition</code> now says why:
 <code>fit</code> lets entries follow one located from the end, but not
 one with an <code>IncludeCondition</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
+<li>A condition that reads a parameter an entry before it holds, where
+the packet may leave that entry out, such as one whose
+<code>IncludeCondition</code> doesn’t hold, is refused by default
+(<code>--resolve-open left-out-read:reject</code>, undefined 37); 0.8.1
+read the value as absent. Give
+<code>--resolve-open left-out-read:absent</code>, which
+<code>left-out-read:tcsxtce-0</code> and <code>all:tcsxtce-0</code> give
+too, to read it as before, or <code>left-out-read:last-value</code> to
+read the value from the last packet that held it, from the current value
+table, in the run-time codec. A custom algorithm’s input is given such a
+value absent, as before. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PR">#PR</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

@@ -17,9 +17,10 @@ use tcsxtce_parse::setting::Spelling;
 use xtce::{mission, runtime, try_compile_with, Options};
 
 /// The readings that let a comparison read a value the packet may leave
-/// out: instance 0 is the value decoded last, and an absent value is
-/// below every other.
-const LAST: &str = "instance-zero:last,absent-compare:absent-lowest";
+/// out: instance 0 is the value decoded last, a value the packet left
+/// out is absent, and an absent value is below every other.
+const LAST: &str =
+    "instance-zero:last,absent-compare:absent-lowest,left-out-read:absent";
 
 /// A document of 8-bit unsigned parameters G, H, Q, V, X and Y, and
 /// one-character strings R and S, which, as selectors of an

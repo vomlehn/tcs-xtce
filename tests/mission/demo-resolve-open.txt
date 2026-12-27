@@ -47,6 +47,7 @@ string-fixed-padding:keep-padding
 fixed-value-check:ignore
 included-assignment:checked
 instance-past:from-latest
+left-out-read:absent
 min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored

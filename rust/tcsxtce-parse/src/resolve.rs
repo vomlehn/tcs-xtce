@@ -1208,6 +1208,17 @@ pub const ISSUES: &[Issue] = &[
     // lastEntryForThisArrayInstance="true" on a command's array entry
     // (undefined 68), which the schema gives no meaning: refused.
     issue("last-array-entry", &["reject"]),
+    // A condition on a parameter that an entry before it holds, which
+    // the packet leaves out, such as an entry whose IncludeCondition
+    // doesn't hold (undefined 37; docs/cvt-design.rst, O7): refused; the
+    // packet's value absent, which absent-compare reads, as tcs-xtce 0
+    // read it; or the current value table's, the value from the last
+    // packet that held it, as Yamcs reads it.
+    was(
+        "left-out-read",
+        &["reject", "absent", "last-value"],
+        &["absent"],
+    ),
     // A value taken through a MathOperationCalibrator the other way, from
     // its engineering value to its raw value, as encoding a telemetry
     // value does (undefined 151): refused at run time, the only reading
@@ -3849,6 +3860,7 @@ mod tests {
         ("instance-zero", "last"),
         ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
+        ("left-out-read", "absent"),
         ("message-container", "with-base"),
         ("message-match-layout", "each-candidate"),
         ("meta-command-ref", "alias"),

@@ -75,6 +75,30 @@
     would keep values from one packet to the next, which it doesn't do
     now, are still open.
 
+    *A condition reading a value the packet left out*
+    (``left-out-read``). A condition, such as an ``IncludeCondition``,
+    may read a parameter that an entry before it in the same packet
+    holds, where that entry may be left out: its own
+    ``IncludeCondition`` doesn't hold. XTCE doesn't say what the
+    condition reads then. tcs-xtce offers two readings. ``absent``: the
+    value is absent, and ``absent-compare`` (`undefined 34`_) says what
+    a comparison with an absent value gives; tcs-xtce 0 read it so, and
+    ``left-out-read:tcsxtce-0`` and ``all:tcsxtce-0`` give it.
+    ``last-value``: the condition reads the value from the last packet
+    that held the parameter, from the run-time codec's current value
+    table, as Yamcs reads it; where no packet has held it yet,
+    ``no-value-yet-decode`` (`undefined 129`_) says what the condition
+    reads. Only the run-time codec keeps the table, through
+    ``Mission::unpack_with`` and the other ``_with`` functions; the
+    generated codecs refuse ``last-value``. The readings differ only on
+    a packet that leaves the entry out. The option is a condition's
+    only: a custom algorithm's input that names such a parameter is
+    given it absent, as it is given any value the packet leaves out.
+
+    By default tcs-xtce refuses a container that holds such a condition
+    as unsupported (``--resolve-open left-out-read:reject``), with
+    those derived from it.
+
     *A base's initialValue against an assignment*
     (``assignment-initial``). A meta-command derived from another may
     give an argument of its base a value with an ``ArgumentAssignment``

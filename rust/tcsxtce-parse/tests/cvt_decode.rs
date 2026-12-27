@@ -933,3 +933,81 @@ fn a_repeated_entry_of_a_table_read_parameter_is_not_committed() {
         assert!(text.contains("not yet supported"), "{zero}: {text}");
     }
 }
+
+/// Container P: A; B where A is 1; and C where B is 5, a condition on a
+/// parameter an entry before it holds that the packet may leave out
+/// (undefined 37, `left-out-read`).
+const LEFT_OUT: &str = r#"<SequenceContainer name="P"><EntryList>
+    <ParameterRefEntry parameterRef="A"/>
+    <ParameterRefEntry parameterRef="B"><IncludeCondition>
+      <Comparison parameterRef="A" value="1"/></IncludeCondition>
+    </ParameterRefEntry>
+    <ParameterRefEntry parameterRef="C"><IncludeCondition>
+      <Comparison parameterRef="B" value="5"/></IncludeCondition>
+    </ParameterRefEntry></EntryList></SequenceContainer>"#;
+
+#[test]
+fn a_condition_on_a_value_the_packet_may_leave_out_is_refused() {
+    let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT, "");
+    let got = refused(&text, &[]);
+    assert!(got.contains("left-out-read:reject"), "{got}");
+    assert!(got.contains("absent, last-value"), "{got}");
+    assert!(got.contains("undefined 37"), "{got}");
+}
+
+#[test]
+fn left_out_read_absent_reads_it_as_absent() {
+    let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT, "");
+    // absent-compare then decides: false leaves C out.
+    for flags in [
+        &["left-out-read:absent", "absent-compare:false"][..],
+        &["all:tcsxtce-0"][..],
+    ] {
+        let m = read(&text, flags);
+        let cvt = table(&m);
+        assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[1, 5, 9], "C"), Some(9));
+        assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0], "C"), None);
+    }
+    // Under absent, absent-compare's reject still refuses it.
+    let got = refused(&text, &["left-out-read:absent"]);
+    assert!(got.contains("absent-compare"), "{got}");
+}
+
+#[test]
+fn left_out_read_last_value_reads_the_table() {
+    let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT, "");
+    let flags = ["left-out-read:last-value", "no-value-yet-decode:false"];
+    let m = read(&text, &flags);
+    let cvt = table(&m);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let commit = |bytes: &[u8]| {
+        let mut s = m.scratch();
+        m.unpack_with(p, bytes, &cvt.read().unwrap(), &mut s)
+            .unwrap();
+        cvt.commit(&s, Time(0)).unwrap();
+    };
+    // B has no value yet: C is left out.
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0], "C"), None);
+    // A packet holding B as 5 records it; the next, leaving B out, reads
+    // that 5 from the table, so holds C.
+    commit(&[1, 5, 9]);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0, 7], "C"), Some(7));
+    // The packet's own B comes first.
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[1, 4], "C"), None);
+    commit(&[1, 4]);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0], "C"), None);
+}
+
+#[test]
+fn left_out_read_last_value_is_refused_by_the_generators() {
+    let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT, "");
+    let opts = xtce::Options {
+        resolve: vec!["left-out-read:last-value"],
+        ..Default::default()
+    };
+    let Err(e) = xtce::try_compile_with(&[&text], &opts) else {
+        panic!("the generators' model should refuse P");
+    };
+    let got = e.to_string();
+    assert!(got.contains("only the run-time codec keeps"), "{got}");
+}
