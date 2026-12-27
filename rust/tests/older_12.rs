@@ -640,3 +640,387 @@ fn a_1_2_prefixed_integer_reads_as_its_value() {
 fn a_1_2_containers_own_bit_order_is_refused_or_ignored() {
     container_order(NS12, &[]);
 }
+
+/// A packet of an 8-bit count and a field repeated twice.
+///
+/// # Arguments
+///
+/// * `offset` - The RepeatEntry's Offset, written out, or "" for none.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn repeated(offset: &str) -> String {
+    format!(
+        r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="v" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <EntryList>
+     <ParameterRefEntry parameterRef="v">
+      <RepeatEntry>
+       <Count><FixedValue>2</FixedValue></Count>{offset}
+      </RepeatEntry>
+     </ParameterRefEntry>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+    )
+}
+
+#[test]
+fn a_1_2_repeat_without_an_offset_is_refused_by_default() {
+    // XTCE 1.2 gives a RepeatEntry's Offset no default (undefined 182).
+    let text = doc(NS12, &repeated(""));
+    refused(
+        &text,
+        &["--dump-containers"],
+        "repeat-offset-12",
+        &["contiguous"],
+    );
+}
+
+#[test]
+fn a_1_2_repeat_without_an_offset_reads_as_contiguous() {
+    let opts = [
+        "--dump-containers",
+        "--resolve-open",
+        "repeat-offset-12:contiguous",
+    ];
+    same(&doc(NS12, &repeated("")), &doc(NS13, &repeated("")), &opts);
+}
+
+#[test]
+fn a_1_2_repeat_with_an_offset_reads_as_1_3() {
+    let offset = "\n       <Offset><FixedValue>8</FixedValue></Offset>";
+    same(
+        &doc(NS12, &repeated(offset)),
+        &doc(NS13, &repeated(offset)),
+        &["--dump-containers"],
+    );
+}
+
+/// A command whose one argument is an aggregate of two 8-bit members.
+///
+/// # Arguments
+///
+/// * `init` - The first member's initialValue, written out, or "" for
+///            none.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn aggregate_argument(init: &str) -> String {
+    format!(
+        r#" <CommandMetaData>
+  <ArgumentTypeSet>
+   <IntegerArgumentType name="A8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerArgumentType>
+   <AggregateArgumentType name="Pair">
+    <MemberList>
+     <Member name="x" typeRef="A8"{init}/>
+     <Member name="y" typeRef="A8"/>
+    </MemberList>
+   </AggregateArgumentType>
+  </ArgumentTypeSet>
+  <MetaCommandSet>
+   <MetaCommand name="Cmd">
+    <ArgumentList>
+     <Argument name="p" argumentTypeRef="Pair"/>
+    </ArgumentList>
+    <CommandContainer name="CmdC">
+     <EntryList>
+      <ArgumentRefEntry argumentRef="p"/>
+     </EntryList>
+    </CommandContainer>
+   </MetaCommand>
+  </MetaCommandSet>
+ </CommandMetaData>"#
+    )
+}
+
+#[test]
+fn a_1_2_argument_members_initial_value_is_refused_by_default() {
+    // XTCE 1.2 says a member's initialValue gives parameters' initial
+    // values (undefined 181).
+    let text = doc(NS12, &aggregate_argument(r#" initialValue="3""#));
+    refused(
+        &text,
+        &["--dump-commands"],
+        "member-initial-argument-12",
+        &["applied"],
+    );
+}
+
+#[test]
+fn a_1_2_argument_members_initial_value_reads_as_1_3_when_applied() {
+    let init = r#" initialValue="3""#;
+    let opts = [
+        "--dump-commands",
+        "--resolve-open",
+        "member-initial-argument-12:applied",
+    ];
+    same(
+        &doc(NS12, &aggregate_argument(init)),
+        &doc(NS13, &aggregate_argument(init)),
+        &opts,
+    );
+}
+
+#[test]
+fn a_1_2_argument_member_without_an_initial_value_reads_as_1_3() {
+    same(
+        &doc(NS12, &aggregate_argument("")),
+        &doc(NS13, &aggregate_argument("")),
+        &["--dump-commands"],
+    );
+}
+
+/// A command that, once complete, sets a local parameter to a
+/// Derivation: in XTCE 1.2 the TriggeredMathOperationType it must be,
+/// with a trigger on an update of Flag and the output Out; in XTCE 1.3
+/// the same expression alone.
+///
+/// # Arguments
+///
+/// * `ns`      - The XTCE namespace.
+/// * `operand` - The Derivation's first operand, written out.
+///
+/// # Returns
+///
+/// The document.
+fn set_derivation(ns: &str, operand: &str) -> String {
+    let (typed, trigger) = if ns == NS12 {
+        (
+            concat!(
+                r#" xsi:type="TriggeredMathOperationType""#,
+                r#" outputParameterRef="Out""#
+            ),
+            r#"
+       <TriggerSet>
+        <OnParameterUpdateTrigger parameterRef="Flag"/>
+       </TriggerSet>"#,
+        )
+    } else {
+        ("", "")
+    };
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="{ns}"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="Demo">
+ <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+   <FloatParameterType name="R">
+    <FloatDataEncoding sizeInBits="64"/>
+   </FloatParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="Flag" parameterTypeRef="U8"/>
+   <Parameter name="Mode" parameterTypeRef="R">
+    <ParameterProperties dataSource="local"/>
+   </Parameter>
+   <Parameter name="Out" parameterTypeRef="R">
+    <ParameterProperties dataSource="derived"/>
+   </Parameter>
+  </ParameterSet>
+ </TelemetryMetaData>
+ <CommandMetaData>
+  <ArgumentTypeSet>
+   <IntegerArgumentType name="A8" signed="false" initialValue="0">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerArgumentType>
+  </ArgumentTypeSet>
+  <MetaCommandSet>
+   <MetaCommand name="Fire">
+    <ArgumentList>
+     <Argument name="a" argumentTypeRef="A8"/>
+    </ArgumentList>
+    <CommandContainer name="FirePacket">
+     <EntryList>
+      <ArgumentRefEntry argumentRef="a"/>
+     </EntryList>
+    </CommandContainer>
+    <ParameterToSetList>
+     <ParameterToSet parameterRef="Mode">
+      <Derivation{typed}>
+       {operand}
+       <ValueOperand>3</ValueOperand>
+       <Operator>+</Operator>{trigger}
+      </Derivation>
+     </ParameterToSet>
+    </ParameterToSetList>
+   </MetaCommand>
+  </MetaCommandSet>
+ </CommandMetaData>
+</SpaceSystem>
+"#
+    )
+}
+
+#[test]
+fn a_1_2_set_derivation_is_refused_by_default() {
+    // The document is valid XTCE 1.2, which gives a Derivation only as
+    // a TriggeredMathOperationType through xsi:type (undefined 183): the
+    // refusal is the point's, not the schema's.
+    let text = set_derivation(NS12, "<ValueOperand>2</ValueOperand>");
+    refused(
+        &text,
+        &["--dump-model"],
+        "set-derivation-12",
+        &["ignore-trigger"],
+    );
+}
+
+#[test]
+fn a_1_2_set_derivation_reads_as_1_3_without_its_trigger() {
+    let op = "<ValueOperand>2</ValueOperand>";
+    let opts = [
+        "--dump-model",
+        "--resolve-open",
+        "set-derivation-12:ignore-trigger",
+    ];
+    same(&set_derivation(NS12, op), &set_derivation(NS13, op), &opts);
+}
+
+#[test]
+fn a_1_2_set_derivations_own_operand_takes_calibrator_this() {
+    // XTCE 1.2 calls ThisParameterOperand the calibrator's value
+    // (1213-105, decision 44): calibrator-this's reading applies.
+    let this = "<ThisParameterOperand/>";
+    let text = set_derivation(NS12, this);
+    refused(
+        &text,
+        &[
+            "--dump-model",
+            "--resolve-open",
+            "set-derivation-12:ignore-trigger",
+        ],
+        "calibrator-this",
+        &["raw"],
+    );
+    let raw = concat!(
+        r#"<ParameterInstanceRefOperand parameterRef="Mode""#,
+        r#" useCalibratedValue="false"/>"#
+    );
+    let opts = [
+        "--dump-model",
+        "--resolve-open",
+        "set-derivation-12:ignore-trigger,calibrator-this:raw",
+    ];
+    same(&text, &set_derivation(NS13, raw), &opts);
+}
+
+/// A packet of one string of 4 bytes, with a characterWidth.
+///
+/// # Arguments
+///
+/// * `width`    - The type's characterWidth.
+/// * `encoding` - The StringDataEncoding's encoding.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn wide(width: &str, encoding: &str) -> String {
+    format!(
+        r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <StringParameterType name="S" characterWidth="{width}">
+    <StringDataEncoding encoding="{encoding}">
+     <SizeInBits>
+      <Fixed><FixedValue>32</FixedValue></Fixed>
+      <TerminationChar>00</TerminationChar>
+     </SizeInBits>
+    </StringDataEncoding>
+   </StringParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="s" parameterTypeRef="S"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <EntryList>
+     <ParameterRefEntry parameterRef="s"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+    )
+}
+
+#[test]
+fn a_1_2_character_width_an_encoding_exceeds_is_refused_by_default() {
+    // XTCE 1.2 doesn't say whether characterWidth limits a value's
+    // characters (undefined 180); UTF-8 codes characters beyond both
+    // widths, and Windows-1252 codes U+20AC, beyond 8 bits.
+    for (width, encoding) in [
+        ("8", "UTF-8"),
+        ("16", "UTF-8"),
+        ("16", "UTF-16"),
+        ("8", "Windows-1252"),
+    ] {
+        let text = doc(NS12, &wide(width, encoding));
+        refused(
+            &text,
+            &["--dump-containers"],
+            "character-width-12",
+            &["hint"],
+        );
+    }
+}
+
+#[test]
+fn a_1_2_character_width_an_encoding_fits_reads_as_1_3() {
+    for (width, encoding) in [
+        ("8", "US-ASCII"),
+        ("8", "ISO-8859-1"),
+        ("16", "Windows-1252"),
+    ] {
+        same(
+            &doc(NS12, &wide(width, encoding)),
+            &doc(NS13, &wide(width, encoding)),
+            &["--dump-containers"],
+        );
+    }
+}
+
+#[test]
+fn a_1_2_character_width_reads_as_1_3_as_a_hint() {
+    let opts = [
+        "--dump-containers",
+        "--resolve-open",
+        "character-width-12:hint",
+    ];
+    same(
+        &doc(NS12, &wide("8", "UTF-8")),
+        &doc(NS13, &wide("8", "UTF-8")),
+        &opts,
+    );
+}
+
+#[test]
+fn a_1_2_character_width_as_a_limit_is_not_built() {
+    let (status, _, err) = cli(
+        &doc(NS12, &wide("8", "UTF-8")),
+        &[
+            "--dump-containers",
+            "--resolve-open",
+            "character-width-12:limit",
+        ],
+    );
+    assert_ne!(status, 0, "{err}");
+    assert!(err.contains("character-width-12:limit"), "{err}");
+    assert!(err.contains("is not implemented yet"), "{err}");
+    assert!(err.contains("undefined 180"), "{err}");
+}

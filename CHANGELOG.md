@@ -553,6 +553,23 @@ fail; each says how to get the old behaviour back where there is a way.
   level: `AlarmState::update_from` and `holds` in Rust and Python,
   `xtce_pk_alarm_update_from` and `xtce_pk_alarm_holds` in C.
   ([#339](https://github.com/vomlehn/tcs-xtce/pull/339))
+- Four `--resolve-open` issues of reading an XTCE 1.2 document, each
+  refusing by default what XTCE 1.2 leaves open (undefined 180 to 183):
+  `repeat-offset-12` (`contiguous`), a `RepeatEntry` with no `Offset`;
+  `member-initial-argument-12` (`applied`), an `initialValue` on a member
+  of an argument's aggregate type; `set-derivation-12`
+  (`ignore-trigger`), a `ParameterToSet`'s `Derivation`, which XTCE 1.2
+  gives only as a `TriggeredMathOperationType`; and `character-width-12`
+  (`hint`; `limit` is not built yet), a string type's `characterWidth`
+  where its encoding can code a wider character. tcs-xtce and
+  tcs-xtcee's conversion read the first, second and fourth as
+  `contiguous`, `applied` and `hint` do, and refused the third; tcs-xtce
+  now refuses each by default, and tcs-xtcee asks for the reading. tcs-xtce now checks an
+  XTCE 1.2 document against its schema with libxml2, which reads the
+  `xsi:type` such a `Derivation` needs, where the check it used before
+  refused it. `tcs_xtce_schema::convert::convert_checked` converts a
+  document its caller has already checked.
+  ([#PRB](https://github.com/vomlehn/tcs-xtce/pull/PRB))
 
 ### Fixed
 

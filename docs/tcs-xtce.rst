@@ -804,8 +804,9 @@ on, read XTCE 1.2 documents as well as XTCE 1.3 ones. A document is
 taken to be of the version its root element's namespace names. An XTCE
 1.2 document is:
 
-1. checked against the XTCE 1.2 schema, and refused, each problem named
-   by its line, if it isn't valid;
+1. checked against the XTCE 1.2 schema with libxml2, as an XTCE 1.3
+   document is checked against its schema, and refused, each problem
+   named by its line, if it isn't valid;
 2. converted to XTCE 1.3 in memory, by the same rules ``tcs-xtcee
    convert`` uses (see `converting between versions
    <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
@@ -829,8 +830,8 @@ stops, naming the file, where to download it from and where to put it.
 from 1.3's and nothing says which a 1.2 document means, the point is a
 ``--resolve-open`` issue of its own, its default, ``reject``, refusing
 the document and naming the readings that allow it (see `Resolving open
-issues: --resolve-open`_, the issues whose names start ``v12-``,
-``container-order`` and ``empty-context-alarm``). Each difference
+issues: --resolve-open`_, the issues whose names start ``v12-`` or end
+``-12``, ``container-order`` and ``empty-context-alarm``). Each difference
 between the versions, and how it is read, is listed in `the differences
 between XTCE versions <xtce-version-differences.html>`__. A refusal also
 names ``tcs-xtcee convert FILE --to 1.3``, which converts the document
@@ -854,9 +855,12 @@ and ``tcsxtce_parse``, read XTCE 1.3 alone. Given an XTCE 1.2 document,
 they refuse it, naming ``tcs-xtce``, which reads it, and ``tcs-xtcee
 convert FILE --to 1.3``, which converts it.
 
-**Validation.** The check against the XTCE 1.2 schema is made, for now,
-by tcs-xtce-schema's own validator; libxml2 validation, being built
-separately, is to replace it.
+**Validation.** The check against the XTCE 1.2 schema is libxml2's,
+which reads ``xsi:type``: XTCE 1.2 can give a ``ParameterToSet``'s
+``Derivation`` only through it, as a ``TriggeredMathOperationType``
+(`undefined 183`_). tcs-xtcee still checks a document with its own
+validator, which doesn't read ``xsi:type`` and so refuses such a
+``Derivation``.
 
 
 Issues in the documents
