@@ -2098,6 +2098,60 @@ pub fn xtce_dyn_mission_read_allow(
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
+    xtce_dyn_mission_read_schema(
+        docs, resolve, matched, allowed, flags, leap, None, out, err,
+    )
+}
+
+/// Reads and resolves a mission from documents in memory, as
+/// `xtce_dyn_mission_read_allow` does, looking for OMG's XTCE schema,
+/// which each document is checked against before it is read, first in a
+/// directory of the caller's, as `--schema-dir` names one.
+///
+/// # Arguments
+///
+/// * `docs`       - The documents, with their names, in the order they
+///                  build on one another.
+/// * `resolve`    - A `--resolve-open` value: a comma-separated list of
+///                  `issue:resolution`, or NULL for the defaults; an
+///                  empty value or item is refused.
+/// * `matched`    - A `--match-implementation` value: a comma-separated
+///                  list of `departure:implementation`, or NULL for none.
+/// * `allowed`    - An `--allow-behaviour` value: a comma-separated list
+///                  of kinds of behaviour, or `all`, or NULL for none; an
+///                  empty value or item is refused.
+/// * `flags`      - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
+/// * `leap`       - The text of a leap-seconds.list, as the IERS, NIST
+///                  and IANA publish it, or NULL for the table built in.
+/// * `schema_dir` - The directory to look for the schema in first, as
+///                  `xtce-1.3.xsd`, before the user's data directory and
+///                  a checkout's `references/`, or NULL to look only
+///                  there.
+/// * `out`        - Where the mission goes, to free with
+///                  `xtce_dyn_mission_free`; NULL on failure.
+/// * `err`        - Where why it couldn't be read goes on failure, to
+///                  free with `xtce_dyn_read_error_free`, or NULL; NULL
+///                  on success.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_ARGUMENT` for a resolution, departure, kind
+/// of behaviour (`XTCE_DYN_ERROR_ALLOW`) or flag that isn't known, a name
+/// or directory that isn't UTF-8 or a leap-seconds.list that isn't
+/// usable, or `XTCE_DYN_STATUS_READ`, which a document the schema
+/// doesn't allow, or a schema that isn't on this machine, gives.
+#[ffi_export]
+pub fn xtce_dyn_mission_read_schema(
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
+    resolve: Option<char_p::Ref<'_>>,
+    matched: Option<char_p::Ref<'_>>,
+    allowed: Option<char_p::Ref<'_>>,
+    flags: u32,
+    leap: Option<char_p::Ref<'_>>,
+    schema_dir: Option<char_p::Ref<'_>>,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
+) -> xtce_dyn_result {
     guard(move || {
         let err = cleared(err);
         if flags & !XTCE_DYN_DYNAMIC_ALLOCATIONS != 0 {
@@ -2109,11 +2163,13 @@ pub fn xtce_dyn_mission_read_allow(
         let given = resolve.is_some();
         let match_given = matched.is_some();
         let allow_given = allowed.is_some();
-        let (Some(spec), Some(list), Some(departs), Some(kinds)) = (
+        let dir_given = schema_dir.is_some();
+        let (Some(spec), Some(list), Some(departs), Some(kinds), Some(dir)) = (
             c_text(resolve),
             c_text(leap),
             c_text(matched),
             c_text(allowed),
+            c_text(schema_dir),
         ) else {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
@@ -2133,6 +2189,7 @@ pub fn xtce_dyn_mission_read_allow(
             explain(err, e.reason().clone());
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);
         }
+        resolve.set_schema_dir(dir_given.then(|| dir.into()));
         let allow_behaviour = match Allowed::parse(allow_given.then_some(kinds))
         {
             Ok(a) => a,
