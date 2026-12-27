@@ -6065,8 +6065,10 @@ nothing of two in one list.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-172">undefined 172 in the manual</a>.</p>
 <p>The point is open, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-repeated</span></tt>:
 <tt class="docutils literal">reject</tt> (the default) refuses such a list; <tt class="docutils literal"><span class="pre">last-wins</span></tt>, tcs-xtce 0's
-reading, takes the last value the list gives. Yamcs 5.14.2 refuses to
-build such a command when it is sent, not when the document is read.</p>
+reading, takes the last value the list gives. Yamcs 5.14.2 reads
+such a list without complaint and refuses the command only when it is
+built to be sent, with &quot;Cannot overwrite the argument&quot; (see
+<a class="reference external" href="xtce-implementation-issues.html">Implementation issues</a>).</p>
 <p>Text to add, for a committee proposal: the annotation of
 <tt class="docutils literal">ArgumentAssignmentListType</tt> should say that a list assigns each
 argument, and each element or member of one, at most once.</p>

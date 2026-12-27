@@ -1689,7 +1689,12 @@ fixed count, which decoding always fills. Whether encoding takes a value
 for each copy of a repeated entry, as here, or one value it writes into
 every copy, is a reading of ``--resolve-open repeat-encode``; a
 ``RepeatEntry`` whose count can be above 1 is refused until one is
-chosen (see `reading-ambiguous-107`_).
+chosen (see `reading-ambiguous-107`_). A repeated
+``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` or
+``StreamSegmentEntry`` is not such an entry: its copies are successive
+segments of one whole value, each holding other bits of it, so
+``repeat-encode`` doesn't concern it under any reading, ``reject``
+included (see Segments under `Supported XTCE`_).
 
 An array entry with a ``DimensionList`` carries part of the array: the
 elements from each dimension's ``StartingIndex`` to its
