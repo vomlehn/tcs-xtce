@@ -3813,6 +3813,7 @@ impl Store {
     ///
     /// # Arguments
     ///
+    /// * `py`      - The Python interpreter.
     /// * `scratch` - What unpacking gave.
     ///
     /// # Errors

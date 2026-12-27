@@ -790,8 +790,13 @@ pub(crate) fn slot_holders(
         let l = f.get(recs);
         let same = |g: &Shared<crate::model::Local>| g.get(recs).key == l.key;
         // The fields that come before it in the order instance 0 counts
-        // from: the earlier ones, or under `last` the later ones.
-        let before = if last { &fields[i + 1..] } else { &fields[..i] };
+        // from: the earlier ones, or under `last` the later ones. Of the
+        // alternatives, such as the containers derived from an included
+        // abstract one, which a packet holds one of, the first holds the
+        // slots either way, so that the program's value of the parameter
+        // packs whichever is chosen.
+        let flip = last && !alternative(f);
+        let before = if flip { &fields[i + 1..] } else { &fields[..i] };
         let before: Vec<&Shared<crate::model::Local>> =
             before.iter().map(|(_, g)| g).collect();
         let holds = if alternative(f) {
