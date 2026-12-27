@@ -13,7 +13,7 @@ use crate::xml::XmlElement;
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::commands::{and_text, asserted};
-use super::container_segments::Planned;
+use super::container_segments::{Planned, SegCond};
 use super::criteria::{
     entry_text, set_inputs, ArgKey, CondOf, CritRef, Pruned, XRef,
     INCLUDE_OUTSIDE,
@@ -293,6 +293,24 @@ pub(crate) fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
             _ => None,
         })
         .unwrap_or(EndSized::Bits(0))
+}
+
+/// Gives the bits of a parameter's encoding that its segments hold: not
+/// the padding `binary-span:whole-bytes` puts after binary data when it
+/// is laid out whole (incomplete 6).
+///
+/// # Arguments
+///
+/// * `vt` - The parameter's type.
+///
+/// # Returns
+///
+/// The bits, or `None` if they are known only when it is decoded.
+fn segment_total(vt: &VType) -> Option<i64> {
+    match &vt.enc {
+        Encoding::Binary(b) if !b.variable() => Some(b.bits),
+        _ => fixed_bits(vt),
+    }
 }
 
 /// A segment entry, of any of the three kinds.
@@ -1363,14 +1381,17 @@ impl<'a> Compiler<'a> {
         )?;
         let be = sc.binary_encoding.as_ref();
         self.check_locations(be, &where_)?;
-        let cs: Vec<(SegRef<'a>, bool)> = sc
+        let cs: Vec<(SegRef<'a>, SegCond)> = sc
             .entry_list
             .items
             .iter()
             .filter_map(|ch| match ch {
-                E::ContainerSegmentRefEntry(e) => {
-                    Some((SegRef::Container(e), e.include_condition.is_some()))
-                }
+                E::ContainerSegmentRefEntry(e) => Some((
+                    SegRef::Container(e),
+                    e.include_condition
+                        .as_ref()
+                        .map(|c| CritRef::match_criteria(c).xml_text()),
+                )),
                 _ => None,
             })
             .collect();
@@ -1394,7 +1415,8 @@ impl<'a> Compiler<'a> {
                             &format!("{w}: container includes itself, a loop"),
                         ));
                     }
-                    c.include_once(&k, stack, inner, &w, false)
+                    let cond = e.include_condition.is_some();
+                    c.include_once(&k, stack, inner, &w, cond)
                 },
             )?;
         }
@@ -1448,7 +1470,7 @@ impl<'a> Compiler<'a> {
                         path,
                         &where_,
                         &mut segs,
-                        cond.is_some(),
+                        cond.as_deref(),
                         scope,
                         None,
                     )?;
@@ -2157,8 +2179,11 @@ impl<'a> Compiler<'a> {
 
     /// Gives the items for a segment entry. The segments of a parameter in
     /// one entry list that make up its whole encoding (at most 64 bits)
-    /// are assembled into the value; container and stream segments, and
-    /// segments with an IncludeCondition, are always fields of their own.
+    /// are assembled into the value, the copies of a repeated entry among
+    /// them, as are those of one entry with an IncludeCondition that make
+    /// up all of it; the segments of a container the entry list holds the
+    /// whole of put it back together; other segments, and every stream
+    /// segment, are fields of their own.
     ///
     /// # Arguments
     ///
@@ -2166,7 +2191,7 @@ impl<'a> Compiler<'a> {
     /// * `path`    - The key of the SpaceSystem it is in.
     /// * `where_`  - What it is in, for error messages.
     /// * `segs`    - The entry list's incomplete parameters and counts.
-    /// * `cond`    - Whether the entry has an IncludeCondition.
+    /// * `terms`   - The entry's IncludeCondition, compiled, if it has one.
     /// * `scope`   - The values read so far; grows.
     /// * `arg_key` - In a command, gives the key of an argument.
     ///
@@ -2177,7 +2202,10 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if its order is below 1; Unsupported, if a repeated
-    /// segment has a Count that isn't positive, or a segment is invalid.
+    /// segment has a Count that isn't positive, a segment is invalid, the
+    /// copies of a parameter's entry without an order are repeated or
+    /// spaced as a value says, or `--resolve-open segment-order:reject`
+    /// refuses a parameter split into segments.
     #[allow(clippy::too_many_arguments)] // a segment and the packet's context
     pub(crate) fn segment(
         &mut self,
@@ -2185,10 +2213,11 @@ impl<'a> Compiler<'a> {
         path: &Key,
         where_: &str,
         segs: &mut Segs,
-        cond: bool,
+        terms: Option<&[Term]>,
         scope: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
+        let cond = terms.is_some();
         // The schema makes order a PositiveLongType, at least 1, though
         // its annotations call the first segment order="0" (contradictory
         // 20).
@@ -2201,33 +2230,76 @@ impl<'a> Compiler<'a> {
             ));
         }
         self.note_container_segment(e, path, where_)?;
-        if let Some(got) = self.planned_segment(e, path, where_, segs, scope)? {
+        if let Some(got) =
+            self.planned_segment(e, path, where_, segs, scope, terms)?
+        {
             return Ok(got);
         }
         let Some(rp) = e.repeat() else {
+            let whole = self.whole_under_condition(e, path, segs, cond, 1)?;
             return self.one_segment(
                 e,
                 path,
                 where_,
                 segs,
-                cond,
+                cond && !whole,
                 scope,
                 e.order().map(|o| (o, 0)),
             );
         };
         let (count, gap) = self.repeat_values(rp, path, where_)?;
-        if let (IntValue::Int(c), IntValue::Int(0)) = (&count, &gap) {
-            let mut out = Vec::new();
-            self.refuse_segment_repeat_order(e, *c, cond, where_)?;
-            for i in 0..*c {
-                let order = e.order().map(|o| (o, i));
-                out.extend(
-                    self.one_segment(
-                        e, path, where_, segs, cond, scope, order,
-                    )?,
-                );
+        self.refuse_repeated_split(e, path, &count, where_)?;
+        // The bits of the value the copies may make up, for an entry
+        // without an order attribute: which parts of the value the
+        // copies of one with an order are is undefined 87's.
+        let total = match e.parameter_ref().filter(|_| e.order().is_none()) {
+            Some(pref) => {
+                let local = self.param_local(pref, path)?;
+                segment_total(local.get(&self.recs).vt()).filter(|t| *t <= 64)
             }
-            return Ok(out);
+            None => None,
+        };
+        // A parameter's copies, without an order attribute, are
+        // successive segments of its value, in packet order (the
+        // annotation of ParameterSegmentRefEntryType, XTCE 1.3 schema,
+        // line 631: "parameter segments happen sequentially in time");
+        // the bits of an Offset between them aren't the value's. Copies
+        // with an Offset are segments so only of a value they can make
+        // up; others stay a list of raw segments.
+        if let (IntValue::Int(c), IntValue::Int(g)) = (&count, &gap) {
+            let (c, g) = (*c, *g);
+            let whole = self.whole_under_condition(e, path, segs, cond, c)?;
+            let cond = cond && !whole;
+            if g == 0 || (g > 0 && total.is_some() && !cond) {
+                let mut out = Vec::new();
+                self.refuse_segment_repeat_order(e, c, cond, where_)?;
+                for i in 0..c {
+                    if i > 0 && g > 0 {
+                        out.push(Item::Pad(Pad { bits: g }));
+                    }
+                    let order = e.order().map(|o| (o, i));
+                    out.extend(self.one_segment(
+                        e, path, where_, segs, cond, scope, order,
+                    )?);
+                }
+                return Ok(out);
+            }
+        }
+        let varies = match (&count, &gap) {
+            (IntValue::Int(_), IntValue::Int(_)) => None,
+            (IntValue::Int(_), _) => Some("as far apart as a value says"),
+            _ => Some("as many times as a value says"),
+        };
+        if let (Some(total), Some(varies)) = (total, varies) {
+            return unsupported(format!(
+                "{where_}: segments of {} repeated {varies}: XTCE makes the \
+                 repeats successive segments of its {total}-bit value, \
+                 which tcs-xtce doesn't yet put together when how many \
+                 there are, or how far apart, is known only when the \
+                 packet is decoded; give the RepeatEntry a FixedValue \
+                 Count and Offset",
+                self.segment_ref(e, path)?
+            ));
         }
         let r = self.segment_ref(e, path)?;
         let k0 = *segs.counts.get(&r).unwrap_or(&0);
@@ -2241,6 +2313,105 @@ impl<'a> Compiler<'a> {
             local: lc,
             assembled: 0,
         })])
+    }
+
+    /// Refuses, under `--resolve-open segment-order:reject`, a parameter
+    /// split into two or more segments, as which of them holds its most
+    /// significant bits is read both ways (contradictory 20).
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The parameter's qualified name.
+    /// * `where_` - What holds its segments, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`.
+    fn refuse_segment_order(&self, r: &str, where_: &str) -> Result<()> {
+        if !self.resolve.is("segment-order", "reject") {
+            return Ok(());
+        }
+        crate::resolve::rejected(
+            "segment-order",
+            where_,
+            &format!(
+                "{r} is split into segments, and which of them holds its \
+                 most significant bits is read both ways (contradictory 20)"
+            ),
+        )
+    }
+
+    /// Refuses, under `--resolve-open segment-order:reject`, a
+    /// parameter's segment entry repeated, or repeated as many times as a
+    /// value says: its copies are two or more segments of the value, or
+    /// may be. Other segment entries are left alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The entry.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `count`  - How many copies there are.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, for such an entry; or if its
+    /// parameterRef doesn't resolve.
+    fn refuse_repeated_split(
+        &self,
+        e: SegRef<'_>,
+        path: &Key,
+        count: &IntValue,
+        where_: &str,
+    ) -> Result<()> {
+        if e.parameter_ref().is_none()
+            || matches!(count, IntValue::Int(c) if *c < 2)
+        {
+            return Ok(());
+        }
+        self.refuse_segment_order(&self.segment_ref(e, path)?, where_)
+    }
+
+    /// Tells whether a parameter's segment entry under an IncludeCondition
+    /// holds the whole of the parameter's value by itself: its copies add
+    /// up to exactly the bits of its encoding, of at most 64 bits, and
+    /// the entry list has no segments of it before. The value is then
+    /// put together under that one condition, as one without a condition
+    /// is.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The entry.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `segs`   - The entry list's segments so far.
+    /// * `cond`   - Whether the entry has an IncludeCondition.
+    /// * `copies` - How many copies of it there are.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does; false for an entry with no condition.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if its parameterRef doesn't resolve.
+    fn whole_under_condition(
+        &mut self,
+        e: SegRef<'_>,
+        path: &Key,
+        segs: &Segs,
+        cond: bool,
+        copies: i64,
+    ) -> Result<bool> {
+        let Some(pref) = e.parameter_ref().filter(|_| cond) else {
+            return Ok(false);
+        };
+        let r = self.segment_ref(e, path)?;
+        if segs.counts.get(&r).is_some_and(|n| *n > 0) {
+            return Ok(false);
+        }
+        let local = self.param_local(pref, path)?;
+        let total = segment_total(local.get(&self.recs).vt());
+        Ok(total.is_some_and(|t| t <= 64 && t == copies * e.size_in_bits()))
     }
 
     /// Refuses, under `--resolve-open segment-repeat-order:reject`, a
@@ -2470,6 +2641,10 @@ impl<'a> Compiler<'a> {
         let r = self.segment_ref(e, path)?;
         let k0 = *segs.counts.get(&r).unwrap_or(&0);
         segs.counts.insert(r.clone(), k0 + 1);
+        // A second segment of a parameter, assembled or not.
+        if k0 > 0 && e.parameter_ref().is_some() {
+            self.refuse_segment_order(&r, where_)?;
+        }
         // Repeats count up from the order for names, and under count-up
         // for assembling too; under same, all take the order, in packet
         // order.
@@ -2482,14 +2657,7 @@ impl<'a> Compiler<'a> {
                 None => {
                     let local = self.param_local(pref, path)?;
                     self.segmented.insert(local.get(&self.recs).id);
-                    let vt = local.get(&self.recs).vt().clone();
-                    // The segments hold the value's bits, not the padding
-                    // binary-span:whole-bytes puts after it when it is
-                    // laid out whole (incomplete 6).
-                    let total = match &vt.enc {
-                        Encoding::Binary(b) if !b.variable() => Some(b.bits),
-                        _ => fixed_bits(&vt),
-                    };
+                    let total = segment_total(local.get(&self.recs).vt());
                     segs.groups.push((r.clone(), local, total, Vec::new()));
                     segs.groups.len() - 1
                 }
@@ -2506,19 +2674,6 @@ impl<'a> Compiler<'a> {
                 },
             );
             segs.groups[gi].3.push((seg, order, k));
-            if segs.groups[gi].3.len() > 1
-                && self.resolve.is("segment-order", "reject")
-            {
-                return crate::resolve::rejected(
-                    "segment-order",
-                    where_,
-                    &format!(
-                        "{r} is split into segments, and which of them \
-                         holds its most significant bits is read both ways \
-                         (contradictory 20)"
-                    ),
-                );
-            }
             let got: i64 = segs.groups[gi]
                 .3
                 .iter()
@@ -5397,7 +5552,8 @@ impl<'a> Compiler<'a> {
         let inc = std::mem::take(&mut self.included_checks);
         self.node_included.insert(node.index(), inc);
         self.check_rest(node, &where_)?;
-        check_tail(node, &where_, &self.recs)?;
+        let fit = self.resolve.is("end-not-last", "fit");
+        check_tail(node, &where_, fit, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
         if let Err(e) = self.reject_layout(node, &where_) {
             self.layout_refused.insert(node.index());
@@ -5559,6 +5715,9 @@ fn assemble(
 ///
 /// * `node`   - The packet.
 /// * `where_` - What it is, for error messages.
+/// * `fit`    - Whether `--resolve-open end-not-last:fit` lets entries
+///              follow one without an IncludeCondition, which the
+///              refusal of one with a condition then says.
 /// * `recs`   - The records of the model.
 ///
 /// # Errors
@@ -5567,6 +5726,7 @@ fn assemble(
 pub(crate) fn check_tail(
     node: &Shared<Node>,
     where_: &str,
+    fit: bool,
     recs: &Records,
 ) -> Result<()> {
     /// Checks the entries located from the end of a list of items and of
@@ -5577,6 +5737,7 @@ pub(crate) fn check_tail(
     /// * `items`  - The items.
     /// * `what`   - What they make up, for error messages.
     /// * `where_` - What the packet is, for error messages.
+    /// * `fit`    - Whether `end-not-last:fit` is in effect.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
@@ -5587,6 +5748,7 @@ pub(crate) fn check_tail(
         items: &[Item],
         what: &str,
         where_: &str,
+        fit: bool,
         recs: &Records,
     ) -> Result<()> {
         let tailed = |it: &Item| match it {
@@ -5601,17 +5763,30 @@ pub(crate) fn check_tail(
                 matches!(i, Item::Require(_) | Item::Mark(_) | Item::Verify(_))
             })
         };
-        let not_last = || {
+        // Whether the entry placed has an IncludeCondition of its own.
+        let mut conditional = false;
+        let not_last = |conditional: bool| {
+            // end-not-last:fit lets entries follow one located from the
+            // end only when it is always there (undefined 28).
+            let why = if fit && conditional {
+                "; \x02--resolve-open end-not-last:fit lets entries follow \
+                 one located from the end, but not one with an \
+                 IncludeCondition, as the packet ends that far after it \
+                 only when it is there: make the entry the last, or give \
+                 it no IncludeCondition"
+            } else {
+                ""
+            };
             unsupported(format!(
                 "{where_}: an entry located from the end of a {what} is not \
-                 its last"
+                 its last{why}"
             ))
         };
         // From the first entry located from the end on there may be only
         // that entry, checks, and the other choices of an indirect entry,
         // of which only one is there to end the packet.
         let Some(mut i) = items.iter().position(tailed) else {
-            return transformed(items, where_, recs);
+            return transformed(items, where_, fit, recs);
         };
         // The group of the choices, once an entry is placed.
         let mut placed: Option<i64> = None;
@@ -5619,7 +5794,7 @@ pub(crate) fn check_tail(
             match &items[i] {
                 Item::TailSeek(_) => {
                     if placed.is_some() {
-                        return not_last();
+                        return not_last(conditional);
                     }
                     placed = Some(0);
                     // The entry is everything up to its TailPad; or, under
@@ -5637,24 +5812,25 @@ pub(crate) fn check_tail(
                         })
                         .expect("a TailPad or Fill after a TailSeek");
                     if items[i + 1..end].iter().any(tailed) {
-                        return not_last();
+                        return not_last(conditional);
                     }
                     i = end + 1;
                 }
                 Item::Cond(c) if tailed(&items[i]) => {
                     if placed.is_some_and(|g| g == 0 || g != c.group) {
-                        return not_last();
+                        return not_last(conditional);
                     }
                     placed = Some(c.group);
-                    last(&c.items, what, where_, recs)?;
+                    conditional = matches!(c.alt, Alt::Entry);
+                    last(&c.items, what, where_, fit, recs)?;
                     i += 1;
                 }
                 Item::Cond(c) if checks(&c.items) => i += 1,
                 it if checks(std::slice::from_ref(it)) => i += 1,
-                _ => return not_last(),
+                _ => return not_last(conditional),
             }
         }
-        transformed(items, where_, recs)
+        transformed(items, where_, fit, recs)
     }
 
     /// Checks the entries located from the end of the Transforms in a
@@ -5664,18 +5840,25 @@ pub(crate) fn check_tail(
     ///
     /// * `items`  - The items.
     /// * `where_` - What the packet is, for error messages.
+    /// * `fit`    - Whether `end-not-last:fit` is in effect.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
     ///
     /// As `last`'s.
-    fn transformed(items: &[Item], where_: &str, recs: &Records) -> Result<()> {
+    fn transformed(
+        items: &[Item],
+        where_: &str,
+        fit: bool,
+        recs: &Records,
+    ) -> Result<()> {
         for it in walk(items, false, recs) {
             if let Item::Transform(t) = it {
                 last(
                     &t.get(recs).items,
                     "transformed container",
                     where_,
+                    fit,
                     recs,
                 )?;
             }
@@ -5686,6 +5869,7 @@ pub(crate) fn check_tail(
         &node.all_items(recs),
         "packet whose size varies",
         where_,
+        fit,
         recs,
     )
 }

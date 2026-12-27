@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Values and containers put together whole from their segments, where
+     tcs-xtce once left raw segments or refused them. rust/tests/
+     segments_whole.rs runs the generated Rust, C and Python on it, and the
+     run-time codec.
+
+     Gapped holds W's 16 bits as the two copies of an 8-bit segment entry
+     with no order attribute, 4 bits apart, then the 4-bit T: the copies
+     are W's successive segments, in packet order (XTCE 1.3 schema, line
+     631, "parameter segments happen sequentially in time"), and the
+     Offset's bits aren't W's. Guarded holds G, then Y's 16 bits as two
+     copies of an 8-bit segment entry whose IncludeCondition is that G is
+     1, then N: Y is there when G is 1. Whole holds G, an 8-bit segment of
+     the container In, N, and In's other 8 bits, both segments with the
+     IncludeCondition that G is 1: In, A then B, is put back together
+     under that one condition. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sw">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U4" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U16" signed="false">
+        <IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="G" parameterTypeRef="U8"/>
+      <Parameter name="N" parameterTypeRef="U8"/>
+      <Parameter name="T" parameterTypeRef="U4"/>
+      <Parameter name="W" parameterTypeRef="U16"/>
+      <Parameter name="Y" parameterTypeRef="U16"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Gapped">
+        <EntryList>
+          <ParameterSegmentRefEntry parameterRef="W" sizeInBits="8">
+            <RepeatEntry>
+              <Count>
+                <FixedValue>2</FixedValue>
+              </Count>
+              <Offset>
+                <FixedValue>4</FixedValue>
+              </Offset>
+            </RepeatEntry>
+          </ParameterSegmentRefEntry>
+          <ParameterRefEntry parameterRef="T"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Guarded">
+        <EntryList>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterSegmentRefEntry parameterRef="Y" sizeInBits="8">
+            <RepeatEntry>
+              <Count>
+                <FixedValue>2</FixedValue>
+              </Count>
+            </RepeatEntry>
+            <IncludeCondition>
+              <Comparison parameterRef="G" value="1"/>
+            </IncludeCondition>
+          </ParameterSegmentRefEntry>
+          <ParameterRefEntry parameterRef="N"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="In">
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Whole">
+        <EntryList>
+          <ParameterRefEntry parameterRef="G"/>
+          <ContainerSegmentRefEntry containerRef="In" sizeInBits="8">
+            <IncludeCondition>
+              <Comparison parameterRef="G" value="1"/>
+            </IncludeCondition>
+          </ContainerSegmentRefEntry>
+          <ParameterRefEntry parameterRef="N"/>
+          <ContainerSegmentRefEntry containerRef="In" sizeInBits="8">
+            <IncludeCondition>
+              <Comparison parameterRef="G" value="1"/>
+            </IncludeCondition>
+          </ContainerSegmentRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

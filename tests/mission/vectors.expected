@@ -229,8 +229,8 @@ error:OutOfRange | -
 Repeated{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, rep_word=305419896, rep_tail_segment0=[1, 2, 3], section_kind=2, section_value=11, section_extra=205, rep_after=153} | 0a30c02a000903123456781232b0cd99
 error:BadSize | -
 error:OutOfRange | -
-EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=5, end_lead=17, end_pair_segment0=[5, 12], end_word=4660} | 0a35c02a000511050c123400
-EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, end_lead=17, end_pair_segment0=[5, 12], end_word=4660} | 0a35c02a000711050c123400
+EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=5, end_lead=17, end_pair=92, end_word=4660} | 0a35c02a000511050c123400
+EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, end_lead=17, end_pair=92, end_word=4660} | 0a35c02a000711050c123400
 error:BadPosition | -
 LsbBytes{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=11, lsb_head=5, lsb_name="Hi", lsb_blob=0x1234, lsb_tagged="abc", lsb_tail=10, lsb_bits3=0x03, bits12=0x0abc} | 0a37c02a000ba129640482cc8646c65d5780
 LsbBytes{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=6, lsb_head=0, lsb_name="ab", lsb_blob=0x, lsb_tagged="", lsb_tail=0, lsb_bits3=0x04, bits12=0x0001} | 0a37c02a000608646000020020

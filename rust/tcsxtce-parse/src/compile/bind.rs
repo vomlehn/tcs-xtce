@@ -2789,6 +2789,25 @@ impl Compiler<'_> {
                      can't work out before reading it (see Limitations)"
                 ))
             }
+            BackSize::Choices(choices) => {
+                let sizes: Vec<String> = choices
+                    .iter()
+                    .map(|(p, b)| match b {
+                        Some(b) => format!("{p}, {b} bits"),
+                        None => format!("{p}, whose size varies"),
+                    })
+                    .collect();
+                return unsupported(format!(
+                    "{where_}: an IndirectParameterRefEntry located from the \
+                     next entry, whose parameters it can choose aren't all \
+                     of one fixed size ({}), so that where it starts can't \
+                     be worked out before reading it; tcs-xtce places such \
+                     an entry from the next one only when every parameter \
+                     it can choose has the same fixed size (see \
+                     Limitations): give it another location",
+                    sizes.join("; ")
+                ));
+            }
             BackSize::SelfSized(name) if !after => {
                 return unsupported(format!(
                     "{where_}: an entry located from the next entry for \
@@ -2953,6 +2972,10 @@ enum BackSize {
     Known(i64, Vec<Span>, Vec<DynSize>),
     /// Only decoding it tells its size: the value whose size that is.
     SelfSized(String),
+    /// An IndirectParameterRefEntry whose choices aren't all of one
+    /// fixed size: each choice's parameter and its fixed bits, or `None`
+    /// where its size isn't fixed.
+    Choices(Vec<(String, Option<i64>)>),
     /// IncludeConditions or transformed data vary it.
     Varies,
 }
@@ -3019,9 +3042,42 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
         }
     }
     let (mut bits, mut spans, mut dists) = (0, Vec::new(), Vec::new());
+    // An IndirectParameterRefEntry takes the bits of the parameter it
+    // chooses: known before it is read when every parameter it can
+    // choose has the same fixed size.
+    let choices: Vec<(String, Option<i64>)> = items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Cond(c) => match &c.alt {
+                // One that can't be read here fails decoding when it is
+                // chosen, and takes no bits.
+                Alt::Parameter { .. } if checks(&c.items) => None,
+                Alt::Parameter { parameter, .. } => {
+                    let b = match back_size(&c.items, recs) {
+                        BackSize::Known(b, s, d)
+                            if s.is_empty() && d.is_empty() =>
+                        {
+                            Some(b)
+                        }
+                        _ => None,
+                    };
+                    Some((parameter.clone(), b))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    if let Some((_, first)) = choices.first() {
+        if first.is_none() || choices.iter().any(|c| c.1 != *first) {
+            return BackSize::Choices(choices);
+        }
+        bits += first.unwrap_or(0);
+    }
     for it in items {
         match it {
             Item::Mark(_) | Item::Require(_) | Item::Verify(_) => {}
+            Item::Cond(c) if matches!(c.alt, Alt::Parameter { .. }) => {}
             Item::Pad(p) => bits += p.bits,
             Item::Fixed(f) if !f.varies() => bits += f.bits,
             Item::Segment(g) => bits += g.get(recs).bits,

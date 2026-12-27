@@ -1209,7 +1209,9 @@
         </MemberList>
       </AggregateParameterType>
       <!-- 100 bits sent as segments of 70 and 30 bits: each is a field of
-           its own, the 70 bits binary data, right-aligned. -->
+           its own, the 70 bits binary data, right-aligned. RepTail and
+           VarySeg are 100 bits too, wider than tcs-xtce puts together, so
+           that their segments are fields of their own. -->
       <BinaryParameterType name="Wide100Type">
         <BinaryDataEncoding>
           <SizeInBits><FixedValue>100</FixedValue></SizeInBits>
@@ -2084,7 +2086,7 @@
       <Parameter name="TailSum" parameterTypeRef="U16"/>
       <Parameter name="RepCount" parameterTypeRef="RepCountType"/>
       <Parameter name="RepWord" parameterTypeRef="U32"/>
-      <Parameter name="RepTail" parameterTypeRef="U16"/>
+      <Parameter name="RepTail" parameterTypeRef="Wide100Type"/>
       <Parameter name="RepAfter" parameterTypeRef="U8"/>
       <Parameter name="OrdWord" parameterTypeRef="U16"/>
       <Parameter name="OrdCount" parameterTypeRef="RepCountType"/>
@@ -2106,7 +2108,7 @@
       <Parameter name="EndWord" parameterTypeRef="U16"/>
       <Parameter name="VaryCount" parameterTypeRef="VarySizeType"/>
       <Parameter name="VaryHead" parameterTypeRef="U8"/>
-      <Parameter name="VarySeg" parameterTypeRef="U16"/>
+      <Parameter name="VarySeg" parameterTypeRef="Wide100Type"/>
       <Parameter name="VaryBoxLen" parameterTypeRef="U8"/>
       <Parameter name="VaryBytesLen" parameterTypeRef="VarySizeType"/>
       <Parameter name="VaryBoxHead" parameterTypeRef="U8"/>
@@ -3247,9 +3249,9 @@
         </BaseContainer>
       </SequenceContainer>
       <!-- Repeated segments: four 8-bit ones in a row are RepWord's 32
-           bits, assembled; a count from RepCount leaves the segments
-           raw; two 8-bit ones with 4 bits between them make up the
-           16-bit Section, put back together. -->
+           bits, assembled; RepCount 4-bit segments of the 100-bit RepTail
+           are left raw; two 8-bit ones with 4 bits between them make up
+           the 16-bit Section, put back together. -->
       <SequenceContainer name="Repeated">
         <EntryList>
           <ParameterRefEntry parameterRef="RepCount"/>
@@ -3311,9 +3313,9 @@
         </BaseContainer>
       </SequenceContainer>
       <!-- Repeated segments located from the end: in a 16-bit block, two
-           4-bit segments of EndPair 4 bits apart end it; and EndWord's two
-           8-bit segments end a byte before the end of the packet, whose
-           size varies. -->
+           4-bit segments of EndPair 4 bits apart end it, and make up its
+           8 bits; and EndWord's two 8-bit segments end a byte before the
+           end of the packet, whose size varies. -->
       <SequenceContainer name="EndSegBlock">
         <BinaryEncoding>
           <SizeInBits><FixedValue>16</FixedValue></SizeInBits>
@@ -3862,7 +3864,7 @@
       </SequenceContainer>
       <!-- Entries located from an end whose sizes values decoded before
            them give.  VaryBlock is 64 bits, and VaryCount 4-bit segments
-           of VarySeg, 4 bits apart, end it; VaryBox is VaryBoxLen bytes,
+           of the 100-bit VarySeg, 4 bits apart, end it; VaryBox is VaryBoxLen bytes,
            and VaryBytes, VaryBytesLen bytes, ends it; and VaryText,
            VaryTextLen bytes, ends a byte before the end of the packet,
            whose size varies. -->

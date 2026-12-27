@@ -229,7 +229,7 @@ tc 112ec002001c11000000000de0b6b3a764000101000000000000000000000000000000  # set
 tm 0a30c02a000903123456781232bfcd99  # repeated: RepWord from four repeated segments, so RepAfter; three raw tail segments; Section from two segments 4 bits apart
 tm 0a30c02a000700deadbeef010020  # repeated: no tail segments, and no RepAfter
 tm 0a30c02a000a0600000000000000000000  # repeated: a tail segment count beyond its ValidRange
-tm 0a35c02a000511a53c123400  # segments from the end: EndPair 5 and c from the block's last 12 bits, EndWord 1234 a byte before the end
+tm 0a35c02a000511a53c123400  # segments from the end: EndPair 5c from the block's last 12 bits, EndWord 1234 a byte before the end
 tm 0a35c02a000711a53cffff123400  # segments from the end: two bytes skipped before EndWord
 tm 0a35c02a000311a53c12  # segments from the end: EndWord would start before the block's end
 tm 0a37c02a000ba129640482cc8646c65d5780  # lsb bytes: LsbName Hi, LsbBlob 1234 and LsbTagged abc, each starting 4 bits into a byte, least significant bit first; LsbBits3 3 and Bits12 abc, not whole bytes

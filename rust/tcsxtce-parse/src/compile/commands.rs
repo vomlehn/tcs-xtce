@@ -13,6 +13,7 @@ use num_bigint::BigInt;
 
 use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
+use super::container_segments::SegCond;
 use super::containers::{
     check_tail, has_transform, holds_entries, included_sized, inherits_entries,
     EndSized, Indirect, SegRef, Segs,
@@ -2265,7 +2266,8 @@ impl<'a> Compiler<'a> {
         self.assignment_criteria(node, assigned, &where_)?;
         self.place_assignments(node);
         self.check_rest(node, &where_)?;
-        check_tail(node, &where_, &self.recs)?;
+        let fit = self.resolve.is("end-not-last", "fit");
+        check_tail(node, &where_, fit, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
         if let Err(e) = self.reject_layout(node, &where_) {
             self.layout_refused.insert(node.index());
@@ -3452,12 +3454,12 @@ impl<'a> Compiler<'a> {
         let arg_key: ArgKey<'_> = Some(&ak);
         let mut items: Vec<Item> = Vec::new();
         let mut segs = Segs::default();
-        let cs: Vec<(SegRef<'a>, bool)> = entries
+        let cs: Vec<(SegRef<'a>, SegCond)> = entries
             .iter()
             .filter_map(|en| match en.kind {
                 Kind::Seg(
                     e @ (SegRef::Container(_) | SegRef::AContainer(_)),
-                ) => Some((e, en.cond.is_some())),
+                ) => Some((e, en.cond.map(|c| c.xml_text()))),
                 _ => None,
             })
             .collect();
@@ -3567,7 +3569,7 @@ impl<'a> Compiler<'a> {
                         path,
                         where_,
                         &mut segs,
-                        cond.is_some(),
+                        cond.as_deref(),
                         values,
                         arg_key,
                     )?;

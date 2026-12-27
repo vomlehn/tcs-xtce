@@ -545,6 +545,86 @@ fn a_conditional_entry_before_one_at_the_packets_end_is_refused() {
     );
 }
 
+/// Gives a mission whose packet P holds Sel, an enumeration whose labels
+/// A and W name parameters, then an IndirectParameterRefEntry that Sel
+/// names the parameter of, ending 8 bits before Z at bit 24. A and Z are
+/// 8 bits; W is as many bits as `w_bits` says.
+///
+/// # Arguments
+///
+/// * `w_bits` - The size of W.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn indirect_doc(w_bits: i64) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <EnumeratedParameterType name="Names"><IntegerDataEncoding
+            sizeInBits="1"/><EnumerationList>
+            <Enumeration value="0" label="A"/>
+            <Enumeration value="1" label="W"/></EnumerationList>
+          </EnumeratedParameterType>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <IntegerParameterType name="UW" signed="false">
+          <IntegerDataEncoding sizeInBits="{w_bits}"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="Sel" parameterTypeRef="Names"/>
+          <Parameter name="A" parameterTypeRef="U8"/>
+          <Parameter name="W" parameterTypeRef="UW"/>
+          <Parameter name="Z" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="Sel"/>
+            <IndirectParameterRefEntry>
+              <LocationInContainerInBits referenceLocation="nextEntry">
+              <FixedValue>8</FixedValue></LocationInContainerInBits>
+              <ParameterInstance parameterRef="Sel"/>
+            </IndirectParameterRefEntry>
+            {}
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#,
+            located("Z", "containerStart", 24)
+        ),
+        "",
+    )
+}
+
+#[test]
+fn an_indirect_entry_whose_choices_share_a_size_goes_back_from_the_next() {
+    // A and W are both 8 bits: whichever Sel names ends 8 bits before Z,
+    // at bit 24, so it starts at bit 8. tcs-xtce once refused it, as an
+    // included container or segment whose size varies.
+    let m = read(&indirect_doc(8), "").unwrap();
+    for (data, name) in
+        [([0x00, 0x11, 0, 0x22], "A"), ([0x80, 0x11, 0, 0x22], "W")]
+    {
+        let (got, packed) = round_trip(&m, &data, name).unwrap();
+        assert_eq!(got.as_deref(), Some("Int(17)"), "{name}");
+        assert_eq!(packed, data, "{name}");
+    }
+}
+
+#[test]
+fn an_indirect_entry_whose_choices_differ_in_size_is_refused() {
+    // A is 8 bits and W 16: where the entry starts depends on which Sel
+    // names, which only decoding tells.
+    let why = read(&indirect_doc(16), "").unwrap_err();
+    assert!(
+        why.contains(
+            "an IndirectParameterRefEntry located from the next entry, \
+             whose parameters it can choose aren't all of one fixed size \
+             (/Sat/A, 8 bits; /Sat/W, 16 bits)"
+        ),
+        "{why}"
+    );
+}
+
 #[test]
 fn a_chain_through_a_conditional_entry_is_refused() {
     // Where D is depends on whether A is there.
@@ -554,4 +634,31 @@ fn a_chain_through_a_conditional_entry_is_refused() {
         + &located("B", "containerStart", 24)));
     let why = read(&text, "").unwrap_err();
     assert!(why.contains("in a chain of two or more"), "{why}");
+}
+
+#[test]
+fn fit_says_an_entry_under_a_condition_must_still_be_last() {
+    // B, from the end under an IncludeCondition, isn't the last entry:
+    // end-not-last:fit doesn't apply to it, and the refusal says why.
+    let cond = r#"<ParameterRefEntry parameterRef="B">
+        <LocationInContainerInBits referenceLocation="containerEnd">
+        <FixedValue>8</FixedValue></LocationInContainerInBits>
+        <IncludeCondition><Comparison parameterRef="N" value="1"/>
+        </IncludeCondition></ParameterRefEntry>"#;
+    let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+        + cond
+        + r#"<ParameterRefEntry parameterRef="A"/>"#));
+    let why = read(&text, "end-not-last:fit").unwrap_err();
+    assert!(
+        why.contains(
+            "is not its last; --resolve-open end-not-last:fit lets entries \
+             follow one located from the end, but not one with an \
+             IncludeCondition"
+        ),
+        "{why}"
+    );
+    // Without fit, the refusal says nothing of it.
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains("is not its last"), "{why}");
+    assert!(!why.contains("end-not-last:fit"), "{why}");
 }
