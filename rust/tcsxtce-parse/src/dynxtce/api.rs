@@ -30,8 +30,8 @@ use crate::dynxtce::interp::{
     self, assign, CodecError, Look, Val, Values, Workspace,
 };
 use crate::dynxtce::{
-    alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
-    Unit, View,
+    alarms, cvt::Validity, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId,
+    SlotId, Slots, Unit, View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -1629,7 +1629,7 @@ impl std::error::Error for SetError {}
 #[derive(Debug)]
 pub struct Store {
     /// The number of the mission it belongs to.
-    mission: u64,
+    pub(super) mission: u64,
     /// Each slot's type.
     types: Arc<Vec<Arc<VType>>>,
     /// Each slot's raw type.
@@ -1650,7 +1650,7 @@ pub struct Store {
     program_set: Vec<bool>,
     /// Whether each slot holds the initialValue a new store gives it,
     /// nothing having set, unpacked or cleared it since.
-    from_initial: Vec<bool>,
+    pub(super) from_initial: Vec<bool>,
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
@@ -1674,7 +1674,7 @@ pub struct Store {
 #[derive(Debug)]
 pub struct Scratch {
     /// The number of the mission it belongs to.
-    mission: u64,
+    pub(super) mission: u64,
     /// The storage decoding reuses.
     work: Workspace,
     /// The value of each slot the packet sets.
@@ -1682,12 +1682,17 @@ pub struct Scratch {
     /// The raw value of each such slot.
     raws: Values,
     /// The slots the packet sets, in order.
-    touched: Vec<usize>,
+    pub(super) touched: Vec<usize>,
+    /// What [`Mission::judge`] found of the validity of each slot's
+    /// value, by the slot's place: `Unjudged` for every slot until it is
+    /// called after an unpacking, which a current value table's commit
+    /// records.
+    pub(super) judged: Vec<Validity>,
     /// The place among the mission's nodes of the container or
     /// meta-command of the packet last unpacked, or `None` if the last
     /// failed: a number, so that unpacking changes no reference count
     /// that other threads share.
-    last: Option<usize>,
+    pub(super) last: Option<usize>,
     /// The whole value of each field that has no slots.
     wholes: Values,
     /// The whole values the packet sets.
@@ -3170,6 +3175,19 @@ impl Store {
     }
 }
 
+impl Scratch {
+    /// Forgets the packet it holds, before another is measured or
+    /// unpacked into it: no slot set, no validity judged, no packet.
+    fn forget(&mut self) {
+        for &i in &self.touched {
+            self.judged[i] = Validity::Unjudged;
+        }
+        self.touched.clear();
+        self.touched_wholes.clear();
+        self.last = None;
+    }
+}
+
 impl Mission {
     /// Makes a store for the mission's slots, with all the storage
     /// packing them needs: each with its initialValue, if it has one;
@@ -3242,6 +3260,7 @@ impl Mission {
             values: Values::like(&self.slot_templates),
             raws: Values::like(&self.slot_raw_templates),
             touched: Vec::with_capacity(self.slots.len()),
+            judged: vec![Validity::Unjudged; self.slots.len()],
             last: None,
             wholes: Values::like(&self.whole_templates),
             touched_wholes: Vec::with_capacity(self.whole_templates.len()),
@@ -3326,9 +3345,7 @@ impl Mission {
         if node.mission != self.id || scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
-        scratch.touched.clear();
-        scratch.touched_wholes.clear();
-        scratch.last = None;
+        scratch.forget();
         if let Some(w) = self.unsupported_reason(node, false) {
             return Err(RunError::Unsupported(w));
         }
@@ -3445,9 +3462,7 @@ impl Mission {
         if node.mission != self.id || scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
-        scratch.touched.clear();
-        scratch.touched_wholes.clear();
-        scratch.last = None;
+        scratch.forget();
         if let Some(w) = self.unsupported_reason(node, false) {
             return Err(RunError::Unsupported(w));
         }
@@ -4102,6 +4117,57 @@ impl Mission {
                 &mut f,
             );
         }
+        Ok(())
+    }
+
+    /// Judges the ValidityCondition of each field of the packet last
+    /// unpacked into a scratch whose parameter has one, as
+    /// [`Mission::validity`] evaluates them, and keeps the outcome in the
+    /// scratch for each of the field's slots, for [`Cvt::commit`] to
+    /// record: `Valid` where the condition holds, `Invalid` where it
+    /// doesn't, and `Unjudged` where a value it reads is absent or the
+    /// field has none. Nothing is judged if the last unpacking failed.
+    ///
+    /// [`Cvt::commit`]: crate::dynxtce::Cvt::commit
+    ///
+    /// # Arguments
+    ///
+    /// * `scratch` - What unpacking gave.
+    ///
+    /// # Errors
+    ///
+    /// Foreign, if the scratch is another mission's.
+    pub fn judge(&self, scratch: &mut Scratch) -> Result<(), RunError> {
+        if scratch.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        let Some(i) = scratch.last else {
+            return Ok(());
+        };
+        let n = &self.nodes[i].node;
+        let Scratch { work, judged, .. } = scratch;
+        alarms::validity_each(
+            n.get(self.plan.recs()),
+            &work.vals,
+            &mut |l, holds| {
+                let v = match holds {
+                    Some(true) => Validity::Valid,
+                    Some(false) => Validity::Invalid,
+                    None => Validity::Unjudged,
+                };
+                match self.field_run(l) {
+                    Some(Run::Slots(first, count)) => {
+                        judged[first..first + count].fill(v);
+                    }
+                    Some(Run::View(view)) => {
+                        for &f in &view.elems {
+                            judged[f..f + view.each].fill(v);
+                        }
+                    }
+                    None => {}
+                }
+            },
+        );
         Ok(())
     }
 

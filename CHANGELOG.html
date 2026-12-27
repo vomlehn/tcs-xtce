@@ -452,6 +452,26 @@ href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
+<li><p>The current value table (CVT) of the run-time codec, the first
+part of <code>docs/cvt-design.rst</code>: <code>Mission::cvt</code>
+makes a <code>Cvt</code>, an entry for every slot holding its value, raw
+value, state (<code>Unset</code>, <code>Initial</code>,
+<code>Recorded</code>), origin, the <code>Time</code> the program gave,
+validity and a sequence count, sized when it is made so that nothing
+after allocates. It holds a <code>std::sync::RwLock</code> of its own:
+<code>Cvt::read</code> gives a <code>CvtRead</code> guard, through which
+<code>CvtLook::entry</code> reads entries, and <code>Cvt::commit</code>
+and <code>Cvt::set</code> take the write lock for the write only; a
+poisoned lock is <code>CvtError::Poisoned</code>, never a panic.
+<code>Mission::judge</code> records each field’s ValidityCondition in
+the scratch for the commit, and <code>Mission::describe_cvt_into</code>
+writes an error’s message into the caller’s buffer. Only the program’s
+own origins, <code>Origin::DataSource</code> and
+<code>Origin::Operator</code>, may set a value, and of a
+<code>readOnly</code> parameter only the first. Decoding doesn’t read
+the table yet: conditions on a parameter the packet doesn’t carry are
+still refused (undefined 168), and the C and Python bridges come
+later.</p></li>
 <li><p>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
 19, each with its readings and a refusal by default, covering, by
 area:</p>

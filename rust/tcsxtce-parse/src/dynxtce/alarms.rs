@@ -301,12 +301,31 @@ pub(crate) fn validity(
     f: &mut dyn FnMut(&str, Option<bool>),
 ) {
     // Each is reported by its field's XTCE name, not the identifier
-    // generated code gives the field. Under a withhold reading each
-    // condition sees the other fields withheld by theirs as absent.
+    // generated code gives the field.
+    validity_each(n, vals, &mut |l, holds| f(&l.name, holds));
+}
+
+/// Evaluates the ValidityCondition of each field of a packet whose
+/// parameter has one, giving each field's Local.
+///
+/// # Arguments
+///
+/// * `n`    - The packet's node.
+/// * `vals` - The values of the packet.
+/// * `f`    - Called with each such field's Local, in order, and whether
+///            its condition holds: `None` when the field or a value the
+///            condition reads is absent.
+pub(crate) fn validity_each(
+    n: &Node,
+    vals: &dyn Look,
+    f: &mut dyn FnMut(&Local, Option<bool>),
+) {
+    // Under a withhold reading each condition sees the other fields
+    // withheld by theirs as absent.
     for (_, l, terms) in &n.validity {
         let l = l.get(vals.recs());
         let own = Held::new(vals, &n.validity, Some(l.id));
-        f(&l.name, field_validity(l, terms, &own));
+        f(l, field_validity(l, terms, &own));
     }
 }
 

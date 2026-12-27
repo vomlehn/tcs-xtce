@@ -14,6 +14,7 @@
 
 mod alarms;
 pub mod api;
+mod cvt;
 mod funcs;
 mod inputs;
 pub mod interp;
@@ -48,6 +49,10 @@ pub use alarms::Monitor;
 pub use api::{
     CopyFault, Datum, Measured, Place, RangeOf, RawValue, ReasonText, RunError,
     Scratch, SetError, Shown, Source, Store, Unsupported,
+};
+pub use cvt::{
+    Cvt, CvtError, CvtLimits, CvtLook, CvtRead, Entry, Origin, State, Time,
+    Validity,
 };
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
@@ -1432,6 +1437,10 @@ pub struct Mission {
     /// but not its pin `tcsxtce-0`, each scalar slot of an argument,
     /// outside an array, that has no initialValue (undefined 37).
     slot_zeros: Vec<usize>,
+    /// Whether each slot is of a parameter whose ParameterProperties
+    /// mark it `readOnly`, which a current value table lets only its data
+    /// source set.
+    slot_read_only: std::sync::Arc<Vec<bool>>,
     /// Each slot's raw type.
     slot_raw_types: std::sync::Arc<Vec<Arc<VType>>>,
     /// Each slot's raw storage, as it starts.
@@ -2301,6 +2310,8 @@ impl Mission {
         let widest = widest_bound(&model.nodes, &c.recs);
         let pad = c.resolve.is(crate::compile::fit::SHORT_ISSUE, "pad");
         let mut params = Vec::new();
+        // The slots of parameters marked readOnly.
+        let mut read_only = Vec::new();
         for key in c.params.keys().to_vec() {
             let (ppath, p) = c.params.get(&key).unwrap().clone();
             let pkey = qname(&key);
@@ -2342,6 +2353,14 @@ impl Mission {
                     expand(&pkey, &[], vt, init.as_ref(), false, &mut slots)?;
                     Ok((vt.clone(), (first..slots.len()).collect()))
                 });
+            let ro = p
+                .parameter_properties
+                .as_ref()
+                .is_some_and(|pp| pp.read_only == Some(true));
+            if let (true, Ok((_, s))) = (ro, &got) {
+                let s: &Vec<usize> = s;
+                read_only.extend_from_slice(s);
+            }
             params.push(Owner {
                 key: pkey,
                 vt: got.as_ref().ok().map(|g| g.0.clone()),
@@ -2611,6 +2630,10 @@ impl Mission {
         } = entry_owners(&nodes, &params, &args, &c.recs, &mut slots);
         let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
+        let mut slot_read_only = vec![false; slots.len()];
+        for i in read_only {
+            slot_read_only[i] = true;
+        }
         let slot_initials: Vec<Option<Lit>> =
             slots.iter().map(|s| s.initial.clone()).collect();
         // The pin tcsxtce-0 reads the issue as zero, but tcs-xtce 0's
@@ -2777,6 +2800,7 @@ impl Mission {
             slot_templates,
             slot_initials,
             slot_zeros,
+            slot_read_only: Arc::new(slot_read_only),
             slot_raw_types: Arc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Arc::new(slot_types),

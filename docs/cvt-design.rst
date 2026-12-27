@@ -2,7 +2,12 @@
 tcs-xtce Design: The Current Value Table
 ===========================================
 
-Status: a design for review, 2026-12-26. Nothing here is built. The
+Status: a design, 2026-12-26; building began 2026-12-27. Built so far,
+part of phase 1 (`Phases`_): the table, its entries, its lock,
+``commit``, ``set``, reading entries, ``Time`` and ``Mission::judge``,
+which the manual's `The current value table (CVT)
+<tcs-xtce.html#the-current-value-table-cvt>`__ describes; decoding
+doesn't read the table yet. The
 user approved writing it on 2026-12-26 and, the same day, decided its
 design choices (`Design decisions`_, D1-D9) and its UAC points
 (`Points decided`_, O1-O7: where XTCE is undefined, incomplete,

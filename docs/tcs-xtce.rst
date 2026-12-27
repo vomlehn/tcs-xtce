@@ -1166,6 +1166,126 @@ text is good. This is apart from the ``hexBinary`` of a document's
 values.
 
 
+The current value table (CVT)
+-----------------------------
+
+The run-time codec decodes one packet at a time. A program that keeps
+the values of every packet it receives, the latest value of each
+parameter, keeps them in a current value table (CVT): a ``Cvt`` in
+Rust, made by ``Mission::cvt``. The name is ground systems' (OpenC3
+COSMOS uses it); the Green Book calls the same idea a "conceptual value
+table" (CCSDS 660.1-G-2, 3.4.4, p. 3-18), the place a reference to a
+parameter reads its last recorded value from where the packet being
+processed doesn't hold it. "Current" means the latest value received,
+which may be old: XTCE makes no value expire. The design, with the
+decisions behind it, is the `Current Value Table design
+<cvt-design.html>`__; this section describes what is built.
+
+**What an entry holds.** The table has an entry for each slot (see
+`Values as text, fields by name, and packets in hexadecimal`_), read
+through ``CvtLook::entry(slot)`` as an ``Entry``:
+
+.. list-table:: An entry of the current value table
+   :header-rows: 1
+   :widths: 18 82
+
+   * - Field
+     - What it holds
+   * - ``value``
+     - The engineering value, as a ``Datum``; ``None`` while the state is
+       ``Unset``.
+   * - ``raw``
+     - The raw value, as ``Store::get_raw`` gives it: a value no packet
+       gave has none until something encodes it
+       (``RawValue::NotYetEncoded``).
+   * - ``state``
+     - ``Unset`` (no value yet), ``Initial`` (its ``initialValue``,
+       nothing having replaced it) or ``Recorded``.
+   * - ``origin``
+     - What recorded the value: ``Origin::Packet`` with the container or
+       meta-command, ``Origin::DataSource`` or ``Origin::Operator``;
+       ``None`` unless ``Recorded``.
+   * - ``time``
+     - The ``Time`` the program gave with the value: integer nanoseconds
+       from an epoch the program names. The table never reads a clock,
+       so a program reprocessing an archive gives each packet's own
+       time, and a test a virtual clock's. ``None`` unless ``Recorded``.
+   * - ``validity``
+     - ``Valid`` or ``Invalid``, what the parameter's ValidityCondition
+       gave for the value, or ``Unjudged``: it has none, a value the
+       condition reads was absent, the program didn't judge the packet,
+       or a setter gave the value.
+   * - ``sequence``
+     - How many values the slot has recorded: 0 while ``Unset`` or
+       ``Initial``, one more with each value, so that a reader compares
+       two to see whether a slot changed.
+
+**Recording a packet.** A packet's values go into the table in three
+steps: ``Mission::unpack`` (or ``classify``) decodes it into a
+``Scratch``; ``Mission::judge(&mut scratch)`` evaluates the
+ValidityCondition of each of its fields that has one, keeping the
+outcome in the scratch; ``Cvt::commit(&scratch, time)`` records every
+slot the packet set, all at once. A slot the packet didn't set -- an
+entry its IncludeCondition left out, a parameter of another packet --
+keeps its entry. A scratch whose last unpacking failed, or into which
+nothing was unpacked, is refused with ``CvtError::NoPacket``, and the
+table is unchanged. A parameter a packet holds more than once is
+recorded with its first copy, as a ``Store`` records it.
+
+The value a slot holds is the last one committed, in the order the
+program commits, whatever the values' times: the Green Book's
+"decommutated last" (3.4.4, p. 3-18). A program that wants its
+packets' values in the order the packets came commits them in that
+order. A program reprocessing archived packets alongside live ones
+uses a second table for them.
+
+**Setting a value.** ``Cvt::set(slot, value, time, origin)`` records a
+value the program gives, as the data source (``Origin::DataSource``)
+or as an operator's setting (``Origin::Operator``); a packet's origin
+is refused with ``CvtError::Origin``, as only ``commit`` records a
+packet's values. A parameter whose ParameterProperties mark it
+``readOnly`` may be set only as its data source, as the XTCE 1.3
+schema's annotation of ``readOnly`` says; an operator's setting of one
+is refused with ``CvtError::ReadOnly``. A value the slot can't hold is
+refused with ``CvtError::Set``, saying why as ``Store::set`` does: a
+string longer than its room is refused, never cut short.
+
+**Threads.** A ``Cvt`` is ``Send`` and ``Sync``, and every method takes
+``&self``, so a program shares it as an ``Arc<Cvt>`` with no lock of
+its own: it holds one ``std::sync::RwLock`` inside. ``Cvt::read`` gives
+a ``CvtRead`` guard holding the read lock until it is dropped; any
+number may be held at once, on any threads, and every entry read
+through one is of the same state of the table, never half of a commit.
+``commit`` and ``set`` take the write lock only while they write, and
+wait for the guards held when they start. Two things to avoid, which
+Rust's borrow rules can't catch:
+
+- committing or setting on a thread that holds a guard, which waits
+  for itself: drop the guard first;
+- taking a second guard on a thread that holds one, which can deadlock
+  where a writer is waiting between the two.
+
+Which of a waiting reader and a waiting writer goes first is the
+operating system's choice, as Rust's ``RwLock`` promises no order. A
+lock left poisoned by a thread that panicked while writing is reported
+as ``CvtError::Poisoned`` by every later call, never by a panic.
+
+**Allocation.** ``Mission::cvt`` makes every entry, with the room each
+string or binary value needs, when the table is made; nothing the table
+does afterwards allocates, its errors included:
+``Mission::describe_cvt_into`` writes an error's message, naming the
+slot by its path, into the caller's buffer.
+
+**What isn't built yet.** Decoding doesn't read the table yet: a
+condition on a parameter its packet doesn't carry is still refused, as
+`undefined 168 <xtce-issues.html#undefined-168>`__ says, until the
+``_with`` functions that read the table are built. Earlier values
+(negative instances), snapshots, saving and restoring the table, the
+room of string and binary session variables beyond their
+SizeRangeInCharacters, and the C, C++ and Python bridges are planned,
+as the design says.
+
+
 Showing values as text: NumberFormat
 ------------------------------------
 

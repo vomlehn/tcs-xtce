@@ -235,6 +235,23 @@ fail; each says how to get the old behaviour back where there is a way.
 
 ### Added
 
+- The current value table (CVT) of the run-time codec, the first part
+  of `docs/cvt-design.rst`: `Mission::cvt` makes a `Cvt`, an entry for
+  every slot holding its value, raw value, state (`Unset`, `Initial`,
+  `Recorded`), origin, the `Time` the program gave, validity and a
+  sequence count, sized when it is made so that nothing after allocates.
+  It holds a `std::sync::RwLock` of its own: `Cvt::read` gives a
+  `CvtRead` guard, through which `CvtLook::entry` reads entries, and
+  `Cvt::commit` and `Cvt::set` take the write lock for the write only; a
+  poisoned lock is `CvtError::Poisoned`, never a panic. `Mission::judge`
+  records each field's ValidityCondition in the scratch for the commit,
+  and `Mission::describe_cvt_into` writes an error's message into the
+  caller's buffer. Only the program's own origins, `Origin::DataSource`
+  and `Origin::Operator`, may set a value, and of a `readOnly` parameter
+  only the first. Decoding doesn't read the table yet: conditions on a
+  parameter the packet doesn't carry are still refused (undefined 168),
+  and the C and Python bridges come later.
+
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:
   - bit and byte order: `bit-order-scope`, `string-bit-order`,
