@@ -539,7 +539,7 @@ fail; each says how to get the old behaviour back where there is a way.
   between a whole array and a value (undefined 77), or as a choice
   between values of different shapes where an
   `IndirectParameterRefEntry` repeated it.
-  ([#335](https://github.com/vomlehn/tcs-xtce/pull/335))
+  ([#336](https://github.com/vomlehn/tcs-xtce/pull/336))
 
 ### Fixed
 

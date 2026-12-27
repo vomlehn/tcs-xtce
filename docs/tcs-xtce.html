@@ -13440,6 +13440,20 @@ the first in the packet, as the schema says.</p>
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt>, which <tt class="docutils literal"><span class="pre">instance-zero:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>A parameter that a <tt class="docutils literal">RepeatEntry</tt> lays out several times is held as
+many times as the entry has copies, and a comparison on it reads one
+copy. It doesn't read the copies as a whole array: they are one
+parameter laid out again, not an array, so <a class="reference external" href="xtce-issues.html#undefined-77">undefined 77</a>, which is
+about comparing a whole array or aggregate, doesn't apply. Under
+<tt class="docutils literal">reject</tt> such a comparison is refused wherever the packet holds the
+parameter more than once before it. <tt class="docutils literal">last</tt> reads the last copy and
+<tt class="docutils literal"><span class="pre">first-in-packet</span></tt> the first. Where the copies are an
+<tt class="docutils literal">IndirectParameterRefEntry</tt>'s that the packet may leave out, the
+value read in their place is the parameter laid out once, as for any
+entry the packet may leave out. Not yet supported, and refused: the
+last copy where another value gives the <tt class="docutils literal">RepeatEntry</tt>'s count, an
+instance other than 0 of such a parameter, and a parameter that is an
+array or an aggregate.</p>
 </li>
 <li><p id="reading-contradictory-29"><strong>Where an unqualified name is looked for</strong> (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>).
 tcs-xtce searches upward for an unqualified name, as the Element
@@ -16233,17 +16247,19 @@ without one that far back is refused. Source: tcs-xtce's own.</td>
 <tr><td><tt class="docutils literal"><span class="pre">instance-zero</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ParameterInstanceRef</tt> of instance 0 to a value the packet holds more
-than once before it is rejected.</td>
+than once before it, two entries' or a <tt class="docutils literal">RepeatEntry</tt>'s copies, is
+rejected.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">last</tt></td>
 <td>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the value decoded last
-(<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>), the last copy of a repeated entry. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">first-in-packet</span></tt></td>
-<td>It is the first in the packet, as the schema has it.</td>
+<td>It is the first in the packet, as the schema has it, the first copy
+of a repeated entry.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">integer-prefix</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
