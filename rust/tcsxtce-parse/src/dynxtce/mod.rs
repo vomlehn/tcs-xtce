@@ -2564,6 +2564,7 @@ impl Mission {
             fall_through_contexts: c
                 .resolve
                 .is("context-alarms", "fall-through"),
+            held_contexts: c.resolve.is("context-held-alarm", "alarm-state"),
             ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
             float_result: c.resolve.is("undefined-arithmetic", "float-result"),
             // A store's setting, not the mission's: packing copies it.

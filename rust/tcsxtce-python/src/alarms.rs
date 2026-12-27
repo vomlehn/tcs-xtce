@@ -261,6 +261,56 @@ impl AlarmState {
         self.s.update(level, min_violations, min_conformance)
     }
 
+    /// Gives the level to report for a sample, as `update` does, and
+    /// remembers which of the alarm's definitions gave the sample its
+    /// level when it is in alarm and the level reported is raised, for
+    /// `--resolve-open context-held-alarm:alarm-state`.
+    ///
+    /// # Arguments
+    ///
+    /// * `level`           - The sample's own level, 0 for none.
+    /// * `min_violations`  - The samples in alarm in a row that raise it.
+    /// * `min_conformance` - The samples out of alarm in a row that clear
+    ///                       it.
+    /// * `arm`             - The definition that gave the sample its
+    ///                       level: a ContextAlarm's place among the
+    ///                       alarm's, from 0, or their count for the
+    ///                       DefaultAlarm.
+    ///
+    /// # Returns
+    ///
+    /// The level to report.
+    fn update_from(
+        &mut self,
+        level: u8,
+        min_violations: u32,
+        min_conformance: u32,
+        arm: u32,
+    ) -> u8 {
+        self.s
+            .update_from(level, min_violations, min_conformance, arm)
+    }
+
+    /// Says whether a definition of the alarm holds the alarm raised and
+    /// still waits for in-limits samples: the level reported is raised,
+    /// the last sample that set it came from that definition, and a
+    /// sample in limits now would leave the run of samples out of alarm
+    /// short of its minConformance.
+    ///
+    /// # Arguments
+    ///
+    /// * `arm`             - The definition: a ContextAlarm's place among
+    ///                       the alarm's, from 0, or their count for the
+    ///                       DefaultAlarm.
+    /// * `min_conformance` - Its minConformance.
+    ///
+    /// # Returns
+    ///
+    /// Whether it holds the alarm.
+    fn holds(&self, arm: u32, min_conformance: u32) -> bool {
+        self.s.holds(arm, min_conformance)
+    }
+
     /// Works out how much a sample changed, for a change range.
     ///
     /// # Arguments

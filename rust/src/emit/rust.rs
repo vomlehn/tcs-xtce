@@ -19,7 +19,8 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
+    Walk,
 };
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
@@ -6158,7 +6159,8 @@ impl<'m> RustEmitter<'m> {
             self.line("let mut carry = false;", 2);
         }
         let mut depth = 2;
-        for step in context_steps(al, ContextMode::of(cx.m), live) {
+        let mode = ContextMode::of(cx.m);
+        for step in context_steps(al, mode, live) {
             let cond = |t: &[Term]| {
                 let t: Vec<String> =
                     t.iter().map(|c| cx.term(c, place)).collect();
@@ -6181,6 +6183,29 @@ impl<'m> RustEmitter<'m> {
                     };
                     self.line(&format!("if {c} {{"), depth);
                     depth += 1;
+                }
+                Step::DeclareArm { stop } => {
+                    self.line("let mut arm = 0u32;", depth);
+                    if stop {
+                        self.line("let mut stop = false;", depth);
+                    }
+                }
+                Step::IfOpen(t) => {
+                    let c = match t {
+                        Some(t) => format!("lv == 0 && !stop && ({})", cond(t)),
+                        None => "lv == 0 && !stop".into(),
+                    };
+                    self.line(&format!("if {c} {{"), depth);
+                    depth += 1;
+                }
+                Step::Arm { index, hold } => {
+                    self.line(&format!("arm = {index};"), depth);
+                    if let Some(mc) = hold {
+                        self.line(
+                            &format!("stop = s.holds({index}, {mc});"),
+                            depth,
+                        );
+                    }
                 }
                 Step::IfNoHit => {
                     self.line("if !hit {", depth);
@@ -6254,7 +6279,11 @@ impl<'m> RustEmitter<'m> {
                 self.line("return Ok(Some(s.level()));", 3);
                 self.line("}", 2);
             }
-            self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
+            if tracks_arm(al, mode, live) {
+                self.line("Ok(Some(s.update_from(lv, mv, mc, arm)))", 2);
+            } else {
+                self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
+            }
         } else {
             self.line("Some(lv)", 2);
         }

@@ -542,6 +542,17 @@ fail; each says how to get the old behaviour back where there is a way.
   than 4096 ways of including its conditional entries is refused with a
   message that says so.
   ([#331](https://github.com/vomlehn/tcs-xtce/pull/331))
+- `--resolve-open context-held-alarm` (incomplete 34): under
+  `context-alarms:fall-through`, whether a context that raised the alarm
+  and waits for its own `minConformance` samples in limits judges the
+  next sample in its limits (`alarm-state`), or lets it fall through to
+  the definitions after it (`sample`). By default (`reject`, which
+  `all:tcsxtce-0` gives too) an alarm whose `ContextAlarm` has a
+  `minConformance` above 1 and is followed by another definition is
+  refused. The runtimes' alarm state remembers which definition gave the
+  level: `AlarmState::update_from` and `holds` in Rust and Python,
+  `xtce_pk_alarm_update_from` and `xtce_pk_alarm_holds` in C.
+  ([#339](https://github.com/vomlehn/tcs-xtce/pull/339))
 
 ### Fixed
 

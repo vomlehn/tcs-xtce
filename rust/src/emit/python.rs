@@ -18,7 +18,8 @@ use tcsxtce_parse::packet::{PercentZero, SpanUse};
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
+    Walk,
 };
 use super::codec_plan::{
     element_is, guarded, may_be_missing, walk_read, walk_write, Alternative,
@@ -4575,7 +4576,8 @@ impl<'m> PythonEmitter<'m> {
             self.line("carry = False", 2);
         }
         let mut depth = 2;
-        for step in context_steps(al, ContextMode::of(cx.m), live) {
+        let mode = ContextMode::of(cx.m);
+        for step in context_steps(al, mode, live) {
             let cond = |t: &[Term]| {
                 let t: Vec<String> =
                     t.iter().map(|c| cx.term(c, place)).collect();
@@ -4598,6 +4600,31 @@ impl<'m> PythonEmitter<'m> {
                     };
                     self.line(&format!("if {c}:"), depth);
                     depth += 1;
+                }
+                Step::DeclareArm { stop } => {
+                    self.line("arm = 0", depth);
+                    if stop {
+                        self.line("stop = False", depth);
+                    }
+                }
+                Step::IfOpen(t) => {
+                    let c = match t {
+                        Some(t) => {
+                            format!("lv == 0 and not stop and ({})", cond(t))
+                        }
+                        None => "lv == 0 and not stop".into(),
+                    };
+                    self.line(&format!("if {c}:"), depth);
+                    depth += 1;
+                }
+                Step::Arm { index, hold } => {
+                    self.line(&format!("arm = {index}"), depth);
+                    if let Some(mc) = hold {
+                        self.line(
+                            &format!("stop = s.holds({index}, {mc})"),
+                            depth,
+                        );
+                    }
                 }
                 Step::IfNoHit => {
                     self.line("if not hit:", depth);
@@ -4667,7 +4694,14 @@ impl<'m> PythonEmitter<'m> {
                 self.line("if carry:", 2);
                 self.line("return pk.AlarmLevel(s.level)", 3);
             }
-            self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
+            if tracks_arm(al, mode, live) {
+                self.line(
+                    "return pk.AlarmLevel(s.update_from(lv, mv, mc, arm))",
+                    2,
+                );
+            } else {
+                self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
+            }
         } else {
             self.line("return pk.AlarmLevel(lv)", 2);
         }

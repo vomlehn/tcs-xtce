@@ -1824,6 +1824,11 @@ pub struct Rules {
     /// context whose criteria hold, and then to its default, as
     /// `context-alarms:fall-through` asks.
     pub fall_through_contexts: bool,
+    /// Whether, under `fall_through_contexts`, a context whose criteria
+    /// hold and that holds the alarm raised, waiting for its own
+    /// minConformance samples in limits, judges the sample itself, as
+    /// `context-held-alarm:alarm-state` asks (incomplete 34).
+    pub held_contexts: bool,
     /// Whether a finite value too large for an IEEE 754 encoding is
     /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
     /// rather than refused as out of range (undefined 98).

@@ -230,6 +230,14 @@ pub struct AlarmState {
     /// How many samples have been recorded, for
     /// `change-sample-span:decimate`, which judges every `span`th.
     pub seen: u64,
+    /// Which of the alarm's definitions the last sample that set the level
+    /// reported came from, as [`AlarmState::update_from`] was told: a
+    /// ContextAlarm's place among the alarm's, from 0, or their count for
+    /// the DefaultAlarm. Under `--resolve-open
+    /// context-held-alarm:alarm-state`, a context whose alarm this holds
+    /// keeps judging while its criteria hold, until its own
+    /// minConformance clears the alarm.
+    pub arm: u32,
 }
 
 impl AlarmState {
@@ -268,6 +276,64 @@ impl AlarmState {
             }
         }
         self.level
+    }
+
+    /// Finds the level to report for a sample, as [`AlarmState::update`]
+    /// does, and remembers which of the alarm's definitions gave the
+    /// sample its level when the sample is in alarm and the level
+    /// reported is raised: the definition whose alarm is then held.
+    ///
+    /// # Arguments
+    ///
+    /// * `level`           - The sample's own level.
+    /// * `min_violations`  - How many samples in a row must be in alarm
+    ///                       to raise it.
+    /// * `min_conformance` - How many in a row must not be to clear it.
+    /// * `arm`             - The definition that gave the sample its
+    ///                       level: a ContextAlarm's place among the
+    ///                       alarm's, from 0, or their count for the
+    ///                       DefaultAlarm.
+    ///
+    /// # Returns
+    ///
+    /// The level to report.
+    pub fn update_from(
+        &mut self,
+        level: i32,
+        min_violations: u32,
+        min_conformance: u32,
+        arm: u32,
+    ) -> i32 {
+        let reported = self.update(level, min_violations, min_conformance);
+        if level > 0 && reported > 0 {
+            self.arm = arm;
+        }
+        reported
+    }
+
+    /// Says whether a definition of the alarm holds the alarm raised and
+    /// still waits for in-limits samples: the level reported is raised,
+    /// the last sample that set it came from that definition, and a
+    /// sample in limits now would leave the run of samples out of alarm
+    /// short of the definition's minConformance. Under `--resolve-open
+    /// context-held-alarm:alarm-state` such a context judges the sample
+    /// itself, its criteria holding, rather than letting it fall through
+    /// to the definitions after it.
+    ///
+    /// # Arguments
+    ///
+    /// * `arm`             - The definition: a ContextAlarm's place among
+    ///                       the alarm's, from 0, or their count for the
+    ///                       DefaultAlarm.
+    /// * `min_conformance` - Its minConformance.
+    ///
+    /// # Returns
+    ///
+    /// Whether it holds the alarm.
+    pub fn holds(&self, arm: u32, min_conformance: u32) -> bool {
+        self.level > 0
+            && self.arm == arm
+            && self.conformances.saturating_add(1) < min_conformance
     }
 
     /// Works out how much a value changed since an earlier sample, as a
