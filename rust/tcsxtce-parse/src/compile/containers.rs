@@ -715,7 +715,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Readies, under `--resolve-open constant-changed:runtime-error`
-    /// (undefined 176), the check decoding makes of a parameter whose
+    /// (undefined 176), the checks decoding makes of a parameter whose
     /// ParameterProperties give dataSource constant, which an entry
     /// places: that the packet's value is the parameter's current value,
     /// its initialValue until a current value table keeps another. The
@@ -724,6 +724,14 @@ impl<'a> Compiler<'a> {
     /// means. Under `update`, and under `--match-implementation
     /// constant-changed:yamcs`, which keeps the first value as the
     /// current one but delivers each packet's, nothing is checked.
+    ///
+    /// An aggregate initialValue that gives only some members has each
+    /// member it gives checked, and no other (the user, 2026-12-26). A
+    /// float initialValue is compared as its encoding holds it, rounded
+    /// to the encoding's precision (the user, 2026-12-26). A constant
+    /// with no initialValue has no current value to compare with: it is
+    /// refused, or left unchecked under `--resolve-open
+    /// constant-no-initial:unchecked` (the user, 2026-12-26).
     ///
     /// # Arguments
     ///
@@ -736,11 +744,13 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if the reference doesn't resolve; Unsupported where the
-    /// check isn't supported yet: for a parameter with no initialValue,
-    /// whose current value nothing gives until a current value table is
-    /// kept, for an aggregate initialValue that leaves a member without
-    /// a value, and for a float initialValue its encoding can't hold.
+    /// Invalid, if the reference doesn't resolve; Unsupported where
+    /// `constant-no-initial:reject` refuses a constant with no
+    /// initialValue, and where the check isn't supported yet: for an
+    /// initialValue that leaves a member of an array's element without a
+    /// value, and for a float initialValue its encoding can't hold, or
+    /// whose calibrated type's encoding can't hold it exactly or isn't
+    /// IEEE 754 of 32 or 64 bits.
     pub fn placed_constant(
         &mut self,
         pref: &str,
@@ -751,6 +761,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<()> {
         use x::TelemetryDataSourceType as T;
         const TAG: &str = "constant-changed";
+        const NO_INITIAL: &str = "constant-no-initial";
         let pkey = self.resolve_param(pref, path)?;
         let source = self
             .params
@@ -788,26 +799,31 @@ impl<'a> Compiler<'a> {
             let l = lc.get(&self.recs);
             let vt = l.vt().clone();
             let Some(initial) = l.initial.clone() else {
-                return unsupported(format!(
-                    "{what}, and no initialValue, so it has no current \
-                     value until a current value table keeps one, which \
-                     tcs-xtce doesn't yet. {relax}"
-                ));
+                if self.resolve.is(NO_INITIAL, "unchecked") {
+                    continue;
+                }
+                return crate::resolve::rejected(
+                    NO_INITIAL,
+                    where_,
+                    &format!(
+                        "{entry} places parameter {key}, whose \
+                         ParameterProperties give dataSource=\"constant\", \
+                         and which has no initialValue: under \
+                         \u{2}--resolve-open {TAG}:runtime-error a packet's \
+                         value of it must be its current value, and it has \
+                         none until a current value table keeps one, which \
+                         tcs-xtce doesn't yet (undefined 176)"
+                    ),
+                );
             };
-            if let Some(gap) = unset_member(&vt, &initial) {
-                return unsupported(format!(
-                    "{what}, whose initialValue gives member {gap} no \
-                     value, so its current value is incomplete. {relax}"
-                ));
-            }
-            if let Some(why) = float_unheld(&vt, &initial) {
+            let mut checks = Vec::new();
+            let mut at = Vec::new();
+            if let Err(why) =
+                constant_checks(&vt, &initial, &l.name, &mut at, &mut checks)
+            {
                 return unsupported(format!("{what}, {why}. {relax}"));
             }
-            let mut v = crate::dynxtce::interp::template(&vt);
-            crate::dynxtce::interp::lit_assign(&mut v, &vt, &initial);
-            let mut text = String::new();
-            crate::dynxtce::interp::describe(&vt, &v, &mut text);
-            lc.get_mut(&mut self.recs).constant = Some(text);
+            lc.get_mut(&mut self.recs).constant = checks;
         }
         Ok(())
     }
@@ -4482,7 +4498,7 @@ impl<'a> Compiler<'a> {
                 whole: None,
                 withheld: false,
                 zero_fill: false,
-                constant: None,
+                constant: Vec::new(),
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -6059,37 +6075,160 @@ fn join_member(step: &str, rest: &str) -> String {
     }
 }
 
-/// Says why a float initialValue can't be the value a packet holds, for
-/// `--resolve-open constant-changed:runtime-error` (undefined 176): an
-/// IEEE 754 encoding of 32 bits that can't hold it exactly, or a float
-/// encoding other than IEEE 754 of 32 or 64 bits, whose values tcs-xtce
-/// doesn't yet compare with an initialValue.
+/// Makes the checks decoding makes of a constant parameter's value,
+/// under `--resolve-open constant-changed:runtime-error` (undefined 176):
+/// one of the whole value where its initialValue gives every member, or,
+/// where an aggregate's leaves some without a value, one of each member
+/// it gives (the user, 2026-12-26), at any depth.
 ///
 /// # Arguments
 ///
-/// * `vt`      - The parameter's type.
+/// * `vt`      - The type of the value or member.
+/// * `initial` - Its initialValue, or the member's part of it.
+/// * `name`    - What an error names it: the parameter's name, then the
+///               members' on the path, each after a `.`.
+/// * `at`      - The path to it, each member's place in its MemberList.
+/// * `out`     - Where the checks go.
+///
+/// # Errors
+///
+/// Why the check isn't supported yet, worded to follow "whose
+/// ParameterProperties give dataSource=\"constant\", ": a member of an
+/// array's element without a value, or a float as [`float_rounded`]
+/// refuses it.
+fn constant_checks(
+    vt: &VType,
+    initial: &Lit,
+    name: &str,
+    at: &mut Vec<usize>,
+    out: &mut Vec<crate::model::ConstantCheck>,
+) -> std::result::Result<(), String> {
+    match (&vt.enc, initial) {
+        (Encoding::Aggregate(e), Lit::Aggregate(ms))
+            if unset_member(vt, initial).is_some() =>
+        {
+            for (j, (m, x)) in e.members.iter().zip(ms).enumerate() {
+                let Some(x) = x else {
+                    continue;
+                };
+                at.push(j);
+                let r = constant_checks(
+                    &m.vtype,
+                    x,
+                    &format!("{name}.{}", m.name),
+                    at,
+                    out,
+                );
+                at.pop();
+                r?;
+            }
+            Ok(())
+        }
+        _ => {
+            if let Some(gap) = unset_member(vt, initial) {
+                return Err(format!(
+                    "whose initialValue gives member {name}{gap} no value, \
+                     inside an array's element, where tcs-xtce doesn't yet \
+                     check the members given one by one"
+                ));
+            }
+            let held = float_rounded(vt, initial, name)?;
+            let mut v = crate::dynxtce::interp::template(vt);
+            crate::dynxtce::interp::lit_assign(&mut v, vt, &held);
+            let mut expected = String::new();
+            crate::dynxtce::interp::describe(vt, &v, &mut expected);
+            out.push(crate::model::ConstantCheck {
+                members: at.clone(),
+                name: name.to_string(),
+                expected,
+            });
+            Ok(())
+        }
+    }
+}
+
+/// Rounds each float in a constant's initialValue to what its encoding
+/// holds, for `--resolve-open constant-changed:runtime-error` (undefined
+/// 176), so that a decimal initialValue the encoding can't hold exactly,
+/// such as 0.1 in 32 bits, is compared as the value a packet holds for it
+/// (the user, 2026-12-26). The float of a calibrated type, whose
+/// encoding holds the raw value, isn't rounded: it must be one an IEEE
+/// 754 encoding of 32 or 64 bits holds exactly.
+///
+/// # Arguments
+///
+/// * `vt`      - The type of the value.
 /// * `initial` - Its initialValue.
+/// * `name`    - What it is, for the message: the parameter's name,
+///               and the members' on the path to it, each after a `.`.
 ///
 /// # Returns
 ///
-/// Why, or `None` if the encoding can hold it, or it isn't a float with
-/// a float encoding.
-fn float_unheld(vt: &VType, initial: &Lit) -> Option<String> {
-    let (Encoding::Float(e), Lit::Float(x)) = (&vt.enc, initial) else {
-        return None;
-    };
-    if !e.native() {
-        return Some(format!(
-            "whose {} encoding of {} bits tcs-xtce doesn't yet compare with \
-             its initialValue",
-            e.fmt, e.bits
-        ));
+/// The initialValue, each float rounded.
+///
+/// # Errors
+///
+/// Why it can't be compared, worded to follow "whose ParameterProperties
+/// give dataSource=\"constant\", ": a float outside what its encoding
+/// holds, which no packet can then hold; of a calibrated type, a float
+/// encoding other than IEEE 754 of 32 or 64 bits, or one of 32 bits
+/// that can't hold it exactly.
+fn float_rounded(
+    vt: &VType,
+    initial: &Lit,
+    name: &str,
+) -> std::result::Result<Lit, String> {
+    match (&vt.enc, initial) {
+        (Encoding::Aggregate(e), Lit::Aggregate(ms)) => {
+            let mut out = Vec::with_capacity(ms.len());
+            for (m, x) in e.members.iter().zip(ms) {
+                out.push(match x {
+                    Some(x) => Some(float_rounded(
+                        &m.vtype,
+                        x,
+                        &format!("{name}.{}", m.name),
+                    )?),
+                    None => None,
+                });
+            }
+            Ok(Lit::Aggregate(out))
+        }
+        (Encoding::Array(e), Lit::Array(xs)) => {
+            let mut out = Vec::with_capacity(xs.len());
+            for (i, x) in xs.iter().enumerate() {
+                out.push(float_rounded(&e.elem, x, &format!("{name}[{i}]"))?);
+            }
+            Ok(Lit::Array(out))
+        }
+        (Encoding::Float(e), Lit::Float(x)) if vt.calibrator.is_some() => {
+            if !e.native() {
+                return Err(format!(
+                    "whose {} encoding of {} bits holds the raw value of \
+                     {name}, of a calibrated type, which tcs-xtce doesn't \
+                     yet compare with its initialValue",
+                    e.fmt, e.bits
+                ));
+            }
+            if e.bits == 32 && (*x as f32) as f64 != *x && !x.is_nan() {
+                return Err(format!(
+                    "whose initialValue gives {name}, of a calibrated type, \
+                     {x}, which its 32-bit IEEE 754 encoding can't hold \
+                     exactly, and tcs-xtce doesn't yet round a calibrated \
+                     value to its encoding"
+                ));
+            }
+            Ok(initial.clone())
+        }
+        (Encoding::Float(e), Lit::Float(x)) => {
+            match crate::dynxtce::interp::float_held(e, *x) {
+                Some(h) if h.is_finite() || !x.is_finite() => Ok(Lit::Float(h)),
+                _ => Err(format!(
+                    "whose initialValue gives {name} {x}, outside what its \
+                     {} encoding of {} bits holds, so no packet can hold it",
+                    e.fmt, e.bits
+                )),
+            }
+        }
+        _ => Ok(initial.clone()),
     }
-    if e.bits == 32 && (*x as f32) as f64 != *x && !x.is_nan() {
-        return Some(format!(
-            "whose initialValue, {x}, its 32-bit IEEE 754 encoding can't \
-             hold exactly, so no packet can hold it"
-        ));
-    }
-    None
 }

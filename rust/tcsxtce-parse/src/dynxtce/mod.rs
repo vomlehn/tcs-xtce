@@ -749,7 +749,12 @@ fn kept_of(
 /// Finds the fields of a packet that hold their parameters' or
 /// arguments' own slots: of each parameter or argument, the first field
 /// outside a group of alternatives, or, where every field of it is in
-/// one, the first. An alternative, such as a parameter an
+/// one, the first; under `--resolve-open instance-zero:last` the last,
+/// among the fields that no included container copies. A store's value
+/// of a parameter the packet holds more than once is so the one its
+/// instance 0 is (contradictory 28; the user, 2026-12-26): the first in
+/// the packet, as the schema has it, or the last decoded, as the Element
+/// Description has it. An alternative, such as a parameter an
 /// IndirectParameterRefEntry can select (Element Description 4.3.4.8.8),
 /// is in the packet only when it is chosen, so it holds the slots only
 /// where nothing else in the packet holds that parameter: a choice not
@@ -760,6 +765,8 @@ fn kept_of(
 ///
 /// * `node` - The packet.
 /// * `recs` - The records of the model.
+/// * `last` - Whether instance 0 is the last value decoded
+///            (`instance-zero:last`).
 ///
 /// # Returns
 ///
@@ -767,6 +774,7 @@ fn kept_of(
 pub(crate) fn slot_holders(
     node: &Shared<Node>,
     recs: &Records,
+    last: bool,
 ) -> std::collections::HashSet<i64> {
     let fields = &node.get(recs).fields;
     let chosen =
@@ -777,13 +785,25 @@ pub(crate) fn slot_holders(
     for (i, (_, f)) in fields.iter().enumerate() {
         let l = f.get(recs);
         let same = |g: &Shared<crate::model::Local>| g.get(recs).key == l.key;
-        let earlier = &fields[..i];
+        // The fields that come before it in the order instance 0 counts
+        // from: the earlier ones, or under `last`, for a field no
+        // included container copies, the later ones that none copies.
+        let before: Vec<&Shared<crate::model::Local>> =
+            if last && l.copy.is_empty() {
+                fields[i + 1..]
+                    .iter()
+                    .map(|(_, g)| g)
+                    .filter(|g| g.get(recs).copy.is_empty())
+                    .collect()
+            } else {
+                fields[..i].iter().map(|(_, g)| g).collect()
+            };
         let holds = if alternative(f) {
             // Only where the packet has nothing else of it.
             !fields.iter().any(|(_, g)| same(g) && !alternative(g))
-                && !earlier.iter().any(|(_, g)| same(g))
+                && !before.iter().any(|g| same(g))
         } else {
-            !earlier.iter().any(|(_, g)| same(g) && !alternative(g))
+            !before.iter().any(|g| same(g) && !alternative(g))
         };
         if holds {
             out.insert(l.id);
@@ -844,7 +864,7 @@ fn entry_owners(
         for (name, why) in fixed_copies(n, recs) {
             copies.clashes.insert((ni, name), why);
         }
-        let holders = slot_holders(&n.node, recs);
+        let holders = slot_holders(&n.node, recs, last);
         for (_, l) in fields {
             let l = l.get(recs);
             let first = holders.contains(&l.id);

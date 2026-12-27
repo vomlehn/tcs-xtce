@@ -543,10 +543,12 @@ enum {
 	 * it. */
 	XTCE_PK_ONE_WAY = 29,
 	/* When decoding, the value the packet holds of a parameter whose
-	 * ParameterProperties give dataSource constant isn't its current
-	 * value, its initialValue (--resolve-open
-	 * constant-changed:runtime-error, undefined 176): the error's detail
-	 * is the canonical text of that value, its found the start of the
+	 * ParameterProperties give dataSource constant, or of a member its
+	 * initialValue gives, isn't what its current value, its
+	 * initialValue, gives it (--resolve-open
+	 * constant-changed:runtime-error, undefined 176): the error's field
+	 * names the parameter or the member, such as "K.Hi", its detail is
+	 * the canonical text of that value, and its found the start of the
 	 * packet's. */
 	XTCE_PK_CHANGED = 30,
 	/* When encoding, an array argument whose size is known only when
@@ -4095,9 +4097,11 @@ void xtce_pk_text_bytes(xtce_pk_text* t, xtce_bytes_ref b);
  *                  a buffer with room for more than the expected text and
  *                  more than 60 bytes; a text cut short is longer than
  *                  the expected one, and so differs.
- * @param field     The parameter's field, a string constant.
- * @param expected  The canonical text of its initialValue, a string
- *                  constant.
+ * @param field     The parameter's name, or the member's path, such as
+ *                  "K.Hi", where its initialValue gives only some
+ *                  members, each checked alone; a string constant.
+ * @param expected  The canonical text of its initialValue, or of the
+ *                  member's part of it, a string constant.
  * @param e         The error to fill in, or NULL to record nothing.
  * @return          0 if the texts are the same, else XTCE_PK_CHANGED. */
 int xtce_pk_constant(const xtce_pk_text* t, const char* field,

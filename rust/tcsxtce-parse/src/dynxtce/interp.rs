@@ -16,10 +16,10 @@ use crate::compile::layout::most_overlay_bytes;
 use crate::dump::Shared;
 use crate::model::{
     and_text, copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator,
-    Check, Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick,
-    DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member,
-    Mission, Node, Num, Order, PathStep, RawInput, Records, Require, Spec,
-    Term, Transform, TrialError, VType, TRIAL_ERROR,
+    Check, Choice, Cond, ConstantCheck, CopyBody, CopyField, Count, Criterion,
+    DerivedPick, DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local,
+    Member, Mission, Node, Num, Order, PathStep, RawInput, Records, Require,
+    Spec, Term, Transform, TrialError, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -4553,10 +4553,12 @@ impl Plan {
             &mut |l| {
                 let l = l.get(recs);
                 self.register(&l.name);
-                // What a constant's value must be, which an error names
-                // (undefined 176).
-                if let Some(expected) = &l.constant {
-                    self.register(expected);
+                // What a constant's value, or a member of it, must be,
+                // and the member's name, which an error names (undefined
+                // 176).
+                for c in &l.constant {
+                    self.register(&c.name);
+                    self.register(&c.expected);
                 }
                 let vt = l.vt();
                 let id = l.id as usize;
@@ -5512,32 +5514,41 @@ impl Dec<'_, '_, '_> {
             }
         }
         ws.vals.put(id, x);
-        match &l.constant {
-            Some(expected) => self.unchanged(l, expected),
-            None => Ok(()),
+        for c in &l.constant {
+            self.unchanged(l, c)?;
         }
+        Ok(())
     }
 
     /// Checks that the value just read of a parameter whose
-    /// ParameterProperties give dataSource constant is its current value,
-    /// its initialValue, by their canonical texts, under `--resolve-open
-    /// constant-changed:runtime-error` (undefined 176), as the generated
-    /// codecs check it, without allocating.
+    /// ParameterProperties give dataSource constant, or a member of it
+    /// its initialValue gives, is what its current value, its
+    /// initialValue, gives it, by their canonical texts, under
+    /// `--resolve-open constant-changed:runtime-error` (undefined 176), as
+    /// the generated codecs check it, without allocating.
     ///
     /// # Arguments
     ///
-    /// * `l`        - The parameter's Local.
-    /// * `expected` - The canonical text of its initialValue.
+    /// * `l` - The parameter's Local.
+    /// * `c` - The check: the member, if any, and the canonical text it
+    ///         must have.
     ///
     /// # Errors
     ///
-    /// Changed, naming the parameter and that text, and holding the start
-    /// of the text of the packet's value, if they differ.
-    fn unchanged(&self, l: &Local, expected: &str) -> CodecResult<()> {
-        let mut same = pk::SameText::new(expected);
-        match self.ws.vals.val(l.id) {
-            Some(v) => describe(l.vt(), v, &mut same),
-            // Never so, as the value was just read: nothing is the
+    /// Changed, naming the parameter or member and that text, and holding
+    /// the start of the text of the packet's value, if they differ.
+    fn unchanged(&self, l: &Local, c: &ConstantCheck) -> CodecResult<()> {
+        let mut same = pk::SameText::new(&c.expected);
+        let part = c.members.iter().try_fold(
+            self.ws.vals.val(l.id),
+            |v, &j| match v? {
+                Val::Agg(ms) => Some(ms.get(j)?.held()),
+                _ => None,
+            },
+        );
+        match part.flatten() {
+            Some(v) => describe(c.part_type(l.vt()), v, &mut same),
+            // Never so, as the value was just read whole: nothing is the
             // expected text.
             None => same.goes_on(),
         }
@@ -5550,8 +5561,8 @@ impl Dec<'_, '_, '_> {
                 expected: F,
                 found,
             },
-            field: self.plan.name_id(&l.name),
-            detail: self.plan.name_id(expected),
+            field: self.plan.name_id(&c.name),
+            detail: self.plan.name_id(&c.expected),
         })
     }
 

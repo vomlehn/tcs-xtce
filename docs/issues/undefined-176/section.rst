@@ -48,7 +48,9 @@ naming the parameter, the packet's value and the current value;
 value as the current one (``--match-implementation
 constant-changed:yamcs``). Until tcs-xtce keeps a table of current values,
 which is designed but not yet built, a constant's current value is its
-``initialValue``.
+``initialValue``; a constant with none has no current value, and
+``--resolve-open constant-no-initial`` says whether it is refused
+(``reject``, the default) or delivered unchecked (``unchecked``).
 
 Text to add, for a committee proposal: the annotation of
 ``TelemetryDataSourceType`` should say whether a packet may give a

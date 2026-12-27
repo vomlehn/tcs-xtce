@@ -1709,3 +1709,40 @@ fn a_reason_naming_a_setting_is_cut_short_without_allocating() {
     assert_eq!(&small[..15], &text.as_bytes()[..15]);
     assert_eq!(small[15], 0);
 }
+
+#[test]
+fn a_changed_constant_says_another_value_through_the_c_bridge() {
+    // Undefined 176: the C bridge's result has no room for the text of
+    // the value the packet holds, so its message says "another value",
+    // and names the parameter, or the member checked, and the value it
+    // must have.
+    let doc = mission_file("constant-changed.xtce");
+    let mission = read_resolved(
+        &doc,
+        c"string-fixed-padding:keep-padding,boolean-value:boolean,\
+          unlisted-enum:runtime-error,absent-initial:absent,\
+          constant-no-initial:unchecked",
+    );
+    let m = &*mission;
+    let r = unpack_as(m, c"/Kc/Int", &[1, 5]);
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    for (c, data, name, expected) in [
+        (c"/Kc/Int", &[1u8, 7][..], "KI", "5"),
+        (c"/Kc/Partial", &[1, 1, 3], "KP.Hi", "2"),
+    ] {
+        let r = unpack_as(m, c, data);
+        assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_CHANGED, "{c:?}");
+        let got = msg(&r, Some(m));
+        assert!(
+            got.starts_with(&format!(
+                "the packet holds another value for {name}, but {name} is \
+                 held constant"
+            )),
+            "{got}"
+        );
+        assert!(
+            got.contains(&format!("initialValue, is {expected}:")),
+            "{got}"
+        );
+    }
+}
