@@ -877,6 +877,15 @@ href="https://github.com/vomlehn/tcs-xtce/pull/141">#141</a>)</li>
 <li>Generated comments split readings such as
 <code>float-size:green-book</code> across lines. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/137">#137</a>)</li>
+<li>Building the C libraries from source (<code>make -C cpp</code>,
+which <code>make test-cpp</code> and <code>make install</code> run) took
+them from <code>rust/target/c</code> whatever
+<code>CARGO_TARGET_DIR</code> said, so a build with a target directory
+of its own copied libraries that weren’t there, or old ones; it now
+takes them from the target directory cargo builds in, as the rest of the
+build does, and its link-time optimization builds use <code>lto</code>
+there. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PR">#PR</a>)</li>
 </ul>
 <p>Fixes to the build, the tests and the documents that change nothing a
 user sees are left out; the git history has them.</p>
