@@ -311,7 +311,7 @@ fail; each says how to get the old behaviour back where there is a way.
   version's or malformed bytes are refused (`CvtError::Digest`,
   `Version`, `Format` with `SaveFormatError`), and so is a buffer too
   small (`CvtError::TooSmall`).
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#343](https://github.com/vomlehn/tcs-xtce/pull/343))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:

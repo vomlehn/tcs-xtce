@@ -1367,8 +1367,9 @@ it into the mission read with the readings it was saved under.
 **What isn't built yet.** The readings of the design's points O3, O5
 and O6: a withheld value, a raw value of one no packet gave, and an
 algorithm's output, each refused for now, as `reading-undefined-168`_
-says. Snapshots, the room of string and binary session variables beyond their SizeRangeInCharacters, and the
-C, C++ and Python bridges are planned, as the design says.
+says. Snapshots, the room of string and binary session variables beyond
+their SizeRangeInCharacters, and the C, C++ and Python bridges are
+planned, as the design says.
 
 
 Showing values as text: NumberFormat
