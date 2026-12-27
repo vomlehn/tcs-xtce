@@ -218,7 +218,8 @@ static void plain(const char *hex)
 		buf[i] = (uint8_t)v;
 	}
 	int rc = sat_Plain_decode(&p, buf, n, &err);
-	printf("%s %d\n", xtce_pk_error_kind(rc), rc == 0 && p.has_y ? p.y : -1);
+	printf("%s %d\n", xtce_pk_error_kind(rc),
+		rc == 0 && p.has_y ? p.y : -1);
 }
 
 static void mixed(const char *hex)
@@ -233,7 +234,8 @@ static void mixed(const char *hex)
 		buf[i] = (uint8_t)v;
 	}
 	int rc = sat_Mixed_decode(&p, buf, n, &err);
-	printf("%s %d\n", xtce_pk_error_kind(rc), rc == 0 && p.has_y ? p.y : -1);
+	printf("%s %d\n", xtce_pk_error_kind(rc),
+		rc == 0 && p.has_y ? p.y : -1);
 }
 
 int main(void)
