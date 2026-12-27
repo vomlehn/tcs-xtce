@@ -351,6 +351,18 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- A parameter an `IndirectParameterRefEntry` could choose, but whose
+  selector named another, was taken as a value of the packet. The
+  parameter's own entry lost its value to the choice not taken, or a
+  value fixed by a base container's `RestrictionCriteria` was dropped;
+  and a comparison after the entry, such as a later `IncludeCondition`
+  or a message's `MatchCriteria` under `instance-zero:last`, read the
+  choice not taken instead of the value decoded. A comparison now reads
+  the latest value the packet holds, in the run-time codec and the
+  generated Rust, C and Python alike; a size, an algorithm's input or a
+  selector that would need such a choice made as the packet is decoded
+  is refused as not yet supported.
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 - An `ArgumentAssignment` naming an element or member of an argument,
   such as `x[0]` or `x.m`, was refused as an assignment to an unknown
   argument, though XTCE allows such names. Assignments that together fix

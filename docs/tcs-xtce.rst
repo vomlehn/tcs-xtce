@@ -5186,6 +5186,25 @@ Indirect entries
    after it (``dwell_end2``). Only one of the choices is ever there, so
    ``MAX_BYTES`` counts the largest of them.
 
+   A choice that isn't there is no value of the packet: a parameter the
+   entry could choose keeps the value of its own entry in the packet,
+   or the value a base container's ``RestrictionCriteria`` fix, when the
+   selector names another, and that value is the parameter's in the
+   run-time codec's store. Where a comparison after the entry, such as
+   an ``IncludeCondition`` or a message's ``MatchCriteria``, names a
+   parameter the entry may choose, instance 0 is the latest value of it
+   the packet holds as it is decoded (XTCE 1.3 schema,
+   ``ParameterInstanceRefType``; Element Description 5.3.4): the choice
+   where the selector names it, and the parameter's earlier entry where
+   not. The same holds after an entry with an ``IncludeCondition``, and
+   under ``instance-zero:first-in-packet`` it reads the first such value
+   instead. Other uses of such a value are refused as not yet supported,
+   the document being valid: a size (``DynamicValue``), an algorithm's
+   input or another indirect entry's selector that would need the choice
+   made as the packet is decoded, an instance counted back (a negative
+   ``instance``) over a value the packet may leave out, and a reference
+   to a member or element whose candidates differ in their layout.
+
 Alarms
    A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The
    ``ContextAlarm`` elements whose ``ContextMatch`` holds pick a

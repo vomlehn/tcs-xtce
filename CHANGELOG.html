@@ -566,6 +566,18 @@ href="https://github.com/vomlehn/tcs-xtce/pull/310">#310</a>)</li>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.</p>
 <ul>
+<li>A parameter an <code>IndirectParameterRefEntry</code> could choose,
+but whose selector named another, was taken as a value of the packet.
+The parameter’s own entry lost its value to the choice not taken, or a
+value fixed by a base container’s <code>RestrictionCriteria</code> was
+dropped; and a comparison after the entry, such as a later
+<code>IncludeCondition</code> or a message’s <code>MatchCriteria</code>
+under <code>instance-zero:last</code>, read the choice not taken instead
+of the value decoded. A comparison now reads the latest value the packet
+holds, in the run-time codec and the generated Rust, C and Python alike;
+a size, an algorithm’s input or a selector that would need such a choice
+made as the packet is decoded is refused as not yet supported. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PR">#PR</a>)</li>
 <li>An <code>ArgumentAssignment</code> naming an element or member of an
 argument, such as <code>x[0]</code> or <code>x.m</code>, was refused as
 an assignment to an unknown argument, though XTCE allows such names.
