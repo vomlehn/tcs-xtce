@@ -461,6 +461,23 @@ parameter, its <code>dataSource</code> and the reading that relaxes it,
 in the run-time codec and in generated Rust, C and Python; 0.8.1 read it
 from the packet, as <code>decode-as-telemetered</code> does. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/330">#330</a>)</li>
+<li>The run-time codec’s store keeps, of a parameter a packet holds more
+than once, the value instance 0 is (contradictory 28, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>), an entry an <code>IndirectParameterRefEntry</code>
+chose among them: the last under
+<code>--resolve-open instance-zero:last</code>, which
+<code>all:tcsxtce-0</code> gives, and the first under
+<code>instance-zero:first-in-packet</code>; 0.8.1 kept the first entry
+outside the choices. Under <code>instance-zero:reject</code>, the
+default, committing such a packet fails with the new
+<code>SetError::HeldTwice</code>
+(<code>XTCE_DYN_ERROR_SET_HELD_TWICE</code>, 72, in C;
+<code>SetError</code> in Python), leaving the store as it was.
+<code>instance-zero:first-in-packet</code> keeps the first, as 0.8.1 did
+except where an entry an <code>IndirectParameterRefEntry</code> chose
+comes before the packet’s own. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/331">#331</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -800,6 +817,42 @@ whole array and a value (undefined 77), or as a choice between values of
 different shapes where an <code>IndirectParameterRefEntry</code>
 repeated it. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/336">#336</a>)</p></li>
+<li><p>For contributors: git merges CHANGELOG.md with its union driver
+(<code>.gitattributes</code>), so branches that each add a line here
+merge with no conflict, and <code>make changelog-check</code> refuses a
+section heading twice in one release or an entry twice, which such a
+merge can leave. The HTML pages are marked
+<code>linguist-generated</code> there too, so tcs-helpers’ merge queue
+builds them again after a merge rather than stopping on their conflicts.
+(<a
+href="https://github.com/vomlehn/tcs-xtce/pull/334">#334</a>)</p></li>
+<li><p><code>--resolve-open constant-no-initial:unchecked</code>, which
+<code>constant-no-initial:tcsxtce-0</code> gives, delivers a constant
+parameter with no <code>initialValue</code> unchecked, where
+<code>constant-no-initial:reject</code>, the default, refuses it
+(undefined 176). An aggregate <code>initialValue</code> that gives only
+some members has each member it gives checked, and a float
+<code>initialValue</code> is compared as its encoding holds it: rounded
+to an IEEE 754 or MIL-STD-1750A encoding’s precision, or to an integer
+as an <code>IntegerDataEncoding</code> rounds it, and refused where the
+encoding can’t hold it. A packet whose locations may leave a gap among
+more than 4096 ways of including its conditional entries is refused with
+a message that says so. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/331">#331</a>)</p></li>
+<li><p><code>--resolve-open context-held-alarm</code> (incomplete 34):
+under <code>context-alarms:fall-through</code>, whether a context that
+raised the alarm and waits for its own <code>minConformance</code>
+samples in limits judges the next sample in its limits
+(<code>alarm-state</code>), or lets it fall through to the definitions
+after it (<code>sample</code>). By default (<code>reject</code>, which
+<code>all:tcsxtce-0</code> gives too) an alarm whose
+<code>ContextAlarm</code> has a <code>minConformance</code> above 1 and
+is followed by another definition is refused. The runtimes’ alarm state
+remembers which definition gave the level:
+<code>AlarmState::update_from</code> and <code>holds</code> in Rust and
+Python, <code>xtce_pk_alarm_update_from</code> and
+<code>xtce_pk_alarm_holds</code> in C. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/339">#339</a>)</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
@@ -817,6 +870,15 @@ holds, in the run-time codec and the generated Rust, C and Python alike;
 a size, an algorithm’s input or a selector that would need such a choice
 made as the packet is decoded is refused as not yet supported. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/326">#326</a>)</li>
+<li>An entry located from the end of a packet
+(<code>referenceLocation="containerEnd"</code>) with entries after it
+was refused as “not its last” when the packet had no
+<code>BinaryEncoding</code> of its own and took its size from its base
+container’s. Such a packet’s size is fixed, so the entry is now placed
+that far back from the end its base’s size gives, in the run-time codec
+and the generated Rust, C and Python, for a parameter and a
+<code>StreamSegmentEntry</code> alike. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/333">#333</a>)</li>
 <li>An entry with an <code>IncludeCondition</code> located from the next
 entry (<code>referenceLocation="nextEntry"</code>) was refused as having
 no entry after it, though one followed. It is now placed back from that
@@ -914,6 +976,15 @@ href="https://github.com/vomlehn/tcs-xtce/pull/141">#141</a>)</li>
 <li>Generated comments split readings such as
 <code>float-size:green-book</code> across lines. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/137">#137</a>)</li>
+<li>Building the C libraries from source (<code>make -C cpp</code>,
+which <code>make test-cpp</code> and <code>make install</code> run) took
+them from <code>rust/target/c</code> whatever
+<code>CARGO_TARGET_DIR</code> said, so a build with a target directory
+of its own copied libraries that weren’t there, or old ones; it now
+takes them from the target directory cargo builds in, as the rest of the
+build does, and its link-time optimization builds use <code>lto</code>
+there. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/338">#338</a>)</li>
 </ul>
 <p>Fixes to the build, the tests and the documents that change nothing a
 user sees are left out; the git history has them.</p>

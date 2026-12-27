@@ -94,6 +94,7 @@ __pycache__/
 /rust/tests/mission/assignment_points.rs
 /rust/tests/mission/segments_whole.rs
 /rust/tests/mission/indirect_instances.rs
+/rust/tests/mission/context_held_*.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/checksum_readings_*.h
@@ -152,3 +153,4 @@ __pycache__/
 /dist/
 /build/
 /python/tcsxtce_parse.egg-info/
+/rust/tests/mission/end_inherited_size.rs

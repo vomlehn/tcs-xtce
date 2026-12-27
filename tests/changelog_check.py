@@ -27,6 +27,17 @@ committed counts. A change to the Unreleased section, of any kind, lets
 every API change pass: the check can't tell which line is about which
 change, and a reviewer reads the lines.
 
+Before the API is compared, CHANGELOG.md's own form is checked, since
+git merges it with its union driver (.gitattributes: ``merge=union``),
+which keeps both sides' lines with no conflict and can so leave two
+copies of what both sides added. The check refuses, naming the lines:
+
+1. a section heading (``### Added`` and the like) twice within one
+   release section, Unreleased or a version;
+2. a list entry twice word for word anywhere in the change log; an
+   entry is a line starting ``- `` in the first column with the lines
+   that continue it, and spacing and line breaks don't count.
+
 Run as ``python3 -I tests/changelog_check.py`` from the top of a
 checkout (``make changelog-check``); it exits 0 when the check passes,
 1 when it fails, and 2 when it can't be run, saying why.
@@ -87,6 +98,72 @@ def unreleased(text: str) -> str:
     m = re.search(r"^## \[Unreleased\][^\n]*\n(.*?)(?=^## \[|\Z)", text,
                   re.M | re.S)
     return m.group(1).strip() if m else ""
+
+
+def duplicates(text: str) -> list[str]:
+    """Finds what a union merge of a change log can leave twice.
+
+    Args:
+        text: the change log, in Keep a Changelog's form.
+
+    Returns:
+        A message for each section heading (a ``### `` line) that
+        appears a second time within one release section (from a
+        ``## `` heading to the next), and for each list entry (a ``- ``
+        line in the first column with its indented continuation lines)
+        whose words appear in an earlier entry exactly; each names both
+        line numbers and says how to fix it. Empty where there is none.
+    """
+    found = []
+    release = "the text before the first release section"
+    headings: dict[str, int] = {}
+    entries: dict[str, int] = {}
+    entry: list[str] = []
+    start = 0
+
+    def end_entry() -> None:
+        """Ends the entry being read, recording it or reporting it twice.
+
+        An entry ends at a blank line, a heading, or the next entry.
+        """
+        if not entry:
+            return
+        words = " ".join(" ".join(entry).split())
+        if words in entries:
+            found.append(f"CHANGELOG.md line {start}: this list entry is the "
+                         "same, word for word, as the one at line "
+                         f"{entries[words]}; a merge kept both. Delete one of "
+                         "them.")
+        else:
+            entries[words] = start
+        entry.clear()
+
+    for n, line in enumerate(text.split("\n"), 1):
+        if line.startswith("## "):
+            end_entry()
+            release = line[3:].strip()
+            headings = {}
+        elif line.startswith("### "):
+            end_entry()
+            name = line[4:].strip()
+            if name in headings:
+                found.append(f"CHANGELOG.md line {n}: the heading \"{line}\" "
+                             f"is in release section \"{release}\" twice, here "
+                             f"and at line {headings[name]}; a merge kept "
+                             "both. Move the entries under this one to the "
+                             "first and delete this heading.")
+            else:
+                headings[name] = n
+        elif line.startswith("- "):
+            end_entry()
+            entry.append(line[2:])
+            start = n
+        elif entry and line[:1] in (" ", "\t") and line.strip():
+            entry.append(line)
+        else:
+            end_entry()
+    end_entry()
+    return found
 
 
 def c_declarations(text: str) -> list[str]:
@@ -292,8 +369,9 @@ def main() -> int:
     """Runs the check.
 
     Returns:
-        0 if it passes, 1 if an API changed with no line in the change
-        log, 2 if it couldn't be run.
+        0 if it passes, 1 if the change log holds a heading or an entry
+        twice or an API changed with no line in it, 2 if it couldn't be
+        run.
     """
     top = Path(git("rev-parse", "--show-toplevel"))
     ref = os.environ.get("CHANGELOG_BASE", "origin/main")
@@ -313,6 +391,14 @@ def main() -> int:
     def new(path: str) -> str | None:
         p = top / path
         return p.read_text(encoding="utf-8") if p.is_file() else None
+
+    twice = duplicates(new("CHANGELOG.md") or "")
+    if twice:
+        print("changelog-check: CHANGELOG.md holds something twice, as a union "
+              "merge (.gitattributes) can leave it:", file=sys.stderr)
+        for message in twice:
+            print(f"  {message}", file=sys.stderr)
+        return 1
 
     if (unreleased(old("CHANGELOG.md") or "") != unreleased(new("CHANGELOG.md")
                                                             or "")):

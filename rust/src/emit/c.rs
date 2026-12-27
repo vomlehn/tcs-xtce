@@ -20,10 +20,10 @@ use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{cal_raw_paths, expr_raw_paths, input_raw_paths};
 use tcsxtce_parse::model::{
     stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
-    Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal,
-    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Expr, Fill,
-    Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit, Local, Member,
-    MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
+    Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ConstantCheck,
+    ContextCal, CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding,
+    Expr, Fill, Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit, Local,
+    Member, MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
     Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
     VType, WholeArgument, NARROW_MAX_BYTES,
 };
@@ -31,7 +31,8 @@ use tcsxtce_parse::names::snake;
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
+    Walk,
 };
 use super::codec_plan::{
     element_is, guarded, kept_raws, walk_read, walk_write, Alternative, At,
@@ -5996,27 +5997,33 @@ impl<'m> CEmitter<'m> {
         if p.store == Store::Assign {
             self.line(&format!("h{id} = true;"), depth);
         }
-        if let Some(expected) = &lc.constant {
-            self.unchanged(lc, expected, depth);
+        for c in &lc.constant {
+            self.unchanged(lc, c, depth);
         }
     }
 
-    /// Writes the statements failing with XTCE_PK_CHANGED unless the
-    /// value just read of a parameter whose ParameterProperties give
-    /// dataSource constant is its current value, its initialValue, by
-    /// their canonical texts (`--resolve-open
-    /// constant-changed:runtime-error`, undefined 176).
+    /// Writes the statements failing with XTCE_PK_CHANGED unless the value
+    /// just read of a parameter whose ParameterProperties give dataSource
+    /// constant, or a member of it its initialValue gives, is what its
+    /// current value, its initialValue, gives it, by their canonical texts
+    /// (`--resolve-open constant-changed:runtime-error`, undefined 176).
     ///
     /// # Arguments
     ///
-    /// * `lc`       - The parameter's value, in `v<id>`.
-    /// * `expected` - The canonical text of its initialValue.
-    /// * `depth`    - The indentation level.
-    fn unchanged(&mut self, lc: &Local, expected: &str, depth: usize) {
+    /// * `lc`    - The parameter's value, in `v<id>`.
+    /// * `c`     - The check: the member, if any, and the canonical text
+    ///             it must have.
+    /// * `depth` - The indentation level.
+    fn unchanged(&mut self, lc: &Local, c: &ConstantCheck, depth: usize) {
         let id = lc.id;
+        let expected = &c.expected;
         // Room for the expected text and more, and for more than the
         // error keeps, so that a text cut short is another.
         let room = expected.len().max(tcsxtce::packet::FOUND_MAX) + 2;
+        let part = c
+            .idents(lc.vt())
+            .iter()
+            .fold(format!("v{id}"), |at, m| format!("{at}.{m}"));
         self.line("{", depth);
         let d = depth + 1;
         self.line(&format!("uint8_t c{id}[{room}];"), d);
@@ -6025,11 +6032,11 @@ impl<'m> CEmitter<'m> {
             d,
         );
         self.line(&format!("xtce_pk_text* t = &t{id};"), d);
-        self.describe_value(lc.vt(), &format!("v{id}"), d);
+        self.describe_value(c.part_type(lc.vt()), &part, d);
         self.line(
             &format!(
                 "XTCE_PK_TRY(xtce_pk_constant(t, {}, {}, r->err));",
-                cs(&lc.name),
+                cs(&c.name),
                 cs(expected)
             ),
             d,
@@ -8487,7 +8494,8 @@ impl<'m> CEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 1);
         let history = live.then(|| al.history());
         let mut depth = 1;
-        for step in context_steps(al, ContextMode::of(cx.m), live) {
+        let mode = ContextMode::of(cx.m);
+        for step in context_steps(al, mode, live) {
             match step {
                 Step::DeclareHit => self.line("bool hit = false;", depth),
                 Step::If(t) => {
@@ -8511,6 +8519,34 @@ impl<'m> CEmitter<'m> {
                     };
                     self.line(&format!("if ({c}) {{"), depth);
                     depth += 1;
+                }
+                Step::DeclareArm { stop } => {
+                    self.line("uint32_t arm = 0;", depth);
+                    if stop {
+                        self.line("bool stop = false;", depth);
+                    }
+                }
+                Step::IfOpen(t) => {
+                    let c = match t {
+                        Some(t) => format!(
+                            "lv == 0 && !stop && ({})",
+                            cx.terms(t, place)
+                        ),
+                        None => "lv == 0 && !stop".into(),
+                    };
+                    self.line(&format!("if ({c}) {{"), depth);
+                    depth += 1;
+                }
+                Step::Arm { index, hold } => {
+                    self.line(&format!("arm = {index};"), depth);
+                    if let Some(mc) = hold {
+                        self.line(
+                            &format!(
+                                "stop = xtce_pk_alarm_holds(s, {index}, {mc});"
+                            ),
+                            depth,
+                        );
+                    }
                 }
                 Step::IfNoHit => {
                     self.line("if (!hit) {", depth);
@@ -8585,7 +8621,14 @@ impl<'m> CEmitter<'m> {
                 self.line("if (carry)", 1);
                 self.line("return s->level;", 2);
             }
-            self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
+            if tracks_arm(al, mode, live) {
+                self.line(
+                    "return xtce_pk_alarm_update_from(s, lv, mv, mc, arm);",
+                    1,
+                );
+            } else {
+                self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
+            }
         } else {
             self.line("return lv;", 1);
         }

@@ -321,8 +321,8 @@ pub struct xtce_dyn_result {
     /// them (`PACKET`), the node, as its `xtce_dyn_node`'s `index`
     /// (`UNSUPPORTED`; `SIZE_MAX` for a value of a type), or the slot, as
     /// its `xtce_dyn_slot`'s `index`
-    /// (`COPIES`, `COMPUTED`, `REQUIRES`, `RAW_INPUT`, and `SET_RANGE`
-    /// from `xtce_dyn_store_set`); `SIZE_MAX` for none.
+    /// (`COPIES`, `COMPUTED`, `REQUIRES`, `RAW_INPUT`, `SET_HELD_TWICE`,
+    /// and `SET_RANGE` from `xtce_dyn_store_set`); `SIZE_MAX` for none.
     pub at: usize,
     /// For `XTCE_DYN_ERROR_REQUIRES`, `XTCE_DYN_ERROR_RAW_INPUT` and
     /// `XTCE_DYN_ERROR_SET_RANGE`, what the value is: an `XTCE_DYN_GOT_`
@@ -641,6 +641,11 @@ pub const XTCE_DYN_ERROR_NO_CHECK: i32 = 70;
 /// No value that an ArgumentAssignment of the meta-command's included
 /// containers assigns is at the place asked for.
 pub const XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT: i32 = 71;
+/// The packet committed holds more than one value of the parameter of
+/// slot `at`, and under `--resolve-open instance-zero:reject` which of
+/// them the store keeps is refused (contradictory 28); the store is left
+/// as it was.
+pub const XTCE_DYN_ERROR_SET_HELD_TWICE: i32 = 72;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -1063,6 +1068,14 @@ fn set_error(status: c_int, e: &SetError) -> xtce_dyn_result {
         SetError::Count { want } => (XTCE_DYN_ERROR_SET_COUNT, *want, 0),
         SetError::Short { need } => (XTCE_DYN_ERROR_SET_SHORT, *need, 0),
         SetError::Encode(p) => (XTCE_DYN_ERROR_SET_ENCODE, 0, packet_code(p)),
+        SetError::HeldTwice { slot } => {
+            let (mission, at) = Mission::slot_raw(*slot);
+            return xtce_dyn_result {
+                mission,
+                at,
+                ..fail(status, XTCE_DYN_ERROR_SET_HELD_TWICE)
+            };
+        }
         // A kind of error newer than this interface.
         _ => return fail(XTCE_DYN_STATUS_INTERNAL, XTCE_DYN_ERROR_UNKNOWN),
     };
@@ -1453,7 +1466,9 @@ fn describe(
 ) -> fmt::Result {
     let m = m.filter(|m| r.mission != 0 && number(m) == r.mission);
     let what = || LookupError::WHATS.get(r.n).copied().unwrap_or("name");
-    if r.error == XTCE_DYN_ERROR_SET_RANGE {
+    if r.error == XTCE_DYN_ERROR_SET_RANGE
+        || r.error == XTCE_DYN_ERROR_SET_HELD_TWICE
+    {
         if let Some((m, slot)) =
             m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?)))
         {
@@ -1462,6 +1477,9 @@ fn describe(
     }
     if let Some(e) = set_error_of(r) {
         return write!(f, "{e}");
+    }
+    if r.error == XTCE_DYN_ERROR_SET_HELD_TWICE {
+        return f.write_str(SetError::HELD_TWICE);
     }
     match r.error {
         XTCE_DYN_ERROR_NONE if r.status == XTCE_DYN_STATUS_OK => {
@@ -5127,8 +5145,10 @@ pub fn xtce_dyn_measure(
 ///
 /// # Returns
 ///
-/// Success, or `XTCE_DYN_STATUS_ARGUMENT` for a scratch of another
-/// mission.
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` for a scratch of another
+/// mission; or `XTCE_DYN_STATUS_SET` with `XTCE_DYN_ERROR_SET_HELD_TWICE`,
+/// the store left as it was, where the packet holds more than one value
+/// of a parameter under `--resolve-open instance-zero:reject`.
 #[ffi_export]
 pub fn xtce_dyn_commit(
     s: &mut xtce_dyn_store,
@@ -5136,6 +5156,9 @@ pub fn xtce_dyn_commit(
 ) -> xtce_dyn_result {
     guard(|| match s.s.commit(&scratch.s) {
         Ok(()) => OK,
+        Err(e @ SetError::HeldTwice { .. }) => {
+            set_error(XTCE_DYN_STATUS_SET, &e)
+        }
         Err(e) => set_error(XTCE_DYN_STATUS_ARGUMENT, &e),
     })
 }
@@ -6738,6 +6761,20 @@ mod tests {
         assert_eq!((o.present, o.error), (false, pk::XTCE_PK_UNDEFINED));
         let o = xtce_dyn_output::of(Derived::Absent);
         assert_eq!((o.present, o.error), (false, 0));
+    }
+
+    #[test]
+    fn a_parameter_held_twice_is_described_without_a_mission_too() {
+        // Without the mission the slot's name can't be given; the reason
+        // and the readings that relax it still are.
+        let r = xtce_dyn_result {
+            mission: 1,
+            at: 0,
+            ..fail(XTCE_DYN_STATUS_SET, XTCE_DYN_ERROR_SET_HELD_TWICE)
+        };
+        let mut text = String::new();
+        describe(&r, None, None, &mut text).unwrap();
+        assert_eq!(text, SetError::HELD_TWICE);
     }
 
     #[test]
