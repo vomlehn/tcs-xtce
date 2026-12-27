@@ -2,7 +2,8 @@
 //! taking a guard, reading entries, judging, committing and setting, and
 //! unpacking a packet whose IncludeCondition reads a string from the
 //! table and committing one that holds that string twice, and one
-//! whose IncludeCondition reads an earlier value of it from its ring, as
+//! whose IncludeCondition reads an earlier value of it from its ring,
+//! and saving the table into a buffer made at setup, as
 //! `docs/cvt-design.rst` asks ("Sizing and allocation"). A
 //! binary of its own, as it counts every allocation the process makes;
 //! one test, as tests on other threads would count too.
@@ -96,6 +97,7 @@ fn the_table_allocates_nothing_once_made() {
     let cvt = m.cvt(&CvtLimits::default()).unwrap();
     let mut scratch = m.scratch();
     let mut message = [0u8; 256];
+    let mut save = vec![0u8; cvt.save_size()];
     let before = ALLOCS.load(Ordering::Relaxed);
     for k in 0..10u8 {
         let packet = [k, k % 2, b'a', b'b', b'c', b'd', b'e', b'f', b'g', k];
@@ -160,6 +162,10 @@ fn the_table_allocates_nothing_once_made() {
             m.unpack_with(f, packet, &g, &mut scratch).unwrap();
         }
         cvt.commit(&scratch, Time(i64::from(k))).unwrap();
+        // A save, and a refusal of too small a buffer.
+        let n = cvt.save_into(&mut save).unwrap();
+        let e = cvt.save_into(&mut save[..n - 1]).unwrap_err();
+        let _ = m.describe_cvt_into(&e, &mut message);
     }
     let made = ALLOCS.load(Ordering::Relaxed) - before;
     assert_eq!(made, 0, "allocations after the table was made");

@@ -20,6 +20,7 @@ mod inputs;
 pub mod interp;
 mod metadata;
 mod node_meta;
+mod persist;
 mod streams;
 mod text;
 mod values;
@@ -51,8 +52,8 @@ pub use api::{
     Scratch, SetError, Shown, Source, Store, Unsupported,
 };
 pub use cvt::{
-    Cvt, CvtError, CvtLimits, CvtLook, CvtRead, Entry, Origin, State, Time,
-    Validity,
+    Cvt, CvtError, CvtLimits, CvtLook, CvtRead, Entry, Origin, SaveFormatError,
+    State, Time, Validity,
 };
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
@@ -1587,6 +1588,10 @@ pub struct Mission {
     /// mark it `readOnly`, which a current value table lets only its data
     /// source set.
     slot_read_only: std::sync::Arc<Vec<bool>>,
+    /// Whether each slot is of a parameter whose `persistence` is true,
+    /// as it is where left out: the slots a current value table's save
+    /// writes (`docs/cvt-design.rst`, Persistence).
+    slot_persistent: std::sync::Arc<Vec<bool>>,
     /// Each slot's raw type.
     slot_raw_types: std::sync::Arc<Vec<Arc<VType>>>,
     /// Each slot's raw storage, as it starts.
@@ -2488,6 +2493,8 @@ impl Mission {
         let mut params = Vec::new();
         // The slots of parameters marked readOnly.
         let mut read_only = Vec::new();
+        // The slots of the parameters whose values persist.
+        let mut persistent = Vec::new();
         for key in c.params.keys().to_vec() {
             let (ppath, p) = c.params.get(&key).unwrap().clone();
             let pkey = qname(&key);
@@ -2536,6 +2543,15 @@ impl Mission {
             if let (true, Ok((_, s))) = (ro, &got) {
                 let s: &Vec<usize> = s;
                 read_only.extend_from_slice(s);
+            }
+            // persistence is true where it is left out (XTCE 1.3 schema).
+            let keep = p
+                .parameter_properties
+                .as_ref()
+                .is_none_or(|pp| pp.persistence != Some(false));
+            if let (true, Ok((_, s))) = (keep, &got) {
+                let s: &Vec<usize> = s;
+                persistent.extend_from_slice(s);
             }
             params.push(Owner {
                 key: pkey,
@@ -2817,6 +2833,10 @@ impl Mission {
         for i in read_only {
             slot_read_only[i] = true;
         }
+        let mut slot_persistent = vec![false; slots.len()];
+        for i in persistent {
+            slot_persistent[i] = true;
+        }
         let slot_initials: Vec<Option<Lit>> =
             slots.iter().map(|s| s.initial.clone()).collect();
         // The pin tcsxtce-0 reads the issue as zero, but tcs-xtce 0's
@@ -3005,6 +3025,7 @@ impl Mission {
             slot_initials,
             slot_zeros,
             slot_read_only: Arc::new(slot_read_only),
+            slot_persistent: Arc::new(slot_persistent),
             slot_raw_types: Arc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Arc::new(slot_types),

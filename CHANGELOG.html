@@ -534,6 +534,17 @@ initialValue is one of them is the new
 by default, with readings <code>counts</code> and
 <code>not-counted</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/342">#342</a>)</p></li>
+<li><p>Saving and restoring the current value table, for parameters
+whose <code>persistence</code> is true: <code>Cvt::save_into</code>
+writes the recorded values with their records into a buffer the caller
+gives, of at most <code>Cvt::save_size</code> bytes, allocating nothing;
+<code>Mission::cvt_restored</code> makes a table from a save, the
+values’ origin <code>Origin::Restore</code>. A save is bound to the
+mission’s digest; another mission’s, another version’s or malformed
+bytes are refused (<code>CvtError::Digest</code>, <code>Version</code>,
+<code>Format</code> with <code>SaveFormatError</code>), and so is a
+buffer too small (<code>CvtError::TooSmall</code>). (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PR">#PR</a>)</p></li>
 <li><p>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
 19, each with its readings and a refusal by default, covering, by
 area:</p>

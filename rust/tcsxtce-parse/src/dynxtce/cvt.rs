@@ -83,6 +83,9 @@ pub enum Origin {
     DataSource,
     /// An operator's setting, made through the program.
     Operator,
+    /// A save of an earlier table, restored with
+    /// [`Mission::cvt_restored`].
+    Restore,
 }
 
 /// What a value's ValidityCondition gave.
@@ -123,7 +126,8 @@ pub enum CvtError {
     /// to measure a packet; committing it would record nothing.
     NoPacket,
     /// A setter may not give a value of this origin: a packet's values
-    /// are recorded by [`Cvt::commit`] only.
+    /// are recorded by [`Cvt::commit`] only, and a save's by
+    /// [`Mission::cvt_restored`].
     Origin {
         /// The slot.
         slot: SlotId,
@@ -168,10 +172,61 @@ pub enum CvtError {
         /// How many values before the latest were asked for.
         back: u32,
     },
+    /// The buffer given to [`Cvt::save_into`] is shorter than the save.
+    TooSmall {
+        /// How many bytes the save takes.
+        need: usize,
+    },
+    /// A save of another version of the format than this tcs-xtce
+    /// reads.
+    Version {
+        /// The version the save names.
+        saved: u16,
+        /// The version this tcs-xtce writes and reads.
+        supported: u16,
+    },
+    /// A save of a table of another mission: its digest, as `xtce-digest`
+    /// computes it, differs from the mission's.
+    Digest {
+        /// The digest the save names.
+        saved: [u8; crate::digest::DIGEST_SIZE],
+        /// The mission's.
+        mission: [u8; crate::digest::DIGEST_SIZE],
+    },
+    /// Bytes that aren't a save in the format, at the byte given.
+    Format {
+        /// Where in the bytes, counted from 0.
+        at: usize,
+        /// What is wrong there.
+        why: SaveFormatError,
+    },
     /// A thread panicked while it held the table's write lock, which can
     /// leave an entry half written; the table can't be read or written
     /// again.
     Poisoned,
+}
+
+/// What is wrong in bytes given to [`Mission::cvt_restored`] as a save.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SaveFormatError {
+    /// They don't start with the format's mark, so aren't a save.
+    Mark,
+    /// They end in the middle of what the format puts there.
+    Short,
+    /// A slot's number that the mission doesn't have.
+    Slot,
+    /// A slot of a parameter whose `persistence` is false, which a save
+    /// never holds.
+    NotPersistent,
+    /// A slot given a second time.
+    Twice,
+    /// A byte saying what follows that the format doesn't define.
+    Tag,
+    /// A string's bytes that aren't UTF-8.
+    Text,
+    /// Bytes after the last entry the save counts.
+    Trailing,
 }
 
 impl fmt::Display for CvtError {
@@ -253,6 +308,59 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
              instance of the mission's references to it reaches, and none \
              where no reference reads an earlier value. Read a later value"
         ),
+        CvtError::TooSmall { need } => write!(
+            f,
+            "the buffer is too small for the save of the current value \
+             table, which takes {need} bytes: make it as large as \
+             Cvt::save_size says"
+        ),
+        CvtError::Version { saved, supported } => write!(
+            f,
+            "the save is of version {saved} of the current value table's \
+             format, and this tcs-xtce reads version {supported}: restore \
+             it with the tcs-xtce that saved it"
+        ),
+        CvtError::Digest { saved, mission } => {
+            f.write_str(
+                "the save is of a table of another mission: its digest is ",
+            )?;
+            write_hex(f, saved)?;
+            f.write_str(" and the mission's is ")?;
+            write_hex(f, mission)?;
+            f.write_str(
+                ", as xtce-digest computes them; restore it with the \
+                 documents it was saved with",
+            )
+        }
+        CvtError::Format { at, why } => {
+            let what = match why {
+                SaveFormatError::Mark => {
+                    "they don't start with a save's mark, so aren't one"
+                }
+                SaveFormatError::Short => "they end in the middle of an entry",
+                SaveFormatError::Slot => {
+                    "a slot's number the mission doesn't have"
+                }
+                SaveFormatError::NotPersistent => {
+                    "a slot of a parameter whose persistence is false, which \
+                     a save never holds"
+                }
+                SaveFormatError::Twice => "a slot given a second time",
+                SaveFormatError::Tag => {
+                    "a byte saying what follows that the format doesn't \
+                     define"
+                }
+                SaveFormatError::Text => "a string's bytes that aren't UTF-8",
+                SaveFormatError::Trailing => {
+                    "bytes after the last entry the save counts"
+                }
+            };
+            write!(
+                f,
+                "the bytes aren't a save of the current value table: at byte \
+                 {at}, {what}. Restore only bytes Cvt::save_into wrote"
+            )
+        }
         CvtError::Poisoned => f.write_str(
             "a thread panicked while it was writing to the current value \
              table, which may hold a half-written entry and can't be used \
@@ -261,38 +369,59 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
     }
 }
 
+/// Writes bytes in lowercase hexadecimal.
+///
+/// # Arguments
+///
+/// * `f`     - Where the text goes.
+/// * `bytes` - The bytes.
+///
+/// # Returns
+///
+/// Ok.
+///
+/// # Errors
+///
+/// What writing to `f` gives.
+fn write_hex(f: &mut dyn fmt::Write, bytes: &[u8]) -> fmt::Result {
+    for b in bytes {
+        write!(f, "{b:02x}")?;
+    }
+    Ok(())
+}
+
 /// The record of every slot beside its value, in arrays made with the
 /// table, one element per slot.
 #[derive(Debug)]
-struct Records {
+pub(super) struct Records {
     /// What recorded each slot's value; `None` while it is `Unset` or
     /// `Initial`.
-    origin: Vec<Option<Origin>>,
+    pub(super) origin: Vec<Option<Origin>>,
     /// The time each slot's value was recorded with; `None` while it is
     /// `Unset` or `Initial`.
-    time: Vec<Option<Time>>,
+    pub(super) time: Vec<Option<Time>>,
     /// What each slot's ValidityCondition gave for its value.
-    validity: Vec<Validity>,
+    pub(super) validity: Vec<Validity>,
     /// How many values each slot has recorded, one more with each: a
     /// reader compares two to see whether a slot changed. 64 bits, which
     /// can't wrap in any mission's life.
-    sequence: Vec<u64>,
+    pub(super) sequence: Vec<u64>,
 }
 
 /// What a value of a slot was recorded with, besides the value: the
 /// record of the latest value, or of one in a ring of earlier values.
 #[derive(Debug, Clone, Copy)]
-struct Record {
+pub(super) struct Record {
     /// Whether it is set, and of which kind.
-    state: State,
+    pub(super) state: State,
     /// What recorded it.
-    origin: Option<Origin>,
+    pub(super) origin: Option<Origin>,
     /// The time it was recorded with.
-    time: Option<Time>,
+    pub(super) time: Option<Time>,
     /// What its ValidityCondition gave.
-    validity: Validity,
+    pub(super) validity: Validity,
     /// The slot's count of values recorded when it was.
-    sequence: u64,
+    pub(super) sequence: u64,
 }
 
 /// The earlier values of the slots that keep them, each slot's in a ring
@@ -445,11 +574,11 @@ impl Rings {
 
 /// What the table's lock guards: the values and their records.
 #[derive(Debug)]
-struct Table {
+pub(super) struct Table {
     /// The values: engineering, raw, and whether each is the initialValue.
-    store: Store,
+    pub(super) store: Store,
     /// The record of each slot's value.
-    records: Records,
+    pub(super) records: Records,
     /// The earlier values of the slots that keep them.
     rings: Rings,
 }
@@ -464,7 +593,7 @@ impl Table {
     /// # Returns
     ///
     /// The record.
-    fn record(&self, i: usize) -> Record {
+    pub(super) fn record(&self, i: usize) -> Record {
         let state = if self.store.values.val(i as i64).is_none() {
             State::Unset
         } else if self.store.from_initial[i] || self.records.sequence[i] == 0 {
@@ -503,7 +632,13 @@ impl Table {
 #[derive(Debug)]
 pub struct Cvt {
     /// The number of the mission it belongs to.
-    mission: u64,
+    pub(super) mission: u64,
+    /// The digest of the mission's documents, which a save names.
+    pub(super) digest: [u8; crate::digest::DIGEST_SIZE],
+    /// Whether each slot's value persists, which a save writes.
+    pub(super) persistent: Arc<Vec<bool>>,
+    /// The most bytes a save of the table takes.
+    pub(super) save_size: usize,
     /// Whether each slot is of a parameter marked `readOnly`.
     read_only: Arc<Vec<bool>>,
     /// For each container and meta-command, a parameter its packet holds
@@ -515,7 +650,7 @@ pub struct Cvt {
     /// initial-in-history:counts`).
     history_initial: bool,
     /// The values and their records, behind the table's own lock.
-    table: RwLock<Table>,
+    pub(super) table: RwLock<Table>,
 }
 
 /// One slot's entry, as a reader sees it: its value, raw value and
@@ -641,6 +776,9 @@ impl Mission {
         );
         Ok(Cvt {
             mission: self.id,
+            digest: self.digest,
+            persistent: Arc::clone(&self.slot_persistent),
+            save_size: self.save_size(),
             read_only: Arc::clone(&self.slot_read_only),
             held_twice: Arc::clone(&self.held_twice),
             history_initial: self.history_initial,
@@ -746,7 +884,9 @@ impl Cvt {
     /// # Errors
     ///
     /// Poisoned, if a thread panicked while it held the write lock.
-    fn write(&self) -> Result<RwLockWriteGuard<'_, Table>, CvtError> {
+    pub(super) fn write(
+        &self,
+    ) -> Result<RwLockWriteGuard<'_, Table>, CvtError> {
         self.table.write().map_err(|_| CvtError::Poisoned)
     }
 
@@ -875,7 +1015,7 @@ impl Cvt {
                 return Err(CvtError::ReadOnly { slot });
             }
             Origin::Operator => {}
-            Origin::Packet(_) => {
+            Origin::Packet(_) | Origin::Restore => {
                 return Err(CvtError::Origin { slot, origin: by });
             }
         }

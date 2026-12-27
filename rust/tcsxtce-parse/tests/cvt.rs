@@ -1,7 +1,9 @@
 //! Tests of the current value table (CVT), `docs/cvt-design.rst`: each
 //! field of an entry after a commit, a set, a left-out entry and a failed
-//! decode; the order of commits; who may set a readOnly parameter; and
-//! readers on several threads while another commits.
+//! decode; the order of commits; who may set a readOnly parameter;
+//! readers on several threads while another commits; and saving a table
+//! and making one from the save (Persistence, D8), with each refusal of
+//! bytes that aren't a save of the mission's table.
 
 mod xtce;
 
@@ -9,15 +11,16 @@ use std::sync::mpsc;
 use std::sync::{Arc, Barrier};
 
 use tcsxtce_parse::dynxtce::{
-    Cvt, CvtError, CvtLimits, CvtLook, Datum, Mission, Origin, State, Time,
-    Validity,
+    Cvt, CvtError, CvtLimits, CvtLook, Datum, Mission, Origin, SaveFormatError,
+    State, Time, Validity,
 };
 use xtce::{mission, runtime};
 
 /// Builds a mission: container C holds U8 P and U8 Q, then U8 R only
 /// when Q is 1; container D holds U8 Q alone. P has a ValidityCondition,
 /// true when Q is 1; R is marked readOnly; S, in no container, has the
-/// initialValue 5; T, in no container, is a string of 4 bytes.
+/// initialValue 5; T, in no container, is a string of 4 bytes; V, in no
+/// container, has persistence false.
 ///
 /// # Returns
 ///
@@ -41,6 +44,8 @@ fn read() -> Mission {
             <ParameterProperties readOnly="true"/></Parameter>
           <Parameter name="S" parameterTypeRef="U8" initialValue="5"/>
           <Parameter name="T" parameterTypeRef="Str"/>
+          <Parameter name="V" parameterTypeRef="U8">
+            <ParameterProperties persistence="false"/></Parameter>
         </ParameterSet>
         <ContainerSet>
           <SequenceContainer name="C"><EntryList>
@@ -379,4 +384,288 @@ fn readers_on_many_threads_see_whole_commits() {
         r.join().unwrap();
     }
     assert_eq!(int(&m, &cvt, "P"), Some(PACKETS - 1));
+}
+
+/// Makes a table of [`read`]'s mission holding a packet of C, judged
+/// valid, at time 10, T set to `abcd` by an operator at time 20, and V,
+/// which doesn't persist, set to 3; and saves it.
+///
+/// # Returns
+///
+/// The mission, the table, and the save.
+fn saved() -> (Mission, Cvt, Vec<u8>) {
+    let m = read();
+    let cvt = table(&m);
+    commit(&m, &cvt, "/Sat/C", &[1, 1, 9], 10);
+    let t = m.parameter(m.top(), "/Sat/T").unwrap();
+    cvt.set(t, Datum::Str("abcd"), Time(20), Origin::Operator)
+        .unwrap();
+    let v = m.parameter(m.top(), "/Sat/V").unwrap();
+    cvt.set(v, Datum::Int(3), Time(30), Origin::Operator)
+        .unwrap();
+    let mut buf = vec![0u8; cvt.save_size()];
+    let n = cvt.save_into(&mut buf).unwrap();
+    buf.truncate(n);
+    (m, cvt, buf)
+}
+
+#[test]
+fn a_restored_table_holds_the_saved_values_and_records() {
+    let (m, _, bytes) = saved();
+    let cvt = m.cvt_restored(&CvtLimits::default(), &bytes).unwrap();
+    let g = cvt.read().unwrap();
+    let at = |name: &str| m.parameter(m.top(), &format!("/Sat/{name}"));
+    let p = g.entry(at("P").unwrap()).unwrap();
+    assert_eq!(p.value, Some(Datum::Int(1)));
+    assert_eq!(p.state, State::Recorded);
+    assert_eq!(p.origin, Some(Origin::Restore));
+    assert_eq!((p.time, p.sequence), (Some(Time(10)), 1));
+    assert_eq!(p.validity, Validity::Valid);
+    assert_eq!(
+        g.entry(at("R").unwrap()).unwrap().value,
+        Some(Datum::Int(9))
+    );
+    let t = g.entry(at("T").unwrap()).unwrap();
+    assert_eq!(t.value, Some(Datum::Str("abcd")));
+    assert_eq!((t.time, t.origin), (Some(Time(20)), Some(Origin::Restore)));
+    // V doesn't persist: no value. S was never recorded: its
+    // initialValue, as a new table holds it.
+    assert_eq!(g.entry(at("V").unwrap()).unwrap().state, State::Unset);
+    let s = g.entry(at("S").unwrap()).unwrap();
+    assert_eq!((s.state, s.value), (State::Initial, Some(Datum::Int(5))));
+}
+
+#[test]
+fn a_restored_table_saves_the_same_values_again() {
+    let (m, _, bytes) = saved();
+    let cvt = m.cvt_restored(&CvtLimits::default(), &bytes).unwrap();
+    let mut again = vec![0u8; cvt.save_size()];
+    let n = cvt.save_into(&mut again).unwrap();
+    // The same but for each entry's origin, now a restore.
+    assert_eq!(n, bytes.len());
+    let restored = m.cvt_restored(&CvtLimits::default(), &again[..n]);
+    assert!(restored.is_ok(), "{restored:?}");
+}
+
+#[test]
+fn a_save_into_too_small_a_buffer_names_the_size_needed() {
+    let (m, cvt, bytes) = saved();
+    assert!(cvt.save_size() >= bytes.len());
+    let mut small = vec![0u8; bytes.len() - 1];
+    let got = cvt.save_into(&mut small);
+    assert_eq!(got, Err(CvtError::TooSmall { need: bytes.len() }));
+    let mut buf = [0u8; 256];
+    let (text, _) = m.describe_cvt_into(&got.unwrap_err(), &mut buf);
+    assert!(
+        text.contains(&format!("takes {} bytes", bytes.len())),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_restore_origin_is_refused_to_a_setter() {
+    let m = read();
+    let cvt = table(&m);
+    let s = m.parameter(m.top(), "/Sat/S").unwrap();
+    let got = cvt.set(s, Datum::Int(6), Time(5), Origin::Restore);
+    assert_eq!(
+        got,
+        Err(CvtError::Origin {
+            slot: s,
+            origin: Origin::Restore
+        })
+    );
+}
+
+/// Makes a table from bytes, which must be refused, and gives the error.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `bytes` - The bytes.
+///
+/// # Returns
+///
+/// The error.
+fn refused(m: &Mission, bytes: &[u8]) -> CvtError {
+    match m.cvt_restored(&CvtLimits::default(), bytes) {
+        Ok(_) => panic!("restored, but should be refused"),
+        Err(e) => e,
+    }
+}
+
+/// Where the first entry of a save starts: after the mark (8 bytes),
+/// the version (2), the digest (32) and the count (4).
+const FIRST: usize = 46;
+
+#[test]
+fn a_restore_refuses_bytes_without_the_mark() {
+    let (m, _, mut bytes) = saved();
+    bytes[0] = b'X';
+    let want = CvtError::Format {
+        at: 0,
+        why: SaveFormatError::Mark,
+    };
+    assert_eq!(refused(&m, &bytes), want);
+    assert_eq!(refused(&m, &[]), want);
+}
+
+#[test]
+fn a_restore_refuses_another_version() {
+    let (m, _, mut bytes) = saved();
+    bytes[8] = 2;
+    let got = refused(&m, &bytes);
+    assert_eq!(
+        got,
+        CvtError::Version {
+            saved: 2,
+            supported: 1
+        }
+    );
+}
+
+#[test]
+fn a_restore_refuses_another_missions_save_naming_both_digests() {
+    let (m, _, mut bytes) = saved();
+    bytes[10] ^= 0xff;
+    let got = refused(&m, &bytes);
+    let CvtError::Digest { saved, mission } = got else {
+        panic!("a digest's refusal, not {got:?}");
+    };
+    assert_eq!(saved[0], mission[0] ^ 0xff);
+    let mut buf = [0u8; 512];
+    let (text, _) = m.describe_cvt_into(&got, &mut buf);
+    let hex =
+        |d: &[u8]| d.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    assert!(text.contains(&hex(&saved)), "{text}");
+    assert!(text.contains(&hex(&mission)), "{text}");
+}
+
+#[test]
+fn a_restore_refuses_a_save_cut_short_or_with_bytes_after() {
+    let (m, _, bytes) = saved();
+    let got = refused(&m, &bytes[..bytes.len() - 1]);
+    assert!(
+        matches!(
+            got,
+            CvtError::Format {
+                why: SaveFormatError::Short,
+                ..
+            }
+        ),
+        "{got:?}"
+    );
+    let mut more = bytes.clone();
+    more.push(0);
+    let got = refused(&m, &more);
+    assert_eq!(
+        got,
+        CvtError::Format {
+            at: bytes.len(),
+            why: SaveFormatError::Trailing
+        }
+    );
+}
+
+#[test]
+fn a_restore_refuses_a_slot_it_has_not_or_that_does_not_persist() {
+    let (m, _, bytes) = saved();
+    let mut whys = Vec::new();
+    for slot in 0..64u32 {
+        let mut b = bytes.clone();
+        b[FIRST..FIRST + 4].copy_from_slice(&slot.to_le_bytes());
+        if let Err(CvtError::Format { at, why }) =
+            m.cvt_restored(&CvtLimits::default(), &b)
+        {
+            if at == FIRST {
+                whys.push(why);
+            }
+        }
+    }
+    // V's slot doesn't persist; a number past the last slot is none.
+    assert!(whys.contains(&SaveFormatError::NotPersistent), "{whys:?}");
+    assert!(whys.contains(&SaveFormatError::Slot), "{whys:?}");
+}
+
+/// Gives the bytes of a save's first entry: the slot, time, validity,
+/// sequence and origin (26 bytes), then a value and a raw value, each
+/// an integer's kind byte and 16 bytes or a 0.
+///
+/// # Arguments
+///
+/// * `bytes` - The save.
+///
+/// # Returns
+///
+/// The entry's bytes.
+fn first_entry(bytes: &[u8]) -> &[u8] {
+    let raw = FIRST + 26 + 17;
+    let end = if bytes[raw] == 0 { raw + 1 } else { raw + 17 };
+    &bytes[FIRST..end]
+}
+
+#[test]
+fn a_restore_refuses_a_slot_given_twice() {
+    let (m, _, bytes) = saved();
+    let entry = first_entry(&bytes).to_vec();
+    let mut b = bytes.clone();
+    let count = u32::from_le_bytes(b[42..46].try_into().unwrap()) + 1;
+    b[42..46].copy_from_slice(&count.to_le_bytes());
+    b.extend_from_slice(&entry);
+    let got = refused(&m, &b);
+    assert_eq!(
+        got,
+        CvtError::Format {
+            at: bytes.len(),
+            why: SaveFormatError::Twice
+        }
+    );
+}
+
+#[test]
+fn a_restore_refuses_an_undefined_validity_origin_or_kind() {
+    let (m, _, bytes) = saved();
+    // The validity, the origin and the value's kind.
+    for at in [FIRST + 12, FIRST + 21, FIRST + 26] {
+        let mut b = bytes.clone();
+        b[at] = 77;
+        let got = refused(&m, &b);
+        assert_eq!(
+            got,
+            CvtError::Format {
+                at,
+                why: SaveFormatError::Tag
+            },
+            "{at}"
+        );
+    }
+}
+
+#[test]
+fn a_restore_refuses_a_value_the_slot_refuses() {
+    // P's value as a boolean: the kind's byte and one byte, the rest of
+    // the integer's 16 dropped.
+    let (m, _, bytes) = saved();
+    let mut b = bytes[..FIRST + 26].to_vec();
+    b.extend_from_slice(&[6, 1]);
+    b.extend_from_slice(&bytes[FIRST + 26 + 17..]);
+    let got = refused(&m, &b);
+    assert!(matches!(got, CvtError::Set { .. }), "{got:?}");
+}
+
+#[test]
+fn a_restore_refuses_a_string_that_is_not_utf8() {
+    let (m, _, bytes) = saved();
+    // T's "abcd" is the only string: its bytes follow its length.
+    let at = bytes.windows(4).position(|w| w == b"abcd").unwrap();
+    let mut b = bytes.clone();
+    b[at] = 0xff;
+    let got = refused(&m, &b);
+    assert_eq!(
+        got,
+        CvtError::Format {
+            at,
+            why: SaveFormatError::Text
+        }
+    );
 }

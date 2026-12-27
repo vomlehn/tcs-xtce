@@ -1338,11 +1338,36 @@ of the earlier values is ``--resolve-open initial-in-history``'s
 its first copy among the earlier values; one that holds it more than
 twice is refused with ``HeldTwice``'s ``unbuilt`` set.
 
+**Saving and restoring.** A parameter's ``persistence``, true where it
+is left out, asks for its value to survive a restart as far as the
+implementation can or defines (XTCE 1.3 schema; CCSDS 660.1-G-2,
+4.3.3.8). tcs-xtce's extent: ``Cvt::save_into(&mut buf)`` writes, under
+the read lock and allocating nothing, the latest value of each slot of
+such a parameter that something recorded, with its raw value where it
+has one apart from it, its time, validity and sequence, after a header
+naming the format's version and the mission's digest, as
+``xtce-digest`` computes it. ``Cvt::save_size`` gives the most bytes a
+save takes, known when the table is made, so that the buffer can be
+made at setup; a buffer too small is refused with
+``CvtError::TooSmall``, naming the size. ``Mission::cvt_restored(&limits,
+&bytes)`` makes a table at setup, as ``Mission::cvt`` does, and gives it
+the saved values, each checked as ``Cvt::set`` checks one, with the
+origin ``Origin::Restore`` and the saved time, validity and sequence;
+every other slot starts with its ``initialValue``, or no value, and the
+earlier values a negative instance reads start empty. It refuses, and
+makes no table from, a save of another mission (``CvtError::Digest``,
+naming both digests), of another version of the format
+(``CvtError::Version``), bytes that aren't exactly a save
+(``CvtError::Format``, saying at which byte and what is wrong there),
+and a value the slot refuses (``CvtError::Set``). The format is
+described in ``tcsxtce-parse``'s ``dynxtce/persist.rs``. A save is
+bound to the documents, not to the ``--resolve-open`` readings: restore
+it into the mission read with the readings it was saved under.
+
 **What isn't built yet.** The readings of the design's points O3, O5
 and O6: a withheld value, a raw value of one no packet gave, and an
 algorithm's output, each refused for now, as `reading-undefined-168`_
-says. Snapshots, saving and restoring the table, the room of string and
-binary session variables beyond their SizeRangeInCharacters, and the
+says. Snapshots, the room of string and binary session variables beyond their SizeRangeInCharacters, and the
 C, C++ and Python bridges are planned, as the design says.
 
 

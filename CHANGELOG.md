@@ -302,6 +302,16 @@ fail; each says how to get the old behaviour back where there is a way.
   initial-in-history` (undefined 37), refused by default, with readings
   `counts` and `not-counted`.
   ([#342](https://github.com/vomlehn/tcs-xtce/pull/342))
+- Saving and restoring the current value table, for parameters whose
+  `persistence` is true: `Cvt::save_into` writes the recorded values
+  with their records into a buffer the caller gives, of at most
+  `Cvt::save_size` bytes, allocating nothing; `Mission::cvt_restored`
+  makes a table from a save, the values' origin `Origin::Restore`.
+  A save is bound to the mission's digest; another mission's, another
+  version's or malformed bytes are refused (`CvtError::Digest`,
+  `Version`, `Format` with `SaveFormatError`), and so is a buffer too
+  small (`CvtError::TooSmall`).
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:

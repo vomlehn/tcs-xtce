@@ -1637,7 +1637,7 @@ pub struct Store {
     /// Each slot's raw type.
     raw_types: Arc<Vec<Arc<VType>>>,
     /// The most bytes each string or binary slot holds.
-    caps: Arc<Vec<usize>>,
+    pub(super) caps: Arc<Vec<usize>>,
     /// Each slot's value.
     pub(super) values: Values,
     /// Each slot's raw value, where unpacking or `set_raw` gave one.
@@ -3082,6 +3082,47 @@ impl Store {
         self.program_set[i] = true;
         self.from_initial[i] = false;
         Ok(())
+    }
+
+    /// Gives a slot a value restored from a save of a current value
+    /// table, with the raw value saved with it, if one was: as
+    /// [`Store::set`] gives a value, checked as it checks one, but
+    /// recorded as unpacking records one, not as the program's.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot`  - The slot, which must be this store's mission's.
+    /// * `value` - The value.
+    /// * `raw`   - Its raw value, if the save holds one apart from it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::set`]'s, for the value; for the raw value, Kind or
+    /// OutOfRange, as putting it in the slot's raw storage refuses it.
+    pub(super) fn restore_slot(
+        &mut self,
+        slot: SlotId,
+        value: Datum<'_>,
+        raw: Option<Datum<'_>>,
+    ) -> Result<(), SetError> {
+        self.set(slot, value)?;
+        let i = slot.index;
+        self.program_set[i] = false;
+        let Some(raw) = raw else {
+            return Ok(());
+        };
+        let rt = self.raw_types[i].clone();
+        let mut x = self.raws.take(i as i64);
+        match put_datum(&rt, self.caps[i], &mut x, raw) {
+            Ok(()) => {
+                self.raws.put(i as i64, x);
+                Ok(())
+            }
+            Err(e) => {
+                self.raws.restore(i as i64, x);
+                Err(e)
+            }
+        }
     }
 
     /// Checks a value as [`Store::set`] or [`Store::set_raw`] checks it,
