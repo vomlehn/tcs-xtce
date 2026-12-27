@@ -1884,7 +1884,14 @@ fn idle_pattern_of_a_base_container() {
 fn idle_pattern_must_be_an_integer() {
     for bad in ["0xZZ", "0x", "AA", "1 2", "0b2", "12O"] {
         let why = invalid_under(&idle_gap(bad), "idle-pattern:whole-container");
-        assert!(why.contains("is not an integer as XTCE writes"), "{why}");
+        // The check against the schema refuses it, first.
+        assert!(
+            why.contains(&format!(
+                "attribute idlePattern of <SequenceContainer> is \"{bad}\", \
+                 which isn't a whole number"
+            )),
+            "{why}"
+        );
     }
 }
 
