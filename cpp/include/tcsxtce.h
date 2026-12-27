@@ -13148,6 +13148,9 @@ int xtce_tree_equal(const xtce_space_system_type* a,
 #define XTCE_DYN_STATUS_ARGUMENT (-6)
 /* The codec failed inside; this is a bug. */
 #define XTCE_DYN_STATUS_INTERNAL (-7)
+/* A current value table refused the call, or its save couldn't be
+ * restored. */
+#define XTCE_DYN_STATUS_TABLE (-8)
 
 /* The kind of value an xtce_dyn_datum holds: an XTCE_DYN_KIND_ constant. */
 typedef int32_t xtce_dyn_kind;
@@ -13205,6 +13208,10 @@ typedef struct xtce_dyn_read_error xtce_dyn_read_error;
 typedef struct xtce_dyn_store xtce_dyn_store;
 /* A packet decoded and not yet committed. */
 typedef struct xtce_dyn_scratch xtce_dyn_scratch;
+/* A current value table: the latest value of every slot of a mission,
+ * with what recorded it and when.  Any number of threads may use it at
+ * once. */
+typedef struct xtce_dyn_cvt xtce_dyn_cvt;
 /* The alarm state that change ranges and minimum violations count. */
 typedef struct xtce_dyn_monitor xtce_dyn_monitor;
 /* A stream's frame synchronizer, which keeps its mission alive. */
@@ -13602,6 +13609,92 @@ typedef struct xtce_dyn_result {
 /* No value that an ArgumentAssignment of the meta-command's included
  * containers assigns is at the place asked for. */
 #define XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT 71
+/* The scratch holds no packet decoded whole, so there is nothing to
+ * commit. */
+#define XTCE_DYN_ERROR_CVT_NO_PACKET 72
+/* A setter may not give a value of the origin `n`, an XTCE_DYN_ORIGIN_
+ * code, to the slot `at`. */
+#define XTCE_DYN_ERROR_CVT_ORIGIN 73
+/* The slot `at` is of a parameter marked readOnly, which only its data
+ * source may set. */
+#define XTCE_DYN_ERROR_CVT_READ_ONLY 74
+/* The packet of the node `node` holds the parameter of the slot `at` more
+ * than once, or in an entry of its own, and a condition reads the
+ * parameter from the table: `n` is 1 where recording it is not yet
+ * supported, 0 where --resolve-open instance-zero:reject refuses it. */
+#define XTCE_DYN_ERROR_CVT_HELD_TWICE 75
+/* The table keeps fewer than `n` values of the slot `at` before its
+ * latest. */
+#define XTCE_DYN_ERROR_CVT_NOT_KEPT 76
+/* The buffer given for a save is shorter than the `n` bytes it takes. */
+#define XTCE_DYN_ERROR_CVT_TOO_SMALL 77
+/* The save is of version `n` of the format; this library reads version
+ * `got_i`. */
+#define XTCE_DYN_ERROR_CVT_VERSION 78
+/* The save is of a table of another mission: its digest isn't the
+ * mission's.  The `why` of xtce_dyn_cvt_restored names both digests. */
+#define XTCE_DYN_ERROR_CVT_DIGEST 79
+/* The bytes aren't a save: at byte `n`, what `packet`, an XTCE_DYN_SAVE_
+ * code, says. */
+#define XTCE_DYN_ERROR_CVT_FORMAT 80
+/* A thread panicked while it was writing to the table, which can't be
+ * used again. */
+#define XTCE_DYN_ERROR_CVT_POISONED 81
+/* The buffer given for an entry's bytes is shorter than the `n` bytes its
+ * value and raw value take. */
+#define XTCE_DYN_ERROR_CVT_ENTRY_ROOM 82
+
+/* What is wrong in bytes given as a save, in the `packet` of a result of
+ * XTCE_DYN_ERROR_CVT_FORMAT. */
+/* They don't start with a save's mark. */
+#define XTCE_DYN_SAVE_MARK 0
+/* They end in the middle of an entry. */
+#define XTCE_DYN_SAVE_SHORT 1
+/* A slot's number the mission doesn't have. */
+#define XTCE_DYN_SAVE_SLOT 2
+/* A slot of a parameter whose persistence is false. */
+#define XTCE_DYN_SAVE_NOT_PERSISTENT 3
+/* A slot given a second time. */
+#define XTCE_DYN_SAVE_TWICE 4
+/* A byte saying what follows that the format doesn't define. */
+#define XTCE_DYN_SAVE_TAG 5
+/* A string's bytes that aren't UTF-8. */
+#define XTCE_DYN_SAVE_TEXT 6
+/* Bytes after the last entry the save counts. */
+#define XTCE_DYN_SAVE_TRAILING 7
+
+/* Whether a table's slot holds a value, and of which kind: an
+ * xtce_dyn_table_entry's `state`. */
+/* Nothing has given the slot a value, and it has no initialValue. */
+#define XTCE_DYN_STATE_UNSET 0
+/* The slot holds its initialValue, nothing having recorded a value. */
+#define XTCE_DYN_STATE_INITIAL 1
+/* A packet or a setter recorded the value. */
+#define XTCE_DYN_STATE_RECORDED 2
+
+/* What recorded a table's value: an xtce_dyn_table_entry's `origin`, and what
+ * xtce_dyn_cvt_set is given. */
+/* Nothing: the slot is unset or holds its initialValue. */
+#define XTCE_DYN_ORIGIN_NONE 0
+/* A packet, committed with xtce_dyn_cvt_commit, of the entry's `node`. */
+#define XTCE_DYN_ORIGIN_PACKET 1
+/* The program, speaking for the parameter's data source: the one origin
+ * that may set a readOnly parameter. */
+#define XTCE_DYN_ORIGIN_DATA_SOURCE 2
+/* An operator's setting, made through the program. */
+#define XTCE_DYN_ORIGIN_OPERATOR 3
+/* A save of an earlier table, restored with xtce_dyn_cvt_restored. */
+#define XTCE_DYN_ORIGIN_RESTORE 4
+
+/* What a table's value's ValidityCondition gave: an xtce_dyn_table_entry's
+ * `validity`. */
+/* The parameter has no ValidityCondition, or it wasn't evaluated for the
+ * value. */
+#define XTCE_DYN_VALIDITY_UNJUDGED 0
+/* The ValidityCondition held. */
+#define XTCE_DYN_VALIDITY_VALID 1
+/* The ValidityCondition didn't hold. */
+#define XTCE_DYN_VALIDITY_INVALID 2
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -17586,6 +17679,293 @@ xtce_dyn_datum xtce_dyn_bytes_datum(xtce_dyn_kind kind, xtce_bytes_ref bytes);
 #define xtce_dyn_bytes_datum(kind, bytes, n) \
 	xtce_dyn_bytes_datum((kind), XTCE_REF0(bytes, n))
 
+/* --- current value tables --- */
+
+/* What a program states, when a table is made, that the mission can't say
+ * about the table's room: nothing yet. */
+typedef struct xtce_dyn_cvt_limits {
+	/* Room for what a later version adds; 0. */
+	uint64_t reserved[4];
+} xtce_dyn_cvt_limits;
+
+/* One slot's entry, copied out of a table: its value, raw value and
+ * record.  Its bytes are in the buffer the caller gave. */
+typedef struct xtce_dyn_table_entry {
+	/* Whether the slot holds a value, and of which kind: an
+	 * XTCE_DYN_STATE_ code. */
+	int32_t state;
+	/* The engineering (calibrated) value; an integer 0 while the state
+	 * is XTCE_DYN_STATE_UNSET. */
+	xtce_dyn_datum value;
+	/* Whether the slot has a raw value: an XTCE_DYN_RAW_ code. */
+	xtce_dyn_raw_state raw_state;
+	/* The raw value, where raw_state is XTCE_DYN_RAW_VALUE; an integer 0
+	 * otherwise. */
+	xtce_dyn_datum raw;
+	/* What recorded the value: an XTCE_DYN_ORIGIN_ code. */
+	int32_t origin;
+	/* For XTCE_DYN_ORIGIN_PACKET, the packet's container or
+	 * meta-command; no node of any mission (mission 0) otherwise. */
+	xtce_dyn_node node;
+	/* The time the value was recorded with, in the nanoseconds from an
+	 * epoch the program chose that it gave; 0 unless the state is
+	 * XTCE_DYN_STATE_RECORDED. */
+	int64_t time;
+	/* What the value's ValidityCondition gave: an XTCE_DYN_VALIDITY_
+	 * code. */
+	int32_t validity;
+	/* How many values the slot has recorded: 0 while it is unset or
+	 * holds its initialValue, one more with each value recorded. */
+	uint64_t sequence;
+	/* The bytes the value and the raw value take in the buffer,
+	 * together: more than the buffer holds where the call failed with
+	 * XTCE_DYN_ERROR_CVT_ENTRY_ROOM. */
+	size_t need;
+} xtce_dyn_table_entry;
+
+/* Each function takes the table's lock for the call alone: an entry is
+ * copied out, a string's, binary value's or wide integer's bytes into a
+ * buffer the caller gives, so nothing the caller holds borrows from the
+ * table.  Two entries read by two calls may therefore be of two states of
+ * the table; a reader that must know compares their sequences. */
+
+/** Makes a current value table for a mission, with an entry for every
+ * slot, each holding its initialValue where it has one, and every ring of
+ * earlier values the mission's references read, so that nothing the table
+ * does afterwards allocates.
+ *
+ * @param m       The mission.
+ * @param limits  What the program states about the table's room, or NULL
+ *                for nothing.
+ * @param out     Where the table goes, to free with xtce_dyn_cvt_free;
+ *                NULL on failure.
+ * @return        Success, XTCE_DYN_STATUS_TABLE, or
+ *                XTCE_DYN_STATUS_INTERNAL. */
+xtce_dyn_result xtce_dyn_cvt_new(const xtce_dyn_mission* m,
+				 const xtce_dyn_cvt_limits* limits,
+				 xtce_dyn_cvt** out);
+
+/** Frees a current value table.
+ *
+ * @param t  The table, or NULL. */
+void xtce_dyn_cvt_free(xtce_dyn_cvt* t);
+
+/** Copies a slot's entry out of a table: its value, raw value and record,
+ * as one state of the table; called as (t, h, out, buf, cap).
+ *
+ * @param t    The table.
+ * @param h    The slot.
+ * @param out  Where the entry goes; an unset slot's on failure.
+ * @param buf  Where a string's, binary value's or wide integer's bytes go,
+ *             the value's first, then the raw value's; the entry's datums
+ *             point into it.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT for a slot of another
+ *             mission, or with XTCE_DYN_ERROR_CVT_ENTRY_ROOM for a buffer
+ *             too small for the bytes, whose count the result's `n` and
+ *             the entry's `need` give, the rest of the entry given all the
+ *             same; XTCE_DYN_STATUS_TABLE for a poisoned table. */
+xtce_dyn_result xtce_dyn_cvt_entry(const xtce_dyn_cvt* t, xtce_dyn_slot h,
+				   xtce_dyn_table_entry* out, xtce_bytes_mut buf);
+#define xtce_dyn_cvt_entry(t, h, out, buf, cap) \
+	xtce_dyn_cvt_entry((t), (h), (out), XTCE_MUTN_(buf, cap))
+
+/** Copies a value recorded before a slot's latest out of a table, from the
+ * slot's ring of earlier values: what a negative instance reads; called
+ * as (t, h, back, out, buf, cap).
+ *
+ * @param t     The table.
+ * @param h     The slot.
+ * @param back  How many values before the latest: 1 for the one before
+ *              it.
+ * @param out   Where the entry goes: an unset one while fewer values than
+ *              that have come, and on failure.
+ * @param buf   Where its bytes go, as xtce_dyn_cvt_entry puts them.
+ * @return      As xtce_dyn_cvt_entry's; XTCE_DYN_STATUS_TABLE with
+ *              XTCE_DYN_ERROR_CVT_NOT_KEPT for more values back than the
+ *              table keeps of the slot, or 0. */
+xtce_dyn_result xtce_dyn_cvt_earlier(const xtce_dyn_cvt* t, xtce_dyn_slot h,
+				     uint32_t back, xtce_dyn_table_entry* out,
+				     xtce_bytes_mut buf);
+#define xtce_dyn_cvt_earlier(t, h, back, out, buf, cap) \
+	xtce_dyn_cvt_earlier((t), (h), (back), (out), XTCE_MUTN_(buf, cap))
+
+/** Records the values of the packet last unpacked into a scratch in a
+ * table, all at once: each slot the packet set gets the packet's value,
+ * origin XTCE_DYN_ORIGIN_PACKET, the time given, and one more in its
+ * sequence.
+ *
+ * @param t        The table.
+ * @param scratch  What unpacking gave.
+ * @param time     The time to record the values with, in nanoseconds from
+ *                 an epoch the program chooses.
+ * @return         Success; XTCE_DYN_STATUS_ARGUMENT for a scratch of
+ *                 another mission; XTCE_DYN_STATUS_TABLE for a scratch
+ *                 with no packet decoded whole, a packet holding a
+ *                 parameter conditions read from the table more than
+ *                 once, or a poisoned table.  The table is unchanged after
+ *                 a failure. */
+xtce_dyn_result xtce_dyn_cvt_commit(const xtce_dyn_cvt* t,
+				    const xtce_dyn_scratch* scratch,
+				    int64_t time);
+
+/** Records a value the program gives for a slot in a table: the value, the
+ * origin and time given, and one more in its sequence.  Its raw value is as
+ * xtce_dyn_store_set leaves it: the value itself where its type has no
+ * calibrator, and none until something encodes it for a calibrated value
+ * or a time.
+ *
+ * @param t       The table.
+ * @param h       The slot.
+ * @param d       The value.
+ * @param time    The time to record it with.
+ * @param origin  What gives it: XTCE_DYN_ORIGIN_DATA_SOURCE or
+ *                XTCE_DYN_ORIGIN_OPERATOR.
+ * @return        Success; XTCE_DYN_STATUS_ARGUMENT for a slot of another
+ *                mission or a NULL value; XTCE_DYN_STATUS_SET for a value
+ *                the slot can't hold; XTCE_DYN_STATUS_TABLE for another
+ *                origin, a readOnly parameter set other than as its data
+ *                source, or a poisoned table.  The table is unchanged
+ *                after a failure. */
+xtce_dyn_result xtce_dyn_cvt_set(const xtce_dyn_cvt* t, xtce_dyn_slot h,
+				 const xtce_dyn_datum* d, int64_t time,
+				 int32_t origin);
+
+/** Gives the most bytes a save of a table takes, fixed when it is made.
+ *
+ * @param t  The table.
+ * @return   The bytes. */
+size_t xtce_dyn_cvt_save_size(const xtce_dyn_cvt* t);
+
+/** Saves a table's persistent values into a buffer, as one state of the
+ * table, for xtce_dyn_cvt_restored to read back: every entry of a
+ * parameter whose persistence isn't false, with its record, and the
+ * mission's digest; called as (t, buf, cap, len).
+ *
+ * @param t    The table.
+ * @param buf  Where the save goes: xtce_dyn_cvt_save_size bytes are always
+ *             enough.
+ * @param len  Where the bytes the save took go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_TABLE for a buffer too small, with
+ *             the bytes needed in the result's `n`, or a poisoned
+ *             table. */
+xtce_dyn_result xtce_dyn_cvt_save(const xtce_dyn_cvt* t, xtce_bytes_mut buf,
+				  size_t* len);
+#define xtce_dyn_cvt_save(t, buf, cap, len) \
+	xtce_dyn_cvt_save((t), XTCE_MUTN_(buf, cap), (len))
+
+/** Makes a current value table from a save of one, as xtce_dyn_cvt_save
+ * wrote it: each saved entry with its value, raw value and record, of
+ * origin XTCE_DYN_ORIGIN_RESTORE; every other entry as xtce_dyn_cvt_new
+ * makes it; called as (m, limits, bytes, n, out, why, why_cap, why_len).
+ *
+ * @param m        The mission, whose documents must be those the save was
+ *                 made with.
+ * @param limits   As xtce_dyn_cvt_new's.
+ * @param bytes    The save.
+ * @param out      Where the table goes, to free with xtce_dyn_cvt_free;
+ *                 NULL on failure.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming both digests of a save of another
+ *                 mission.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success; XTCE_DYN_STATUS_TABLE for bytes that aren't a
+ *                 save, a save of another version of the format, or of
+ *                 another mission; XTCE_DYN_STATUS_SET for a saved value
+ *                 its slot refuses. */
+xtce_dyn_result xtce_dyn_cvt_restored(const xtce_dyn_mission* m,
+				      const xtce_dyn_cvt_limits* limits,
+				      xtce_bytes_ref bytes, xtce_dyn_cvt** out,
+				      xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_cvt_restored(m, limits, bytes, n, out, why, why_cap,    \
+			      why_len)                                   \
+	xtce_dyn_cvt_restored((m), (limits), XTCE_REF0(bytes, n), (out), \
+			      XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Unpacks a packet as xtce_dyn_unpack does, reading each value a
+ * condition of it reads that the packet doesn't hold from a current value
+ * table, under the table's read lock for the call; called as (m, n, data,
+ * len, t, scratch, out).
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command.
+ * @param data     The packet.
+ * @param t        The table.
+ * @param scratch  Where its values go.
+ * @param out      Where the node it turned out to be goes, or NULL.
+ * @return         As xtce_dyn_unpack's; XTCE_DYN_STATUS_TABLE for a
+ *                 poisoned table. */
+xtce_dyn_result xtce_dyn_unpack_with(const xtce_dyn_mission* m,
+				     xtce_dyn_node n, xtce_bytes_ref data,
+				     const xtce_dyn_cvt* t,
+				     xtce_dyn_scratch* scratch,
+				     xtce_dyn_node* out);
+#define xtce_dyn_unpack_with(m, n, data, len, t, scratch, out)            \
+	xtce_dyn_unpack_with((m), (n), XTCE_REF0(data, len), (t), (scratch), \
+			     (out))
+
+/** Recognises and unpacks a packet as xtce_dyn_classify does, reading each
+ * value a condition of it reads that the packet doesn't hold from a
+ * current value table, under the table's read lock for the call; called
+ * as (m, n, data, len, t, scratch, out).
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command to start from.
+ * @param data     The packet.
+ * @param t        The table.
+ * @param scratch  Where its values go.
+ * @param out      Where the node it turned out to be goes, or NULL.
+ * @return         As xtce_dyn_classify's; XTCE_DYN_STATUS_TABLE for a
+ *                 poisoned table. */
+xtce_dyn_result xtce_dyn_classify_with(const xtce_dyn_mission* m,
+				       xtce_dyn_node n, xtce_bytes_ref data,
+				       const xtce_dyn_cvt* t,
+				       xtce_dyn_scratch* scratch,
+				       xtce_dyn_node* out);
+#define xtce_dyn_classify_with(m, n, data, len, t, scratch, out)       \
+	xtce_dyn_classify_with((m), (n), XTCE_REF0(data, len), (t),    \
+			       (scratch), (out))
+
+/** Measures a packet as xtce_dyn_measure does, reading each value a
+ * condition of it reads that the packet doesn't hold from a current value
+ * table, under the table's read lock for the call; called as (m, n, data,
+ * len, t, scratch, what, count).
+ *
+ * @param m        The mission.
+ * @param n        The container.
+ * @param data     The bytes so far.
+ * @param t        The table.
+ * @param scratch  Working space.
+ * @param what     Where what was found goes: an XTCE_DYN_MEASURED_
+ *                 constant.
+ * @param count    Where its count goes.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_measure_with(const xtce_dyn_mission* m,
+				      xtce_dyn_node n, xtce_bytes_ref data,
+				      const xtce_dyn_cvt* t,
+				      xtce_dyn_scratch* scratch,
+				      xtce_dyn_measured* what, size_t* count);
+#define xtce_dyn_measure_with(m, n, data, len, t, scratch, what, count)  \
+	xtce_dyn_measure_with((m), (n), XTCE_REF0(data, len), (t),       \
+			      (scratch), (what), (count))
+
+/** Packs a packet as xtce_dyn_pack does, reading each value a condition of
+ * it reads that the packet doesn't carry, such as a command container
+ * entry's IncludeCondition on a parameter, from a current value table,
+ * under the table's read lock for the call.
+ *
+ * @param m    The mission.
+ * @param n    The container or meta-command.
+ * @param s    The store of the packet's values.
+ * @param t    The table.
+ * @param out  Where the packet's bytes go: the store's, valid until it is
+ *             next packed with or freed.
+ * @return     As xtce_dyn_pack's; XTCE_DYN_STATUS_TABLE for a poisoned
+ *             table. */
+xtce_dyn_result xtce_dyn_pack_with(const xtce_dyn_mission* m,
+				   xtce_dyn_node n, xtce_dyn_store* s,
+				   const xtce_dyn_cvt* t, xtce_bytes_ref* out);
+
 /* --- alarms and algorithms' outputs --- */
 
 /** Called with each alarm's level.
@@ -21034,6 +21414,202 @@ inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
 						  xtce_dyn_node n, Store& s) {
 	xtce_bytes_ref out;
 	xtce_dyn_result r = xtce_dyn_pack(m.get(), n, s.get(), &out);
+	return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
+}
+
+/* A current value table: the latest value of every slot of a mission, with
+ * what recorded it and when, over xtce_dyn_cvt.  Each call takes the
+ * table's lock for the call alone, so any number of threads may use one
+ * table at once. */
+class Cvt : public Owned<xtce_dyn_cvt, xtce_dyn_cvt_free> {
+public:
+	/** Makes a table for a mission, with all the room it will need.
+	 *
+	 * @param m  The mission.
+	 * @return   The table, or why it couldn't be made. */
+	static Result<Cvt> make(const Mission& m) {
+		xtce_dyn_cvt* t = nullptr;
+		xtce_dyn_result r = xtce_dyn_cvt_new(m.get(), nullptr, &t);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		return Cvt(t);
+	}
+
+	/** Makes a table from a save of one, as save() wrote it.
+	 *
+	 * @param m      The mission, whose documents must be those the save
+	 *               was made with.
+	 * @param bytes  The save.
+	 * @return       The table, or why it couldn't be made, with the whole
+	 *               message, which names both digests of a save of
+	 *               another mission. */
+	static Result<Cvt> restored(const Mission& m,
+				    std::span<const std::uint8_t> bytes) {
+		auto t = look<xtce_dyn_cvt*>([&](xtce_dyn_cvt** out, char* b,
+						 std::size_t n,
+						 std::size_t* len) {
+			return xtce_dyn_cvt_restored(m.get(), nullptr,
+						     bytes.data(), bytes.size(),
+						     out, b, n, len);
+		});
+		if (!t) return std::unexpected(std::move(t.error()));
+		return Cvt(*t);
+	}
+
+	/** Copies a slot's entry out, as one state of the table.
+	 *
+	 * @param h    The slot.
+	 * @param buf  Where a string's, binary value's or wide integer's
+	 *             bytes go; the entry's datums point into it.
+	 * @return     The entry, or why it can't be given. */
+	Result<xtce_dyn_table_entry> entry(xtce_dyn_slot h,
+				     std::span<std::uint8_t> buf = {}) const {
+		xtce_dyn_table_entry e{};
+		xtce_dyn_result r = xtce_dyn_cvt_entry(get(), h, &e, buf.data(),
+						       buf.size());
+		return check(r, std::move(e));
+	}
+
+	/** Copies a value recorded before a slot's latest out, from the
+	 * slot's ring of earlier values.
+	 *
+	 * @param h     The slot.
+	 * @param back  How many values before the latest: 1 for the one
+	 *              before it.
+	 * @param buf   Where its bytes go, as entry() puts them.
+	 * @return      The entry, unset while fewer values than that have
+	 *              come, or why it can't be given. */
+	Result<xtce_dyn_table_entry> earlier(xtce_dyn_slot h, std::uint32_t back,
+				       std::span<std::uint8_t> buf = {}) const {
+		xtce_dyn_table_entry e{};
+		xtce_dyn_result r = xtce_dyn_cvt_earlier(get(), h, back, &e,
+							 buf.data(),
+							 buf.size());
+		return check(r, std::move(e));
+	}
+
+	/** Records the values of the packet last unpacked into a scratch.
+	 *
+	 * @param s     The scratch.
+	 * @param time  The time to record them with, in nanoseconds from an
+	 *              epoch the program chooses.
+	 * @return      Nothing, or why they couldn't be. */
+	Result<void> commit(const Scratch& s, std::int64_t time) const {
+		return check(xtce_dyn_cvt_commit(get(), s.get(), time));
+	}
+
+	/** Records a value the program gives for a slot.
+	 *
+	 * @param h       The slot.
+	 * @param d       The value.
+	 * @param time    The time to record it with.
+	 * @param origin  XTCE_DYN_ORIGIN_DATA_SOURCE or
+	 *                XTCE_DYN_ORIGIN_OPERATOR.
+	 * @return        Nothing, or why it couldn't be. */
+	Result<void> set(xtce_dyn_slot h, const xtce_dyn_datum& d,
+			 std::int64_t time, std::int32_t origin) const {
+		return check(xtce_dyn_cvt_set(get(), h, &d, time, origin));
+	}
+
+	/** Gives the most bytes a save of the table takes.
+	 *
+	 * @return  The bytes. */
+	std::size_t save_size() const noexcept {
+		return xtce_dyn_cvt_save_size(get());
+	}
+
+	/** Saves the table's persistent values into a buffer.
+	 *
+	 * @param buf  Where the save goes: save_size() bytes are always
+	 *             enough.
+	 * @return     The bytes the save took, or why it couldn't be made. */
+	Result<std::size_t> save(std::span<std::uint8_t> buf) const {
+		std::size_t len = 0;
+		xtce_dyn_result r =
+			xtce_dyn_cvt_save(get(), buf.data(), buf.size(), &len);
+		return check(r, std::move(len));
+	}
+
+private:
+	/** Holds a table.
+	 *
+	 * @param t  The table, which this frees. */
+	explicit Cvt(xtce_dyn_cvt* t) noexcept : Owned(t) {}
+};
+
+/** Unpacks a packet as unpack() does, reading each value a condition of it
+ * reads that the packet doesn't hold from a current value table.
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command.
+ * @param data     The packet.
+ * @param t        The table.
+ * @param scratch  Where its values go.
+ * @return         The node it turned out to be, or why it didn't unpack. */
+inline Result<xtce_dyn_node> unpack_with(const Mission& m, xtce_dyn_node n,
+					 std::span<const std::uint8_t> data,
+					 const Cvt& t, Scratch& scratch) {
+	xtce_dyn_node got{};
+	return check(xtce_dyn_unpack_with(m.get(), n, data.data(),
+					  data.size(), t.get(), scratch.get(),
+					  &got),
+		     std::move(got));
+}
+
+/** Recognises and unpacks a packet as classify() does, reading each value
+ * a condition of it reads that the packet doesn't hold from a current
+ * value table.
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command to start from.
+ * @param data     The packet.
+ * @param t        The table.
+ * @param scratch  Where its values go.
+ * @return         The node it turned out to be, or why it didn't unpack. */
+inline Result<xtce_dyn_node> classify_with(const Mission& m, xtce_dyn_node n,
+					   std::span<const std::uint8_t> data,
+					   const Cvt& t, Scratch& scratch) {
+	xtce_dyn_node got{};
+	return check(xtce_dyn_classify_with(m.get(), n, data.data(),
+					    data.size(), t.get(),
+					    scratch.get(), &got),
+		     std::move(got));
+}
+
+/** Measures a packet as measure() does, reading each value a condition of
+ * it reads that the packet doesn't hold from a current value table.
+ *
+ * @param m        The mission.
+ * @param n        The container.
+ * @param data     The bytes so far.
+ * @param t        The table.
+ * @param scratch  Working space.
+ * @return         What they make, or why they couldn't be measured. */
+inline Result<Measured> measure_with(const Mission& m, xtce_dyn_node n,
+				     std::span<const std::uint8_t> data,
+				     const Cvt& t, Scratch& scratch) {
+	Measured got{XTCE_DYN_MEASURED_NOT, 0};
+	return check(xtce_dyn_measure_with(m.get(), n, data.data(),
+					   data.size(), t.get(),
+					   scratch.get(), &got.what,
+					   &got.count),
+		     std::move(got));
+}
+
+/** Packs a packet as pack() does, reading each value a condition of it
+ * reads that the packet doesn't carry from a current value table.
+ *
+ * @param m  The mission.
+ * @param n  The container or meta-command.
+ * @param s  The store.
+ * @param t  The table.
+ * @return   The packet's bytes, the store's until it is next packed with,
+ *           or why it didn't pack. */
+inline Result<std::span<const std::uint8_t>>
+pack_with(const Mission& m, xtce_dyn_node n, Store& s, const Cvt& t) {
+	xtce_bytes_ref out;
+	xtce_dyn_result r =
+		xtce_dyn_pack_with(m.get(), n, s.get(), t.get(), &out);
 	return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
 }
 

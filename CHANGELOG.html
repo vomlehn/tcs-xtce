@@ -545,6 +545,24 @@ bytes are refused (<code>CvtError::Digest</code>, <code>Version</code>,
 <code>Format</code> with <code>SaveFormatError</code>), and so is a
 buffer too small (<code>CvtError::TooSmall</code>). (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/343">#343</a>)</p></li>
+<li><p>The current value table from C, C++ and Python. C:
+<code>xtce_dyn_cvt_new</code>, <code>xtce_dyn_cvt_entry</code> and
+<code>xtce_dyn_cvt_earlier</code>, which copy an entry into an
+<code>xtce_dyn_table_entry</code> and its bytes into the caller’s
+buffer, <code>xtce_dyn_cvt_commit</code>, <code>xtce_dyn_cvt_set</code>,
+<code>xtce_dyn_cvt_save_size</code>, <code>xtce_dyn_cvt_save</code>,
+<code>xtce_dyn_cvt_restored</code>, and
+<code>xtce_dyn_unpack_with</code>, <code>classify_with</code>,
+<code>measure_with</code> and <code>pack_with</code>, with the status
+<code>XTCE_DYN_STATUS_TABLE</code> and the errors
+<code>XTCE_DYN_ERROR_CVT_</code>; C++: <code>tcsxtce::Cvt</code> and
+<code>tcsxtce::unpack_with</code> and the rest, each giving
+<code>std::expected</code>; Python: <code>Mission.cvt</code>,
+<code>Mission.cvt_restored</code>, the <code>_with</code> methods, and
+the classes <code>Cvt</code> and <code>Entry</code>.
+<code>Mission::write_cvt_error_as</code> words a table’s error in a
+front end’s terms. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PR">#PR</a>)</p></li>
 <li><p>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
 19, each with its readings and a refusal by default, covering, by
 area:</p>

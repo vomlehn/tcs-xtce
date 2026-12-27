@@ -30,6 +30,33 @@ into the store or ``Store.set_raw`` gives it one: ``Store.get_raw``
 gives ``NOT_YET_ENCODED``, which is false, as ``None`` is for a slot
 nothing has set, and isn't an error.
 
+A current value table (CVT) holds the latest value of every slot, with
+what recorded it and when, for conditions that read a parameter the
+packet doesn't hold (see docs/cvt-design.rst).  ``Mission.cvt()`` makes
+one; ``Mission.unpack_with``, ``classify_with``, ``measure_with`` and
+``pack_with`` read it as ``unpack``, ``classify``, ``measure`` and
+``pack`` do the packet, each taking the table after the data or store;
+``Cvt.commit(scratch, time)`` records a packet's values, with a time in
+the nanoseconds from an epoch the program chooses; and
+``Cvt.set(slot, value, time, origin="operator")`` records a value the
+program gives, ``origin="data_source"`` for a parameter marked
+``readOnly``.  ``Cvt.entry(slot)`` gives an ``Entry``, with ``value``,
+``raw``, ``state`` (``"unset"``, ``"initial"`` or ``"recorded"``),
+``origin`` (``"packet"``, ``"data_source"``, ``"operator"``,
+``"restore"`` or ``None``), ``node`` (a packet's container), ``time``,
+``validity`` and ``sequence``; ``Cvt.earlier(slot, back)`` gives a value
+before the latest, which a negative instance reads.  ``Cvt.save()``
+gives the table's persistent values as bytes, and
+``Mission.cvt_restored(save)`` makes a table from them.  A refusal raises
+``SetError`` for a value a set can't give, ``PacketError`` (or
+``UnsupportedError``) for a packet a commit refuses, and ``ValueError``
+otherwise.
+
+    cvt = m.cvt()
+    m.unpack_with(node, packet, cvt, scratch)
+    cvt.commit(scratch, time_ns)
+    cvt.entry(m.parameter(m.top, "/Demo/SeqCount")).value
+
 ``Mission(docs, resolve_open=["overlap:runtime-error"])`` resolves what XTCE
 leaves undefined, incomplete, ambiguous or contradictory as the parser's
 ``--resolve-open`` does, and ``Mission(docs,
@@ -314,6 +341,8 @@ from ._native import dynxtce as _dynxtce
 Mission = _dynxtce.Mission
 Store = _dynxtce.Store
 Scratch = _dynxtce.Scratch
+Cvt = _dynxtce.Cvt
+Entry = _dynxtce.Entry
 Monitor = _dynxtce.Monitor
 Deframer = _dynxtce.Deframer
 SyncStatus = _dynxtce.SyncStatus
@@ -332,7 +361,8 @@ SetError = _dynxtce.SetError
 NotYetEncoded = _dynxtce.NotYetEncoded
 NOT_YET_ENCODED = _dynxtce.NOT_YET_ENCODED
 
-__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Item", "Mission",
-           "Monitor", "NOT_YET_ENCODED", "Node", "NotYetEncoded", "PacketError",
-           "Scratch", "SetError", "Slot", "Space", "Store", "SyncStatus",
-           "Type", "UnsupportedError", "ValueSpace"]
+__all__ = ["Block", "Cvt", "Deframer", "Entry", "InvalidError", "Issue",
+           "Item", "Mission", "Monitor", "NOT_YET_ENCODED", "Node",
+           "NotYetEncoded", "PacketError", "Scratch", "SetError", "Slot",
+           "Space", "Store", "SyncStatus", "Type", "UnsupportedError",
+           "ValueSpace"]

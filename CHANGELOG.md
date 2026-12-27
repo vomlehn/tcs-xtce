@@ -312,6 +312,20 @@ fail; each says how to get the old behaviour back where there is a way.
   `Version`, `Format` with `SaveFormatError`), and so is a buffer too
   small (`CvtError::TooSmall`).
   ([#343](https://github.com/vomlehn/tcs-xtce/pull/343))
+- The current value table from C, C++ and Python. C: `xtce_dyn_cvt_new`,
+  `xtce_dyn_cvt_entry` and `xtce_dyn_cvt_earlier`, which copy an entry
+  into an `xtce_dyn_table_entry` and its bytes into the caller's
+  buffer, `xtce_dyn_cvt_commit`, `xtce_dyn_cvt_set`,
+  `xtce_dyn_cvt_save_size`, `xtce_dyn_cvt_save`,
+  `xtce_dyn_cvt_restored`, and `xtce_dyn_unpack_with`,
+  `classify_with`, `measure_with` and `pack_with`, with the status
+  `XTCE_DYN_STATUS_TABLE` and the errors `XTCE_DYN_ERROR_CVT_`; C++:
+  `tcsxtce::Cvt` and `tcsxtce::unpack_with` and the rest, each giving
+  `std::expected`; Python: `Mission.cvt`, `Mission.cvt_restored`, the
+  `_with` methods, and the classes `Cvt` and `Entry`.
+  `Mission::write_cvt_error_as` words a table's error in a front end's
+  terms.
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:

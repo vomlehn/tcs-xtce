@@ -1364,12 +1364,40 @@ described in ``tcsxtce-parse``'s ``dynxtce/persist.rs``. A save is
 bound to the documents, not to the ``--resolve-open`` readings: restore
 it into the mission read with the readings it was saved under.
 
+**From C, C++ and Python.** The C interface in ``tcsxtce.h`` gives
+the table as an ``xtce_dyn_cvt``, made by ``xtce_dyn_cvt_new`` or
+``xtce_dyn_cvt_restored`` and freed by ``xtce_dyn_cvt_free``; any
+number of threads may use one at once. Each function takes the
+table's lock for the call alone: ``xtce_dyn_cvt_entry`` and
+``xtce_dyn_cvt_earlier`` copy an entry into an
+``xtce_dyn_table_entry``, a string's, binary value's or wide integer's
+bytes into a buffer the caller gives (one too small is refused with
+``XTCE_DYN_ERROR_CVT_ENTRY_ROOM``, and the entry's ``need`` says how
+large to make it), so two entries read by two calls may be of two
+states of the table, which their sequences tell apart.
+``xtce_dyn_unpack_with``, ``xtce_dyn_classify_with``,
+``xtce_dyn_measure_with`` and ``xtce_dyn_pack_with`` hold the read lock
+for the call. ``xtce_dyn_cvt_commit``, ``xtce_dyn_cvt_set`` (with an
+``XTCE_DYN_ORIGIN_`` code), ``xtce_dyn_cvt_save_size`` and
+``xtce_dyn_cvt_save`` do what their Rust namesakes do. A refusal is the
+status ``XTCE_DYN_STATUS_TABLE`` with an ``XTCE_DYN_ERROR_CVT_`` code,
+or ``XTCE_DYN_STATUS_SET`` for a value a slot can't hold, and
+``xtce_dyn_describe`` gives its message; a result can't hold a save's
+digest, so ``xtce_dyn_cvt_restored``'s ``why`` gives the message naming
+both digests. C++ wraps the table as ``tcsxtce::Cvt``, whose calls give
+``std::expected`` and never throw, with ``tcsxtce::unpack_with`` and
+the rest beside ``unpack``. Python's ``Mission.cvt()`` gives a ``Cvt``,
+whose ``entry`` and ``earlier`` give an ``Entry`` of Python values, and
+``Mission.unpack_with`` and the rest read it; refusals raise
+``SetError`` for a value a set can't give, ``PacketError`` (or
+``UnsupportedError``) for a packet a commit refuses, and ``ValueError``
+otherwise.
+
 **What isn't built yet.** The readings of the design's points O3, O5
 and O6: a withheld value, a raw value of one no packet gave, and an
 algorithm's output, each refused for now, as `reading-undefined-168`_
-says. Snapshots, the room of string and binary session variables beyond
-their SizeRangeInCharacters, and the C, C++ and Python bridges are
-planned, as the design says.
+says. Snapshots and the room of string and binary session variables
+beyond their SizeRangeInCharacters are planned, as the design says.
 
 
 Showing values as text: NumberFormat

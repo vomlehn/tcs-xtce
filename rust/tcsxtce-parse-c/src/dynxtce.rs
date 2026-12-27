@@ -63,11 +63,13 @@ use tcsxtce_parse::setting::{render, Spelling};
 
 mod blocks;
 mod commanding;
+mod cvt;
 mod metadata;
 mod node_meta;
 use blocks::describe_step_value;
 pub use blocks::*;
 pub use commanding::*;
+pub use cvt::*;
 pub use metadata::*;
 pub use node_meta::*;
 
@@ -87,6 +89,9 @@ pub const XTCE_DYN_STATUS_SET: c_int = -5;
 pub const XTCE_DYN_STATUS_ARGUMENT: c_int = -6;
 /// The codec failed inside; this is a bug.
 pub const XTCE_DYN_STATUS_INTERNAL: c_int = -7;
+/// A current value table refused the call, or its save couldn't be
+/// restored.
+pub const XTCE_DYN_STATUS_TABLE: c_int = -8;
 
 /// The kind of value an `xtce_dyn_datum` holds: one of the
 /// `XTCE_DYN_KIND_` constants.
@@ -1669,6 +1674,7 @@ fn describe(
             };
             write!(f, "{}", FormatError::Packet(e))
         }
+        e if cvt::is_cvt_error(e) => cvt::describe_cvt(r, m, f),
         e => match MESSAGES.iter().find(|(c, _)| *c == e) {
             Some((_, t)) => f.write_str(t),
             None => write!(f, "unknown error {e}"),
@@ -5508,6 +5514,35 @@ fn rust_datum<'a>(d: &xtce_dyn_datum<'a>) -> Result<Datum<'a>, SetError> {
     })
 }
 
+/// Gives a value a C caller gives as Rust's, a wide integer of more than
+/// 16 bytes among them.
+///
+/// # Arguments
+///
+/// * `d`    - The value.
+/// * `wide` - Where a wide integer of more than 16 bytes is kept, for the
+///            value to borrow.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// The result of `XTCE_DYN_STATUS_SET` that says why it isn't one.
+pub(crate) fn given_value<'a>(
+    d: &xtce_dyn_datum<'a>,
+    wide: &'a mut Option<WideInt>,
+) -> Result<Datum<'a>, xtce_dyn_result> {
+    if d.kind == XTCE_DYN_KIND_BIG && d.bytes.len() > 16 {
+        let w = tcsxtce_parse::dynxtce::from_le_bytes(d.bytes.as_slice())
+            .ok_or(fail(XTCE_DYN_STATUS_SET, XTCE_DYN_ERROR_TOO_WIDE))?;
+        Ok(Datum::Big(wide.insert(w)))
+    } else {
+        rust_datum(d).map_err(|e| set_error(XTCE_DYN_STATUS_SET, &e))
+    }
+}
+
 /// Sets a slot's value.
 ///
 /// # Arguments
@@ -5533,22 +5568,10 @@ fn put_value(
         let Some(h) = slot(&m.m, h) else {
             return FOREIGN;
         };
-        let wide;
-        let datum = if d.kind == XTCE_DYN_KIND_BIG && d.bytes.len() > 16 {
-            match tcsxtce_parse::dynxtce::from_le_bytes(d.bytes.as_slice()) {
-                Some(w) => {
-                    wide = w;
-                    Datum::Big(&wide)
-                }
-                None => {
-                    return fail(XTCE_DYN_STATUS_SET, XTCE_DYN_ERROR_TOO_WIDE)
-                }
-            }
-        } else {
-            match rust_datum(d) {
-                Ok(v) => v,
-                Err(e) => return set_error(XTCE_DYN_STATUS_SET, &e),
-            }
+        let mut wide = None;
+        let datum = match given_value(d, &mut wide) {
+            Ok(v) => v,
+            Err(r) => return r,
         };
         let r = if raw {
             s.s.set_raw(h, datum)

@@ -231,7 +231,7 @@ pub enum SaveFormatError {
 
 impl fmt::Display for CvtError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_bare(self, f)
+        write_bare(self, Spelling::Library, f)
     }
 }
 
@@ -242,8 +242,10 @@ impl std::error::Error for CvtError {}
 ///
 /// # Arguments
 ///
-/// * `e` - The error.
-/// * `f` - Where the text goes.
+/// * `e`        - The error.
+/// * `spelling` - The terms the settings it names are given in: those
+///                of the front end whose caller reads it.
+/// * `f`        - Where the text goes.
 ///
 /// # Returns
 ///
@@ -252,7 +254,11 @@ impl std::error::Error for CvtError {}
 /// # Errors
 ///
 /// What writing to `f` gives.
-fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
+fn write_bare(
+    e: &CvtError,
+    spelling: Spelling,
+    f: &mut dyn fmt::Write,
+) -> fmt::Result {
     match e {
         CvtError::Foreign => f.write_str(
             "a slot, node or scratch of another mission than the current \
@@ -263,12 +269,20 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
             "the scratch holds no packet decoded whole, so there is \
              nothing to commit: commit only after an unpack that succeeded",
         ),
-        CvtError::Origin { origin, .. } => write!(
-            f,
-            "a value of origin {origin:?} can't be set: a packet's values \
-             are recorded by committing the packet; set a value as the \
-             data source or as an operator"
-        ),
+        CvtError::Origin { origin, .. } => {
+            f.write_str(match origin {
+                Origin::Packet(_) => {
+                    "a value can't be set as a packet's: a packet's values \
+                     are recorded by committing the packet"
+                }
+                Origin::Restore => {
+                    "a value can't be set as a save's: a save's values are \
+                     recorded by making a table from the save"
+                }
+                _ => "a value can't be set with this origin",
+            })?;
+            f.write_str("; set a value as the data source or as an operator")
+        }
         CvtError::ReadOnly { .. } => f.write_str(
             "the parameter is marked readOnly, so only what speaks for its \
              data source may set it: set it as the data source, if the \
@@ -276,12 +290,9 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
         ),
         CvtError::Set { why, .. } => write!(f, "{why}"),
         // The settings it names, as the Rust library spells them.
-        CvtError::HeldTwice { unbuilt: false, .. } => Rendering {
-            out: f,
-            spelling: Spelling::Library,
-        }
-        .write_str(
-            "the packet holds this parameter more than once, and a \
+        CvtError::HeldTwice { unbuilt: false, .. } => {
+            Rendering { out: f, spelling }.write_str(
+                "the packet holds this parameter more than once, and a \
              condition reads the parameter from the current value table: \
              which of the packet's values the table records, the first or \
              the last, XTCE leaves open (contradictory 28), and \
@@ -290,7 +301,8 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
              parameter once in the packet, or give \u{1}--resolve-open \
              instance-zero:last or \u{1}--resolve-open \
              instance-zero:first-in-packet",
-        ),
+            )
+        }
         CvtError::HeldTwice { unbuilt: true, .. } => f.write_str(
             "the packet holds this parameter in an entry of its own, such \
              as a repeated one, or of another shape than the parameter's, \
@@ -312,7 +324,7 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
             f,
             "the buffer is too small for the save of the current value \
              table, which takes {need} bytes: make it as large as \
-             Cvt::save_size says"
+             the table's save size"
         ),
         CvtError::Version { saved, supported } => write!(
             f,
@@ -358,7 +370,8 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
             write!(
                 f,
                 "the bytes aren't a save of the current value table: at byte \
-                 {at}, {what}. Restore only bytes Cvt::save_into wrote"
+                 {at}, {what}. Restore only bytes a save of the table \
+                 wrote"
             )
         }
         CvtError::Poisoned => f.write_str(
@@ -815,6 +828,33 @@ impl Mission {
         e: &CvtError,
         f: &mut dyn fmt::Write,
     ) -> fmt::Result {
+        self.write_cvt_error_as(e, Spelling::Library, f)
+    }
+
+    /// Writes what a current value table's error says, as
+    /// [`Mission::write_cvt_error`] does, naming the settings it offers in
+    /// a front end's terms: the C or Python bridge's arguments, or the
+    /// Rust library's API.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `spelling` - The front end's terms.
+    /// * `f`        - Where the text goes.
+    ///
+    /// # Returns
+    ///
+    /// Ok.
+    ///
+    /// # Errors
+    ///
+    /// What writing to `f` gives.
+    pub fn write_cvt_error_as(
+        &self,
+        e: &CvtError,
+        spelling: Spelling,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
         let slot = match e {
             CvtError::Origin { slot, .. }
             | CvtError::ReadOnly { slot }
@@ -826,7 +866,7 @@ impl Mission {
         if let Some(s) = slot.filter(|s| s.mission == self.id) {
             write!(f, "{}: ", self.path_of_slot(s))?;
         }
-        write_bare(e, f)
+        write_bare(e, spelling, f)
     }
 
     /// Describes a current value table's error into a buffer the caller
@@ -979,9 +1019,10 @@ impl Cvt {
 
     /// Records a value the program gives for a slot, under the write
     /// lock: the value, state `Recorded`, the origin and time given,
-    /// validity `Unjudged`, and one more in its sequence. The value has
-    /// no raw value until something encodes it, as [`Store::set`] gives
-    /// it none.
+    /// validity `Unjudged`, and one more in its sequence. Its raw value
+    /// is as [`Store::set`] leaves it: the value itself where its type
+    /// has no calibrator, and none until something encodes it for a
+    /// calibrated value or a time.
     ///
     /// # Arguments
     ///

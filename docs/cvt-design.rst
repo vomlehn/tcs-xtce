@@ -14,7 +14,11 @@ with the readings of O1, O2, O4 and O7 (and of
 conformance suite names), of phase 3 the rings of earlier values
 that a negative instance outside the container reads, and of phase 4
 saving and restoring (`D8`_), as ``Mission::cvt_restored``, which makes
-a table from a save, rather than the sketch's ``Cvt::restore``; what
+a table from a save, rather than the sketch's ``Cvt::restore``, with
+the C, C++ and Python interfaces (`The interface`_; the C entry is
+``xtce_dyn_table_entry``, as ``xtce_dyn_entry`` names a container's
+entry already, and the C table keeps its mission, so its functions
+take no mission but the ``_with`` ones and ``xtce_dyn_cvt_restored``); what
 O3, O5 and O6 decide is still refused, as the manual's reading of
 undefined 168 lists. The
 user approved writing it on 2026-12-26 and, the same day, decided its

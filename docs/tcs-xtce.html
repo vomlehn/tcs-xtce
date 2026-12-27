@@ -1778,12 +1778,39 @@ and a value the slot refuses (<tt class="docutils literal"><span class="pre">Cvt
 described in <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>'s <tt class="docutils literal">dynxtce/persist.rs</tt>. A save is
 bound to the documents, not to the <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> readings: restore
 it into the mission read with the readings it was saved under.</p>
+<p><strong>From C, C++ and Python.</strong> The C interface in <tt class="docutils literal">tcsxtce.h</tt> gives
+the table as an <tt class="docutils literal">xtce_dyn_cvt</tt>, made by <tt class="docutils literal">xtce_dyn_cvt_new</tt> or
+<tt class="docutils literal">xtce_dyn_cvt_restored</tt> and freed by <tt class="docutils literal">xtce_dyn_cvt_free</tt>; any
+number of threads may use one at once. Each function takes the
+table's lock for the call alone: <tt class="docutils literal">xtce_dyn_cvt_entry</tt> and
+<tt class="docutils literal">xtce_dyn_cvt_earlier</tt> copy an entry into an
+<tt class="docutils literal">xtce_dyn_table_entry</tt>, a string's, binary value's or wide integer's
+bytes into a buffer the caller gives (one too small is refused with
+<tt class="docutils literal">XTCE_DYN_ERROR_CVT_ENTRY_ROOM</tt>, and the entry's <tt class="docutils literal">need</tt> says how
+large to make it), so two entries read by two calls may be of two
+states of the table, which their sequences tell apart.
+<tt class="docutils literal">xtce_dyn_unpack_with</tt>, <tt class="docutils literal">xtce_dyn_classify_with</tt>,
+<tt class="docutils literal">xtce_dyn_measure_with</tt> and <tt class="docutils literal">xtce_dyn_pack_with</tt> hold the read lock
+for the call. <tt class="docutils literal">xtce_dyn_cvt_commit</tt>, <tt class="docutils literal">xtce_dyn_cvt_set</tt> (with an
+<tt class="docutils literal">XTCE_DYN_ORIGIN_</tt> code), <tt class="docutils literal">xtce_dyn_cvt_save_size</tt> and
+<tt class="docutils literal">xtce_dyn_cvt_save</tt> do what their Rust namesakes do. A refusal is the
+status <tt class="docutils literal">XTCE_DYN_STATUS_TABLE</tt> with an <tt class="docutils literal">XTCE_DYN_ERROR_CVT_</tt> code,
+or <tt class="docutils literal">XTCE_DYN_STATUS_SET</tt> for a value a slot can't hold, and
+<tt class="docutils literal">xtce_dyn_describe</tt> gives its message; a result can't hold a save's
+digest, so <tt class="docutils literal">xtce_dyn_cvt_restored</tt>'s <tt class="docutils literal">why</tt> gives the message naming
+both digests. C++ wraps the table as <tt class="docutils literal"><span class="pre">tcsxtce::Cvt</span></tt>, whose calls give
+<tt class="docutils literal"><span class="pre">std::expected</span></tt> and never throw, with <tt class="docutils literal"><span class="pre">tcsxtce::unpack_with</span></tt> and
+the rest beside <tt class="docutils literal">unpack</tt>. Python's <tt class="docutils literal">Mission.cvt()</tt> gives a <tt class="docutils literal">Cvt</tt>,
+whose <tt class="docutils literal">entry</tt> and <tt class="docutils literal">earlier</tt> give an <tt class="docutils literal">Entry</tt> of Python values, and
+<tt class="docutils literal">Mission.unpack_with</tt> and the rest read it; refusals raise
+<tt class="docutils literal">SetError</tt> for a value a set can't give, <tt class="docutils literal">PacketError</tt> (or
+<tt class="docutils literal">UnsupportedError</tt>) for a packet a commit refuses, and <tt class="docutils literal">ValueError</tt>
+otherwise.</p>
 <p><strong>What isn't built yet.</strong> The readings of the design's points O3, O5
 and O6: a withheld value, a raw value of one no packet gave, and an
 algorithm's output, each refused for now, as <a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>
-says. Snapshots, the room of string and binary session variables beyond
-their SizeRangeInCharacters, and the C, C++ and Python bridges are
-planned, as the design says.</p>
+says. Snapshots and the room of string and binary session variables
+beyond their SizeRangeInCharacters are planned, as the design says.</p>
 </div>
 <div class="section" id="showing-values-as-text-numberformat">
 <h2><a class="toc-backref" href="#toc-entry-20">Showing values as text: NumberFormat</a></h2>
