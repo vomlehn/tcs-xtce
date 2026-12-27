@@ -5491,21 +5491,27 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         if p.assembled.is_some() {
             self.line(&format!("r = r{id}"), depth);
         }
-        if let Some(expected) = &lc.constant {
-            // A constant's value must be its current value, its
-            // initialValue (constant-changed:runtime-error, undefined 176).
-            let want = pstr(expected);
+        for c in &lc.constant {
+            // A constant's value, or each member of it its initialValue
+            // gives, must be what its current value, its initialValue,
+            // gives it (constant-changed:runtime-error, undefined 176).
+            let want = pstr(&c.expected);
+            let part = c
+                .idents(lc.vt())
+                .iter()
+                .fold(format!("v{id}"), |at, m| format!("{at}.{m}"));
             self.line(
                 &format!(
-                    "c{id} = pk.changed_text({want}, ({})(v{id}))",
-                    describer(lc.vt())
+                    "c{id} = pk.changed_text({want}, ({})({part}))",
+                    describer(c.part_type(lc.vt()))
                 ),
                 depth,
             );
             self.line(&format!("if c{id} is not None:"), depth);
             self.line(
                 &format!(
-                    "raise pk.PacketError(\"Changed\", {f}, {want}, c{id})"
+                    "raise pk.PacketError(\"Changed\", {}, {want}, c{id})",
+                    pstr(&c.name)
                 ),
                 depth + 1,
             );

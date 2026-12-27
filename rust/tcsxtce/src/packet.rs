@@ -606,12 +606,13 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             held.and_then(|()| {
                 write!(
                     f,
-                    ", but {n} is a constant parameter \
-                     (dataSource=\"constant\" in its ParameterProperties) \
-                     whose current value, its initialValue, is {second}: \
-                     the Green Book calls a constant an unchanging value, \
-                     and XTCE doesn't say what a packet that holds another \
-                     value of one means (undefined 176), which \
+                    ", but {n} is held constant: its parameter's \
+                     ParameterProperties give dataSource=\"constant\", and \
+                     its current value, from the parameter's initialValue, \
+                     is {second}: the Green Book calls a constant an \
+                     unchanging value, and XTCE doesn't say what a packet \
+                     that holds another value of one means (undefined \
+                     176), which \
                      \u{2}--resolve-open constant-changed:runtime-error \
                      refuses; check the packet and the parameter's \
                      initialValue, or give \u{1}--resolve-open \

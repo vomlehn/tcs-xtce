@@ -3907,13 +3907,86 @@ pub struct Local {
     pub zero_fill: bool,
     /// For the value of a parameter whose ParameterProperties give
     /// dataSource `constant`, under `--resolve-open
-    /// constant-changed:runtime-error` (undefined 176): the text every
-    /// runtime's describe writes of its current value, its initialValue,
-    /// which decoding compares with the text of the value the packet
-    /// holds, failing with Changed where they differ. `None` for every
-    /// other value. Not part of the model the parsers compare: the
-    /// readings in force give it.
-    pub constant: Option<String>,
+    /// constant-changed:runtime-error` (undefined 176): the checks
+    /// decoding makes that the packet's value is its current value, its
+    /// initialValue, each comparing the text every runtime's describe
+    /// writes of the value, or of a member the initialValue gives, with
+    /// the text of the initialValue's, failing with Changed where they
+    /// differ. Empty for every other value, and for a constant
+    /// `--resolve-open constant-no-initial:unchecked` leaves unchecked.
+    /// Not part of the model the parsers compare: the readings in force
+    /// give it.
+    pub constant: Vec<ConstantCheck>,
+}
+
+/// A check decoding makes of a parameter whose ParameterProperties give
+/// dataSource `constant` (undefined 176): that the packet's value, or a
+/// member of it, is what the parameter's current value, its
+/// initialValue, gives it. An aggregate initialValue that gives only
+/// some members is checked member by member, each it gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstantCheck {
+    /// The path from the value to the part checked, each step a member's
+    /// place in its aggregate's MemberList; empty for the whole value.
+    pub members: Vec<usize>,
+    /// What an error names: the parameter's name, then each member's
+    /// name on the path after a `.`, such as `KA.Hi`.
+    pub name: String,
+    /// The canonical text the part must have: what every runtime's
+    /// describe writes of the initialValue's part, a float rounded to
+    /// what its encoding holds.
+    pub expected: String,
+}
+
+impl ConstantCheck {
+    /// Gives the type of the part a check compares.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type of the whole value.
+    ///
+    /// # Returns
+    ///
+    /// The type of the member the path leads to, or `vt` for an empty
+    /// path.
+    ///
+    /// # Panics
+    ///
+    /// If the path leads through something other than an aggregate's
+    /// members, which the compiler never makes.
+    pub fn part_type<'a>(&self, vt: &'a VType) -> &'a VType {
+        self.members.iter().fold(vt, |t, &j| match &t.enc {
+            Encoding::Aggregate(e) => &e.members[j].vtype,
+            _ => panic!("a constant's member path through a non-aggregate"),
+        })
+    }
+
+    /// Gives the identifiers of the members on the path, as the
+    /// generated code names the fields that hold them.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type of the whole value.
+    ///
+    /// # Returns
+    ///
+    /// Each member's identifier, outermost first.
+    ///
+    /// # Panics
+    ///
+    /// As [`ConstantCheck::part_type`].
+    pub fn idents<'a>(&self, vt: &'a VType) -> Vec<&'a str> {
+        let mut t = vt;
+        let mut out = Vec::new();
+        for &j in &self.members {
+            let Encoding::Aggregate(e) = &t.enc else {
+                panic!("a constant's member path through a non-aggregate")
+            };
+            out.push(e.members[j].ident.as_str());
+            t = &e.members[j].vtype;
+        }
+        out
+    }
 }
 shared_record!(
     Local,

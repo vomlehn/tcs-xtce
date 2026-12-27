@@ -5210,26 +5210,20 @@ impl<'m> RustEmitter<'m> {
         }
     }
 
-    /// Writes the statement failing with Changed unless the value just
+    /// Writes the statements failing with Changed unless the value just
     /// read of a parameter whose ParameterProperties give dataSource
-    /// constant is its current value, its initialValue, by their
-    /// canonical texts (`--resolve-open constant-changed:runtime-error`,
-    /// undefined 176).
+    /// constant, or each member of it its initialValue gives, is what its
+    /// current value, its initialValue, gives it, by their canonical texts
+    /// (`--resolve-open constant-changed:runtime-error`, undefined 176).
     ///
     /// # Arguments
     ///
-    /// * `lc`       - The parameter's value.
-    /// * `expected` - The canonical text of its initialValue.
-    /// * `store`    - Where the value was put: inside an include
-    ///                condition, it is `Some`.
-    /// * `depth`    - The indentation of the statement.
-    fn unchanged(
-        &mut self,
-        lc: &Local,
-        expected: &str,
-        store: Store,
-        depth: usize,
-    ) {
+    /// * `lc`    - The parameter's value, whose `constant` holds the
+    ///             checks.
+    /// * `store` - Where the value was put: inside an include condition,
+    ///             it is `Some`.
+    /// * `depth` - The indentation of the statements.
+    fn unchanged(&mut self, lc: &Local, store: Store, depth: usize) {
         let id = lc.id;
         let (x, d) = match store {
             Store::Declare => (format!("v{id}"), depth),
@@ -5238,17 +5232,23 @@ impl<'m> RustEmitter<'m> {
                 (format!("(*x{id})"), depth + 1)
             }
         };
-        self.line(
-            &format!(
-                "pk::check_constant({}, {}, |f| {{",
-                rstr(&lc.name),
-                rstr(expected)
-            ),
-            d,
-        );
-        self.line(&(describe(lc.vt(), &x) + ";"), d + 1);
-        self.line("Ok(())", d + 1);
-        self.line("})?;", d);
+        for c in &lc.constant {
+            let part = c
+                .idents(lc.vt())
+                .iter()
+                .fold(x.clone(), |at, m| format!("({at}).{m}"));
+            self.line(
+                &format!(
+                    "pk::check_constant({}, {}, |f| {{",
+                    rstr(&c.name),
+                    rstr(&c.expected)
+                ),
+                d,
+            );
+            self.line(&(describe(c.part_type(lc.vt()), &part) + ";"), d + 1);
+            self.line("Ok(())", d + 1);
+            self.line("})?;", d);
+        }
         if store == Store::Assign {
             self.line("}", depth);
         }
@@ -7435,8 +7435,8 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         } else {
             self.line(&format!("{open}{expr}{close}"), depth);
         }
-        if let Some(expected) = &lc.constant {
-            self.unchanged(lc, expected, p.store, depth);
+        if !lc.constant.is_empty() {
+            self.unchanged(lc, p.store, depth);
         }
     }
 

@@ -2313,10 +2313,12 @@ formats the message.
        default, a packet holds a value of a parameter whose
        ``dataSource`` is ``constant`` other than its current value, its
        ``initialValue`` (`undefined 176`_; ``XTCE_PK_CHANGED``, 30, in
-       C). ``field`` names the parameter, ``detail`` its current value as
-       text, and ``found`` the packet's value as text, cut to 44 bytes
-       with ``...`` after a longer one; ``found()`` gives it in Rust, and
-       the third item of ``what`` in Python
+       C). ``field`` names the parameter, or the member checked, such as
+       ``K.Hi``, where its ``initialValue`` gives only some members;
+       ``detail`` its current value as text, and ``found`` the packet's
+       value as text, cut to 44 bytes with ``...`` after a longer one;
+       ``found()`` gives it in Rust, and the third item of ``what`` in
+       Python
    * - ``ShortArray``
      - With ``--resolve-open assignment-variable-element:refuse-if-short``,
        encoding a command one of whose ``ArgumentAssignment`` elements
@@ -3404,6 +3406,31 @@ Gaps waiting to be checked
    (`reading-undefined-6`_). A gap skipped over while eight wait is
    checked at once, so a packet with more such gaps, some filled only by
    entries placed later, may fail with ``Unused``.
+
+Packets with many conditional entries
+   A packet whose entries are placed by locations, such as an entry
+   under an ``IncludeCondition`` placed from the container's start, may
+   leave bits no entry occupies, unless a later entry fills them. To
+   know, tcs-xtce lays the packet out once for each way of including
+   its conditional entries (each ``IncludeCondition`` holding or
+   failing, and each choice among alternatives) and checks each, but
+   only where there are at most 4096 such ways, 12 independent
+   conditional entries; a packet with more is taken as one whose
+   locations may leave a gap. Under ``--resolve-open unused-bits:reject``,
+   the default (`reading-undefined-6`_), such a packet is refused as
+   unsupported, the message saying "a gap a location may leave, as
+   tcs-xtce looks for later entries that fill such gaps only in a
+   packet with at most 4096 ways of including its conditional entries,
+   and this one has more"; ``idle-pattern:reject`` and, under
+   ``partial-byte-order:lsb-first-fill``, ``unused-bits:must-be-zero``
+   refuse it saying the same. The limit keeps reading a document from
+   taking time and memory that grow twofold with each conditional entry.
+   To read such a packet, give ``unused-bits`` another reading, such as
+   ``unchecked``, or place fewer conditional entries in one packet, for
+   instance by moving some into a container of their own that a
+   ``ContainerRefEntry`` includes under one condition. A packet with no
+   location that may leave a gap is not affected, however many
+   conditional entries it has.
 
 Maximum field size
    A value whose size, count or location another value gives takes at

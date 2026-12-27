@@ -200,7 +200,7 @@ fn runtime(text: &str, flags: &'static str) -> dynxtce::Mission {
 ///
 /// # Errors
 ///
-/// What decoding says, as text.
+/// What decoding says, or committing the values to a store, as text.
 fn unpacked(
     m: &dynxtce::Mission,
     container: &str,
@@ -213,7 +213,7 @@ fn unpacked(
     m.unpack(node, data, &mut scratch)
         .map_err(|e| m.describe(&e))?;
     let mut store = m.store();
-    store.commit(&scratch).unwrap();
+    store.commit(&scratch).map_err(|e| e.to_string())?;
     Ok(params
         .iter()
         .map(|p| show(&store.get(m.parameter(m.top(), p).unwrap()).unwrap()))
@@ -3155,7 +3155,14 @@ fn instance_past() {
         let u = ["/Sat/U".to_string()];
         for (h, want) in packets.iter().zip(["Float(15.0)", "Float(1.5)"]) {
             let got = unpacked(&m, "/Sat/P", &unhex(h), &u, debug);
-            assert_eq!(got.unwrap(), [want], "{flags}: {h}");
+            if flags.contains("instance-zero:reject") {
+                // A store refuses to choose among M's three values
+                // (contradictory 28; the user, 2026-12-27).
+                let e = got.unwrap_err();
+                assert!(e.contains("more than one value"), "{flags}: {e}");
+            } else {
+                assert_eq!(got.unwrap(), [want], "{flags}: {h}");
+            }
         }
         if let Some(got) = in_python(&doc, flags, &script) {
             assert_eq!(got, ["15.0", "1.5"], "{flags}");

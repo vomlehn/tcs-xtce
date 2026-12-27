@@ -20,10 +20,10 @@ use tcsxtce_parse::dump::{self, Mut, Shared};
 use tcsxtce_parse::model::{cal_raw_paths, expr_raw_paths, input_raw_paths};
 use tcsxtce_parse::model::{
     stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
-    Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ContextCal,
-    CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding, Expr, Fill,
-    Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit, Local, Member,
-    MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
+    Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ConstantCheck,
+    ContextCal, CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding,
+    Expr, Fill, Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit, Local,
+    Member, MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
     Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
     VType, WholeArgument, NARROW_MAX_BYTES,
 };
@@ -5996,27 +5996,33 @@ impl<'m> CEmitter<'m> {
         if p.store == Store::Assign {
             self.line(&format!("h{id} = true;"), depth);
         }
-        if let Some(expected) = &lc.constant {
-            self.unchanged(lc, expected, depth);
+        for c in &lc.constant {
+            self.unchanged(lc, c, depth);
         }
     }
 
-    /// Writes the statements failing with XTCE_PK_CHANGED unless the
-    /// value just read of a parameter whose ParameterProperties give
-    /// dataSource constant is its current value, its initialValue, by
-    /// their canonical texts (`--resolve-open
-    /// constant-changed:runtime-error`, undefined 176).
+    /// Writes the statements failing with XTCE_PK_CHANGED unless the value
+    /// just read of a parameter whose ParameterProperties give dataSource
+    /// constant, or a member of it its initialValue gives, is what its
+    /// current value, its initialValue, gives it, by their canonical texts
+    /// (`--resolve-open constant-changed:runtime-error`, undefined 176).
     ///
     /// # Arguments
     ///
-    /// * `lc`       - The parameter's value, in `v<id>`.
-    /// * `expected` - The canonical text of its initialValue.
-    /// * `depth`    - The indentation level.
-    fn unchanged(&mut self, lc: &Local, expected: &str, depth: usize) {
+    /// * `lc`    - The parameter's value, in `v<id>`.
+    /// * `c`     - The check: the member, if any, and the canonical text
+    ///             it must have.
+    /// * `depth` - The indentation level.
+    fn unchanged(&mut self, lc: &Local, c: &ConstantCheck, depth: usize) {
         let id = lc.id;
+        let expected = &c.expected;
         // Room for the expected text and more, and for more than the
         // error keeps, so that a text cut short is another.
         let room = expected.len().max(tcsxtce::packet::FOUND_MAX) + 2;
+        let part = c
+            .idents(lc.vt())
+            .iter()
+            .fold(format!("v{id}"), |at, m| format!("{at}.{m}"));
         self.line("{", depth);
         let d = depth + 1;
         self.line(&format!("uint8_t c{id}[{room}];"), d);
@@ -6025,11 +6031,11 @@ impl<'m> CEmitter<'m> {
             d,
         );
         self.line(&format!("xtce_pk_text* t = &t{id};"), d);
-        self.describe_value(lc.vt(), &format!("v{id}"), d);
+        self.describe_value(c.part_type(lc.vt()), &part, d);
         self.line(
             &format!(
                 "XTCE_PK_TRY(xtce_pk_constant(t, {}, {}, r->err));",
-                cs(&lc.name),
+                cs(&c.name),
                 cs(expected)
             ),
             d,

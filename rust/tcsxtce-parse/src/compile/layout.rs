@@ -853,9 +853,23 @@ fn leftover(vt: &VType) -> bool {
 }
 
 /// The most ways of including a packet's conditional entries that
-/// [`fully_occupied`] looks at; beyond it, the packet is taken as one that
-/// may have bits no entry occupies.
+/// [`fully_occupied`] looks at; beyond it, a gap a location may leave is
+/// taken as one no later entry fills, as [`MANY_INCLUSIONS`] says. The
+/// manual's Limitations name the number, as [`MANY_INCLUSIONS`] does.
 const MAX_INCLUSIONS: usize = 4096;
+
+/// What [`unused_bits`] calls a gap a location may leave in a packet with
+/// more than [`MAX_INCLUSIONS`] ways of including its conditional
+/// entries, which [`fully_occupied`] doesn't look through for a later
+/// entry that fills it.
+pub(crate) const MANY_INCLUSIONS: &str =
+    "a gap a location may leave, as tcs-xtce looks for later entries that \
+     fill such gaps only in a packet with at most 4096 ways of including \
+     its conditional entries, and this one has more (see Limitations in \
+     the manual)";
+
+/// What [`unused_bits`] calls a gap a location may leave.
+const GAP: &str = "a gap a location may leave";
 
 /// Says whether every bit of a packet up to its last whole byte belongs
 /// to an entry, where the positions and sizes of its entries don't
@@ -878,11 +892,61 @@ const MAX_INCLUSIONS: usize = 4096;
 /// padding, alternatives laid over one another
 /// (`--resolve-open dynamic-match:overlay`), or more than
 /// [`MAX_INCLUSIONS`] ways of including its conditional entries.
-fn fully_occupied(items: &[Item], recs: &Records) -> bool {
+fn fully_occupied(items: &[Item], recs: &Records) -> Occupied {
     match inclusions(items) {
-        Some(ways) => ways.iter().all(|way| occupied(way, recs)),
-        None => false,
+        Some(ways) if ways.iter().all(|way| occupied(way, recs)) => {
+            Occupied::Yes
+        }
+        Some(_) => Occupied::No,
+        None if too_many(items) => Occupied::TooMany,
+        None => Occupied::No,
     }
+}
+
+/// Whether every bit of a packet belongs to an entry, as
+/// [`fully_occupied`] finds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Occupied {
+    /// Every bit does, whichever conditional entries are included.
+    Yes,
+    /// Some may not, or the packet's layout can't be looked through.
+    No,
+    /// The packet has more than [`MAX_INCLUSIONS`] ways of including its
+    /// conditional entries, more than are looked through.
+    TooMany,
+}
+
+/// Says whether [`inclusions`] gives up on a packet's items because they
+/// have more than [`MAX_INCLUSIONS`] ways of including its conditional
+/// entries, rather than because they hold alternatives laid over one
+/// another.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+///
+/// # Returns
+///
+/// True if it is so.
+fn too_many(items: &[Item]) -> bool {
+    !overlaid(items)
+}
+
+/// Says whether items hold alternatives laid over one another, at any
+/// depth of conditional entries.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+///
+/// # Returns
+///
+/// True if they do.
+fn overlaid(items: &[Item]) -> bool {
+    items.iter().any(|it| match it {
+        Item::Cond(c) => c.choice == Choice::Overlay || overlaid(&c.items),
+        _ => false,
+    })
 }
 
 /// Lists the ways of including a packet's conditional entries, each the
@@ -1048,10 +1112,15 @@ pub(crate) fn unused_bits(
 ) -> Option<&'static str> {
     // Before the walk, which takes any location that may skip bits as a
     // gap, though a later entry may fill it.
-    if fully_occupied(items, recs) {
+    let occupied = fully_occupied(items, recs);
+    if occupied == Occupied::Yes {
         return None;
     }
     if let Some(w) = unused_inside(items, recs) {
+        // A gap that a later entry may fill, which the walk wasn't made.
+        if w == GAP && occupied == Occupied::TooMany {
+            return Some(MANY_INCLUSIONS);
+        }
         return Some(w);
     }
     match packet_end(items, recs) {
@@ -1139,10 +1208,10 @@ fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
                     {
                         None
                     }
-                    _ => Some("a gap a location may leave"),
+                    _ => Some(GAP),
                 },
                 Item::EndSeek(_) | Item::NextSeek(_) | Item::TailSeek(_) => {
-                    Some("a gap a location may leave")
+                    Some(GAP)
                 }
                 Item::Cond(c) => walk(&c.items, recs),
                 _ => None,
