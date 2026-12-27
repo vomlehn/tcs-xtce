@@ -5953,35 +5953,29 @@ impl Dec<'_, '_, '_> {
     /// Undecodable, naming the condition that compares such an argument.
     fn never_holds(&self, n: &Shared<Node>) -> CodecResult<()> {
         let recs = self.plan.recs();
-        let mut b = Some(*n);
-        while let Some(node) = b {
-            let m = node.get(recs);
-            if let Some(lc) = m.given.first() {
-                let key = &n.get(recs).key;
-                // The condition is in the node that has the argument, or
-                // in one derived from it, down to the one decoded.
-                let mut cond = None;
-                let mut d = Some(*n);
-                while let (Some(x), None) = (d, cond) {
-                    let xm = x.get(recs);
-                    cond = reading_cond(&xm.items, lc, recs)
-                        .or_else(|| reading_cond(&xm.own_items, lc, recs));
-                    d = xm.base;
-                }
-                return Err(CodecError {
-                    error: PacketError::Undecodable {
-                        container: F,
-                        condition: F,
-                    },
-                    field: self.plan.name_id(key),
-                    detail: cond.map_or(NO_DETAIL, |c| {
-                        self.plan.forward_id(&c.criteria)
-                    }),
-                });
-            }
-            b = m.base;
+        let Some(lc) = n.never_held(recs).first().copied() else {
+            return Ok(());
+        };
+        let key = &n.get(recs).key;
+        // The condition is in the node that has the argument, or in one
+        // derived from it, down to the one decoded.
+        let mut cond = None;
+        let mut d = Some(*n);
+        while let (Some(x), None) = (d, cond) {
+            let xm = x.get(recs);
+            cond = reading_cond(&xm.items, &lc, recs)
+                .or_else(|| reading_cond(&xm.own_items, &lc, recs));
+            d = xm.base;
         }
-        Ok(())
+        Err(CodecError {
+            error: PacketError::Undecodable {
+                container: F,
+                condition: F,
+            },
+            field: self.plan.name_id(key),
+            detail: cond
+                .map_or(NO_DETAIL, |c| self.plan.forward_id(&c.criteria)),
+        })
     }
 
     /// Reads the entries of a node's bases and then its own, each node's

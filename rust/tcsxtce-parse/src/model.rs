@@ -6514,6 +6514,37 @@ impl Shared<Node> {
             .collect()
     }
 
+    /// Lists the arguments the program gives a meta-command that no entry
+    /// of its packet places but an IncludeCondition compares, under
+    /// `--resolve-open condition-unplaced-argument:argument-value`
+    /// (undefined 171): its own and its bases' [`Node::given`], each
+    /// once. One that a derived meta-command places, which
+    /// `--resolve-open forward-condition:given-value` reads as an
+    /// argument whose entry comes later (contradictory 79), is held by
+    /// the packet, and left out. A decoder never holds the values listed,
+    /// and so fails with Undecodable.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The arguments' values, bases' first.
+    pub fn never_held(&self, recs: &Records) -> Vec<Shared<Local>> {
+        let placed = self.scope(recs);
+        let mut out: Vec<Shared<Local>> = Vec::new();
+        for b in self.chain(recs) {
+            for lc in &b.get(recs).given {
+                let held = placed.iter().any(|p| p.same(lc));
+                if !held && !out.iter().any(|g| g.same(lc)) {
+                    out.push(*lc);
+                }
+            }
+        }
+        out
+    }
+
     /// Lists every node that inherits from this one.
     ///
     /// # Arguments

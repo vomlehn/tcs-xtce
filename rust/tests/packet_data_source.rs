@@ -9,14 +9,26 @@
 //! read as telemetered, as Yamcs does, the others still refused. A
 //! constant, which the Green Book calls an unchanging telemetered value,
 //! a telemetered parameter and one with no dataSource are no part of it.
+//! An IndirectParameterRefEntry's chosen parameter follows the point as
+//! the packet is decoded or encoded, on
+//! `tests/mission/indirect-data-source.xtce`: the document is read, and
+//! choosing such a parameter fails under `reject`, in the run-time codec
+//! and in the generated Rust, C and Python. The Makefile generates the
+//! Rust; the C and the Python are generated here.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
 
 mod support;
 
-use support::run_python;
-use tcs_xtce::emit::python;
+/// The indirect mission's Rust, generated with the default, `reject`.
+#[path = "mission/indirect_data_source.rs"]
+mod ids;
+
+use support::{run_c, run_python, top, unhex};
+use tcs_xtce::emit::{c, python};
+use tcsxtce::packet::Packet;
+use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{self, numbered, Resolutions};
 use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
@@ -376,4 +388,279 @@ fn the_point_and_yamcs_cannot_both_be_given() {
     let mut r = Resolutions::default();
     r.match_implementations([YAMCS]).unwrap();
     assert_eq!(r.departs(TAG), Some("ground-telemetered"));
+}
+
+/// The reading the indirect mission's selector, a string of one
+/// character with no terminator, needs.
+const PADDING: &str = "string-fixed-padding:keep-padding";
+
+/// [`PADDING`] and [`AS_TELEMETERED`] together.
+const PADDING_AS_TELEMETERED: &str = "string-fixed-padding:keep-padding,\
+                                      packet-data-source:decode-as-telemetered";
+
+/// Reads the indirect mission, `tests/mission/indirect-data-source.xtce`.
+///
+/// # Returns
+///
+/// The document's text.
+fn indirect_doc() -> String {
+    std::fs::read_to_string(
+        top().join("tests/mission/indirect-data-source.xtce"),
+    )
+    .unwrap()
+}
+
+/// Reads the indirect mission into the run-time codec.
+///
+/// # Arguments
+///
+/// * `flags`    - More readings, as `issue:resolution` separated by
+///                commas; empty for none.
+/// * `matching` - The `--match-implementation` value; empty for none.
+///
+/// # Returns
+///
+/// The mission.
+fn indirect_runtime(flags: &str, matching: &str) -> dynxtce::Mission {
+    let all = if flags.is_empty() {
+        PADDING.to_string()
+    } else {
+        format!("{PADDING},{flags}")
+    };
+    let mut r = Resolutions::parse(all.split(',')).unwrap();
+    if !matching.is_empty() {
+        r.match_implementations([matching]).unwrap();
+    }
+    let text = indirect_doc();
+    dynxtce::Mission::read_from_with(numbered([text.as_bytes()]), &r)
+        .unwrap_or_else(|e| panic!("{flags}: {e}"))
+}
+
+/// Decodes a packet of the indirect mission's Pick in the run-time codec.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `bytes` - The packet, as hex.
+///
+/// # Returns
+///
+/// The value of each of T, D, L and G it holds, as `name=value`
+/// separated by spaces; or `error`, the kind of the error and its
+/// message.
+fn pick(m: &dynxtce::Mission, bytes: &str) -> String {
+    let p = m.container(m.top(), "/Ds/Pick").unwrap();
+    let mut scratch = m.scratch();
+    if let Err(e) = m.unpack(p, &unhex(bytes), &mut scratch) {
+        let kind = match &e {
+            dynxtce::RunError::Packet(p) => p.kind(),
+            dynxtce::RunError::Requires { .. } => "Requires",
+            e => panic!("{e}"),
+        };
+        return format!("error {kind}: {}", m.describe(&e));
+    }
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = Vec::new();
+    for n in ["T", "D", "L", "G"] {
+        let x = m.parameter(m.top(), &format!("/Ds/{n}")).unwrap();
+        if let Some(dynxtce::Datum::Int(v)) = store.get(x) {
+            out.push(format!("{n}={v}"));
+        }
+    }
+    out.join(" ")
+}
+
+/// Encodes a packet of the indirect mission's Pick in the run-time codec.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `name` - The parameter N names, given the value 5.
+///
+/// # Returns
+///
+/// The bytes, as hex, or `error` and the kind of the error.
+fn pick_encoded(m: &dynxtce::Mission, name: &str) -> String {
+    let p = m.container(m.top(), "/Ds/Pick").unwrap();
+    let mut store = m.store();
+    let n = m.parameter(m.top(), "/Ds/N").unwrap();
+    store.set(n, dynxtce::Datum::Str(name.into())).unwrap();
+    let x = m.parameter(m.top(), &format!("/Ds/{name}")).unwrap();
+    store.set(x, dynxtce::Datum::Int(5)).unwrap();
+    let mut out = Buffer::with_capacity(4);
+    match m.pack(p, &store, &mut out) {
+        Ok(b) => b.iter().map(|x| format!("{x:02x}")).collect(),
+        Err(dynxtce::RunError::Packet(e)) => format!("error {}", e.kind()),
+        Err(dynxtce::RunError::Requires { .. }) => "error Requires".into(),
+        Err(e) => panic!("{name}: {e}"),
+    }
+}
+
+/// The parts the run-time error of choosing a parameter not telemetered
+/// must name: the selector, the parameter, its dataSource, the point and
+/// the flag that relaxes it.
+///
+/// # Arguments
+///
+/// * `name`   - The parameter.
+/// * `source` - Its dataSource.
+///
+/// # Returns
+///
+/// The parts.
+fn chosen_parts(name: &str, source: &str) -> Vec<String> {
+    vec![
+        format!(
+            "/Ds/N chooses parameter /Ds/{name}, whose ParameterProperties \
+             give dataSource=\"{source}\""
+        ),
+        "(undefined 170)".into(),
+        "--resolve-open packet-data-source:reject refuses it".into(),
+        "--resolve-open packet-data-source:decode-as-telemetered".into(),
+    ]
+}
+
+#[test]
+fn an_indirect_choice_not_telemetered_fails_when_chosen() {
+    // The document is read under the default: which parameter is chosen is
+    // known only as a packet is decoded or encoded.
+    let m = indirect_runtime("", "");
+    assert_eq!(pick(&m, "5407"), "T=7");
+    assert_eq!(pick_encoded(&m, "T"), "5405");
+    for (name, source, hex) in [
+        ("D", "derived", "4405"),
+        ("L", "local", "4c05"),
+        ("G", "ground", "4705"),
+    ] {
+        let got = pick(&m, hex);
+        assert!(got.starts_with("error Requires: "), "{got}");
+        for part in chosen_parts(name, source) {
+            assert!(got.contains(&part), "{part}: {got}");
+        }
+        // Only a ground parameter has Yamcs's reading.
+        let yamcs_named =
+            got.contains(&format!("--match-implementation {YAMCS}"));
+        assert_eq!(yamcs_named, name == "G", "{got}");
+        assert_eq!(pick_encoded(&m, name), "error Mismatch", "{name}");
+    }
+}
+
+#[test]
+fn decode_as_telemetered_reads_an_indirect_choice() {
+    for flags in [AS_TELEMETERED, "packet-data-source:tcsxtce-0"] {
+        let m = indirect_runtime(flags, "");
+        assert_eq!(pick(&m, "4405"), "D=5", "{flags}");
+        assert_eq!(pick(&m, "4c05"), "L=5", "{flags}");
+        assert_eq!(pick(&m, "4705"), "G=5", "{flags}");
+        assert_eq!(pick_encoded(&m, "D"), "4405", "{flags}");
+    }
+}
+
+#[test]
+fn yamcs_reads_a_ground_indirect_choice_as_telemetered() {
+    let m = indirect_runtime("", YAMCS);
+    assert_eq!(pick(&m, "4705"), "G=5");
+    let got = pick(&m, "4405");
+    for part in chosen_parts("D", "derived") {
+        assert!(got.contains(&part), "{part}: {got}");
+    }
+}
+
+#[test]
+fn the_generated_rust_fails_on_an_indirect_choice_not_telemetered() {
+    let p = ids::Pick::decode(&unhex("5407")).unwrap();
+    assert_eq!(p.t, Some(7));
+    for hex in ["4405", "4c05", "4705"] {
+        let e = ids::Pick::decode(&unhex(hex)).unwrap_err();
+        assert_eq!(e.kind(), "Mismatch", "{hex}");
+        let (_, why) = e.names();
+        assert!(why.contains("(undefined 170)"), "{why}");
+        assert!(why.contains("decode-as-telemetered"), "{why}");
+    }
+    // D is no field under reject: naming it fails as it is encoded.
+    let p = ids::Pick {
+        n: "D".into(),
+        n2: None,
+        t: None,
+    };
+    assert_eq!(p.to_bytes().unwrap_err().kind(), "Mismatch");
+}
+
+#[test]
+fn the_generated_python_follows_the_point_for_an_indirect_choice() {
+    let script = r#"import sat
+pk = sat.pk
+def attempt(f):
+    try:
+        return f()
+    except pk.PacketError as e:
+        return "error " + e.kind
+print(attempt(lambda: sat.Pick.decode(bytes.fromhex("5407")).t))
+print(attempt(lambda: sat.Pick.decode(bytes.fromhex("4405")).d))
+print(attempt(lambda: sat.Pick.decode(bytes.fromhex("4705")).g))
+print(attempt(lambda: sat.Pick(n="D", **D).to_bytes().hex()))
+"#;
+    // D is a field only where it can be chosen.
+    for (flags, d, want) in [
+        (
+            PADDING,
+            "{}",
+            ["7", "error Mismatch", "error Mismatch", "error Mismatch"],
+        ),
+        (
+            PADDING_AS_TELEMETERED,
+            "{\"d\": 5}",
+            ["7", "5", "5", "4405"],
+        ),
+    ] {
+        let m = compile_with(&[&indirect_doc()], &Options::current(flags));
+        let code = python::emit(&m, "indirect-data-source.xtce").unwrap();
+        let script = format!("D = {d}\n{script}");
+        let Some(out) = run_python(&code, &script) else {
+            return;
+        };
+        assert_eq!(out.lines().collect::<Vec<_>>(), want, "{flags}");
+    }
+}
+
+#[test]
+fn the_generated_c_follows_the_point_for_an_indirect_choice() {
+    let main = r#"
+static void decode(const char *hex)
+{
+	uint8_t buf[2];
+	sat_Pick p;
+	xtce_pk_error err;
+	for (int i = 0; i < 2; i++) {
+		unsigned v;
+		sscanf(hex + 2 * i, "%2x", &v);
+		buf[i] = (uint8_t)v;
+	}
+	printf("%s
+", xtce_pk_error_kind(sat_Pick_decode(&p, buf,
+		sizeof buf, &err)));
+}
+
+int main(void)
+{
+	decode("5407");
+	decode("4405");
+	decode("4c05");
+	decode("4705");
+	return 0;
+}
+"#;
+    for (flags, want) in [
+        (PADDING, ["Ok", "Mismatch", "Mismatch", "Mismatch"]),
+        (PADDING_AS_TELEMETERED, ["Ok", "Ok", "Ok", "Ok"]),
+    ] {
+        let m = compile_with(&[&indirect_doc()], &Options::current(flags));
+        let code =
+            c::emit(&m, "indirect-data-source.xtce", Some("sat_")).unwrap();
+        let Some(out) = run_c(&code, main) else {
+            return;
+        };
+        assert_eq!(out.lines().collect::<Vec<_>>(), want, "{flags}");
+    }
 }

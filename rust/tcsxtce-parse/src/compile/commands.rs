@@ -2260,7 +2260,7 @@ impl<'a> Compiler<'a> {
                 node.get_mut(&mut self.recs).items.extend(pad);
             }
         }
-        self.settle_unplaced(node, &assigned, &where_)?;
+        self.settle_unplaced(node, &where_)?;
         let inc = std::mem::take(&mut self.included_checks);
         self.node_included.insert(node.index(), inc);
         self.assignment_criteria(node, assigned, &where_)?;
@@ -2953,7 +2953,11 @@ impl<'a> Compiler<'a> {
     /// Makes the criteria of a meta-command's argument assignments, once
     /// its entries are compiled: on the value its bases encode, for
     /// choosing it, and on the last value it encodes, for checking it. An
-    /// assignment to an argument it doesn't encode has none.
+    /// assignment to an argument it doesn't encode has none, but for one
+    /// that no entry places and an IncludeCondition compares, under
+    /// `--resolve-open condition-unplaced-argument:argument-value`
+    /// (undefined 171), whose criterion fixes the value the condition
+    /// compares.
     ///
     /// # Arguments
     ///
@@ -2972,7 +2976,11 @@ impl<'a> Compiler<'a> {
     ) -> Result<()> {
         let base = node.get(&self.recs).base;
         let before = base.map(|b| b.scope(&self.recs)).unwrap_or_default();
-        let after = node.scope(&self.recs);
+        let mut after = node.scope(&self.recs);
+        // The arguments the program gives that no entry places, which a
+        // condition compares (undefined 171): one assigned is fixed, and
+        // the condition compares the value assigned.
+        after.extend(node.never_held(&self.recs));
         let mut a = Assign {
             before: before
                 .iter()
@@ -3191,6 +3199,40 @@ impl<'a> Compiler<'a> {
         Ok(out)
     }
 
+    /// Finds, under `--resolve-open forward-condition:given-value`, the
+    /// value a base meta-command's IncludeCondition compares of an
+    /// argument that no entry of the base places (undefined 171 for the
+    /// base alone), for the first entry of the derived meta-command
+    /// being compiled that holds the argument whole and once to hold:
+    /// judged by the derived one's packet, the argument comes after the
+    /// condition (contradictory 79), and the condition compares the value
+    /// the program gives it.
+    ///
+    /// # Arguments
+    ///
+    /// * `name`   - The argument, as the entry names it.
+    /// * `key`    - Gives the key of an argument from its name.
+    /// * `values` - The values encoded before the entry.
+    ///
+    /// # Returns
+    ///
+    /// The value, or `None` where there is no such argument, another
+    /// reading holds, or an entry before this one holds it already.
+    fn inherited_given(
+        &self,
+        name: &str,
+        key: &dyn Fn(&str) -> Result<String>,
+        values: &[Shared<Local>],
+    ) -> Option<Shared<Local>> {
+        if !self.resolve.is("forward-condition", "given-value") {
+            return None;
+        }
+        let k = key(name).ok()?;
+        let u = self.unplaced.iter().find(|u| u.inherited && u.key == k)?;
+        let held = values.iter().any(|l| l.same(&u.local));
+        (!held).then_some(u.local)
+    }
+
     /// Notes, before a command entry's IncludeCondition is compiled, each
     /// argument it compares that no entry before it, and none after it in
     /// its entry list, places (undefined 171), with the Local the
@@ -3267,23 +3309,25 @@ impl<'a> Compiler<'a> {
     /// condition. One that no entry places is refused under
     /// `--resolve-open condition-unplaced-argument:reject`; is given by
     /// the program, a field of the command though not in its packet,
-    /// under `argument-value`; and needs nothing more under
-    /// `--match-implementation condition-unplaced-argument:yamcs`, which
-    /// left the condition out, but a warning.
+    /// under `argument-value`, or fixed, where an ArgumentAssignment
+    /// assigns it, the condition comparing the value assigned; and needs
+    /// nothing more under `--match-implementation
+    /// condition-unplaced-argument:yamcs`, which left the condition out,
+    /// but a warning. One a base meta-command's condition compares that
+    /// this one places after it is contradictory 79's, judged by this
+    /// one's packet (see [`Compiler::derived_places`]).
     ///
     /// # Arguments
     ///
-    /// * `node`     - The meta-command's node, its items made.
-    /// * `assigned` - The argument assignments that hold for it.
-    /// * `where_`   - What it is, for error messages.
+    /// * `node`   - The meta-command's node, its items made.
+    /// * `where_` - What it is, for error messages.
     ///
     /// # Errors
     ///
-    /// Unsupported, naming the point or what isn't supported yet.
+    /// Unsupported, naming the point.
     fn settle_unplaced(
         &mut self,
         node: &Shared<Node>,
-        assigned: &Assigned,
         where_: &str,
     ) -> Result<()> {
         let list = std::mem::take(&mut self.unplaced);
@@ -3298,23 +3342,20 @@ impl<'a> Compiler<'a> {
         }
         self.placed_by_node.insert(node.index(), placed.clone());
         let mut given: Vec<Shared<Local>> = Vec::new();
+        let scope = node.scope(&self.recs);
         for u in &list {
             let name = repr(&u.name);
             if u.inherited {
-                if placed.contains(&u.key) {
-                    return unsupported(format!(
-                        "{where_}: it places argument {name}, which an \
-                         IncludeCondition of its base meta-command compares \
-                         with the value the program gives it, as \
-                         \u{2}--resolve-open {UNPLACED_ISSUE}:argument-value \
-                         reads one no entry places (undefined 171); that a \
-                         derived meta-command places such an argument is \
-                         not yet supported: change the document"
-                    ));
+                // Placed by an entry of its own, or of a base derived from
+                // the one whose condition compares it, after the condition:
+                // contradictory 79's, which given-value reads where that
+                // entry holds the value the condition compares.
+                let held = scope.iter().any(|l| l.same(&u.local));
+                if placed.contains(&u.key) && !held {
+                    return self.derived_places(where_, &name);
                 }
-                if assigned.iter().any(|a| a.akey == u.key) {
-                    return self.assigned_unplaced(where_, &name);
-                }
+                // An assigned one is fixed, the condition comparing the
+                // value assigned, as with any assigned argument.
                 continue;
             }
             if placed.contains(&u.key) {
@@ -3373,9 +3414,9 @@ impl<'a> Compiler<'a> {
                     ),
                 );
             }
-            if assigned.iter().any(|a| a.akey == u.key) {
-                return self.assigned_unplaced(where_, &name);
-            }
+            // One assigned is fixed, as any assigned argument is, and the
+            // condition compares the value assigned; it is still given,
+            // for decoding to fail on.
             if !given.iter().any(|l| l.same(&u.local)) {
                 given.push(u.local);
             }
@@ -3384,15 +3425,18 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Refuses, as not yet supported, an ArgumentAssignment to an
-    /// argument that no entry places and an IncludeCondition compares,
-    /// under `--resolve-open condition-unplaced-argument:argument-value`
-    /// (undefined 171): the value assigned would have to be checked
-    /// against the one the program gives, which isn't built.
+    /// Refuses a derived meta-command that places, after the condition, an
+    /// argument a base meta-command's IncludeCondition compares and no
+    /// entry of the base places (undefined 171 for the base alone):
+    /// judged by its own packet, the argument's entry comes after the
+    /// condition, as contradictory 79 says, which `--resolve-open
+    /// forward-condition:reject` refuses, offering `given-value`; and
+    /// which every reading refuses where its entry doesn't hold the
+    /// argument whole and once, or a container it includes holds it.
     ///
     /// # Arguments
     ///
-    /// * `where_` - What the meta-command is, for the message.
+    /// * `where_` - What the derived meta-command is, for the message.
     /// * `name`   - The argument, quoted.
     ///
     /// # Returns
@@ -3402,15 +3446,36 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Always Unsupported.
-    fn assigned_unplaced<T>(&self, where_: &str, name: &str) -> Result<T> {
-        unsupported(format!(
-            "{where_}: an ArgumentAssignment assigns argument {name}, which \
-             no entry places and an IncludeCondition compares with the \
-             value the program gives it, as \u{2}--resolve-open \
-             {UNPLACED_ISSUE}:argument-value reads it (undefined 171); \
-             checking the value given against the one assigned is not yet \
-             supported: change the document"
-        ))
+    fn derived_places<T>(&self, where_: &str, name: &str) -> Result<T> {
+        if self.resolve.is("forward-condition", "given-value") {
+            return unsupported(format!(
+                "{where_}: it places argument {name}, which an \
+                 IncludeCondition of a base meta-command compares and no \
+                 entry before the condition places, in an entry that is \
+                 repeated, holds only part of an array or is in a container \
+                 it includes; \u{2}--resolve-open \
+                 forward-condition:given-value compares the value the \
+                 program gives such an argument only where the derived \
+                 meta-command's own entry holds it whole and once \
+                 (contradictory 79): give {name} such an entry"
+            ));
+        }
+        crate::resolve::rejected_offering(
+            "forward-condition",
+            where_,
+            &format!(
+                "it places argument {name}, which an IncludeCondition of a \
+                 base meta-command compares, after the condition; the Green \
+                 Book (5.8.4) says a condition \"cannot refer 'forward'\", \
+                 though its own example there does (contradictory 79). A \
+                 program building the command gives {name} a value, but a \
+                 command being decoded doesn't hold it yet where the \
+                 condition is read, so given-value tests the value given \
+                 when the command is built, and refuses to decode such a \
+                 command"
+            ),
+            &["given-value"],
+        )
     }
 
     /// Compiles a CommandContainer's entries, or those of a container it
@@ -3494,6 +3559,17 @@ impl<'a> Compiler<'a> {
         let mut included: HashMap<String, i64> = HashMap::new();
         let pending = self.tail_fills.len();
         let mut ahead = self.args_ahead(entries, scope, where_)?;
+        if stack.is_empty() {
+            // An argument a base's condition compares (contradictory 79,
+            // where a derived meta-command places it).
+            for (j, l) in &mut ahead {
+                if let Kind::Arg { name, .. } = entries[*j].kind {
+                    if let Some(b) = self.inherited_given(name, &ak, values) {
+                        *l = b;
+                    }
+                }
+            }
+        }
         for (i, en) in entries.iter().enumerate() {
             let entry_fills = self.tail_fills.len();
             let cond = match en.cond {
@@ -3681,8 +3757,19 @@ impl<'a> Compiler<'a> {
                             self.args_placed.insert(k);
                         }
                     }
+                    let whole = stack.is_empty() && rp.is_none() && dl.is_none();
+                    let base_cond = match en.kind {
+                        Kind::Arg { .. } if whole => {
+                            self.inherited_given(name, &ak, values)
+                        }
+                        _ => None,
+                    };
                     let local = if let Some(l) = ahead.remove(&i) {
                         // Made ahead, for a condition before it.
+                        l
+                    } else if let Some(l) = base_cond {
+                        // The one a base's condition compares, which this
+                        // entry holds (contradictory 79).
                         l
                     } else if matches!(en.kind, Kind::Arg { .. }) {
                         self.arg_local(scope, name, where_)?
