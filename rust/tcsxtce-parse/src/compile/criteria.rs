@@ -3917,7 +3917,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it isn't decoded before, or the values read in its
     /// place are of another shape than it.
-    pub fn value_ref_pick(
+    pub(crate) fn value_ref_pick(
         &self,
         r: &XRef,
         path: &Key,
