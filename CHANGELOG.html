@@ -821,6 +821,22 @@ href="https://github.com/vomlehn/tcs-xtce/pull/339">#339</a>)</p></li>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.</p>
 <ul>
+<li>Converting an XTCE 1.2 document to 1.3, as tcs-xtcee’s conversion
+and tcs-xtce’s reading of a 1.2 document do, left an integer
+<code>Member</code>‘s <code>initialValue</code> written with a
+<code>0x</code>, <code>0o</code> or <code>0b</code> prefix as it was,
+and a time alarm’s <code>StaticAlarmRanges</code>
+<code>timeUnits="picoSeconds"</code> unrenamed, each of which XTCE 1.3
+refuses; and converting a 1.3 document to 1.2 left a
+<code>StaticAlarmRanges</code>’ <code>picoseconds</code> unrenamed.
+Converting a 1.3 <code>ParameterToSet</code>’s <code>Derivation</code>
+to 1.2 is still refused, but no longer says that no 1.2 document can
+hold one: XTCE 1.2 allows one as a
+<code>TriggeredMathOperationType</code>, whose <code>TriggerSet</code>
+and <code>outputParameterRef</code> a 1.3 <code>Derivation</code> has
+nothing to give. A refusal to read a 1.2 document now ends each reason
+with a full stop. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PRA">#PRA</a>)</li>
 <li>A parameter an <code>IndirectParameterRefEntry</code> could choose,
 but whose selector named another, was taken as a value of the packet.
 The parameter’s own entry lost its value to the choice not taken, or a

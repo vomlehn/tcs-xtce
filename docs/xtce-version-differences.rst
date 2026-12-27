@@ -678,10 +678,12 @@ Different meaning, with a 1.3 equivalent (category ii), 1.2-1.3
 8. .. _v1213-167:
 
    **1213-167** ``.../ChangePerSecondAlarmRanges/@timeUnits`` (in
-   ``TimeAlarmRangesType``); 1.2 line 5869, 1.3 line 6291.
+   ``TimeAlarmRangesType``), and 1 other place; 1.2 line 5869, 1.3 line
+   6291.
 
-   ChangePerSecondAlarmRanges timeUnits spell picoseconds with a capital S in
-   1.2; 1.3 renames it and adds units.
+   The timeUnits of a time type's ChangePerSecondAlarmRanges and
+   StaticAlarmRanges, both of TimeAlarmRangesType, spell picoseconds with a
+   capital S in 1.2; 1.3 renames it and adds units.
 
    In 1.3: timeUnits="picoseconds" for 1.2's picoSeconds.
 

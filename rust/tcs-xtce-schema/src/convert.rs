@@ -1371,9 +1371,9 @@ impl Step<'_> {
             answers: self.answers,
             readings: self.readings,
         };
-        let compound = compound_argument_types(self.doc);
-        let records = self
-            .each(|e, path, out| rules_up_12_13(e, path, &cx, &compound, out));
+        let types = Types::of(self.doc);
+        let records =
+            self.each(|e, path, out| rules_up_12_13(e, path, &cx, &types, out));
         self.renumber_new();
         self.record(records);
     }
@@ -1404,6 +1404,17 @@ impl Step<'_> {
         self.doc.last_id = next;
     }
 }
+
+/// The attributes of TimeUnitsType, each with the element that has it,
+/// whose picoseconds 1.2 spells picoSeconds: a time encoding's units, and
+/// the timeUnits of a time type's alarm ranges, static or of a change per
+/// second, both of TimeAlarmRangesType (1.2 schema, lines 3788 and 5869).
+/// A numeric type's StaticAlarmRanges has no timeUnits.
+const TIME_UNITS: [(&str, &str); 3] = [
+    ("ChangePerSecondAlarmRanges", "timeUnits"),
+    ("Encoding", "units"),
+    ("StaticAlarmRanges", "timeUnits"),
+];
 
 /// The seconds in a Julian year, exactly 365.25 days.
 const JULIAN_YEAR: u32 = 31_557_600;
@@ -1481,30 +1492,41 @@ fn times(v: &str, by: u32) -> Option<String> {
     })
 }
 
-/// A document's argument types, each by key with whether it is an array
-/// or aggregate type.
-///
-/// # Arguments
-///
-/// * `doc` - The document.
-///
-/// # Returns
-///
-/// The types.
-fn compound_argument_types(doc: &mut Document) -> BTreeMap<Key, bool> {
-    let mut types = BTreeMap::new();
-    let mut f = |e: &mut Element, path: &[String]| {
-        let parent = path.len().checked_sub(2).map(|i| path[i].as_str());
-        if parent == Some("ArgumentTypeSet") {
-            let compound = matches!(
-                e.local(),
-                "ArrayArgumentType" | "AggregateArgumentType"
-            );
-            types.insert(key_of(e, path), compound);
-        }
-    };
-    visit(root_mut(doc), &mut Vec::new(), &mut f);
-    types
+/// A document's data types, each by key with the name of the element
+/// that defines it, such as `IntegerArgumentType`: what a rule needs to
+/// know of a type a reference names.
+#[derive(Default)]
+struct Types {
+    /// The argument types, those of every ArgumentTypeSet.
+    arguments: BTreeMap<Key, String>,
+    /// The parameter types, those of every ParameterTypeSet.
+    parameters: BTreeMap<Key, String>,
+}
+
+impl Types {
+    /// Finds a document's data types.
+    ///
+    /// # Arguments
+    ///
+    /// * `doc` - The document.
+    ///
+    /// # Returns
+    ///
+    /// The types.
+    fn of(doc: &mut Document) -> Types {
+        let mut types = Types::default();
+        let mut f = |e: &mut Element, path: &[String]| {
+            let parent = path.len().checked_sub(2).map(|i| path[i].as_str());
+            let set = match parent {
+                Some("ArgumentTypeSet") => &mut types.arguments,
+                Some("ParameterTypeSet") => &mut types.parameters,
+                _ => return,
+            };
+            set.insert(key_of(e, path), e.local().to_string());
+        };
+        visit(root_mut(doc), &mut Vec::new(), &mut f);
+        types
+    }
 }
 
 /// The attributes of an alarm that say when it is raised or cleared,
@@ -1581,14 +1603,13 @@ fn give_default_alarm(ca: &mut Element, default: &Element) {
 /// * `e`        - The element.
 /// * `path`     - The places of it and its ancestors, outermost first.
 /// * `cx`       - The answers to needs and the readings of open points.
-/// * `compound` - The document's argument types, by key, each with
-///                whether it is an array or aggregate type.
+/// * `types`    - The document's data types.
 /// * `out`      - What the rules find, added to.
 fn rules_up_12_13(
     e: &mut Element,
     path: &[String],
     cx: &Ctx<'_>,
-    compound: &BTreeMap<Key, bool>,
+    types: &Types,
     out: &mut Vec<Record>,
 ) {
     let here = place(path);
@@ -1646,12 +1667,8 @@ fn rules_up_12_13(
         }
     }
     // 12-timeunits-picoseconds: 1.2's TimeUnitsType spells picoseconds
-    // with a capital S, in a time encoding's units and in a
-    // ChangePerSecondAlarmRanges's timeUnits.
-    for (el, a) in [
-        ("Encoding", "units"),
-        ("ChangePerSecondAlarmRanges", "timeUnits"),
-    ] {
+    // with a capital S.
+    for (el, a) in TIME_UNITS {
         if e.local() == el && e.get(a).as_deref() == Some("picoSeconds") {
             put_attr(e, a, "picoseconds");
             out.push(Record::Changed(format!(
@@ -1674,6 +1691,39 @@ fn rules_up_12_13(
             if let Some(d) = to_decimal(&v) {
                 put_attr(e, a, &d);
                 out.push(Record::Changed(format!("{here}: @{a} {v} -> {d}")));
+            }
+        }
+    }
+    // 12-member-initial-decimal: 1.2's MemberType lets the initialValue
+    // of a member of an integer type be written with a 0x, 0o or 0b
+    // prefix too, and 1.3 says it is base 10, so it is written in
+    // decimal.  A member of a parameter's aggregate type names a
+    // parameter type, and one of an argument's, an argument type.
+    if e.local() == "Member" && path.len() >= 3 {
+        let value = e.get("initialValue");
+        if let Some((v, d)) = value.and_then(|v| to_decimal(&v).map(|d| (v, d)))
+        {
+            let aggregate = &path[path.len() - 3];
+            let (set, what) = if aggregate.starts_with("AggregateArgumentType")
+            {
+                (&types.arguments, "argument type")
+            } else {
+                (&types.parameters, "parameter type")
+            };
+            let t = e.get("typeRef").unwrap_or_default();
+            let has = |k: &Key| set.contains_key(k);
+            let space = space_of(path);
+            match find_key(&t, &space, cx.scopes(), &has, what) {
+                Ok(Some(k)) if set[&k].starts_with("Integer") => {
+                    put_attr(e, "initialValue", &d);
+                    out.push(Record::Changed(format!(
+                        "{here}: @initialValue {v} -> {d}"
+                    )));
+                }
+                Err(why) => {
+                    out.push(Record::Refused(e.id, format!("{here}: {why}")));
+                }
+                Ok(_) => {}
             }
         }
     }
@@ -1913,10 +1963,15 @@ fn rules_up_12_13(
     // aggregates.
     if e.local() == "Argument" && e.get("initialValue").is_some() {
         let t = e.get("argumentTypeRef").unwrap_or_default();
-        let has = |k: &Key| compound.contains_key(k);
+        let has = |k: &Key| types.arguments.contains_key(k);
         let space = space_of(path);
         match find_key(&t, &space, cx.scopes(), &has, "argument type") {
-            Ok(Some(k)) if compound[&k] => {
+            Ok(Some(k))
+                if matches!(
+                    types.arguments[&k].as_str(),
+                    "ArrayArgumentType" | "AggregateArgumentType"
+                ) =>
+            {
                 let what = format!(
                     "the argument has an initialValue and its type, {t:?}, \
                      is an array or aggregate type, and XTCE 1.2 lists no \
@@ -2054,16 +2109,19 @@ fn rules_down_13_12(
             }
         }
     }
-    if e.local() == "Encoding"
-        && e.get("units").as_deref() == Some("picoseconds")
-    {
-        put_attr(e, "units", "picoSeconds");
-        out.push(Record::Changed(format!(
-            "{here}: picoseconds -> picoSeconds"
-        )));
+    // 12-timeunits-picoseconds, the other way.
+    for (el, a) in TIME_UNITS {
+        if e.local() == el && e.get(a).as_deref() == Some("picoseconds") {
+            put_attr(e, a, "picoSeconds");
+            out.push(Record::Changed(format!(
+                "{here}: @{a} picoseconds -> picoSeconds"
+            )));
+        }
     }
-    // A Derivation's type, MathOperationType, is abstract in the
-    // 1.2 schema, so no 1.2 document can hold one.
+    // A Derivation's type in 1.2, MathOperationType, is abstract, and
+    // the one type the 1.2 schema derives from it,
+    // TriggeredMathOperationType, requires a TriggerSet and an
+    // outputParameterRef, which a 1.3 Derivation has nothing to give.
     if e.local() == "Derivation"
         && ends_with(path, &["ParameterToSet", "Derivation"])
     {
@@ -2071,8 +2129,10 @@ fn rules_down_13_12(
             e.id,
             format!(
                 "{here}: XTCE 1.2's schema makes a Derivation's type \
-             abstract, so no 1.2 document can have one; take it out \
-             first"
+                 abstract, and the only type it derives from that one, \
+                 TriggeredMathOperationType, requires a TriggerSet and an \
+                 outputParameterRef, which this XTCE 1.3 Derivation has \
+                 nothing to give; take it out first"
             ),
         ));
     }
@@ -2478,7 +2538,7 @@ mod tests {
         };
         let mut out = Vec::new();
         let path = ["ServiceRef".to_string()];
-        rules_up_12_13(&mut e, &path, &cx, &BTreeMap::new(), &mut out);
+        rules_up_12_13(&mut e, &path, &cx, &Types::default(), &mut out);
         (e, out)
     }
 
@@ -2515,6 +2575,100 @@ mod tests {
         assert_eq!(times("1e-40", j).as_deref(), Some("315576E-38"));
         assert_eq!(times("-INF", j).as_deref(), Some("-INF"));
         assert_eq!(times("1x", j), None);
+    }
+
+    #[test]
+    fn writes_a_12_members_prefixed_initial_value_in_decimal() {
+        // XTCE 1.2's MemberType allows 0x, 0o and 0b for an integer
+        // member (1213-055); a string member's text is left as written.
+        // A parameter's aggregate names parameter types and an argument's
+        // argument types, which here differ in kind under one name.
+        let inside = "<TelemetryMetaData><ParameterTypeSet>\
+             <IntegerParameterType name=\"U8\" signed=\"false\" \
+             sizeInBits=\"8\"><IntegerDataEncoding sizeInBits=\"8\"/>\
+             </IntegerParameterType>\
+             <StringParameterType name=\"S\"><StringDataEncoding>\
+             <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>\
+             </SizeInBits></StringDataEncoding></StringParameterType>\
+             <AggregateParameterType name=\"Pair\"><MemberList>\
+             <Member name=\"x\" typeRef=\"U8\" initialValue=\"0x1F\"/>\
+             <Member name=\"y\" typeRef=\"S\" initialValue=\"0x1E\"/>\
+             </MemberList></AggregateParameterType>\
+             </ParameterTypeSet></TelemetryMetaData>\
+             <CommandMetaData><ArgumentTypeSet>\
+             <StringArgumentType name=\"U8\"><StringDataEncoding>\
+             <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>\
+             </SizeInBits></StringDataEncoding></StringArgumentType>\
+             <IntegerArgumentType name=\"S\" signed=\"false\" \
+             sizeInBits=\"8\"><IntegerDataEncoding sizeInBits=\"8\"/>\
+             </IntegerArgumentType>\
+             <AggregateArgumentType name=\"Pair\"><MemberList>\
+             <Member name=\"x\" typeRef=\"U8\" initialValue=\"0x1D\"/>\
+             <Member name=\"y\" typeRef=\"S\" initialValue=\"0b11\"/>\
+             </MemberList></AggregateArgumentType>\
+             </ArgumentTypeSet></CommandMetaData>";
+        let o = up_from_12(inside);
+        let text = o.doc.as_ref().unwrap().write();
+        assert!(text.contains("initialValue=\"31\""), "{text}");
+        assert!(text.contains("initialValue=\"0x1E\""), "{text}");
+        assert!(text.contains("initialValue=\"0x1D\""), "{text}");
+        assert!(text.contains("initialValue=\"3\""), "{text}");
+    }
+
+    #[test]
+    fn spells_a_time_alarms_picoseconds_as_each_version_does() {
+        // Both of a time type's alarm ranges have timeUnits, of
+        // TimeUnitsType, whose picoseconds 1.2 spells picoSeconds.
+        let inside = |units: &str| {
+            format!(
+                "<TelemetryMetaData><ParameterTypeSet>\
+                 <RelativeTimeParameterType name=\"T\"><Encoding>\
+                 <FloatDataEncoding sizeInBits=\"64\"/></Encoding>\
+                 <DefaultAlarm>\
+                 <StaticAlarmRanges timeUnits=\"{units}\">\
+                 <WarningRange minInclusive=\"1\"/></StaticAlarmRanges>\
+                 <ChangePerSecondAlarmRanges timeUnits=\"{units}\">\
+                 <WarningRange minInclusive=\"1\"/>\
+                 </ChangePerSecondAlarmRanges></DefaultAlarm>\
+                 </RelativeTimeParameterType></ParameterTypeSet>\
+                 </TelemetryMetaData>"
+            )
+        };
+        let o = up_from_12(&inside("picoSeconds"));
+        let up = o.doc.unwrap();
+        let text = up.write();
+        assert_eq!(text.matches("timeUnits=\"picoseconds\"").count(), 2);
+        let back = convert(&up, Version::V1_2, &Answers::new());
+        assert!(back.refused.is_empty(), "{:?}", back.refused);
+        let text = back.doc.unwrap().write();
+        assert_eq!(text.matches("timeUnits=\"picoSeconds\"").count(), 2);
+    }
+
+    #[test]
+    fn says_why_a_13_derivation_has_no_12_form() {
+        // XTCE 1.2 can hold a ParameterToSet's Derivation through
+        // TriggeredMathOperationType (1.2 schema, lines 2604 to 2610), so
+        // the refusal says what that type needs, not that 1.2 has none.
+        let inside = "<TelemetryMetaData><ParameterTypeSet>\
+             <FloatParameterType name=\"R\"/></ParameterTypeSet>\
+             <ParameterSet><Parameter name=\"p\" parameterTypeRef=\"R\"/>\
+             </ParameterSet></TelemetryMetaData>\
+             <CommandMetaData><MetaCommandSet><MetaCommand name=\"m\">\
+             <ParameterToSetList><ParameterToSet parameterRef=\"p\">\
+             <Derivation><ValueOperand>1</ValueOperand></Derivation>\
+             </ParameterToSet></ParameterToSetList></MetaCommand>\
+             </MetaCommandSet></CommandMetaData>";
+        let d = doc(Version::V1_3, inside);
+        assert!(!check(&d).has_errors(), "{:?}", check(&d).problems);
+        let o = convert(&d, Version::V1_2, &Answers::new());
+        assert!(
+            matches!(&o.refused[..], [m]
+                if m.contains("TriggeredMathOperationType")
+                    && m.contains("TriggerSet")
+                    && !m.contains("no 1.2 document")),
+            "{:?}",
+            o.refused
+        );
     }
 
     #[test]
