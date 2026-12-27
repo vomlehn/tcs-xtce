@@ -1,4 +1,4 @@
 * - `92 <contradictory 92_>`__
-  - The slope of a LinearAdjustment that gives none
+  - Withdrawn; see `undefined 169`_
   - Types and encodings
-  - `reading <tcs-xtce.html#reading-contradictory-92>`__
+  - None
