@@ -1302,6 +1302,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-175">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-179">179</a></td>
+<td>An array's or an aggregate's whole value in an <tt class="docutils literal">argumentValue</tt></td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-179">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5888,9 +5893,11 @@ command, or that such a comparison is not allowed.</p>
 <span id="undefined-172"></span><h3>Undefined 172: An argument assigned twice in one list</h3>
 <p>A <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt> holds one or more
 <tt class="docutils literal">ArgumentAssignment</tt> elements, each naming an argument by its
-<tt class="docutils literal">argumentName</tt> and giving it a value. Nothing stops two of them in one
-list from naming the same argument, or, in XTCE 1.3, the same element or
-member of one (<tt class="docutils literal">x[0]</tt>, <tt class="docutils literal">x.m</tt>). The schema says each assignment
+<tt class="docutils literal">argumentName</tt> and giving it a value; a <tt class="docutils literal">BlockMetaCommand</tt>'s
+<tt class="docutils literal">MetaCommandStep</tt> gives the values of the meta-command it sends in a
+list of the same type. Nothing stops two of them in one list from naming
+the same argument, or, in XTCE 1.3, the same element or member of one
+(<tt class="docutils literal">x[0]</tt>, <tt class="docutils literal">x.m</tt>). The schema says each assignment
 narrows the base meta-command by restricting an argument to a value, and
 says nothing of a list that restricts one argument twice: whether such a
 list is wrong, or one of its values holds, and if so which. The
@@ -5905,7 +5912,8 @@ assigned whole and by a part in one list is <a class="reference internal" href="
 <li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentAssignmentListType</tt> (line 1341), whose
 <tt class="docutils literal">ArgumentAssignment</tt> has <tt class="docutils literal"><span class="pre">maxOccurs=&quot;unbounded&quot;</span></tt> (line 1346), and
 <tt class="docutils literal">ArgumentAssignmentType</tt> (line 1353), whose annotations say each
-assignment restricts an argument to a value.</li>
+assignment restricts an argument to a value;
+<tt class="docutils literal">MetaCommandStepType</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt> (line 2033).</li>
 <li>XTCE 1.2 specification and schema: the same
 (<tt class="docutils literal">ArgumentAssignmentListType</tt>, line 1304;
 <tt class="docutils literal">ArgumentAssignmentType</tt>, line 1316).</li>
@@ -6040,6 +6048,53 @@ is too short to hold the element.</p>
 <tt class="docutils literal">ArgumentAssignmentType</tt>'s <tt class="docutils literal">argumentName</tt> should say that an element
 it names of an array whose size is known only when the command is sent
 must be there when the command is sent.</p>
+</div>
+<div class="section" id="undefined-179-an-array-s-or-an-aggregate-s-whole-value-in-an-argumentvalue">
+<span id="undefined-179"></span><h3>Undefined 179: An array's or an aggregate's whole value in an <tt class="docutils literal">argumentValue</tt></h3>
+<p>An <tt class="docutils literal">ArgumentAssignment</tt> names an argument by its <tt class="docutils literal">argumentName</tt> and
+gives it a value in its <tt class="docutils literal">argumentValue</tt>. The argument may be an array
+or an aggregate. The schema's annotation of <tt class="docutils literal">argumentValue</tt> gives the
+form of a value of each scalar type (<tt class="docutils literal">xs:integer</tt>, <tt class="docutils literal">xs:double</tt>,
+<tt class="docutils literal">xs:boolean</tt> and so on) and of no other. The form of an array's or an
+aggregate's whole value, JSON, is given only for an <tt class="docutils literal">initialValue</tt>
+(<a class="reference internal" href="#undefined-53">undefined 53</a>). Nothing says whether an <tt class="docutils literal">argumentValue</tt> may give
+such a value, or, if it may, in what form, nor whether a member left
+out takes its <tt class="docutils literal">initialValue</tt> as it would in an <tt class="docutils literal">initialValue</tt>'s
+JSON, though an assignment fixes the argument's whole value. XTCE 1.3
+lets an assignment name an element or member instead (<tt class="docutils literal">x[0]</tt>,
+<tt class="docutils literal">x.m</tt>), each a scalar, which assigns the same value without the
+question.</p>
+<p>An argument assigned whole and by a part in one list is <a class="reference internal" href="#undefined-173">undefined
+173</a>, and parts of one assigned across an inheritance chain <a class="reference internal" href="#undefined-174">undefined
+174</a>; a reading of either that lays parts over a whole value needs a
+reading of this point too.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ArgumentAssignmentType</tt>'s <tt class="docutils literal">argumentValue</tt> (line
+1362), whose annotation gives the form of a value of each scalar type
+only; <tt class="docutils literal">ArgumentType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1689 and 1691), which
+gives arrays and aggregates &quot;using JSON syntax&quot;.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ArgumentAssignmentType</tt>'s <tt class="docutils literal">argumentValue</tt>
+(line 1325), the same scalar forms; an array or an aggregate has no
+JSON <tt class="docutils literal">initialValue</tt> either.</li>
+<li>XTCE 1.1 schema: the <tt class="docutils literal">argumentValue</tt> of an <tt class="docutils literal">ArgumentAssignment</tt>
+inside <tt class="docutils literal">BaseMetaCommand</tt> (line 965), with no form given, though
+array and aggregate argument types are there (lines 942 and 943).</li>
+<li>660.1-G-2: not addressed.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-179">undefined 179 in the manual</a>.</p>
+<p>The point is open, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-value</span></tt>:
+<tt class="docutils literal">reject</tt> (the default) refuses such an assignment; <tt class="docutils literal">json</tt> reads it as
+JSON, as an <tt class="docutils literal">initialValue</tt> is read, with every element and member
+given. Yamcs 5.14.2 reads it as JSON too, but a member left out takes the
+member's <tt class="docutils literal">initialValue</tt>, or its type's (<tt class="docutils literal">AggregateDataType</tt>'s
+<tt class="docutils literal">convertType</tt> and <tt class="docutils literal">fromJson</tt>, lines 139-188).</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">ArgumentAssignmentType</tt>'s <tt class="docutils literal">argumentValue</tt> should give the form of an
+array's and an aggregate's whole value, as <tt class="docutils literal">initialValue</tt>'s does, and
+say that it gives every element and member.</p>
 </div>
 <div class="section" id="undefined-162-a-path-to-an-argument-in-xtce-1-2">
 <span id="undefined-162"></span><h3>Undefined 162: A path to an argument in XTCE 1.2</h3>

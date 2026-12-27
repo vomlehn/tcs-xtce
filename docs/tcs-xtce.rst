@@ -2308,7 +2308,7 @@ formats the message.
        known only when the command is sent, where the array the program
        gives has no element at that place; the error names the argument,
        the element's place, counted from 0, and the number of elements
-       the array has (`undefined 175`_; ``XTCE_PK_SHORT_ARRAY``, 30, in
+       the array has (`undefined 175`_; ``XTCE_PK_SHORT_ARRAY``, 31, in
        C, with the place in ``bits`` and the number of elements in
        ``word``). To fix it, give the array enough elements to hold the
        one assigned, with the value assigned
@@ -7347,8 +7347,9 @@ that depart differently.
        argument by the argument's whole name, so that an assignment to a
        part names no argument. Checked at Yamcs 5.14.2. It needs the
        whole value of an aggregate or an array from an
-       ``argumentValue``, which isn't yet supported, and so such a list
-       is refused as not yet supported under it. Without it,
+       ``argumentValue``, which is read as ``--resolve-open
+       assignment-whole-value`` says (`reading-undefined-179`_), and so
+       refused unless that is ``json``. Without it,
        ``--resolve-open assignment-whole-and-part`` says which value the
        part has (`reading-undefined-173`_); the two can't both be given.
    * - ``polynomial-terms``

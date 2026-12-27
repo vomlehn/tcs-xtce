@@ -126,7 +126,11 @@ fn block(command: &str, values: &[(&str, &str)]) -> String {
 ///
 /// # Returns
 ///
-/// The mission, or the error's text.
+/// The mission.
+///
+/// # Errors
+///
+/// The error's text, if the document is refused.
 fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
     let given = std::iter::once(TCSXTCE_0).chain(resolve.iter().copied());
     let opts = Options {
@@ -168,6 +172,19 @@ fn a_step_may_give_an_argument_by_its_parts() {
     assert_eq!(
         m.block_steps(b)[0].arguments,
         [("x.n".into(), "4".into()), ("x.m".into(), "3".into())]
+    );
+}
+
+#[test]
+fn a_part_given_twice_in_a_step_follows_assignment_repeated() {
+    // Undefined 172, for a step's list as for a BaseMetaCommand's.
+    let text = doc(&block("Pair", &[("x.m", "3"), ("x.n", "4"), ("x.m", "5")]));
+    let e = read(&text, &["assignment-repeated:reject"]).unwrap_err();
+    assert!(e.contains("assignment-repeated:reject rejects it"), "{e}");
+    assert!(e.contains("assigns 'x.m' more than once"), "{e}");
+    assert_eq!(
+        packets(&text, &["assignment-repeated:last-wins"]),
+        [vec![5, 4]]
     );
 }
 

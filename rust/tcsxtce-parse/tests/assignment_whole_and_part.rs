@@ -6,9 +6,10 @@
 //! part assigned replacing its piece; `--match-implementation
 //! assignment-whole-and-part:yamcs` takes the whole value and leaves the
 //! parts out, as Yamcs does. Both of those need the whole value of an
-//! aggregate or an array, which an argumentValue can't yet give (XTCE
-//! gives such a value's form only for an initialValue), and so are
-//! refused as not yet supported.
+//! aggregate or an array from an argumentValue, a form XTCE gives only
+//! for an initialValue, and so are tested with `--resolve-open
+//! assignment-whole-value:json` (undefined 179), in
+//! assignment_whole_value.rs.
 
 mod assign;
 mod xtce;
@@ -64,25 +65,4 @@ fn the_refusal_names_the_point_and_the_other_readings() {
     ] {
         assert!(got.contains(want), "{got:?} does not say {want:?}");
     }
-}
-
-#[test]
-fn part_overrides_is_not_yet_supported() {
-    let doc = derived("AG", &assigns(&[("x", "1"), ("x.m", "2")]), WHOLE);
-    let got = refused(
-        &doc,
-        &Options::current("assignment-whole-and-part:part-overrides"),
-    );
-    assert!(got.contains("isn't yet supported"), "{got}");
-    assert!(got.contains("assign the argument by its parts"), "{got}");
-}
-
-#[test]
-fn yamcs_is_not_yet_supported() {
-    let doc = derived("AG", &assigns(&[("x", "1"), ("x.m", "2")]), WHOLE);
-    let mut opts = Options::current("");
-    opts.matching.push("assignment-whole-and-part:yamcs");
-    let got = refused(&doc, &opts);
-    assert!(got.contains("as Yamcs does"), "{got}");
-    assert!(got.contains("isn't yet supported"), "{got}");
 }

@@ -5,9 +5,11 @@ Undefined 172: An argument assigned twice in one list
 
 A ``BaseMetaCommand``'s ``ArgumentAssignmentList`` holds one or more
 ``ArgumentAssignment`` elements, each naming an argument by its
-``argumentName`` and giving it a value. Nothing stops two of them in one
-list from naming the same argument, or, in XTCE 1.3, the same element or
-member of one (``x[0]``, ``x.m``). The schema says each assignment
+``argumentName`` and giving it a value; a ``BlockMetaCommand``'s
+``MetaCommandStep`` gives the values of the meta-command it sends in a
+list of the same type. Nothing stops two of them in one list from naming
+the same argument, or, in XTCE 1.3, the same element or member of one
+(``x[0]``, ``x.m``). The schema says each assignment
 narrows the base meta-command by restricting an argument to a value, and
 says nothing of a list that restricts one argument twice: whether such a
 list is wrong, or one of its values holds, and if so which. The
@@ -24,7 +26,8 @@ Locations:
 * XTCE 1.3 schema: ``ArgumentAssignmentListType`` (line 1341), whose
   ``ArgumentAssignment`` has ``maxOccurs="unbounded"`` (line 1346), and
   ``ArgumentAssignmentType`` (line 1353), whose annotations say each
-  assignment restricts an argument to a value.
+  assignment restricts an argument to a value;
+  ``MetaCommandStepType``'s ``ArgumentAssignmentList`` (line 2033).
 * XTCE 1.2 specification and schema: the same
   (``ArgumentAssignmentListType``, line 1304;
   ``ArgumentAssignmentType``, line 1316).

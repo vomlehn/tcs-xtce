@@ -464,6 +464,12 @@ pub const ISSUES: &[Issue] = &[
     // `--match-implementation assignment-whole-and-part:yamcs` takes the
     // whole value and leaves the parts out, as Yamcs does.
     issue("assignment-whole-and-part", &["reject", "part-overrides"]),
+    // An ArgumentAssignment whose argumentValue gives the whole value of an
+    // array or an aggregate argument, a form XTCE gives only for an
+    // initialValue (undefined 179; the user, 2026-12-26): refused, as
+    // tcs-xtce 0 refused it as invalid, or read as JSON, as an
+    // initialValue is, with every element and member given.
+    issue("assignment-whole-value", &["reject", "json"]),
     // What an AutoInvert's badFramesToAutoInvert counts (ambiguous 114):
     // refused wherever a stream has an AutoInvert, frames' worth of bits
     // searched without finding the sync pattern, as tcs-xtce 0 counted, or

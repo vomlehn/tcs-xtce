@@ -18,6 +18,9 @@
      whole are no part of this point. An abstract meta-command may assign
      some parts of an argument and leave the rest to the meta-commands
      derived from it; a concrete one whose assignments, with its bases',
-     leave a part unassigned is refused as not yet supported, as is a
-     base's whole value under ``merge-parts``, which needs an
-     ``argumentValue`` giving an aggregate's or an array's whole value.
+     leave a part unassigned is refused as not yet supported. A whole
+     value of an aggregate or an array, at either level, is read as
+     ``--resolve-open assignment-whole-value`` says
+     (`reading-undefined-179`_): under ``merge-parts`` a derived
+     meta-command's parts are laid over a base's whole value, and a
+     derived whole value replaces a base's parts.

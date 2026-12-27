@@ -47,7 +47,11 @@ fn element_one() -> String {
 ///
 /// # Returns
 ///
-/// The packet, or what packing says.
+/// The packet.
+///
+/// # Errors
+///
+/// What packing says, where D can't be packed.
 fn pack_with(m: &Mission, xs: &[i128]) -> Result<Vec<u8>, String> {
     let c = m.meta_command(m.top(), "/Sat/D").unwrap();
     let mut store = m.store();

@@ -67,7 +67,11 @@ fn chain(mid: &str, d: &str) -> String {
 ///
 /// # Returns
 ///
-/// The packet, or what packing says.
+/// The packet.
+///
+/// # Errors
+///
+/// What packing says, where D can't be packed.
 fn packed(text: &str, reading: &str) -> Result<Vec<u8>, String> {
     pack_d(&runtime(
         text,
@@ -141,6 +145,43 @@ fn derived_replaces_argument_leaves_the_rest_to_the_program() {
         Ok(_) => panic!("compiled, but leaves x.n unassigned"),
     };
     assert!(got.contains("leave 'x.n' unassigned"), "{got}");
+}
+
+#[test]
+fn merge_parts_lays_derived_parts_over_a_base_whole_value() {
+    // Mid assigns x whole, which --resolve-open assignment-whole-value:json
+    // reads (undefined 179); D assigns x.m.
+    let whole = "{&quot;m&quot;: 1, &quot;n&quot;: 2}";
+    let doc = chain(&assign("x", whole), &assign("x.m", "3"));
+    let m = runtime(
+        &doc,
+        "assignment-parts-inherited:merge-parts,assignment-whole-value:json",
+    );
+    assert_eq!(pack_d(&m), Ok(vec![10, 3, 2]));
+    // Without json the base's whole value is refused.
+    let m = xtce::resolved(&doc, "assignment-parts-inherited:merge-parts");
+    let got = m.unwrap_err();
+    assert!(
+        got.contains("assignment-whole-value:reject rejects it"),
+        "{got}"
+    );
+}
+
+#[test]
+fn a_derived_whole_value_replaces_the_base_parts() {
+    let whole = "{&quot;m&quot;: 5, &quot;n&quot;: 6}";
+    let doc =
+        chain(&assigns(&[("x.m", "1"), ("x.n", "2")]), &assign("x", whole));
+    for reading in ["merge-parts", "derived-replaces-argument"] {
+        let m = runtime(
+            &doc,
+            &format!(
+                "assignment-parts-inherited:{reading},\
+                 assignment-whole-value:json"
+            ),
+        );
+        assert_eq!(pack_d(&m), Ok(vec![10, 5, 6]), "{reading}");
+    }
 }
 
 #[test]

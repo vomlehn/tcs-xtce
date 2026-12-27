@@ -180,8 +180,10 @@ fail; each says how to get the old behaviour back where there is a way.
   default, as XTCE doesn't say which value holds (undefined 172, in
   [the issues document][issues]): `--resolve-open
   assignment-repeated:last-wins`, or `assignment-repeated:tcsxtce-0`,
-  takes the last value as 0.8.1 did.
-  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
+  takes the last value as 0.8.1 did. A `BlockMetaCommand` step's list
+  that does so, which 0.8.1 refused as invalid, follows the same point,
+  and under `last-wins` (and so `tcsxtce-0`) the step sends the last
+  value. ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 
 ### Added
 
@@ -398,10 +400,20 @@ fail; each says how to get the old behaviour back where there is a way.
   out, as Yamcs does, with a warning. ([#321](https://github.com/vomlehn/tcs-xtce/pull/321))
 - `--resolve-open assignment-whole-and-part` (undefined 173): an
   `ArgumentAssignmentList` that assigns an argument whole and a part of
-  it too is refused, naming the point; its `part-overrides` reading and
-  `--match-implementation assignment-whole-and-part:yamcs` are refused
-  as not yet supported, as an `argumentValue` giving an aggregate's or
-  an array's whole value isn't.
+  it too is refused, naming the point; its `part-overrides` reading lays
+  each part over the whole value, and `--match-implementation
+  assignment-whole-and-part:yamcs` takes the whole value alone, as Yamcs
+  does, each reading the whole value under `--resolve-open
+  assignment-whole-value:json`.
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
+- `--resolve-open assignment-whole-value` (undefined 179): an
+  `ArgumentAssignment` whose `argumentValue` gives the whole value of an
+  array or an aggregate argument, which 0.8.1 refused as invalid, is
+  refused by default, naming the point, as XTCE gives that form only for
+  an `initialValue`; `json` reads it as JSON, as an `initialValue` is,
+  with every element and member given, in the run-time codec and the
+  generated Rust, C and Python alike. With it, `merge-parts` lays a
+  derived meta-command's parts over a base's whole value.
   ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 - `--resolve-open assignment-parts-inherited` (undefined 174):
   assignments to parts of one argument in more than one meta-command of

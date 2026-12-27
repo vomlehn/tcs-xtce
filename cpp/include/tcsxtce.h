@@ -548,7 +548,7 @@ enum {
 	 * assignment-variable-element:refuse-if-short, undefined 175): the
 	 * error's bits give the element's place, counted from 0, and its
 	 * word the elements the array has. */
-	XTCE_PK_SHORT_ARRAY = 30,
+	XTCE_PK_SHORT_ARRAY = 31,
 };
 
 /* An error: what went wrong, and where. */

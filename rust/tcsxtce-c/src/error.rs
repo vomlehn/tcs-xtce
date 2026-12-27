@@ -111,7 +111,7 @@ pub const XTCE_PK_ONE_WAY: c_int = 29;
 /// assignment-variable-element:refuse-if-short` (undefined 175): `bits`
 /// gives the element's place, counted from 0, and `word` the elements the
 /// array has.
-pub const XTCE_PK_SHORT_ARRAY: c_int = 30;
+pub const XTCE_PK_SHORT_ARRAY: c_int = 31;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.

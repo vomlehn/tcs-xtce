@@ -59,7 +59,10 @@ pub struct Assignment {
     /// assigned; empty for one assigned whole.
     pub parts: Vec<AssignedPart>,
     /// For an argument assigned by parts, its type, which the parts'
-    /// steps start in; `None` for one assigned whole.
+    /// steps start in; for an array or an aggregate argument assigned
+    /// whole, its type too, as its value is compared element by element
+    /// and member by member; `None` for any other argument assigned
+    /// whole.
     pub vtype: Option<Arc<VType>>,
     /// For an argument assigned both whole and by parts, the whole value,
     /// as written, whose pieces the parts replace: under `--resolve-open
@@ -120,6 +123,11 @@ pub const INHERITED_ISSUE: &str = "assignment-parts-inherited";
 /// The tag of the point an assignment to an element of an array argument
 /// whose size is known only when the command is sent is (undefined 175).
 pub const VARIABLE_ISSUE: &str = "assignment-variable-element";
+
+/// The tag of the point the whole value of an array or an aggregate
+/// argument that an ArgumentAssignment's argumentValue gives is
+/// (undefined 179).
+pub const WHOLE_VALUE_ISSUE: &str = "assignment-whole-value";
 
 /// One ArgumentAssignment to an element or member of an argument.
 #[derive(Debug, Clone)]
@@ -766,7 +774,7 @@ fn assignment(
     recs: &mut Records,
     vx: ValueRules<'_>,
 ) -> Result<Term> {
-    if !a.parts.is_empty() {
+    if !a.parts.is_empty() || a.vtype.is_some() {
         return part_assignment(local, a, where_, recs, vx);
     }
     let vt = local.get(recs).vt().clone();
@@ -795,57 +803,197 @@ fn assignment(
 /// value: its path into the argument, its type, and the value.
 pub(super) type Leaf = (Vec<PathStep>, Arc<VType>, Lit);
 
-/// Lists what an argument assigned by parts is assigned: each part, its
-/// path into the argument, its type and its value.
+/// Lists what an argument assigned by parts, or an array or an aggregate
+/// argument assigned whole, is assigned: each element and member, its
+/// path into the argument, its type and its value. A whole value, read as
+/// `--resolve-open assignment-whole-value` says (undefined 179), gives
+/// every one; a part assigned too replaces its piece of it (undefined 173
+/// and 174).
 ///
 /// # Arguments
 ///
-/// * `a`      - The assignment, which has parts.
+/// * `a`      - The assignment, which has parts, or the type of an array
+///              or an aggregate.
 /// * `where_` - What assigns it, for error messages.
 /// * `vx`     - The leap seconds and resolutions a value is read with.
 ///
 /// # Returns
 ///
-/// The elements and members assigned, in the order assigned.
+/// The elements and members assigned: those of the whole value, if any,
+/// in the order laid out, then each part, in the order assigned.
 ///
 /// # Errors
 ///
-/// Invalid, if a value doesn't fit its type; Unsupported, where the parts
-/// are laid over a whole value of the argument (undefined 173 and 174),
-/// as the form of an array's or an aggregate's whole value in an
-/// argumentValue, which XTCE doesn't give, isn't yet supported.
+/// Invalid, if a value doesn't fit its type; and as [`whole_value`] says.
 pub(super) fn part_leaves(
     a: &Assignment,
     where_: &str,
     vx: ValueRules<'_>,
 ) -> Result<Vec<Leaf>> {
     let argument = a.vtype.clone().expect("the type of an argument");
-    if let Some(w) = &a.whole {
-        return unsupported(format!(
-            "{where_}: argument {} is assigned the whole value {} and \
-             parts of it too, {}, and the parts would replace pieces of \
-             the whole value; but an argumentValue that gives the whole \
-             value of an array or an aggregate isn't yet supported, as \
-             XTCE gives such a value's form only for an initialValue: \
-             assign the argument by its parts alone",
-            repr(&a.name),
-            repr(w),
-            a.parts
-                .iter()
-                .map(|p| repr(&p.name))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    }
+    let whole = match (&a.whole, a.parts.is_empty()) {
+        (Some(w), _) => Some(w),
+        (None, true) => Some(&a.value),
+        (None, false) => None,
+    };
     let mut leaves: Vec<Leaf> = Vec::with_capacity(a.parts.len());
+    if let Some(w) = whole {
+        let v = whole_value(&argument, &a.name, w, where_, vx)?;
+        super::criteria::whole_leaves(
+            &argument,
+            Vec::new(),
+            &v,
+            &a.name,
+            where_,
+            &mut leaves,
+        )?;
+    }
     for p in &a.parts {
         let what = format!("{where_}: ArgumentAssignment {}", repr(&p.name));
         let (path, vt) =
             super::criteria::walk_members(&argument, &p.steps, &what)?;
         let v = literal(&vt, &p.value, false, &what, vx)?;
+        // The part replaces the whole value's piece of it.
+        leaves.retain(|(q, _, _)| !within(q, &path));
         leaves.push((path, vt, v));
     }
     Ok(leaves)
+}
+
+/// Says whether one path into a value leads to the place another leads
+/// to, or into it: the same members, and elements of the same places.
+///
+/// # Arguments
+///
+/// * `path` - The path.
+/// * `to`   - The other path.
+///
+/// # Returns
+///
+/// Whether `to` is the start of `path`.
+fn within(path: &[PathStep], to: &[PathStep]) -> bool {
+    path.len() >= to.len()
+        && path.iter().zip(to).all(|(p, t)| match (p, t) {
+            (PathStep::Field(p), PathStep::Field(t)) => p == t,
+            (PathStep::Index(p), PathStep::Index(t)) => p.i == t.i,
+            _ => false,
+        })
+}
+
+/// Reads the whole value of an array or an aggregate argument that an
+/// ArgumentAssignment's argumentValue gives, as `--resolve-open
+/// assignment-whole-value` says (undefined 179): XTCE gives the form of
+/// such a value only for an initialValue. `reject`, the default, refuses
+/// it; `json` reads it as JSON, as an initialValue is, every element and
+/// member given.
+///
+/// # Arguments
+///
+/// * `vt`     - The argument's type, an array or an aggregate.
+/// * `name`   - The argument's name.
+/// * `text`   - The argumentValue.
+/// * `where_` - What assigns it, for error messages.
+/// * `vx`     - The leap seconds and resolutions a value is read with.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// Unsupported, naming the point, under `reject`, or for an array whose
+/// size or layout another value gives; Invalid, under `json`, if the
+/// text isn't JSON, leaves out an element or a member, or isn't a value
+/// of the type.
+fn whole_value(
+    vt: &Arc<VType>,
+    name: &str,
+    text: &str,
+    where_: &str,
+    vx: ValueRules<'_>,
+) -> Result<Lit> {
+    if vx.resolve.is(WHOLE_VALUE_ISSUE, "reject") {
+        return crate::resolve::rejected(
+            WHOLE_VALUE_ISSUE,
+            where_,
+            &format!(
+                "its ArgumentAssignment gives argument {}, of {} type {}, \
+                 the whole value {}, and XTCE gives the form of an array's \
+                 or an aggregate's whole value only for an initialValue, \
+                 not for an argumentValue, whose form it gives for each \
+                 scalar type alone (undefined 179). json reads it as JSON, \
+                 as an initialValue is written, every element and member \
+                 given; or assign the argument by its parts",
+                repr(name),
+                a_kind(&vt.kind),
+                vt.key,
+                repr(text)
+            ),
+        );
+    }
+    if let Some(inner) = varying_array(vt) {
+        return unsupported(format!(
+            "{where_}: its ArgumentAssignment gives argument {}, of {} \
+             type {}, a whole value, which isn't yet supported where the \
+             argument holds an array whose size or layout another value \
+             gives (type {inner}): assign the argument in the commands that \
+             send it",
+            repr(name),
+            a_kind(&vt.kind),
+            vt.key
+        ));
+    }
+    let here = format!("{where_}: ArgumentAssignment {}", repr(name));
+    let v = super::json::whole_argument_value(vt, text, &here, vx)?;
+    let mut leaves = Vec::new();
+    super::criteria::whole_leaves(
+        vt,
+        Vec::new(),
+        &v,
+        name,
+        &here,
+        &mut leaves,
+    )?;
+    let flat: Vec<(Vec<PathStep>, Lit)> =
+        leaves.into_iter().map(|(p, _, v)| (p, v)).collect();
+    if compose(vt, &flat, 0).is_none() {
+        // Only a reading that keeps an array of another size, such as
+        // --match-implementation json-initial:yamcs, gets here.
+        return invalid(format!(
+            "{here}: argumentValue {} doesn't give every element of {} \
+             type {}, and an argumentValue gives the whole value it \
+             assigns: give one value for each element",
+            repr(text),
+            a_kind(&vt.kind),
+            vt.key
+        ));
+    }
+    Ok(v)
+}
+
+/// Finds an array, in a type or inside it, whose size or layout another
+/// value gives.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The array type's key, or `None` if there is none.
+fn varying_array(vt: &VType) -> Option<String> {
+    match &vt.enc {
+        Encoding::Array(e)
+            if e.irregular || !matches!(e.count, Count::Int(_)) =>
+        {
+            Some(vt.key.to_string())
+        }
+        Encoding::Array(e) => varying_array(&e.elem),
+        Encoding::Aggregate(e) => {
+            e.members.iter().find_map(|m| varying_array(&m.vtype))
+        }
+        _ => None,
+    }
 }
 
 /// Says whether a type is an array of one dimension whose size is known
@@ -863,7 +1011,8 @@ pub(super) fn variable_array(vt: &VType) -> bool {
         if e.dims == 1 && !e.irregular && !matches!(e.count, Count::Int(_)))
 }
 
-/// Makes the criterion of an argument assigned by parts: all of a
+/// Makes the criterion of an argument assigned by parts, or of an array
+/// or an aggregate argument assigned whole (undefined 179): all of a
 /// comparison of each element and member of the value its entry places
 /// with the value assigned to it. Where the parts assign the whole
 /// argument, as they must in a meta-command that can be sent (see
@@ -910,13 +1059,11 @@ fn part_assignment(
     let l = local.get(recs);
     let unplaced = || {
         unsupported(format!(
-            "{where_}: the ArgumentAssignments to parts of argument {} \
-             (such as {}) aren't yet supported where its entry places \
-             it repeated, by a RepeatEntry, or in a shape other than \
-             its type's: assign the argument where its entry places \
-             it once and whole",
-            repr(&a.name),
-            repr(&a.parts[0].name)
+            "{where_}: the ArgumentAssignments to {} aren't yet \
+             supported where its entry places it repeated, by a \
+             RepeatEntry, or in a shape other than its type's: assign \
+             the argument where its entry places it once and whole",
+            part_or_whole(a)
         ))
     };
     let parts = match (compose(&argument, &flat, 0), &l.whole) {
@@ -1269,7 +1416,7 @@ fn part_or_whole(a: &Assignment) -> String {
 /// # Returns
 ///
 /// The text, such as `an int`.
-fn a_kind(kind: &str) -> String {
+pub(super) fn a_kind(kind: &str) -> String {
     if kind.starts_with(['a', 'e', 'i', 'o', 'u']) {
         format!("an {kind}")
     } else {
@@ -2256,7 +2403,9 @@ impl<'a> Compiler<'a> {
     /// part of one, assigned again is read as `--resolve-open
     /// assignment-repeated` says (undefined 172); an argument assigned
     /// whole and by parts, as `assignment-whole-and-part` and its
-    /// `--match-implementation` say (undefined 173).
+    /// `--match-implementation` say (undefined 173); and the whole value of
+    /// an array or an aggregate, as `assignment-whole-value` says
+    /// (undefined 179).
     ///
     /// # Arguments
     ///
@@ -2272,7 +2421,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, as [`Compiler::assignment_part`] says, or if a value
     /// doesn't fit its part's type; Unsupported, naming the point, under
-    /// the `reject` reading of either point, or as
+    /// the `reject` reading of any of the points, or as
     /// [`Compiler::assignment_part`] and [`part_leaves`] say.
     fn own_assigned(
         &mut self,
@@ -2295,12 +2444,19 @@ impl<'a> Compiler<'a> {
             let prev = out.iter().position(|e| e.akey == akey);
             if steps.is_empty() {
                 let Some(i) = prev else {
+                    // An array's or an aggregate's whole value is compared
+                    // element by element and member by member.
+                    let vt = self.arg_type(scope, &name, where_)?;
+                    let compound = matches!(
+                        vt.enc,
+                        Encoding::Array(_) | Encoding::Aggregate(_)
+                    );
                     out.push(Assignment {
                         akey,
                         name,
                         value,
                         parts: Vec::new(),
-                        vtype: None,
+                        vtype: compound.then_some(vt),
                         whole: None,
                     });
                     continue;
@@ -2356,30 +2512,14 @@ impl<'a> Compiler<'a> {
             leap: &self.leap,
             resolve: &self.resolve,
         };
-        for a in out.iter_mut().filter(|a| !a.parts.is_empty()) {
-            if let (Some(w), Some(_)) =
-                (&a.whole, self.resolve.departs(WHOLE_PART_ISSUE))
-            {
+        let yamcs = self.resolve.departs(WHOLE_PART_ISSUE).is_some();
+        for a in out.iter_mut().filter(|a| a.vtype.is_some()) {
+            if let (Some(w), true) = (&a.whole, yamcs) {
                 // Yamcs matches assignments by whole argument names only,
-                // and so takes the whole value, which can't be read.
-                return unsupported(format!(
-                    "{where_}: its ArgumentAssignmentList assigns argument \
-                     {} whole, {}, and {} too (undefined 173); \
-                     \u{2}--match-implementation {WHOLE_PART_ISSUE}:yamcs \
-                     would take the whole value and leave the parts out, \
-                     as Yamcs does, but an argumentValue that gives the \
-                     whole value of an array or an aggregate isn't yet \
-                     supported, as XTCE gives such a value's form only for \
-                     an initialValue: assign the argument by its parts \
-                     alone",
-                    repr(&a.name),
-                    repr(w),
-                    a.parts
-                        .iter()
-                        .map(|p| repr(&p.name))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ));
+                // and so takes the whole value and leaves the parts out.
+                a.value = w.clone();
+                a.whole = None;
+                a.parts.clear();
             }
             part_leaves(a, where_, vx)?;
             a.retext();
@@ -2389,8 +2529,9 @@ impl<'a> Compiler<'a> {
 
     /// Refuses, under `--resolve-open assignment-repeated:reject`, an
     /// ArgumentAssignment to an argument, or a part of one, that the same
-    /// ArgumentAssignmentList assigns earlier (undefined 172); under
-    /// `last-wins` the later one replaces it.
+    /// ArgumentAssignmentList assigns earlier (undefined 172): a
+    /// BaseMetaCommand's, or a BlockMetaCommand step's; under `last-wins`
+    /// the later one replaces it.
     ///
     /// # Arguments
     ///
@@ -2400,7 +2541,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, naming the point, under `reject`.
-    fn assigned_again(&self, where_: &str, written: &str) -> Result<()> {
+    pub(super) fn assigned_again(
+        &self,
+        where_: &str,
+        written: &str,
+    ) -> Result<()> {
         if !self.resolve.is(REPEATED_ISSUE, "reject") {
             return Ok(());
         }
@@ -2424,7 +2569,8 @@ impl<'a> Compiler<'a> {
     /// replaces its piece of the whole value; under
     /// `--match-implementation assignment-whole-and-part:yamcs` the whole
     /// value is taken, the parts left out (see
-    /// [`Compiler::own_assigned`]).
+    /// [`Compiler::own_assigned`]). Either reads the whole value as
+    /// `assignment-whole-value` says (undefined 179).
     ///
     /// # Arguments
     ///

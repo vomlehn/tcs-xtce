@@ -1,11 +1,15 @@
 //! Tests the codecs generated from `tests/mission/assignment-points.xtce`,
 //! whose commands' ArgumentAssignments rest on readings of points XTCE
 //! leaves undefined: an argument or a part of one assigned twice in one
-//! list (undefined 172, `assignment-repeated:last-wins`), parts of an
-//! argument assigned across an inheritance chain (undefined 174,
-//! `assignment-parts-inherited:merge-parts`), and an element of an array
+//! list (undefined 172, `assignment-repeated:last-wins`), an argument
+//! assigned whole and by a part in one list (undefined 173,
+//! `assignment-whole-and-part:part-overrides`), parts of an argument
+//! assigned across an inheritance chain (undefined 174,
+//! `assignment-parts-inherited:merge-parts`), an element of an array
 //! argument whose size is known only when the command is sent (undefined
-//! 175, `assignment-variable-element:refuse-if-short`). The Makefile
+//! 175, `assignment-variable-element:refuse-if-short`), and an aggregate's
+//! whole value in JSON (undefined 179, `assignment-whole-value:json`).
+//! The Makefile
 //! generates the Rust under those readings; the C and Python are
 //! generated here. The run-time codec's tests of each point are in
 //! rust/tcsxtce-parse/tests/assignment_*.rs.
@@ -28,7 +32,9 @@ use xtce::{compile_with, Options};
 /// mk/assignment-points.mk gives them.
 const READINGS: &str = "assignment-repeated:last-wins,\
     assignment-parts-inherited:merge-parts,\
-    assignment-variable-element:refuse-if-short,argument-no-value:zero";
+    assignment-variable-element:refuse-if-short,\
+    assignment-whole-and-part:part-overrides,assignment-whole-value:json,\
+    argument-no-value:zero";
 
 /// What Rep's packet holds: op 1, A's last value 6, and G's m, its last
 /// value 3, and n 2.
@@ -43,6 +49,17 @@ const OVER: [u8; 3] = [4, 5, 6];
 /// What Var's packet holds with v given as 9 and 7: op 6, count 2, and
 /// v's elements.
 const VAR: [u8; 4] = [6, 2, 9, 7];
+
+/// What Whole's packet holds: op 7, and G's whole value, m 8 and n 9.
+const WHOLE: [u8; 3] = [7, 8, 9];
+
+/// What Laid's packet holds: op 8, and G's m 1 from the whole value and n
+/// 5 from the part assigned.
+const LAID: [u8; 3] = [8, 1, 5];
+
+/// What Merged's packet holds: op 9, and G's m 1 from WholeMid's whole
+/// value and n 4, Merged's own.
+const MERGED: [u8; 3] = [9, 1, 4];
 
 /// Reads the mission.
 ///
@@ -111,6 +128,27 @@ fn the_generated_rust_refuses_an_array_too_short_for_its_element() {
 }
 
 #[test]
+fn the_generated_rust_takes_a_whole_value() {
+    assert_eq!(aspt::Whole {}.to_bytes().unwrap(), WHOLE);
+    assert_eq!(aspt::Laid {}.to_bytes().unwrap(), LAID);
+    assert_eq!(aspt::Merged {}.to_bytes().unwrap(), MERGED);
+    assert_eq!(
+        aspt::WholeBaseKind::decode(&WHOLE).unwrap(),
+        aspt::WholeBaseKind::Whole(aspt::Whole {})
+    );
+    assert_eq!(
+        aspt::WholeBaseKind::decode(&LAID).unwrap(),
+        aspt::WholeBaseKind::Laid(aspt::Laid {})
+    );
+    assert_eq!(aspt::Merged::decode(&MERGED).unwrap(), aspt::Merged {});
+    // Laid's part replaces the whole value's n, 2; Merged's own n
+    // replaces WholeMid's.
+    assert!(aspt::Whole::decode(&[7, 8, 8]).is_err());
+    assert!(aspt::Laid::decode(&[8, 1, 2]).is_err());
+    assert!(aspt::Merged::decode(&[9, 1, 2]).is_err());
+}
+
+#[test]
 fn the_generated_c_follows_the_readings() {
     let m = compile_with(&[&doc()], &Options::current(READINGS));
     let code = c::emit(&m, "assignment-points.xtce", Some("sat_")).unwrap();
@@ -129,10 +167,16 @@ int main(void) {
 	sat_In in;
 	sat_Over over;
 	sat_Var var;
+	sat_Whole whole;
+	sat_Laid laid;
+	sat_Merged merged;
 	sat_Rep_init(&rep);
 	sat_In_init(&in);
 	sat_Over_init(&over);
 	sat_Var_init(&var);
+	sat_Whole_init(&whole);
+	sat_Laid_init(&laid);
+	sat_Merged_init(&merged);
 	if (sat_Rep_encode(&rep, buf, sizeof buf, &len, NULL) != XTCE_PK_OK)
 		return 1;
 	show(buf, len);
@@ -158,11 +202,26 @@ int main(void) {
 	if (sat_Var_encode(&var, buf, sizeof buf, &len, NULL)
 	    != XTCE_PK_MISMATCH)
 		return 6;
+	if (sat_Whole_encode(&whole, buf, sizeof buf, &len, NULL)
+	    != XTCE_PK_OK)
+		return 7;
+	show(buf, len);
+	if (sat_Laid_encode(&laid, buf, sizeof buf, &len, NULL) != XTCE_PK_OK)
+		return 8;
+	show(buf, len);
+	if (sat_Merged_encode(&merged, buf, sizeof buf, &len, NULL)
+	    != XTCE_PK_OK)
+		return 9;
+	show(buf, len);
 	return 0;
 }
 "#;
     if let Some(got) = run_c(&code, main) {
-        assert_eq!(got, "01060302\n030102\n040506\n06020907\n30 v 1 1\n");
+        assert_eq!(
+            got,
+            "01060302\n030102\n040506\n06020907\n31 v 1 1\n\
+             070809\n080105\n090104\n"
+        );
         assert_compiles(&code, &["c", "c++"]);
     }
 }
@@ -183,6 +242,9 @@ try:
     sat.Var(v=[9, 8]).to_bytes()
 except pk.PacketError as e:
     print(e.kind)
+print(sat.Whole().to_bytes().hex())
+print(sat.Laid().to_bytes().hex())
+print(sat.Merged().to_bytes().hex())
 "#;
     let m = compile_with(&[&doc()], &Options::current(READINGS));
     let code = python::emit(&m, "assignment-points.xtce").unwrap();
@@ -190,7 +252,8 @@ except pk.PacketError as e:
         assert_eq!(
             out,
             "01060302\n030102\n040506\n06020907\n\
-             ShortArray ('v', '', 1, 1)\nMismatch\n"
+             ShortArray ('v', '', 1, 1)\nMismatch\n\
+             070809\n080105\n090104\n"
         );
     }
 }

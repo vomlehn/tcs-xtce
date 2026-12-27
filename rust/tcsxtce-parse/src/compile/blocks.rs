@@ -14,9 +14,11 @@
 //! refused, or, under `block-step-override:step`, replaces it (undefined
 //! 60). A step may give an element or member of an argument (`x.m`,
 //! `x[0]`), the parts it leaves read as the argument would be, part by
-//! part. A block of more than one step is refused under
-//! `block-packets:reject`, as XTCE doesn't say whether it is one packet
-//! or one for each step (ambiguous 110).
+//! part. A step that gives an argument, or a part, twice is read as
+//! `--resolve-open assignment-repeated` says (undefined 172). A block of
+//! more than one step is refused under `block-packets:reject`, as XTCE
+//! doesn't say whether it is one packet or one for each step (ambiguous
+//! 110).
 
 use crate::generated as x;
 use crate::model::{Block, BlockStep};
@@ -123,6 +125,9 @@ impl<'a> Compiler<'a> {
             let scope = self.arg_scope(&command, &[])?;
             let fixed = self.chain_assigned(&command, &here)?;
             let mut arguments: Vec<(String, String)> = Vec::new();
+            // What each of `arguments` gives a value: the argument's name
+            // and the steps to the part, none for the whole argument.
+            let mut given: Vec<(String, Vec<Step>)> = Vec::new();
             for a in st
                 .argument_assignment_list
                 .iter()
@@ -166,14 +171,18 @@ impl<'a> Compiler<'a> {
                         ),
                     );
                 }
-                if arguments.iter().any(|(n, _)| n == name) {
-                    return invalid(format!(
-                        "{here}: the argument {} is given a value twice: \
-                         keep one",
-                        repr(name)
-                    ));
+                // The same argument, or part, given again is read as
+                // `--resolve-open assignment-repeated` says (undefined
+                // 172): under last-wins the later value replaces it.
+                if let Some(i) =
+                    given.iter().position(|(b, s)| *b == base && *s == steps)
+                {
+                    self.assigned_again(&here, name)?;
+                    arguments[i].1.clone_from(&a.argument_value);
+                    continue;
                 }
                 arguments.push((name.clone(), a.argument_value.clone()));
+                given.push((base, steps));
             }
             self.step_sources(&command, &scope, &fixed, &arguments, &here)?;
             steps.push(BlockStep { command, arguments });
