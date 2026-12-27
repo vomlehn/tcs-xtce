@@ -1975,6 +1975,14 @@ impl Exprs for Cx<'_> {
         )
     }
 
+    fn held(&self, lc: &Shared<Local>, place: Place<'_>) -> String {
+        place(lc).present.unwrap_or_else(|| "true".into())
+    }
+
+    fn either(&self, cond: &str, a: &str, b: &str) -> String {
+        format!("(({cond}) ? ({a}) : ({b}))")
+    }
+
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
         // A raw value is in `raw<id>`, there when its value is.
         // A member's or element's in `raw<id>_<n>`.

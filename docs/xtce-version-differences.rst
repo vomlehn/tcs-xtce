@@ -272,7 +272,7 @@ Open points (category iii), 1.2-1.3
    Decided: decision 6: an open point, reject by default, offering slope-1; no
    slope-0 reading for 1.2. (the user, 2026-12-17)
 
-   Issue: `contradictory 92 <xtce-issues.html#contradictory-92>`__.
+   Issue: `undefined 169 <xtce-issues.html#undefined-169>`__.
 
 6. .. _v1213-050:
 

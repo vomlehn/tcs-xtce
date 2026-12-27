@@ -399,11 +399,27 @@ later one, put its version in their place: <a class="reference external" href="h
 <li><strong>From the packages</strong> (A, below), for every language. The packages
 install on Ubuntu 22.04 or later, Debian 12 or later and a current
 Fedora, and need <tt class="docutils literal">sudo</tt>.</li>
-<li><strong>From crates.io</strong> (B, below), for Rust alone, with no <tt class="docutils literal">sudo</tt>. It
-needs a Rust toolchain from <a class="reference external" href="https://rustup.rs">https://rustup.rs</a>.</li>
+<li><strong>From crates.io</strong> (B, below), for Rust alone. It needs a Rust
+toolchain from <a class="reference external" href="https://rustup.rs">https://rustup.rs</a>, and libxml2's development files and
+libclang, which tcs-xtce is built against, from the system's packages
+(installing them needs <tt class="docutils literal">sudo</tt> once): <tt class="docutils literal"><span class="pre">libxml2-dev</span></tt>,
+<tt class="docutils literal"><span class="pre">libclang-dev</span></tt> and <tt class="docutils literal"><span class="pre">pkg-config</span></tt> on Debian and Ubuntu,
+<tt class="docutils literal"><span class="pre">libxml2-devel</span></tt>, <tt class="docutils literal"><span class="pre">clang-devel</span></tt> and <tt class="docutils literal"><span class="pre">pkgconf-pkg-config</span></tt> on
+Fedora.</li>
 </ul>
 <p>Building tcs-xtce yourself is for working on tcs-xtce, and <a class="reference external" href="tcs-xtce.html#building-and-testing">Building and
 testing</a> in the manual says how.</p>
+<p>Whichever way, tcs-xtce checks every XTCE document against OMG's XTCE
+1.3 schema before it reads it, and OMG doesn't allow the schema to be
+shipped with tcs-xtce, so download it once, into the directory where
+tcs-xtce looks for it:</p>
+<pre class="code sh literal-block">
+mkdir<span class="whitespace"> </span>-p<span class="whitespace"> </span>~/.local/share/tcs-xtcee<span class="whitespace">
+</span>curl<span class="whitespace"> </span>-fsSL<span class="whitespace"> </span>-o<span class="whitespace"> </span>~/.local/share/tcs-xtcee/xtce-1.3.xsd<span class="whitespace"> </span><span class="literal string escape">\
+</span><span class="whitespace">    </span>https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd
+</pre>
+<p><a class="reference external" href="tcs-xtce.html#finding-omg-s-schema">Finding OMG's schema</a> in the
+manual says where else it may be.</p>
 <div class="section" id="a-from-the-packages">
 <h2>A. From the packages</h2>
 <ol class="arabic">

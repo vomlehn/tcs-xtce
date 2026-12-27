@@ -3619,8 +3619,41 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
         }
         // One a block's step overrides holds: the step's value is sent.
         Term::Criterion(c) if vals.waived(c.index()) => Ok(true),
-        Term::Criterion(c) => criterion(c.get(vals.recs()), vals),
+        Term::Criterion(c) => {
+            let c = c.get(vals.recs());
+            let l = picked(c.tried(false), vals);
+            let o = c.other.map(|_| picked(c.tried(true), vals));
+            criterion(c, l, o, vals)
+        }
     }
+}
+
+/// Finds the value a side of a criterion reads: the first of its values
+/// that the packet holds, or, where it holds none, the last, read as
+/// absent (see [`Criterion::fallback`]).
+///
+/// # Arguments
+///
+/// * `tried` - The side's values, in the order they are tried.
+/// * `vals`  - The values of the packet so far.
+///
+/// # Returns
+///
+/// The value's Local.
+fn picked(
+    tried: impl Iterator<Item = Shared<Local>>,
+    vals: &dyn Look,
+) -> &Local {
+    let fz = vals.recs();
+    let mut last = None;
+    for l in tried {
+        let l = l.get(fz);
+        if vals.val(l.id).is_some() {
+            return l;
+        }
+        last = Some(l);
+    }
+    last.expect("a criterion's side has a value")
 }
 
 /// Finds what one side of a criterion compares: the value, or the raw
@@ -3663,6 +3696,8 @@ pub(crate) fn compared<'v, 't>(
 /// # Arguments
 ///
 /// * `c`    - The criterion.
+/// * `l`    - The value it reads: its Local, or one read in its place.
+/// * `o`    - The other value it reads, for a comparison of two.
 /// * `vals` - The values of the packet so far.
 ///
 /// # Returns
@@ -3672,9 +3707,12 @@ pub(crate) fn compared<'v, 't>(
 /// # Errors
 ///
 /// BadSize, if it reads an element that isn't there.
-fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
-    let fz = vals.recs();
-    let l = c.local.get(fz);
+fn criterion(
+    c: &Criterion,
+    l: &Local,
+    o: Option<&Local>,
+    vals: &dyn Look,
+) -> pk::Result<bool> {
     // The value, or the raw value it keeps, and its type.
     let side = |l: &Local, raw: bool, target: &Option<Arc<VType>>| {
         if raw {
@@ -3685,8 +3723,7 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
         }
     };
     let (v, vt) = side(l, c.raw, &c.target);
-    if let Some(o) = &c.other {
-        let o = o.get(fz);
+    if let Some(o) = o {
         let (w, ovt) = side(o, c.other_raw, &c.other_target);
         let (Some(v), Some(w)) = (v, w) else {
             // Absent: false, as absent-compare:false asks, or less than
@@ -5160,7 +5197,7 @@ fn require_fault(plan: &Plan, q: &Require, vals: &Values) -> Option<Fault> {
         return None;
     };
     let c = c.get(recs);
-    let l = c.local.get(recs);
+    let l = picked(c.tried(false), vals);
     let vt = l.vt();
     Some(Fault {
         field: l.id,
@@ -8679,7 +8716,7 @@ fn reads_field(t: &Term, n: &Node, fz: &Records) -> bool {
     match t {
         Term::Criterion(c) => {
             let c = c.get(fz);
-            field(&c.local) || c.other.as_ref().is_some_and(field)
+            c.tried(false).chain(c.tried(true)).any(|l| field(&l))
         }
         Term::Custom(c) => c.get(fz).inputs.iter().any(|i| match i {
             Input::Value(l, ..) => field(l),

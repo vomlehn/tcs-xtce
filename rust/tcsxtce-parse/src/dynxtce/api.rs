@@ -1861,7 +1861,7 @@ fn constants<'r>(
             crate::model::Term::Criterion(c) => {
                 let c = c.get(recs);
                 match (&c.value, &c.other) {
-                    (Some(v), None) if c.op == "==" && !c.raw => {
+                    (Some(v), None) if c.op == "==" && !c.raw && !c.picks() => {
                         Some((&c.local, c.path.as_slice(), v))
                     }
                     _ => None,
@@ -3449,6 +3449,7 @@ impl Mission {
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
         }
+        self.keep_unheld(&dn.fields, scratch);
         // The values packing computes, packet lengths and checksums, and
         // those its inheritance fixes, which a program may still read.
         for l in &self.nodes[id.index].kept {
@@ -3482,6 +3483,49 @@ impl Mission {
             mission: self.id,
             index,
         })
+    }
+
+    /// Gives a parameter's or argument's slots the value of another field
+    /// of it, where the field holding them is absent from the packet just
+    /// decoded: the first such field the packet holds, of the slots'
+    /// shape. A parameter an IndirectParameterRefEntry didn't choose is
+    /// not in the packet, and so the packet's own entry of it gives the
+    /// slots their value even where the choice holds them.
+    ///
+    /// # Arguments
+    ///
+    /// * `fields`  - The packet's fields, in order.
+    /// * `scratch` - The scratch, which decoding filled.
+    fn keep_unheld(
+        &self,
+        fields: &[(String, Shared<Local>)],
+        scratch: &mut Scratch,
+    ) {
+        let recs = self.plan.recs();
+        let there = |l: &Local, scratch: &Scratch| {
+            scratch.work.vals.val(l.id).is_some()
+        };
+        for (i, (_, f)) in fields.iter().enumerate() {
+            let l = f.get(recs);
+            if self.whole_of(l).is_none() || !there(l, scratch) {
+                continue;
+            }
+            let Some(run) = self.param_run(l) else {
+                continue;
+            };
+            // Already given by the field holding the slots, or by an
+            // earlier one this gave them.
+            let given = fields.iter().enumerate().any(|(j, (_, g))| {
+                let g = g.get(recs);
+                g.key == l.key
+                    && (j < i || self.whole_of(g).is_none())
+                    && self.param_run(g) == Some(run)
+                    && there(g, scratch)
+            });
+            if !given {
+                self.keep_slots(l, run, scratch);
+            }
+        }
     }
 
     /// Keeps a value a packet just decoded in a scratch, in its slots, or
@@ -3521,6 +3565,24 @@ impl Mission {
             }
             None => return,
         };
+        self.keep_slots(l, run, scratch);
+    }
+
+    /// Keeps a value a packet just decoded in a scratch in a run of
+    /// slots; an absent value leaves them as they were.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`       - The value's local.
+    /// * `run`     - The first slot and how many, of the value's shape.
+    /// * `scratch` - The scratch, which decoding filled.
+    fn keep_slots(
+        &self,
+        l: &Local,
+        run: (usize, usize),
+        scratch: &mut Scratch,
+    ) {
+        let vt = l.vt();
         let (first, count) = run;
         // Absent: it keeps the value it had.
         let Some(v) = scratch.work.vals.val(l.id) else {
@@ -3553,7 +3615,7 @@ impl Mission {
         let mut by_id = std::collections::HashMap::new();
         let mut templates = Vec::new();
         for n in &self.nodes {
-            let mut seen = std::collections::HashSet::new();
+            let holders = super::slot_holders(&n.node, &self.model.recs);
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
                 // An entry that holds part of its argument reads the
@@ -3567,7 +3629,7 @@ impl Mission {
                 // another share its slots, as decoding refuses them where
                 // they differ.
                 let shared = later || self.plan.twin(l.id);
-                if !seen.insert(l.key.clone())
+                if !holders.contains(&l.id)
                     && !(shared && self.slot_run(l).is_some())
                 {
                     // A second copy of the same value in one packet with no
@@ -3956,6 +4018,21 @@ impl Mission {
             let s = self.entries[e].slots.as_ref().ok()?;
             return Some((*s.first()?, s.len()));
         }
+        self.param_run(l)
+    }
+
+    /// Gives the slots of a field's parameter or argument, where they are
+    /// of the field's shape.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The field's Local.
+    ///
+    /// # Returns
+    ///
+    /// The first slot and how many; `None` if the parameter or argument
+    /// has no slots, or slots of another shape than the field's.
+    fn param_run(&self, l: &Local) -> Option<(usize, usize)> {
         let &(first, count) = self.owner_slots.get(l.key.as_str())?;
         (slot_count(l.vt()) == count).then_some((first, count))
     }

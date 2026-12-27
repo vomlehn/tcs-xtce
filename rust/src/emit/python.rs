@@ -2189,6 +2189,19 @@ impl Exprs for Cx<'_> {
         )
     }
 
+    fn held(&self, lc: &Shared<Local>, place: Place<'_>) -> String {
+        let p = place(lc);
+        if self.absent_able(lc) && !is_literal(&p) {
+            format!("({p} is not None)")
+        } else {
+            "True".into()
+        }
+    }
+
+    fn either(&self, cond: &str, a: &str, b: &str) -> String {
+        format!("(({a}) if {cond} else ({b}))")
+    }
+
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
         // A raw value is in `raw<id>`, there when its value is; a
         // member's or element's in `raws<id>`, there when the element is,

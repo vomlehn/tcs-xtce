@@ -252,7 +252,11 @@ fn ping(value: &str, bits: i64) -> String {
 fn malformed_fixed_value() {
     for value in ["0xZZ", "0x10", "1_0", "zz"] {
         let text = ping(value, 8);
-        wrong(&text, "is not hexBinary", value);
+        wrong(
+            &text,
+            "which isn't an even number of hexadecimal digits",
+            value,
+        );
     }
 }
 
@@ -262,7 +266,7 @@ fn fixed_values() {
     // bits are dropped" (XTCE 1.3 schema, line 346).
     for (value, bits, expect) in [
         ("A5", 8, 0xA5),
-        ("3", 2, 3),
+        ("03", 2, 3),
         ("", 4, 0),
         ("0102", 16, 0x102),
         ("A5", 4, 5),
@@ -404,7 +408,11 @@ fn malformed_termination_char() {
             </ContainerSet>"#,
         "",
     );
-    wrong(&text, "is not hexBinary", "GG");
+    wrong(
+        &text,
+        "which isn't an even number of hexadecimal digits",
+        "GG",
+    );
 }
 
 #[test]
@@ -460,7 +468,8 @@ fn reports_root_causes() {
 #[test]
 fn negative_sizes() {
     // -1 is a Yamcs convention for binary values (RestTests); other
-    // negative sizes are errors.
+    // negative sizes are errors, which the check against the schema
+    // refuses first.
     for (ptype, why) in [
         (
             "<BinaryParameterType name='T'><BinaryDataEncoding>\
@@ -473,13 +482,13 @@ fn negative_sizes() {
              <SizeInBits><Fixed><FixedValue>-8</FixedValue></Fixed>\
              <TerminationChar>00</TerminationChar></SizeInBits>\
              </StringDataEncoding></StringParameterType>",
-            "string size -8 is negative",
+            "is -8, less than 1",
         ),
         (
             "<StringParameterType name='T'><StringDataEncoding><Variable \
              maxSizeInBits='-8'><TerminationChar>00</TerminationChar>\
              </Variable></StringDataEncoding></StringParameterType>",
-            "string size -8 is negative",
+            "is -8, less than 1",
         ),
     ] {
         wrong(&one_param(ptype, "T"), why, ptype);
@@ -1379,7 +1388,8 @@ fn initial_values() {
 #[test]
 fn duplicate_names_are_refused() {
     // XTCE's xs:keys on SpaceSystem: names are unique in a SpaceSystem,
-    // across its TelemetryMetaData and CommandMetaData.
+    // across its TelemetryMetaData and CommandMetaData. The check against
+    // the schema refuses a name given twice, as the document is read.
     let i8 = r#"<IntegerDataEncoding sizeInBits="8"/>"#;
     let ptype = format!(r#"<IntegerParameterType name="T">{i8}"#)
         + "</IntegerParameterType>";
@@ -1402,29 +1412,29 @@ fn duplicate_names_are_refused() {
                 &base,
                 &format!("<ParameterTypeSet>{ptype}</ParameterTypeSet>"),
             ),
-            "SpaceSystem /Sat: two parameter types are named 'T'",
+            "is identified by 'T', as an earlier one is",
         ),
         (
             mission(&base, &format!("<ParameterSet>{param}</ParameterSet>")),
-            "SpaceSystem /Sat: two parameters are named 'X'",
+            "is identified by 'X', as an earlier one is",
         ),
         (
             mission(&base.replace(tm, &tm.repeat(2)), ""),
-            "SpaceSystem /Sat: two containers are named 'P'",
+            "is identified by 'P', as an earlier one is",
         ),
         (
             mission(
                 &base,
                 &format!("<CommandContainerSet>{tc}</CommandContainerSet>"),
             ),
-            "SpaceSystem /Sat: two containers are named 'P'",
+            "is identified by 'P', as an earlier one is",
         ),
         (
             mission(
                 "",
                 &format!("<ArgumentTypeSet>{atype}{atype}</ArgumentTypeSet>"),
             ),
-            "SpaceSystem /Sat: two argument types are named 'T'",
+            "is identified by 'T', as an earlier one is",
         ),
         (
             mission(
@@ -1435,7 +1445,7 @@ fn duplicate_names_are_refused() {
                     + &command("Go", "", "")
                     + "</MetaCommandSet>"),
             ),
-            "SpaceSystem /Sat: two meta-commands are named 'Go'",
+            "is identified by 'Go', as an earlier one is",
         ),
         (
             mission(
@@ -1445,7 +1455,7 @@ fn duplicate_names_are_refused() {
                     + &command("Go", &two_args, "")
                     + "</MetaCommandSet>"),
             ),
-            "meta-command /Sat/Go: two arguments are named 'A'",
+            "is identified by 'A', as an earlier one is",
         ),
     ] {
         wrong(&text, why, why);
@@ -1521,14 +1531,20 @@ fn issues_in_what_nothing_uses_are_refused() {
 fn integers_of_no_bits_are_issues() {
     let zero = "<IntegerParameterType name='Z' signed='false'>\
                 <IntegerDataEncoding sizeInBits='0'/></IntegerParameterType>";
-    wrong(&one_param(zero, "Z"), "0-bit integers", "an encoding");
+    // The schema's sizeInBits is at least 1, as the check against it,
+    // first, says.
+    wrong(&one_param(zero, "Z"), "is 0, less than 1", "an encoding");
     let cal = "<IntegerParameterType name='Z' signed='false' \
                sizeInBits='0'><IntegerDataEncoding sizeInBits='8'>\
                <DefaultCalibrator><PolynomialCalibrator>\
                <Term coefficient='2' exponent='1'/>\
                </PolynomialCalibrator></DefaultCalibrator>\
                </IntegerDataEncoding></IntegerParameterType>";
-    wrong(&one_param(cal, "Z"), "0-bit integers", "a calibrated type");
+    wrong(
+        &one_param(cal, "Z"),
+        "is 0, less than 1",
+        "a calibrated type",
+    );
 }
 
 /// Makes a leap-seconds.list in the published form, with its hash.
@@ -1718,23 +1734,21 @@ fn duration_seconds_too_large_for_a_double_are_refused() {
     // An xs:duration's seconds are an xs:decimal, which is exact and has
     // no infinity; written with 400 digits they are beyond any double,
     // and were read as an infinity. They are past tcs-xtce's limit on a
-    // time, 2^63 seconds, too, which refuses them first.
+    // time, 2^63 seconds, too, which refused them before libxml2 checked
+    // documents.
     let big = format!("1{}", "0".repeat(400));
     for secs in [big.clone(), format!("{big}.5"), format!("{big}.")] {
-        let d = format!("PT{secs}S");
-        let why = unsupported(&relative_initial(&d));
-        assert!(
-            why.contains(&format!(
-                "value '{d}' is a duration of {big} seconds"
-            )) && why.contains("which is too large: tcs-xtce takes a time's"),
-            "{why}"
-        );
-        let neg = format!("-{d}");
-        let why = unsupported(&relative_initial(&neg));
-        assert!(
-            why.contains(&format!("a duration of -{big} seconds")),
-            "{why}"
-        );
+        // libxml2 holds a duration's seconds in a double, and refuses one
+        // beyond it as the document is checked against the schema, first.
+        for d in [format!("PT{secs}S"), format!("-PT{secs}S")] {
+            let why = invalid(&relative_initial(&d));
+            assert!(
+                why.contains(&format!(
+                    "is \"{d}\", a duration too long for libxml2"
+                )) && why.contains("tcs-xtce takes only times below 2^63"),
+                "{why}"
+            );
+        }
     }
     // Ordinary seconds still read, the most the limit allows among them.
     for (d, want) in [

@@ -406,6 +406,72 @@ pub trait Exprs {
     fn criterion(&self, c: &Criterion, place: PlaceOf<'_, Self::Acc>)
         -> String;
 
+    /// Gives the expression telling whether the packet holds a value.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The value.
+    /// * `place` - Gives how the code reaches a Local.
+    ///
+    /// # Returns
+    ///
+    /// The boolean expression; true for one that is always there.
+    fn held(&self, lc: &Shared<Local>, place: PlaceOf<'_, Self::Acc>)
+        -> String;
+
+    /// Gives the expression that is one of two, as a condition says.
+    ///
+    /// # Arguments
+    ///
+    /// * `cond` - The boolean condition.
+    /// * `a`    - The expression where it holds.
+    /// * `b`    - The expression where it doesn't.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn either(&self, cond: &str, a: &str, b: &str) -> String;
+
+    /// Gives the expression for a comparison whose sides may read other
+    /// values where the packet leaves theirs out (see
+    /// [`Criterion::fallback`]): the comparison of the first value of
+    /// each side that the packet holds, the last where it holds none.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`      - The criterion.
+    /// * `locals` - The values its first side may still read, in order.
+    /// * `others` - The same for its other side; `[None]` for a
+    ///              comparison with a constant.
+    /// * `place`  - Gives how the code reaches a Local.
+    ///
+    /// # Returns
+    ///
+    /// The boolean expression.
+    fn picked(
+        &self,
+        c: &Criterion,
+        locals: &[Shared<Local>],
+        others: &[Option<Shared<Local>>],
+        place: PlaceOf<'_, Self::Acc>,
+    ) -> String {
+        if let [first, ..] = locals {
+            if locals.len() > 1 {
+                let a = self.picked(c, &locals[..1], others, place);
+                let b = self.picked(c, &locals[1..], others, place);
+                return self.either(&self.held(first, place), &a, &b);
+            }
+        }
+        if let [Some(first), ..] = others {
+            if others.len() > 1 {
+                let a = self.picked(c, locals, &others[..1], place);
+                let b = self.picked(c, locals, &others[1..], place);
+                return self.either(&self.held(first, place), &a, &b);
+            }
+        }
+        self.criterion(&c.reading(locals[0], others[0]), place)
+    }
+
     /// Gives the expression for a MathOperationCalibrator or MathAlgorithm
     /// tree.
     ///
@@ -493,7 +559,18 @@ pub trait Exprs {
             Term::AllOf(a) => join(&a.get(recs).terms, false),
             Term::AnyOf(a) => join(&a.get(recs).terms, true),
             Term::Custom(c) => self.custom(c.get(recs), place),
-            Term::Criterion(c) => self.criterion(c.get(recs), place),
+            Term::Criterion(c) => {
+                let c = c.get(recs);
+                if !c.picks() {
+                    return self.criterion(c, place);
+                }
+                let locals: Vec<Shared<Local>> = c.tried(false).collect();
+                let others: Vec<Option<Shared<Local>>> = match c.other {
+                    Some(_) => c.tried(true).map(Some).collect(),
+                    None => vec![None],
+                };
+                self.picked(c, &locals, &others, place)
+            }
         }
     }
 }
