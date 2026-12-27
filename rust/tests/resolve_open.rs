@@ -6901,6 +6901,191 @@ for t in range(2):
     }
 }
 
+/// A mission whose alarm on X has a context, M == 1, warning for X from
+/// 10 to 20 with a minConformance of 3, and a default watching X from 0
+/// to 5: incomplete 34's case, where the context has raised the alarm and
+/// a sample in its limits comes.
+///
+/// # Returns
+///
+/// The document.
+fn held_doc() -> String {
+    let warn =
+        context_alarm("==", r#"minConformance="3""#, "WarningRange", 10, 20);
+    let watch = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
+        <WatchRange minInclusive="0" maxInclusive="5"/>
+        </StaticAlarmRanges></DefaultAlarm>"#;
+    context_doc(&warn, watch)
+}
+
+/// The packets [`held_doc`]'s tests send, each M and X: a warning in the
+/// context, then three samples in its limits that the default watches.
+const HELD_PACKETS: [[u8; 2]; 4] = [[1, 12], [1, 3], [1, 3], [1, 3]];
+
+/// The `--resolve-open` values that reach incomplete 34, with a reading of
+/// it.
+///
+/// # Arguments
+///
+/// * `reading` - The reading of context-held-alarm.
+///
+/// # Returns
+///
+/// The value.
+fn held_flags(reading: &str) -> &'static str {
+    Box::leak(
+        format!(
+            "context-alarms:fall-through,alarm-context-count:one-count,\
+             context-held-alarm:{reading}"
+        )
+        .into(),
+    )
+}
+
+#[test]
+fn context_held_alarm_reject_refuses_where_the_readings_differ() {
+    // Incomplete 34: refused by default, and by tcsxtce-0, which tcs-xtce
+    // 0 had no fall-through to differ on.
+    let doc = held_doc();
+    for flags in [
+        "context-alarms:fall-through,alarm-context-count:one-count",
+        held_flags("reject"),
+        held_flags("tcsxtce-0"),
+    ] {
+        let why = refused(&doc, flags);
+        assert!(why.contains("(incomplete 34)"), "{flags}: {why}");
+        assert!(why.contains("context alarm 1"), "{flags}: {why}");
+        assert!(why.contains(r#"minConformance="3""#), "{flags}: {why}");
+        assert!(why.contains("context-held-alarm:reject"), "{flags}: {why}");
+    }
+    let why = refused(&doc, held_flags("reject"));
+    let msg = "one of its other resolutions, sample, alarm-state";
+    assert!(why.contains(msg), "{why}");
+    // The readings agree where a context can't hold the alarm past one
+    // sample in limits, where nothing follows it, and where contexts
+    // don't fall through.
+    let once =
+        context_alarm("==", r#"minConformance="1""#, "WarningRange", 10, 20);
+    let last =
+        context_alarm("==", r#"minConformance="3""#, "WarningRange", 10, 20);
+    let off = context_alarm(
+        "==",
+        r#"minConformance="3" disabled="true""#,
+        "WarningRange",
+        10,
+        20,
+    );
+    for doc in [context_doc(&once, WARN_0_5), context_doc(&last, "")] {
+        generated(&doc, held_flags("reject"));
+    }
+    generated(
+        &context_doc(&off, WARN_0_5),
+        "context-alarms:fall-through,alarm-context-count:one-count,\
+         alarm-disabled:chosen,context-held-alarm:reject",
+    );
+    let first = "context-alarms:first-active,alarm-context-count:one-count";
+    generated(&doc, first);
+    // A later context counts as following it, as a default does.
+    let two = last.clone() + &context_alarm("!=", "", "WatchRange", 0, 5);
+    let why = refused(&context_doc(&two, ""), held_flags("reject"));
+    assert!(why.contains("(incomplete 34)"), "{why}");
+}
+
+#[test]
+fn context_held_alarm_readings_in_the_run_time_codec() {
+    // Under sample, each in-limits sample falls through to the default's
+    // watch; under alarm-state the context's warning stands until its
+    // third sample in limits, which then falls through. Unmonitored, a
+    // sample's own level is the same under both.
+    let doc = held_doc();
+    for (reading, want) in [
+        ("sample", ["Warning", "Watch", "Watch", "Watch"]),
+        ("alarm-state", ["Warning", "Warning", "Warning", "Watch"]),
+    ] {
+        let flags = held_flags(reading);
+        let m = runtime(&doc, flags);
+        let want: Vec<String> =
+            want.iter().map(|w| format!("Some({w})")).collect();
+        assert_eq!(context_levels(&m, &HELD_PACKETS, true), want, "{flags}");
+        let own =
+            ["Some(Warning)", "Some(Watch)", "Some(Watch)", "Some(Watch)"];
+        assert_eq!(context_levels(&m, &HELD_PACKETS, false), own, "{flags}");
+    }
+    // A sample out of the context's limits while it holds the alarm
+    // falls through under neither reading, and the context's level is
+    // the sample's own: a sample out of every range clears it at once
+    // under sample, and only after three under alarm-state.
+    let packets = [[1, 12], [1, 8], [1, 8], [1, 8]];
+    for (reading, want) in [
+        ("sample", ["Warning", "Normal", "Normal", "Normal"]),
+        ("alarm-state", ["Warning", "Warning", "Warning", "Normal"]),
+    ] {
+        let flags = held_flags(reading);
+        let m = runtime(&doc, flags);
+        let want: Vec<String> =
+            want.iter().map(|w| format!("Some({w})")).collect();
+        assert_eq!(context_levels(&m, &packets, true), want, "{flags}");
+    }
+    // Held only while the context's criteria hold: with M != 1 the
+    // default judges the sample whatever the context raised.
+    let packets = [[1, 12], [0, 3]];
+    let m = runtime(&doc, held_flags("alarm-state"));
+    let want = ["Some(Warning)", "Some(Watch)"];
+    assert_eq!(context_levels(&m, &packets, true), want);
+}
+
+#[test]
+fn context_held_alarm_readings_in_generated_code() {
+    let doc = held_doc();
+    let script = r#"m = sat.AlarmMonitor()
+for t, (mm, x) in enumerate(((1, 12), (1, 3), (1, 3), (1, 3))):
+    (_, level), = sat.P.decode(bytes([mm, x])).monitor(m, float(t))
+    print(level.name)
+"#;
+    let main = r#"#include <stdio.h>
+
+static const char* const names[] = {
+	"NORMAL", "WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE"
+};
+
+int main(void) {
+	static const sat_P ps[] = {{1, 12}, {1, 3}, {1, 3}, {1, 3}};
+	sat_AlarmMonitor m;
+	sat_AlarmMonitor_init(&m);
+	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {
+		xtce_pk_alarm out[sat_P_ALARMS];
+		xtce_pk_error err;
+		size_t n = 0;
+		if (sat_P_monitor(&ps[i], &m, (double)i, out, &n, &err) != 0)
+			return 1;
+		printf("%s\n", names[out[0].level]);
+	}
+	return 0;
+}
+"#;
+    for (reading, want) in [
+        ("sample", ["WARNING", "WATCH", "WATCH", "WATCH"]),
+        ("alarm-state", ["WARNING", "WARNING", "WARNING", "WATCH"]),
+    ] {
+        let flags = held_flags(reading);
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let held = reading == "alarm-state";
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert_eq!(rs.contains("stop = s.holds(0, 3);"), held, "{flags}");
+        assert_eq!(rs.contains("s.update_from(lv, mv, mc, arm)"), held);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let hold = "stop = xtce_pk_alarm_holds(s, 0, 3);";
+        assert_eq!(cs.contains(hold), held, "{flags}");
+        if let Some(out) = run_c(&cs, main) {
+            let got: Vec<&str> = out.lines().collect();
+            assert_eq!(got, want, "{flags}");
+        }
+    }
+}
+
 /// A DefaultAlarm raising a warning for X from 0 to 5.
 const WARN_0_5: &str = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
     <WarningRange minInclusive="0" maxInclusive="5"/>

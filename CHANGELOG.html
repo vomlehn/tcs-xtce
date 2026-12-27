@@ -763,6 +763,20 @@ fixed size; 0.8.1 refused it, calling it an included container or
 segment. One whose parameters differ in size is refused with a message
 that names the indirect entry and the parameters’ sizes. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</p></li>
+<li><p><code>--resolve-open context-held-alarm</code> (incomplete 34):
+under <code>context-alarms:fall-through</code>, whether a context that
+raised the alarm and waits for its own <code>minConformance</code>
+samples in limits judges the next sample in its limits
+(<code>alarm-state</code>), or lets it fall through to the definitions
+after it (<code>sample</code>). By default (<code>reject</code>, which
+<code>all:tcsxtce-0</code> gives too) an alarm whose
+<code>ContextAlarm</code> has a <code>minConformance</code> above 1 and
+is followed by another definition is refused. The runtimes’ alarm state
+remembers which definition gave the level:
+<code>AlarmState::update_from</code> and <code>holds</code> in Rust and
+Python, <code>xtce_pk_alarm_update_from</code> and
+<code>xtce_pk_alarm_holds</code> in C. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/PR">#PR</a>)</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main

@@ -3766,6 +3766,11 @@ typedef struct xtce_pk_alarm_state {
 	/* How many samples have been recorded, for --resolve-open
 	 * change-sample-span:decimate, which judges every `k`th. */
 	uint64_t seen;
+	/* Which of the alarm's definitions the last sample that set the
+	 * level reported came from, as xtce_pk_alarm_update_from was told: a
+	 * ContextAlarm's place among the alarm's, from 0, or their count for
+	 * the DefaultAlarm. */
+	uint32_t arm;
 } xtce_pk_alarm_state;
 
 /** Finds the level to report for a sample: an alarm is raised after
@@ -3781,6 +3786,40 @@ typedef struct xtce_pk_alarm_state {
  * @return                 The level to report. */
 int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
 			 uint32_t min_violations, uint32_t min_conformance);
+
+/** Finds the level to report for a sample, as xtce_pk_alarm_update does,
+ * and remembers which of the alarm's definitions gave the sample its
+ * level when it is in alarm and the level reported is raised, for
+ * --resolve-open context-held-alarm:alarm-state.
+ *
+ * @param s                The parameter's monitor state, updated.
+ * @param level            The sample's own level.
+ * @param min_violations   How many samples in a row must be in alarm to
+ *                         raise it.
+ * @param min_conformance  How many in a row must not be to clear it.
+ * @param arm              The definition that gave the sample its level:
+ *                         a ContextAlarm's place among the alarm's, from
+ *                         0, or their count for the DefaultAlarm.
+ * @return                 The level to report. */
+int xtce_pk_alarm_update_from(xtce_pk_alarm_state* s, int level,
+			      uint32_t min_violations,
+			      uint32_t min_conformance, uint32_t arm);
+
+/** Says whether a definition of an alarm holds the alarm raised and still
+ * waits for in-limits samples: the level reported is raised, the last
+ * sample that set it came from that definition, and a sample in limits now
+ * would leave the run of samples out of alarm short of the definition's
+ * minConformance. Under --resolve-open context-held-alarm:alarm-state such
+ * a context judges the sample itself.
+ *
+ * @param s                The parameter's monitor state.
+ * @param arm              The definition: a ContextAlarm's place among the
+ *                         alarm's, from 0, or their count for the
+ *                         DefaultAlarm.
+ * @param min_conformance  Its minConformance.
+ * @return                 Whether it holds the alarm. */
+bool xtce_pk_alarm_holds(const xtce_pk_alarm_state* s, uint32_t arm,
+			 uint32_t min_conformance);
 
 /* A change range's flags, or'ed, for xtce_pk_alarm_change. */
 enum {

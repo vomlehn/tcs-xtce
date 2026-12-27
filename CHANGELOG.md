@@ -510,6 +510,17 @@ fail; each says how to get the old behaviour back where there is a way.
   whose parameters differ in size is refused with a message that names
   the indirect entry and the parameters' sizes.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- `--resolve-open context-held-alarm` (incomplete 34): under
+  `context-alarms:fall-through`, whether a context that raised the alarm
+  and waits for its own `minConformance` samples in limits judges the
+  next sample in its limits (`alarm-state`), or lets it fall through to
+  the definitions after it (`sample`). By default (`reject`, which
+  `all:tcsxtce-0` gives too) an alarm whose `ContextAlarm` has a
+  `minConformance` above 1 and is followed by another definition is
+  refused. The runtimes' alarm state remembers which definition gave the
+  level: `AlarmState::update_from` and `holds` in Rust and Python,
+  `xtce_pk_alarm_update_from` and `xtce_pk_alarm_holds` in C.
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 
 ### Fixed
 

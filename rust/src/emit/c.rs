@@ -31,7 +31,8 @@ use tcsxtce_parse::names::snake;
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
+    Walk,
 };
 use super::codec_plan::{
     element_is, guarded, kept_raws, walk_read, walk_write, Alternative, At,
@@ -8472,7 +8473,8 @@ impl<'m> CEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 1);
         let history = live.then(|| al.history());
         let mut depth = 1;
-        for step in context_steps(al, ContextMode::of(cx.m), live) {
+        let mode = ContextMode::of(cx.m);
+        for step in context_steps(al, mode, live) {
             match step {
                 Step::DeclareHit => self.line("bool hit = false;", depth),
                 Step::If(t) => {
@@ -8496,6 +8498,34 @@ impl<'m> CEmitter<'m> {
                     };
                     self.line(&format!("if ({c}) {{"), depth);
                     depth += 1;
+                }
+                Step::DeclareArm { stop } => {
+                    self.line("uint32_t arm = 0;", depth);
+                    if stop {
+                        self.line("bool stop = false;", depth);
+                    }
+                }
+                Step::IfOpen(t) => {
+                    let c = match t {
+                        Some(t) => format!(
+                            "lv == 0 && !stop && ({})",
+                            cx.terms(t, place)
+                        ),
+                        None => "lv == 0 && !stop".into(),
+                    };
+                    self.line(&format!("if ({c}) {{"), depth);
+                    depth += 1;
+                }
+                Step::Arm { index, hold } => {
+                    self.line(&format!("arm = {index};"), depth);
+                    if let Some(mc) = hold {
+                        self.line(
+                            &format!(
+                                "stop = xtce_pk_alarm_holds(s, {index}, {mc});"
+                            ),
+                            depth,
+                        );
+                    }
                 }
                 Step::IfNoHit => {
                     self.line("if (!hit) {", depth);
@@ -8570,7 +8600,14 @@ impl<'m> CEmitter<'m> {
                 self.line("if (carry)", 1);
                 self.line("return s->level;", 2);
             }
-            self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
+            if tracks_arm(al, mode, live) {
+                self.line(
+                    "return xtce_pk_alarm_update_from(s, lv, mv, mc, arm);",
+                    1,
+                );
+            } else {
+                self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
+            }
         } else {
             self.line("return lv;", 1);
         }
