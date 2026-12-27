@@ -1002,12 +1002,12 @@ fn a_name_given_twice_says_where_both_are() {
         p[0]
     );
     assert!(err.contains(&want), "{err}");
-    // Two arguments of a meta-command, likewise.
+    // Two arguments of a meta-command: the check against the schema,
+    // whose key ArgumentNameKey refuses the second, comes first.
     let doc = doc.replace(r#""B""#, r#""A""#).replace("CCSDSPacket", "C");
     let (p, err) = refused(d.path(), &[("go.xtce", &doc)]);
     let want = format!(
-        "{0}: 8:5: meta-command /Sat/Go: two arguments are named 'A' \
-         (the other at {0}: 7:5)",
+        "{0}: 8: <Argument> is identified by 'A', as an earlier one is",
         p[0]
     );
     assert!(err.contains(&want), "{err}");
@@ -1037,7 +1037,10 @@ fn issues_and_refusals_say_where_they_are() {
                 r#"  <IntegerParameterType name="a.b"/>"#,
                 "</ParameterTypeSet></TelemetryMetaData></SpaceSystem>",
             ],
-            "3:3: SpaceSystem /Sat: name 'a.b' is not an XTCE name",
+            // The check against the schema refuses it as the document is
+            // read, and a reading error gives its line alone.
+            "3: attribute name of <IntegerParameterType> is \"a.b\", \
+             which isn't a name",
         ),
         (
             vec![

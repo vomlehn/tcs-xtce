@@ -55,12 +55,13 @@ static void read_change_write(void) {
 	CHECK(t->space_system_len == 2);
 	CHECK(strcmp(t->space_system[1].name, "Child2") == 0);
 
-	/* A string the tree holds is replaced by one of the library's. */
+	/* A string the tree holds is replaced by one of the library's: a
+	 * name the XTCE schema allows, without spaces, that XML escapes. */
 	xtce_string_free(t->name);
-	t->name = xtce_string_new("Renamed & <escaped>");
+	t->name = xtce_string_new("Renamed&<escaped>");
 	x = xtce_write(t, true, &err);
 	CHECK(x != NULL);
-	CHECK(holds(x, "name=\"Renamed &amp; &lt;escaped&gt;\""));
+	CHECK(holds(x, "name=\"Renamed&amp;&lt;escaped&gt;\""));
 	CHECK(holds(x, "systemType=\"assetGroup\""));
 
 	/* What it wrote reads back as the same tree. */

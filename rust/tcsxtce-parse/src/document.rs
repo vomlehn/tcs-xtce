@@ -78,26 +78,74 @@ pub fn from_xml<T: XmlElement>(bytes: &[u8], tag: &str) -> Result<T> {
 /// # Errors
 ///
 /// As [`from_xml`]'s, and a number too large for a double under
-/// `double-overflow:reject`, the default.
+/// `double-overflow:reject`, the default.  A whole XTCE document, whose
+/// root is a `SpaceSystem`, is checked against OMG's schema for its
+/// version first, and refused, listing each place the schema refuses,
+/// if it breaks it, or if the schema isn't on this machine; see
+/// [`crate::validate`].
 pub fn from_xml_resolved<T: XmlElement>(
     bytes: &[u8],
     tag: &str,
     resolve: &Resolutions,
 ) -> Result<T> {
+    read_checked(bytes, tag, resolve, None)
+}
+
+/// Deserializes an element named `tag` from `bytes`, as
+/// [`from_xml_resolved`] does, checking a whole XTCE document against its
+/// schema first.
+///
+/// # Arguments
+///
+/// * `bytes`   - The XML text, in UTF-8 or UTF-16.
+/// * `tag`     - The local name the root element must have; a document
+///               whose root is a `SpaceSystem` is checked against its
+///               schema first (see [`crate::validate`]).
+/// * `resolve` - How to resolve what XTCE leaves open, and where the
+///               schema is looked for first.
+/// * `origins` - Where each place in the text came from, for a document
+///               whose includes were put in place, or `None`; errors are
+///               given at their places in those files.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// As [`from_xml_resolved`]'s, and the refusal of a document its schema
+/// doesn't allow, listing each place, or whose schema isn't on this
+/// machine.
+fn read_checked<T: XmlElement>(
+    bytes: &[u8],
+    tag: &str,
+    resolve: &Resolutions,
+    origins: Option<&Origins>,
+) -> Result<T> {
     let text = decode(bytes)?;
     crate::xinclude::refuse(&text, &Resolutions::default())?;
-    let mut r = Reader::new(&text)?;
-    r.resolve_open(resolve);
-    let root = r.root()?;
-    if root.local_name() != tag {
-        return Err(Error::new(format!(
-            "root element is <{}>, expected <{tag}>",
-            root.name
-        )));
+    let read = || {
+        let mut r = Reader::new(&text)?;
+        r.resolve_open(resolve);
+        let root = r.root()?;
+        if root.local_name() != tag {
+            return Err(Error::new(format!(
+                "root element is <{}>, expected <{tag}>",
+                root.name
+            )));
+        }
+        let value = T::read_xml(&mut r, &root)?;
+        r.finish()?;
+        Ok(value)
+    };
+    if tag == ROOT_ELEMENT {
+        crate::validate::checked(&text, resolve, origins, read)
+    } else {
+        read().map_err(|e| match origins {
+            Some(o) => o.relocate(text.text(), e),
+            None => e,
+        })
     }
-    let value = T::read_xml(&mut r, &root)?;
-    r.finish()?;
-    Ok(value)
 }
 
 /// An XTCE `SpaceSystem` together with the buffers used to (de)serialize it.
@@ -303,9 +351,12 @@ impl Document {
             }
             Some(x) => {
                 self.input.load(x.text.as_bytes());
-                self.root =
-                    from_xml_resolved(x.text.as_bytes(), ROOT_ELEMENT, resolve)
-                        .map_err(|e| x.origins.relocate(&x.text, e))?;
+                self.root = read_checked(
+                    x.text.as_bytes(),
+                    ROOT_ELEMENT,
+                    resolve,
+                    Some(&x.origins),
+                )?;
                 self.origins = Some(Arc::new(x.origins));
                 Ok(())
             }

@@ -569,8 +569,8 @@ fn crc_width_refuses_a_width_that_isnt_whole_bytes() {
     // 26): CRC-12's polynomial, 80F, and all ones to begin.
     let text = doc("little-endian-tail.xtce")
         .replace(r#"width="16""#, r#"width="12""#)
-        .replace("<Polynomial>1021<", "<Polynomial>80F<")
-        .replace("<InitRemainder>FFFF<", "<InitRemainder>FFF<")
+        .replace("<Polynomial>1021<", "<Polynomial>080F<")
+        .replace("<InitRemainder>FFFF<", "<InitRemainder>0FFF<")
         .replace(
             r#"name="U16" signed="false">
         <IntegerDataEncoding sizeInBits="16""#,

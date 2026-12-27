@@ -134,7 +134,7 @@ fn one_crc(width: u32) -> String {
   <Parameter name="K" parameterTypeRef="U"/>{z_param}</ParameterSet>
   <ContainerSet><SequenceContainer name="P"><BinaryEncoding>
   <ErrorDetectCorrect><CRC width="{width}" parameterRef="K"
-  reflectRemainder="true"><Polynomial>1</Polynomial></CRC>
+  reflectRemainder="true"><Polynomial>01</Polynomial></CRC>
   </ErrorDetectCorrect></BinaryEncoding><EntryList>
   <ParameterRefEntry parameterRef="A"/>{z_entry}
   <ParameterRefEntry parameterRef="K"/></EntryList>

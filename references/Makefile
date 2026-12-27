@@ -17,6 +17,10 @@
 #
 #   xtce-<version>.xsd, XTCE-<version>.pdf   for 1.2 and 1.3
 #
+# and, though tcs-xtce doesn't read XTCE 1.1, the same two files for 1.1,
+# which tcs-helpers' copy check (`make copy-check`) needs as sources: text
+# copied from them is still a copy, whatever versions tcs-xtce reads.
+#
 # `make ccsds`, which `make` also does, fetches once, by fixed address,
 # the CCSDS books on XTCE that docs/xtce-issues.rst cites, and the Space
 # Packet Protocol, which defines the packets most XTCE documents describe:
@@ -48,8 +52,13 @@ XSD_URL_1.2     := https://www.omg.org/spec/XTCE/20180204/SpaceSystem.xsd
 XSD_URL_1.3     := https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd
 EDITOR_FILES    := $(foreach v,$(EDITOR_VERSIONS),xtce-$(v).xsd XTCE-$(v).pdf)
 
+# The versions only the copy check needs, as sources to compare against.
+COPY_VERSIONS   := 1.1
+XSD_URL_1.1     := https://www.omg.org/spec/XTCE/20061101/06-11-06.xsd
+COPY_FILES      := $(foreach v,$(COPY_VERSIONS),xtce-$(v).xsd XTCE-$(v).pdf)
+
 .PHONY: editor
-editor: $(EDITOR_FILES)
+editor: $(EDITOR_FILES) $(COPY_FILES)
 
 xtce-%.xsd:
 	@echo "  $(XSD_URL_$*)"
@@ -130,4 +139,4 @@ clean:
 .PHONY: distclean
 distclean: clean
 	rm -f SpaceSystem.xsd XTCE.pdf VERSION xml.xsd catalog.xml \
-		$(EDITOR_FILES) $(CCSDS_FILES)
+		$(EDITOR_FILES) $(COPY_FILES) $(CCSDS_FILES)

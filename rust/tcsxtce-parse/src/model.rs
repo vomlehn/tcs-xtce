@@ -4054,6 +4054,20 @@ pub struct Criterion {
     /// Whether it compares the raw value `other` keeps; `other_target` is
     /// then the raw value's type.
     pub other_raw: bool,
+    /// The earlier values of `local`'s parameter or argument that the
+    /// reference reads in its place, in order, where `local` is absent
+    /// from the packet: `local` is one the packet may leave out (an
+    /// entry with an IncludeCondition, or a parameter an
+    /// IndirectParameterRefEntry can choose), and the reference names
+    /// the value decoded last, or first, of those the packet holds
+    /// (XTCE 1.3 schema, ParameterInstanceRefType, instance 0 being the
+    /// current value; Element Description 5.3.4). The comparison reads
+    /// the first of `local` and these that the packet holds; where it
+    /// holds none, it compares the last as absent. Empty where `local`
+    /// is always the value read.
+    pub fallback: Vec<Shared<Local>>,
+    /// The same for `other`.
+    pub other_fallback: Vec<Shared<Local>>,
 }
 shared_record!(
     Criterion,
@@ -4069,9 +4083,81 @@ shared_record!(
         other_path,
         other_target,
         raw,
-        other_raw
+        other_raw,
+        fallback,
+        other_fallback
     ]
 );
+
+impl Criterion {
+    /// Gives the values a side of the criterion may read, in the order
+    /// they are tried: the value itself, then its fallbacks.
+    ///
+    /// # Arguments
+    ///
+    /// * `other` - Whether the side is the other value's, rather than
+    ///             `local`'s.
+    ///
+    /// # Returns
+    ///
+    /// The values; none for the other side of a comparison with a
+    /// constant.
+    pub fn tried(
+        &self,
+        other: bool,
+    ) -> impl Iterator<Item = Shared<Local>> + '_ {
+        let (first, rest) = if other {
+            (self.other, &self.other_fallback)
+        } else {
+            (Some(self.local), &self.fallback)
+        };
+        first.into_iter().chain(rest.iter().copied())
+    }
+
+    /// Says whether which value the criterion reads depends on what the
+    /// packet holds, as its fallbacks make it.
+    ///
+    /// # Returns
+    ///
+    /// True if either side has fallbacks.
+    pub fn picks(&self) -> bool {
+        !self.fallback.is_empty() || !self.other_fallback.is_empty()
+    }
+
+    /// Makes the criterion that compares particular values of its sides,
+    /// with no fallbacks: the one that reads them once the packet says
+    /// which it holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `local` - The value of its first side.
+    /// * `other` - The value of its other side, for a comparison of two.
+    ///
+    /// # Returns
+    ///
+    /// The criterion.
+    pub fn reading(
+        &self,
+        local: Shared<Local>,
+        other: Option<Shared<Local>>,
+    ) -> Criterion {
+        Criterion {
+            local,
+            op: self.op.clone(),
+            value: self.value.clone(),
+            text: self.text.clone(),
+            path: self.path.clone(),
+            target: self.target.clone(),
+            other,
+            other_path: self.other_path.clone(),
+            other_target: self.other_target.clone(),
+            raw: self.raw,
+            other_raw: self.other_raw,
+            fallback: Vec::new(),
+            other_fallback: Vec::new(),
+        }
+    }
+}
 
 /// Holds when every term does (ANDedConditions).
 #[derive(Debug)]
@@ -5903,19 +5989,12 @@ impl Term {
         match self {
             Term::Criterion(t) => {
                 let c = t.get(recs);
-                let mut out = vec![(c.local, c.path.clone())];
-                out.extend(c.other.map(|o| (o, c.other_path.clone())));
+                let mut out: Vec<_> =
+                    c.tried(false).map(|l| (l, c.path.clone())).collect();
+                out.extend(c.tried(true).map(|o| (o, c.other_path.clone())));
                 out
             }
-            Term::Custom(t) => t
-                .get(recs)
-                .inputs
-                .iter()
-                .filter_map(|i| match i {
-                    Input::Value(l, p, ..) => Some((*l, p.clone())),
-                    Input::Const(_) => None,
-                })
-                .collect(),
+            Term::Custom(t) => input_paths(&t.get(recs).inputs),
             Term::AllOf(t) => t
                 .get(recs)
                 .terms
@@ -6076,31 +6155,9 @@ impl Term {
     /// # Returns
     ///
     /// Each value with the member and element steps into it, in the
-    /// term's order.
+    /// term's order, as [`Term::reads`] gives them.
     pub fn paths(&self, recs: &Records) -> Vec<(Shared<Local>, Vec<PathStep>)> {
-        match self {
-            Term::Criterion(t) => {
-                let c = t.get(recs);
-                let mut out = vec![(c.local, c.path.clone())];
-                if let Some(o) = c.other {
-                    out.push((o, c.other_path.clone()));
-                }
-                out
-            }
-            Term::Custom(t) => input_paths(&t.get(recs).inputs),
-            Term::AllOf(t) => t
-                .get(recs)
-                .terms
-                .iter()
-                .flat_map(|x| x.paths(recs))
-                .collect(),
-            Term::AnyOf(t) => t
-                .get(recs)
-                .terms
-                .iter()
-                .flat_map(|x| x.paths(recs))
-                .collect(),
-        }
+        self.reads(recs)
     }
 
     /// Finds every raw value the term compares.
