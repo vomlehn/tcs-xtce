@@ -361,8 +361,7 @@ SetError = _dynxtce.SetError
 NotYetEncoded = _dynxtce.NotYetEncoded
 NOT_YET_ENCODED = _dynxtce.NOT_YET_ENCODED
 
-__all__ = ["Block", "Cvt", "Deframer", "Entry", "InvalidError", "Issue",
-           "Item", "Mission", "Monitor", "NOT_YET_ENCODED", "Node",
-           "NotYetEncoded", "PacketError", "Scratch", "SetError", "Slot",
-           "Space", "Store", "SyncStatus", "Type", "UnsupportedError",
-           "ValueSpace"]
+__all__ = ["Block", "Cvt", "Deframer", "Entry", "InvalidError", "Issue", "Item",
+           "Mission", "Monitor", "NOT_YET_ENCODED", "Node", "NotYetEncoded",
+           "PacketError", "Scratch", "SetError", "Slot", "Space", "Store",
+           "SyncStatus", "Type", "UnsupportedError", "ValueSpace"]

@@ -6,8 +6,8 @@ restoring, and the exception each refusal raises."""
 import unittest
 from pathlib import Path
 
-from tcsxtce_parse.dynxtce import (Cvt, Entry, Mission, PacketError,
-                                   SetError, UnsupportedError)
+from tcsxtce_parse.dynxtce import (Cvt, Entry, Mission, PacketError, SetError,
+                                   UnsupportedError)
 
 MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
 # The --resolve-open readings cvt.xtce is read with, as it says.
@@ -54,8 +54,8 @@ class CvtTest(unittest.TestCase):
             n:    N's value.
             time: The time to commit it with.
         """
-        self.m.unpack_with(self.container("A"), bytes([q, n]) + b"abcd",
-                           self.t, self.scratch)
+        self.m.unpack_with(self.container("A"), bytes([q, n]) + b"abcd", self.t,
+                           self.scratch)
         self.t.commit(self.scratch, time)
 
     def test_new_table_holds_initial_values(self):
@@ -84,12 +84,12 @@ class CvtTest(unittest.TestCase):
         self.commit_a(1, 0, 1)
         with self.assertRaises(PacketError):
             self.m.unpack_with(b, b"\x09", self.t, self.scratch)
-        self.assertEqual(self.m.classify_with(b, b"\x09\x04", self.t,
-                                              self.scratch), b)
+        self.assertEqual(
+            self.m.classify_with(b, b"\x09\x04", self.t, self.scratch), b)
         self.t.commit(self.scratch, 2)
         self.assertEqual(self.t.entry(self.slot("Y")).value, 4)
-        self.assertEqual(self.m.measure_with(b, b"\x09", self.t,
-                                             self.scratch), ("need", 1))
+        self.assertEqual(self.m.measure_with(b, b"\x09", self.t, self.scratch),
+                         ("need", 1))
 
     def test_decoding_without_the_table_is_refused(self):
         with self.assertRaisesRegex(UnsupportedError, "unpack_with"):
