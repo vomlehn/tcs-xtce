@@ -1342,6 +1342,49 @@ impl<'a> Compiler<'a> {
         got.map(Some)
     }
 
+    /// Gives the BinaryEncoding whose SizeInBits places a container's
+    /// entries located from its end, and the key of the SpaceSystem that
+    /// encoding is written in. A packet's own container without a
+    /// BinaryEncoding has its base's, as the Element Description's Table
+    /// 4-19 says and as [`Compiler::packet_pad`] pads the packet to it
+    /// (see ambiguous 9), so its end is that size from the packet's
+    /// start. A container that others derive from, an included one, or
+    /// one whose own entries a transform takes keeps its own, which is
+    /// none here.
+    ///
+    /// # Arguments
+    ///
+    /// * `sc`    - The XTCE container.
+    /// * `path`  - The key of the SpaceSystem it is defined in.
+    /// * `stack` - The keys of the containers being compiled, the
+    ///             outermost first and this one's last.
+    /// * `start` - The id of the Mark at the container's start; 0 is the
+    ///             packet's start.
+    ///
+    /// # Returns
+    ///
+    /// The BinaryEncoding, if any, and the SpaceSystem's key.
+    fn end_sized(
+        &mut self,
+        sc: &'a x::SequenceContainerType,
+        path: &Key,
+        stack: &[Key],
+        start: i64,
+    ) -> (Bin<'a>, Key) {
+        let own = (sc.binary_encoding.as_ref(), path.clone());
+        let [key] = stack else {
+            return own;
+        };
+        if own.0.is_some()
+            || start != 0
+            || sc.base_container.is_none()
+            || self.derived_keys().contains(key)
+        {
+            return own;
+        }
+        self.sized(key)
+    }
+
     /// Compiles a container's entries into items.
     ///
     /// # Arguments
@@ -1379,8 +1422,8 @@ impl<'a> Compiler<'a> {
             &|w| sc.write_xml(w, "SequenceContainer"),
             &where_,
         )?;
-        let be = sc.binary_encoding.as_ref();
-        self.check_locations(be, &where_)?;
+        self.check_locations(sc.binary_encoding.as_ref(), &where_)?;
+        let (be, end_path) = self.end_sized(sc, path, stack, start);
         let cs: Vec<(SegRef<'a>, SegCond)> = sc
             .entry_list
             .items
@@ -1479,11 +1522,11 @@ impl<'a> Compiler<'a> {
                         let bits = self.segment_bits(seg, path, &where_)?;
                         let (s, a) = self.end_seek(
                             &es,
-                            sc.binary_encoding.as_ref(),
+                            be,
                             segment_sized(&got, bits),
                             &where_,
                             Some(&before),
-                            path,
+                            &end_path,
                             None,
                         )?;
                         put_place(&mut out, s);
@@ -1501,7 +1544,7 @@ impl<'a> Compiler<'a> {
                     let before = scope.clone();
                     let got = self.indirect(ind, path, scope, &where_, None)?;
                     self.end_indirect(
-                        &mut out, got, be, &where_, &before, path, None,
+                        &mut out, got, be, &where_, &before, &end_path, None,
                     )?;
                 }
                 E::ParameterRefEntry(_) | E::ArrayParameterRefEntry(_) => {
@@ -1527,11 +1570,11 @@ impl<'a> Compiler<'a> {
                         let es = es.clone();
                         let (s, a) = self.end_seek(
                             &es,
-                            sc.binary_encoding.as_ref(),
+                            be,
                             EndSized::Value(local),
                             &where_,
                             Some(scope),
-                            path,
+                            &end_path,
                             None,
                         )?;
                         put_place(&mut out, s);
@@ -1562,7 +1605,7 @@ impl<'a> Compiler<'a> {
                         be,
                         &where_,
                         &before,
-                        path,
+                        &end_path,
                         None,
                     )?;
                 }

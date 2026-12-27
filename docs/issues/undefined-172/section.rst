@@ -43,8 +43,10 @@ tcs-xtce's reading: `undefined 172 in the manual
 
 The point is open, with ``--resolve-open assignment-repeated``:
 ``reject`` (the default) refuses such a list; ``last-wins``, tcs-xtce 0's
-reading, takes the last value the list gives. Yamcs 5.14.2 refuses to
-build such a command when it is sent, not when the document is read.
+reading, takes the last value the list gives. Yamcs 5.14.2 reads
+such a list without complaint and refuses the command only when it is
+built to be sent, with "Cannot overwrite the argument" (see
+`Implementation issues <xtce-implementation-issues.html>`__).
 
 Text to add, for a committee proposal: the annotation of
 ``ArgumentAssignmentListType`` should say that a list assigns each

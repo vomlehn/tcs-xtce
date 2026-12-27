@@ -2090,7 +2090,12 @@ fixed count, which decoding always fills. Whether encoding takes a value
 for each copy of a repeated entry, as here, or one value it writes into
 every copy, is a reading of <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-encode</span></tt>; a
 <tt class="docutils literal">RepeatEntry</tt> whose count can be above 1 is refused until one is
-chosen (see <a class="reference internal" href="#reading-ambiguous-107">reading-ambiguous-107</a>).</p>
+chosen (see <a class="reference internal" href="#reading-ambiguous-107">reading-ambiguous-107</a>). A repeated
+<tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> or
+<tt class="docutils literal">StreamSegmentEntry</tt> is not such an entry: its copies are successive
+segments of one whole value, each holding other bits of it, so
+<tt class="docutils literal"><span class="pre">repeat-encode</span></tt> doesn't concern it under any reading, <tt class="docutils literal">reject</tt>
+included (see Segments under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 <p>An array entry with a <tt class="docutils literal">DimensionList</tt> carries part of the array: the
 elements from each dimension's <tt class="docutils literal">StartingIndex</tt> to its
 <tt class="docutils literal">EndingIndex</tt>, in the type's index space, last dimension fastest (the
@@ -11961,9 +11966,21 @@ encoder of every such entry another interface, and give the
 generated code a count field under <tt class="docutils literal"><span class="pre">same-value</span></tt> that <tt class="docutils literal"><span class="pre">each-copy</span></tt>
 has not, whatever count a packet turns out to have; a count another
 value gives is taken as able to be above 1. A fixed count of 1 is no
-repeat, and is accepted under every reading. The repeats of a
-segment entry are parts of one value (see <a class="reference internal" href="#reading-undefined-87">reading-undefined-87</a>),
-and this doesn't apply to them. <tt class="docutils literal"><span class="pre">each-copy</span></tt> is tcs-xtce 0's
+repeat, and is accepted under every reading.</p>
+<p>A <tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> or
+<tt class="docutils literal">StreamSegmentEntry</tt> with a <tt class="docutils literal">RepeatEntry</tt> is not covered by this
+point, under any reading, <tt class="docutils literal">reject</tt> included: its copies are
+successive segments of one whole value, each holding the next bits
+of the parameter, container or stream, as the schema's
+<tt class="docutils literal">ParameterSegmentRefEntryType</tt> (XTCE 1.3, line 631),
+<tt class="docutils literal">ContainerSegmentRefEntryType</tt> (line 508) and
+<tt class="docutils literal">StreamSegmentEntryType</tt> (line 756) describe segments as portions
+of one value that is assembled from them, in sequence unless an
+<tt class="docutils literal">order</tt> says otherwise (see <a class="reference internal" href="#reading-undefined-87">reading-undefined-87</a>). Each copy
+has bits of its own, so there is no choice between a value for
+each copy and one value for them all; a program gives the whole
+value, or, for a segment that is a field of its own, each
+segment's bits. <tt class="docutils literal"><span class="pre">each-copy</span></tt> is tcs-xtce 0's
 reading, which <tt class="docutils literal"><span class="pre">repeat-encode:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
 too. Both readings are tcs-xtce's own, applied alike in the generated
 Rust, C and Python and in the run-time codec.</p>
@@ -17156,7 +17173,9 @@ count.</td>
 count above 1 or one another value gives, is rejected, as XTCE
 doesn't say whether encoding takes a value for each copy or one
 value for them all (<a class="reference external" href="xtce-issues.html#ambiguous-107">ambiguous 107</a>). A fixed count of 1 is
-accepted. Decoding is the same under every reading.</td>
+accepted. Decoding is the same under every reading. A repeated
+segment entry is not refused: its copies are successive segments
+of one value, which no reading changes.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">each-copy</span></tt></td>

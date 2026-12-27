@@ -10,7 +10,10 @@
 //! times as another parameter says, a repeated container and a repeated
 //! argument; decoding gives every copy under each.
 //! cpp/tests/repeat_encode_test.c runs the generated C. The Makefile
-//! generates the Rust; the Python is generated here.
+//! generates the Rust; the Python is generated here. A repeated segment
+//! entry is no copies of a value, but successive segments of one, and
+//! `reject` takes it: that is tried in the run-time codec and in the
+//! generated Python and C made here.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -26,7 +29,7 @@ mod each;
 mod same;
 
 use support::top;
-use tcs_xtce::emit::python;
+use tcs_xtce::emit::{c, python};
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
@@ -326,4 +329,96 @@ fn the_run_time_codec_writes_one_value_into_every_copy() {
         .map(|e| format!("{:?}", store.get(m.entry(node, e).unwrap()).unwrap()))
         .collect();
     assert_eq!(got, ["Int(6)", "Int(7)", "Int(8)"]);
+}
+
+/// The readings for [`segment_doc`]: `repeat-encode:reject`, which must
+/// accept it, with the Count as the number of segments (contradictory
+/// 15) and the first segment the most significant (contradictory 20).
+const SEGMENT_FLAGS: &str =
+    "repeat-encode:reject,repeat-count:count-all,segment-order:msb-first";
+
+/// A document whose only repeated entry is a segment entry: P holds X, 16
+/// bits, as a ParameterSegmentRefEntry of 8 bits repeated twice, so that
+/// its copies are X's two bytes, the most significant first.
+///
+/// # Returns
+///
+/// The document's text.
+fn segment_doc() -> String {
+    mission(
+        r#"<ParameterTypeSet><IntegerParameterType name="U16"
+          signed="false"><IntegerDataEncoding sizeInBits="16"/>
+          </IntegerParameterType></ParameterTypeSet>
+        <ParameterSet><Parameter name="X" parameterTypeRef="U16"/>
+          </ParameterSet>
+        <ContainerSet><SequenceContainer name="P"><EntryList>
+          <ParameterSegmentRefEntry parameterRef="X" sizeInBits="8">
+          <RepeatEntry><Count><FixedValue>2</FixedValue></Count>
+          </RepeatEntry></ParameterSegmentRefEntry></EntryList>
+          </SequenceContainer></ContainerSet>"#,
+        "",
+    )
+}
+
+// The copies of a repeated segment entry are successive segments of one
+// whole value (the schema's ParameterSegmentRefEntryType, XTCE 1.3 line
+// 631; the user, 2026-12-27, Q503), so repeat-encode, whose readings
+// differ only in what encoding takes for copies of a value, doesn't
+// reach them, and its reject accepts the document.
+#[test]
+fn reject_takes_a_repeated_segment_entry_in_the_run_time_codec() {
+    let r = Resolutions::parse(SEGMENT_FLAGS.split(',')).unwrap();
+    let m = dynxtce::Mission::read_from_with(
+        [("segments.xtce", segment_doc().as_bytes())],
+        &r,
+    )
+    .unwrap_or_else(|e| panic!("refused under {SEGMENT_FLAGS}: {e}"));
+    let node = m.container(m.top(), "/Sat/P").unwrap();
+    let mut store = m.store();
+    let slot = m.entry(node, "X").unwrap();
+    store.set(slot, Datum::Int(0x1122)).unwrap();
+    let mut out = Buffer::with_capacity(8);
+    let packet = m.pack(node, &store, &mut out).unwrap().to_vec();
+    assert_eq!(packet, [0x11, 0x22]);
+}
+
+#[test]
+fn reject_takes_a_repeated_segment_entry_in_the_generated_python() {
+    let m = compile_with(&[&segment_doc()], &Options::current(SEGMENT_FLAGS));
+    let code = python::emit(&m, "segments.xtce").unwrap();
+    let script = r#"import sat
+p = sat.P.decode(bytes([0x11, 0x22]))
+print(hex(p.x), p.to_bytes().hex())
+"#;
+    let Some(out) = support::run_python(&code, script) else {
+        return;
+    };
+    assert_eq!(out.trim(), "0x1122 1122");
+}
+
+#[test]
+fn reject_takes_a_repeated_segment_entry_in_the_generated_c() {
+    let m = compile_with(&[&segment_doc()], &Options::current(SEGMENT_FLAGS));
+    let code = c::emit(&m, "segments.xtce", Some("sat_")).unwrap();
+    let main = r#"
+int main(void)
+{
+	sat_P p;
+	uint8_t buf[4];
+	size_t len = 0;
+	xtce_pk_error e;
+	sat_P_init(&p);
+	p.x = 0x1122;
+	if (sat_P_encode(&p, buf, sizeof buf, &len, &e) != 0)
+		printf("error %d\n", (int)e.code);
+	else
+		printf("%zu %02x %02x\n", len, (unsigned)buf[0],
+			(unsigned)buf[1]);
+	return 0;
+}
+"#;
+    let Some(out) = support::run_c(&code, main) else {
+        return;
+    };
+    assert_eq!(out.trim(), "2 11 22");
 }

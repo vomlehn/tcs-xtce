@@ -4,7 +4,9 @@
     count above 1 or one another value gives, is rejected, as XTCE
     doesn't say whether encoding takes a value for each copy or one
     value for them all (`ambiguous 107`_). A fixed count of 1 is
-    accepted. Decoding is the same under every reading.
+    accepted. Decoding is the same under every reading. A repeated
+    segment entry is not refused: its copies are successive segments
+    of one value, which no reading changes.
 * -
   - ``each-copy``
   - Encoding takes a list with a value for each copy; where another

@@ -780,6 +780,15 @@ holds, in the run-time codec and the generated Rust, C and Python alike;
 a size, an algorithm’s input or a selector that would need such a choice
 made as the packet is decoded is refused as not yet supported. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/326">#326</a>)</li>
+<li>An entry located from the end of a packet
+(<code>referenceLocation="containerEnd"</code>) with entries after it
+was refused as “not its last” when the packet had no
+<code>BinaryEncoding</code> of its own and took its size from its base
+container’s. Such a packet’s size is fixed, so the entry is now placed
+that far back from the end its base’s size gives, in the run-time codec
+and the generated Rust, C and Python, for a parameter and a
+<code>StreamSegmentEntry</code> alike. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/333">#333</a>)</li>
 <li>An entry with an <code>IncludeCondition</code> located from the next
 entry (<code>referenceLocation="nextEntry"</code>) was refused as having
 no entry after it, though one followed. It is now placed back from that

@@ -528,6 +528,14 @@ branch since are left out.
   selector that would need such a choice made as the packet is decoded
   is refused as not yet supported.
   ([#326](https://github.com/vomlehn/tcs-xtce/pull/326))
+- An entry located from the end of a packet
+  (`referenceLocation="containerEnd"`) with entries after it was refused
+  as "not its last" when the packet had no `BinaryEncoding` of its own
+  and took its size from its base container's. Such a packet's size is
+  fixed, so the entry is now placed that far back from the end its
+  base's size gives, in the run-time codec and the generated Rust, C and
+  Python, for a parameter and a `StreamSegmentEntry` alike.
+  ([#333](https://github.com/vomlehn/tcs-xtce/pull/333))
 - An entry with an `IncludeCondition` located from the next entry
   (`referenceLocation="nextEntry"`) was refused as having no entry after
   it, though one followed. It is now placed back from that entry when
