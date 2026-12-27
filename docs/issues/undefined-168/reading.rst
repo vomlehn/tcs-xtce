@@ -21,7 +21,7 @@
      * a telemetry entry's ``IncludeCondition``, and a container's
        ``RestrictionCriteria``;
      * a command container entry's ``IncludeCondition`` on a parameter
-       (not on an argument, which is no point of this issue);
+       (one on an argument no entry places is `undefined 171`_'s);
      * a context calibrator's ``ContextMatch``, and a ``DiscreteLookup``'s
        criteria;
      * an alarm's ``AlarmConditions`` or ``ContextMatch``, and a

@@ -327,6 +327,29 @@ A base meta-command's verifier of a stage is kept
    <xtce-issues.html#contradictory-66>`__). tcs-xtce offers each of
    those three readings, not Yamcs's.
 
+A ground parameter is a telemetered one
+   Yamcs's ``DataSource`` enumeration says that a parameter whose
+   ``dataSource`` is ``ground`` is, from Yamcs's point of view, the same
+   as a telemetered one (``DataSource.java``, lines 14-18), and a
+   container that places one decodes it as any other. XTCE doesn't say
+   what a container that places a ``ground``, ``derived`` or ``local``
+   parameter means (`undefined 170 <xtce-issues.html#undefined-170>`__);
+   ``--match-implementation packet-data-source:yamcs`` copies Yamcs's
+   reading of ``ground``. Checked at Yamcs 5.14.2.
+
+The condition of an argument's entry is never read
+   ``XtceStaxReader`` skips the ``IncludeCondition`` of an
+   ``ArgumentRefEntry`` and of a ``FixedValueEntry`` unread (lines
+   4018-4019 and 4050-4051), so the entry is always in the command,
+   whatever its condition compares; it reads that of a
+   ``ParameterRefEntry`` or a ``ContainerRefEntry``, and skips an
+   ``ArrayArgumentRefEntry`` whole (line 2556). Where the condition
+   compares an argument no entry places, what it gives is open in XTCE
+   (`undefined 171 <xtce-issues.html#undefined-171>`__);
+   ``--match-implementation condition-unplaced-argument:yamcs`` copies
+   Yamcs's leaving the condition out there, and only there. Checked at
+   Yamcs 5.14.2.
+
 Alarms
 ------
 

@@ -143,10 +143,13 @@ pub enum PacketError {
     /// under `string-size-includes:counted-apart`.
     Unterminated { field: &'static str },
     /// When decoding, an include condition in `container`, `condition`,
-    /// compares an argument whose entry comes after it in the command,
-    /// which decoding hasn't read yet: under `--resolve-open
-    /// forward-condition:given-value` such a command can be built, from
-    /// the values a program gives, but not decoded (contradictory 79).
+    /// compares an argument that decoding doesn't hold where the
+    /// condition is: one whose entry comes after it in the command, under
+    /// `--resolve-open forward-condition:given-value` (contradictory 79),
+    /// or one no entry places, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171). Such
+    /// a command can be built, from the values a program gives, but not
+    /// decoded.
     Undecodable {
         container: &'static str,
         condition: &'static str,
@@ -513,10 +516,13 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "Undecodable" => write!(
             f,
             "{n} can't be decoded: its include condition {second} compares \
-             an argument whose entry comes after the condition in the \
-             command, which decoding hasn't read yet; \u{2}--resolve-open \
-             forward-condition:given-value tests the value a program gives \
-             when it builds such a command, and can't decode one"
+             an argument that decoding doesn't hold where the condition is, \
+             one whose entry comes after the condition in the command, \
+             under \u{2}--resolve-open forward-condition:given-value, or \
+             one no entry places, under \u{2}--resolve-open \
+             condition-unplaced-argument:argument-value; each tests the \
+             value a program gives when it builds such a command, and \
+             can't decode one"
         ),
         "Unformattable" => write!(
             f,
