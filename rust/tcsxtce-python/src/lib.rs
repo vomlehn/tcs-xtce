@@ -100,14 +100,16 @@ impl<T> OrRaise<T> for pk::Result<T> {
         self.map_err(|e| {
             let py = field.py();
             match e {
-                // Its message holds the lengths, after an empty second
+                // Its message holds the numbers, after an empty second
                 // name.
-                pk::PacketError::PartWord { bits, word, .. } => {
+                pk::PacketError::PartWord { .. }
+                | pk::PacketError::ShortArray { .. } => {
+                    let (first, second) = e.numbers();
                     let what = [
                         field.clone(),
                         PyString::new(py, "").into_any(),
-                        PyInt::new(py, bits).into_any(),
-                        PyInt::new(py, word).into_any(),
+                        PyInt::new(py, first).into_any(),
+                        PyInt::new(py, second).into_any(),
                     ];
                     packet_error(py, e.kind(), &what)
                 }

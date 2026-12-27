@@ -7410,10 +7410,38 @@ impl<'m> CEmitter<'m> {
             self.line(&format!("{ct} d{} = ({ct}){s};", l.id), 1);
         }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
-        for node in &chain {
+        // An element of an array sized when it is sent that an assignment
+        // gives a value must be there before a criterion reads it
+        // (undefined 175).
+        for (lc, at) in &n.assigned_elements {
+            if let Some(acc) = names.get(lc) {
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_assigned_element({}.len, {at}, \
+                         {}, w->err));",
+                        acc.expr,
+                        cs(&cx.local(lc).name)
+                    ),
+                    1,
+                );
+            }
+        }
+        // The packet's own criteria, assignments a derived command
+        // replaces, read a field only where the assignment leaves part of
+        // an argument to the program.
+        let all = || {
+            chain
+                .iter()
+                .map(|node| {
+                    let node = node.get(recs);
+                    (&node.criteria, node.key.as_str())
+                })
+                .chain(std::iter::once((&n.own_criteria, n.key.as_str())))
+        };
+        for (criteria, _) in all() {
             // Those on checksum fields are guarded once the checks are
             // written.
-            for c in &node.get(recs).criteria {
+            for c in criteria {
                 if !c.reads_check(recs) {
                     self.element_guards(&c.paths(recs), &place, "w->err", 1);
                 }
@@ -7450,20 +7478,19 @@ impl<'m> CEmitter<'m> {
         // checksum fields once the checks are.
         let mut after = Vec::new();
         let mut checked = Vec::new();
-        for node in &chain {
-            let node = node.get(recs);
-            for c in &node.criteria {
+        for (criteria, key) in all() {
+            for c in criteria {
                 if c.reads_check(recs) {
-                    checked.push((c.clone(), node.key.as_str()));
+                    checked.push((c.clone(), key));
                     continue;
                 }
                 if !c.locals(recs).iter().any(|lc| names.contains_key(lc)) {
                     continue;
                 }
                 if c.checked_after(recs) {
-                    after.push((c, &node.key));
+                    after.push((c, key));
                 } else {
-                    self.mismatch(c, &node.key, &place, "w->err");
+                    self.mismatch(c, key, &place, "w->err");
                 }
             }
         }

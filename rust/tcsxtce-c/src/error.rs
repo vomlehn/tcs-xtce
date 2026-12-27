@@ -115,6 +115,13 @@ pub const XTCE_PK_CHANGED: c_int = 30;
 /// The size of [`xtce_pk_error::found`]: the most bytes of a value's text
 /// an error keeps, the `...` that marks a cut, and the NUL after them.
 pub const XTCE_PK_FOUND_SIZE: usize = packet::FOUND_ROOM + 1;
+/// When encoding, an array argument whose size is known only when the
+/// command is sent has too few elements to hold the one an
+/// ArgumentAssignment gives a value, under `--resolve-open
+/// assignment-variable-element:refuse-if-short` (undefined 175): `bits`
+/// gives the element's place, counted from 0, and `word` the elements the
+/// array has.
+pub const XTCE_PK_SHORT_ARRAY: c_int = 31;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -131,11 +138,13 @@ pub struct xtce_pk_error {
     /// Unformattable's value can't be shown, or the operation an Undefined
     /// applies, a string constant, or NULL.
     pub detail: Name,
-    /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; 0 for
-    /// the others.
+    /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; for
+    /// `XTCE_PK_SHORT_ARRAY`, the place of the element assigned, counted
+    /// from 0; 0 for the others.
     pub bits: usize,
     /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
-    /// data in; 0 for the others.
+    /// data in; for `XTCE_PK_SHORT_ARRAY`, the elements the array has; 0
+    /// for the others.
     pub word: usize,
     /// For `XTCE_PK_CHANGED`, the start of the canonical text of the
     /// value the packet holds, `...` after it where it was cut,
@@ -322,6 +331,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::Changed {
             field, expected, ..
         } => (XTCE_PK_CHANGED, field, Some(expected)),
+        PacketError::ShortArray { field, .. } => {
+            (XTCE_PK_SHORT_ARRAY, field, None)
+        }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -454,6 +466,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_PART_WORD => c!("PartWord"),
         XTCE_PK_ONE_WAY => c!("OneWay"),
         XTCE_PK_CHANGED => c!("Changed"),
+        XTCE_PK_SHORT_ARRAY => c!("ShortArray"),
         _ => c!("Unknown"),
     }
 }
@@ -521,6 +534,11 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             field,
             expected: e.detail.map_or("", |d| d.to_str()),
             found: packet::Found::shown(found_text(&e.found)),
+        },
+        XTCE_PK_SHORT_ARRAY => PacketError::ShortArray {
+            field,
+            index: e.bits,
+            size: e.word,
         },
         _ => return None,
     })
@@ -650,7 +668,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 30] = [
+        const MAPPED: [&str; 31] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -681,6 +699,7 @@ mod tests {
             "PartWord",
             "OneWay",
             "Changed",
+            "ShortArray",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

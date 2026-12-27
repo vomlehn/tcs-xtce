@@ -234,6 +234,134 @@ pub(crate) fn compound_value(
     value(vt, &v, base, here, vx)
 }
 
+/// Reads the whole value of an array or an aggregate that an
+/// ArgumentAssignment's argumentValue gives, as `--resolve-open
+/// assignment-whole-value:json` reads it (undefined 179): in the JSON XTCE
+/// gives an initialValue in, read as [`compound_initial`] reads one, but
+/// with every member of each aggregate given, as an assignment fixes the
+/// whole value and nothing else may give a member's.
+///
+/// # Arguments
+///
+/// * `vt`   - The argument's type, an array or an aggregate.
+/// * `text` - The argumentValue.
+/// * `here` - Names the assignment, for error messages.
+/// * `vx`   - The leap seconds and resolutions a value is read with.
+///
+/// # Returns
+///
+/// The value: a [`Lit::Array`] or a [`Lit::Aggregate`].
+///
+/// # Errors
+///
+/// Invalid, if it isn't JSON, leaves out a member of an aggregate, or
+/// isn't a value of the type; and as [`compound_initial`] says for an
+/// array of more than one dimension.
+pub fn whole_argument_value(
+    vt: &VType,
+    text: &str,
+    here: &str,
+    vx: ValueRules<'_>,
+) -> Result<Lit> {
+    let v = match parse(text) {
+        Ok(v) => v,
+        Err(e) => {
+            return invalid(format!(
+                "{here}: argumentValue {} is not JSON as RFC 8259 defines \
+                 it: {e}. Under \u{2}--resolve-open \
+                 assignment-whole-value:json the whole value of {} type {} \
+                 is written in JSON, as an initialValue is, such as {}",
+                repr(text),
+                super::commands::a_kind(&vt.kind),
+                vt.key,
+                if vt.kind == "array" {
+                    "[1, 2, 3]"
+                } else {
+                    "{\"member1\": 2, \"member2\": \"foo\"}"
+                }
+            ))
+        }
+    };
+    every_member(vt, &v, here)?;
+    value(vt, &v, None, here, vx)
+}
+
+/// Checks that a JSON value names every member of each aggregate in it,
+/// for a value that must give the whole of its type (see
+/// [`whole_argument_value`]). A JSON value not of the type's form is left
+/// for [`value`] to refuse.
+///
+/// # Arguments
+///
+/// * `vt`   - The type.
+/// * `v`    - The JSON value.
+/// * `here` - Names the value, for error messages.
+///
+/// # Errors
+///
+/// Invalid, naming the member left out and where.
+fn every_member(vt: &VType, v: &Json, here: &str) -> Result<()> {
+    match (&vt.enc, v) {
+        (Encoding::Aggregate(e), Json::Object(o)) => {
+            for m in &e.members {
+                let Some((_, mv)) = o.iter().find(|(n, _)| *n == m.name) else {
+                    return invalid(format!(
+                        "{here}: the value of aggregate type {} leaves out \
+                         member {}, and an argumentValue gives every \
+                         member of the whole value it assigns: add {}",
+                        vt.key,
+                        repr(&m.name),
+                        repr(&m.name)
+                    ));
+                };
+                every_member(
+                    &m.vtype,
+                    mv,
+                    &format!("{here}, member {}", m.name),
+                )?;
+            }
+            Ok(())
+        }
+        (Encoding::Array(a), Json::List(_)) => {
+            every_element(&a.elem, v, a.dims.max(1) as usize, here)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Checks each element of a JSON array, and of the arrays inside it that
+/// hold an array type's further dimensions, as [`every_member`] does.
+///
+/// # Arguments
+///
+/// * `elem` - The array type's element type.
+/// * `v`    - The JSON array, or an element.
+/// * `dims` - The dimensions `v` holds, 0 for an element.
+/// * `here` - Names the value, for error messages.
+///
+/// # Errors
+///
+/// As [`every_member`]'s.
+fn every_element(
+    elem: &VType,
+    v: &Json,
+    dims: usize,
+    here: &str,
+) -> Result<()> {
+    match v {
+        Json::List(items) if dims > 0 => {
+            for (i, item) in items.iter().enumerate() {
+                every_element(elem, item, dims - 1, &format!("{here}[{i}]"))?;
+            }
+            Ok(())
+        }
+        _ if dims == 0 => every_member(elem, v, here),
+        // One array where a dimension's arrays are nested is left for
+        // reading the value, under json-dimensions, to say.
+        _ => Ok(()),
+    }
+}
+
 /// The issue, and the departure, of what Yamcs reads in an initialValue's
 /// JSON that the strict reading refuses (undefined 53).
 const ISSUE: &str = "json-initial";

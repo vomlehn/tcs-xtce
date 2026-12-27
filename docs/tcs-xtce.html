@@ -2742,6 +2742,18 @@ text, and <tt class="docutils literal">found</tt> the packet's value as text, cu
 with <tt class="docutils literal">...</tt> after a longer one; <tt class="docutils literal">found()</tt> gives it in Rust, and
 the third item of <tt class="docutils literal">what</tt> in Python</td>
 </tr>
+<tr><td><tt class="docutils literal">ShortArray</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-variable-element:refuse-if-short</span></tt>,
+encoding a command one of whose <tt class="docutils literal">ArgumentAssignment</tt> elements
+gives a value to an element of an array argument whose size is
+known only when the command is sent, where the array the program
+gives has no element at that place; the error names the argument,
+the element's place, counted from 0, and the number of elements
+the array has (<a class="reference external" href="xtce-issues.html#undefined-175">undefined 175</a>; <tt class="docutils literal">XTCE_PK_SHORT_ARRAY</tt>, 31, in
+C, with the place in <tt class="docutils literal">bits</tt> and the number of elements in
+<tt class="docutils literal">word</tt>). To fix it, give the array enough elements to hold the
+one assigned, with the value assigned</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -9587,6 +9599,106 @@ document is read, naming the meta-command, the entry and the
 argument. Yamcs reads the condition of other entries, and so under
 it such a condition on another entry is refused as unsupported.</p>
 </li>
+<li><p id="reading-undefined-172"><strong>An argument assigned twice in one list</strong> (<a class="reference external" href="xtce-issues.html#undefined-172">undefined 172</a>). A
+<tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt>, or a
+<tt class="docutils literal">BlockMetaCommand</tt>'s <tt class="docutils literal">MetaCommandStep</tt>'s, that assigns an
+argument, or an element or member of one, more than once is refused
+as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">assignment-repeated:reject</span></tt>), the refusal naming the meta-command,
+or the block and its step, and the argument or part as written.</p>
+<p><tt class="docutils literal"><span class="pre">last-wins</span></tt>, tcs-xtce 0's reading, which
+<tt class="docutils literal"><span class="pre">assignment-repeated:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too,
+takes the last value the list gives, in the run-time codec and in
+the generated codecs alike, and as the value a block's step gives. A derived meta-command's assignment to
+an argument a base meta-command assigns is no part of this point:
+it takes the base's place, as the Element Description's Table 4-20
+says.</p>
+</li>
+<li><p id="reading-undefined-173"><strong>An argument assigned whole and by a part in one list</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-173">undefined 173</a>). A <tt class="docutils literal">BaseMetaCommand</tt>'s
+<tt class="docutils literal">ArgumentAssignmentList</tt> that assigns an argument whole and an
+element or member of it too is refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-and-part:reject</span></tt>), the refusal
+naming the meta-command, the argument and the part.</p>
+<p><tt class="docutils literal"><span class="pre">part-overrides</span></tt> takes the whole value, each part assigned
+replacing its piece of it, whichever comes first in the list, and
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">assignment-whole-and-part:yamcs</span></tt> takes the
+whole value and leaves the parts out, as Yamcs 5.14.2 does. Both
+need the whole value of an aggregate or an array from an
+<tt class="docutils literal">argumentValue</tt>, whose form XTCE gives only for an
+<tt class="docutils literal">initialValue</tt>: it is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">assignment-whole-value</span></tt> says (<a class="reference internal" href="#reading-undefined-179">reading-undefined-179</a>), and so
+refused unless that is <tt class="docutils literal">json</tt>.</p>
+</li>
+<li><p id="reading-undefined-174"><strong>Parts of an argument assigned across an inheritance chain</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-174">undefined 174</a>). A meta-command that assigns an argument, or an
+element or member of it, where a base meta-command assigns parts of
+it, or one that assigns parts of an argument a base meta-command
+assigns, is refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">assignment-parts-inherited:reject</span></tt>), the refusal naming the
+meta-command and what each level assigns.</p>
+<p><tt class="docutils literal"><span class="pre">merge-parts</span></tt> takes each part from the nearest meta-command that
+assigns it: a base's assignments to parts the derived meta-command
+doesn't assign still hold. <tt class="docutils literal"><span class="pre">derived-replaces-argument</span></tt> takes the
+derived meta-command's assignments to the argument alone, the
+base's discarded. Under both, a part both levels assign takes the
+derived meta-command's value, as the Element Description's Table
+4-20 says of an argument; two levels that each assign the argument
+whole are no part of this point. An abstract meta-command may assign
+some parts of an argument and leave the rest to the meta-commands
+derived from it; a concrete one whose assignments, with its bases',
+leave a part unassigned is refused as not yet supported. A whole
+value of an aggregate or an array, at either level, is read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-value</span></tt> says
+(<a class="reference internal" href="#reading-undefined-179">reading-undefined-179</a>): under <tt class="docutils literal"><span class="pre">merge-parts</span></tt> a derived
+meta-command's parts are laid over a base's whole value, and a
+derived whole value replaces a base's parts.</p>
+</li>
+<li><p id="reading-undefined-175"><strong>An element assigned in an array whose size is known when sent</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-175">undefined 175</a>). An <tt class="docutils literal">ArgumentAssignment</tt> to an element of an
+array argument whose size is known only when the command is sent,
+such as one a <tt class="docutils literal">DynamicValue</tt> gives, is refused as unsupported by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-variable-element:reject</span></tt>), the
+refusal naming the meta-command and the element.</p>
+<p><tt class="docutils literal"><span class="pre">refuse-if-short</span></tt> accepts it. When the command is built, an array
+with no element at the place assigned is a run-time error,
+<tt class="docutils literal">ShortArray</tt> (<tt class="docutils literal">XTCE_PK_SHORT_ARRAY</tt> in C), naming the argument,
+the element's place, counted from 0, and the number of elements the
+array has; an array that has the element must hold the value
+assigned there, or building the command fails with <tt class="docutils literal">Mismatch</tt>, as
+for any assignment the program's value contradicts. Decoding such a
+command checks the element too. The run-time codec and the
+generated Rust, C and Python behave alike. Not yet supported, and
+refused under either reading: an element of such an array inside an
+aggregate or another array, and an array of more than one
+dimension.</p>
+</li>
+</ol>
+<ol class="arabic" start="179">
+<li><p id="reading-undefined-179"><strong>An array's or an aggregate's whole value in an argumentValue</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-179">undefined 179</a>). A <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignment</tt>
+whose <tt class="docutils literal">argumentValue</tt> gives the whole value of an array or an
+aggregate argument is refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-value:reject</span></tt>), the refusal
+naming the meta-command, the argument and the value.</p>
+<p><tt class="docutils literal">json</tt> reads it as JSON, as an array's or an aggregate's
+<tt class="docutils literal">initialValue</tt> is read (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>), but with every
+member of each aggregate given, as the assignment fixes the whole
+value: a member left out is refused as invalid, where an
+<tt class="docutils literal">initialValue</tt>'s would take the member's own <tt class="docutils literal">initialValue</tt>. An
+array of more than one dimension follows <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">json-dimensions</span></tt>. The value is compared, and encoded, element by
+element and member by member, in the run-time codec and the
+generated Rust, C and Python alike. With it,
+<tt class="docutils literal"><span class="pre">assignment-whole-and-part:part-overrides</span></tt> and
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">assignment-whole-and-part:yamcs</span></tt>
+(<a class="reference internal" href="#reading-undefined-173">reading-undefined-173</a>), and <tt class="docutils literal"><span class="pre">assignment-parts-inherited</span></tt>
+over a base's whole value (<a class="reference internal" href="#reading-undefined-174">reading-undefined-174</a>), can be read.
+Not yet supported, and refused under either reading: a whole value
+of an array whose size or layout another value gives, or of an
+aggregate or array holding one. A <tt class="docutils literal">MetaCommandStep</tt>'s value, and a
+verifier's <tt class="docutils literal">ArgumentRestriction</tt>, still give scalar values alone.</p>
+</li>
 </ol>
 <ol class="arabic simple" start="162">
 <li><p id="reading-undefined-162"><strong>A path to an argument in XTCE 1.2</strong> (<a class="reference external" href="xtce-issues.html#undefined-162">undefined 162</a>). tcs-xtce
@@ -14089,6 +14201,76 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 codec then refuses to pack the <tt class="docutils literal">initialValue</tt> against the
 assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-parts-inherited</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command that assigns an argument, or a part of it, where a
+base meta-command assigns parts of it, or parts where a base assigns
+the argument, is refused as unsupported, as XTCE doesn't say what a
+derived assignment to a part does to the base's assignments to other
+parts (<a class="reference external" href="xtce-issues.html#undefined-174">undefined 174</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">merge-parts</span></tt></td>
+<td>Each part comes from the nearest meta-command that assigns it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">derived-replaces-argument</span></tt></td>
+<td>The derived meta-command's assignments to the argument alone hold.
+Source: tcs-xtce's own, reading Table 4-20's override of an
+assignment to an argument of the same name as covering its parts.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-repeated</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BaseMetaCommand</tt>'s or a <tt class="docutils literal">MetaCommandStep</tt>'s
+<tt class="docutils literal">ArgumentAssignmentList</tt> that assigns an argument, or an element or
+member of one, more than once is refused as unsupported, as XTCE
+doesn't say which value holds (<a class="reference external" href="xtce-issues.html#undefined-172">undefined 172</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">last-wins</span></tt></td>
+<td>The last value the list gives holds. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce 0's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-variable-element</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">ArgumentAssignment</tt> to an element of an array argument whose
+size is known only when the command is sent is refused as
+unsupported, as XTCE doesn't say what sending a command whose array
+lacks the element does (<a class="reference external" href="xtce-issues.html#undefined-175">undefined 175</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">refuse-if-short</span></tt></td>
+<td>It is taken; building a command whose array has no element at the
+place assigned fails with <tt class="docutils literal">ShortArray</tt>, naming the argument, the
+place and the array's size. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-whole-and-part</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt> that assigns an
+argument whole and an element or member of it too is refused as
+unsupported, as XTCE doesn't say which value the part has
+(<a class="reference external" href="xtce-issues.html#undefined-173">undefined 173</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">part-overrides</span></tt></td>
+<td>The whole value holds, each part assigned replacing its piece of it.
+The whole value is read as <tt class="docutils literal"><span class="pre">assignment-whole-value</span></tt> says
+(<a class="reference external" href="xtce-issues.html#undefined-179">undefined 179</a>). Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-whole-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">ArgumentAssignment</tt> whose <tt class="docutils literal">argumentValue</tt> gives the whole
+value of an array or an aggregate argument is refused as
+unsupported, as XTCE gives the form of such a value only for an
+<tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-179">undefined 179</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">json</tt></td>
+<td>It is read as JSON, as an <tt class="docutils literal">initialValue</tt> is, every element and
+member given. Source: tcs-xtce's own, from the form XTCE 1.3 gives
+an array's or an aggregate's <tt class="docutils literal">initialValue</tt>.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">auto-invert-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A fixed frame stream with an <tt class="docutils literal">AutoInvert</tt> is refused as
@@ -18339,6 +18521,21 @@ never has a current value. Checked at Yamcs 5.14.2. Until tcs-xtce
 keeps a table of current values, it delivers what <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">constant-changed:update</span></tt> does (<a class="reference internal" href="#reading-undefined-176">reading-undefined-176</a>); the two
 can't both be given.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-whole-and-part</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Takes, of a <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt> that
+assigns an argument whole and an element or member of it too, the
+whole value, and leaves the parts out (<tt class="docutils literal"><span class="pre">whole-only</span></tt>), as Yamcs
+does: its <tt class="docutils literal">MetaCommandProcessor</tt> matches each assignment to an
+argument by the argument's whole name, so that an assignment to a
+part names no argument. Checked at Yamcs 5.14.2. It needs the
+whole value of an aggregate or an array from an
+<tt class="docutils literal">argumentValue</tt>, which is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">assignment-whole-value</span></tt> says (<a class="reference internal" href="#reading-undefined-179">reading-undefined-179</a>), and so
+refused unless that is <tt class="docutils literal">json</tt>. Without it,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-and-part</span></tt> says which value the
+part has (<a class="reference internal" href="#reading-undefined-173">reading-undefined-173</a>); the two can't both be given.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">polynomial-terms</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>

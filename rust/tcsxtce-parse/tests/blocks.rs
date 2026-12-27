@@ -447,9 +447,38 @@ fn a_steps_values_are_checked() {
     assert!(e.contains("argument 'State'"), "{e}");
     let e = refused(&doc(&block("B", &step("Valve", &[("Nope", "1")])), ""));
     assert!(e.contains("Nope"), "{e}");
+}
+
+#[test]
+fn a_value_given_twice_in_a_step_is_rejected_by_default() {
+    // Undefined 172, for a step's list as for a BaseMetaCommand's.
     let twice = step("Valve", &[("State", "1"), ("State", "2")]);
-    let e = refused(&doc(&block("B", &twice), ""));
-    assert!(e.contains("is given a value twice"), "{e}");
+    let once = step("Valve", &[("State", "1")]);
+    let bad = doc(&block("B", &twice), "");
+    let fine = doc(&block("B", &once), "");
+    assert_rejects(&bad, &fine, "assignment-repeated:reject");
+    let got = resolved(&bad, "assignment-repeated:reject").unwrap_err();
+    assert!(got.contains("BlockMetaCommand /Sat/B, step 1"), "{got}");
+    assert!(got.contains("assigns 'State' more than once"), "{got}");
+    assert!(got.contains("(undefined 172)"), "{got}");
+}
+
+#[test]
+fn under_last_wins_a_steps_later_value_holds() {
+    let twice = step("Valve", &[("State", "1"), ("State", "2")]);
+    let m = read(
+        &doc(&block("B", &twice), ""),
+        &["assignment-repeated:last-wins"],
+    )
+    .unwrap();
+    let b = m.block(m.top(), "/Sat/B").unwrap();
+    assert_eq!(
+        m.block_steps(b)[0].arguments,
+        [("State".into(), "2".into())]
+    );
+    let mut packets = Vec::new();
+    m.pack_block(b, |p| packets.push(p.to_vec())).unwrap();
+    assert_eq!(packets, [vec![2]]);
 }
 
 #[test]

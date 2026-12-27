@@ -366,6 +366,32 @@ A constant keeps its first value
    first value, not the exception's side effects. Checked at Yamcs
    5.14.2.
 
+An assignment to part of an argument names no argument
+   ``MetaCommandProcessor`` matches each ``ArgumentAssignment`` of a
+   ``BaseMetaCommand`` to an argument by the argument's whole name, so
+   that one naming an element or member of an argument (``x[0]``,
+   ``x.m``), which XTCE 1.3 allows, assigns nothing. Where a list assigns
+   an argument whole and a part of it too, the whole value holds and the
+   part is left out. What the part's value is there is open in XTCE
+   (`undefined 173 <xtce-issues.html#undefined-173>`__);
+   ``--match-implementation assignment-whole-and-part:yamcs`` copies
+   Yamcs's reading, with ``--resolve-open assignment-whole-value:json``
+   to read the whole value. A list that assigns one argument twice is
+   refused when the command is built ("Cannot overwrite the argument"),
+   not when the document is read (`undefined 172
+   <xtce-issues.html#undefined-172>`__). Checked at Yamcs 5.14.2.
+
+An aggregate's whole value in an assignment may leave members out
+   ``AggregateDataType.convertType`` reads an aggregate argument's whole
+   value, an ``argumentValue`` among them, as JSON, and a member the JSON
+   leaves out takes the member's ``initialValue``, or its type's
+   (``fromJson``, lines 159-188). XTCE gives no form for such an
+   ``argumentValue`` (`undefined 179 <xtce-issues.html#undefined-179>`__);
+   tcs-xtce's ``--resolve-open assignment-whole-value:json`` reads it as
+   JSON too, but refuses a member left out, as the assignment fixes the
+   whole value. Nothing copies Yamcs's filling-in. Checked at Yamcs
+   5.14.2.
+
 Alarms
 ------
 

@@ -204,6 +204,15 @@ fail; each says how to get the old behaviour back where there is a way.
   gains a member, `found`, which holds the packet's value as text, so C
   code built against 0.8.1's header must be built again.
   ([#322](https://github.com/vomlehn/tcs-xtce/pull/322))
+- A `BaseMetaCommand`'s `ArgumentAssignmentList` that assigns an
+  argument, or an element or member of one, more than once is refused by
+  default, as XTCE doesn't say which value holds (undefined 172, in
+  [the issues document][issues]): `--resolve-open
+  assignment-repeated:last-wins`, or `assignment-repeated:tcsxtce-0`,
+  takes the last value as 0.8.1 did. A `BlockMetaCommand` step's list
+  that does so, which 0.8.1 refused as invalid, follows the same point,
+  and under `last-wins` (and so `tcsxtce-0`) the step sends the last
+  value. ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 
 ### Added
 
@@ -418,6 +427,45 @@ fail; each says how to get the old behaviour back where there is a way.
   point; `--match-implementation condition-unplaced-argument:yamcs`
   leaves the condition of an `ArgumentRefEntry` or a `FixedValueEntry`
   out, as Yamcs does, with a warning. ([#321](https://github.com/vomlehn/tcs-xtce/pull/321))
+- `--resolve-open assignment-whole-and-part` (undefined 173): an
+  `ArgumentAssignmentList` that assigns an argument whole and a part of
+  it too is refused, naming the point; its `part-overrides` reading lays
+  each part over the whole value, and `--match-implementation
+  assignment-whole-and-part:yamcs` takes the whole value alone, as Yamcs
+  does, each reading the whole value under `--resolve-open
+  assignment-whole-value:json`.
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
+- `--resolve-open assignment-whole-value` (undefined 179): an
+  `ArgumentAssignment` whose `argumentValue` gives the whole value of an
+  array or an aggregate argument, which 0.8.1 refused as invalid, is
+  refused by default, naming the point, as XTCE gives that form only for
+  an `initialValue`; `json` reads it as JSON, as an `initialValue` is,
+  with every element and member given, in the run-time codec and the
+  generated Rust, C and Python alike. With it, `merge-parts` lays a
+  derived meta-command's parts over a base's whole value.
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
+- `--resolve-open assignment-parts-inherited` (undefined 174):
+  assignments to parts of one argument in more than one meta-command of
+  an inheritance chain are refused by default; `merge-parts` takes each
+  part from the nearest meta-command that assigns it, and
+  `derived-replaces-argument` the derived meta-command's assignments to
+  the argument alone. An abstract meta-command may now assign some parts
+  of an argument and leave the rest to those derived from it.
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
+- `--resolve-open assignment-variable-element` (undefined 175): an
+  assignment to an element of an array argument whose size is known only
+  when the command is sent is refused by default; under
+  `refuse-if-short` it is taken, and building a command whose array has
+  no element there fails with the new run-time error `ShortArray`
+  (`XTCE_PK_SHORT_ARRAY` in C), naming the argument, the place and the
+  array's size, in the run-time codec and the generated Rust, C and
+  Python alike.
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
+- A `BlockMetaCommand` step may give a value to an element or member of
+  an argument; the parts it leaves follow `--resolve-open
+  block-step-values` part by part, and a part an assignment fixes
+  follows `block-step-override`.
+  ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
 
 ### Fixed
 

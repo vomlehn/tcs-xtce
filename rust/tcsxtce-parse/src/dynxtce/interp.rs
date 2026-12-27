@@ -8882,7 +8882,17 @@ fn field_criteria(
     if let Some(b) = &mm.base {
         field_criteria(plan, b, n, vals, after)?;
     }
-    for (i, c) in mm.criteria.iter().enumerate() {
+    // The packet's own criteria, its assignments that a command derived
+    // from it would replace, follow its criteria in the plan's numbering.
+    // Those that read a field are of an argument the assignment leaves
+    // part of to the program, such as an element of an array whose size
+    // is known only when the command is sent (undefined 175).
+    let own: &[Term] = if std::ptr::eq(mm, n) {
+        &mm.own_criteria
+    } else {
+        &[]
+    };
+    for (i, c) in mm.criteria.iter().chain(own).enumerate() {
         if reads_field(c, n, plan.recs())
             && !c.reads_check(plan.recs())
             && c.checked_after(plan.recs()) == after
