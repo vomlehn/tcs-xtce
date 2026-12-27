@@ -362,7 +362,7 @@ branch since are left out.
   generated Rust, C and Python alike; a size, an algorithm's input or a
   selector that would need such a choice made as the packet is decoded
   is refused as not yet supported.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#326](https://github.com/vomlehn/tcs-xtce/pull/326))
 - An `ArgumentAssignment` naming an element or member of an argument,
   such as `x[0]` or `x.m`, was refused as an assignment to an unknown
   argument, though XTCE allows such names. Assignments that together fix
