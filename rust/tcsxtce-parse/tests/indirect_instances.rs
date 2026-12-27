@@ -155,8 +155,11 @@ fn y_when_h() -> Vec<String> {
 ///
 /// # Returns
 ///
-/// The container or message the packet is, and the store; or what
-/// unpacking said.
+/// The container or message the packet is, and the store.
+///
+/// # Errors
+///
+/// What unpacking said, as text, where the packet can't be unpacked.
 fn unpacked(
     m: &Mission,
     name: &str,
@@ -185,7 +188,11 @@ fn unpacked(
 /// # Returns
 ///
 /// Each as `name=parameter/entry`, a value being its number or `-` for
-/// none, joined by spaces; or what unpacking said.
+/// none, joined by spaces.
+///
+/// # Errors
+///
+/// What unpacking said, as text, where the packet can't be unpacked.
 fn values(
     m: &Mission,
     name: &str,

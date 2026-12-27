@@ -64,10 +64,12 @@ fn doc() -> String {
 /// # Arguments
 ///
 /// * `data` - The packet.
+/// * `y`    - Gives Y's value from the decoded packet.
 ///
 /// # Returns
 ///
-/// Y's value, and the packet encoded again.
+/// Y's value, as `Some(n)` or `None`; the packet must encode again to the
+/// same bytes.
 fn rust_y<P: Packet>(data: &[u8], y: impl Fn(&P) -> Option<u8>) -> String {
     let p = P::decode(data).unwrap();
     let again = p.to_bytes().unwrap();
