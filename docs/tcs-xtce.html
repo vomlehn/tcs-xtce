@@ -19546,6 +19546,12 @@ checks, the <tt class="docutils literal">docutils</tt> Python module (in the sam
 <tt class="docutils literal">pip install docutils</tt>) for <tt class="docutils literal">make <span class="pre">xref-check</span></tt>, and Doxygen, with Graphviz's <tt class="docutils literal">dot</tt> for its graphs, for the C
 and C++ program documentation, which <tt class="docutils literal">make test</tt> makes to check that
 no documentation tool warns;</li>
+<li>Pygments (python3-pygments, or <tt class="docutils literal">pip install pygments</tt>), which docutils
+highlights the manuals' code blocks with; the committed pages are built
+with docutils 0.22.4 and Pygments 2.19.2, and other versions write
+different pages, which <tt class="docutils literal">make test</tt>'s page check reports;</li>
+<li><tt class="docutils literal">pdftotext</tt> (poppler-utils), which <tt class="docutils literal">make test</tt>'s copy check reads the
+XTCE references' PDFs with;</li>
 <li>a checkout of <a class="reference external" href="https://github.com/vomlehn/tcs-helpers">tcs-helpers</a>,
 0.15.0 or later, beside this one: <tt class="docutils literal">make test</tt>'s page and name checks,
 installing and packaging all use it;</li>
