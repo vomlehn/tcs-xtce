@@ -151,7 +151,7 @@ fail; each says how to get the old behaviour back where there is a way.
   ended the run of copies there. Give `--resolve-open
   repeat-back-location:last-copy`, which `repeat-back-location:tcsxtce-0`
   and `all:tcsxtce-0` give, to read it as before.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#327](https://github.com/vomlehn/tcs-xtce/pull/327))
 
 ### Added
 
@@ -357,7 +357,7 @@ fail; each says how to get the old behaviour back where there is a way.
 - `--resolve-open repeat-back-location:first-copy` reads a location from
   the container's end or the next entry of an entry with a `RepeatEntry`
   as the end of its first copy, the others following it (undefined 177).
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#327](https://github.com/vomlehn/tcs-xtce/pull/327))
 - `--resolve-open abstract-packet-check` (undefined 178): under
   `abstract-packet:pack`, an abstract container with a check whose field
   only the containers derived from it hold is refused by default as
@@ -366,7 +366,7 @@ fail; each says how to get the old behaviour back where there is a way.
   `Mismatch`, naming the check and its field; `ignore` reads and writes
   such a packet without the check, with a warning. Each holds in the
   generated Rust, C and Python and in the run-time codec.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#327](https://github.com/vomlehn/tcs-xtce/pull/327))
 
 ### Fixed
 
