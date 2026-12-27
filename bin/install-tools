@@ -26,7 +26,8 @@ set -eu
 # make test: Python, xmllint, curl for the XTCE references, rst2html and
 # pandoc for the pages html-check rebuilds, Doxygen for the C and C++
 # pages doc-check makes, with Graphviz, whose dot draws the pages'
-# graphs, and git.
+# graphs, git, and pdftotext (poppler-utils), which copy-check reads the
+# XTCE PDFs with.
 # The editor needs Rust 1.92, Slint's. Python 3.11 because tcs-helpers'
 # operational-names, which make test runs, reads TOML with tomllib.
 PROJECT=tcs-xtce
@@ -35,11 +36,11 @@ PYTHON_MIN=3.11
 APT_BUILD="build-essential clang libclang-dev binutils pkg-config
 	libfontconfig-dev libxml2-dev python3 python3-venv python3-pip
 	python3-setuptools python3-docutils pandoc libxml2-utils curl
-	ca-certificates git doxygen graphviz"
+	ca-certificates git doxygen graphviz poppler-utils"
 DNF_BUILD="gcc gcc-c++ clang clang-devel make binutils pkgconf-pkg-config
 	fontconfig-devel libxml2-devel python3 python3-pip python3-setuptools
 	python3-docutils pandoc libxml2 curl ca-certificates git doxygen
-	graphviz"
+	graphviz poppler-utils"
 APT_RUST="rustup"
 DNF_RUST="cargo rust rustfmt"
 RUST_COMPONENTS="rustfmt"
