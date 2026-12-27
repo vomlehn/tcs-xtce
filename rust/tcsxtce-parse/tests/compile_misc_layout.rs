@@ -450,13 +450,15 @@ fn segment_repeat_order_reads_repeats_with_an_order_as_asked() {
 
 #[test]
 fn segments_repeated_raw() {
-    // A count from W, or an Offset, leaves a list of raw segments.
+    // A count from W of segments of V, whose size varies, or an Offset
+    // between the repeats of an entry with an order, leaves a list of raw
+    // segments.
     for entries in [
         format!(
             r#"<ParameterRefEntry parameterRef="W"/>{}"#,
             seg("V", 8, "", &repeat(&dynamic("W"), ""), "")
         ),
-        seg("W", 8, "", &repeat(&fixed(2), &fixed(1)), ""),
+        seg("W", 8, "1", &repeat(&fixed(2), &fixed(1)), ""),
     ] {
         let m = compile(&segment_mission(&entries));
         let n = first(&m);
@@ -465,6 +467,140 @@ fn segments_repeated_raw() {
             (vt.kind.as_str(), vt.elem().enc.bits()),
             ("array", 8),
             "{entries}"
+        );
+    }
+}
+
+#[test]
+fn segments_repeated_with_an_offset_make_up_the_value() {
+    // A repeated entry's copies, without an order, are successive
+    // segments of W in packet order (XTCE 1.3 schema, line 631:
+    // "parameter segments happen sequentially in time"); the Offset's 4
+    // bits between them aren't W's.
+    let m = compile(&segment_mission(&seg(
+        "W",
+        8,
+        "",
+        &repeat(&fixed(2), &fixed(4)),
+        "",
+    )));
+    let [a, gap, b, v] = &first(&m).items[..] else {
+        panic!("not four items: {:?}", first(&m).items);
+    };
+    let (a, b) = (segment(a, &m), segment(b, &m));
+    assert_eq!((a.shift, b.shift, value(v).assembled), (8, 0, 16));
+    assert_eq!(pad_bits(gap), 4);
+}
+
+/// Builds a mission whose container P holds an 8-bit G and then the
+/// given entries, which may compare G in their IncludeConditions, with a
+/// 16-bit W to split into segments.
+///
+/// # Arguments
+///
+/// * `entries` - The XML of P's entries after G.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn guarded_mission(entries: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <IntegerParameterType name="U16" signed="false">
+          <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="G" parameterTypeRef="U8"/>
+          <Parameter name="W" parameterTypeRef="U16"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="G"/>{entries}</EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// The IncludeCondition that G is 1.
+const IF_G: &str = r#"<IncludeCondition><Comparison parameterRef="G"
+    value="1"/></IncludeCondition>"#;
+
+#[test]
+fn segments_under_one_condition_make_up_the_value() {
+    // The copies of one entry under an IncludeCondition hold all of W:
+    // W is put together under the condition. So is W held whole by one
+    // segment under a condition, or by copies with an Offset.
+    for (entries, shifts, pad) in [
+        (
+            seg("W", 8, "", &(repeat(&fixed(2), "") + IF_G), ""),
+            vec![8, 0],
+            0,
+        ),
+        (seg("W", 16, "", IF_G, ""), vec![0], 0),
+        (
+            seg("W", 8, "", &(repeat(&fixed(2), &fixed(4)) + IF_G), ""),
+            vec![8, 0],
+            4,
+        ),
+    ] {
+        let m = compile(&guarded_mission(&entries));
+        let [_, Item::Cond(c)] = &first(&m).items[..] else {
+            panic!("not G and a Cond: {:?}", first(&m).items);
+        };
+        let (v, segs) = c.items.split_last().expect("items");
+        let got: Vec<i64> = segs
+            .iter()
+            .filter(|it| !matches!(it, Item::Pad(_)))
+            .map(|s| segment(s, &m).shift)
+            .collect();
+        assert_eq!((got, value(v).assembled), (shifts, 16), "{entries}");
+        let gaps: Vec<i64> = segs
+            .iter()
+            .filter(|it| matches!(it, Item::Pad(_)))
+            .map(pad_bits)
+            .collect();
+        let want = if pad > 0 { vec![pad] } else { Vec::new() };
+        assert_eq!(gaps, want, "{entries}");
+    }
+}
+
+#[test]
+fn segments_under_a_condition_of_part_of_a_value_stay_raw() {
+    // One 8-bit segment of W under a condition, and another without one:
+    // neither holds all of W, so each is a field of its own, as before.
+    let entries = seg("W", 8, "", IF_G, "") + &seg("W", 8, "", "", "");
+    let m = compile_with(
+        &[&guarded_mission(&entries)],
+        &Options::resolving("segment-order:msb-first"),
+    );
+    assert_eq!(local_names(&m, first(&m)), ["G", "WSegment0", "WSegment1"]);
+}
+
+#[test]
+fn segments_repeated_as_a_value_says_are_refused() {
+    // Copies a value counts, or a value spaces, are successive segments
+    // of W too, which tcs-xtce doesn't yet put together; until it does,
+    // it refuses them rather than give W no value.
+    for (rep, what) in [
+        (repeat(&dynamic("G"), ""), "as many times as a value says"),
+        (
+            repeat(&fixed(2), &dynamic("G")),
+            "as far apart as a value says",
+        ),
+    ] {
+        let entries = seg("W", 8, "", &rep, "");
+        assert_unsupported(
+            &guarded_mission(&entries),
+            &format!(
+                "segments of /Sat/W repeated {what}: XTCE makes the repeats \
+                 successive segments of its 16-bit value"
+            ),
         );
     }
 }
@@ -497,20 +633,21 @@ fn segments_repeated_from_end() {
         &repeat(&fixed(2), &fixed(4)),
         "0",
     )));
-    let [seek, v, pad] = &first(&m).items[..] else {
-        panic!("not three items: {:?}", first(&m).items);
+    let [seek, a, gap, b, v, pad] = &first(&m).items[..] else {
+        panic!("not six items: {:?}", first(&m).items);
     };
-    value(v);
-    assert_eq!((seek_back(seek), pad_bits(pad)), (20, 0));
+    let (a, b) = (segment(a, &m), segment(b, &m));
+    assert_eq!((a.shift, b.shift, value(v).assembled), (8, 0, 16));
+    assert_eq!((seek_back(seek), pad_bits(gap), pad_bits(pad)), (20, 4, 0));
 }
 
 #[test]
 fn segments_repeated_from_end_by_a_count() {
-    // W 8-bit segments at the end: no bits are known, and W's value
-    // counts the rest.
+    // W 8-bit segments of V, whose size varies, at the end: no bits are
+    // known, and W's value counts the rest.
     let m = compile(&segment_mission(&format!(
         r#"<ParameterRefEntry parameterRef="W"/>{}"#,
-        seg("W", 8, "", &repeat(&dynamic("W"), ""), "0")
+        seg("V", 8, "", &repeat(&dynamic("W"), ""), "0")
     )));
     let items = &first(&m).items;
     let [.., seek, v, pad] = &items[..] else {

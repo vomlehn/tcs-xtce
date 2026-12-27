@@ -640,19 +640,23 @@ impl Mission {
                     (PacketError::Mismatch { .. }, Some((n, t))) => {
                         write!(f, "{n} requires {t}")
                     }
-                    // Why the value is left out, or the condition that
-                    // can't be tested, is a name of its own.
+                    // Why the value is left out, the condition that
+                    // can't be tested, or the value a constant must have
+                    // is a name of its own; the value a constant was
+                    // found to have is the error's own.
                     (
                         PacketError::Excluded { .. }
-                        | PacketError::Undecodable { .. },
+                        | PacketError::Undecodable { .. }
+                        | PacketError::Changed { .. },
                         _,
                     ) => {
                         let why = self.plan.name(c.detail);
+                        let found = c.error.found();
                         crate::packet::write_error_message_as(
                             c.error.kind(),
                             name,
                             why,
-                            [&0, &0],
+                            [&found, &0],
                             spelling,
                             f,
                         )
@@ -2768,6 +2772,25 @@ impl Store {
         }
     }
 
+    /// Gives a slot the value an ArgumentAssignment fixes, as though the
+    /// program had set it, for a block's step that overrides part of the
+    /// argument (undefined 60); the value is the mission's own, already
+    /// checked when the mission was read.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot`  - The slot's place.
+    /// * `value` - The value.
+    pub(crate) fn put_fixed(&mut self, slot: usize, value: &interp::Val) {
+        let mut x = self.values.take(slot as i64);
+        x.clone_from(value);
+        self.values.put(slot as i64, x);
+        self.raws.absent(slot as i64);
+        self.raw_set[slot] = false;
+        self.program_set[slot] = true;
+        self.from_initial[slot] = false;
+    }
+
     /// Gives a slot a value, checked against its type as encoding checks
     /// it.
     ///
@@ -4458,6 +4481,7 @@ impl Mission {
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         self.gather_fields(n, values, &mut ws, waived)?;
+        self.check_assigned_elements(n, &ws)?;
         self.check_fixed(node.index, values, &ws.vals, waived)?;
         self.check_entries(node.index, n, values, &ws)?;
         let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
@@ -4467,6 +4491,48 @@ impl Mission {
         self.check_worked_out(n, values, &ws)?;
         self.check_computed(node.index, n, values, &mut ws, bytes)?;
         Ok(bytes)
+    }
+
+    /// Checks, before packing a command, that each array argument whose
+    /// size is known only when the command is sent holds every element an
+    /// ArgumentAssignment gives a value, under `--resolve-open
+    /// assignment-variable-element:refuse-if-short` (undefined 175); the
+    /// assignment's criterion then checks the element's value.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The command's node.
+    /// * `ws` - The workspace, its values gathered.
+    ///
+    /// # Errors
+    ///
+    /// Packet, with ShortArray naming the array, the element's place and
+    /// the elements the array has, for one too short.
+    fn check_assigned_elements(
+        &self,
+        n: &Shared<Node>,
+        ws: &Workspace,
+    ) -> Result<(), RunError> {
+        let recs = self.plan.recs();
+        for (lc, at) in &n.get(recs).assigned_elements {
+            let l = lc.get(recs);
+            let size = match ws.vals.val(l.id) {
+                Some(Val::Arr(_, used)) => *used,
+                _ => 0,
+            };
+            if *at >= size {
+                return Err(RunError::Packet(CodecError {
+                    error: PacketError::ShortArray {
+                        field: "field",
+                        index: *at,
+                        size,
+                    },
+                    field: self.plan.name_id(&l.name),
+                    detail: interp::NO_DETAIL,
+                }));
+            }
+        }
+        Ok(())
     }
 
     /// Gives the error of a decoding or encoding that failed: a RawInput

@@ -29,20 +29,20 @@ from ._native import (
     CHANGE_ZERO_NO_ALARM, DELTA_CHANGE, DELTA_PERCENT_OF_ZERO, DELTA_SKIP,
     DELTA_UNKNOWN, DELTA_WAIT, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
     ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat,
-    alarm_index, alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string,
-    check_size, checksum, code_unit, decode_text, derive_bool,
-    derive_calibrated, derive_enum, derive_float, derive_int, describe_alarms,
-    describe_bytes, describe_enum, describe_outputs, describe_validity,
-    describe_str, dfa_match, dynamic_size, element, element_at, encode_text,
-    enum_alarm, find_label, float_decode, float_encode, float_fit,
-    float_from_raw, float_from_text, float_to_int, float_to_raw, float_to_text,
-    float_to_wide, from_signed, from_unsigned, in_band, int_float,
-    int_from_text, int_to_float, int_to_text, math_defined_op, math_op,
-    pattern_alarm, polynomial, polynomial_inverse, positive, read_string,
-    round_to_int, rounded, segment_bits, segment_reader, segment_writer,
-    size_source, sized, span_bits, spline, spline_inverse, spline_orders,
-    spline_step_above, string_from_bytes, to_signed, write_binary,
-    write_binary_bits, write_rest, write_string)
+    alarm_index, alarm_name, allowed, assigned_element, bcd_decode, bcd_encode,
+    bool_from_string, changed_text, check_size, checksum, code_unit,
+    decode_text, derive_bool, derive_calibrated, derive_enum, derive_float,
+    derive_int, describe_alarms, describe_bytes, describe_enum,
+    describe_outputs, describe_validity, describe_str, dfa_match, dynamic_size,
+    element, element_at, encode_text, enum_alarm, find_label, float_decode,
+    float_encode, float_fit, float_from_raw, float_from_text, float_to_int,
+    float_to_raw, float_to_text, float_to_wide, from_signed, from_unsigned,
+    in_band, int_float, int_from_text, int_to_float, int_to_text,
+    math_defined_op, math_op, pattern_alarm, polynomial, polynomial_inverse,
+    positive, read_string, round_to_int, rounded, segment_bits, segment_reader,
+    segment_writer, size_source, sized, span_bits, spline, spline_inverse,
+    spline_orders, spline_step_above, string_from_bytes, to_signed,
+    write_binary, write_binary_bits, write_rest, write_string)
 from ._native import ScanError, Scanner
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
@@ -121,9 +121,9 @@ class PacketError(ValueError):
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
     ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``,
-    ``Trailing``, ``PartWord`` or ``OneWay``. The messages are the Rust
-    runtime's, with ``{0}`` to ``{3}`` for the names and numbers in
-    ``what``.
+    ``Trailing``, ``PartWord``, ``OneWay``, ``Changed`` or ``ShortArray``.
+    The messages are the Rust runtime's, with ``{0}`` to ``{3}`` for the
+    names and numbers in ``what``.
 
     Attributes:
         kind:   The error's name.
@@ -131,9 +131,13 @@ class PacketError(ValueError):
                 container and a criterion, a field and why it is left
                 out, a container and the include condition that can't be
                 tested, a field and why its value can't be shown as text,
-                a field and the undefined operation that gives it, or a
+                a field and the undefined operation that gives it, a
                 CRC's field, an empty name, the bits of data it covers
-                and the bits in each word it takes them in.
+                and the bits in each word it takes them in, a constant
+                parameter's field, the text of the value it must have
+                and the start of the text of the value the packet holds,
+                or an array, an empty name, the place of the element an
+                assignment gives a value and the elements the array has.
         levels: Only on a ``PercentOfZero`` that a generated packet's
                 ``monitor`` raises: the list it would have returned,
                 every value's name and level, ``None`` for each value

@@ -367,6 +367,17 @@ pub trait Exprs {
     /// The operator, with a space each side.
     fn joiner(&self, any: bool) -> &'static str;
 
+    /// Gives the language's boolean constant.
+    ///
+    /// # Arguments
+    ///
+    /// * `b` - The value.
+    ///
+    /// # Returns
+    ///
+    /// The constant, such as `true` or `False`.
+    fn truth(&self, b: bool) -> &'static str;
+
     /// Gives the expression for a custom criterion: false while its hook
     /// isn't set.
     ///
@@ -533,6 +544,11 @@ pub trait Exprs {
     fn term(&self, t: &Term, place: PlaceOf<'_, Self::Acc>) -> String {
         let recs = self.recs();
         let join = |terms: &[Term], any: bool| {
+            if terms.is_empty() {
+                // All of none hold; any of none doesn't, as a Require
+                // that never holds has it (undefined 178).
+                return self.truth(!any).to_string();
+            }
             terms
                 .iter()
                 .map(|x| format!("({})", self.term(x, place)))

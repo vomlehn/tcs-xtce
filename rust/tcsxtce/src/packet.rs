@@ -143,10 +143,13 @@ pub enum PacketError {
     /// under `string-size-includes:counted-apart`.
     Unterminated { field: &'static str },
     /// When decoding, an include condition in `container`, `condition`,
-    /// compares an argument whose entry comes after it in the command,
-    /// which decoding hasn't read yet: under `--resolve-open
-    /// forward-condition:given-value` such a command can be built, from
-    /// the values a program gives, but not decoded (contradictory 79).
+    /// compares an argument that decoding doesn't hold where the
+    /// condition is: one whose entry comes after it in the command, under
+    /// `--resolve-open forward-condition:given-value` (contradictory 79),
+    /// or one no entry places, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171). Such
+    /// a command can be built, from the values a program gives, but not
+    /// decoded.
     Undecodable {
         container: &'static str,
         condition: &'static str,
@@ -187,12 +190,33 @@ pub enum PacketError {
         bits: usize,
         word: usize,
     },
+    /// When decoding, the value the packet holds of `field`, a parameter
+    /// whose ParameterProperties give dataSource `constant`, isn't its
+    /// current value, its initialValue, whose canonical text is
+    /// `expected`; `found` is the start of the canonical text of the
+    /// packet's value. Under `--resolve-open
+    /// constant-changed:runtime-error` (undefined 176).
+    Changed {
+        field: &'static str,
+        expected: &'static str,
+        found: Found,
+    },
+    /// When encoding, the array `field`, whose size is known only when the
+    /// command is sent, has `size` elements, too few to hold the element
+    /// at place `index`, counted from 0, that an ArgumentAssignment gives
+    /// a value, under `--resolve-open
+    /// assignment-variable-element:refuse-if-short` (undefined 175).
+    ShortArray {
+        field: &'static str,
+        index: usize,
+        size: usize,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 29] = [
+    pub const KINDS: [&'static str; 31] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -222,6 +246,8 @@ impl PacketError {
         "Trailing",
         "PartWord",
         "OneWay",
+        "Changed",
+        "ShortArray",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -261,6 +287,8 @@ impl PacketError {
             Self::PercentOfZero { .. } => "PercentOfZero",
             Self::PartWord { .. } => "PartWord",
             Self::OneWay { .. } => "OneWay",
+            Self::Changed { .. } => "Changed",
+            Self::ShortArray { .. } => "ShortArray",
         }
     }
 
@@ -274,12 +302,14 @@ impl PacketError {
     /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
     ///              field is left out, the include condition an
     ///              `Undecodable` can't test, why an `Unformattable`'s
-    ///              value can't be shown, or the operation an `Undefined`
-    ///              applies; ignored by the others.
+    ///              value can't be shown, the operation an `Undefined`
+    ///              applies, or the value a `Changed`'s field must have;
+    ///              ignored by the others.
     ///
     /// # Returns
     ///
-    /// The error, or `None` if no error has that name.
+    /// The error, or `None` if no error has that name. A `Changed` made
+    /// so holds no text of the packet's value.
     pub fn from_kind(
         kind: &str,
         first: &'static str,
@@ -330,11 +360,21 @@ impl PacketError {
                 operation: second,
             },
             "PercentOfZero" => Self::PercentOfZero { field },
+            "Changed" => Self::Changed {
+                field,
+                expected: second,
+                found: Found::EMPTY,
+            },
             // The kind alone gives no lengths.
             "PartWord" => Self::PartWord {
                 field,
                 bits: 0,
                 word: 0,
+            },
+            "ShortArray" => Self::ShortArray {
+                field,
+                index: 0,
+                size: 0,
             },
             _ => return None,
         })
@@ -350,10 +390,14 @@ impl PacketError {
     /// The field, container or algorithm the error is about, and the
     /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
     /// the include condition an `Undecodable` can't test, why an
-    /// `Unformattable`'s value can't be shown, or the operation an
-    /// `Undefined` applies (empty for every other error).
+    /// `Unformattable`'s value can't be shown, the operation an
+    /// `Undefined` applies, or the value a `Changed`'s field must have
+    /// (empty for every other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
+            Self::Changed {
+                field, expected, ..
+            } => (field, expected),
             Self::Mismatch {
                 container,
                 criterion,
@@ -388,7 +432,8 @@ impl PacketError {
             | Self::Unused { field: n }
             | Self::NoSpace { field: n }
             | Self::PercentOfZero { field: n }
-            | Self::PartWord { field: n, .. } => (n, ""),
+            | Self::PartWord { field: n, .. }
+            | Self::ShortArray { field: n, .. } => (n, ""),
         }
     }
 
@@ -398,11 +443,27 @@ impl PacketError {
     /// # Returns
     ///
     /// The bits a `PartWord`'s CRC covers and the bits of each of its
-    /// words; 0 and 0 for every other error.
+    /// words; the place of a `ShortArray`'s element, counted from 0, and
+    /// the elements its array has; 0 and 0 for every other error.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::PartWord { bits, word, .. } => (bits, word),
+            Self::ShortArray { index, size, .. } => (index, size),
             _ => (0, 0),
+        }
+    }
+
+    /// Gives the text of the value the error found, which its message
+    /// holds.
+    ///
+    /// # Returns
+    ///
+    /// The start of the canonical text of the value a `Changed`'s packet
+    /// holds; empty for every other error.
+    pub fn found(&self) -> &str {
+        match self {
+            Self::Changed { found, .. } => found.as_str(),
+            _ => "",
         }
     }
 }
@@ -420,11 +481,14 @@ impl PacketError {
 /// * `second`  - The criterion of a `Mismatch`, why an `Excluded`'s
 ///               field is left out, the include condition an
 ///               `Undecodable` can't test, why an `Unformattable`'s
-///               value can't be shown, or the operation an `Undefined`
-///               applies; ignored by the others.
+///               value can't be shown, the operation an `Undefined`
+///               applies, or the value a `Changed`'s field must have;
+///               ignored by the others.
 /// * `numbers` - The numbers the message holds, as
 ///               [`PacketError::numbers`] gives them: a `PartWord`'s
-///               bits covered and bits in a word; ignored by the others.
+///               bits covered and bits in a word; for a `Changed`, the
+///               text of the value found, as [`PacketError::found`]
+///               gives it, then anything; ignored by the others.
 /// * `f`       - Where the message is written.
 ///
 /// # Returns
@@ -458,12 +522,14 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 /// * `second`   - The criterion of a `Mismatch`, why an `Excluded`'s
 ///                field is left out, the include condition an
 ///                `Undecodable` can't test, why an `Unformattable`'s
-///                value can't be shown, or the operation an `Undefined`
-///                applies; ignored by the others.
+///                value can't be shown, the operation an `Undefined`
+///                applies, or the value a `Changed`'s field must have;
+///                ignored by the others.
 /// * `numbers`  - The numbers the message holds, as
 ///                [`PacketError::numbers`] gives them: a `PartWord`'s
-///                bits covered and bits in a word; ignored by the
-///                others.
+///                bits covered and bits in a word; for a `Changed`, the
+///                text of the value found, as [`PacketError::found`]
+///                gives it, then anything; ignored by the others.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
 ///
@@ -513,16 +579,46 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "Undecodable" => write!(
             f,
             "{n} can't be decoded: its include condition {second} compares \
-             an argument whose entry comes after the condition in the \
-             command, which decoding hasn't read yet; \u{2}--resolve-open \
-             forward-condition:given-value tests the value a program gives \
-             when it builds such a command, and can't decode one"
+             an argument that decoding doesn't hold where the condition is, \
+             one whose entry comes after the condition in the command, \
+             under \u{2}--resolve-open forward-condition:given-value, or \
+             one no entry places, under \u{2}--resolve-open \
+             condition-unplaced-argument:argument-value; each tests the \
+             value a program gives when it builds such a command, and \
+             can't decode one"
         ),
         "Unformattable" => write!(
             f,
             "the value of {n} can't be shown as text as its type's \
              NumberFormat asks: {second}"
         ),
+        "Changed" => {
+            let found = bits;
+            // The C interface of the run-time codec gives no text of the
+            // value found, only where it is kept.
+            let mut any = Written(false);
+            let _ = write!(any, "{found}");
+            let held = if any.0 {
+                write!(f, "the packet holds {found} for {n}")
+            } else {
+                write!(f, "the packet holds another value for {n}")
+            };
+            held.and_then(|()| {
+                write!(
+                    f,
+                    ", but {n} is a constant parameter \
+                     (dataSource=\"constant\" in its ParameterProperties) \
+                     whose current value, its initialValue, is {second}: \
+                     the Green Book calls a constant an unchanging value, \
+                     and XTCE doesn't say what a packet that holds another \
+                     value of one means (undefined 176), which \
+                     \u{2}--resolve-open constant-changed:runtime-error \
+                     refuses; check the packet and the parameter's \
+                     initialValue, or give \u{1}--resolve-open \
+                     constant-changed:update to take the packet's value"
+                )
+            })
+        }
         "Undefined" => write!(
             f,
             "{n} has no value: it is computed with {second}, which XTCE \
@@ -613,6 +709,15 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              data-reflect-tail:pad-back or \u{1}--resolve-open \
              data-reflect-tail:leave"
         ),
+        "ShortArray" => write!(
+            f,
+            "{n} has {word} element(s), too few to hold its element at place \
+             {bits}, counted from 0, which an ArgumentAssignment of the \
+             command gives a value (\u{2}--resolve-open \
+             assignment-variable-element:refuse-if-short, undefined 175): \
+             give {n} enough elements to have one at place {bits}, holding \
+             the value assigned"
+        ),
         "BadLength" => {
             write!(f, "{n} does not match the length of the packet")
         }
@@ -630,6 +735,25 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         }
         _ => return None,
     })
+}
+
+/// Says whether anything was written, writing nothing anywhere.
+struct Written(bool);
+
+impl fmt::Write for Written {
+    /// Notes whether `s` holds anything.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The text written.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())`: writing never fails.
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.0 |= !s.is_empty();
+        Ok(())
+    }
 }
 
 impl PacketError {
@@ -651,15 +775,15 @@ impl PacketError {
     ) -> fmt::Result {
         let (first, second) = self.names();
         let (bits, word) = self.numbers();
-        write_error_message_as(
-            self.kind(),
-            first,
-            second,
-            [&bits, &word],
-            spelling,
-            f,
-        )
-        .unwrap_or(Ok(()))
+        // A Changed's message holds the text of the value found where
+        // another's holds its first number.
+        let found = self.found();
+        let numbers: [&dyn fmt::Display; 2] = match self {
+            Self::Changed { .. } => [&found, &word],
+            _ => [&bits, &word],
+        };
+        write_error_message_as(self.kind(), first, second, numbers, spelling, f)
+            .unwrap_or(Ok(()))
     }
 }
 
@@ -6318,6 +6442,38 @@ pub fn element<'a, T>(
     Ok(&v[i])
 }
 
+/// Checks, when a command is encoded, that an array argument of `len`
+/// elements, whose size is known only when the command is sent, holds the
+/// element at place `i` that an ArgumentAssignment gives a value, under
+/// `--resolve-open assignment-variable-element:refuse-if-short`
+/// (undefined 175).
+///
+/// # Arguments
+///
+/// * `len`   - The array's length.
+/// * `i`     - The element's place, counted from 0.
+/// * `field` - The array's name, for errors.
+///
+/// # Errors
+///
+/// `ShortArray`, naming the array, the place and the length, if it
+/// doesn't.
+pub fn assigned_element(
+    len: usize,
+    i: usize,
+    field: &'static str,
+) -> Result<()> {
+    if i < len {
+        Ok(())
+    } else {
+        Err(PacketError::ShortArray {
+            field,
+            index: i,
+            size: len,
+        })
+    }
+}
+
 /// Checks that an array of `len` elements, whose count another field
 /// gives, has element `i`.
 ///
@@ -9754,9 +9910,356 @@ pub fn describe_bytes<W: fmt::Write + ?Sized>(
     Ok(())
 }
 
+/// The most bytes of a value's canonical text that a
+/// [`PacketError::Changed`] keeps of the value a packet holds: the text is
+/// cut there, at the start of a character, and `...` marks the cut.
+pub const FOUND_MAX: usize = 44;
+
+/// What marks the end of a [`Found`] whose text was cut.
+const FOUND_CUT: &str = "...";
+
+/// The room a [`Found`] has: [`FOUND_MAX`] bytes of text and the mark of a
+/// cut, `...`, after them.
+pub const FOUND_ROOM: usize = FOUND_MAX + FOUND_CUT.len();
+
+/// The start of a value's canonical text, as an error holds it without
+/// allocating: at most [`FOUND_MAX`] bytes of the text, then `...` where
+/// the text goes on past them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Found {
+    /// The text, the mark of a cut included; the bytes past `len` are
+    /// zero.
+    bytes: [u8; FOUND_ROOM],
+    /// How many of `bytes` the text takes.
+    len: u8,
+}
+
+impl Found {
+    /// No text, as a `Changed` made from its kind alone holds.
+    pub const EMPTY: Found = Found {
+        bytes: [0; FOUND_ROOM],
+        len: 0,
+    };
+
+    /// Keeps the start of a text, cutting it as [`FOUND_MAX`] says.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The text.
+    ///
+    /// # Returns
+    ///
+    /// The text kept.
+    pub fn new(text: &str) -> Self {
+        let mut keep = text.len().min(FOUND_MAX);
+        while !text.is_char_boundary(keep) {
+            keep -= 1;
+        }
+        Self::of(&text[..keep], keep < text.len())
+    }
+
+    /// Keeps a text as another runtime's [`Found`] showed it, such as the
+    /// C interface's copy: whole if it fits, which it does, else as
+    /// [`Found::new`] keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `shown` - The text, as [`Found::as_str`] gave it.
+    ///
+    /// # Returns
+    ///
+    /// The text kept.
+    pub fn shown(shown: &str) -> Self {
+        if shown.len() > FOUND_ROOM {
+            return Self::new(shown);
+        }
+        let mut f = Self::EMPTY;
+        f.bytes[..shown.len()].copy_from_slice(shown.as_bytes());
+        f.len = shown.len() as u8;
+        f
+    }
+
+    /// Makes one from the start of a text already cut.
+    ///
+    /// # Arguments
+    ///
+    /// * `kept` - The start kept, at most [`FOUND_MAX`] bytes.
+    /// * `cut`  - Whether the text goes on past it.
+    ///
+    /// # Returns
+    ///
+    /// The text kept, with the mark of a cut where it was cut.
+    fn of(kept: &str, cut: bool) -> Self {
+        let mut f = Self::EMPTY;
+        let n = kept.len().min(FOUND_MAX);
+        f.bytes[..n].copy_from_slice(&kept.as_bytes()[..n]);
+        let mut len = n;
+        if cut {
+            f.bytes[len..len + FOUND_CUT.len()]
+                .copy_from_slice(FOUND_CUT.as_bytes());
+            len += FOUND_CUT.len();
+        }
+        f.len = len as u8;
+        f
+    }
+
+    /// Gives the text kept.
+    ///
+    /// # Returns
+    ///
+    /// The text, with `...` at its end where it was cut.
+    pub fn as_str(&self) -> &str {
+        // Only whole characters of a str, and the ASCII mark of a cut,
+        // are ever kept, so the bytes are always UTF-8.
+        core::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or("")
+    }
+}
+
+impl fmt::Debug for Found {
+    /// Writes the text kept, quoted, as a str's Debug does.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+impl fmt::Display for Found {
+    /// Writes the text kept.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Compares a value's canonical text, as it is written, with the text a
+/// value must have, without allocating, and keeps the start of what is
+/// written for an error, as [`Found`] keeps it. Decoding a constant
+/// parameter checks its value so (undefined 176).
+pub struct SameText<'a> {
+    /// The text the value must have.
+    expected: &'a [u8],
+    /// How many bytes have been written.
+    written: usize,
+    /// Whether every byte written so far is the expected text's at the
+    /// same place.
+    same: bool,
+    /// The start of what has been written.
+    kept: [u8; FOUND_MAX],
+    /// How many bytes of `kept` hold it.
+    kept_len: usize,
+    /// Whether more has been written than `kept` holds.
+    cut: bool,
+}
+
+impl<'a> SameText<'a> {
+    /// Makes a comparison with a text, nothing written yet.
+    ///
+    /// # Arguments
+    ///
+    /// * `expected` - The text the value must have.
+    ///
+    /// # Returns
+    ///
+    /// The comparison.
+    pub fn new(expected: &'a str) -> Self {
+        SameText {
+            expected: expected.as_bytes(),
+            written: 0,
+            same: true,
+            kept: [0; FOUND_MAX],
+            kept_len: 0,
+            cut: false,
+        }
+    }
+
+    /// Notes that the text goes on past what has been written, where the
+    /// writer couldn't hold the rest: it then differs from the expected
+    /// text, and the start kept is marked cut.
+    pub fn goes_on(&mut self) {
+        self.same = false;
+        self.cut = true;
+    }
+
+    /// Says whether what has been written differs from the expected text.
+    ///
+    /// # Returns
+    ///
+    /// `None` if it is the expected text, else the start of what was
+    /// written.
+    pub fn changed(&self) -> Option<Found> {
+        if self.same && self.written == self.expected.len() {
+            return None;
+        }
+        // Only whole characters are kept.
+        let kept =
+            core::str::from_utf8(&self.kept[..self.kept_len]).unwrap_or("");
+        Some(Found::of(kept, self.cut))
+    }
+}
+
+impl fmt::Write for SameText<'_> {
+    /// Compares the text with the expected text's at the place it is
+    /// written, and keeps it while there is room.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The text written.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())`: writing never fails.
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let end = self.written + s.len();
+        self.same = self.same
+            && self.expected.get(self.written..end) == Some(s.as_bytes());
+        self.written = end;
+        if !self.cut {
+            let mut keep = s.len().min(FOUND_MAX - self.kept_len);
+            while !s.is_char_boundary(keep) {
+                keep -= 1;
+            }
+            let at = self.kept_len;
+            self.kept[at..at + keep].copy_from_slice(&s.as_bytes()[..keep]);
+            self.kept_len += keep;
+            self.cut = keep < s.len();
+        }
+        Ok(())
+    }
+}
+
+/// Checks, when decoding, that the value a packet holds of a parameter
+/// whose ParameterProperties give dataSource `constant` is its current
+/// value, its initialValue, by their canonical texts, as code generated
+/// with `--resolve-open constant-changed:runtime-error` does (undefined
+/// 176).
+///
+/// # Arguments
+///
+/// * `field`    - The parameter's field.
+/// * `expected` - The canonical text of its initialValue.
+/// * `describe` - Writes the canonical text of the packet's value.
+///
+/// # Returns
+///
+/// `Ok(())` if the texts are the same.
+///
+/// # Errors
+///
+/// `Changed`, holding the start of the packet's value's text, if they
+/// differ.
+pub fn check_constant<F>(
+    field: &'static str,
+    expected: &'static str,
+    describe: F,
+) -> Result<()>
+where
+    F: FnOnce(&mut SameText<'static>) -> fmt::Result,
+{
+    let mut t = SameText::new(expected);
+    // Writing to a SameText never fails, and a value's canonical text is
+    // only ever written to one: what was written is compared.
+    let _ = describe(&mut t);
+    match t.changed() {
+        None => Ok(()),
+        Some(found) => Err(PacketError::Changed {
+            field,
+            expected,
+            found,
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Compares a text with an expected one, as written in pieces.
+    ///
+    /// # Arguments
+    ///
+    /// * `expected` - The expected text.
+    /// * `pieces`   - The text, in the pieces it is written in.
+    ///
+    /// # Returns
+    ///
+    /// What [`SameText::changed`] gives, as text.
+    fn compared(expected: &str, pieces: &[&str]) -> Option<String> {
+        let mut t = SameText::new(expected);
+        for p in pieces {
+            fmt::Write::write_str(&mut t, p).unwrap();
+        }
+        t.changed().map(|f| f.as_str().to_string())
+    }
+
+    #[test]
+    fn same_text_is_the_same_however_it_is_written() {
+        assert_eq!(compared("abc", &["abc"]), None);
+        assert_eq!(compared("abc", &["a", "", "bc"]), None);
+        assert_eq!(compared("", &[]), None);
+    }
+
+    #[test]
+    fn same_text_differs_in_a_byte_or_a_length() {
+        assert_eq!(compared("abc", &["abd"]).as_deref(), Some("abd"));
+        // A start of the expected text, and one that goes on past it.
+        assert_eq!(compared("abc", &["ab"]).as_deref(), Some("ab"));
+        assert_eq!(compared("abc", &["abc", "d"]).as_deref(), Some("abcd"));
+        assert_eq!(compared("abc", &[]).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn same_text_keeps_whole_characters_up_to_found_max() {
+        let long = "x".repeat(FOUND_MAX + 5);
+        let want = format!("{}...", "x".repeat(FOUND_MAX));
+        assert_eq!(compared("", &[&long]), Some(want.clone()));
+        // Cut in pieces, as described values are written.
+        let pieces: Vec<&str> = (0..FOUND_MAX + 5).map(|_| "x").collect();
+        assert_eq!(compared("", &pieces), Some(want));
+        // A two-byte character that would end past the limit isn't kept.
+        let text = format!("{}é", "x".repeat(FOUND_MAX - 1));
+        let want = format!("{}...", "x".repeat(FOUND_MAX - 1));
+        assert_eq!(compared("", &[&text]), Some(want));
+    }
+
+    #[test]
+    fn same_text_that_goes_on_differs_and_is_cut() {
+        let mut t = SameText::new("abc");
+        fmt::Write::write_str(&mut t, "abc").unwrap();
+        t.goes_on();
+        assert_eq!(t.changed().map(|f| f.to_string()), Some("abc...".into()));
+    }
+
+    #[test]
+    fn found_keeps_a_shown_text_whole() {
+        let shown = format!("{}...", "y".repeat(FOUND_MAX));
+        assert_eq!(Found::shown(&shown).as_str(), shown);
+        assert_eq!(Found::new("short").as_str(), "short");
+        assert_eq!(Found::EMPTY.as_str(), "");
+    }
+
+    #[test]
+    fn check_constant_fails_with_changed_naming_both_values() {
+        let seven = |f: &mut SameText<'static>| fmt::Write::write_str(f, "7");
+        let five = |f: &mut SameText<'static>| fmt::Write::write_str(f, "5");
+        assert_eq!(check_constant("K", "5", five), Ok(()));
+        let e = check_constant("K", "5", seven).unwrap_err();
+        assert_eq!(e.kind(), "Changed");
+        assert_eq!(e.names(), ("K", "5"));
+        assert_eq!(e.found(), "7");
+        let text = e.to_string();
+        assert!(text.starts_with("the packet holds 7 for K, but K is"));
+        assert!(text.contains("initialValue, is 5:"), "{text}");
+        assert!(text.contains("(undefined 176)"), "{text}");
+    }
+
+    #[test]
+    fn a_changed_without_the_value_found_says_another_value() {
+        let e = PacketError::from_kind("Changed", "K", "5").unwrap();
+        assert_eq!(e.found(), "");
+        let text = e.to_string();
+        assert!(
+            text.starts_with("the packet holds another value for K, but"),
+            "{text}"
+        );
+    }
 
     /// The CRC-16/CCITT-FALSE of bytes, computed bit by bit here rather
     /// than by the runtime, to check it.
@@ -10934,6 +11437,11 @@ mod tests {
                 bits: 12,
                 word: 8,
             },
+            PacketError::ShortArray {
+                field: "v",
+                index: 3,
+                size: 2,
+            },
         ];
         for e in errors {
             let (a, b) = e.names();
@@ -10948,6 +11456,25 @@ mod tests {
         let mut text = String::new();
         assert!(write_error_message("Nonsense", "", "", [&0, &0], &mut text)
             .is_none());
+    }
+
+    #[test]
+    fn an_assigned_element_past_the_end_is_a_short_array() {
+        // Undefined 175's refuse-if-short: the element at place 1 of an
+        // array of one element.
+        assert_eq!(assigned_element(2, 1, "v"), Ok(()));
+        let e = assigned_element(1, 1, "v").unwrap_err();
+        assert_eq!(
+            e,
+            PacketError::ShortArray {
+                field: "v",
+                index: 1,
+                size: 1
+            }
+        );
+        let text = e.to_string();
+        assert!(text.contains("v has 1 element(s)"), "{text}");
+        assert!(text.contains("at place 1"), "{text}");
     }
 
     #[test]

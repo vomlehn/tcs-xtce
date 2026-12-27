@@ -2542,8 +2542,10 @@ they are the code a function returns, plus the <tt class="docutils literal">xtce
 fills in: <tt class="docutils literal">code</tt>, the <tt class="docutils literal">field</tt> involved and, for <tt class="docutils literal">Mismatch</tt>, the
 criterion in <tt class="docutils literal">detail</tt>, for <tt class="docutils literal">Excluded</tt>, why the field is left out,
 for <tt class="docutils literal">Undecodable</tt>, the include condition that can't be tested, for
-<tt class="docutils literal">Unformattable</tt>, why the value can't be shown as text, or for
-<tt class="docutils literal">Undefined</tt>, the operation that is undefined and its operand.
+<tt class="docutils literal">Unformattable</tt>, why the value can't be shown as text, for
+<tt class="docutils literal">Undefined</tt>, the operation that is undefined and its operand, or for
+<tt class="docutils literal">Changed</tt>, the constant's current value, with the packet's value in
+<tt class="docutils literal">found</tt>.
 Each error carries a <em>kind</em> that is the same in every language:
 <tt class="docutils literal">kind()</tt> in Rust, <tt class="docutils literal">.kind</tt> in Python, and
 <tt class="docutils literal">xtce_pk_error_kind(code)</tt> in C/C++. <tt class="docutils literal">xtce_pk_error_message()</tt>
@@ -2667,11 +2669,14 @@ given, where one must end it: a size a <tt class="docutils literal">DynamicValue
 22, in C)</td>
 </tr>
 <tr><td><tt class="docutils literal">Undecodable</tt></td>
-<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:given-value</span></tt>, decoding
-reaches an include condition that compares an argument whose entry
-comes after it in the command, which it hasn't read yet: such a
-command can be built but not decoded (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>;
-<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 23, in C)</td>
+<td>Decoding reaches an include condition that compares an argument
+it doesn't hold there: with <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">forward-condition:given-value</span></tt>, one whose entry comes after the
+condition in the command (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>); with
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">condition-unplaced-argument:argument-value</span></tt>, one
+no entry places, where decoding a command that has such an
+argument always fails (<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>). Such a command can be
+built but not decoded (<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 23, in C)</td>
 </tr>
 <tr><td><tt class="docutils literal">Unformattable</tt></td>
 <td>A value can't be shown as text as its type's <tt class="docutils literal">NumberFormat</tt>
@@ -2726,6 +2731,28 @@ the CRC's field, the bits covered and the bits in a word
 as a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt>, or decoding one it gives only
 as a <tt class="docutils literal">ToBinaryTransformAlgorithm</tt>: tcs-xtce doesn't make one
 from the other (<tt class="docutils literal">XTCE_PK_ONE_WAY</tt>, 29, in C)</td>
+</tr>
+<tr><td><tt class="docutils literal">Changed</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constant-changed:runtime-error</span></tt>, the
+default, a packet holds a value of a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> other than its current value, its
+<tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>; <tt class="docutils literal">XTCE_PK_CHANGED</tt>, 30, in
+C). <tt class="docutils literal">field</tt> names the parameter, <tt class="docutils literal">detail</tt> its current value as
+text, and <tt class="docutils literal">found</tt> the packet's value as text, cut to 44 bytes
+with <tt class="docutils literal">...</tt> after a longer one; <tt class="docutils literal">found()</tt> gives it in Rust, and
+the third item of <tt class="docutils literal">what</tt> in Python</td>
+</tr>
+<tr><td><tt class="docutils literal">ShortArray</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-variable-element:refuse-if-short</span></tt>,
+encoding a command one of whose <tt class="docutils literal">ArgumentAssignment</tt> elements
+gives a value to an element of an array argument whose size is
+known only when the command is sent, where the array the program
+gives has no element at that place; the error names the argument,
+the element's place, counted from 0, and the number of elements
+the array has (<a class="reference external" href="xtce-issues.html#undefined-175">undefined 175</a>; <tt class="docutils literal">XTCE_PK_SHORT_ARRAY</tt>, 31, in
+C, with the place in <tt class="docutils literal">bits</tt> and the number of elements in
+<tt class="docutils literal">word</tt>). To fix it, give the array enough elements to hold the
+one assigned, with the value assigned</td>
 </tr>
 </tbody>
 </table>
@@ -3878,7 +3905,11 @@ limits.</dd>
 <dd>An entry located from the next entry goes back from that entry's
 place when it is located from its container's start or end; tcs-xtce
 refuses as unsupported an entry whose size IncludeConditions or
-transformed data vary (it can't work it out before reading it); one
+transformed data vary (it can't work it out before reading it),
+among them an <tt class="docutils literal">IndirectParameterRefEntry</tt> whose parameters it can
+name aren't all of one fixed size (each of the same fixed size, it is
+placed whichever it holds; a string selector, which may name any
+parameter of the mission, makes every parameter one it can name); one
 located from the next entry when that entry gives its own
 <tt class="docutils literal">previousEntry</tt> distance as well and values give one of the two
 (tcs-xtce can't tell they agree: give the distance in one entry
@@ -3886,8 +3917,20 @@ only); one before an entry with an <tt class="docutils literal">IncludeCondition
 the end of a packet whose size varies (where it ends when that entry
 is absent isn't known); and one before an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> located from its container's end, which
-places each parameter it may name in another place. XTCE sets no such
-limit.</dd>
+places each parameter it may name in another place. Of entries with
+an <tt class="docutils literal">IncludeCondition</tt> located from the next entry, it refuses one
+before an entry located from its container's end (it places only one
+entry, with those located from it, from that end), and one in a chain
+of entries located from the next entry (where the others are would
+depend on whether it is there). XTCE sets no such limit.</dd>
+<dt>Segments put together</dt>
+<dd>tcs-xtce refuses as unsupported the segments of a container that make
+up all of it but whose <tt class="docutils literal">IncludeCondition</tt> isn't the same for all of
+them, or whose shared condition reads a value read again between
+them; and the copies, without an <tt class="docutils literal">order</tt>, of a parameter's segment
+entry whose <tt class="docutils literal">RepeatEntry</tt> count or <tt class="docutils literal">Offset</tt> another value gives,
+for a parameter of at most 64 bits (see Segments under <a class="reference internal" href="#supported-xtce">Supported
+XTCE</a>). XTCE sets no such limits.</dd>
 <dt>Checks in raw bits least significant bit first</dt>
 <dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw-bits</span></tt>, a checksum field whose bits
 are sent least significant bit first, or that is little-endian in part
@@ -5056,10 +5099,10 @@ there all the same: decoding and encoding work out its size from those
 values first, and fail with <tt class="docutils literal">BadPosition</tt> if it would start before
 the previous entry's end, even in a container of fixed size. The
 demo's <tt class="docutils literal">VaryEnd</tt> packet ends the 64-bit <tt class="docutils literal">VaryBlock</tt> with
-<tt class="docutils literal">VaryCount</tt> 4-bit segments of <tt class="docutils literal">VarySeg</tt>, 4 bits apart; ends the
-<tt class="docutils literal">VaryBoxLen</tt>-byte <tt class="docutils literal">VaryBox</tt> with <tt class="docutils literal">VaryBytes</tt>, <tt class="docutils literal">VaryBytesLen</tt>
-bytes; and ends <tt class="docutils literal">VaryText</tt>, <tt class="docutils literal">VaryTextLen</tt> bytes, a byte before the
-end of the packet.</p>
+<tt class="docutils literal">VaryCount</tt> 4-bit segments of the 100-bit <tt class="docutils literal">VarySeg</tt>, 4 bits
+apart; ends the <tt class="docutils literal">VaryBoxLen</tt>-byte <tt class="docutils literal">VaryBox</tt> with <tt class="docutils literal">VaryBytes</tt>,
+<tt class="docutils literal">VaryBytesLen</tt> bytes; and ends <tt class="docutils literal">VaryText</tt>, <tt class="docutils literal">VaryTextLen</tt> bytes,
+a byte before the end of the packet.</p>
 <p>A <tt class="docutils literal">nextEntry</tt> location puts the end of the entry that many bits
 before the start of the entry after it in the same entry list: a
 <tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> that
@@ -5071,7 +5114,11 @@ entry's end). Before an entry located from the end of a packet whose
 size varies, encoding writes it after the entry before it, then the
 distance's bits as zeros. Several entries in a row located from the
 next entry go back, one after another, from the first entry after them
-located otherwise. Before an entry located from the entry before it,
+located otherwise. An entry with an <tt class="docutils literal">IncludeCondition</tt> is placed
+this way when its condition holds; when it doesn't, the entry isn't
+there (the XTCE 1.3 schema's <tt class="docutils literal">IncludeCondition</tt>, line 687), nor is
+its distance: the entry after it is placed as though it weren't in
+the list. Before an entry located from the entry before it,
 the distance is the gap between them, and the next entry's own
 <tt class="docutils literal">previousEntry</tt> offset, if it gives one, must be the same; where
 values give either, tcs-xtce can't tell they are, and refuses it (see
@@ -5079,7 +5126,11 @@ values give either, tcs-xtce can't tell they are, and refuses it (see
 ends <tt class="docutils literal">NbA</tt> <tt class="docutils literal">NbN</tt> bits before <tt class="docutils literal">NbB</tt>, and <tt class="docutils literal">NextPair</tt> ends
 <tt class="docutils literal">NpBox</tt>, of
 <tt class="docutils literal">NpA</tt> and binary data that <tt class="docutils literal">NpN</tt> sizes, a byte before <tt class="docutils literal">NpB</tt>,
-the packet's last byte. An entry whose size only decoding it tells, such as
+the packet's last byte; <tt class="docutils literal">NextIndirect</tt> ends its
+<tt class="docutils literal">IndirectParameterRefEntry</tt>, <tt class="docutils literal">NiA</tt> or <tt class="docutils literal">NiB</tt> as <tt class="docutils literal">NiSel</tt> names,
+both 8 bits, a byte before <tt class="docutils literal">NiZ</tt>. An <tt class="docutils literal">IndirectParameterRefEntry</tt>
+goes back so when every parameter it can name has the same fixed
+size. An entry whose size only decoding it tells, such as
 a terminated string, has no start to go back to (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>),
 and is refused, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">next-self-sized:after-previous</span></tt> reads it after the entry before it,
@@ -5088,6 +5139,16 @@ XTCE 1.2 and 1.3 propose <tt class="docutils literal">nextEntry</tt> for depreca
 &quot;should be avoided&quot;, a container that uses it draws a warning. The
 demo's <tt class="docutils literal">Tail</tt> packet has <tt class="docutils literal">TailSum</tt> a byte before the end of a
 packet whose size varies.</p>
+<p>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose count may be above 1 (a fixed
+count above 1, or one a value gives), located from its container's end
+or from the next entry, is refused by default, as XTCE doesn't say
+which copy's end the location gives (<a class="reference internal" href="#reading-undefined-177">reading-undefined-177</a>).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-back-location:last-copy</span></tt> ends the run of
+copies there, with the gaps between them, as a value of an array type
+ends, which is what the paragraphs above describe and how tcs-xtce 0
+read it; the demo reads its <tt class="docutils literal">EndSegBlock</tt>, <tt class="docutils literal">EndSegs</tt> and
+<tt class="docutils literal">VaryBlock</tt> so. <tt class="docutils literal"><span class="pre">first-copy</span></tt> ends the first copy there, the others
+following it.</p>
 <p class="last"><tt class="docutils literal">containerStart</tt> is the start of the
 packet for inherited entries, and the inclusion point for entries of
 an included container. That follows the annotation of
@@ -5431,7 +5492,7 @@ referenced container's size underflows the specified segment, an
 error or warning should be produced&quot;). A parameter's are not checked
 when the size of its encoding is known only when it is decoded, nor
 for an encoding of more than 64 bits or segments with an
-<tt class="docutils literal">IncludeCondition</tt>.</p>
+<tt class="docutils literal">IncludeCondition</tt> that don't hold all of it.</p>
 <p>When the <tt class="docutils literal">ContainerSegmentRefEntry</tt> segments of a container in one
 entry list add up to exactly its size, the container is put back
 together. Its segments hold its bits in the order their <tt class="docutils literal">order</tt>
@@ -5450,15 +5511,25 @@ encoding writes zeros. The demo's <tt class="docutils literal">Reassembled</tt> 
 32-bit container <tt class="docutils literal">Halves</tt> as a 12-bit segment with <tt class="docutils literal">order</tt> 2,
 another value, and a 20-bit segment with <tt class="docutils literal">order</tt> 1, the first part
 of <tt class="docutils literal">Halves</tt>; <tt class="docutils literal">HalfW</tt> is split between the two.</p>
+<p>When every one of the segments has the same <tt class="docutils literal">IncludeCondition</tt>
+(written alike), a single segment of the whole container among them,
+the container is put back together under that one condition: its
+parameters are there when it holds and absent when it doesn't. The
+condition must read only values that come before the first segment,
+so that it holds for all the segments or for none; one that reads a
+value read again between them is refused as unsupported.</p>
 <p>A container is put together so only when its size is fixed and it
 holds parameters of fixed size that are always there,
 <tt class="docutils literal">FixedValueEntry</tt> entries and padding, one after another, with any
 <tt class="docutils literal">FixedValueEntry</tt> within one segment and any parameter split
 between segments at most 64 bits. Other segments that make up the
 whole container are refused as unsupported, saying why: those of a
-container with other entries, those with an <tt class="docutils literal">IncludeCondition</tt> or
-repeated as many times as a value says, and those adding up to two
-copies of the container or more. So are the segments of a container
+container with other entries; those whose <tt class="docutils literal">IncludeCondition</tt> isn't
+the same for all of them, some having one and others none, or two
+having different ones (what such a container holds when one segment
+is there and another isn't, XTCE doesn't say); those repeated as many
+times as a value says; and those adding up to two copies of the
+container or more. So are the segments of a container
 whose size is known only when it is decoded, as which of its bits
 each segment holds can't be told. Segments that add up to more than
 their container, but less than two copies of it, are refused by
@@ -5469,7 +5540,8 @@ only the bits of the container it holds (see <a class="reference internal" href=
 <p>XTCE's segments may also be spread over several packets, which a
 packet codec can't put together. So a segment of a parameter that the
 entry list doesn't complete (or that varies in size, or has more than
-64 bits, or has an <tt class="docutils literal">IncludeCondition</tt>), a segment of a container
+64 bits, or has an <tt class="docutils literal">IncludeCondition</tt> and doesn't hold all of it
+with its entry's other copies), a segment of a container
 that the entry list holds only part of, and every stream segment, is
 a field of its own that holds the segment's bits as they are: an
 unsigned integer of up to 64 bits, or else binary data,
@@ -5481,12 +5553,26 @@ that thing's segments in the entry list: <tt class="docutils literal">SegPartSeg
 sends a float's halves low half first; <tt class="docutils literal">Split</tt> sends a command
 parameter's bytes the same way. <tt class="docutils literal">WideSegs</tt> sends 100 bits of binary
 data as a 70-bit segment and a 30-bit one around another value.</p>
-<p class="last">A segment entry repeated a fixed number of times, one right after
-another, is that many segments, so they can still make up a value.
-One whose <tt class="docutils literal">RepeatEntry</tt> count another value gives, or with an
-<tt class="docutils literal">Offset</tt> between the repeats, is a list of raw segments, like an
-array, unless they are segments of a container that the entry list
-holds the whole of. A repeated segment located from the end of its
+<p class="last">A segment entry repeated a fixed number of times is that many
+segments, so they can still make up a value: without an <tt class="docutils literal">order</tt>,
+its copies are successive segments of the value in packet order (the
+schema's annotation of <tt class="docutils literal">ParameterSegmentRefEntryType</tt> has
+&quot;parameter segments happen sequentially in time&quot;, XTCE 1.3 schema,
+line 631), and the bits of an <tt class="docutils literal">Offset</tt> between them aren't the
+value's. The copies of one entry with an <tt class="docutils literal">IncludeCondition</tt> that
+hold all of the value, as one such segment of the whole value does,
+make it up under that condition. Copies of a parameter of at most 64
+bits whose <tt class="docutils literal">RepeatEntry</tt> count or <tt class="docutils literal">Offset</tt> another value gives,
+without an <tt class="docutils literal">order</tt>, are refused as unsupported: tcs-xtce doesn't
+yet put together a value whose segments' number or places are known
+only when the packet is decoded. Those of a wider parameter, or of
+one whose size varies, and those of an entry with an <tt class="docutils literal">order</tt> and an
+<tt class="docutils literal">Offset</tt>, are a list of raw segments, like an array, as are those
+of a stream; a container's are put together when the entry list
+holds the whole of it. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">segment-order:reject</span></tt>,
+the default, any parameter with two or more segments in an entry
+list, its entries' copies among them, is refused, whether or not it
+is put together. A repeated segment located from the end of its
 container takes
 its repeats' bits and the gaps between them, which may be fixed or
 given by values decoded before it. XTCE doesn't say which parts of a
@@ -5496,11 +5582,12 @@ an entry is refused, and under <tt class="docutils literal"><span class="pre">--
 repeat, and the rest are N + 1 and on, so no other entry of the value
 may have those orders (see <a class="reference internal" href="#reading-undefined-87">reading-undefined-87</a>). The demo's
 <tt class="docutils literal">Repeated</tt> packet assembles <tt class="docutils literal">RepWord</tt> from four repeated 8-bit
-segments, sends <tt class="docutils literal">RepCount</tt> 4-bit segments of <tt class="docutils literal">RepTail</tt>, and puts
-the 16-bit container <tt class="docutils literal">Section</tt> back together from two 8-bit
-segments 4 bits apart. In <tt class="docutils literal">EndSegs</tt>, two 4-bit
-segments of <tt class="docutils literal">EndPair</tt>, 4 bits apart, end the 16-bit
-<tt class="docutils literal">EndSegBlock</tt>, and <tt class="docutils literal">EndWord</tt>'s two 8-bit segments end a byte
+segments, sends <tt class="docutils literal">RepCount</tt> 4-bit segments of the 100-bit
+<tt class="docutils literal">RepTail</tt>, raw, and puts the 16-bit container <tt class="docutils literal">Section</tt> back
+together from two 8-bit segments 4 bits apart. In <tt class="docutils literal">EndSegs</tt>, two
+4-bit segments of <tt class="docutils literal">EndPair</tt>, 4 bits apart, end the 16-bit
+<tt class="docutils literal">EndSegBlock</tt> and make up <tt class="docutils literal">EndPair</tt>, and <tt class="docutils literal">EndWord</tt>'s two 8-bit
+segments end a byte
 before the end of the packet. In <tt class="docutils literal">Ordered</tt>, <tt class="docutils literal">OrdWord</tt>'s two 4-bit
 segments with <tt class="docutils literal">order</tt> 3 are its parts 3 and 4, its low byte, and
 the 8-bit one with <tt class="docutils literal">order</tt> 1 after them its high byte.</p>
@@ -8773,6 +8860,33 @@ it whatever its size, so both readings read it alike and none is
 refused.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="177">
+<li><p id="reading-undefined-177"><strong>A repeated entry located back from an end</strong> (<a class="reference external" href="xtce-issues.html#undefined-177">undefined 177</a>).
+An entry with a <tt class="docutils literal">RepeatEntry</tt> whose count may be above 1 (a fixed
+count above 1, or one a value gives), located from its container's
+end or from the next entry, is refused by default, naming the entry
+and the issue (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-back-location:reject</span></tt>), as
+XTCE says such a location gives the entry's end without saying which
+copy's. One whose fixed count is 1 is read alike by every reading,
+and isn't refused. <tt class="docutils literal"><span class="pre">repeat-back-location:last-copy</span></tt> places the end
+of the last copy there: the copies, with the <tt class="docutils literal">Offset</tt> gaps between
+them, are a run placed back from the location, as a value of an
+array type is. tcs-xtce 0 read every such entry so, a repeated
+included container among them, which <tt class="docutils literal"><span class="pre">repeat-back-location:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give. <tt class="docutils literal"><span class="pre">repeat-back-location:first-copy</span></tt>
+places the end of the first copy there, and the others follow it
+forward, each its gap after the one before. They must still end
+within their container, as any entries must: past the end of one of
+fixed size, the document is refused as invalid; from the end of a
+packet whose size varies, or from the next entry, they must fit
+within the location's distance, or the entry is refused. Under
+<tt class="docutils literal"><span class="pre">first-copy</span></tt> a copy's size must be fixed, and from the next entry
+or the end of a packet whose size varies so must the count, the gap
+and the distance; tcs-xtce refuses others as not yet supported. Both
+readings hold alike in the generated Rust, C and Python and in the
+run-time codec.</p>
+</li>
+</ol>
 <ol class="arabic" start="64">
 <li><p id="reading-undefined-64"><strong>The</strong> <tt class="docutils literal">initialValue</tt> <strong>of a repeated parameter or argument</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>). By default, tcs-xtce refuses an entry with a
@@ -9009,6 +9123,32 @@ container's last bits, isn't offered: no document gives a placement,
 and a wrong one would make wrong packets without a word.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="178">
+<li><p id="reading-undefined-178"><strong>A check of an abstract packet whose field it doesn't hold</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>). It arises only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:pack</span></tt> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>), which makes an abstract
+container or meta-command a packet of its own entries: a check of
+it, or of a container it derives from, whose field neither it nor
+any container it derives from holds, only those derived from it. By
+default tcs-xtce refuses the container
+(<tt class="docutils literal"><span class="pre">abstract-packet-check:reject</span></tt>), naming the check, its field and
+the issue. Under <tt class="docutils literal"><span class="pre">abstract-packet-check:runtime-error</span></tt> the document
+is read, and decoding or encoding a packet that is that container
+alone, none derived from it matching, fails with <tt class="docutils literal">Mismatch</tt>,
+naming the check and its field; a packet of a container derived from
+it is checked as before. Under <tt class="docutils literal"><span class="pre">abstract-packet-check:ignore</span></tt> such
+a packet is read and written without the check, which is neither
+computed nor verified, and tcs-xtce warns of each such check, naming
+it, its field and the container, when it reads the document, as
+<tt class="docutils literal"><span class="pre">check-location:ignore</span></tt> does for a check that names no field
+(<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>). Each reading holds alike in the generated Rust,
+C and Python and in the run-time codec. tcs-xtce 0 refused such a
+container as invalid, saying its field isn't in the container;
+<tt class="docutils literal"><span class="pre">abstract-packet-check:tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt>. Yamcs reads a
+container's <tt class="docutils literal">BinaryEncoding</tt> only for its size, and so never makes
+or verifies such a check (see <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a>).</p>
+</li>
+</ol>
 <ol class="arabic simple" start="140">
 <li><p id="reading-undefined-140"><strong>The order of several checks</strong> (<a class="reference external" href="xtce-issues.html#undefined-140">undefined 140</a>). Where one of a
 container's checks has bits that hold another check's field, the
@@ -9108,7 +9248,7 @@ supported, the refusal saying that the document is valid:</p>
 <li>a telemetry entry's <tt class="docutils literal">IncludeCondition</tt>, and a container's
 <tt class="docutils literal">RestrictionCriteria</tt>;</li>
 <li>a command container entry's <tt class="docutils literal">IncludeCondition</tt> on a parameter
-(not on an argument, which is no point of this issue);</li>
+(one on an argument no entry places is <a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>'s);</li>
 <li>a context calibrator's <tt class="docutils literal">ContextMatch</tt>, and a <tt class="docutils literal">DiscreteLookup</tt>'s
 criteria;</li>
 <li>an alarm's <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>, and a
@@ -9133,6 +9273,64 @@ entry (<tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="do
 leaving out one part of a value laid out in segments is not built.
 A <tt class="docutils literal">RestrictionCriteria</tt> and the other conditions above are
 refused under it as without it.</p>
+</li>
+</ol>
+<ol class="arabic" start="170">
+<li><p id="reading-undefined-170"><strong>A container entry that places a parameter not telemetered</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>). A <tt class="docutils literal">ParameterRefEntry</tt>, an
+<tt class="docutils literal">ArrayParameterRefEntry</tt> or a <tt class="docutils literal">ParameterSegmentRefEntry</tt> that
+places a parameter whose <tt class="docutils literal">ParameterProperties</tt> give
+<tt class="docutils literal"><span class="pre">dataSource=&quot;derived&quot;</span></tt>, <tt class="docutils literal">&quot;local&quot;</tt> or <tt class="docutils literal">&quot;ground&quot;</tt>, in a telemetry
+or a command container, or in a container another includes, is
+refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">packet-data-source:reject</span></tt>), the refusal naming the entry, the
+parameter and its <tt class="docutils literal">dataSource</tt>. <tt class="docutils literal"><span class="pre">decode-as-telemetered</span></tt> reads
+the parameter from the packet, and writes it there, as a telemetered
+one; it was the default before 1.0, as tcs-xtce 0 never read
+<tt class="docutils literal">dataSource</tt>, and <tt class="docutils literal"><span class="pre">packet-data-source:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> take it. A <tt class="docutils literal">constant</tt> parameter, which the Green
+Book calls an unchanging telemetered value, and one with no
+<tt class="docutils literal">dataSource</tt> are read from the packet as before; a constant's
+value is checked as <a class="reference internal" href="#reading-undefined-176">reading-undefined-176</a> says.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">packet-data-source:yamcs</span></tt> reads a
+<tt class="docutils literal">ground</tt> parameter as a telemetered one, as Yamcs 5.14.2 does,
+whose <tt class="docutils literal">DataSource</tt> says a ground parameter is, from its point of
+view, the same as a telemetered one; a <tt class="docutils literal">derived</tt> or <tt class="docutils literal">local</tt>
+parameter still follows <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">packet-data-source</span></tt>.</p>
+</li>
+</ol>
+<ol class="arabic" start="176">
+<li><p id="reading-undefined-176"><strong>A packet that holds another value of a constant parameter</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). Decoding a packet that holds a value of a
+parameter whose <tt class="docutils literal">ParameterProperties</tt> give
+<tt class="docutils literal"><span class="pre">dataSource=&quot;constant&quot;</span></tt> other than its current value fails by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constant-changed:runtime-error</span></tt>) with
+<tt class="docutils literal">Changed</tt> (<tt class="docutils literal">XTCE_PK_CHANGED</tt>, 30, in C), naming the parameter,
+the packet's value and the current value, each as its canonical
+text; a packet's value longer than 44 bytes as text is cut, and
+<tt class="docutils literal">...</tt> marks the cut. The run-time codec, and the Rust, C and
+Python a binding generates, all check it; through the C bridge to
+the run-time codec the message says &quot;another value&quot;, as its result
+has no room for the packet's. Until tcs-xtce keeps a table of current
+values, which is designed but not yet built, a constant's current
+value is its <tt class="docutils literal">initialValue</tt>. Under the default,
+a constant with no <tt class="docutils literal">initialValue</tt>, one whose aggregate
+<tt class="docutils literal">initialValue</tt> gives a member no value, one whose float
+<tt class="docutils literal">initialValue</tt> its 32-bit IEEE 754 encoding can't hold exactly,
+and one whose float encoding isn't IEEE 754 are refused as not
+supported yet. A packet that leaves the parameter out, as an entry
+whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold, isn't checked, and nor is
+encoding: a constant's value is written as the program gives it.</p>
+<p><tt class="docutils literal">update</tt> delivers the packet's value, which will become the
+parameter's current value once tcs-xtce keeps a table of current
+values. It was the default before 1.0, as tcs-xtce 0 never read
+<tt class="docutils literal">dataSource</tt>, and <tt class="docutils literal"><span class="pre">constant-changed:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> take it.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">constant-changed:yamcs</span></tt> delivers the
+packet's value for that packet and keeps the first value, the
+<tt class="docutils literal">initialValue</tt>, as the current one, as Yamcs 5.14.2 does. Until
+tcs-xtce keeps a table of current values, that delivers what
+<tt class="docutils literal">update</tt> delivers.</p>
 </li>
 </ol>
 <ol class="arabic" start="92">
@@ -9472,6 +9670,139 @@ application needs no reading of its own, and the C and Python
 bridges give the same. Yamcs reads it so: its verifier starts
 checking at once where a window has no start (Yamcs's
 <tt class="docutils literal">CommandVerificationHandler.scheduleVerifier</tt>).</p>
+</li>
+</ol>
+<ol class="arabic" start="171">
+<li><p id="reading-undefined-171"><strong>A command's condition on an argument no entry places</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>). A command container entry's
+<tt class="docutils literal">IncludeCondition</tt> whose <tt class="docutils literal">Comparison</tt>, <tt class="docutils literal">ComparisonList</tt> or
+<tt class="docutils literal">BooleanExpression</tt> compares an argument of the meta-command, or
+of a base meta-command, that no entry of the command places is
+refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">condition-unplaced-argument:reject</span></tt>), the refusal naming the
+meta-command, the entry and the argument. Before this point it was
+refused too, as a criterion on an argument &quot;not decoded before it&quot;,
+which remains the refusal where an entry of another entry list, such
+as a container the command includes, places the argument after the
+condition.</p>
+<p><tt class="docutils literal"><span class="pre">argument-value</span></tt> compares, when the command is built, the value
+the program gives the argument, or the one it gets from the rules
+for an argument with no value (<tt class="docutils literal"><span class="pre">argument-no-value</span></tt>); the generated
+codecs keep the argument as a field of the command, as they keep
+any other. Decoding such a command fails with <tt class="docutils literal">Undecodable</tt>,
+naming the condition, whether or not decoding would reach it, as the
+packet never holds the value; a command derived from such a
+meta-command fails the same way. Not yet supported under it, and
+refused: an <tt class="docutils literal">ArgumentAssignment</tt> to such an argument, and a
+derived meta-command that places an argument a base meta-command's
+condition compares this way.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">condition-unplaced-argument:yamcs</span></tt> leaves
+the condition of an <tt class="docutils literal">ArgumentRefEntry</tt> or a <tt class="docutils literal">FixedValueEntry</tt>
+out, as Yamcs 5.14.2 does, which never reads it, so that the entry
+is always there; each such condition gives a warning when the
+document is read, naming the meta-command, the entry and the
+argument. Yamcs reads the condition of other entries, and so under
+it such a condition on another entry is refused as unsupported.</p>
+</li>
+<li><p id="reading-undefined-172"><strong>An argument assigned twice in one list</strong> (<a class="reference external" href="xtce-issues.html#undefined-172">undefined 172</a>). A
+<tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt>, or a
+<tt class="docutils literal">BlockMetaCommand</tt>'s <tt class="docutils literal">MetaCommandStep</tt>'s, that assigns an
+argument, or an element or member of one, more than once is refused
+as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">assignment-repeated:reject</span></tt>), the refusal naming the meta-command,
+or the block and its step, and the argument or part as written.</p>
+<p><tt class="docutils literal"><span class="pre">last-wins</span></tt>, tcs-xtce 0's reading, which
+<tt class="docutils literal"><span class="pre">assignment-repeated:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too,
+takes the last value the list gives, in the run-time codec and in
+the generated codecs alike, and as the value a block's step gives. A derived meta-command's assignment to
+an argument a base meta-command assigns is no part of this point:
+it takes the base's place, as the Element Description's Table 4-20
+says.</p>
+</li>
+<li><p id="reading-undefined-173"><strong>An argument assigned whole and by a part in one list</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-173">undefined 173</a>). A <tt class="docutils literal">BaseMetaCommand</tt>'s
+<tt class="docutils literal">ArgumentAssignmentList</tt> that assigns an argument whole and an
+element or member of it too is refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-and-part:reject</span></tt>), the refusal
+naming the meta-command, the argument and the part.</p>
+<p><tt class="docutils literal"><span class="pre">part-overrides</span></tt> takes the whole value, each part assigned
+replacing its piece of it, whichever comes first in the list, and
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">assignment-whole-and-part:yamcs</span></tt> takes the
+whole value and leaves the parts out, as Yamcs 5.14.2 does. Both
+need the whole value of an aggregate or an array from an
+<tt class="docutils literal">argumentValue</tt>, whose form XTCE gives only for an
+<tt class="docutils literal">initialValue</tt>: it is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">assignment-whole-value</span></tt> says (<a class="reference internal" href="#reading-undefined-179">reading-undefined-179</a>), and so
+refused unless that is <tt class="docutils literal">json</tt>.</p>
+</li>
+<li><p id="reading-undefined-174"><strong>Parts of an argument assigned across an inheritance chain</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-174">undefined 174</a>). A meta-command that assigns an argument, or an
+element or member of it, where a base meta-command assigns parts of
+it, or one that assigns parts of an argument a base meta-command
+assigns, is refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">assignment-parts-inherited:reject</span></tt>), the refusal naming the
+meta-command and what each level assigns.</p>
+<p><tt class="docutils literal"><span class="pre">merge-parts</span></tt> takes each part from the nearest meta-command that
+assigns it: a base's assignments to parts the derived meta-command
+doesn't assign still hold. <tt class="docutils literal"><span class="pre">derived-replaces-argument</span></tt> takes the
+derived meta-command's assignments to the argument alone, the
+base's discarded. Under both, a part both levels assign takes the
+derived meta-command's value, as the Element Description's Table
+4-20 says of an argument; two levels that each assign the argument
+whole are no part of this point. An abstract meta-command may assign
+some parts of an argument and leave the rest to the meta-commands
+derived from it; a concrete one whose assignments, with its bases',
+leave a part unassigned is refused as not yet supported. A whole
+value of an aggregate or an array, at either level, is read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-value</span></tt> says
+(<a class="reference internal" href="#reading-undefined-179">reading-undefined-179</a>): under <tt class="docutils literal"><span class="pre">merge-parts</span></tt> a derived
+meta-command's parts are laid over a base's whole value, and a
+derived whole value replaces a base's parts.</p>
+</li>
+<li><p id="reading-undefined-175"><strong>An element assigned in an array whose size is known when sent</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-175">undefined 175</a>). An <tt class="docutils literal">ArgumentAssignment</tt> to an element of an
+array argument whose size is known only when the command is sent,
+such as one a <tt class="docutils literal">DynamicValue</tt> gives, is refused as unsupported by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-variable-element:reject</span></tt>), the
+refusal naming the meta-command and the element.</p>
+<p><tt class="docutils literal"><span class="pre">refuse-if-short</span></tt> accepts it. When the command is built, an array
+with no element at the place assigned is a run-time error,
+<tt class="docutils literal">ShortArray</tt> (<tt class="docutils literal">XTCE_PK_SHORT_ARRAY</tt> in C), naming the argument,
+the element's place, counted from 0, and the number of elements the
+array has; an array that has the element must hold the value
+assigned there, or building the command fails with <tt class="docutils literal">Mismatch</tt>, as
+for any assignment the program's value contradicts. Decoding such a
+command checks the element too. The run-time codec and the
+generated Rust, C and Python behave alike. Not yet supported, and
+refused under either reading: an element of such an array inside an
+aggregate or another array, and an array of more than one
+dimension.</p>
+</li>
+</ol>
+<ol class="arabic" start="179">
+<li><p id="reading-undefined-179"><strong>An array's or an aggregate's whole value in an argumentValue</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-179">undefined 179</a>). A <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignment</tt>
+whose <tt class="docutils literal">argumentValue</tt> gives the whole value of an array or an
+aggregate argument is refused as unsupported by default
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-value:reject</span></tt>), the refusal
+naming the meta-command, the argument and the value.</p>
+<p><tt class="docutils literal">json</tt> reads it as JSON, as an array's or an aggregate's
+<tt class="docutils literal">initialValue</tt> is read (<a class="reference internal" href="#reading-undefined-53">reading-undefined-53</a>), but with every
+member of each aggregate given, as the assignment fixes the whole
+value: a member left out is refused as invalid, where an
+<tt class="docutils literal">initialValue</tt>'s would take the member's own <tt class="docutils literal">initialValue</tt>. An
+array of more than one dimension follows <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">json-dimensions</span></tt>. The value is compared, and encoded, element by
+element and member by member, in the run-time codec and the
+generated Rust, C and Python alike. With it,
+<tt class="docutils literal"><span class="pre">assignment-whole-and-part:part-overrides</span></tt> and
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">assignment-whole-and-part:yamcs</span></tt>
+(<a class="reference internal" href="#reading-undefined-173">reading-undefined-173</a>), and <tt class="docutils literal"><span class="pre">assignment-parts-inherited</span></tt>
+over a base's whole value (<a class="reference internal" href="#reading-undefined-174">reading-undefined-174</a>), can be read.
+Not yet supported, and refused under either reading: a whole value
+of an array whose size or layout another value gives, or of an
+aggregate or array holding one. A <tt class="docutils literal">MetaCommandStep</tt>'s value, and a
+verifier's <tt class="docutils literal">ArgumentRestriction</tt>, still give scalar values alone.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="162">
@@ -12323,13 +12654,15 @@ example's 176 bits hold 10 characters.</p>
 Description's own note (4.3.2.4.2.7.2, p. 4-70) agree that the mark is part
 of the string's size; only the example miscounts.</p>
 </li>
-<li><p id="reading-contradictory-56"><strong>A parameter without a</strong> <tt class="docutils literal">dataSource</tt> (<a class="reference external" href="xtce-issues.html#contradictory-56">contradictory 56</a>). No reading
-needed: tcs-xtce ignores <tt class="docutils literal">dataSource</tt> (see <a class="reference internal" href="#not-implemented">Not implemented</a>), and a
-parameter in a packet must have an encoding, whatever its data source
+<li><p id="reading-contradictory-56"><strong>A parameter without a</strong> <tt class="docutils literal">dataSource</tt> (<a class="reference external" href="xtce-issues.html#contradictory-56">contradictory 56</a>). tcs-xtce
+follows the Element Description: a parameter without a <tt class="docutils literal">dataSource</tt>
+is telemetered, and a <tt class="docutils literal">constant</tt> one is an unchanging telemetered
+value, so a container may place either, with no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+option. A container entry that places a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">derived</tt>, <tt class="docutils literal">local</tt> or <tt class="docutils literal">ground</tt> is
+<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>'s (<a class="reference internal" href="#reading-undefined-170">reading-undefined-170</a>). A parameter in a
+packet must have an encoding, whatever its data source
 (<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>).</p>
-<p>Why no option: tcs-xtce ignores <tt class="docutils literal">dataSource</tt>, and a parameter in a packet
-needs an encoding whatever its source, so none of its output depends on the
-reading.</p>
 </li>
 <li><p id="reading-contradictory-57"><strong>Which way a command's calibrator runs</strong> (<a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>).
 tcs-xtce 0 followed the schema: a calibrator maps the raw value to the
@@ -13663,6 +13996,24 @@ takes it.</td>
 entries, encoded and decoded as a concrete one is. Source: the
 Green Book, 4.3.4.9.5.3, p. 4-154.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">abstract-packet-check</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">abstract-packet:pack</span></tt>, an abstract container or meta-command
+with a check whose field only those derived from it hold is refused,
+as XTCE doesn't say what a packet of it alone does with the check
+(<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding or encoding a packet that is the abstract container alone
+fails with <tt class="docutils literal">Mismatch</tt>, naming the check and its field.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>Such a packet is read and written without the check, with a
+warning, as <tt class="docutils literal"><span class="pre">check-location:ignore</span></tt> reads a check that names no
+field (<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An aggregate's member of an array type is refused as unsupported
@@ -13972,6 +14323,76 @@ from it (<a class="reference external" href="xtce-issues.html#undefined-37">unde
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, though the run-time
 codec then refuses to pack the <tt class="docutils literal">initialValue</tt> against the
 assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-parts-inherited</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A meta-command that assigns an argument, or a part of it, where a
+base meta-command assigns parts of it, or parts where a base assigns
+the argument, is refused as unsupported, as XTCE doesn't say what a
+derived assignment to a part does to the base's assignments to other
+parts (<a class="reference external" href="xtce-issues.html#undefined-174">undefined 174</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">merge-parts</span></tt></td>
+<td>Each part comes from the nearest meta-command that assigns it.
+Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">derived-replaces-argument</span></tt></td>
+<td>The derived meta-command's assignments to the argument alone hold.
+Source: tcs-xtce's own, reading Table 4-20's override of an
+assignment to an argument of the same name as covering its parts.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-repeated</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BaseMetaCommand</tt>'s or a <tt class="docutils literal">MetaCommandStep</tt>'s
+<tt class="docutils literal">ArgumentAssignmentList</tt> that assigns an argument, or an element or
+member of one, more than once is refused as unsupported, as XTCE
+doesn't say which value holds (<a class="reference external" href="xtce-issues.html#undefined-172">undefined 172</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">last-wins</span></tt></td>
+<td>The last value the list gives holds. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce 0's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-variable-element</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">ArgumentAssignment</tt> to an element of an array argument whose
+size is known only when the command is sent is refused as
+unsupported, as XTCE doesn't say what sending a command whose array
+lacks the element does (<a class="reference external" href="xtce-issues.html#undefined-175">undefined 175</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">refuse-if-short</span></tt></td>
+<td>It is taken; building a command whose array has no element at the
+place assigned fails with <tt class="docutils literal">ShortArray</tt>, naming the argument, the
+place and the array's size. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-whole-and-part</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt> that assigns an
+argument whole and an element or member of it too is refused as
+unsupported, as XTCE doesn't say which value the part has
+(<a class="reference external" href="xtce-issues.html#undefined-173">undefined 173</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">part-overrides</span></tt></td>
+<td>The whole value holds, each part assigned replacing its piece of it.
+The whole value is read as <tt class="docutils literal"><span class="pre">assignment-whole-value</span></tt> says
+(<a class="reference external" href="xtce-issues.html#undefined-179">undefined 179</a>). Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-whole-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">ArgumentAssignment</tt> whose <tt class="docutils literal">argumentValue</tt> gives the whole
+value of an array or an aggregate argument is refused as
+unsupported, as XTCE gives the form of such a value only for an
+<tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-179">undefined 179</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">json</tt></td>
+<td>It is read as JSON, as an <tt class="docutils literal">initialValue</tt> is, every element and
+member given. Source: tcs-xtce's own, from the form XTCE 1.3 gives
+an array's or an aggregate's <tt class="docutils literal">initialValue</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">auto-invert-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -14935,6 +15356,34 @@ it. Source: the schema, &quot;Bitwise not operation&quot;.</td>
 <td><tt class="docutils literal">~</tt> gives 1 for 0 and 0 otherwise, as <tt class="docutils literal">!</tt> does. Source: the
 schema, &quot;The result of this can only be 0 or 1&quot; (XTCE 1.3 schema, line
 5160).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">condition-unplaced-argument</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A command entry's <tt class="docutils literal">IncludeCondition</tt> that compares an argument no
+entry of the command places is refused as unsupported, as XTCE
+doesn't say what the comparison gives (<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">argument-value</span></tt></td>
+<td>The comparison tests the value the program gives the argument when
+it builds the command; decoding such a command fails with
+<tt class="docutils literal">Undecodable</tt>, as the packet doesn't hold the value. Source:
+tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">constant-changed</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding a packet that holds a value of a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> other than its current value, its
+<tt class="docutils literal">initialValue</tt> until tcs-xtce keeps a table of current values,
+fails with <tt class="docutils literal">Changed</tt>, as XTCE doesn't say what such a packet means
+(<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). A constant with no <tt class="docutils literal">initialValue</tt> is refused
+as not supported yet.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">update</tt></td>
+<td>The packet's value is delivered; it becomes the parameter's current
+value once tcs-xtce keeps a table of current values. It was the
+default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">constraint-sense</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16370,6 +16819,18 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <td>Placing an entry before the end of the one before it fails with
 <tt class="docutils literal">BadPosition</tt>.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">packet-data-source</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container entry that places a parameter whose <tt class="docutils literal">dataSource</tt> is
+<tt class="docutils literal">derived</tt>, <tt class="docutils literal">local</tt> or <tt class="docutils literal">ground</tt> is refused as unsupported, as
+XTCE doesn't say what it means (<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">decode-as-telemetered</span></tt></td>
+<td>The parameter is read from the packet, and written there, as a
+telemetered one. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it. Source: tcs-xtce's own.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">parameter-set-ref</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A reference that would find a parameter only by way of a
@@ -16656,6 +17117,24 @@ takes it. Source: <tt class="docutils literal">CRCType</tt>'s annotation.</td>
 XOR; a CRC that isn't a whole number of bytes is refused as
 unsupported. Source: the <tt class="docutils literal">reflectRemainder</tt> attribute's
 annotation.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-back-location</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose count may be above 1, located
+from its container's end or from the next entry, is refused, as XTCE
+doesn't say whether the location gives the end of its last copy or of
+its first (<a class="reference external" href="xtce-issues.html#undefined-177">undefined 177</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">last-copy</span></tt></td>
+<td>The copies, with the gaps between them, end at the location. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-copy</span></tt></td>
+<td>The first copy ends at the location, and the others follow it. A
+copy's size must be fixed, and from the next entry or the end of a
+packet whose size varies, the count, the gap and the distance too.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18132,6 +18611,72 @@ pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) an
 an unknown value; the schema only defines the element. Without
 it, such a condition is refused as not supported yet
 (<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">packet-data-source</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Reads a container entry that places a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">ground</tt> as one that places a telemetered
+parameter (<tt class="docutils literal"><span class="pre">ground-telemetered</span></tt>), as Yamcs does: its
+<tt class="docutils literal">DataSource</tt> enumeration says that a ground parameter is, from
+Yamcs's point of view, the same as a telemetered one
+(<tt class="docutils literal">DataSource.java</tt>, lines 14-18), and it decodes one in a
+container as any other. Checked at Yamcs 5.14.2. A <tt class="docutils literal">derived</tt> or
+<tt class="docutils literal">local</tt> parameter still follows <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">packet-data-source</span></tt> (<a class="reference internal" href="#reading-undefined-170">reading-undefined-170</a>); the two can't
+both be given.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">condition-unplaced-argument</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Leaves out the <tt class="docutils literal">IncludeCondition</tt> of an <tt class="docutils literal">ArgumentRefEntry</tt> or
+a <tt class="docutils literal">FixedValueEntry</tt> that compares an argument no entry places,
+so that the entry is always there (<tt class="docutils literal"><span class="pre">include-entry</span></tt>), as Yamcs
+does: its <tt class="docutils literal">XtceStaxReader</tt> skips the <tt class="docutils literal">IncludeCondition</tt> of
+those two entries unread (lines 4018-4019 and 4050-4051), and
+reads that of a <tt class="docutils literal">ParameterRefEntry</tt> or a <tt class="docutils literal">ContainerRefEntry</tt>.
+A warning, which Yamcs doesn't give, names each such condition's
+meta-command, entry and argument when the document is read.
+Checked at Yamcs 5.14.2. Such a condition on another entry is
+refused as unsupported; Yamcs leaves the condition of an
+<tt class="docutils literal">ArgumentRefEntry</tt> that compares a placed argument out too, which
+is not copied. Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">condition-unplaced-argument</span></tt> says what such a condition gives
+(<a class="reference internal" href="#reading-undefined-171">reading-undefined-171</a>); the two can't both be given.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">constant-changed</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Delivers the value a packet holds of a parameter whose
+<tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> for that packet, and keeps the first
+value, its <tt class="docutils literal">initialValue</tt>, as its current value
+(<tt class="docutils literal"><span class="pre">keep-first</span></tt>), as Yamcs does: its <tt class="docutils literal">ProcessorData</tt> puts each
+constant's initial value in the last-value cache when the cache is
+made (<tt class="docutils literal">ProcessorData.java</tt>, lines 137-143), and the cache gives
+that value for a constant ever after (<tt class="docutils literal">LastValueCache.java</tt>,
+lines 43-45); a decoded value of a constant reaches the
+processor's subscribers (<tt class="docutils literal">ParameterProcessorManager.java</tt>, line
+256) before the cache refuses to take it, throwing an exception
+(line 258, and <tt class="docutils literal">LastValueCache.java</tt>, lines 162-163). That
+exception also keeps the values decoded after the constant in the
+same packet out of the cache, and Yamcs logs it; neither is copied.
+A constant with no initial value is left out of the cache, and
+never has a current value. Checked at Yamcs 5.14.2. Until tcs-xtce
+keeps a table of current values, it delivers what <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">constant-changed:update</span></tt> does (<a class="reference internal" href="#reading-undefined-176">reading-undefined-176</a>); the two
+can't both be given.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">assignment-whole-and-part</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Takes, of a <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt> that
+assigns an argument whole and an element or member of it too, the
+whole value, and leaves the parts out (<tt class="docutils literal"><span class="pre">whole-only</span></tt>), as Yamcs
+does: its <tt class="docutils literal">MetaCommandProcessor</tt> matches each assignment to an
+argument by the argument's whole name, so that an assignment to a
+part names no argument. Checked at Yamcs 5.14.2. It needs the
+whole value of an aggregate or an array from an
+<tt class="docutils literal">argumentValue</tt>, which is read as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">assignment-whole-value</span></tt> says (<a class="reference internal" href="#reading-undefined-179">reading-undefined-179</a>), and so
+refused unless that is <tt class="docutils literal">json</tt>. Without it,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-whole-and-part</span></tt> says which value the
+part has (<a class="reference internal" href="#reading-undefined-173">reading-undefined-173</a>); the two can't both be given.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">polynomial-terms</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>

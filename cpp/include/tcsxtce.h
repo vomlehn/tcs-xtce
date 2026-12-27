@@ -508,10 +508,12 @@ enum {
 	 * missing-terminator:runtime-error, or a fixed size its terminator
 	 * always follows under string-size-includes:counted-apart). */
 	XTCE_PK_UNTERMINATED = 22,
-	/* When decoding, an include condition compares an argument whose
-	 * entry comes after it in the command, which decoding hasn't read
-	 * yet: such a command can be built but not decoded (--resolve-open
-	 * forward-condition:given-value). */
+	/* When decoding, an include condition compares an argument
+	 * decoding doesn't hold where the condition is, one whose entry
+	 * comes after it in the command (--resolve-open
+	 * forward-condition:given-value) or one no entry places
+	 * (--resolve-open condition-unplaced-argument:argument-value): such
+	 * a command can be built but not decoded. */
 	XTCE_PK_UNDECODABLE = 23,
 	/* A value can't be shown as text as its type's NumberFormat asks:
 	 * under a reject reading of one of the --resolve-open settings of
@@ -540,7 +542,26 @@ enum {
 	 * ToBinaryTransformAlgorithm to encode it, or the reverse to decode
 	 * it. */
 	XTCE_PK_ONE_WAY = 29,
+	/* When decoding, the value the packet holds of a parameter whose
+	 * ParameterProperties give dataSource constant isn't its current
+	 * value, its initialValue (--resolve-open
+	 * constant-changed:runtime-error, undefined 176): the error's detail
+	 * is the canonical text of that value, its found the start of the
+	 * packet's. */
+	XTCE_PK_CHANGED = 30,
+	/* When encoding, an array argument whose size is known only when
+	 * the command is sent has too few elements to hold the one an
+	 * ArgumentAssignment gives a value (--resolve-open
+	 * assignment-variable-element:refuse-if-short, undefined 175): the
+	 * error's bits give the element's place, counted from 0, and its
+	 * word the elements the array has. */
+	XTCE_PK_SHORT_ARRAY = 31,
 };
+
+/* The size of an xtce_pk_error's found: the most bytes of a value's
+ * canonical text an error keeps (44), the "..." that marks a cut, and
+ * the NUL after them. */
+#define XTCE_PK_FOUND_SIZE 48
 
 /* An error: what went wrong, and where. */
 typedef struct xtce_pk_error {
@@ -550,15 +571,22 @@ typedef struct xtce_pk_error {
 	const char* field;
 	/* The criterion of a Mismatch, why an Excluded's field is left
 	 * out, the include condition an Undecodable can't test, why an
-	 * Unformattable's value can't be shown, or the operation an
-	 * Undefined applies, a string constant. */
+	 * Unformattable's value can't be shown, the operation an
+	 * Undefined applies, or the canonical text of the value a Changed's
+	 * field must have, a string constant. */
 	const char* detail;
-	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; 0 for
-	 * the others. */
+	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; for
+	 * XTCE_PK_SHORT_ARRAY, the place of the element assigned, counted
+	 * from 0; 0 for the others. */
 	size_t bits;
 	/* For XTCE_PK_PART_WORD, the bits in each word the CRC takes its
-	 * data in; 0 for the others. */
+	 * data in; for XTCE_PK_SHORT_ARRAY, the elements the array has; 0
+	 * for the others. */
 	size_t word;
+	/* For XTCE_PK_CHANGED, the start of the canonical text of the value
+	 * the packet holds, "..." after it where it was cut, NUL-terminated;
+	 * empty for the others. */
+	uint8_t found[48];
 } xtce_pk_error;
 
 /** Names an error code as every runtime names it.
@@ -3154,6 +3182,20 @@ int xtce_pk_spline_inverse(double y, xtce_pk_points_ref p, bool extrapolate,
  * @return     0, or XTCE_PK_BAD_SIZE. */
 int xtce_pk_element(size_t len, size_t i, const char* f, xtce_pk_error* err);
 
+/** Checks, when a command is encoded, that an array argument of `len`
+ * elements, whose size is known only when the command is sent, holds the
+ * element at place `i` that an ArgumentAssignment gives a value
+ * (--resolve-open assignment-variable-element:refuse-if-short, undefined
+ * 175).
+ *
+ * @param len  The array's length.
+ * @param i    The element's place, counted from 0.
+ * @param f    The array, for the error.
+ * @param err  The error to fill in, or NULL.
+ * @return     0, or XTCE_PK_SHORT_ARRAY. */
+int xtce_pk_assigned_element(size_t len, size_t i, const char* f,
+			     xtce_pk_error* err);
+
 /** Checks that a multi-dimensional array of `len` elements, whose count
  * varies in a dimension after the first, has at least `need` in that
  * dimension, of `len / per`.
@@ -4042,6 +4084,24 @@ void xtce_pk_text_label(xtce_pk_text* t, const char* s);
  * @param b  The bytes. */
 void xtce_pk_text_bytes(xtce_pk_text* t, xtce_bytes_ref b);
 #define xtce_pk_text_bytes(t, b, n) xtce_pk_text_bytes((t), XTCE_REF(b, n))
+
+/** Checks, when decoding, that the value a packet holds of a parameter
+ * whose ParameterProperties give dataSource constant is its current
+ * value, its initialValue, by their canonical texts, as code generated
+ * with --resolve-open constant-changed:runtime-error does (undefined
+ * 176), and records an error if it isn't.
+ *
+ * @param t         The canonical text of the packet's value, written into
+ *                  a buffer with room for more than the expected text and
+ *                  more than 60 bytes; a text cut short is longer than
+ *                  the expected one, and so differs.
+ * @param field     The parameter's field, a string constant.
+ * @param expected  The canonical text of its initialValue, a string
+ *                  constant.
+ * @param e         The error to fill in, or NULL to record nothing.
+ * @return          0 if the texts are the same, else XTCE_PK_CHANGED. */
+int xtce_pk_constant(const xtce_pk_text* t, const char* field,
+		     const char* expected, xtce_pk_error* e);
 
 /* Alarms the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -13254,11 +13314,14 @@ typedef struct xtce_dyn_result {
 	 * (COPIES), the criterion, as the mission numbers names
 	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), the
 	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
-	 * is left out, or the include condition that can't be tested, as
-	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED or
-	 * XTCE_PK_UNDECODABLE), or the bits of data a CRC covers (PACKET
-	 * with XTCE_PK_PART_WORD); SIZE_MAX for none, and for the other
-	 * PACKET errors. */
+	 * is left out, the include condition that can't be tested, or the
+	 * canonical text of the value a constant parameter must have, as
+	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED,
+	 * XTCE_PK_UNDECODABLE or XTCE_PK_CHANGED, whose value found the
+	 * scratch holds), the bits of data a CRC covers (PACKET with
+	 * XTCE_PK_PART_WORD), or the place of the element assigned,
+	 * counted from 0 (PACKET with XTCE_PK_SHORT_ARRAY); SIZE_MAX for
+	 * none, and for the other PACKET errors. */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;
@@ -13275,7 +13338,9 @@ typedef struct xtce_dyn_result {
 	int32_t got_kind;
 	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
 	 * for XTCE_DYN_ERROR_PACKET with XTCE_PK_PART_WORD, the bits in
-	 * each word the CRC takes its data in; 0 for the others. */
+	 * each word the CRC takes its data in, and with
+	 * XTCE_PK_SHORT_ARRAY, the elements the array has; 0 for the
+	 * others. */
 	int64_t got_i;
 	/* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
 	double got_f;

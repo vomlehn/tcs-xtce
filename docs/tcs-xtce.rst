@@ -2143,8 +2143,10 @@ they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
 criterion in ``detail``, for ``Excluded``, why the field is left out,
 for ``Undecodable``, the include condition that can't be tested, for
-``Unformattable``, why the value can't be shown as text, or for
-``Undefined``, the operation that is undefined and its operand.
+``Unformattable``, why the value can't be shown as text, for
+``Undefined``, the operation that is undefined and its operand, or for
+``Changed``, the constant's current value, with the packet's value in
+``found``.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -2245,11 +2247,14 @@ formats the message.
        ``string-size-includes:counted-apart`` (``XTCE_PK_UNTERMINATED``,
        22, in C)
    * - ``Undecodable``
-     - With ``--resolve-open forward-condition:given-value``, decoding
-       reaches an include condition that compares an argument whose entry
-       comes after it in the command, which it hasn't read yet: such a
-       command can be built but not decoded (`contradictory 79`_;
-       ``XTCE_PK_UNDECODABLE``, 23, in C)
+     - Decoding reaches an include condition that compares an argument
+       it doesn't hold there: with ``--resolve-open
+       forward-condition:given-value``, one whose entry comes after the
+       condition in the command (`contradictory 79`_); with
+       ``--resolve-open condition-unplaced-argument:argument-value``, one
+       no entry places, where decoding a command that has such an
+       argument always fails (`undefined 171`_). Such a command can be
+       built but not decoded (``XTCE_PK_UNDECODABLE``, 23, in C)
    * - ``Unformattable``
      - A value can't be shown as text as its type's ``NumberFormat``
        asks: the ``reject`` reading of one of its ``--resolve-open``
@@ -2298,6 +2303,26 @@ formats the message.
        as a ``FromBinaryTransformAlgorithm``, or decoding one it gives only
        as a ``ToBinaryTransformAlgorithm``: tcs-xtce doesn't make one
        from the other (``XTCE_PK_ONE_WAY``, 29, in C)
+   * - ``Changed``
+     - With ``--resolve-open constant-changed:runtime-error``, the
+       default, a packet holds a value of a parameter whose
+       ``dataSource`` is ``constant`` other than its current value, its
+       ``initialValue`` (`undefined 176`_; ``XTCE_PK_CHANGED``, 30, in
+       C). ``field`` names the parameter, ``detail`` its current value as
+       text, and ``found`` the packet's value as text, cut to 44 bytes
+       with ``...`` after a longer one; ``found()`` gives it in Rust, and
+       the third item of ``what`` in Python
+   * - ``ShortArray``
+     - With ``--resolve-open assignment-variable-element:refuse-if-short``,
+       encoding a command one of whose ``ArgumentAssignment`` elements
+       gives a value to an element of an array argument whose size is
+       known only when the command is sent, where the array the program
+       gives has no element at that place; the error names the argument,
+       the element's place, counted from 0, and the number of elements
+       the array has (`undefined 175`_; ``XTCE_PK_SHORT_ARRAY``, 31, in
+       C, with the place in ``bits`` and the number of elements in
+       ``word``). To fix it, give the array enough elements to hold the
+       one assigned, with the value assigned
 
 
 Canonical text
@@ -3550,7 +3575,11 @@ Locations from the next entry
    An entry located from the next entry goes back from that entry's
    place when it is located from its container's start or end; tcs-xtce
    refuses as unsupported an entry whose size IncludeConditions or
-   transformed data vary (it can't work it out before reading it); one
+   transformed data vary (it can't work it out before reading it),
+   among them an ``IndirectParameterRefEntry`` whose parameters it can
+   name aren't all of one fixed size (each of the same fixed size, it is
+   placed whichever it holds; a string selector, which may name any
+   parameter of the mission, makes every parameter one it can name); one
    located from the next entry when that entry gives its own
    ``previousEntry`` distance as well and values give one of the two
    (tcs-xtce can't tell they agree: give the distance in one entry
@@ -3558,8 +3587,21 @@ Locations from the next entry
    the end of a packet whose size varies (where it ends when that entry
    is absent isn't known); and one before an
    ``IndirectParameterRefEntry`` located from its container's end, which
-   places each parameter it may name in another place. XTCE sets no such
-   limit.
+   places each parameter it may name in another place. Of entries with
+   an ``IncludeCondition`` located from the next entry, it refuses one
+   before an entry located from its container's end (it places only one
+   entry, with those located from it, from that end), and one in a chain
+   of entries located from the next entry (where the others are would
+   depend on whether it is there). XTCE sets no such limit.
+
+Segments put together
+   tcs-xtce refuses as unsupported the segments of a container that make
+   up all of it but whose ``IncludeCondition`` isn't the same for all of
+   them, or whose shared condition reads a value read again between
+   them; and the copies, without an ``order``, of a parameter's segment
+   entry whose ``RepeatEntry`` count or ``Offset`` another value gives,
+   for a parameter of at most 64 bits (see Segments under `Supported
+   XTCE`_). XTCE sets no such limits.
 
 Checks in raw bits least significant bit first
    Under ``--resolve-open check-field:raw-bits``, a checksum field whose bits
@@ -4783,10 +4825,10 @@ Locations
    values first, and fail with ``BadPosition`` if it would start before
    the previous entry's end, even in a container of fixed size. The
    demo's ``VaryEnd`` packet ends the 64-bit ``VaryBlock`` with
-   ``VaryCount`` 4-bit segments of ``VarySeg``, 4 bits apart; ends the
-   ``VaryBoxLen``-byte ``VaryBox`` with ``VaryBytes``, ``VaryBytesLen``
-   bytes; and ends ``VaryText``, ``VaryTextLen`` bytes, a byte before the
-   end of the packet.
+   ``VaryCount`` 4-bit segments of the 100-bit ``VarySeg``, 4 bits
+   apart; ends the ``VaryBoxLen``-byte ``VaryBox`` with ``VaryBytes``,
+   ``VaryBytesLen`` bytes; and ends ``VaryText``, ``VaryTextLen`` bytes,
+   a byte before the end of the packet.
 
    A ``nextEntry`` location puts the end of the entry that many bits
    before the start of the entry after it in the same entry list: a
@@ -4799,7 +4841,11 @@ Locations
    size varies, encoding writes it after the entry before it, then the
    distance's bits as zeros. Several entries in a row located from the
    next entry go back, one after another, from the first entry after them
-   located otherwise. Before an entry located from the entry before it,
+   located otherwise. An entry with an ``IncludeCondition`` is placed
+   this way when its condition holds; when it doesn't, the entry isn't
+   there (the XTCE 1.3 schema's ``IncludeCondition``, line 687), nor is
+   its distance: the entry after it is placed as though it weren't in
+   the list. Before an entry located from the entry before it,
    the distance is the gap between them, and the next entry's own
    ``previousEntry`` offset, if it gives one, must be the same; where
    values give either, tcs-xtce can't tell they are, and refuses it (see
@@ -4807,7 +4853,11 @@ Locations
    ends ``NbA`` ``NbN`` bits before ``NbB``, and ``NextPair`` ends
    ``NpBox``, of
    ``NpA`` and binary data that ``NpN`` sizes, a byte before ``NpB``,
-   the packet's last byte. An entry whose size only decoding it tells, such as
+   the packet's last byte; ``NextIndirect`` ends its
+   ``IndirectParameterRefEntry``, ``NiA`` or ``NiB`` as ``NiSel`` names,
+   both 8 bits, a byte before ``NiZ``. An ``IndirectParameterRefEntry``
+   goes back so when every parameter it can name has the same fixed
+   size. An entry whose size only decoding it tells, such as
    a terminated string, has no start to go back to (`undefined 55`_),
    and is refused, unless ``--resolve-open
    next-self-sized:after-previous`` reads it after the entry before it,
@@ -4816,6 +4866,17 @@ Locations
    "should be avoided", a container that uses it draws a warning. The
    demo's ``Tail`` packet has ``TailSum`` a byte before the end of a
    packet whose size varies.
+
+   An entry with a ``RepeatEntry`` whose count may be above 1 (a fixed
+   count above 1, or one a value gives), located from its container's end
+   or from the next entry, is refused by default, as XTCE doesn't say
+   which copy's end the location gives (`reading-undefined-177`_).
+   ``--resolve-open repeat-back-location:last-copy`` ends the run of
+   copies there, with the gaps between them, as a value of an array type
+   ends, which is what the paragraphs above describe and how tcs-xtce 0
+   read it; the demo reads its ``EndSegBlock``, ``EndSegs`` and
+   ``VaryBlock`` so. ``first-copy`` ends the first copy there, the others
+   following it.
 
    ``containerStart`` is the start of the
    packet for inherited entries, and the inclusion point for entries of
@@ -5170,7 +5231,7 @@ Segments
    error or warning should be produced"). A parameter's are not checked
    when the size of its encoding is known only when it is decoded, nor
    for an encoding of more than 64 bits or segments with an
-   ``IncludeCondition``.
+   ``IncludeCondition`` that don't hold all of it.
 
    When the ``ContainerSegmentRefEntry`` segments of a container in one
    entry list add up to exactly its size, the container is put back
@@ -5191,15 +5252,26 @@ Segments
    another value, and a 20-bit segment with ``order`` 1, the first part
    of ``Halves``; ``HalfW`` is split between the two.
 
+   When every one of the segments has the same ``IncludeCondition``
+   (written alike), a single segment of the whole container among them,
+   the container is put back together under that one condition: its
+   parameters are there when it holds and absent when it doesn't. The
+   condition must read only values that come before the first segment,
+   so that it holds for all the segments or for none; one that reads a
+   value read again between them is refused as unsupported.
+
    A container is put together so only when its size is fixed and it
    holds parameters of fixed size that are always there,
    ``FixedValueEntry`` entries and padding, one after another, with any
    ``FixedValueEntry`` within one segment and any parameter split
    between segments at most 64 bits. Other segments that make up the
    whole container are refused as unsupported, saying why: those of a
-   container with other entries, those with an ``IncludeCondition`` or
-   repeated as many times as a value says, and those adding up to two
-   copies of the container or more. So are the segments of a container
+   container with other entries; those whose ``IncludeCondition`` isn't
+   the same for all of them, some having one and others none, or two
+   having different ones (what such a container holds when one segment
+   is there and another isn't, XTCE doesn't say); those repeated as many
+   times as a value says; and those adding up to two copies of the
+   container or more. So are the segments of a container
    whose size is known only when it is decoded, as which of its bits
    each segment holds can't be told. Segments that add up to more than
    their container, but less than two copies of it, are refused by
@@ -5211,7 +5283,8 @@ Segments
    XTCE's segments may also be spread over several packets, which a
    packet codec can't put together. So a segment of a parameter that the
    entry list doesn't complete (or that varies in size, or has more than
-   64 bits, or has an ``IncludeCondition``), a segment of a container
+   64 bits, or has an ``IncludeCondition`` and doesn't hold all of it
+   with its entry's other copies), a segment of a container
    that the entry list holds only part of, and every stream segment, is
    a field of its own that holds the segment's bits as they are: an
    unsigned integer of up to 64 bits, or else binary data,
@@ -5224,12 +5297,26 @@ Segments
    parameter's bytes the same way. ``WideSegs`` sends 100 bits of binary
    data as a 70-bit segment and a 30-bit one around another value.
 
-   A segment entry repeated a fixed number of times, one right after
-   another, is that many segments, so they can still make up a value.
-   One whose ``RepeatEntry`` count another value gives, or with an
-   ``Offset`` between the repeats, is a list of raw segments, like an
-   array, unless they are segments of a container that the entry list
-   holds the whole of. A repeated segment located from the end of its
+   A segment entry repeated a fixed number of times is that many
+   segments, so they can still make up a value: without an ``order``,
+   its copies are successive segments of the value in packet order (the
+   schema's annotation of ``ParameterSegmentRefEntryType`` has
+   "parameter segments happen sequentially in time", XTCE 1.3 schema,
+   line 631), and the bits of an ``Offset`` between them aren't the
+   value's. The copies of one entry with an ``IncludeCondition`` that
+   hold all of the value, as one such segment of the whole value does,
+   make it up under that condition. Copies of a parameter of at most 64
+   bits whose ``RepeatEntry`` count or ``Offset`` another value gives,
+   without an ``order``, are refused as unsupported: tcs-xtce doesn't
+   yet put together a value whose segments' number or places are known
+   only when the packet is decoded. Those of a wider parameter, or of
+   one whose size varies, and those of an entry with an ``order`` and an
+   ``Offset``, are a list of raw segments, like an array, as are those
+   of a stream; a container's are put together when the entry list
+   holds the whole of it. Under ``--resolve-open segment-order:reject``,
+   the default, any parameter with two or more segments in an entry
+   list, its entries' copies among them, is refused, whether or not it
+   is put together. A repeated segment located from the end of its
    container takes
    its repeats' bits and the gaps between them, which may be fixed or
    given by values decoded before it. XTCE doesn't say which parts of a
@@ -5239,11 +5326,12 @@ Segments
    repeat, and the rest are N + 1 and on, so no other entry of the value
    may have those orders (see `reading-undefined-87`_). The demo's
    ``Repeated`` packet assembles ``RepWord`` from four repeated 8-bit
-   segments, sends ``RepCount`` 4-bit segments of ``RepTail``, and puts
-   the 16-bit container ``Section`` back together from two 8-bit
-   segments 4 bits apart. In ``EndSegs``, two 4-bit
-   segments of ``EndPair``, 4 bits apart, end the 16-bit
-   ``EndSegBlock``, and ``EndWord``'s two 8-bit segments end a byte
+   segments, sends ``RepCount`` 4-bit segments of the 100-bit
+   ``RepTail``, raw, and puts the 16-bit container ``Section`` back
+   together from two 8-bit segments 4 bits apart. In ``EndSegs``, two
+   4-bit segments of ``EndPair``, 4 bits apart, end the 16-bit
+   ``EndSegBlock`` and make up ``EndPair``, and ``EndWord``'s two 8-bit
+   segments end a byte
    before the end of the packet. In ``Ordered``, ``OrdWord``'s two 4-bit
    segments with ``order`` 3 are its parts 3 and 4, its low byte, and
    the 8-bit one with ``order`` 1 after them its high byte.
@@ -7296,6 +7384,68 @@ that depart differently.
        an unknown value; the schema only defines the element. Without
        it, such a condition is refused as not supported yet
        (`reading-undefined-168`_).
+   * - ``packet-data-source``
+     - ``yamcs``
+     - Reads a container entry that places a parameter whose
+       ``dataSource`` is ``ground`` as one that places a telemetered
+       parameter (``ground-telemetered``), as Yamcs does: its
+       ``DataSource`` enumeration says that a ground parameter is, from
+       Yamcs's point of view, the same as a telemetered one
+       (``DataSource.java``, lines 14-18), and it decodes one in a
+       container as any other. Checked at Yamcs 5.14.2. A ``derived`` or
+       ``local`` parameter still follows ``--resolve-open
+       packet-data-source`` (`reading-undefined-170`_); the two can't
+       both be given.
+   * - ``condition-unplaced-argument``
+     - ``yamcs``
+     - Leaves out the ``IncludeCondition`` of an ``ArgumentRefEntry`` or
+       a ``FixedValueEntry`` that compares an argument no entry places,
+       so that the entry is always there (``include-entry``), as Yamcs
+       does: its ``XtceStaxReader`` skips the ``IncludeCondition`` of
+       those two entries unread (lines 4018-4019 and 4050-4051), and
+       reads that of a ``ParameterRefEntry`` or a ``ContainerRefEntry``.
+       A warning, which Yamcs doesn't give, names each such condition's
+       meta-command, entry and argument when the document is read.
+       Checked at Yamcs 5.14.2. Such a condition on another entry is
+       refused as unsupported; Yamcs leaves the condition of an
+       ``ArgumentRefEntry`` that compares a placed argument out too, which
+       is not copied. Without it, ``--resolve-open
+       condition-unplaced-argument`` says what such a condition gives
+       (`reading-undefined-171`_); the two can't both be given.
+   * - ``constant-changed``
+     - ``yamcs``
+     - Delivers the value a packet holds of a parameter whose
+       ``dataSource`` is ``constant`` for that packet, and keeps the first
+       value, its ``initialValue``, as its current value
+       (``keep-first``), as Yamcs does: its ``ProcessorData`` puts each
+       constant's initial value in the last-value cache when the cache is
+       made (``ProcessorData.java``, lines 137-143), and the cache gives
+       that value for a constant ever after (``LastValueCache.java``,
+       lines 43-45); a decoded value of a constant reaches the
+       processor's subscribers (``ParameterProcessorManager.java``, line
+       256) before the cache refuses to take it, throwing an exception
+       (line 258, and ``LastValueCache.java``, lines 162-163). That
+       exception also keeps the values decoded after the constant in the
+       same packet out of the cache, and Yamcs logs it; neither is copied.
+       A constant with no initial value is left out of the cache, and
+       never has a current value. Checked at Yamcs 5.14.2. Until tcs-xtce
+       keeps a table of current values, it delivers what ``--resolve-open
+       constant-changed:update`` does (`reading-undefined-176`_); the two
+       can't both be given.
+   * - ``assignment-whole-and-part``
+     - ``yamcs``
+     - Takes, of a ``BaseMetaCommand``'s ``ArgumentAssignmentList`` that
+       assigns an argument whole and an element or member of it too, the
+       whole value, and leaves the parts out (``whole-only``), as Yamcs
+       does: its ``MetaCommandProcessor`` matches each assignment to an
+       argument by the argument's whole name, so that an assignment to a
+       part names no argument. Checked at Yamcs 5.14.2. It needs the
+       whole value of an aggregate or an array from an
+       ``argumentValue``, which is read as ``--resolve-open
+       assignment-whole-value`` says (`reading-undefined-179`_), and so
+       refused unless that is ``json``. Without it,
+       ``--resolve-open assignment-whole-and-part`` says which value the
+       part has (`reading-undefined-173`_); the two can't both be given.
    * - ``polynomial-terms``
      - ``yamcs``
      - Reads a ``PolynomialCalibrator`` with two or more ``Term``

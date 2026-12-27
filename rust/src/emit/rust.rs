@@ -3443,6 +3443,14 @@ impl Exprs for Cx<'_> {
         }
     }
 
+    fn truth(&self, b: bool) -> &'static str {
+        if b {
+            "true"
+        } else {
+            "false"
+        }
+    }
+
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
         let h = c.hook.get(self.recs);
         format!(
@@ -5202,6 +5210,50 @@ impl<'m> RustEmitter<'m> {
         }
     }
 
+    /// Writes the statement failing with Changed unless the value just
+    /// read of a parameter whose ParameterProperties give dataSource
+    /// constant is its current value, its initialValue, by their
+    /// canonical texts (`--resolve-open constant-changed:runtime-error`,
+    /// undefined 176).
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`       - The parameter's value.
+    /// * `expected` - The canonical text of its initialValue.
+    /// * `store`    - Where the value was put: inside an include
+    ///                condition, it is `Some`.
+    /// * `depth`    - The indentation of the statement.
+    fn unchanged(
+        &mut self,
+        lc: &Local,
+        expected: &str,
+        store: Store,
+        depth: usize,
+    ) {
+        let id = lc.id;
+        let (x, d) = match store {
+            Store::Declare => (format!("v{id}"), depth),
+            Store::Assign => {
+                self.line(&format!("if let Some(x{id}) = &v{id} {{"), depth);
+                (format!("(*x{id})"), depth + 1)
+            }
+        };
+        self.line(
+            &format!(
+                "pk::check_constant({}, {}, |f| {{",
+                rstr(&lc.name),
+                rstr(expected)
+            ),
+            d,
+        );
+        self.line(&(describe(lc.vt(), &x) + ";"), d + 1);
+        self.line("Ok(())", d + 1);
+        self.line("})?;", d);
+        if store == Store::Assign {
+            self.line("}", depth);
+        }
+    }
+
     /// Writes the statements failing with Mismatch unless each of some
     /// criteria holds.
     ///
@@ -5392,6 +5444,24 @@ impl<'m> RustEmitter<'m> {
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, 2);
         }
+        // An argument the program gives that no entry places (undefined
+        // 171): an error, though not one the compiler sees always
+        // returns, so that the packet below is still made of values.
+        for (lc, text) in super::codec_plan::given_undecodable(ns, recs) {
+            let l = cx.local(&lc);
+            self.line(
+                &format!(
+                    "let {} = Err::<{}, PacketError>(\
+                     PacketError::Undecodable {{ container: {}, \
+                     condition: {} }})?;",
+                    cx.v(&lc),
+                    field_type(l.field_vt(), cx.alloc, l.optional),
+                    rstr(&n.key),
+                    rstr(&text)
+                ),
+                2,
+            );
+        }
         let used = if empty { "0".to_string() } else { self.used(n) };
         self.line(
             &format!("Ok(({}, {used}))", self.construct(n, &raws, &raws_name)),
@@ -5472,18 +5542,40 @@ impl<'m> RustEmitter<'m> {
             );
             self.line("}", 2);
         }
+        // An element of an array sized when it is sent that an assignment
+        // gives a value must be there before a criterion reads it
+        // (undefined 175).
+        for (lc, at) in &n.assigned_elements {
+            if let Some(name) = names.get(lc) {
+                self.line(
+                    &format!(
+                        "pk::assigned_element(self.{name}.len(), {at}, {})?;",
+                        rstr(&cx.local(lc).name)
+                    ),
+                    2,
+                );
+            }
+        }
         for l in kept_raws(ns, recs) {
             self.declare_raw(l, 2);
         }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
         // Criteria on raw values once the values are written, and on
-        // checksum fields once the checks are.
+        // checksum fields once the checks are. The packet's own criteria,
+        // assignments a derived command replaces, read a field only where
+        // the assignment leaves part of an argument to the program.
         let mut after = Vec::new();
         let mut checked: Vec<(Vec<Term>, &str)> = Vec::new();
-        for node in &chain {
-            let node = node.get(recs);
-            let mine: Vec<Term> = node
-                .criteria
+        let own = (&n.own_criteria, &n.key);
+        let all = chain
+            .iter()
+            .map(|node| {
+                let node = node.get(recs);
+                (&node.criteria, &node.key)
+            })
+            .chain(std::iter::once(own));
+        for (criteria, key) in all {
+            let mine: Vec<Term> = criteria
                 .iter()
                 .filter(|c| {
                     !c.reads_check(recs)
@@ -5493,17 +5585,16 @@ impl<'m> RustEmitter<'m> {
                 })
                 .cloned()
                 .collect();
-            let reads: Vec<Term> = node
-                .criteria
+            let reads: Vec<Term> = criteria
                 .iter()
                 .filter(|c| c.reads_check(recs))
                 .cloned()
                 .collect();
-            checked.push((reads, &node.key));
+            checked.push((reads, key));
             let (late, now): (Vec<Term>, Vec<Term>) =
                 mine.into_iter().partition(|c| c.checked_after(recs));
-            self.mismatch(&now, &node.key, &place, 2);
-            after.push((late, &node.key));
+            self.mismatch(&now, key, &place, 2);
+            after.push((late, key));
         }
         for node in &chain {
             let node = node.get(recs);
@@ -7343,6 +7434,9 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
             self.line(&format!("}}{close}"), depth);
         } else {
             self.line(&format!("{open}{expr}{close}"), depth);
+        }
+        if let Some(expected) = &lc.constant {
+            self.unchanged(lc, expected, p.store, depth);
         }
     }
 

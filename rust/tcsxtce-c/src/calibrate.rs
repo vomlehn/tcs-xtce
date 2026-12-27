@@ -424,6 +424,32 @@ pub fn xtce_pk_element(
     status(err, packet::element_index(len, i, FIELD), f)
 }
 
+/// Checks, when a command is encoded, that an array argument of `len`
+/// elements, whose size is known only when the command is sent, holds the
+/// element at place `i` that an ArgumentAssignment gives a value
+/// (`--resolve-open assignment-variable-element:refuse-if-short`,
+/// undefined 175).
+///
+/// # Arguments
+///
+/// * `len` - The array's length.
+/// * `i`   - The element's place, counted from 0.
+/// * `f`   - The array, for the error.
+/// * `err` - The error to fill in, or NULL.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_SHORT_ARRAY`.
+#[ffi_export]
+pub fn xtce_pk_assigned_element(
+    len: usize,
+    i: usize,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
+    status(err, packet::assigned_element(len, i, FIELD), f)
+}
+
 /// Checks that a multi-dimensional array of `len` elements has at least
 /// `need` in a dimension of `len / per`.
 ///

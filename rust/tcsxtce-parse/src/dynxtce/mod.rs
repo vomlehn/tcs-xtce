@@ -4563,6 +4563,8 @@ impl Mission {
             };
             let node = self.block_step_command(block, i);
             let mut store = self.store();
+            let (waived, runs) = self.step_waivers(node, &step.arguments);
+            self.fill_waived(node, &runs, &mut store);
             for (argument, (name, text)) in step.arguments.iter().enumerate() {
                 self.set_field_text(
                     &mut store,
@@ -4573,7 +4575,6 @@ impl Mission {
                 )
                 .map_err(|error| fail(BlockFault::Value { argument, error }))?;
             }
-            let waived = self.step_waivers(node, &step.arguments);
             let bytes = self
                 .pack_waiving(node, &store, &mut out, &waived)
                 .map_err(|e| fail(BlockFault::Run(e)))?;
@@ -4602,12 +4603,14 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The waivers, for [`Mission::pack_waiving`].
+    /// The waivers, for [`Mission::pack_waiving`], and the slots of each
+    /// argument they leave as the step's store holds it, as its first slot
+    /// and how many, for [`Mission::fill_waived`].
     pub(crate) fn step_waivers(
         &self,
         node: NodeId,
         arguments: &[(String, String)],
-    ) -> Vec<interp::Waiver> {
+    ) -> (Vec<interp::Waiver>, Vec<(usize, usize)>) {
         let recs = self.plan.recs();
         // The slots the step's values go to; reading the mission checked
         // each name.
@@ -4624,30 +4627,73 @@ impl Mission {
             .chain(n.get(recs).own_criteria.clone())
             .collect::<Vec<_>>();
         let mut out: Vec<interp::Waiver> = Vec::new();
-        for t in &terms {
-            let crate::model::Term::Criterion(c) = t else {
-                continue;
-            };
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        // An assignment to parts of an argument is an AllOf of a
+        // comparison for each part: each part the step gives is waived
+        // alone.
+        for c in terms.iter().flat_map(|t| t.all_criteria(recs)) {
             if !self.all_assignment_criteria.contains(&c.index()) {
                 continue;
             }
-            let l = c.get(recs).local.get(recs);
+            let cr = c.get(recs);
+            let l = cr.local.get(recs);
             let Some((first, count)) = self.slot_run(l) else {
                 continue;
             };
-            if !(first..first + count).any(|s| given.contains(&s)) {
+            // The slots the comparison reads: the part's, or all the
+            // argument's.
+            let (from, n) = if cr.path.is_empty() {
+                (first, count)
+            } else {
+                match api::slot_offset(l.vt(), &cr.path) {
+                    Some(at) => (first + at, 1),
+                    None => continue,
+                }
+            };
+            let Some(&slot) =
+                given.iter().find(|s| (from..from + n).contains(*s))
+            else {
                 continue;
-            }
+            };
             let w = interp::Waiver {
                 criterion: c.index(),
                 local: l.id,
-                slot: first,
+                slot: if n == count { first } else { slot },
             };
             if !out.contains(&w) {
                 out.push(w);
             }
+            if !runs.contains(&(first, count)) {
+                runs.push((first, count));
+            }
         }
-        out
+        (out, runs)
+    }
+
+    /// Gives a block's step's store the values its meta-command's
+    /// ArgumentAssignments fix for the arguments a step overrides part of,
+    /// which packing then leaves as the store holds them: the parts the
+    /// step doesn't give keep the values assigned (undefined 60).
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The step's meta-command.
+    /// * `runs`  - The slots of each argument packing leaves as the store
+    ///             holds it, as [`Mission::step_waivers`] gives them.
+    /// * `store` - The step's store, before its values are set.
+    fn fill_waived(
+        &self,
+        node: NodeId,
+        runs: &[(usize, usize)],
+        store: &mut Store,
+    ) {
+        for &(first, count) in runs {
+            for (slot, want, _) in &self.fixed_checks[node.index] {
+                if (first..first + count).contains(slot) {
+                    store.put_fixed(*slot, want);
+                }
+            }
+        }
     }
 
     /// Gives a block's model, after checking its handle.

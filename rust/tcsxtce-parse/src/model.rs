@@ -3863,10 +3863,10 @@ pub struct Local {
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
-    /// What fitting fills `initial` out with where another value gives
-    /// its count and `initial` holds fewer elements (see
-    /// [`crate::compile::fit`]). Not part of the model the parsers
-    /// compare: `initial` holds the value fitted.
+    /// What fitting, as the document is compiled, fills `initial` out
+    /// with where another value gives its count and `initial` holds
+    /// fewer elements. Not part of the model the parsers compare:
+    /// `initial` holds the value fitted.
     pub fill: InitialFill,
     /// For a value of a container a meta-command's container includes,
     /// the includes that copy it there, outermost first: each included
@@ -3905,6 +3905,15 @@ pub struct Local {
     /// argument-no-value:zero` reads undefined 37. Not part of the
     /// canonical text: the readings in force give it.
     pub zero_fill: bool,
+    /// For the value of a parameter whose ParameterProperties give
+    /// dataSource `constant`, under `--resolve-open
+    /// constant-changed:runtime-error` (undefined 176): the text every
+    /// runtime's describe writes of its current value, its initialValue,
+    /// which decoding compares with the text of the value the packet
+    /// holds, failing with Changed where they differ. `None` for every
+    /// other value. Not part of the model the parsers compare: the
+    /// readings in force give it.
+    pub constant: Option<String>,
 }
 shared_record!(
     Local,
@@ -4368,6 +4377,18 @@ impl Seek {
     }
 }
 
+/// While compiling: the copies of an entry with a RepeatEntry that is
+/// located back from an end, under `--resolve-open
+/// repeat-back-location:first-copy` (undefined 177), where the location
+/// gives the end of the first copy and the others follow it.
+#[derive(Debug, Clone)]
+pub struct FirstCopy {
+    /// How many copies: the RepeatEntry's Count, as repeat-count reads it.
+    pub count: Count,
+    /// The bits between each two copies: the RepeatEntry's Offset.
+    pub gap: Count,
+}
+
 /// While compiling: an entry whose end is `offset` bits before the end of
 /// the container that starts at Mark `start`.
 #[derive(Debug, Clone)]
@@ -4376,6 +4397,10 @@ pub struct EndSeek {
     pub start: i64,
     /// The bits before its end: a number, or what a value gives.
     pub offset: Count,
+    /// Under `repeat-back-location:first-copy`, the entry's copies, whose
+    /// first ends there; `None` where the entry's end, that of its last
+    /// copy, does.
+    pub first_copy: Option<FirstCopy>,
 }
 value_record!(EndSeek, "EndSeek", [start, offset]);
 
@@ -4478,6 +4503,10 @@ impl Transform {
 pub struct NextSeek {
     /// The bits: a number, or what a value gives.
     pub offset: Count,
+    /// Under `repeat-back-location:first-copy`, the entry's copies, whose
+    /// first ends there; `None` where the entry's end, that of its last
+    /// copy, does.
+    pub first_copy: Option<FirstCopy>,
 }
 value_record!(NextSeek, "NextSeek", [offset]);
 
@@ -5630,6 +5659,24 @@ pub struct Node {
     pub ident: String,
     /// A concrete node's fields: (field name, value).
     pub fields: Vec<(String, Shared<Local>)>,
+    /// A meta-command's arguments that no entry places but an entry's
+    /// IncludeCondition compares, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171): the
+    /// program gives each a value, as it does a field, which the
+    /// condition compares when the command is built; nothing of it is in
+    /// the packet. Those of its bases hold for it too.
+    pub given: Vec<Shared<Local>>,
+    /// A concrete meta-command's array arguments whose size is known only
+    /// when the command is sent and of which an ArgumentAssignment that
+    /// holds for it assigns an element, under `--resolve-open
+    /// assignment-variable-element:refuse-if-short` (undefined 175): each
+    /// the array's value, as the packet places it, and the place of the
+    /// element, counted from 0, least first. Encoding fails with
+    /// ShortArray, naming the array, the place and its length, where the
+    /// array the program gives is too short to hold the element; the
+    /// assignment's criterion then checks the element's value. Not part
+    /// of the canonical text.
+    pub assigned_elements: Vec<(Shared<Local>, usize)>,
     /// The values fixed by assignments.
     pub fixed: Dict<Shared<Local>, Lit>,
     /// The values that only give another's size or count.

@@ -9,7 +9,6 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 use crate::buffer::Buffer;
@@ -4414,6 +4413,9 @@ impl Plan {
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
+            // And those it has only as the packet, such as the Require
+            // that fails one that can't be checked alone (undefined 178).
+            p.register_items(&m.own_items, recs);
             // A value whose alarm a monitor can't judge is named.
             for site in &m.alarms {
                 p.register(&site.xtce);
@@ -4551,6 +4553,11 @@ impl Plan {
             &mut |l| {
                 let l = l.get(recs);
                 self.register(&l.name);
+                // What a constant's value must be, which an error names
+                // (undefined 176).
+                if let Some(expected) = &l.constant {
+                    self.register(expected);
+                }
                 let vt = l.vt();
                 let id = l.id as usize;
                 self.templates[id] = template(vt);
@@ -5505,7 +5512,47 @@ impl Dec<'_, '_, '_> {
             }
         }
         ws.vals.put(id, x);
-        Ok(())
+        match &l.constant {
+            Some(expected) => self.unchanged(l, expected),
+            None => Ok(()),
+        }
+    }
+
+    /// Checks that the value just read of a parameter whose
+    /// ParameterProperties give dataSource constant is its current value,
+    /// its initialValue, by their canonical texts, under `--resolve-open
+    /// constant-changed:runtime-error` (undefined 176), as the generated
+    /// codecs check it, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`        - The parameter's Local.
+    /// * `expected` - The canonical text of its initialValue.
+    ///
+    /// # Errors
+    ///
+    /// Changed, naming the parameter and that text, and holding the start
+    /// of the text of the packet's value, if they differ.
+    fn unchanged(&self, l: &Local, expected: &str) -> CodecResult<()> {
+        let mut same = pk::SameText::new(expected);
+        match self.ws.vals.val(l.id) {
+            Some(v) => describe(l.vt(), v, &mut same),
+            // Never so, as the value was just read: nothing is the
+            // expected text.
+            None => same.goes_on(),
+        }
+        let Some(found) = same.changed() else {
+            return Ok(());
+        };
+        Err(CodecError {
+            error: PacketError::Changed {
+                field: F,
+                expected: F,
+                found,
+            },
+            field: self.plan.name_id(&l.name),
+            detail: self.plan.name_id(expected),
+        })
     }
 
     /// Reads a list of copies of a repeated container, each by the
@@ -5883,8 +5930,56 @@ impl Dec<'_, '_, '_> {
     ///
     /// BadChecksum, if a check fails.
     fn finish(&self, n: &Shared<Node>) -> CodecResult<()> {
+        self.never_holds(n)?;
         for c in &n.get(self.plan.recs()).checks {
             self.verify(c.get(self.plan.recs()))?;
+        }
+        Ok(())
+    }
+
+    /// Fails with Undecodable for a meta-command that has an argument the
+    /// program gives that no entry places, which an include condition
+    /// compares, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171):
+    /// decoding never holds its value, even where it never reached the
+    /// condition, as the generated codecs fail too.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node decoded.
+    ///
+    /// # Errors
+    ///
+    /// Undecodable, naming the condition that compares such an argument.
+    fn never_holds(&self, n: &Shared<Node>) -> CodecResult<()> {
+        let recs = self.plan.recs();
+        let mut b = Some(*n);
+        while let Some(node) = b {
+            let m = node.get(recs);
+            if let Some(lc) = m.given.first() {
+                let key = &n.get(recs).key;
+                // The condition is in the node that has the argument, or
+                // in one derived from it, down to the one decoded.
+                let mut cond = None;
+                let mut d = Some(*n);
+                while let (Some(x), None) = (d, cond) {
+                    let xm = x.get(recs);
+                    cond = reading_cond(&xm.items, lc, recs)
+                        .or_else(|| reading_cond(&xm.own_items, lc, recs));
+                    d = xm.base;
+                }
+                return Err(CodecError {
+                    error: PacketError::Undecodable {
+                        container: F,
+                        condition: F,
+                    },
+                    field: self.plan.name_id(key),
+                    detail: cond.map_or(NO_DETAIL, |c| {
+                        self.plan.forward_id(&c.criteria)
+                    }),
+                });
+            }
+            b = m.base;
         }
         Ok(())
     }
@@ -8790,7 +8885,17 @@ fn field_criteria(
     if let Some(b) = &mm.base {
         field_criteria(plan, b, n, vals, after)?;
     }
-    for (i, c) in mm.criteria.iter().enumerate() {
+    // The packet's own criteria, its assignments that a command derived
+    // from it would replace, follow its criteria in the plan's numbering.
+    // Those that read a field are of an argument the assignment leaves
+    // part of to the program, such as an element of an array whose size
+    // is known only when the command is sent (undefined 175).
+    let own: &[Term] = if std::ptr::eq(mm, n) {
+        &mm.own_criteria
+    } else {
+        &[]
+    };
+    for (i, c) in mm.criteria.iter().chain(own).enumerate() {
         if reads_field(c, n, plan.recs())
             && !c.reads_check(plan.recs())
             && c.checked_after(plan.recs()) == after
@@ -9031,34 +9136,38 @@ pub fn lit_assign(dst: &mut Val, vt: &VType, lit: &Lit) {
 ///
 /// * `vt`  - Its type.
 /// * `v`   - The value.
-/// * `out` - Where the text goes.
-pub fn describe(vt: &VType, v: &Val, out: &mut String) {
+/// * `out` - Where the text goes; what writing to it gives is ignored,
+///           as a String and the comparison of a constant's value
+///           (undefined 176) never fail.
+pub fn describe<W: std::fmt::Write + ?Sized>(vt: &VType, v: &Val, out: &mut W) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
-            out.push('{');
+            let _ = out.write_char('{');
             for (i, (m, x)) in e.members.iter().zip(ms).enumerate() {
                 if i > 0 {
-                    out.push_str(", ");
+                    let _ = out.write_str(", ");
                 }
-                out.push_str(&m.ident);
-                out.push('=');
+                let _ = out.write_str(&m.ident);
+                let _ = out.write_char('=');
                 match x.held() {
                     Some(x) => describe(&m.vtype, x, out),
-                    None => out.push_str("none"),
+                    None => {
+                        let _ = out.write_str("none");
+                    }
                 }
             }
-            out.push('}');
+            let _ = out.write_char('}');
         }
         (Encoding::Array(e), Val::Arr(all, used)) => {
             let es = &all[..*used];
-            out.push('[');
+            let _ = out.write_char('[');
             for (i, x) in es.iter().enumerate() {
                 if i > 0 {
-                    out.push_str(", ");
+                    let _ = out.write_str(", ");
                 }
                 describe(&e.elem, x, out);
             }
-            out.push(']');
+            let _ = out.write_char(']');
         }
         (_, Val::Float(x)) => {
             let _ = pk::describe_f64(*x, out);
@@ -9099,7 +9208,9 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
         (_, Val::RawFloat(x)) => {
             let _ = pk::describe_f64(*x, out);
         }
-        _ => out.push('?'),
+        _ => {
+            let _ = out.write_char('?');
+        }
     }
 }
 
@@ -9131,6 +9242,47 @@ pub fn describe_packet(d: &Decoded, ws: &Workspace) -> String {
     }
     out.push('}');
     out
+}
+
+/// Finds the include condition that a decoder fails with Undecodable on
+/// that compares a value, those inside others and inside transforms too,
+/// for [`Dec::never_holds`].
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `lc`    - The value.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The first such condition, in packet order, if there is one.
+fn reading_cond<'i>(
+    items: &'i [Item],
+    lc: &Shared<Local>,
+    recs: &'i Records,
+) -> Option<&'i Cond> {
+    for it in items {
+        let found = match it {
+            Item::Cond(c) => {
+                let reads = c.forward
+                    && c.criteria
+                        .iter()
+                        .flat_map(|t| t.locals(recs))
+                        .any(|l| l.same(lc));
+                if reads {
+                    return Some(c);
+                }
+                reading_cond(&c.items, lc, recs)
+            }
+            Item::Transform(t) => reading_cond(&t.get(recs).items, lc, recs),
+            _ => None,
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
 }
 
 #[cfg(test)]

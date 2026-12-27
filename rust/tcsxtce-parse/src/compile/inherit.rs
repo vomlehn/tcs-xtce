@@ -9,23 +9,23 @@ use super::xtype::XType;
 use crate::model::Error;
 
 /// What inheriting one type found to say.
-pub struct Notes<'a> {
+pub(crate) struct Notes<'a> {
     /// What the type is, for messages.
-    pub where_: &'a str,
+    pub(crate) where_: &'a str,
     /// Whether it inherits as the Element Description says.
-    pub green_book: bool,
+    pub(crate) green_book: bool,
     /// The warnings found, in order.
-    pub warnings: Vec<String>,
+    pub(crate) warnings: Vec<String>,
     /// Whether the type gives a data encoding where its base type has
     /// none, which the Element Description doesn't allow.
-    pub no_base_encoding: bool,
+    pub(crate) no_base_encoding: bool,
     /// How a data encoding the Element Description's rules don't let the
     /// type give is read (contradictory 9).
-    pub derived: Derived,
+    pub(crate) derived: Derived,
     /// Whether the type's data encoding differs from its base type's,
     /// apart from its calibrators and transform algorithms, under
     /// [`Derived::Reject`], which refuses it.
-    pub differs: bool,
+    pub(crate) differs: bool,
 }
 
 /// How a data encoding that the Element Description's Table 4-1 doesn't
@@ -35,7 +35,7 @@ pub struct Notes<'a> {
 /// from its calibrators and transform algorithms, or one where its base
 /// type has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Derived {
+pub(crate) enum Derived {
     /// Refused as unsupported (`derived-encoding:reject`).
     Reject,
     /// Ignored, but for its calibrators and transform algorithms, with a
@@ -466,7 +466,7 @@ macro_rules! alarms {
 /// # Panics
 ///
 /// If the base type is of another kind, which the caller checks first.
-pub fn inherit(
+pub(crate) fn inherit(
     t: &XType,
     base: &XType,
     notes: &mut Notes,
@@ -883,7 +883,7 @@ fn green_book(
 ///
 /// Whether any value is left valid: false where no range of the type
 /// overlaps any of its base type's, and `out` is left with none.
-pub fn intersect_valid_ranges(
+pub(crate) fn intersect_valid_ranges(
     t: &XType,
     base: &XType,
     out: &mut XType,
@@ -1028,7 +1028,11 @@ fn float_overlap(
 /// # Returns
 ///
 /// Whether that changed `out`'s ranges.
-pub fn prepend_valid_ranges(t: &XType, base: &XType, out: &mut XType) -> bool {
+pub(crate) fn prepend_valid_ranges(
+    t: &XType,
+    base: &XType,
+    out: &mut XType,
+) -> bool {
     use x::ArgumentTypeSetChoice as A;
     /// Sets `$o`'s ranges to `$t`'s, then `$b`'s, saying whether that
     /// changed them.

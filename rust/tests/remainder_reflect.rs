@@ -142,9 +142,28 @@ fn one_crc(width: u32) -> String {
     )
 }
 
+/// The options of `one_crc`'s mission under a reading: the reading
+/// given, and `check-field:raw-bits`, since a CRC field not in whole
+/// bytes needs a reading of undefined 75 before its CRC is read.
+///
+/// # Arguments
+///
+/// * `flags` - The `--resolve-open` reading, or "" for none.
+///
+/// # Returns
+///
+/// The options.
+fn crc_options(flags: &'static str) -> Options {
+    let mut opts = Options::current("check-field:raw-bits");
+    if !flags.is_empty() {
+        opts.resolve.push(flags);
+    }
+    opts
+}
+
 #[test]
 fn byte_swap_refuses_a_crc_that_isnt_whole_bytes() {
-    let opts = Options::current("remainder-reflect:byte-swap");
+    let opts = crc_options("remainder-reflect:byte-swap");
     for width in [2, 7, 12, 15] {
         let got = match xtce::try_compile_with(&[&one_crc(width)], &opts) {
             Err(e) => e.to_string(),
@@ -160,7 +179,7 @@ fn byte_swap_refuses_a_crc_that_isnt_whole_bytes() {
             "{width}: {got}"
         );
         // bit-reflect reads it.
-        let bit = Options::current("remainder-reflect:bit-reflect");
+        let bit = crc_options("remainder-reflect:bit-reflect");
         compile_with(&[&one_crc(width)], &bit);
     }
     // Whole bytes are swapped.
@@ -175,7 +194,7 @@ fn a_1_bit_crc_is_read_under_every_reading() {
         "remainder-reflect:bit-reflect",
         "remainder-reflect:byte-swap",
     ] {
-        compile_with(&[&one_crc(1)], &Options::current(flags));
+        compile_with(&[&one_crc(1)], &crc_options(flags));
     }
 }
 

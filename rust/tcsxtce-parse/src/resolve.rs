@@ -34,7 +34,8 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 5] = [
+pub const NO_REJECT: [&str; 6] = [
+    "constant-changed",
     "excluded-value",
     "missing-terminator",
     "spline-outside",
@@ -299,6 +300,16 @@ pub const ISSUES: &[Issue] = &[
     // did, as the schema says one is never instantiated; or a packet of
     // its own entries, as the Green Book's inheritance example makes one.
     issue("abstract-packet", &["reject", "pack"]),
+    // A check of an abstract container that abstract-packet:pack makes a
+    // packet of its own, whose field only the containers derived from it
+    // place (undefined 178): refused; a packet that is the container alone
+    // failing to decode or encode, naming the check and its field; or such
+    // a packet read and written without the check, with a warning, as
+    // check-location:ignore reads a check that names no field.
+    issue(
+        "abstract-packet-check",
+        &["reject", "runtime-error", "ignore"],
+    ),
     // An aggregate's member of an array type, which the schema allows
     // and MemberType's documentation says is "not supported"
     // (contradictory 77): refused, as tcs-xtce 0 did, or laid out packed,
@@ -429,6 +440,47 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "assignment-wins"],
         &["assignment-wins"],
     ),
+    // Parts of one argument assigned in more than one meta-command of an
+    // inheritance chain, or the argument whole in one and by parts in
+    // another (undefined 174; the user, 2026-12-26): refused, as tcs-xtce 0
+    // refused it as not yet supported; each part from the nearest
+    // meta-command that assigns it; or a derived meta-command's
+    // assignments to the argument replacing every one of its bases'.
+    issue(
+        "assignment-parts-inherited",
+        &["reject", "merge-parts", "derived-replaces-argument"],
+    ),
+    // An ArgumentAssignmentList of a BaseMetaCommand that assigns one
+    // argument, or one element or member of one, more than once (undefined
+    // 172; the user, 2026-12-26): refused, or the last assignment taking
+    // effect, as tcs-xtce 0 read it.
+    was(
+        "assignment-repeated",
+        &["reject", "last-wins"],
+        &["last-wins"],
+    ),
+    // An ArgumentAssignment to an element of an array argument whose size
+    // is known only when the command is sent (undefined 175; the user,
+    // 2026-12-26): refused, as tcs-xtce 0 refused it as not yet supported,
+    // or accepted, with an array too short to hold the element a run-time
+    // error when the command is sent.
+    issue(
+        "assignment-variable-element",
+        &["reject", "refuse-if-short"],
+    ),
+    // An ArgumentAssignmentList that assigns an argument whole and an
+    // element or member of it (undefined 173; the user, 2026-12-26):
+    // refused, as tcs-xtce 0 refused it as not yet supported, or the whole
+    // value with each part assigned replacing its piece of it.
+    // `--match-implementation assignment-whole-and-part:yamcs` takes the
+    // whole value and leaves the parts out, as Yamcs does.
+    issue("assignment-whole-and-part", &["reject", "part-overrides"]),
+    // An ArgumentAssignment whose argumentValue gives the whole value of an
+    // array or an aggregate argument, a form XTCE gives only for an
+    // initialValue (undefined 179; the user, 2026-12-26): refused, as
+    // tcs-xtce 0 refused it as invalid, or read as JSON, as an
+    // initialValue is, with every element and member given.
+    issue("assignment-whole-value", &["reject", "json"]),
     // What an AutoInvert's badFramesToAutoInvert counts (ambiguous 114):
     // refused wherever a stream has an AutoInvert, frames' worth of bits
     // searched without finding the sync pattern, as tcs-xtce 0 counted, or
@@ -800,6 +852,26 @@ pub const ISSUES: &[Issue] = &[
         "complement",
         &["reject", "bitwise", "logical"],
         &["bitwise"],
+    ),
+    // A command's condition that compares, by ArgumentInstanceRef, an
+    // argument no entry of the command places (undefined 171; the user,
+    // 2026-12-26): refused, as tcs-xtce 0 refused it as unsupported; or
+    // the value the program gives the argument when it builds the command,
+    // which decoding can't know, for an entry's IncludeCondition.
+    // `--match-implementation condition-unplaced-argument:yamcs` includes
+    // the entry always, as Yamcs skips the IncludeCondition.
+    issue("condition-unplaced-argument", &["reject", "argument-value"]),
+    // A packet whose value of a parameter whose ParameterProperties give
+    // dataSource constant differs from its current value, its
+    // initialValue until a current value table keeps another (undefined
+    // 176; the user, 2026-12-26): decoding fails, or the packet's value
+    // is delivered, as tcs-xtce 0, which never read dataSource, did.
+    // `--match-implementation constant-changed:yamcs` delivers it but
+    // keeps the first value as the current one, as Yamcs does.
+    was(
+        "constant-changed",
+        &["runtime-error", "update"],
+        &["update"],
     ),
     // Which way a meta-command's TransmissionConstraint works
     // (contradictory 64): refused; the command held while its condition is
@@ -1371,6 +1443,18 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "overwrite", "runtime-error"],
         &["overwrite"],
     ),
+    // A container entry that places a parameter whose ParameterProperties
+    // give dataSource derived, local or ground (undefined 170; the user,
+    // 2026-12-26): refused, or decoded and encoded from the packet as a
+    // telemetered parameter is, as tcs-xtce 0, which never read
+    // dataSource, did. A constant is telemetered, as the Green Book says,
+    // and no part of it. `--match-implementation packet-data-source:yamcs`
+    // takes a ground parameter as telemetered, as Yamcs does.
+    was(
+        "packet-data-source",
+        &["reject", "decode-as-telemetered"],
+        &["decode-as-telemetered"],
+    ),
     // A ParameterSet's ParameterRef, which includes a parameter defined
     // in another SpaceSystem (undefined 69): refused where a name finds a
     // parameter only by way of one; the parameter found under its own
@@ -1497,6 +1581,16 @@ pub const ISSUES: &[Issue] = &[
         "remainder-reflect",
         &["reject", "bit-reflect", "byte-swap"],
         &["bit-reflect"],
+    ),
+    // Which copy of an entry with a RepeatEntry a location back from its
+    // container's end or from the next entry places (undefined 177):
+    // refused where the count can be above 1; the last, the copies with
+    // the gaps between them ending there, as tcs-xtce 0 read it; or the
+    // first, the others following it.
+    was(
+        "repeat-back-location",
+        &["reject", "last-copy", "first-copy"],
+        &["last-copy"],
     ),
     was(
         "repeat-count",
@@ -2043,7 +2137,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 15] = [
+pub const DEPARTURES: [Departure; 19] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -2126,6 +2220,45 @@ pub const DEPARTURES: [Departure; 15] = [
         statement: "an IncludeCondition's reference that no entry of the \
                     packet answers is the parameter's last recorded value, \
                     as the Green Book's 3.4.4, 5.8.3 and 5.8.4 say",
+    },
+    // Yamcs takes a ground parameter for a telemetered one (undefined
+    // 170): its DataSource.java treats GROUND as TELEMETERED.
+    Departure {
+        tag: "packet-data-source",
+        implementations: &[("yamcs", "ground-telemetered")],
+        statement: "XTCE doesn't say what a container entry that places a \
+                    parameter whose dataSource is derived, local or \
+                    ground means (undefined 170)",
+    },
+    // Yamcs never reads an ArgumentRefEntry's IncludeCondition (undefined
+    // 171): its XtceStaxReader skips it, so the entry is always there.
+    Departure {
+        tag: "condition-unplaced-argument",
+        implementations: &[("yamcs", "include-entry")],
+        statement: "XTCE doesn't say what a command entry's \
+                    IncludeCondition on an argument no entry places \
+                    compares (undefined 171)",
+    },
+    // Yamcs keeps a constant parameter's initial value as its current
+    // value whatever a packet holds (undefined 176): its LastValueCache
+    // gives a constant's initial value always.
+    Departure {
+        tag: "constant-changed",
+        implementations: &[("yamcs", "keep-first")],
+        statement: "XTCE doesn't say what a packet that holds a value of a \
+                    constant parameter other than its current value means \
+                    (undefined 176)",
+    },
+    // Yamcs matches an ArgumentAssignment to an argument by its whole name
+    // only (undefined 173): its MetaCommandProcessor takes the whole
+    // argument's value, and an assignment to an element or member of it
+    // names no argument, and does nothing.
+    Departure {
+        tag: "assignment-whole-and-part",
+        implementations: &[("yamcs", "whole-only")],
+        statement: "XTCE doesn't say what an ArgumentAssignmentList that \
+                    assigns an argument whole and a part of it gives the \
+                    part (undefined 173)",
     },
     Departure {
         tag: "polynomial-terms",
@@ -3619,6 +3752,7 @@ mod tests {
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("assignment-initial", "assignment-wins"),
+        ("assignment-repeated", "last-wins"),
         ("auto-invert-count", "bits-searched"),
         ("auto-invert-lock-loss", "keep"),
         ("base-assignments", "optional"),
@@ -3657,6 +3791,7 @@ mod tests {
         ("command-container-base", "no-extend"),
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
+        ("constant-changed", "update"),
         ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
@@ -3696,6 +3831,7 @@ mod tests {
         ("non-abstract-base", "derived"),
         ("nul-width", "whole-character"),
         ("overlap", "overwrite"),
+        ("packet-data-source", "decode-as-telemetered"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
         ("path-short-name", "any-name"),
@@ -3705,6 +3841,7 @@ mod tests {
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("remainder-reflect", "bit-reflect"),
+        ("repeat-back-location", "last-copy"),
         ("repeat-count", "count-all"),
         ("repeat-encode", "each-copy"),
         ("restriction-encode", "fill-missing"),

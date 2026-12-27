@@ -254,6 +254,20 @@ Abstract containers and the bases of packets
    (660.1-G-2, 4.3.4.9.5.2, p. 4-152), and a packet that two derived
    containers match is reported as both.
 
+A container's checks are never made
+   A container's ``BinaryEncoding`` is read only for its size
+   (``XtceStaxReader.readSequenceContainer``, lines 2482 to 2484, checked
+   at Yamcs 5.14.2): its ``ErrorDetectCorrect`` checks are neither
+   verified when decoding nor computed when encoding, though the schema
+   says the check is "used with this container". So an abstract container
+   that Yamcs reports as a packet (see above) whose check's field only the
+   containers derived from it hold, where XTCE says nothing of what such a
+   packet does with the check (`undefined 178
+   <xtce-issues.html#undefined-178>`__), is read without it, as
+   tcs-xtce's ``abstract-packet-check:ignore`` reads it, but with no
+   warning; tcs-xtce offers no ``--match-implementation`` for it, as
+   Yamcs never makes any container's checks.
+
 Instance 0
    Since Yamcs 5.10.4 each reference counts its instance from where its
    ``relativeTo`` says, and the reader sets it by the element: a
@@ -326,6 +340,71 @@ A base meta-command's verifier of a stage is kept
    Complete and Execution verifiers combine (`contradictory 66
    <xtce-issues.html#contradictory-66>`__). tcs-xtce offers each of
    those three readings, not Yamcs's.
+
+A ground parameter is a telemetered one
+   Yamcs's ``DataSource`` enumeration says that a parameter whose
+   ``dataSource`` is ``ground`` is, from Yamcs's point of view, the same
+   as a telemetered one (``DataSource.java``, lines 14-18), and a
+   container that places one decodes it as any other. XTCE doesn't say
+   what a container that places a ``ground``, ``derived`` or ``local``
+   parameter means (`undefined 170 <xtce-issues.html#undefined-170>`__);
+   ``--match-implementation packet-data-source:yamcs`` copies Yamcs's
+   reading of ``ground``. Checked at Yamcs 5.14.2.
+
+The condition of an argument's entry is never read
+   ``XtceStaxReader`` skips the ``IncludeCondition`` of an
+   ``ArgumentRefEntry`` and of a ``FixedValueEntry`` unread (lines
+   4018-4019 and 4050-4051), so the entry is always in the command,
+   whatever its condition compares; it reads that of a
+   ``ParameterRefEntry`` or a ``ContainerRefEntry``, and skips an
+   ``ArrayArgumentRefEntry`` whole (line 2556). Where the condition
+   compares an argument no entry places, what it gives is open in XTCE
+   (`undefined 171 <xtce-issues.html#undefined-171>`__);
+   ``--match-implementation condition-unplaced-argument:yamcs`` copies
+   Yamcs's leaving the condition out there, and only there. Checked at
+   Yamcs 5.14.2.
+
+A constant keeps its first value
+   Yamcs puts the initial value of each parameter whose ``dataSource`` is
+   ``constant`` in its last-value cache when the cache is made
+   (``ProcessorData.java``, lines 137-143), and gives that value for the
+   constant ever after (``LastValueCache.java``, lines 43-45). A packet
+   that holds another value of the constant delivers it to the
+   processor's subscribers (``ParameterProcessorManager.java``, line 256),
+   and the cache then refuses it with an exception (line 258;
+   ``LastValueCache.java``, lines 162-163), which also keeps the values
+   decoded after it in the packet out of the cache; Yamcs logs it. What
+   such a packet means is open in XTCE (`undefined 176
+   <xtce-issues.html#undefined-176>`__); ``--match-implementation
+   constant-changed:yamcs`` copies the delivering and the keeping of the
+   first value, not the exception's side effects. Checked at Yamcs
+   5.14.2.
+
+An assignment to part of an argument names no argument
+   ``MetaCommandProcessor`` matches each ``ArgumentAssignment`` of a
+   ``BaseMetaCommand`` to an argument by the argument's whole name, so
+   that one naming an element or member of an argument (``x[0]``,
+   ``x.m``), which XTCE 1.3 allows, assigns nothing. Where a list assigns
+   an argument whole and a part of it too, the whole value holds and the
+   part is left out. What the part's value is there is open in XTCE
+   (`undefined 173 <xtce-issues.html#undefined-173>`__);
+   ``--match-implementation assignment-whole-and-part:yamcs`` copies
+   Yamcs's reading, with ``--resolve-open assignment-whole-value:json``
+   to read the whole value. A list that assigns one argument twice is
+   refused when the command is built ("Cannot overwrite the argument"),
+   not when the document is read (`undefined 172
+   <xtce-issues.html#undefined-172>`__). Checked at Yamcs 5.14.2.
+
+An aggregate's whole value in an assignment may leave members out
+   ``AggregateDataType.convertType`` reads an aggregate argument's whole
+   value, an ``argumentValue`` among them, as JSON, and a member the JSON
+   leaves out takes the member's ``initialValue``, or its type's
+   (``fromJson``, lines 159-188). XTCE gives no form for such an
+   ``argumentValue`` (`undefined 179 <xtce-issues.html#undefined-179>`__);
+   tcs-xtce's ``--resolve-open assignment-whole-value:json`` reads it as
+   JSON too, but refuses a member left out, as the assignment fixes the
+   whole value. Nothing copies Yamcs's filling-in. Checked at Yamcs
+   5.14.2.
 
 Alarms
 ------

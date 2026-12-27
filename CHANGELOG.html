@@ -291,9 +291,10 @@ href="https://github.com/vomlehn/tcs-xtce/pull/186">#186</a>)</li>
 <code>xtce_bn_</code> functions are replaced by Rust’s own types and C’s
 <code>xtce_u128</code> and <code>xtce_i128</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/126">#126</a>)</li>
-<li>Thirteen large public enums of <code>tcsxtce-parse</code>,
-<code>XType</code> among them, are boxed; match an <code>XType</code>
-through <code>XType::view</code>. (<a
+<li>Large variants of public enums of <code>tcsxtce-parse</code>, such
+as <code>Item</code>, <code>Encoding</code>, <code>Count</code> and
+<code>AlarmCriteria</code>, are boxed, so a match on one of them
+dereferences the box. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/98">#98</a>)</li>
 <li>Every entry point that reads a document takes a name for it, which
 messages use in place of “document N”, and each <code>Issue</code>
@@ -364,11 +365,96 @@ program linked statically against the C library needs
 <code>-lxml2</code>. The libxml2 wrapper is the new crate
 <code>tcsxtce-validate</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/315">#315</a>)</li>
+<li>A checksum field that isn’t in whole bytes, such as a parity’s 1-bit
+field, is refused under <code>--resolve-open check-field:reject</code>,
+the default, and under <code>all:tcsxtce-0</code>, as the manual’s
+reading of undefined 75 says; 0.8.1 took it.
+<code>check-field:raw-bits</code> reads it as 0.8.1 did. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/325">#325</a>)</li>
+<li>In Rust, <code>tcsxtce_parse::compile</code> keeps its internals to
+itself: what only it uses is no longer public. The modules
+<code>bind</code>, <code>checks</code>, <code>commanding</code>,
+<code>commands</code>, <code>container_segments</code>,
+<code>containers</code>, <code>fit</code>, <code>inherit</code>,
+<code>json</code>, <code>number_format</code>, <code>streams</code> and
+<code>xtype</code> (with <code>XType</code>) are private, as are most
+items of <code>criteria</code>, <code>layout</code>,
+<code>mission</code> and <code>types</code> and most of
+<code>Compiler</code>’s fields. <code>Compiler</code>,
+<code>SourceDocument</code>, <code>compile_documents</code>,
+<code>scoped</code> and the functions tcs-xtce’s generators call stay
+public. Nothing changes in what a document is read as. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/318">#318</a>)</li>
+<li>A container entry that places a parameter whose
+<code>ParameterProperties</code> give <code>dataSource</code>
+<code>derived</code>, <code>local</code> or <code>ground</code> is
+refused by default, as XTCE doesn’t say what it means (undefined 170, in
+<a href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>):
+<code>--resolve-open packet-data-source:decode-as-telemetered</code>, or
+<code>packet-data-source:tcsxtce-0</code>, reads it from the packet as
+0.8.1 did, and
+<code>--match-implementation packet-data-source:yamcs</code> reads a
+<code>ground</code> parameter so, as Yamcs does. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/321">#321</a>)</li>
+<li>Decoding a packet that holds a value of a parameter whose
+<code>dataSource</code> is <code>constant</code> other than its
+<code>initialValue</code> fails by default with the new error kind
+<code>Changed</code>, in the run-time codec and in generated Rust, C and
+Python, and a constant with no <code>initialValue</code> is refused, as
+XTCE doesn’t say what such a packet means (undefined 176, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>):
+<code>--resolve-open constant-changed:update</code>, or
+<code>constant-changed:tcsxtce-0</code>, delivers the packet’s value as
+0.8.1 did, and
+<code>--match-implementation constant-changed:yamcs</code> delivers it
+as Yamcs does. C’s <code>xtce_pk_error</code> gains a member,
+<code>found</code>, which holds the packet’s value as text, so C code
+built against 0.8.1’s header must be built again. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/322">#322</a>)</li>
+<li>A <code>BaseMetaCommand</code>’s <code>ArgumentAssignmentList</code>
+that assigns an argument, or an element or member of one, more than once
+is refused by default, as XTCE doesn’t say which value holds (undefined
+172, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>):
+<code>--resolve-open assignment-repeated:last-wins</code>, or
+<code>assignment-repeated:tcsxtce-0</code>, takes the last value as
+0.8.1 did. A <code>BlockMetaCommand</code> step’s list that does so,
+which 0.8.1 refused as invalid, follows the same point, and under
+<code>last-wins</code> (and so <code>tcsxtce-0</code>) the step sends
+the last value. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</li>
+<li>An entry with a <code>RepeatEntry</code> whose count may be above 1,
+located from its container’s end or from the next entry, is refused by
+default, as XTCE doesn’t say whether the location gives the end of its
+last copy or of its first (undefined 177, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>); 0.8.1 ended the run of copies there. Give
+<code>--resolve-open repeat-back-location:last-copy</code>, which
+<code>repeat-back-location:tcsxtce-0</code> and
+<code>all:tcsxtce-0</code> give, to read it as before. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/327">#327</a>)</li>
+<li>A <code>ParameterSegmentRefEntry</code> with no <code>order</code>
+whose <code>RepeatEntry</code> count or <code>Offset</code> another
+value gives, for a parameter of at most 64 bits, is refused as not yet
+supported; 0.8.1 left its copies raw, and the parameter with no value.
+The demo’s <code>RepTail</code> and <code>VarySeg</code> are now 100
+bits, so that their segments stay raw, and <code>EndPair</code> is put
+together from its two segments. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
+<li>The refusal under <code>--resolve-open end-not-last:fit</code> of an
+entry with an <code>IncludeCondition</code> now says why:
+<code>fit</code> lets entries follow one located from the end, but not
+one with an <code>IncludeCondition</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
-<li>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
-19, each with its readings and a refusal by default, covering, by area:
+<li><p>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
+19, each with its readings and a refusal by default, covering, by
+area:</p>
 <ul>
 <li>bit and byte order: <code>bit-order-scope</code>,
 <code>string-bit-order</code>, <code>binary-partial</code>,
@@ -496,42 +582,43 @@ href="https://github.com/vomlehn/tcs-xtce/pull/205">#205</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/218">#218</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/251">#251</a>)</li>
 </ul>
-The manual’s <code>--resolve-open</code> table lists every issue and
+<p>The manual’s <code>--resolve-open</code> table lists every issue and
 reading, and <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">Issues
-in the XTCE specifications</a> gives the issue each reads.</li>
-<li><code>--resolve-open ISSUE:tcsxtce-&lt;major&gt;</code> and
+in the XTCE specifications</a> gives the issue each reads.</p></li>
+<li><p><code>--resolve-open ISSUE:tcsxtce-&lt;major&gt;</code> and
 <code>all:tcsxtce-&lt;major&gt;</code>, which take the readings a major
 version took by default, and are recorded in the generated header. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/103">#103</a>)</li>
-<li><code>--match-implementation DEPARTURE:IMPLEMENTATION</code>, which
-copies another implementation’s departure from XTCE, such as Yamcs’s
-verifier inheritance or its JSON initial values. It is never a default.
-(<a href="https://github.com/vomlehn/tcs-xtce/pull/105">#105</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/103">#103</a>)</p></li>
+<li><p><code>--match-implementation DEPARTURE:IMPLEMENTATION</code>,
+which copies another implementation’s departure from XTCE, such as
+Yamcs’s verifier inheritance or its JSON initial values. It is never a
+default. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/105">#105</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/145">#145</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/155">#155</a>)</li>
-<li><code>--match-implementation polynomial-terms:yamcs</code>, which
+href="https://github.com/vomlehn/tcs-xtce/pull/155">#155</a>)</p></li>
+<li><p><code>--match-implementation polynomial-terms:yamcs</code>, which
 reads two terms of one exponent in a polynomial calibrator as Yamcs
 does, the later replacing the earlier; it agrees with
 <code>--resolve-open polynomial-terms:override</code>. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/313">#313</a>)</li>
-<li>The <code>behaviour</code> Cargo feature, on by default, and
+href="https://github.com/vomlehn/tcs-xtce/pull/313">#313</a>)</p></li>
+<li><p>The <code>behaviour</code> Cargo feature, on by default, and
 <code>--allow-behaviour</code>: a build without the feature refuses
 calibrators, alarms, verifiers and algorithms unless their kinds are
 allowed. The C and Python bridges take it too. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/179">#179</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/274">#274</a>)</li>
-<li>XInclude 1.0, with <code>parse="xml"</code>, of local files, under
-<code>--resolve-open xinclude:xml</code>; a loop of includes is refused,
-naming each link. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/156">#156</a>)</li>
-<li>UTF-16 XTCE documents are read, and have the digest of their UTF-8
-copy; columns in messages count characters. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/144">#144</a>)</li>
-<li>An array’s or an aggregate’s <code>initialValue</code> in XTCE 1.3’s
-JSON is read. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/116">#116</a>)</li>
-<li>The run-time codec reports, as data it does not act on, a
+href="https://github.com/vomlehn/tcs-xtce/pull/274">#274</a>)</p></li>
+<li><p>XInclude 1.0, with <code>parse="xml"</code>, of local files,
+under <code>--resolve-open xinclude:xml</code>; a loop of includes is
+refused, naming each link. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/156">#156</a>)</p></li>
+<li><p>UTF-16 XTCE documents are read, and have the digest of their
+UTF-8 copy; columns in messages count characters. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/144">#144</a>)</p></li>
+<li><p>An array’s or an aggregate’s <code>initialValue</code> in XTCE
+1.3’s JSON is read. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/116">#116</a>)</p></li>
+<li><p>The run-time codec reports, as data it does not act on, a
 meta-command’s verifiers and significance; its transmission constraints,
 interlock, parameters to set and alarm suspensions; block commands and
 their steps; verifier windows and time-outs as durations; a container’s
@@ -543,49 +630,50 @@ href="https://github.com/vomlehn/tcs-xtce/pull/123">#123</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/249">#249</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/285">#285</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/288">#288</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/292">#292</a>)</li>
-<li>A fixed frame stream’s sync state and its transitions can be read
+href="https://github.com/vomlehn/tcs-xtce/pull/292">#292</a>)</p></li>
+<li><p>A fixed frame stream’s sync state and its transitions can be read
 between pushes. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/247">#247</a>)</li>
-<li>Values as text: <code>Mission::read_text</code> and
+href="https://github.com/vomlehn/tcs-xtce/pull/247">#247</a>)</p></li>
+<li><p>Values as text: <code>Mission::read_text</code> and
 <code>value_text</code> read and write a value in the form an
 <code>initialValue</code> holds, and a value can be shown by its type’s
 <code>NumberFormat</code>. Fields can be got by name, and packets read
 from strict hexadecimal. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/180">#180</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/246">#246</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/248">#248</a>)</li>
-<li>A container split into <code>ContainerSegmentRefEntry</code>
+href="https://github.com/vomlehn/tcs-xtce/pull/248">#248</a>)</p></li>
+<li><p>A container split into <code>ContainerSegmentRefEntry</code>
 segments that add up to it is put back together, and its parameters
 become fields. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/206">#206</a>)</li>
-<li>A <code>CommandContainerSet</code>’s containers can be decoded as
+href="https://github.com/vomlehn/tcs-xtce/pull/206">#206</a>)</p></li>
+<li><p>A <code>CommandContainerSet</code>’s containers can be decoded as
 packets of their own. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/194">#194</a>)</li>
-<li>The tcs-xtce package installs a check of its programs,
+href="https://github.com/vomlehn/tcs-xtce/pull/194">#194</a>)</p></li>
+<li><p>The tcs-xtce package installs a check of its programs,
 <code>/opt/tcs/libexec/check/tcs-xtce</code>, and
 <code>tcs-xtcee --check FILE</code> checks a file without opening a
 window. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/106">#106</a>)</li>
-<li>tcs-xtcee takes readings, from its settings file, a Tools &gt;
+href="https://github.com/vomlehn/tcs-xtce/pull/106">#106</a>)</p></li>
+<li><p>tcs-xtcee takes readings, from its settings file, a Tools &gt;
 Readings dialog or its command line, and its references follow
 <code>name-scope</code> and <code>path-scope</code>. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/172">#172</a>)</li>
-<li>Two examples in every language, echo-callbacks and echo-tree, read
-an XTCE document by callbacks and as a tree and write it back. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/89">#89</a>)</li>
-<li>Documents: the differences between XTCE 1.1, 1.2 and 1.3; what
+href="https://github.com/vomlehn/tcs-xtce/pull/172">#172</a>)</p></li>
+<li><p>Two examples in every language, echo-callbacks and echo-tree,
+read an XTCE document by callbacks and as a tree and write it back. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/89">#89</a>)</p></li>
+<li><p>Documents: the differences between XTCE 1.1, 1.2 and 1.3; what
 tcs-xtce does with every element and attribute of the three schemas; why
 a settled reading has no option; and the Not implemented list, ranked by
 priority. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/80">#80</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/129">#129</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/201">#201</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/219">#219</a>)</li>
-<li>A condition that reads a parameter its packet doesn’t carry before
-the condition (a parameter of another packet, say) is valid, as the
-Green Book reads the parameter’s last recorded value (undefined 168, in
-<a href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+href="https://github.com/vomlehn/tcs-xtce/pull/219">#219</a>)</p></li>
+<li><p>A condition that reads a parameter its packet doesn’t carry
+before the condition (a parameter of another packet, say) is valid, as
+the Green Book reads the parameter’s last recorded value (undefined 168,
+in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>); tcs-xtce keeps no values across packets yet, so it
 refuses such a condition as “not yet supported”, and the message says
 so.
@@ -594,7 +682,87 @@ takes the comparison in a telemetry entry’s
 <code>IncludeCondition</code> as false, as Yamcs does, so that an entry
 whose condition is then false is skipped, with a warning naming it when
 the document is read. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/310">#310</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/310">#310</a>)</p></li>
+<li><p><code>--resolve-open condition-unplaced-argument:argument-value</code>:
+a command entry’s <code>IncludeCondition</code> that compares an
+argument no entry places tests the value the program gives it, and
+decoding such a command fails with <code>Undecodable</code> (undefined
+171, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). By default such a condition is refused, as before,
+now naming the point;
+<code>--match-implementation condition-unplaced-argument:yamcs</code>
+leaves the condition of an <code>ArgumentRefEntry</code> or a
+<code>FixedValueEntry</code> out, as Yamcs does, with a warning. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/321">#321</a>)</p></li>
+<li><p><code>--resolve-open assignment-whole-and-part</code> (undefined
+173): an <code>ArgumentAssignmentList</code> that assigns an argument
+whole and a part of it too is refused, naming the point; its
+<code>part-overrides</code> reading lays each part over the whole value,
+and <code>--match-implementation assignment-whole-and-part:yamcs</code>
+takes the whole value alone, as Yamcs does, each reading the whole value
+under <code>--resolve-open assignment-whole-value:json</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</p></li>
+<li><p><code>--resolve-open assignment-whole-value</code> (undefined
+179): an <code>ArgumentAssignment</code> whose
+<code>argumentValue</code> gives the whole value of an array or an
+aggregate argument, which 0.8.1 refused as invalid, is refused by
+default, naming the point, as XTCE gives that form only for an
+<code>initialValue</code>; <code>json</code> reads it as JSON, as an
+<code>initialValue</code> is, with every element and member given, in
+the run-time codec and the generated Rust, C and Python alike. With it,
+<code>merge-parts</code> lays a derived meta-command’s parts over a
+base’s whole value. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</p></li>
+<li><p><code>--resolve-open assignment-parts-inherited</code> (undefined
+174): assignments to parts of one argument in more than one meta-command
+of an inheritance chain are refused by default; <code>merge-parts</code>
+takes each part from the nearest meta-command that assigns it, and
+<code>derived-replaces-argument</code> the derived meta-command’s
+assignments to the argument alone. An abstract meta-command may now
+assign some parts of an argument and leave the rest to those derived
+from it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</p></li>
+<li><p><code>--resolve-open assignment-variable-element</code>
+(undefined 175): an assignment to an element of an array argument whose
+size is known only when the command is sent is refused by default; under
+<code>refuse-if-short</code> it is taken, and building a command whose
+array has no element there fails with the new run-time error
+<code>ShortArray</code> (<code>XTCE_PK_SHORT_ARRAY</code> in C), naming
+the argument, the place and the array’s size, in the run-time codec and
+the generated Rust, C and Python alike. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</p></li>
+<li><p>A <code>BlockMetaCommand</code> step may give a value to an
+element or member of an argument; the parts it leaves follow
+<code>--resolve-open block-step-values</code> part by part, and a part
+an assignment fixes follows <code>block-step-override</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/324">#324</a>)</p></li>
+<li><p><code>--resolve-open repeat-back-location:first-copy</code> reads
+a location from the container’s end or the next entry of an entry with a
+<code>RepeatEntry</code> as the end of its first copy, the others
+following it (undefined 177). (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/327">#327</a>)</p></li>
+<li><p><code>--resolve-open abstract-packet-check</code> (undefined
+178): under <code>abstract-packet:pack</code>, an abstract container
+with a check whose field only the containers derived from it hold is
+refused by default as unsupported, where it was refused as invalid
+before; <code>runtime-error</code> makes decoding or encoding a packet
+of that container alone fail with <code>Mismatch</code>, naming the
+check and its field; <code>ignore</code> reads and writes such a packet
+without the check, with a warning. Each holds in the generated Rust, C
+and Python and in the run-time codec. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/327">#327</a>)</p></li>
+<li><p>The segments of a container that make up all of it and share one
+<code>IncludeCondition</code>, a single segment of the whole container
+among them, put the container back together under that condition; 0.8.1
+refused them. Segments whose conditions differ are still refused. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</p></li>
+<li><p>An <code>IndirectParameterRefEntry</code> located from the next
+entry goes back from it when every parameter it can name has the same
+fixed size; 0.8.1 refused it, calling it an included container or
+segment. One whose parameters differ in size is refused with a message
+that names the indirect entry and the parameters’ sizes. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
@@ -612,6 +780,24 @@ holds, in the run-time codec and the generated Rust, C and Python alike;
 a size, an algorithm’s input or a selector that would need such a choice
 made as the packet is decoded is refused as not yet supported. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/326">#326</a>)</li>
+<li>An entry with an <code>IncludeCondition</code> located from the next
+entry (<code>referenceLocation="nextEntry"</code>) was refused as having
+no entry after it, though one followed. It is now placed back from that
+entry when its condition holds, and left out, with its distance, when it
+doesn’t. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/325">#325</a>)</li>
+<li>The copies of a <code>ParameterSegmentRefEntry</code> with no
+<code>order</code> and a <code>RepeatEntry</code> are successive
+segments of the value, in packet order (XTCE 1.3 schema, line 631). With
+an <code>Offset</code> between them, or under an
+<code>IncludeCondition</code> when they hold all of the value, they were
+left raw and the parameter had no value; they now make up the value, in
+the run-time codec and the generated Rust, C and Python.
+<code>--resolve-open segment-order:reject</code> didn’t refuse such
+copies, or the segments of a parameter under
+<code>IncludeCondition</code>s, as it refuses any value split into two
+or more segments; it does now. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
 <li>An <code>ArgumentAssignment</code> naming an element or member of an
 argument, such as <code>x[0]</code> or <code>x.m</code>, was refused as
 an assignment to an unknown argument, though XTCE allows such names.
@@ -625,7 +811,20 @@ pick the wrong case and data was silently dropped. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/183">#183</a>)</li>
 <li>The run-time codec reported algorithm outputs and validity by the
 identifiers generated code gives them, not by their XTCE names, so a
-lookup by name could silently find nothing. (<a
+lookup by name could silently find nothing.
+<code>Mission::derived</code> (<code>xtce_dyn_derived</code> in C,
+<code>derived</code> in C++ and Python) reported each algorithm output
+by its parameter’s generated identifier, and
+<code>Mission::validity</code> (<code>xtce_dyn_validity</code>,
+<code>validity</code>) each field by its own. The two differ where a
+name is reserved in generated code, such as <code>w</code>,
+<code>r</code>, <code>value</code> or <code>len</code> (reported as
+<code>w_</code>, <code>r_</code>, <code>value_</code>,
+<code>len_</code>), or isn’t in snake case, such as
+<code>seqCount</code> or <code>W</code> (reported as
+<code>seq_count</code>, <code>w</code>, or a longer name where two
+collide). Each is now reported by its name as the document gives it, as
+alarms already were; generated code keeps its identifiers. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/244">#244</a>)</li>
 <li>A container included once dropped its base containers’ error checks
 and transform algorithms, so a corrupt packet decoded cleanly and

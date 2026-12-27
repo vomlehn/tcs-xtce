@@ -87,6 +87,58 @@ fn seg(bits: i64, order: Option<i64>) -> String {
     )
 }
 
+/// Gives the XML of a ContainerSegmentRefEntry of `In` with an
+/// IncludeCondition: that a parameter is 1.
+///
+/// # Arguments
+///
+/// * `bits`  - Its sizeInBits.
+/// * `on`    - The parameter the condition compares.
+///
+/// # Returns
+///
+/// The XML.
+fn cond_seg(bits: i64, on: &str) -> String {
+    format!(
+        r#"<ContainerSegmentRefEntry containerRef="In" sizeInBits="{bits}">
+            <IncludeCondition><Comparison parameterRef="{on}" value="1"/>
+            </IncludeCondition></ContainerSegmentRefEntry>"#
+    )
+}
+
+/// Decodes a packet of `Out` with the run-time codec, giving which values
+/// it holds.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `data`  - The packet.
+/// * `names` - The parameters whose values to give.
+///
+/// # Returns
+///
+/// Each parameter's value, as Debug text, or `None` where the packet
+/// doesn't hold it.
+fn unpack_some(
+    m: &Mission,
+    data: &[u8],
+    names: &[&str],
+) -> Vec<Option<String>> {
+    let out = m.container(m.top(), "/Sat/Out").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(out, data, &mut scratch)
+        .unwrap_or_else(|e| panic!("{}", m.describe(&e)));
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    names
+        .iter()
+        .map(|n| {
+            let s = m.parameter(m.top(), &format!("/Sat/{n}")).unwrap();
+            store.get(s).map(|d| format!("{d:?}"))
+        })
+        .collect()
+}
+
 /// Decodes a packet of `Out` with the run-time codec.
 ///
 /// # Arguments
@@ -447,12 +499,16 @@ fn a_segment_left_with_no_bits_is_refused() {
 #[test]
 fn segments_that_cannot_be_put_together_are_refused() {
     let both = p("A") + &p("B");
-    // An IncludeCondition on a segment.
-    let cond = r#"<ContainerSegmentRefEntry containerRef="In" sizeInBits="8">
-        <IncludeCondition><Comparison parameterRef="X" value="1"/>
-        </IncludeCondition></ContainerSegmentRefEntry>"#;
-    let text = doc(&both, &(p("X") + &seg(8, None) + cond));
-    assert_unsupported(&text, "one of them has an IncludeCondition");
+    // An IncludeCondition on one segment and not the other, or different
+    // ones on the two: tcs-xtce doesn't yet put such segments together.
+    let differ = "their IncludeConditions aren't all the same";
+    let text = doc(&both, &(p("X") + &seg(8, None) + &cond_seg(8, "X")));
+    assert_unsupported(&text, differ);
+    let text = doc(
+        &both,
+        &(p("X") + &p("N") + &cond_seg(8, "X") + &cond_seg(8, "N")),
+    );
+    assert_unsupported(&text, differ);
     // A container whose size varies.
     let vary = r#"<ParameterRefEntry parameterRef="A"><RepeatEntry><Count>
         <DynamicValue><ParameterInstanceRef parameterRef="N"/>
@@ -483,4 +539,101 @@ fn a_segment_of_its_own_container_is_a_loop() {
     let text = doc(&p("A"), &(p("B") + &seg(8, None)))
         .replace(r#"containerRef="In""#, r#"containerRef="Out""#);
     xtce::assert_loop(&text, "container includes itself, a loop");
+}
+
+#[test]
+fn segments_sharing_one_condition_make_up_the_container() {
+    // Every segment of In has the same IncludeCondition: In is put back
+    // together under it, there when X is 1 and absent otherwise.
+    let text = doc(
+        &(p("A") + &p("B")),
+        &(p("X") + &cond_seg(8, "X") + &p("N") + &cond_seg(8, "X")),
+    );
+    let m = runtime(&text, "");
+    let names = ["X", "A", "N", "B"];
+    let got = unpack_some(&m, &[1, 0xa1, 7, 0xb2], &names);
+    let want: Vec<Option<String>> =
+        ints(&[1, 0xa1, 7, 0xb2]).into_iter().map(Some).collect();
+    assert_eq!(got, want);
+    let got = unpack_some(&m, &[0, 7], &names);
+    let want = [
+        Some(ints(&[0])[0].clone()),
+        None,
+        Some(ints(&[7])[0].clone()),
+        None,
+    ];
+    assert_eq!(got, want);
+    for data in [&[1, 0xa1, 7, 0xb2][..], &[0, 7]] {
+        let back = round_trip(&m, "/Sat/Out", false, data).unwrap();
+        assert_eq!(back, data);
+    }
+    // The packet holds In's parameters, not raw segments.
+    let mm = compile(&text);
+    let names = xtce::local_names(&mm, xtce::node(&mm, "Out"));
+    assert!(!names.iter().any(|n| n.contains("Segment")), "{names:?}");
+}
+
+#[test]
+fn one_segment_under_a_condition_is_the_whole_container() {
+    // A single 16-bit segment holds all of In, under its condition.
+    let text = doc(&(p("A") + &p("B")), &(p("X") + &cond_seg(16, "X")));
+    let m = runtime(&text, "");
+    let got = unpack_some(&m, &[1, 0xa1, 0xb2], &["A", "B"]);
+    let want: Vec<Option<String>> =
+        ints(&[0xa1, 0xb2]).into_iter().map(Some).collect();
+    assert_eq!(got, want);
+    assert_eq!(unpack_some(&m, &[0], &["A", "B"]), [None, None]);
+    let back = round_trip(&m, "/Sat/Out", false, &[1, 5, 6]).unwrap();
+    assert_eq!(back, [1, 5, 6]);
+}
+
+#[test]
+fn a_shared_condition_reading_a_value_between_segments_is_refused() {
+    // X is read again between the segments, so that the condition they
+    // share may hold for one and not the other.
+    let text = doc(
+        &(p("A") + &p("B")),
+        &(p("X") + &cond_seg(8, "X") + &p("X") + &cond_seg(8, "X")),
+    );
+    let got = resolved(&text, "instance-zero:last").unwrap_err();
+    assert!(
+        got.contains(
+            "the segments of container /Sat/In share an IncludeCondition \
+             that reads X, which is read after the first of them"
+        ),
+        "{got}"
+    );
+}
+
+#[test]
+fn a_command_puts_the_container_together_under_one_condition_too() {
+    // Both segments of In have the IncludeCondition that argument N is 1.
+    let cond_seg = r#"<ContainerSegmentRefEntry containerRef="/Sat/In"
+        sizeInBits="8"><IncludeCondition><Comparison value="1">
+        <ArgumentInstanceRef argumentRef="N"/></Comparison>
+        </IncludeCondition></ContainerSegmentRefEntry>"#;
+    let text = mission(
+        &format!(
+            r#"{PARAMETERS}<ContainerSet><SequenceContainer name="In">
+              <EntryList>{}</EntryList></SequenceContainer></ContainerSet>"#,
+            p("A") + &p("B")
+        ),
+        &format!(
+            r#"<ArgumentTypeSet><IntegerArgumentType name="AU8"
+              signed="false"><IntegerDataEncoding sizeInBits="8"/>
+              </IntegerArgumentType></ArgumentTypeSet>
+              <MetaCommandSet>{}</MetaCommandSet>"#,
+            command(
+                "Cmd",
+                r#"<Argument name="N" argumentTypeRef="AU8"/>"#,
+                &(r#"<ArgumentRefEntry argumentRef="N"/>"#.to_string()
+                    + cond_seg
+                    + cond_seg)
+            )
+        ),
+    );
+    let m = runtime(&text, "");
+    let back = round_trip(&m, "/Sat/Cmd", true, &[1, 5, 6]).unwrap();
+    assert_eq!(back, [1, 5, 6]);
+    assert_eq!(round_trip(&m, "/Sat/Cmd", true, &[0]).unwrap(), [0]);
 }

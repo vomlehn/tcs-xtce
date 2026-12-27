@@ -28,13 +28,13 @@ use super::{prefixed, qname, Compiler, Key, Result};
 pub(super) struct Sending {
     /// Its transmission constraints, in the order `--resolve-open
     /// sending-inheritance` reads (contradictory 90).
-    pub constraints: Vec<Constraint>,
+    pub(crate) constraints: Vec<Constraint>,
     /// Its Interlock, its own or its nearest base's.
-    pub interlock: Option<Interlock>,
+    pub(crate) interlock: Option<Interlock>,
     /// Its parameters to set.
-    pub to_set: Vec<ParameterToSet>,
+    pub(crate) to_set: Vec<ParameterToSet>,
     /// Its parameters whose alarms it suspends.
-    pub suspensions: Vec<AlarmSuspension>,
+    pub(crate) suspensions: Vec<AlarmSuspension>,
 }
 
 /// The stages verificationProgressPercentage applies to, as the schema's

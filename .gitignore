@@ -75,6 +75,9 @@ __pycache__/
 /rust/tests/mission/assign_parts.rs
 /rust/tests/mission/binary_alarm*.rs
 /rust/tests/mission/repeat_encode_*.rs
+/rust/tests/mission/repeat_back_*.rs
+/rust/tests/mission/abstract_check_*.rs
+/rust/tests/mission/*.rs.err
 /rust/tests/mission/undefined_arithmetic_*.rs
 /rust/tests/mission/nul_width.rs
 /rust/tests/mission/unlisted_alarm_*.rs
@@ -84,6 +87,10 @@ __pycache__/
 /rust/tests/mission/segment_bits_*.rs
 /rust/tests/mission/validity_withhold_*.rs
 /rust/tests/mission/math_raw_operand.rs
+/rust/tests/mission/unplaced_argument.rs
+/rust/tests/mission/constant_changed.rs
+/rust/tests/mission/assignment_points.rs
+/rust/tests/mission/segments_whole.rs
 /rust/tests/mission/indirect_instances.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h

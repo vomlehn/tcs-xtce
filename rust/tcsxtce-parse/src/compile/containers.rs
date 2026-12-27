@@ -13,7 +13,7 @@ use crate::xml::XmlElement;
 use super::bind::{dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::commands::{and_text, asserted};
-use super::container_segments::Planned;
+use super::container_segments::{Planned, SegCond};
 use super::criteria::{
     entry_text, set_inputs, ArgKey, CondOf, CritRef, Pruned, XRef,
     INCLUDE_OUTSIDE,
@@ -33,8 +33,8 @@ use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
     CopyBody, CopyField, Count, Criterion, DynSize, Encoding, EndSeek, Error,
-    Fill, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node, Pad,
-    PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
+    Fill, FirstCopy, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node,
+    Pad, PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
     TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
 use crate::model::{Alt, Choice};
@@ -52,7 +52,7 @@ type Group = (String, Shared<Local>, Option<i64>, Vec<Part>);
 
 /// The segments of an entry list, as `one_segment` collects them.
 #[derive(Default)]
-pub struct Segs {
+pub(crate) struct Segs {
     /// How many segments of each thing there have been.
     counts: HashMap<String, i64>,
     /// The values still incomplete, in the order first seen: each one's
@@ -60,7 +60,7 @@ pub struct Segs {
     groups: Vec<Group>,
     /// The containers the entry list holds the whole of, by qualified
     /// name, and how each is put back together from its segments.
-    pub planned: HashMap<String, Planned>,
+    pub(crate) planned: HashMap<String, Planned>,
 }
 
 /// The names of the algorithms that transform the bits of a container's
@@ -74,7 +74,7 @@ pub struct Segs {
 ///
 /// The from-binary and to-binary names, either `None` if missing, or
 /// `None` if it has neither.
-pub fn container_transform(
+pub(crate) fn container_transform(
     be: &x::ContainerBinaryDataEncodingType,
 ) -> Option<(Option<String>, Option<String>)> {
     let fa = be
@@ -106,7 +106,7 @@ type Covering<'a> = (Bin<'a>, Key, String);
 /// # Returns
 ///
 /// Whether it has.
-pub fn has_transform(be: Bin<'_>) -> bool {
+pub(crate) fn has_transform(be: Bin<'_>) -> bool {
     be.is_some_and(|b| container_transform(b).is_some())
 }
 
@@ -124,7 +124,7 @@ pub fn has_transform(be: Bin<'_>) -> bool {
 /// # Returns
 ///
 /// Whether a base declares an entry.
-pub fn inherits_entries(
+pub(crate) fn inherits_entries(
     chain: &[(Key, &x::SequenceContainerType, Key)],
 ) -> bool {
     chain.split_last().is_some_and(|(_, bases)| {
@@ -144,7 +144,7 @@ pub fn inherits_entries(
 /// # Returns
 ///
 /// Whether they hold one.
-pub fn holds_entries(items: &[Item], recs: &Records) -> bool {
+pub(crate) fn holds_entries(items: &[Item], recs: &Records) -> bool {
     walk(items, true, recs).iter().any(|i| {
         matches!(
             i,
@@ -154,7 +154,7 @@ pub fn holds_entries(items: &[Item], recs: &Records) -> bool {
 }
 
 /// What an entry located from its container's end takes.
-pub enum EndSized {
+pub(crate) enum EndSized {
     /// A value's bits: its type's fixed size, or the span its count
     /// gives.
     Value(Shared<Local>),
@@ -181,7 +181,7 @@ pub enum EndSized {
 /// # Errors
 ///
 /// Unsupported, if its size varies.
-pub fn included_sized(
+pub(crate) fn included_sized(
     got: &[Item],
     name: &str,
     where_: &str,
@@ -199,6 +199,62 @@ pub fn included_sized(
     }
 }
 
+/// Gives the location from the end of a packet whose size varies of the
+/// last copy of an entry with a RepeatEntry, where `--resolve-open
+/// repeat-back-location:first-copy` places its first copy there
+/// (undefined 177): the copies after the first, and the gaps before
+/// them, lie within that distance, before the packet's end.
+///
+/// # Arguments
+///
+/// * `es`     - The entry's EndSeek, from the first copy's end.
+/// * `rest`   - The bits of the copies after the first, with the gaps
+///              before them, or `None` where a value gives them.
+/// * `where_` - What the container is, for error messages.
+///
+/// # Returns
+///
+/// The EndSeek from the last copy's end.
+///
+/// # Errors
+///
+/// Unsupported, if values give the distance or the copies' bits, which
+/// tcs-xtce doesn't support yet under this reading, or the copies after
+/// the first take more than the distance, which would end them after the
+/// packet.
+fn first_copy_tail(
+    es: &EndSeek,
+    rest: Option<i64>,
+    where_: &str,
+) -> Result<EndSeek> {
+    let (Count::Int(o), Some(rest)) = (&es.offset, rest) else {
+        return unsupported(format!(
+            "{where_}: an entry with a RepeatEntry located from the end of a \
+             packet whose size varies, under \x02--resolve-open \
+             repeat-back-location:first-copy, whose distance from the end, \
+             count of copies or gap between copies a value gives, which \
+             tcs-xtce doesn't support yet under that reading (undefined \
+             177): give them as fixed values, or give \x01--resolve-open \
+             repeat-back-location:last-copy"
+        ));
+    };
+    if rest > *o {
+        return unsupported(format!(
+            "{where_}: an entry with a RepeatEntry located {o} bits from the \
+             end of a packet whose size varies, whose copies after the \
+             first take {rest} bits with the gaps between them, so that \
+             under \x02--resolve-open repeat-back-location:first-copy they \
+             would end after the packet (undefined 177); locate it at \
+             least {rest} bits from the end, or give \x01--resolve-open \
+             repeat-back-location:last-copy"
+        ));
+    }
+    Ok(EndSeek {
+        offset: Count::Int(o - rest),
+        ..es.clone()
+    })
+}
+
 /// Puts what places an entry from its container's end in place of the
 /// EndSeek that ends a list of items, or removes the EndSeek when the
 /// entry is placed after the one before it.
@@ -207,7 +263,7 @@ pub fn included_sized(
 ///
 /// * `out`   - The items, the last an EndSeek.
 /// * `place` - What places the entry, if anything does before it.
-pub fn put_place(out: &mut Vec<Item>, place: Option<Item>) {
+pub(crate) fn put_place(out: &mut Vec<Item>, place: Option<Item>) {
     match place {
         Some(p) => *out.last_mut().expect("an EndSeek") = p,
         None => {
@@ -226,7 +282,7 @@ pub fn put_place(out: &mut Vec<Item>, place: Option<Item>) {
 /// # Returns
 ///
 /// `bits`, or else the value of its repeated segments, whose size varies.
-pub fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
+pub(crate) fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
     if let Some(b) = bits {
         return EndSized::Bits(b);
     }
@@ -239,9 +295,27 @@ pub fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
         .unwrap_or(EndSized::Bits(0))
 }
 
+/// Gives the bits of a parameter's encoding that its segments hold: not
+/// the padding `binary-span:whole-bytes` puts after binary data when it
+/// is laid out whole (incomplete 6).
+///
+/// # Arguments
+///
+/// * `vt` - The parameter's type.
+///
+/// # Returns
+///
+/// The bits, or `None` if they are known only when it is decoded.
+fn segment_total(vt: &VType) -> Option<i64> {
+    match &vt.enc {
+        Encoding::Binary(b) if !b.variable() => Some(b.bits),
+        _ => fixed_bits(vt),
+    }
+}
+
 /// A segment entry, of any of the three kinds.
 #[derive(Clone, Copy)]
-pub enum SegRef<'b> {
+pub(crate) enum SegRef<'b> {
     /// A ParameterSegmentRefEntry.
     Param(&'b x::ParameterSegmentRefEntryType),
     /// A ContainerSegmentRefEntry.
@@ -262,7 +336,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It.
-    pub fn size_in_bits(&self) -> i64 {
+    pub(crate) fn size_in_bits(&self) -> i64 {
         match self {
             SegRef::Param(e) => e.size_in_bits,
             SegRef::Container(e) => e.size_in_bits,
@@ -278,7 +352,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It, if given.
-    pub fn order(&self) -> Option<i64> {
+    pub(crate) fn order(&self) -> Option<i64> {
         match self {
             SegRef::Param(e) => e.order,
             SegRef::Container(e) => e.order,
@@ -294,7 +368,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// It, if given.
-    pub fn repeat(&self) -> Option<RepeatRef<'b>> {
+    pub(crate) fn repeat(&self) -> Option<RepeatRef<'b>> {
         match *self {
             SegRef::Param(e) => RepeatRef::of(e.repeat_entry.as_ref()),
             SegRef::Container(e) => RepeatRef::of(e.repeat_entry.as_ref()),
@@ -310,7 +384,7 @@ impl<'b> SegRef<'b> {
     /// # Returns
     ///
     /// Its reference, or `None` for a container or stream segment.
-    pub fn parameter_ref(&self) -> Option<&'b str> {
+    pub(crate) fn parameter_ref(&self) -> Option<&'b str> {
         match *self {
             SegRef::Param(e) => Some(&e.parameter_ref),
             SegRef::AParam(e) => Some(&e.parameter_ref),
@@ -321,7 +395,7 @@ impl<'b> SegRef<'b> {
 
 /// An IndirectParameterRefEntry, of telemetry or a command: its
 /// aliasNameSpace, its RepeatEntry, if any, and its ParameterInstance.
-pub type Indirect<'b> = (
+pub(crate) type Indirect<'b> = (
     Option<&'b str>,
     Option<RepeatRef<'b>>,
     &'b x::ParameterInstanceRefType,
@@ -338,6 +412,8 @@ struct Entry<'b> {
     /// What it refers to, as written; `None` for an
     /// IndirectParameterRefEntry.
     name: Option<&'b str>,
+    /// Its RepeatEntry.
+    rp: Option<RepeatRef<'b>>,
 }
 
 /// Views an entry's common parts.
@@ -358,6 +434,7 @@ fn entry(ch: &x::EntryListChoice) -> Entry<'_> {
                 cond: $v.include_condition.as_ref(),
                 kind: $kind,
                 name: $name,
+                rp: RepeatRef::of($v.repeat_entry.as_ref()),
             }
         };
     }
@@ -405,7 +482,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names none.
-    pub fn any_container_key(
+    pub(crate) fn any_container_key(
         &self,
         ref_: &str,
         path: &[String],
@@ -437,7 +514,11 @@ impl<'a> Compiler<'a> {
     /// telemetry-command-container:reject` says (contradictory 23). Under
     /// `tc_family`, Unsupported for a meta-command's CommandContainer,
     /// whose arguments a container decoded on its own has no values for.
-    pub fn container_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
+    pub(crate) fn container_key(
+        &self,
+        ref_: &str,
+        path: &[String],
+    ) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
         if self.tc_family {
             if self.tc_containers.contains(&key) {
@@ -493,7 +574,7 @@ impl<'a> Compiler<'a> {
     ///
     /// That BinaryEncoding, if any, and the key of the SpaceSystem of the
     /// container that has it.
-    pub fn sized(&self, key: &Key) -> (Bin<'a>, Key) {
+    pub(crate) fn sized(&self, key: &Key) -> (Bin<'a>, Key) {
         let table = self.container_table(false);
         let (mut path, mut sc) = table.get(key).unwrap().clone();
         let mut seen = vec![key.clone()];
@@ -529,7 +610,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, naming the issue, where `reject` refuses it.
-    pub fn derived_check_span(
+    pub(crate) fn derived_check_span(
         &self,
         be: Bin<'_>,
         inherits: bool,
@@ -552,6 +633,183 @@ impl<'a> Compiler<'a> {
              container, or only this container's own entries (undefined \
              159)",
         )
+    }
+
+    /// Refuses, under `--resolve-open packet-data-source:reject`
+    /// (undefined 170), an entry that places a parameter whose
+    /// ParameterProperties give dataSource derived, local or ground: XTCE
+    /// defines those sources as values that don't come from telemetry and
+    /// says nothing of such a parameter in a container.
+    /// `decode-as-telemetered` decodes and encodes it as a telemetered
+    /// parameter;
+    /// `--match-implementation packet-data-source:yamcs` does so for a
+    /// ground parameter alone, as Yamcs does. A constant, which the Green
+    /// Book calls "an unchanging telemetered value", and a parameter with
+    /// no dataSource are telemetered, and pass.
+    ///
+    /// # Arguments
+    ///
+    /// * `pref`   - The parameter, as the entry names it.
+    /// * `path`   - The key of the SpaceSystem the entry is written in.
+    /// * `where_` - What the container is, for the message.
+    /// * `entry`  - The entry, such as `entry 2, a ParameterRefEntry of D`.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the reference doesn't resolve; Unsupported, naming the
+    /// issue, where `reject` refuses it.
+    pub fn placed_source(
+        &self,
+        pref: &str,
+        path: &[String],
+        where_: &str,
+        entry: &str,
+    ) -> Result<()> {
+        use x::TelemetryDataSourceType as T;
+        const TAG: &str = "packet-data-source";
+        let pkey = self.resolve_param(pref, path)?;
+        let source = self
+            .params
+            .get(&pkey)
+            .and_then(|(_, p)| p.parameter_properties.as_ref())
+            .and_then(|pp| pp.data_source);
+        let (name, meaning) = match source {
+            Some(T::Derived) => {
+                ("derived", "one calculated, usually by an Algorithm")
+            }
+            Some(T::Local) => {
+                ("local", "one used purely by the software locally")
+            }
+            Some(T::Ground) => (
+                "ground",
+                "one generated by an asset which is not the spacecraft",
+            ),
+            _ => return Ok(()),
+        };
+        let yamcs = source == Some(T::Ground)
+            && self.resolve.departs(TAG) == Some("ground-telemetered");
+        if yamcs || !self.resolve.is(TAG, "reject") {
+            return Ok(());
+        }
+        let also = if source == Some(T::Ground) {
+            format!(
+                "; \u{1}--match-implementation {TAG}:yamcs reads a ground \
+                 parameter as telemetered, as Yamcs does"
+            )
+        } else {
+            String::new()
+        };
+        crate::resolve::rejected(
+            TAG,
+            where_,
+            &format!(
+                "{entry} places parameter {}, whose ParameterProperties give \
+                 dataSource=\"{name}\". The XTCE schema defines a {name} \
+                 parameter as {meaning}, and says nothing of one in a \
+                 container; the Green Book (CCSDS 660.1-G-2, 4.3.2.2.5.9, \
+                 pp. 4-37 and 4-38) says such values are not supplied \
+                 through telemetry directly (undefined 170){also}",
+                qname(&pkey)
+            ),
+        )
+    }
+
+    /// Readies, under `--resolve-open constant-changed:runtime-error`
+    /// (undefined 176), the check decoding makes of a parameter whose
+    /// ParameterProperties give dataSource constant, which an entry
+    /// places: that the packet's value is the parameter's current value,
+    /// its initialValue until a current value table keeps another. The
+    /// Green Book calls a constant "an unchanging telemetered value";
+    /// XTCE doesn't say what a packet that holds another value of one
+    /// means. Under `update`, and under `--match-implementation
+    /// constant-changed:yamcs`, which keeps the first value as the
+    /// current one but delivers each packet's, nothing is checked.
+    ///
+    /// # Arguments
+    ///
+    /// * `pref`   - The parameter, as the entry names it.
+    /// * `path`   - The key of the SpaceSystem the entry is written in.
+    /// * `where_` - What the container is, for the message.
+    /// * `entry`  - The entry, such as `entry 2, a ParameterRefEntry of K`.
+    /// * `items`  - The items the entry compiled to, which hold the
+    ///              parameter's value once it is whole.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the reference doesn't resolve; Unsupported where the
+    /// check isn't supported yet: for a parameter with no initialValue,
+    /// whose current value nothing gives until a current value table is
+    /// kept, for an aggregate initialValue that leaves a member without
+    /// a value, and for a float initialValue its encoding can't hold.
+    pub fn placed_constant(
+        &mut self,
+        pref: &str,
+        path: &[String],
+        where_: &str,
+        entry: &str,
+        items: &[Item],
+    ) -> Result<()> {
+        use x::TelemetryDataSourceType as T;
+        const TAG: &str = "constant-changed";
+        let pkey = self.resolve_param(pref, path)?;
+        let source = self
+            .params
+            .get(&pkey)
+            .and_then(|(_, p)| p.parameter_properties.as_ref())
+            .and_then(|pp| pp.data_source);
+        if source != Some(T::Constant)
+            || !self.resolve.is(TAG, "runtime-error")
+            || self.resolve.departs(TAG).is_some()
+        {
+            return Ok(());
+        }
+        let key = qname(&pkey);
+        let locals: Vec<Shared<Local>> = walk(items, true, &self.recs)
+            .into_iter()
+            .filter_map(|it| match it {
+                Item::Value(v) if v.local.get(&self.recs).key == key => {
+                    Some(v.local)
+                }
+                _ => None,
+            })
+            .collect();
+        let what = format!(
+            "{where_}: {entry} places parameter {key}, whose \
+             ParameterProperties give dataSource=\"constant\""
+        );
+        let relax = format!(
+            "\u{2}--resolve-open {TAG}:runtime-error checks that a \
+             packet's value of it is its current value (undefined 176), \
+             and tcs-xtce doesn't support that check here yet: give \
+             \u{1}--resolve-open {TAG}:update to take each packet's value \
+             instead"
+        );
+        for lc in locals {
+            let l = lc.get(&self.recs);
+            let vt = l.vt().clone();
+            let Some(initial) = l.initial.clone() else {
+                return unsupported(format!(
+                    "{what}, and no initialValue, so it has no current \
+                     value until a current value table keeps one, which \
+                     tcs-xtce doesn't yet. {relax}"
+                ));
+            };
+            if let Some(gap) = unset_member(&vt, &initial) {
+                return unsupported(format!(
+                    "{what}, whose initialValue gives member {gap} no \
+                     value, so its current value is incomplete. {relax}"
+                ));
+            }
+            if let Some(why) = float_unheld(&vt, &initial) {
+                return unsupported(format!("{what}, {why}. {relax}"));
+            }
+            let mut v = crate::dynxtce::interp::template(&vt);
+            crate::dynxtce::interp::lit_assign(&mut v, &vt, &initial);
+            let mut text = String::new();
+            crate::dynxtce::interp::describe(&vt, &v, &mut text);
+            lc.get_mut(&mut self.recs).constant = Some(text);
+        }
+        Ok(())
     }
 
     /// Applies `--resolve-open derived-transform-span` (undefined 160) to
@@ -582,7 +840,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, naming the issue, where `reject` refuses it, or
     /// `whole-container` is given for a container no ContainerRefEntry
     /// includes.
-    pub fn own_transform(
+    pub(crate) fn own_transform(
         &self,
         be: Bin<'_>,
         inherits: bool,
@@ -661,7 +919,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, naming undefined 74, for such a check.
-    pub fn base_checks_into_own(
+    pub(crate) fn base_checks_into_own(
         &self,
         chain: &[(Key, &x::SequenceContainerType, Key)],
         what: &str,
@@ -819,7 +1077,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// Their keys.
-    pub fn derived_keys(&mut self) -> &HashSet<Key> {
+    pub(crate) fn derived_keys(&mut self) -> &HashSet<Key> {
         if self.derived.is_none() {
             let mut out = HashSet::new();
             for key in self.containers.keys().to_vec() {
@@ -849,7 +1107,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// Their keys.
-    pub fn candidate_keys(&mut self) -> &HashSet<Key> {
+    pub(crate) fn candidate_keys(&mut self) -> &HashSet<Key> {
         if self.candidates.is_none() {
             let mut out = HashSet::new();
             if !self.resolve.is("dynamic-match", "reject") {
@@ -1104,7 +1362,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if an entry uses something not supported; Cycle, if a
     /// container includes itself.
-    pub fn tm_items(
+    pub(crate) fn tm_items(
         &mut self,
         sc: &'a x::SequenceContainerType,
         path: &Key,
@@ -1123,14 +1381,17 @@ impl<'a> Compiler<'a> {
         )?;
         let be = sc.binary_encoding.as_ref();
         self.check_locations(be, &where_)?;
-        let cs: Vec<(SegRef<'a>, bool)> = sc
+        let cs: Vec<(SegRef<'a>, SegCond)> = sc
             .entry_list
             .items
             .iter()
             .filter_map(|ch| match ch {
-                E::ContainerSegmentRefEntry(e) => {
-                    Some((SegRef::Container(e), e.include_condition.is_some()))
-                }
+                E::ContainerSegmentRefEntry(e) => Some((
+                    SegRef::Container(e),
+                    e.include_condition
+                        .as_ref()
+                        .map(|c| CritRef::match_criteria(c).xml_text()),
+                )),
                 _ => None,
             })
             .collect();
@@ -1154,7 +1415,8 @@ impl<'a> Compiler<'a> {
                             &format!("{w}: container includes itself, a loop"),
                         ));
                     }
-                    c.include_once(&k, stack, inner, &w, false)
+                    let cond = e.include_condition.is_some();
+                    c.include_once(&k, stack, inner, &w, cond)
                 },
             )?;
         }
@@ -1186,6 +1448,8 @@ impl<'a> Compiler<'a> {
                 None,
             )?;
             let mut out = loc;
+            let text = entry_text(n + 1, en.kind, en.name);
+            self.repeat_back(&mut out, en.rp, path, &where_, &text)?;
             match ch {
                 E::ParameterSegmentRefEntry(_)
                 | E::ContainerSegmentRefEntry(_)
@@ -1206,7 +1470,7 @@ impl<'a> Compiler<'a> {
                         path,
                         &where_,
                         &mut segs,
-                        cond.is_some(),
+                        cond.as_deref(),
                         scope,
                         None,
                     )?;
@@ -1302,6 +1566,19 @@ impl<'a> Compiler<'a> {
                         None,
                     )?;
                 }
+            }
+            // A parameter whose dataSource isn't telemetered (undefined
+            // 170), once the entry is otherwise read.
+            if let (
+                E::ParameterRefEntry(_)
+                | E::ArrayParameterRefEntry(_)
+                | E::ParameterSegmentRefEntry(_),
+                Some(pref),
+            ) = (ch, en.name)
+            {
+                let entry = entry_text(n + 1, en.kind, en.name);
+                self.placed_source(pref, path, &where_, &entry)?;
+                self.placed_constant(pref, path, &where_, &entry, &out)?;
             }
             let refuse = self.resolve.is("overlap", "runtime-error");
             let after = self.resolve.is("next-self-sized", "after-previous");
@@ -1451,7 +1728,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::tm_items`]; Cycle, if it includes itself.
-    pub fn include_once(
+    pub(crate) fn include_once(
         &mut self,
         ckey: &Key,
         stack: &[Key],
@@ -1856,7 +2133,7 @@ impl<'a> Compiler<'a> {
     ///
     /// As [`Compiler::check`].
     #[allow(clippy::too_many_arguments)] // the checks and where they apply
-    pub fn included_edc(
+    pub(crate) fn included_edc(
         &mut self,
         be: Bin<'a>,
         path: &Key,
@@ -1902,8 +2179,11 @@ impl<'a> Compiler<'a> {
 
     /// Gives the items for a segment entry. The segments of a parameter in
     /// one entry list that make up its whole encoding (at most 64 bits)
-    /// are assembled into the value; container and stream segments, and
-    /// segments with an IncludeCondition, are always fields of their own.
+    /// are assembled into the value, the copies of a repeated entry among
+    /// them, as are those of one entry with an IncludeCondition that make
+    /// up all of it; the segments of a container the entry list holds the
+    /// whole of put it back together; other segments, and every stream
+    /// segment, are fields of their own.
     ///
     /// # Arguments
     ///
@@ -1911,7 +2191,7 @@ impl<'a> Compiler<'a> {
     /// * `path`    - The key of the SpaceSystem it is in.
     /// * `where_`  - What it is in, for error messages.
     /// * `segs`    - The entry list's incomplete parameters and counts.
-    /// * `cond`    - Whether the entry has an IncludeCondition.
+    /// * `terms`   - The entry's IncludeCondition, compiled, if it has one.
     /// * `scope`   - The values read so far; grows.
     /// * `arg_key` - In a command, gives the key of an argument.
     ///
@@ -1922,18 +2202,22 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if its order is below 1; Unsupported, if a repeated
-    /// segment has a Count that isn't positive, or a segment is invalid.
+    /// segment has a Count that isn't positive, a segment is invalid, the
+    /// copies of a parameter's entry without an order are repeated or
+    /// spaced as a value says, or `--resolve-open segment-order:reject`
+    /// refuses a parameter split into segments.
     #[allow(clippy::too_many_arguments)] // a segment and the packet's context
-    pub fn segment(
+    pub(crate) fn segment(
         &mut self,
         e: SegRef<'_>,
         path: &Key,
         where_: &str,
         segs: &mut Segs,
-        cond: bool,
+        terms: Option<&[Term]>,
         scope: &mut Vec<Shared<Local>>,
         arg_key: ArgKey<'_>,
     ) -> Result<Vec<Item>> {
+        let cond = terms.is_some();
         // The schema makes order a PositiveLongType, at least 1, though
         // its annotations call the first segment order="0" (contradictory
         // 20).
@@ -1946,33 +2230,76 @@ impl<'a> Compiler<'a> {
             ));
         }
         self.note_container_segment(e, path, where_)?;
-        if let Some(got) = self.planned_segment(e, path, where_, segs, scope)? {
+        if let Some(got) =
+            self.planned_segment(e, path, where_, segs, scope, terms)?
+        {
             return Ok(got);
         }
         let Some(rp) = e.repeat() else {
+            let whole = self.whole_under_condition(e, path, segs, cond, 1)?;
             return self.one_segment(
                 e,
                 path,
                 where_,
                 segs,
-                cond,
+                cond && !whole,
                 scope,
                 e.order().map(|o| (o, 0)),
             );
         };
         let (count, gap) = self.repeat_values(rp, path, where_)?;
-        if let (IntValue::Int(c), IntValue::Int(0)) = (&count, &gap) {
-            let mut out = Vec::new();
-            self.refuse_segment_repeat_order(e, *c, cond, where_)?;
-            for i in 0..*c {
-                let order = e.order().map(|o| (o, i));
-                out.extend(
-                    self.one_segment(
-                        e, path, where_, segs, cond, scope, order,
-                    )?,
-                );
+        self.refuse_repeated_split(e, path, &count, where_)?;
+        // The bits of the value the copies may make up, for an entry
+        // without an order attribute: which parts of the value the
+        // copies of one with an order are is undefined 87's.
+        let total = match e.parameter_ref().filter(|_| e.order().is_none()) {
+            Some(pref) => {
+                let local = self.param_local(pref, path)?;
+                segment_total(local.get(&self.recs).vt()).filter(|t| *t <= 64)
             }
-            return Ok(out);
+            None => None,
+        };
+        // A parameter's copies, without an order attribute, are
+        // successive segments of its value, in packet order (the
+        // annotation of ParameterSegmentRefEntryType, XTCE 1.3 schema,
+        // line 631: "parameter segments happen sequentially in time");
+        // the bits of an Offset between them aren't the value's. Copies
+        // with an Offset are segments so only of a value they can make
+        // up; others stay a list of raw segments.
+        if let (IntValue::Int(c), IntValue::Int(g)) = (&count, &gap) {
+            let (c, g) = (*c, *g);
+            let whole = self.whole_under_condition(e, path, segs, cond, c)?;
+            let cond = cond && !whole;
+            if g == 0 || (g > 0 && total.is_some() && !cond) {
+                let mut out = Vec::new();
+                self.refuse_segment_repeat_order(e, c, cond, where_)?;
+                for i in 0..c {
+                    if i > 0 && g > 0 {
+                        out.push(Item::Pad(Pad { bits: g }));
+                    }
+                    let order = e.order().map(|o| (o, i));
+                    out.extend(self.one_segment(
+                        e, path, where_, segs, cond, scope, order,
+                    )?);
+                }
+                return Ok(out);
+            }
+        }
+        let varies = match (&count, &gap) {
+            (IntValue::Int(_), IntValue::Int(_)) => None,
+            (IntValue::Int(_), _) => Some("as far apart as a value says"),
+            _ => Some("as many times as a value says"),
+        };
+        if let (Some(total), Some(varies)) = (total, varies) {
+            return unsupported(format!(
+                "{where_}: segments of {} repeated {varies}: XTCE makes the \
+                 repeats successive segments of its {total}-bit value, \
+                 which tcs-xtce doesn't yet put together when how many \
+                 there are, or how far apart, is known only when the \
+                 packet is decoded; give the RepeatEntry a FixedValue \
+                 Count and Offset",
+                self.segment_ref(e, path)?
+            ));
         }
         let r = self.segment_ref(e, path)?;
         let k0 = *segs.counts.get(&r).unwrap_or(&0);
@@ -1986,6 +2313,105 @@ impl<'a> Compiler<'a> {
             local: lc,
             assembled: 0,
         })])
+    }
+
+    /// Refuses, under `--resolve-open segment-order:reject`, a parameter
+    /// split into two or more segments, as which of them holds its most
+    /// significant bits is read both ways (contradictory 20).
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The parameter's qualified name.
+    /// * `where_` - What holds its segments, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`.
+    fn refuse_segment_order(&self, r: &str, where_: &str) -> Result<()> {
+        if !self.resolve.is("segment-order", "reject") {
+            return Ok(());
+        }
+        crate::resolve::rejected(
+            "segment-order",
+            where_,
+            &format!(
+                "{r} is split into segments, and which of them holds its \
+                 most significant bits is read both ways (contradictory 20)"
+            ),
+        )
+    }
+
+    /// Refuses, under `--resolve-open segment-order:reject`, a
+    /// parameter's segment entry repeated, or repeated as many times as a
+    /// value says: its copies are two or more segments of the value, or
+    /// may be. Other segment entries are left alone.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The entry.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `count`  - How many copies there are.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, for such an entry; or if its
+    /// parameterRef doesn't resolve.
+    fn refuse_repeated_split(
+        &self,
+        e: SegRef<'_>,
+        path: &Key,
+        count: &IntValue,
+        where_: &str,
+    ) -> Result<()> {
+        if e.parameter_ref().is_none()
+            || matches!(count, IntValue::Int(c) if *c < 2)
+        {
+            return Ok(());
+        }
+        self.refuse_segment_order(&self.segment_ref(e, path)?, where_)
+    }
+
+    /// Tells whether a parameter's segment entry under an IncludeCondition
+    /// holds the whole of the parameter's value by itself: its copies add
+    /// up to exactly the bits of its encoding, of at most 64 bits, and
+    /// the entry list has no segments of it before. The value is then
+    /// put together under that one condition, as one without a condition
+    /// is.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`      - The entry.
+    /// * `path`   - The key of the SpaceSystem it is in.
+    /// * `segs`   - The entry list's segments so far.
+    /// * `cond`   - Whether the entry has an IncludeCondition.
+    /// * `copies` - How many copies of it there are.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does; false for an entry with no condition.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if its parameterRef doesn't resolve.
+    fn whole_under_condition(
+        &mut self,
+        e: SegRef<'_>,
+        path: &Key,
+        segs: &Segs,
+        cond: bool,
+        copies: i64,
+    ) -> Result<bool> {
+        let Some(pref) = e.parameter_ref().filter(|_| cond) else {
+            return Ok(false);
+        };
+        let r = self.segment_ref(e, path)?;
+        if segs.counts.get(&r).is_some_and(|n| *n > 0) {
+            return Ok(false);
+        }
+        let local = self.param_local(pref, path)?;
+        let total = segment_total(local.get(&self.recs).vt());
+        Ok(total.is_some_and(|t| t <= 64 && t == copies * e.size_in_bits()))
     }
 
     /// Refuses, under `--resolve-open segment-repeat-order:reject`, a
@@ -2077,7 +2503,7 @@ impl<'a> Compiler<'a> {
     /// referenced container's size underflows the specified segment". A
     /// container whose size is known only when decoding, or that can't be
     /// compiled, isn't checked.
-    pub fn check_container_segments(&mut self) {
+    pub(crate) fn check_container_segments(&mut self) {
         for (place, ckey, bits, where_) in
             std::mem::take(&mut self.container_segments)
         {
@@ -2123,7 +2549,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if its count or offset is out of range.
-    pub fn segment_bits(
+    pub(crate) fn segment_bits(
         &mut self,
         e: SegRef<'_>,
         path: &Key,
@@ -2155,7 +2581,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if a reference doesn't resolve.
-    pub fn segment_ref(&self, e: SegRef<'_>, path: &Key) -> Result<String> {
+    pub(crate) fn segment_ref(
+        &self,
+        e: SegRef<'_>,
+        path: &Key,
+    ) -> Result<String> {
         match e {
             SegRef::Param(_) | SegRef::AParam(_) => Ok(qname(
                 &self.resolve_param(e.parameter_ref().unwrap(), path)?,
@@ -2211,6 +2641,10 @@ impl<'a> Compiler<'a> {
         let r = self.segment_ref(e, path)?;
         let k0 = *segs.counts.get(&r).unwrap_or(&0);
         segs.counts.insert(r.clone(), k0 + 1);
+        // A second segment of a parameter, assembled or not.
+        if k0 > 0 && e.parameter_ref().is_some() {
+            self.refuse_segment_order(&r, where_)?;
+        }
         // Repeats count up from the order for names, and under count-up
         // for assembling too; under same, all take the order, in packet
         // order.
@@ -2223,14 +2657,7 @@ impl<'a> Compiler<'a> {
                 None => {
                     let local = self.param_local(pref, path)?;
                     self.segmented.insert(local.get(&self.recs).id);
-                    let vt = local.get(&self.recs).vt().clone();
-                    // The segments hold the value's bits, not the padding
-                    // binary-span:whole-bytes puts after it when it is
-                    // laid out whole (incomplete 6).
-                    let total = match &vt.enc {
-                        Encoding::Binary(b) if !b.variable() => Some(b.bits),
-                        _ => fixed_bits(&vt),
-                    };
+                    let total = segment_total(local.get(&self.recs).vt());
                     segs.groups.push((r.clone(), local, total, Vec::new()));
                     segs.groups.len() - 1
                 }
@@ -2247,19 +2674,6 @@ impl<'a> Compiler<'a> {
                 },
             );
             segs.groups[gi].3.push((seg, order, k));
-            if segs.groups[gi].3.len() > 1
-                && self.resolve.is("segment-order", "reject")
-            {
-                return crate::resolve::rejected(
-                    "segment-order",
-                    where_,
-                    &format!(
-                        "{r} is split into segments, and which of them \
-                         holds its most significant bits is read both ways \
-                         (contradictory 20)"
-                    ),
-                );
-            }
             let got: i64 = segs.groups[gi]
                 .3
                 .iter()
@@ -2310,7 +2724,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if it is bigger than a field may be.
-    pub fn raw_segment(
+    pub(crate) fn raw_segment(
         &mut self,
         r: &str,
         k: i64,
@@ -2366,7 +2780,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if a segment can't be a raw field.
-    pub fn raw_segments(
+    pub(crate) fn raw_segments(
         &mut self,
         items: &mut [Item],
         segs: Segs,
@@ -2416,7 +2830,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if the selector's kind can't name
     /// parameters, it can select none, or one it must select can't be
     /// read here.
-    pub fn indirect(
+    pub(crate) fn indirect(
         &mut self,
         e: Indirect<'_>,
         path: &Key,
@@ -2794,7 +3208,7 @@ impl<'a> Compiler<'a> {
     /// doesn't resolve, or, under `command-container-extend:reject`, is a
     /// meta-command's CommandContainer.
     #[allow(clippy::type_complexity)] // the chain and a key
-    pub fn include_chain(
+    pub(crate) fn include_chain(
         &mut self,
         ckey: &Key,
         stack: &[Key],
@@ -2932,7 +3346,7 @@ impl<'a> Compiler<'a> {
     /// before it don't give, or the container is an included one whose
     /// size varies.
     #[allow(clippy::too_many_arguments)] // an entry and the packet's context
-    pub fn end_seek(
+    pub(crate) fn end_seek(
         &mut self,
         es: &EndSeek,
         be: Bin<'_>,
@@ -2946,6 +3360,17 @@ impl<'a> Compiler<'a> {
         // decoding it tells starts after the previous entry, and the place
         // the location gives is where it must have ended by.
         let mut after_previous = false;
+        // Under repeat-back-location:first-copy (undefined 177), the first
+        // copy's bits, and those of the copies after it.
+        let first = match &es.first_copy {
+            Some(fc) => Some(self.first_copy_bits(fc, &sized, where_)?),
+            None => None,
+        };
+        // Only the first copy is gone back over then.
+        let sized = match first {
+            Some((copy, _)) => EndSized::Bits(copy),
+            None => sized,
+        };
         let (bits, span) = match sized {
             EndSized::Bits(n) => (n, None),
             EndSized::Span(sp) => (0, Some(*sp)),
@@ -3051,7 +3476,14 @@ impl<'a> Compiler<'a> {
                     spans: span.into_iter().collect(),
                     dists: dist.into_iter().collect(),
                 }));
-                (place, self.tail_after(es, where_))
+                let after = match first {
+                    Some((_, rest)) => {
+                        let es = first_copy_tail(es, rest, where_)?;
+                        self.tail_after(&es, where_)
+                    }
+                    None => self.tail_after(es, where_),
+                };
+                (place, after)
             }
         };
         Ok(if after_previous {
@@ -3060,6 +3492,70 @@ impl<'a> Compiler<'a> {
         } else {
             (Some(place), after)
         })
+    }
+
+    /// Measures the copies of an entry with a RepeatEntry located from its
+    /// container's end, under `--resolve-open
+    /// repeat-back-location:first-copy` (undefined 177): its first copy
+    /// ends at the location, so it is the first copy's size that is gone
+    /// back over.
+    ///
+    /// # Arguments
+    ///
+    /// * `fc`     - The entry's copies.
+    /// * `sized`  - What the whole entry's size is.
+    /// * `where_` - What the container is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The bits of the first copy, and those of the copies after it with
+    /// the gaps before them, or `None` for the latter where a value gives
+    /// the count or the gap.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a copy's size varies, which tcs-xtce doesn't
+    /// support yet under this reading.
+    fn first_copy_bits(
+        &self,
+        fc: &FirstCopy,
+        sized: &EndSized,
+        where_: &str,
+    ) -> Result<(i64, Option<i64>)> {
+        let not_yet = || {
+            unsupported(format!(
+                "{where_}: an entry with a RepeatEntry located from its \
+                 container's end, under \x02--resolve-open \
+                 repeat-back-location:first-copy, whose copies' size \
+                 varies, which tcs-xtce doesn't support yet under that \
+                 reading (undefined 177): give \x01--resolve-open \
+                 repeat-back-location:last-copy"
+            ))
+        };
+        let rest = |copy: i64, count: &Count, gap: &Count| match (count, gap) {
+            (Count::Int(n), Count::Int(g)) => Some((n - 1) * (copy + g)),
+            _ => None,
+        };
+        match sized {
+            EndSized::Value(l) => {
+                let Encoding::Array(e) = &l.get(&self.recs).vt().enc else {
+                    return not_yet();
+                };
+                match fixed_bits(&e.elem) {
+                    Some(copy) => Ok((copy, rest(copy, &e.count, &e.gap))),
+                    None => not_yet(),
+                }
+            }
+            EndSized::Bits(total) => match (&fc.count, &fc.gap) {
+                (Count::Int(n), Count::Int(g)) => {
+                    // The run takes n copies and the n - 1 gaps between.
+                    let copy = (total - (n - 1) * g) / n;
+                    Ok((copy, Some(total - copy)))
+                }
+                _ => not_yet(),
+            },
+            EndSized::Span(_) => not_yet(),
+        }
     }
 
     /// Gives the items after an entry located from the end of a packet
@@ -3111,7 +3607,7 @@ impl<'a> Compiler<'a> {
     ///
     /// As [`Compiler::end_seek`]'s, or `sized`'s.
     #[allow(clippy::too_many_arguments)] // an entry and the packet's context
-    pub fn end_place(
+    pub(crate) fn end_place(
         &mut self,
         out: &mut Vec<Item>,
         got: Vec<Item>,
@@ -3156,7 +3652,7 @@ impl<'a> Compiler<'a> {
     ///
     /// As [`Compiler::end_seek`]'s.
     #[allow(clippy::too_many_arguments)] // an entry and the packet's context
-    pub fn end_indirect(
+    pub(crate) fn end_indirect(
         &mut self,
         out: &mut Vec<Item>,
         got: Vec<Item>,
@@ -3216,7 +3712,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::size_pad`]'s.
-    pub fn tc_size_pad(
+    pub(crate) fn tc_size_pad(
         &mut self,
         be: Bin<'_>,
         items: &[Item],
@@ -3251,7 +3747,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if the entries take more than the size, or the size is
     /// negative.
-    pub fn size_pad(
+    pub(crate) fn size_pad(
         &mut self,
         be: Bin<'_>,
         items: &[Item],
@@ -3366,7 +3862,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if its entries can't be the members of an aggregate.
     #[allow(clippy::too_many_arguments)] // a copy and the packet's context
-    pub fn repeated_container(
+    pub(crate) fn repeated_container(
         &mut self,
         ckey: &Key,
         tc: bool,
@@ -3404,7 +3900,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid or Unsupported, if its count or sizes can't be compiled.
-    pub fn repeated(
+    pub(crate) fn repeated(
         &mut self,
         local: Shared<Local>,
         rp: Option<RepeatRef<'_>>,
@@ -3445,7 +3941,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if its entries can't be the members of an aggregate.
-    pub fn container_type(
+    pub(crate) fn container_type(
         &mut self,
         ckey: &Key,
         stack: &[Key],
@@ -3678,7 +4174,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if the copy has a check and `repeated-check:reject`
     /// refuses it, or a check can't be compiled.
-    pub fn copy_checks(
+    pub(crate) fn copy_checks(
         &mut self,
         items: &mut Vec<Item>,
         covering: Vec<Covering<'a>>,
@@ -3958,7 +4454,7 @@ impl<'a> Compiler<'a> {
     /// which every copy would place on the same bits, or an assignment
     /// fixes a size or count at a value no copy could have.
     #[allow(clippy::too_many_arguments)] // an aggregate's parts and context
-    pub fn aggregate_of(
+    pub(crate) fn aggregate_of(
         &mut self,
         items: &[Item],
         m: i64,
@@ -3986,6 +4482,7 @@ impl<'a> Compiler<'a> {
                 whole: None,
                 withheld: false,
                 zero_fill: false,
+                constant: None,
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -4498,7 +4995,7 @@ impl<'a> Compiler<'a> {
     /// packet's comes from another value, or an included container has
     /// none.
     #[allow(clippy::too_many_arguments)] // a transform and its context
-    pub fn wrap_transform(
+    pub(crate) fn wrap_transform(
         &mut self,
         bin: Bin<'a>,
         items: Vec<Item>,
@@ -4694,7 +5191,7 @@ impl<'a> Compiler<'a> {
     /// `tc_containers` for a command's reference, or while a container of
     /// a CommandContainerSet is compiled (`tc_family`); `containers`, for
     /// telemetry's, otherwise.
-    pub fn container_table(
+    pub(crate) fn container_table(
         &self,
         tc: bool,
     ) -> &Table<(Key, &'a x::SequenceContainerType)> {
@@ -4720,7 +5217,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Cycle, if its inheritance chain is a loop, or a container includes
     /// itself.
-    pub fn tm_node(&mut self, key: &Key) -> Result<Shared<Node>> {
+    pub(crate) fn tm_node(&mut self, key: &Key) -> Result<Shared<Node>> {
         if let Some(n) = self.nodes.get(key) {
             if n.get(&self.recs).building {
                 let at = self.tc_containers.get(key).unwrap().1.at;
@@ -5055,7 +5552,8 @@ impl<'a> Compiler<'a> {
         let inc = std::mem::take(&mut self.included_checks);
         self.node_included.insert(node.index(), inc);
         self.check_rest(node, &where_)?;
-        check_tail(node, &where_, &self.recs)?;
+        let fit = self.resolve.is("end-not-last", "fit");
+        check_tail(node, &where_, fit, &self.recs)?;
         check_aligned(&node.all_items(&self.recs), &where_, &self.recs)?;
         if let Err(e) = self.reject_layout(node, &where_) {
             self.layout_refused.insert(node.index());
@@ -5217,14 +5715,18 @@ fn assemble(
 ///
 /// * `node`   - The packet.
 /// * `where_` - What it is, for error messages.
+/// * `fit`    - Whether `--resolve-open end-not-last:fit` lets entries
+///              follow one without an IncludeCondition, which the
+///              refusal of one with a condition then says.
 /// * `recs`   - The records of the model.
 ///
 /// # Errors
 ///
 /// Unsupported, if such an entry isn't last.
-pub fn check_tail(
+pub(crate) fn check_tail(
     node: &Shared<Node>,
     where_: &str,
+    fit: bool,
     recs: &Records,
 ) -> Result<()> {
     /// Checks the entries located from the end of a list of items and of
@@ -5235,6 +5737,7 @@ pub fn check_tail(
     /// * `items`  - The items.
     /// * `what`   - What they make up, for error messages.
     /// * `where_` - What the packet is, for error messages.
+    /// * `fit`    - Whether `end-not-last:fit` is in effect.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
@@ -5245,6 +5748,7 @@ pub fn check_tail(
         items: &[Item],
         what: &str,
         where_: &str,
+        fit: bool,
         recs: &Records,
     ) -> Result<()> {
         let tailed = |it: &Item| match it {
@@ -5259,17 +5763,30 @@ pub fn check_tail(
                 matches!(i, Item::Require(_) | Item::Mark(_) | Item::Verify(_))
             })
         };
-        let not_last = || {
+        // Whether the entry placed has an IncludeCondition of its own.
+        let mut conditional = false;
+        let not_last = |conditional: bool| {
+            // end-not-last:fit lets entries follow one located from the
+            // end only when it is always there (undefined 28).
+            let why = if fit && conditional {
+                "; \x02--resolve-open end-not-last:fit lets entries follow \
+                 one located from the end, but not one with an \
+                 IncludeCondition, as the packet ends that far after it \
+                 only when it is there: make the entry the last, or give \
+                 it no IncludeCondition"
+            } else {
+                ""
+            };
             unsupported(format!(
                 "{where_}: an entry located from the end of a {what} is not \
-                 its last"
+                 its last{why}"
             ))
         };
         // From the first entry located from the end on there may be only
         // that entry, checks, and the other choices of an indirect entry,
         // of which only one is there to end the packet.
         let Some(mut i) = items.iter().position(tailed) else {
-            return transformed(items, where_, recs);
+            return transformed(items, where_, fit, recs);
         };
         // The group of the choices, once an entry is placed.
         let mut placed: Option<i64> = None;
@@ -5277,7 +5794,7 @@ pub fn check_tail(
             match &items[i] {
                 Item::TailSeek(_) => {
                     if placed.is_some() {
-                        return not_last();
+                        return not_last(conditional);
                     }
                     placed = Some(0);
                     // The entry is everything up to its TailPad; or, under
@@ -5295,24 +5812,25 @@ pub fn check_tail(
                         })
                         .expect("a TailPad or Fill after a TailSeek");
                     if items[i + 1..end].iter().any(tailed) {
-                        return not_last();
+                        return not_last(conditional);
                     }
                     i = end + 1;
                 }
                 Item::Cond(c) if tailed(&items[i]) => {
                     if placed.is_some_and(|g| g == 0 || g != c.group) {
-                        return not_last();
+                        return not_last(conditional);
                     }
                     placed = Some(c.group);
-                    last(&c.items, what, where_, recs)?;
+                    conditional = matches!(c.alt, Alt::Entry);
+                    last(&c.items, what, where_, fit, recs)?;
                     i += 1;
                 }
                 Item::Cond(c) if checks(&c.items) => i += 1,
                 it if checks(std::slice::from_ref(it)) => i += 1,
-                _ => return not_last(),
+                _ => return not_last(conditional),
             }
         }
-        transformed(items, where_, recs)
+        transformed(items, where_, fit, recs)
     }
 
     /// Checks the entries located from the end of the Transforms in a
@@ -5322,18 +5840,25 @@ pub fn check_tail(
     ///
     /// * `items`  - The items.
     /// * `where_` - What the packet is, for error messages.
+    /// * `fit`    - Whether `end-not-last:fit` is in effect.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
     ///
     /// As `last`'s.
-    fn transformed(items: &[Item], where_: &str, recs: &Records) -> Result<()> {
+    fn transformed(
+        items: &[Item],
+        where_: &str,
+        fit: bool,
+        recs: &Records,
+    ) -> Result<()> {
         for it in walk(items, false, recs) {
             if let Item::Transform(t) = it {
                 last(
                     &t.get(recs).items,
                     "transformed container",
                     where_,
+                    fit,
                     recs,
                 )?;
             }
@@ -5344,6 +5869,7 @@ pub fn check_tail(
         &node.all_items(recs),
         "packet whose size varies",
         where_,
+        fit,
         recs,
     )
 }
@@ -5479,4 +6005,91 @@ fn copy_inputs<T>(name: &str, what: &str) -> Result<T> {
          Limitations in the manual): remove the InputSet, or don't repeat \
          the container"
     ))
+}
+
+/// Finds the first member an aggregate initialValue gives no value, at
+/// any depth, for `--resolve-open constant-changed:runtime-error`
+/// (undefined 176), whose current value must be whole.
+///
+/// # Arguments
+///
+/// * `vt` - The type of the value.
+/// * `v`  - The initialValue.
+///
+/// # Returns
+///
+/// The member's path from the value, its members' names joined by `.`
+/// and an element's index in brackets, such as `Hi` or `[1].Hi`, or
+/// `None` if every member has a value.
+fn unset_member(vt: &VType, v: &Lit) -> Option<String> {
+    match (&vt.enc, v) {
+        (Encoding::Aggregate(e), Lit::Aggregate(ms)) => {
+            e.members.iter().zip(ms).find_map(|(m, x)| match x {
+                None => Some(m.name.clone()),
+                Some(x) => unset_member(&m.vtype, x)
+                    .map(|rest| join_member(&m.name, &rest)),
+            })
+        }
+        (Encoding::Array(e), Lit::Array(xs)) => {
+            xs.iter().enumerate().find_map(|(i, x)| {
+                unset_member(&e.elem, x)
+                    .map(|rest| join_member(&format!("[{i}]"), &rest))
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Joins a step of a member's path to the rest of it.
+///
+/// # Arguments
+///
+/// * `step` - The step: a member's name or an element's index.
+/// * `rest` - The rest of the path.
+///
+/// # Returns
+///
+/// The path: `rest` after `step`, with a `.` between them where `rest`
+/// names a member.
+fn join_member(step: &str, rest: &str) -> String {
+    if rest.starts_with('[') {
+        format!("{step}{rest}")
+    } else {
+        format!("{step}.{rest}")
+    }
+}
+
+/// Says why a float initialValue can't be the value a packet holds, for
+/// `--resolve-open constant-changed:runtime-error` (undefined 176): an
+/// IEEE 754 encoding of 32 bits that can't hold it exactly, or a float
+/// encoding other than IEEE 754 of 32 or 64 bits, whose values tcs-xtce
+/// doesn't yet compare with an initialValue.
+///
+/// # Arguments
+///
+/// * `vt`      - The parameter's type.
+/// * `initial` - Its initialValue.
+///
+/// # Returns
+///
+/// Why, or `None` if the encoding can hold it, or it isn't a float with
+/// a float encoding.
+fn float_unheld(vt: &VType, initial: &Lit) -> Option<String> {
+    let (Encoding::Float(e), Lit::Float(x)) = (&vt.enc, initial) else {
+        return None;
+    };
+    if !e.native() {
+        return Some(format!(
+            "whose {} encoding of {} bits tcs-xtce doesn't yet compare with \
+             its initialValue",
+            e.fmt, e.bits
+        ));
+    }
+    if e.bits == 32 && (*x as f32) as f64 != *x && !x.is_nan() {
+        return Some(format!(
+            "whose initialValue, {x}, its 32-bit IEEE 754 encoding can't \
+             hold exactly, so no packet can hold it"
+        ));
+    }
+    None
 }
