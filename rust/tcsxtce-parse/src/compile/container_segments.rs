@@ -15,7 +15,7 @@ use super::Compiler;
 use crate::dump::{Mut, Shared};
 use crate::model::{
     copy_parts, invalid, unsupported, Count, Encoding, Item, Key, Local, Pad,
-    Result, Segment, Value,
+    Result, Segment, Term, Value,
 };
 
 /// The items planned for the segments of a container that an entry list
@@ -25,7 +25,17 @@ pub struct Planned {
     pieces: Vec<Vec<Item>>,
     /// How many of them have been placed so far.
     placed: usize,
+    /// How many values had been read when its first segment came, once
+    /// it has: the IncludeCondition its segments share must read none
+    /// read since, so that it holds for all of them or none.
+    from: Option<usize>,
 }
+
+/// A container segment entry's IncludeCondition, for telling whether the
+/// segments of a container share one: `None` without one, or the
+/// condition written as XML (`None` again if it can't be written, which
+/// matches no other).
+pub type SegCond = Option<Option<String>>;
 
 /// Which of a container's segments holds fewer bits than its sizeInBits,
 /// when they add up to more than the container (ambiguous 20), as
@@ -133,12 +143,13 @@ impl<'a> Compiler<'a> {
     /// last segment, and under `last-bits` the first, holds fewer bits than its
     /// sizeInBits, and takes only those bits of the packet. Segments that add
     /// up to less than their container are fields of their own, as the rest of
-    /// it is elsewhere.
+    /// it is elsewhere. Segments that all have the same IncludeCondition put
+    /// the container back together under it, there when it holds.
     ///
     /// # Arguments
     ///
     /// * `entries` - The entry list's ContainerSegmentRefEntry entries, in
-    ///               order, each with whether it has an IncludeCondition.
+    ///               order, each with its IncludeCondition, if any.
     /// * `path`    - The key of the SpaceSystem the entry list is in.
     /// * `scope`   - The values read before the entry list.
     /// * `where_`  - What the entry list is in, for error messages.
@@ -149,15 +160,15 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, for segments of a container whose size varies, that
     /// are repeated as a value says, or that add up to at least their
-    /// container but can't be put together into it: with an
-    /// IncludeCondition, more bits than the container under
+    /// container but can't be put together into it: with IncludeConditions
+    /// that aren't all the same, more bits than the container under
     /// `container-segment-bits:reject` (ambiguous 20), or more than the
     /// segment left short has, or a container with an entry a segment
     /// can't hold; Invalid, for
     /// orders missing or given twice; as `include` does.
     pub fn plan_container_segments(
         &mut self,
-        entries: &[(SegRef<'a>, bool)],
+        entries: &[(SegRef<'a>, SegCond)],
         path: &Key,
         scope: &[Shared<Local>],
         where_: &str,
@@ -165,12 +176,12 @@ impl<'a> Compiler<'a> {
         include: &mut IncludeFn<'_, 'a>,
     ) -> Result<()> {
         // The containers, in the order first seen, with their entries.
-        let mut groups: Vec<(String, Vec<(SegRef<'a>, bool)>)> = Vec::new();
+        let mut groups: Vec<(String, Vec<(SegRef<'a>, SegCond)>)> = Vec::new();
         for (e, cond) in entries {
             let r = self.segment_ref(*e, path)?;
             match groups.iter_mut().find(|g| g.0 == r) {
-                Some(g) => g.1.push((*e, *cond)),
-                None => groups.push((r, vec![(*e, *cond)])),
+                Some(g) => g.1.push((*e, cond.clone())),
+                None => groups.push((r, vec![(*e, cond.clone())])),
             }
         }
         for (r, group) in groups {
@@ -189,8 +200,8 @@ impl<'a> Compiler<'a> {
     /// # Arguments
     ///
     /// * `r`       - The container's qualified name.
-    /// * `group`   - Its segment entries, in order, each with whether it
-    ///               has an IncludeCondition.
+    /// * `group`   - Its segment entries, in order, each with its
+    ///               IncludeCondition, if any.
     /// * `path`    - The key of the SpaceSystem the entry list is in.
     /// * `scope`   - The values read before the entry list.
     /// * `where_`  - What the entry list is in, for error messages.
@@ -206,7 +217,7 @@ impl<'a> Compiler<'a> {
     fn plan_container(
         &mut self,
         r: &str,
-        group: &[(SegRef<'a>, bool)],
+        group: &[(SegRef<'a>, SegCond)],
         path: &Key,
         scope: &[Shared<Local>],
         where_: &str,
@@ -214,11 +225,15 @@ impl<'a> Compiler<'a> {
     ) -> Result<Option<Planned>> {
         let same = self.resolve.is("segment-repeat-order", "same");
         let mut pieces: Vec<Piece> = Vec::new();
-        let (mut cond, mut varies) = (false, false);
+        let mut varies = false;
+        // Whether the segments' IncludeConditions differ: some have one
+        // and others don't, or two aren't written alike.
+        let differ = group
+            .iter()
+            .any(|(_, c)| c != &group[0].1 || matches!(c, Some(None)));
         // An entry with an order repeated more than once.
         let mut repeated_order: Option<(i64, i64)> = None;
-        for (e, c) in group {
-            cond |= *c;
+        for (e, _) in group {
             let bits = e.size_in_bits();
             let Some(rp) = e.repeat() else {
                 pieces.push(Piece {
@@ -298,12 +313,14 @@ impl<'a> Compiler<'a> {
                  then puts back together, but {why}"
             ))
         };
-        if cond {
+        if differ {
             return assembled(
-                "one of them has an IncludeCondition, so the container may \
-                 be only partly there; give the segments no \
-                 IncludeCondition, or put one on an entry that includes \
-                 the whole container",
+                "their IncludeConditions aren't all the same (some have \
+                 none, or two are written differently), and tcs-xtce \
+                 doesn't yet put together a container that may be only \
+                 partly there; give every segment the same \
+                 IncludeCondition, or none and put one on an entry that \
+                 includes the whole container",
             );
         }
         if got >= 2 * size {
@@ -354,7 +371,11 @@ impl<'a> Compiler<'a> {
         let mut pieces = self.place_fields(&fields, &ranges, r, where_)?;
         // Its RestrictionCriteria are checked once all of it is read.
         pieces.last_mut().expect("a segment").extend(late);
-        Ok(Some(Planned { pieces, placed: 0 }))
+        Ok(Some(Planned {
+            pieces,
+            placed: 0,
+            from: None,
+        }))
     }
 
     /// Lays out the fields of a container to be assembled from its
@@ -594,6 +615,8 @@ impl<'a> Compiler<'a> {
     /// * `segs`   - The entry list's segments, with the plans.
     /// * `scope`  - The values read so far; grows by the parameters the
     ///              items complete.
+    /// * `cond`   - Its IncludeCondition, compiled, if it has one: the
+    ///              same as every other segment's of the container.
     ///
     /// # Returns
     ///
@@ -601,7 +624,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its RepeatEntry's Count is out of range.
+    /// Unsupported, if its RepeatEntry's Count is out of range, or its
+    /// IncludeCondition reads a value read since the container's first
+    /// segment.
     pub fn planned_segment(
         &mut self,
         e: SegRef<'_>,
@@ -609,6 +634,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
         segs: &mut Segs,
         scope: &mut Vec<Shared<Local>>,
+        cond: Option<&[Term]>,
     ) -> Result<Option<Vec<Item>>> {
         if e.parameter_ref().is_some() {
             return Ok(None);
@@ -625,6 +651,27 @@ impl<'a> Compiler<'a> {
             },
         };
         let p = segs.planned.get_mut(&r).expect("planned");
+        // The condition the segments share holds for all of them or none
+        // only if it reads nothing read since the first of them.
+        let from = *p.from.get_or_insert(scope.len());
+        let since = &scope[from.min(scope.len())..];
+        let late = cond
+            .into_iter()
+            .flatten()
+            .flat_map(|t| t.locals(&self.recs))
+            .find(|l| since.iter().any(|s| s.same(l)));
+        if let Some(l) = late {
+            return unsupported(format!(
+                "{where_}: the segments of container {r} share an \
+                 IncludeCondition that reads {}, which is read after the \
+                 first of them, so that the condition may hold for some \
+                 of the segments and not for others; tcs-xtce doesn't \
+                 yet put together a container whose segments' condition \
+                 may change between them: make the condition read only \
+                 values that come before the first segment",
+                l.get(&self.recs).name
+            ));
+        }
         let mut out = Vec::new();
         for (i, got) in p.pieces[p.placed..p.placed + n].iter().enumerate() {
             // The Offset between repeats, which aren't the container's

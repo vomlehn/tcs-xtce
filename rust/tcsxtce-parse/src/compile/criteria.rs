@@ -707,6 +707,33 @@ impl<'b> CritRef<'b> {
         }
     }
 
+    /// Writes the criteria as XML, so that two of them can be told the
+    /// same or not: alike when they are written alike, wherever in the
+    /// document they are.
+    ///
+    /// # Returns
+    ///
+    /// The XML, or `None` if it can't be written, as criteria read from
+    /// a document always can.
+    pub fn xml_text(&self) -> Option<String> {
+        use crate::xml::{Writer, XmlElement};
+        let mut buf = crate::Buffer::new();
+        let mut w = Writer::new(&mut buf, false);
+        let done = match self {
+            CritRef::Comparison(c) => c.write_xml(&mut w, "Comparison"),
+            CritRef::List(c) => c.write_xml(&mut w, "ComparisonList"),
+            CritRef::Boolean(c) => c.write_xml(&mut w, "BooleanExpression"),
+            CritRef::Custom(c) => c.write_xml(&mut w, "CustomAlgorithm"),
+            CritRef::AComparison(c) => c.write_xml(&mut w, "Comparison"),
+            CritRef::AList(c) => c.write_xml(&mut w, "ComparisonList"),
+            CritRef::ABoolean(c) => c.write_xml(&mut w, "BooleanExpression"),
+            CritRef::ACustom(c) => c.write_xml(&mut w, "CustomAlgorithm"),
+        };
+        done.ok()?;
+        w.finish();
+        Some(String::from_utf8_lossy(buf.as_bytes()).into_owned())
+    }
+
     /// Views a TransmissionConstraint's criteria.
     ///
     /// # Arguments

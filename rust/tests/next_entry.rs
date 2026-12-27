@@ -11,7 +11,7 @@ mod support;
 #[path = "mission/next_entry.rs"]
 mod next;
 
-use next::{NextBack, NextPair};
+use next::{NextBack, NextIndirect, NextPair, NiNames};
 use std::process::Command;
 use tcsxtce::packet::Packet;
 
@@ -53,7 +53,7 @@ fn generate(lang: &str) -> (String, String) {
 fn each_container_using_next_entry_is_warned_of() {
     for lang in ["c", "rust", "python"] {
         let (_, err) = generate(lang);
-        let want: Vec<String> = ["NextBack", "NextPair"]
+        let want: Vec<String> = ["NextBack", "NextPair", "NextIndirect"]
             .iter()
             .map(|c| {
                 format!("tcs-xtce: warning: container /Next/{c}{DEPRECATED}")
@@ -82,12 +82,17 @@ for n in (8, 16):
 p = sat.NextPair(np_a=0x11, np_blob=bytes([0xBB, 0xCC]), np_b=0x22)
 b = p.to_bytes()
 print(b.hex(), sat.NextPair.decode(b) == p)
+for h in ("00110022", "80220022"):
+    b = bytes.fromhex(h)
+    p = sat.NextIndirect.decode(b)
+    print(p.ni_a, p.ni_b, p.to_bytes() == b)
 "#;
 
 #[test]
 fn the_generated_python_places_entries_back_from_the_next() {
-    // Before, both packets were refused: NbA's distance is NbN's, and
-    // NpBox goes back from NpB, located from the packet's end.
+    // Before, every packet was refused: NbA's distance is NbN's, NpBox
+    // goes back from NpB, located from the packet's end, and NextIndirect's
+    // indirect entry holds one of two parameters.
     let (code, _) = generate("python");
     let Some(out) =
         support::run_python(&code, &format!("import sat\n{SCRIPT}"))
@@ -95,7 +100,8 @@ fn the_generated_python_places_entries_back_from_the_next() {
         return;
     };
     // NbB is at bit 40, and NbA ends NbN bits before it; NpBox, NpA then
-    // NpBlob of NpN (16) bits, ends 8 bits before NpB, the last byte.
+    // NpBlob of NpN (16) bits, ends 8 bits before NpB, the last byte; NiA
+    // or NiB ends 8 bits before NiZ, at bit 24.
     let got: Vec<&str> = out.lines().collect();
     assert_eq!(
         got,
@@ -103,6 +109,8 @@ fn the_generated_python_places_entries_back_from_the_next() {
             "080000110022 True",
             "100011000022 True",
             "1011bbcc0022 True",
+            "17 None True",
+            "None 34 True",
         ]
     );
 }
@@ -136,4 +144,24 @@ fn the_generated_rust_goes_back_from_the_packets_last_byte() {
     let bytes = [16, 0x11, 0xbb, 0xcc, 0, 0x22];
     assert_eq!(p.to_bytes().unwrap(), bytes);
     assert_eq!(NextPair::decode(&bytes).unwrap(), p);
+}
+
+#[test]
+fn the_generated_rust_goes_back_over_an_indirect_entry() {
+    // NiA and NiB are both 8 bits, so that whichever NiSel names ends 8
+    // bits before NiZ, at bit 24. tcs-xtce once refused the entry, as
+    // though its size couldn't be told before reading it.
+    for (sel, a, b, bytes) in [
+        (NiNames::NI_A, Some(0x11), None, [0x00, 0x11, 0, 0x22]),
+        (NiNames::NI_B, None, Some(0x11), [0x80, 0x11, 0, 0x22]),
+    ] {
+        let p = NextIndirect {
+            ni_sel: sel,
+            ni_a: a,
+            ni_b: b,
+            ni_z: 0x22,
+        };
+        assert_eq!(p.to_bytes().unwrap(), bytes);
+        assert_eq!(NextIndirect::decode(&bytes).unwrap(), p);
+    }
 }

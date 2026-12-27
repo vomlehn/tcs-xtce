@@ -3446,7 +3446,11 @@ Locations from the next entry
    An entry located from the next entry goes back from that entry's
    place when it is located from its container's start or end; tcs-xtce
    refuses as unsupported an entry whose size IncludeConditions or
-   transformed data vary (it can't work it out before reading it); one
+   transformed data vary (it can't work it out before reading it),
+   among them an ``IndirectParameterRefEntry`` whose parameters it can
+   name aren't all of one fixed size (each of the same fixed size, it is
+   placed whichever it holds; a string selector, which may name any
+   parameter of the mission, makes every parameter one it can name); one
    located from the next entry when that entry gives its own
    ``previousEntry`` distance as well and values give one of the two
    (tcs-xtce can't tell they agree: give the distance in one entry
@@ -3456,6 +3460,15 @@ Locations from the next entry
    ``IndirectParameterRefEntry`` located from its container's end, which
    places each parameter it may name in another place. XTCE sets no such
    limit.
+
+Segments put together
+   tcs-xtce refuses as unsupported the segments of a container that make
+   up all of it but whose ``IncludeCondition`` isn't the same for all of
+   them, or whose shared condition reads a value read again between
+   them; and the copies, without an ``order``, of a parameter's segment
+   entry whose ``RepeatEntry`` count or ``Offset`` another value gives,
+   for a parameter of at most 64 bits (see Segments under `Supported
+   XTCE`_). XTCE sets no such limits.
 
 Checks in raw bits least significant bit first
    Under ``--resolve-open check-field:raw-bits``, a checksum field whose bits
@@ -4679,10 +4692,10 @@ Locations
    values first, and fail with ``BadPosition`` if it would start before
    the previous entry's end, even in a container of fixed size. The
    demo's ``VaryEnd`` packet ends the 64-bit ``VaryBlock`` with
-   ``VaryCount`` 4-bit segments of ``VarySeg``, 4 bits apart; ends the
-   ``VaryBoxLen``-byte ``VaryBox`` with ``VaryBytes``, ``VaryBytesLen``
-   bytes; and ends ``VaryText``, ``VaryTextLen`` bytes, a byte before the
-   end of the packet.
+   ``VaryCount`` 4-bit segments of the 100-bit ``VarySeg``, 4 bits
+   apart; ends the ``VaryBoxLen``-byte ``VaryBox`` with ``VaryBytes``,
+   ``VaryBytesLen`` bytes; and ends ``VaryText``, ``VaryTextLen`` bytes,
+   a byte before the end of the packet.
 
    A ``nextEntry`` location puts the end of the entry that many bits
    before the start of the entry after it in the same entry list: a
@@ -4703,7 +4716,11 @@ Locations
    ends ``NbA`` ``NbN`` bits before ``NbB``, and ``NextPair`` ends
    ``NpBox``, of
    ``NpA`` and binary data that ``NpN`` sizes, a byte before ``NpB``,
-   the packet's last byte. An entry whose size only decoding it tells, such as
+   the packet's last byte; ``NextIndirect`` ends its
+   ``IndirectParameterRefEntry``, ``NiA`` or ``NiB`` as ``NiSel`` names,
+   both 8 bits, a byte before ``NiZ``. An ``IndirectParameterRefEntry``
+   goes back so when every parameter it can name has the same fixed
+   size. An entry whose size only decoding it tells, such as
    a terminated string, has no start to go back to (`undefined 55`_),
    and is refused, unless ``--resolve-open
    next-self-sized:after-previous`` reads it after the entry before it,
@@ -5060,7 +5077,7 @@ Segments
    error or warning should be produced"). A parameter's are not checked
    when the size of its encoding is known only when it is decoded, nor
    for an encoding of more than 64 bits or segments with an
-   ``IncludeCondition``.
+   ``IncludeCondition`` that don't hold all of it.
 
    When the ``ContainerSegmentRefEntry`` segments of a container in one
    entry list add up to exactly its size, the container is put back
@@ -5081,15 +5098,26 @@ Segments
    another value, and a 20-bit segment with ``order`` 1, the first part
    of ``Halves``; ``HalfW`` is split between the two.
 
+   When every one of the segments has the same ``IncludeCondition``
+   (written alike), a single segment of the whole container among them,
+   the container is put back together under that one condition: its
+   parameters are there when it holds and absent when it doesn't. The
+   condition must read only values that come before the first segment,
+   so that it holds for all the segments or for none; one that reads a
+   value read again between them is refused as unsupported.
+
    A container is put together so only when its size is fixed and it
    holds parameters of fixed size that are always there,
    ``FixedValueEntry`` entries and padding, one after another, with any
    ``FixedValueEntry`` within one segment and any parameter split
    between segments at most 64 bits. Other segments that make up the
    whole container are refused as unsupported, saying why: those of a
-   container with other entries, those with an ``IncludeCondition`` or
-   repeated as many times as a value says, and those adding up to two
-   copies of the container or more. So are the segments of a container
+   container with other entries; those whose ``IncludeCondition`` isn't
+   the same for all of them, some having one and others none, or two
+   having different ones (what such a container holds when one segment
+   is there and another isn't, XTCE doesn't say); those repeated as many
+   times as a value says; and those adding up to two copies of the
+   container or more. So are the segments of a container
    whose size is known only when it is decoded, as which of its bits
    each segment holds can't be told. Segments that add up to more than
    their container, but less than two copies of it, are refused by
@@ -5101,7 +5129,8 @@ Segments
    XTCE's segments may also be spread over several packets, which a
    packet codec can't put together. So a segment of a parameter that the
    entry list doesn't complete (or that varies in size, or has more than
-   64 bits, or has an ``IncludeCondition``), a segment of a container
+   64 bits, or has an ``IncludeCondition`` and doesn't hold all of it
+   with its entry's other copies), a segment of a container
    that the entry list holds only part of, and every stream segment, is
    a field of its own that holds the segment's bits as they are: an
    unsigned integer of up to 64 bits, or else binary data,
@@ -5114,12 +5143,26 @@ Segments
    parameter's bytes the same way. ``WideSegs`` sends 100 bits of binary
    data as a 70-bit segment and a 30-bit one around another value.
 
-   A segment entry repeated a fixed number of times, one right after
-   another, is that many segments, so they can still make up a value.
-   One whose ``RepeatEntry`` count another value gives, or with an
-   ``Offset`` between the repeats, is a list of raw segments, like an
-   array, unless they are segments of a container that the entry list
-   holds the whole of. A repeated segment located from the end of its
+   A segment entry repeated a fixed number of times is that many
+   segments, so they can still make up a value: without an ``order``,
+   its copies are successive segments of the value in packet order (the
+   schema's annotation of ``ParameterSegmentRefEntryType`` has
+   "parameter segments happen sequentially in time", XTCE 1.3 schema,
+   line 631), and the bits of an ``Offset`` between them aren't the
+   value's. The copies of one entry with an ``IncludeCondition`` that
+   hold all of the value, as one such segment of the whole value does,
+   make it up under that condition. Copies of a parameter of at most 64
+   bits whose ``RepeatEntry`` count or ``Offset`` another value gives,
+   without an ``order``, are refused as unsupported: tcs-xtce doesn't
+   yet put together a value whose segments' number or places are known
+   only when the packet is decoded. Those of a wider parameter, or of
+   one whose size varies, and those of an entry with an ``order`` and an
+   ``Offset``, are a list of raw segments, like an array, as are those
+   of a stream; a container's are put together when the entry list
+   holds the whole of it. Under ``--resolve-open segment-order:reject``,
+   the default, any parameter with two or more segments in an entry
+   list, its entries' copies among them, is refused, whether or not it
+   is put together. A repeated segment located from the end of its
    container takes
    its repeats' bits and the gaps between them, which may be fixed or
    given by values decoded before it. XTCE doesn't say which parts of a
@@ -5129,11 +5172,12 @@ Segments
    repeat, and the rest are N + 1 and on, so no other entry of the value
    may have those orders (see `reading-undefined-87`_). The demo's
    ``Repeated`` packet assembles ``RepWord`` from four repeated 8-bit
-   segments, sends ``RepCount`` 4-bit segments of ``RepTail``, and puts
-   the 16-bit container ``Section`` back together from two 8-bit
-   segments 4 bits apart. In ``EndSegs``, two 4-bit
-   segments of ``EndPair``, 4 bits apart, end the 16-bit
-   ``EndSegBlock``, and ``EndWord``'s two 8-bit segments end a byte
+   segments, sends ``RepCount`` 4-bit segments of the 100-bit
+   ``RepTail``, raw, and puts the 16-bit container ``Section`` back
+   together from two 8-bit segments 4 bits apart. In ``EndSegs``, two
+   4-bit segments of ``EndPair``, 4 bits apart, end the 16-bit
+   ``EndSegBlock`` and make up ``EndPair``, and ``EndWord``'s two 8-bit
+   segments end a byte
    before the end of the packet. In ``Ordered``, ``OrdWord``'s two 4-bit
    segments with ``order`` 3 are its parts 3 and 4, its low byte, and
    the 8-bit one with ``order`` 1 after them its high byte.

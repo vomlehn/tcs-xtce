@@ -144,6 +144,13 @@ fail; each says how to get the old behaviour back where there is a way.
 - tcs-xtcee keeps its settings in `~/.tcs/tcs-xtcee/settings`; a file in
   the old place, under `$XDG_CONFIG_HOME`, is not read, so move it.
   ([#118](https://github.com/vomlehn/tcs-xtce/pull/118))
+- A `ParameterSegmentRefEntry` with no `order` whose `RepeatEntry` count
+  or `Offset` another value gives, for a parameter of at most 64 bits,
+  is refused as not yet supported; 0.8.1 left its copies raw, and the
+  parameter with no value. The demo's `RepTail` and `VarySeg` are now
+  100 bits, so that their segments stay raw, and `EndPair` is put
+  together from its two segments.
+  (PRLINK)
 
 ### Added
 
@@ -345,12 +352,33 @@ fail; each says how to get the old behaviour back where there is a way.
   an entry whose condition is then false is skipped, with a warning
   naming it when the document is read.
   ([#310](https://github.com/vomlehn/tcs-xtce/pull/310))
+- The segments of a container that make up all of it and share one
+  `IncludeCondition`, a single segment of the whole container among
+  them, put the container back together under that condition; 0.8.1
+  refused them. Segments whose conditions differ are still refused.
+  (PRLINK)
+- An `IndirectParameterRefEntry` located from the next entry goes back
+  from it when every parameter it can name has the same fixed size;
+  0.8.1 refused it, calling it an included container or segment. One
+  whose parameters differ in size is refused with a message that names
+  the indirect entry and the parameters' sizes.
+  (PRLINK)
 
 ### Fixed
 
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- The copies of a `ParameterSegmentRefEntry` with no `order` and a
+  `RepeatEntry` are successive segments of the value, in packet order
+  (XTCE 1.3 schema, line 631). With an `Offset` between them, or under
+  an `IncludeCondition` when they hold all of the value, they were left
+  raw and the parameter had no value; they now make up the value, in
+  the run-time codec and the generated Rust, C and Python. `--resolve-open
+  segment-order:reject` didn't refuse such copies, or the segments of a
+  parameter under `IncludeCondition`s, as it refuses any value split
+  into two or more segments; it does now.
+  (PRLINK)
 - An `ArgumentAssignment` naming an element or member of an argument,
   such as `x[0]` or `x.m`, was refused as an assignment to an unknown
   argument, though XTCE allows such names. Assignments that together fix
