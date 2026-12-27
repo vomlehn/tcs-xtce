@@ -520,7 +520,7 @@ fail; each says how to get the old behaviour back where there is a way.
   refused. The runtimes' alarm state remembers which definition gave the
   level: `AlarmState::update_from` and `holds` in Rust and Python,
   `xtce_pk_alarm_update_from` and `xtce_pk_alarm_holds` in C.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#339](https://github.com/vomlehn/tcs-xtce/pull/339))
 
 ### Fixed
 
