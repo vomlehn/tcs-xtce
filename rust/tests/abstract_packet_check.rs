@@ -375,7 +375,12 @@ fn runtime(flags: &str) -> dynxtce::Mission {
 ///
 /// # Returns
 ///
-/// Kind's value, or the error's text.
+/// Kind's value.
+///
+/// # Errors
+///
+/// The run-time codec's description of the error, when it refuses the
+/// packet.
 fn unpacked(m: &dynxtce::Mission, data: &[u8]) -> Result<String, String> {
     let node = m.container(m.top(), "/Abs/Frame").unwrap();
     let mut scratch = m.scratch();
@@ -395,7 +400,12 @@ fn unpacked(m: &dynxtce::Mission, data: &[u8]) -> Result<String, String> {
 ///
 /// # Returns
 ///
-/// The packet, or the error's text.
+/// The packet.
+///
+/// # Errors
+///
+/// The run-time codec's description of the error, when it refuses to
+/// pack Frame.
 fn packed(m: &dynxtce::Mission) -> Result<Vec<u8>, String> {
     let node = m.container(m.top(), "/Abs/Frame").unwrap();
     let mut store = m.store();
