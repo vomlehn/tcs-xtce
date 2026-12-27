@@ -129,7 +129,10 @@ fn doc() -> String {
 ///
 /// The mission.
 fn runtime_of(text: &str, flags: &str, matching: &str) -> dynxtce::Mission {
-    let mut r = Resolutions::parse(flags.split(',')).unwrap();
+    // An empty item is refused, as --resolve-open refuses one.
+    let mut r =
+        Resolutions::parse(flags.split(',').filter(|f| !f.is_empty()))
+            .unwrap();
     if !matching.is_empty() {
         r.match_implementations([matching]).unwrap();
     }
@@ -427,7 +430,7 @@ fn a_constant_with_no_initial_value_is_rejected_by_default() {
         "--resolve-open constant-changed:runtime-error a packet's value",
         "(undefined 176)",
         "--resolve-open constant-no-initial:reject",
-        "constant-no-initial:unchecked",
+        "give constant-no-initial its other resolution, unchecked",
     ] {
         assert!(got.contains(part), "{part}: {got}");
     }

@@ -492,3 +492,67 @@ fn counting_back_over_a_value_that_may_be_left_out_is_not_yet_supported() {
         assert!(got.contains(part), "{part}: {got}");
     }
 }
+
+// --- a parameter the packet holds twice ------------------------------------
+
+/// Unpacks a packet of P and gives one parameter's value in the store.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `data` - The packet.
+/// * `name` - The parameter's name.
+///
+/// # Returns
+///
+/// Its value, as its number or `-` for none.
+fn stored(m: &Mission, data: &[u8], name: &str) -> String {
+    let (_, store) = unpacked(m, "P", data).unwrap();
+    let p = m.parameter(m.top(), &format!("/Sat/{name}")).unwrap();
+    match store.get(p) {
+        Some(Datum::Int(i)) => i.to_string(),
+        Some(d) => format!("{d:?}"),
+        None => "-".into(),
+    }
+}
+
+#[test]
+fn the_store_keeps_the_value_instance_zero_is() {
+    // Q is twice in P. The store's Q is the value instance 0 is
+    // (contradictory 28): the last decoded under instance-zero:last, the
+    // first in the packet under instance-zero:first-in-packet.
+    let entries = [entry("Q"), entry("X"), entry("Q")];
+    let last = runtime(&packet(&entries), "instance-zero:last");
+    assert_eq!(stored(&last, &[1, 2, 3], "Q"), "3");
+    let first = runtime(&packet(&entries), "instance-zero:first-in-packet");
+    assert_eq!(stored(&first, &[1, 2, 3], "Q"), "1");
+}
+
+#[test]
+fn the_store_keeps_the_first_value_under_instance_zero_reject() {
+    // Nothing reads Q's instance 0, so the document compiles under the
+    // default reading, and the store keeps the first value in the
+    // packet, as it did before; what it should do is the open question
+    // Q-331-1 (refuse such documents, fail at commit, or keep the first).
+    let entries = [entry("Q"), entry("X"), entry("Q")];
+    let m = runtime(&packet(&entries), "instance-zero:reject");
+    assert_eq!(stored(&m, &[1, 2, 3], "Q"), "1");
+}
+
+#[test]
+fn the_last_value_present_stands_in_for_one_left_out() {
+    // Q's last entry is there only when G is 1. Under instance-zero:last
+    // the store's Q is that entry's where it is there, and the one
+    // before it where it is left out; under first-in-packet, the first.
+    let entries = [
+        entry("G"),
+        entry("Q"),
+        entry("Q"),
+        entry_when("Q", "G", 0, 1),
+    ];
+    let last = runtime(&packet(&entries), "instance-zero:last");
+    assert_eq!(stored(&last, &[0, 5, 6], "Q"), "6");
+    assert_eq!(stored(&last, &[1, 5, 6, 7], "Q"), "7");
+    let first = runtime(&packet(&entries), "instance-zero:first-in-packet");
+    assert_eq!(stored(&first, &[1, 5, 6, 7], "Q"), "5");
+}

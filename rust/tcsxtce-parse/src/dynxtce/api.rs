@@ -3472,7 +3472,10 @@ impl Mission {
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
         }
-        self.keep_unheld(&dn.fields, scratch);
+        // instance 0 is a parameter's: a meta-command's fields keep the
+        // first, as an argument has no instances.
+        let last = dn.kind == "tm" && self.resolve.is("instance-zero", "last");
+        self.keep_unheld(&dn.fields, last, scratch);
         // The values packing computes, packet lengths and checksums, and
         // those its inheritance fixes, which a program may still read.
         for l in &self.nodes[id.index].kept {
@@ -3511,17 +3514,23 @@ impl Mission {
     /// Gives a parameter's or argument's slots the value of another field
     /// of it, where the field holding them is absent from the packet just
     /// decoded: the first such field the packet holds, of the slots'
-    /// shape. A parameter an IndirectParameterRefEntry didn't choose is
-    /// not in the packet, and so the packet's own entry of it gives the
-    /// slots their value even where the choice holds them.
+    /// shape, or in a container the last under `--resolve-open
+    /// instance-zero:last`, as instance 0 is the last value decoded there
+    /// (contradictory 28). A parameter an IndirectParameterRefEntry
+    /// didn't choose is not in the packet, and so the packet's own entry
+    /// of it gives the slots their value even where the choice holds
+    /// them.
     ///
     /// # Arguments
     ///
     /// * `fields`  - The packet's fields, in order.
+    /// * `last`    - Whether the last field present gives the slots
+    ///               (`instance-zero:last`, in a container).
     /// * `scratch` - The scratch, which decoding filled.
     fn keep_unheld(
         &self,
         fields: &[(String, Shared<Local>)],
+        last: bool,
         scratch: &mut Scratch,
     ) {
         let recs = self.plan.recs();
@@ -3536,12 +3545,14 @@ impl Mission {
             let Some(run) = self.param_run(l) else {
                 continue;
             };
-            // Already given by the field holding the slots, or by an
-            // earlier one this gave them.
+            // Already given by the field holding the slots, or by one
+            // nearer the end that instance 0 counts from: an earlier
+            // one, or under `last` a later one.
             let given = fields.iter().enumerate().any(|(j, (_, g))| {
                 let g = g.get(recs);
+                let nearer = if last { j > i } else { j < i };
                 g.key == l.key
-                    && (j < i || self.whole_of(g).is_none())
+                    && (nearer || self.whole_of(g).is_none())
                     && self.param_run(g) == Some(run)
                     && there(g, scratch)
             });
@@ -3638,7 +3649,11 @@ impl Mission {
         let mut by_id = std::collections::HashMap::new();
         let mut templates = Vec::new();
         for n in &self.nodes {
-            let holders = super::slot_holders(&n.node, &self.model.recs);
+            let holders = super::slot_holders(
+                &n.node,
+                &self.model.recs,
+                self.resolve.is("instance-zero", "last"),
+            );
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
                 // An entry that holds part of its argument reads the
