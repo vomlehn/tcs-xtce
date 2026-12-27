@@ -1,7 +1,8 @@
 //! Checks that a current value table allocates nothing once it is made:
 //! taking a guard, reading entries, judging, committing and setting, and
 //! unpacking a packet whose IncludeCondition reads a string from the
-//! table and committing one that holds that string twice, as
+//! table and committing one that holds that string twice, and one
+//! whose IncludeCondition reads an earlier value of it from its ring, as
 //! `docs/cvt-design.rst` asks ("Sizing and allocation"). A
 //! binary of its own, as it counts every allocation the process makes;
 //! one test, as tests on other threads would count too.
@@ -68,6 +69,12 @@ fn the_table_allocates_nothing_once_made() {
             <ParameterRefEntry parameterRef="W"/>
             <ParameterRefEntry parameterRef="W"/></EntryList>
           </SequenceContainer>
+          <SequenceContainer name="F"><EntryList>
+            <ParameterRefEntry parameterRef="Q"/>
+            <ParameterRefEntry parameterRef="T"><IncludeCondition>
+              <Comparison parameterRef="W" instance="-2" value="zzzzzzzz"/>
+            </IncludeCondition></ParameterRefEntry></EntryList>
+          </SequenceContainer>
           <SequenceContainer name="D"><EntryList>
             <ParameterRefEntry parameterRef="Q"/>
             <ParameterRefEntry parameterRef="T"><IncludeCondition>
@@ -77,9 +84,11 @@ fn the_table_allocates_nothing_once_made() {
         </ContainerSet>"#,
         "",
     );
-    let m = runtime(&text, "");
+    let m =
+        runtime(&text, "initial-in-history:counts,no-value-yet-decode:false");
     let c = m.container(m.top(), "/Sat/C").unwrap();
     let d = m.container(m.top(), "/Sat/D").unwrap();
+    let f = m.container(m.top(), "/Sat/F").unwrap();
     let e_node = m.container(m.top(), "/Sat/E").unwrap();
     let w = m.parameter(m.top(), "/Sat/W").unwrap();
     let p = m.parameter(m.top(), "/Sat/P").unwrap();
@@ -131,10 +140,26 @@ fn the_table_allocates_nothing_once_made() {
             let g = cvt.read().unwrap();
             let got = g.entry(w).unwrap().value;
             assert_eq!(got, Some(Datum::Str("12345678")));
+            // W's ring: the first copy, then what came before.
+            let got = g.earlier(w, 1).unwrap().value;
+            assert_eq!(got, Some(Datum::Str("zzzzzzzz")));
         } else {
             cvt.set(w, Datum::Str("zzzzzzzz"), Time(99), Origin::Operator)
                 .unwrap();
         }
+        // A packet whose IncludeCondition reads W two values back, from
+        // its ring: T is there only while that value is zzzzzzzz.
+        {
+            let g = cvt.read().unwrap();
+            let held =
+                g.earlier(w, 2).unwrap().value == Some(Datum::Str("zzzzzzzz"));
+            // From the second round on it is: the operator's setting or
+            // E's first copy, as the latest is the setting or E's last.
+            assert_eq!(held, k > 0, "{k}");
+            let packet = if held { &with_t[..] } else { &with_t[..1] };
+            m.unpack_with(f, packet, &g, &mut scratch).unwrap();
+        }
+        cvt.commit(&scratch, Time(i64::from(k))).unwrap();
     }
     let made = ALLOCS.load(Ordering::Relaxed) - before;
     assert_eq!(made, 0, "allocations after the table was made");

@@ -1321,11 +1321,27 @@ packet with ``NoValueYet``; ``no-value-yet-context`` for an alarm's
 the validity unjudged, and whose ``false`` and ``true`` decide the
 comparison. An ``AlarmConditions`` reading one is refused.
 
+**Earlier values.** A condition that reads a negative ``instance`` of
+a parameter from the table reads an earlier value: -1 the value
+recorded before the latest, counting every value recorded, a packet's
+or a setter's. The table keeps the earlier values of each such
+parameter in a ring as deep as the furthest such reference reaches,
+made with the table, and ``CvtLook::earlier(slot, back)`` gives one
+to the program as an ``Entry``, in state ``Unset`` while fewer values
+have come, or ``CvtError::NotKept`` for more values back than the table
+keeps. A value further back than those that have come has none, which
+the context's ``no-value-yet-`` reading decides, as above, even for a
+parameter with an ``initialValue``; whether the ``initialValue`` is one
+of the earlier values is ``--resolve-open initial-in-history``'s
+(`reading-undefined-37`_), refused by default. Under
+``instance-zero:last`` a packet that holds such a parameter twice puts
+its first copy among the earlier values; one that holds it more than
+twice is refused with ``HeldTwice``'s ``unbuilt`` set.
+
 **What isn't built yet.** The readings of the design's points O3, O5
 and O6: a withheld value, a raw value of one no packet gave, and an
 algorithm's output, each refused for now, as `reading-undefined-168`_
-says. Earlier values (negative instances),
-snapshots, saving and restoring the table, the room of string and
+says. Snapshots, saving and restoring the table, the room of string and
 binary session variables beyond their SizeRangeInCharacters, and the
 C, C++ and Python bridges are planned, as the design says.
 

@@ -674,6 +674,22 @@ struct NodeEntry {
     table_below: Option<u32>,
 }
 
+/// A value that conditions read from the current value table (CVT): where
+/// the codec's workspace holds it, and where the table holds it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TableSlot {
+    /// The number of its Local, which the workspace holds it under.
+    pub(crate) id: i64,
+    /// The slot it is copied from.
+    pub(crate) slot: usize,
+    /// How many values before the slot's latest it reads: 0 for the
+    /// latest, more for one from the slot's ring of earlier values.
+    pub(crate) back: u32,
+    /// The number among the plan's names of the slot's path, which an
+    /// error about a value the table has none of names.
+    pub(crate) name: u32,
+}
+
 /// Binds each value a condition reads from the current value table (CVT)
 /// to the slot of the parameter it reads, as the table holds it.
 ///
@@ -685,7 +701,8 @@ struct NodeEntry {
 ///
 /// # Returns
 ///
-/// Each value's Local's number and its slot, once each.
+/// Each value's Local's number, its slot, and how many values before the
+/// latest it reads, once each.
 ///
 /// # Errors
 ///
@@ -695,16 +712,17 @@ fn bind_table_reads(
     reads: &[crate::model::TableRead],
     params: &[Owner],
     c: &Compiler<'_>,
-) -> Result<Vec<(i64, usize)>, Error> {
+) -> Result<Vec<(i64, usize, u32)>, Error> {
     let by_key: std::collections::HashMap<&str, &Owner> =
         params.iter().map(|o| (o.key.as_str(), o)).collect();
-    let mut out: Vec<(i64, usize)> = Vec::new();
+    let mut out: Vec<(i64, usize, u32)> = Vec::new();
     for tr in reads {
         let l = tr.local.get(&c.recs);
-        if out.iter().any(|&(id, _)| id == l.id) {
+        if out.iter().any(|&(id, ..)| id == l.id) {
             continue;
         }
         let path = l.table.as_ref().map_or(&[][..], |t| &t.path);
+        let back = l.table.as_ref().map_or(0, |t| t.back);
         let owner = by_key.get(l.key.as_str());
         let slot = match owner.map(|o| (&o.slots, &o.vt)) {
             Some((Ok(slots), Some(vt))) => {
@@ -737,7 +755,7 @@ fn bind_table_reads(
                 .into(),
             ));
         };
-        out.push((l.id, slot));
+        out.push((l.id, slot, back));
     }
     Ok(out)
 }
@@ -1618,10 +1636,19 @@ pub struct Mission {
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
     /// Each value that conditions read from the current value table
-    /// (CVT): the number of its Local, the slot it is copied from, and
-    /// the number among the plan's names of the slot's path, which an
-    /// error about a value the table has none of names.
-    table_slots: Vec<(i64, usize, u32)>,
+    /// (CVT), and where it is copied from.
+    table_slots: Vec<TableSlot>,
+    /// For each slot, how many values before its latest the table keeps
+    /// of it, in a ring: the most that any reference reading it from the
+    /// table reaches back (a negative instance), 0 for none.
+    ring_depth: Arc<Vec<u32>>,
+    /// Whether a slot's initialValue is the first value its ring of
+    /// earlier values holds, as `--resolve-open initial-in-history:counts`
+    /// reads it (undefined 37; `docs/cvt-design.rst`, O4), rather than
+    /// only values recorded after the table is made, as `not-counted`
+    /// reads it. Under `reject` no reference that reads a ring reaches a
+    /// slot with an initialValue, so either serves.
+    history_initial: bool,
     /// For each container and meta-command, by its place in `nodes`, the
     /// first slot of a parameter that conditions read from the current
     /// value table and that a packet of it holds in a way a table's
@@ -2830,14 +2857,23 @@ impl Mission {
         // A value read from the table has the room of the slot it is
         // copied from.
         // An error about a value the table has none of names its slot.
-        let table_slots: Vec<(i64, usize, u32)> = table_slots
+        let table_slots: Vec<TableSlot> = table_slots
             .into_iter()
-            .map(|(id, slot)| {
+            .map(|(id, slot, back)| {
                 let like = plan.template(&slot_types[slot]);
                 plan.read_from_table(id, &like);
-                (id, slot, plan.register(&slots[slot].path))
+                TableSlot {
+                    id,
+                    slot,
+                    back,
+                    name: plan.register(&slots[slot].path),
+                }
             })
             .collect();
+        let mut ring_depth = vec![0u32; slots.len()];
+        for t in &table_slots {
+            ring_depth[t.slot] = ring_depth[t.slot].max(t.back);
+        }
         mark_table_nodes(&mut nodes, &model.table_reads, &c.recs, &mut plan);
         let slot_raw_templates =
             slot_raw_types.iter().map(|t| plan.template(t)).collect();
@@ -2980,6 +3016,8 @@ impl Mission {
             slot_caps: Arc::new(slot_caps),
             owner_slots,
             table_slots,
+            ring_depth: Arc::new(ring_depth),
+            history_initial: opts.resolve.is("initial-in-history", "counts"),
             held_twice: Arc::new(Vec::new()),
             last_copies: Vec::new(),
             entries,

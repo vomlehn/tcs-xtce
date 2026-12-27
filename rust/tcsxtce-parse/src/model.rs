@@ -3935,6 +3935,10 @@ pub struct TableRef {
     pub path: Vec<PathStep>,
     /// What a comparison of the value gives while the table has none.
     pub unset: Unset,
+    /// How many values before the latest it reads: 0 for the latest, the
+    /// table's entry, or more for an earlier one, from the slot's ring of
+    /// earlier values (a negative `instance`).
+    pub back: u32,
 }
 
 /// What a comparison of a value read from the current value table gives

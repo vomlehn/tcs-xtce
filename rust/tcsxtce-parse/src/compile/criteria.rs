@@ -315,6 +315,23 @@ pub enum NoValueCtx {
     Validity,
 }
 
+/// Names the value a negative instance reads, for messages.
+///
+/// # Arguments
+///
+/// * `back` - How many values before the latest, at least 1.
+///
+/// # Returns
+///
+/// `value before the latest` for 1; `value 3 values before the latest`
+/// for 3.
+fn values_back(back: u32) -> String {
+    match back {
+        1 => "value before the latest".to_string(),
+        n => format!("value {n} values before the latest"),
+    }
+}
+
 /// Says whether the scalar a path reaches in a parameter's initialValue
 /// has a value there, so that the current value table always has one of
 /// it.
@@ -4228,6 +4245,16 @@ impl Compiler<'_> {
                          left-out-read:absent for them"
                     ));
                 };
+                if r.instance != 0 {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reading instance {} of \
+                         it, an earlier value, from the table in the \
+                         packet's place is not yet supported: compare \
+                         instance 0",
+                        r.instance
+                    ));
+                }
                 if !members.is_empty() {
                     return unsupported(format!(
                         "{where_}: {what}; \u{2}--resolve-open \
@@ -4304,10 +4331,22 @@ impl Compiler<'_> {
              it (CCSDS 660.1-G-2, 3.4.4, p. 3-18; undefined 168)"
         );
         let what = |why: &str| format!("{where_}: {head}; {why}");
-        if r.instance != 0 {
+        // A negative instance is a value recorded before the latest, which
+        // the table keeps in a ring as deep as the references reach (the
+        // user's ruling of 2026-12-22, Q151 and Q206: outside the
+        // container, 3.4.4 settles it).
+        let Ok(back) = u32::try_from(r.instance.unsigned_abs()) else {
             return unsupported(what(&format!(
-                "instance {} is a value recorded before the last, and the \
-                 table doesn't keep earlier values yet: read instance 0",
+                "instance {} is more values before the latest than the \
+                 table can keep, at most {}: read a later instance",
+                r.instance,
+                u32::MAX
+            )));
+        };
+        if r.instance > 0 {
+            return unsupported(what(&format!(
+                "instance {} is a value yet to come, which a condition can't \
+                 wait for: read instance 0 or an earlier one",
                 r.instance
             )));
         }
@@ -4354,19 +4393,68 @@ impl Compiler<'_> {
                 mvt.kind
             )));
         }
-        let unset = if initial_at(&vt, initial.as_ref(), &member) {
+        let starts = initial_at(&vt, initial.as_ref(), &member);
+        if starts && back > 0 {
+            self.initial_in_history(where_, &head, back)?;
+        }
+        let unset = if starts && back == 0 {
             Unset::Absent
         } else {
-            self.unset_reading(of.ctx(), where_, &head)?
+            self.unset_reading(of.ctx(), where_, &head, back)?
         };
         let local = self.local(&r.name, &pkey, mvt.clone());
         local.get_mut(&mut self.recs).table = Some(TableRef {
             path: member,
             unset,
+            back,
         });
         self.table_reads
             .push(crate::model::TableRead { local, node });
         Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
+    }
+
+    /// Checks that `--resolve-open initial-in-history` says whether a
+    /// parameter's initialValue is one of the values a negative instance
+    /// read from the current value table counts back over (undefined 37;
+    /// `docs/cvt-design.rst`, O4): `counts`, the initialValue the first
+    /// value recorded, as Yamcs reads it; or `not-counted`, only values
+    /// recorded after the table is made counting.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why from the table.
+    /// * `back`   - How many values before the latest it reads.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, the default, naming the readings that
+    /// relax it.
+    fn initial_in_history(
+        &self,
+        where_: &str,
+        head: &str,
+        back: u32,
+    ) -> Result<()> {
+        match self.resolve.get("initial-in-history") {
+            "counts" | "not-counted" => Ok(()),
+            _ => crate::resolve::rejected_offering(
+                "initial-in-history",
+                where_,
+                &format!(
+                    "{head}; it reads the {}, and the parameter has an \
+                     initialValue, the \
+                     value it starts with, but XTCE doesn't say whether \
+                     that is one of the values recorded before the latest \
+                     (undefined 37): counts makes it the first value \
+                     recorded, and not-counted counts only the values \
+                     recorded after it",
+                    values_back(back)
+                ),
+                &["counts", "not-counted"],
+            ),
+        }
     }
 
     /// Gives what a comparison of a parameter read from the current value
@@ -4380,6 +4468,11 @@ impl Compiler<'_> {
     /// * `where_` - What the condition is in, for the refusal.
     /// * `head`   - Words the refusal begins with, saying what the
     ///              condition reads and why from the table.
+    /// * `back`   - How many values before the latest the condition
+    ///              reads: 0 for the latest, which an initialValue would
+    ///              give the table from the start, or more for an earlier
+    ///              one, which the table has no value of until that many
+    ///              more have come, whatever the parameter starts with.
     ///
     /// # Returns
     ///
@@ -4395,17 +4488,39 @@ impl Compiler<'_> {
         ctx: NoValueCtx,
         where_: &str,
         head: &str,
+        back: u32,
     ) -> Result<Unset> {
-        let why = "it has no initialValue, so the table may have no value \
-                   of it yet, and XTCE doesn't say what a condition reading \
-                   such a parameter gives (undefined 129)";
+        let why = if back == 0 {
+            "it has no initialValue, so the table may have no value of it \
+             yet, and XTCE doesn't say what a condition reading such a \
+             parameter gives (undefined 129)"
+                .to_string()
+        } else {
+            format!(
+                "the table has no {} until that many values have come, and \
+                 XTCE doesn't say what a condition reading such a value \
+                 gives (undefined 129)",
+                values_back(back)
+            )
+        };
+        // An initialValue relaxes the refusal of the latest value only.
+        let cure = if back == 0 {
+            ". Giving the parameter an initialValue relaxes it too"
+        } else {
+            ""
+        };
         let (point, offered): (&str, &[&str]) = match ctx {
             NoValueCtx::Alarm => {
+                let cure = if back == 0 {
+                    ". Give the parameter an initialValue"
+                } else {
+                    ""
+                };
                 return unsupported(format!(
                     "{where_}: {head}; {why}: \u{2}--resolve-open \
                      no-value-yet-alarm:reject, the default, rejects it, \
                      and tcs-xtce doesn't implement its other readings \
-                     yet. Give the parameter an initialValue"
+                     yet{cure}"
                 ));
             }
             NoValueCtx::Decode => {
@@ -4427,10 +4542,7 @@ impl Compiler<'_> {
                 return crate::resolve::rejected_offering(
                     point,
                     where_,
-                    &format!(
-                        "{head}; {why}. Giving the parameter an \
-                         initialValue relaxes it too"
-                    ),
+                    &format!("{head}; {why}{cure}"),
                     offered,
                 )
             }

@@ -10,17 +10,19 @@
 //! ContextMatch, a ValidityCondition and a command container entry's
 //! IncludeCondition. The functions that take no table refuse such a
 //! packet, naming those that do. What the table can't give yet is
-//! refused, one test each: a parameter with no initialValue, an earlier
-//! instance, a raw value, a value an algorithm gives, a value its
-//! ValidityCondition may withhold, and a commit of a packet that holds
-//! such a parameter twice.
+//! refused, one test each: a parameter with no initialValue, a raw
+//! value, a value an algorithm gives, a value its ValidityCondition may
+//! withhold, and a commit of a packet that holds such a parameter twice.
+//! An earlier instance reads the slot's ring of earlier values, with
+//! `initial-in-history` (undefined 37, O4) saying whether an
+//! initialValue is one of them.
 
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
     numbered, AlarmLevel, Cvt, CvtError, CvtLimits, CvtLook, Datum, Mission,
-    Resolutions, RunError, Time, Validity,
+    Origin, Resolutions, RunError, State, Time, Validity,
 };
 use xtce::{command, mission};
 
@@ -560,12 +562,206 @@ fn an_alarm_condition_on_a_parameter_with_no_initial_value_is_refused() {
 }
 
 #[test]
-fn an_earlier_instance_is_refused() {
+fn an_earlier_instance_of_one_with_an_initial_value_is_refused() {
+    // initial-in-history:reject, the default (undefined 37, O4).
     let cond = r#"<Comparison parameterRef="Z" instance="-1" value="1"/>"#;
     let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
-    let got = refused(&text, &[]);
-    assert!(got.contains("instance -1"), "{got}");
-    assert!(got.contains("doesn't keep earlier values"), "{got}");
+    let got = refused(&text, &["no-value-yet-decode:false"]);
+    assert!(got.contains("initial-in-history:reject"), "{got}");
+    assert!(got.contains("counts, not-counted"), "{got}");
+    assert!(got.contains("undefined 37"), "{got}");
+    assert!(got.contains("value before the latest"), "{got}");
+}
+
+#[test]
+fn an_earlier_instance_needs_a_no_value_yet_reading() {
+    // Even with an initialValue, an earlier value may not have come yet
+    // (undefined 129); and the message names how far back.
+    let cond = r#"<Comparison parameterRef="Z" instance="-2" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let got = refused(&text, &["initial-in-history:counts"]);
+    assert!(got.contains("no-value-yet-decode:reject"), "{got}");
+    assert!(got.contains("value 2 values before the latest"), "{got}");
+    assert!(!got.contains("initialValue relaxes"), "{got}");
+}
+
+#[test]
+fn a_later_instance_from_the_table_is_refused() {
+    let cond = r#"<Comparison parameterRef="Z" instance="1" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let got = refused(&text, &["no-value-yet-decode:false"]);
+    assert!(got.contains("instance 1"), "{got}");
+}
+
+/// Gives whether a packet of P holds B: P is decoded with the table from
+/// a packet of A alone and, where that is too short, from one with B.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `cvt` - The table.
+///
+/// # Returns
+///
+/// Whether B is there.
+fn has_b(m: &Mission, cvt: &Cvt) -> bool {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut s = m.scratch();
+    let g = cvt.read().unwrap();
+    if m.unpack_with(p, &[7], &g, &mut s).is_ok() {
+        return false;
+    }
+    m.unpack_with(p, &[7, 9], &g, &mut s).unwrap();
+    true
+}
+
+#[test]
+fn an_earlier_instance_reads_the_ring() {
+    // B is there when the value of N before the latest is 1.
+    let cond = r#"<Comparison parameterRef="N" instance="-1" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let m = read(&text, &["no-value-yet-decode:false"]);
+    let cvt = table(&m);
+    // No value yet before the latest: false.
+    assert!(!has_b(&m, &cvt));
+    set_n(&m, &cvt, 1);
+    assert!(!has_b(&m, &cvt), "only the latest has come");
+    set_n(&m, &cvt, 2);
+    assert!(has_b(&m, &cvt), "the one before the latest is 1");
+    set_n(&m, &cvt, 3);
+    assert!(!has_b(&m, &cvt), "the one before the latest is 2");
+}
+
+#[test]
+fn a_ring_counts_values_any_origin_records() {
+    // The user's ruling under instance-past: every recorded value counts,
+    // a set's as a packet's.
+    let cond = r#"<Comparison parameterRef="N" instance="-2" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let m = read(&text, &["no-value-yet-decode:false"]);
+    let cvt = table(&m);
+    let n = m.parameter(m.top(), "/Sat/N").unwrap();
+    set_n(&m, &cvt, 1);
+    cvt.set(n, Datum::Int(2), Time(50), Origin::Operator)
+        .unwrap();
+    set_n(&m, &cvt, 3);
+    assert!(has_b(&m, &cvt));
+    let g = cvt.read().unwrap();
+    let e = g.earlier(n, 1).unwrap();
+    assert_eq!(e.value, Some(Datum::Int(2)));
+    assert_eq!(e.origin, Some(Origin::Operator));
+    assert_eq!(e.time, Some(Time(50)));
+    assert_eq!(e.sequence, 2);
+    // set_n commits with time 0.
+    assert_eq!(g.earlier(n, 2).unwrap().time, Some(Time(0)));
+    assert_eq!(e.state, State::Recorded);
+    let e = g.earlier(n, 2).unwrap();
+    assert_eq!(e.value, Some(Datum::Int(1)));
+    assert_eq!(e.sequence, 1);
+    assert!(matches!(e.origin, Some(Origin::Packet(_))));
+    // The ring is as deep as the furthest reference: 2.
+    assert_eq!(g.earlier(n, 3), Err(CvtError::NotKept { slot: n, back: 3 }));
+    assert_eq!(g.earlier(n, 0), Err(CvtError::NotKept { slot: n, back: 0 }));
+    // A slot no reference reads an earlier value of keeps none.
+    let z = m.parameter(m.top(), "/Sat/Z").unwrap();
+    assert_eq!(g.earlier(z, 1), Err(CvtError::NotKept { slot: z, back: 1 }));
+    let mut buf = [0u8; 512];
+    let (text, _) =
+        m.describe_cvt_into(&CvtError::NotKept { slot: z, back: 1 }, &mut buf);
+    assert!(text.starts_with("/Sat/Z: "), "{text}");
+    assert!(text.contains("fewer than 1 earlier values"), "{text}");
+}
+
+#[test]
+fn a_ring_drops_the_oldest_value() {
+    let cond = r#"<Comparison parameterRef="N" instance="-1" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let m = read(&text, &["no-value-yet-decode:false"]);
+    let cvt = table(&m);
+    let n = m.parameter(m.top(), "/Sat/N").unwrap();
+    for v in 1..=5 {
+        set_n(&m, &cvt, v);
+    }
+    let g = cvt.read().unwrap();
+    assert_eq!(g.earlier(n, 1).unwrap().value, Some(Datum::Int(4)));
+    assert_eq!(g.entry(n).unwrap().value, Some(Datum::Int(5)));
+}
+
+#[test]
+fn a_refused_set_leaves_the_ring_as_it_was() {
+    let cond = r#"<Comparison parameterRef="N" instance="-2" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let m = read(&text, &["no-value-yet-decode:false"]);
+    let cvt = table(&m);
+    let n = m.parameter(m.top(), "/Sat/N").unwrap();
+    for v in 1..=3 {
+        set_n(&m, &cvt, v);
+    }
+    let got = cvt.set(n, Datum::Str("x"), Time(9), Origin::Operator);
+    assert!(matches!(got, Err(CvtError::Set { .. })), "{got:?}");
+    let g = cvt.read().unwrap();
+    assert_eq!(g.entry(n).unwrap().value, Some(Datum::Int(3)));
+    assert_eq!(g.earlier(n, 1).unwrap().value, Some(Datum::Int(2)));
+    assert_eq!(g.earlier(n, 2).unwrap().value, Some(Datum::Int(1)));
+}
+
+/// Gives whether B is in a packet of P whose condition is that Z, which
+/// starts at 0, was 0 one value before the latest, before any value of
+/// Z, after one, and after two, under an initial-in-history reading.
+///
+/// # Arguments
+///
+/// * `reading` - The initial-in-history reading.
+///
+/// # Returns
+///
+/// Whether B was there, each time.
+fn initial_counted(reading: &str) -> [bool; 3] {
+    let cond = r#"<Comparison parameterRef="Z" instance="-1" value="0"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let flag = format!("initial-in-history:{reading}");
+    let m = read(&text, &[&flag, "no-value-yet-decode:false"]);
+    let cvt = table(&m);
+    let b = |cvt: &Cvt| has_b(&m, cvt);
+    let before = b(&cvt);
+    set_z(&m, &cvt, 5);
+    let one = b(&cvt);
+    set_z(&m, &cvt, 0);
+    set_z(&m, &cvt, 6);
+    [before, one, b(&cvt)]
+}
+
+#[test]
+fn initial_in_history_counts_makes_the_initial_value_the_first() {
+    // Before any value, nothing is before the initialValue; after one,
+    // the initialValue 0 is.
+    assert_eq!(initial_counted("counts"), [false, true, true]);
+}
+
+#[test]
+fn initial_in_history_not_counted_counts_only_values_recorded() {
+    assert_eq!(initial_counted("not-counted"), [false, false, true]);
+}
+
+#[test]
+fn an_initial_value_in_the_ring_is_marked_initial() {
+    let cond = r#"<Comparison parameterRef="Z" instance="-1" value="0"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let m = read(
+        &text,
+        &["initial-in-history:counts", "no-value-yet-decode:false"],
+    );
+    let cvt = table(&m);
+    let z = m.parameter(m.top(), "/Sat/Z").unwrap();
+    assert_eq!(
+        cvt.read().unwrap().earlier(z, 1).unwrap().state,
+        State::Unset
+    );
+    set_z(&m, &cvt, 5);
+    let g = cvt.read().unwrap();
+    let e = g.earlier(z, 1).unwrap();
+    assert_eq!((e.state, e.value), (State::Initial, Some(Datum::Int(0))));
+    assert_eq!((e.origin, e.time, e.sequence), (None, None, 0));
 }
 
 #[test]
@@ -1010,4 +1206,106 @@ fn left_out_read_last_value_is_refused_by_the_generators() {
     };
     let got = e.to_string();
     assert!(got.contains("only the run-time codec keeps"), "{got}");
+}
+
+/// Commits a packet of a container that holds Z `copies` times, where
+/// P's condition reads the value of Z before the latest, and gives the
+/// commit's outcome and Z's latest and earlier values.
+///
+/// # Arguments
+///
+/// * `zero`   - The instance-zero reading.
+/// * `copies` - How many times the container holds Z.
+///
+/// # Returns
+///
+/// The commit's outcome, and Z's latest value and the one before it.
+fn ringed_copies(
+    zero: &str,
+    copies: u8,
+) -> (
+    Result<(), CvtError>,
+    Option<Datum<'static>>,
+    Option<Datum<'static>>,
+) {
+    let entries: String = (0..copies)
+        .map(|_| r#"<ParameterRefEntry parameterRef="Z"/>"#)
+        .collect();
+    let cond = r#"<Comparison parameterRef="Z" instance="-1" value="1"/>"#;
+    let containers = p_with(cond)
+        + &format!(
+            r#"<SequenceContainer name="Many"><EntryList>{entries}
+               </EntryList></SequenceContainer>"#
+        );
+    let text = doc(PLAIN_A, PLAIN_C, &containers, "");
+    let flag = format!("instance-zero:{zero}");
+    let m = read(
+        &text,
+        &[
+            &flag,
+            "initial-in-history:counts",
+            "no-value-yet-decode:false",
+        ],
+    );
+    let cvt = table(&m);
+    let many = m.container(m.top(), "/Sat/Many").unwrap();
+    let mut s = m.scratch();
+    let bytes: Vec<u8> = (1..=copies).collect();
+    m.unpack_with(many, &bytes, &cvt.read().unwrap(), &mut s)
+        .unwrap();
+    let got = cvt.commit(&s, Time(0));
+    let z = m.parameter(m.top(), "/Sat/Z").unwrap();
+    let g = cvt.read().unwrap();
+    let own = |d: Option<Datum<'_>>| match d {
+        Some(Datum::Int(v)) => Some(Datum::Int(v)),
+        None => None,
+        d => panic!("an integer, not {d:?}"),
+    };
+    let latest = own(g.entry(z).unwrap().value);
+    let before = own(g.earlier(z, 1).unwrap().value);
+    (got, latest, before)
+}
+
+#[test]
+fn instance_zero_last_puts_the_first_copy_in_the_ring() {
+    let (got, latest, before) = ringed_copies("last", 2);
+    assert_eq!(got, Ok(()));
+    assert_eq!((latest, before), (Some(Datum::Int(2)), Some(Datum::Int(1))));
+}
+
+#[test]
+fn instance_zero_first_in_packet_rings_only_the_value_before() {
+    // Only the first copy is recorded; before it, the initialValue 0,
+    // under initial-in-history:counts.
+    let (got, latest, before) = ringed_copies("first-in-packet", 2);
+    assert_eq!(got, Ok(()));
+    assert_eq!((latest, before), (Some(Datum::Int(1)), Some(Datum::Int(0))));
+}
+
+#[test]
+fn three_copies_of_a_ringed_parameter_are_not_yet_committed() {
+    // The scratch keeps the first and last copies only, so the ring
+    // can't take the one between them.
+    let (got, latest, before) = ringed_copies("last", 3);
+    let Err(CvtError::HeldTwice { unbuilt: true, .. }) = got else {
+        panic!("the commit should be refused: {got:?}");
+    };
+    // Nothing was recorded.
+    assert_eq!((latest, before), (Some(Datum::Int(0)), None));
+}
+
+#[test]
+fn an_earlier_instance_is_refused_by_the_generators() {
+    // The generated codecs keep no table (D9).
+    let cond = r#"<Comparison parameterRef="N" instance="-1" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let opts = xtce::Options {
+        resolve: vec!["no-value-yet-decode:false"],
+        ..Default::default()
+    };
+    let Err(e) = xtce::try_compile_with(&[&text], &opts) else {
+        panic!("the generators' model should refuse P");
+    };
+    let got = e.to_string();
+    assert!(got.contains("/Sat/N"), "{got}");
 }

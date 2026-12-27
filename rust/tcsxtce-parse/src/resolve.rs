@@ -1170,6 +1170,12 @@ pub const ISSUES: &[Issue] = &[
     // 1): refused, or fitted to the size that value has when the initial
     // values are set, or kept whole where encoding computes the size.
     issue("initial-binary-size", &["reject", "current"]),
+    // Whether a parameter's initialValue is one of the values a negative
+    // instance read from the current value table counts back over
+    // (undefined 37; docs/cvt-design.rst, O4): refused; the first value
+    // recorded, as Yamcs reads it; or not counted, only values recorded
+    // after the table is made counting.
+    issue("initial-in-history", &["reject", "counts", "not-counted"]),
     // A ParameterInstanceRef's negative instance (undefined 90), an
     // earlier value of the parameter in the same packet: refused where the
     // readings pick different values; counted back from the latest value

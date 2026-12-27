@@ -43,8 +43,7 @@
        `reading-undefined-129`_ says, and ``no-value-yet-alarm``, whose
        other readings tcs-xtce doesn't implement yet, refuses one an
        ``AlarmConditions`` reads;
-     * an instance other than 0, an earlier value, which the table
-       doesn't keep yet;
+     * a positive instance, a value yet to come;
      * its raw value (``useCalibratedValue`` false), which a value no
        packet gave doesn't have;
      * a parameter an algorithm gives values to, which the codec, running
@@ -63,7 +62,25 @@
      in order, under ``last``, the last being the entry's value. It
      refuses under every reading a packet that holds such a parameter in
      an entry with slots of its own, such as a repeated one, whose
-     values the table can't yet record. The generated codecs keep no table, so they refuse each of
+     values the table can't yet record, and, under ``last``, one that
+     holds it more than twice where a condition reads an earlier value
+     of it.
+
+     A negative instance reads an earlier value: -1 the value recorded
+     before the latest, -2 the one before that, counting every value
+     recorded, whatever recorded it, as the user ruled on 2026-12-22
+     (3.4.4 settles it outside the container; `reading-undefined-90`_
+     covers a reference inside it). The table keeps each such
+     parameter's earlier values in a ring, as deep as the furthest
+     reference reaches, made with the table. Until that many values have
+     come there is no value, which the context's ``no-value-yet-``
+     reading decides, whether or not the parameter has an
+     ``initialValue`` (`undefined 129`_); whether its ``initialValue``
+     is one of the earlier values is ``--resolve-open
+     initial-in-history``'s point (`reading-undefined-37`_).
+     ``CvtLook::earlier(slot, back)`` gives one to the program.
+
+     The generated codecs keep no table, so they refuse each of
      these conditions as not supported, the refusal saying that the
      document is valid; ``--skip-unsupported`` drops such an alarm or
      condition alone, and keeps the packet.

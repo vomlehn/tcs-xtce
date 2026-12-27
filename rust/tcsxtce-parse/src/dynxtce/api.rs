@@ -1633,15 +1633,15 @@ pub struct Store {
     /// The number of the mission it belongs to.
     pub(super) mission: u64,
     /// Each slot's type.
-    types: Arc<Vec<Arc<VType>>>,
+    pub(super) types: Arc<Vec<Arc<VType>>>,
     /// Each slot's raw type.
     raw_types: Arc<Vec<Arc<VType>>>,
     /// The most bytes each string or binary slot holds.
     caps: Arc<Vec<usize>>,
     /// Each slot's value.
-    values: Values,
+    pub(super) values: Values,
     /// Each slot's raw value, where unpacking or `set_raw` gave one.
-    raws: Values,
+    pub(super) raws: Values,
     /// Whether each slot's raw value is to be packed as it is, because
     /// `set_raw` gave it.
     raw_set: Vec<bool>,
@@ -2776,6 +2776,65 @@ pub(crate) fn put_datum(
     Ok(())
 }
 
+/// Gives a value's raw value, as [`Store::get_raw`] gives a slot's, from
+/// storage that holds values and raw values side by side: a store's, or
+/// a current value table's ring of earlier values.
+///
+/// # Arguments
+///
+/// * `values` - The values.
+/// * `raws`   - The raw values, where unpacking or `set_raw` gave one.
+/// * `id`     - Where the value is in both.
+/// * `vt`     - Its type.
+///
+/// # Returns
+///
+/// The raw value; `NotYetEncoded` for a value whose raw value only
+/// encoding works out; `Unset` for no value.
+pub(super) fn raw_at<'v>(
+    values: &'v Values,
+    raws: &'v Values,
+    id: i64,
+    vt: &'v VType,
+) -> RawValue<'v> {
+    let not_yet = raws.val(id).is_none()
+        && values.val(id).is_some()
+        && interp::keeps_raw(vt);
+    if not_yet {
+        return RawValue::NotYetEncoded;
+    }
+    match given_raw_at(values, raws, id, vt) {
+        Some(d) => RawValue::Value(d),
+        None => RawValue::Unset,
+    }
+}
+
+/// Gives a value's raw value as the program gave it, or as unpacking kept
+/// it, as [`Store::given_raw`] gives a slot's, from storage that holds
+/// values and raw values side by side.
+///
+/// # Arguments
+///
+/// * `values` - The values.
+/// * `raws`   - The raw values, where unpacking or `set_raw` gave one.
+/// * `id`     - Where the value is in both.
+/// * `vt`     - Its type.
+///
+/// # Returns
+///
+/// The value, or `None` if there is none.
+fn given_raw_at<'v>(
+    values: &'v Values,
+    raws: &'v Values,
+    id: i64,
+    vt: &'v VType,
+) -> Option<Datum<'v>> {
+    match raws.val(id) {
+        Some(v) => Some(to_datum(v)),
+        None => Some(interp::raw_view(values.val(id)?, vt)),
+    }
+}
+
 impl Store {
     /// Gives a slot's current value.
     ///
@@ -2938,16 +2997,7 @@ impl Store {
             return RawValue::Unset;
         }
         let i = slot.index;
-        let not_yet = self.raws.val(i as i64).is_none()
-            && self.values.val(i as i64).is_some()
-            && interp::keeps_raw(&self.types[i]);
-        if not_yet {
-            return RawValue::NotYetEncoded;
-        }
-        match self.given_raw(i) {
-            Some(d) => RawValue::Value(d),
-            None => RawValue::Unset,
-        }
+        raw_at(&self.values, &self.raws, i as i64, &self.types[i])
     }
 
     /// Gives a slot's raw value as the program gave it, or as unpacking
@@ -2965,13 +3015,7 @@ impl Store {
     ///
     /// The value, or `None` if nothing has set it.
     fn given_raw(&self, i: usize) -> Option<Datum<'_>> {
-        match self.raws.val(i as i64) {
-            Some(v) => Some(to_datum(v)),
-            None => {
-                let v = self.values.val(i as i64)?;
-                Some(interp::raw_view(v, &self.types[i]))
-            }
-        }
+        given_raw_at(&self.values, &self.raws, i as i64, &self.types[i])
     }
 
     /// Gives a slot a raw value, which packing writes as it is: it is not
@@ -3445,7 +3489,7 @@ impl Mission {
         cvt: &impl CvtLook,
         scratch: &mut Scratch,
     ) -> Result<Measured, RunError> {
-        self.measure_in(node, bytes, Some(cvt.store()), scratch)
+        self.measure_in(node, bytes, Some(cvt), scratch)
     }
 
     /// Measures a packet, for [`Mission::measure`] and
@@ -3470,7 +3514,7 @@ impl Mission {
         &self,
         node: NodeId,
         bytes: &[u8],
-        table: Option<&Store>,
+        table: Option<&dyn CvtLook>,
         scratch: &mut Scratch,
     ) -> Result<Measured, RunError> {
         if node.mission != self.id || scratch.mission != self.id {
@@ -3579,7 +3623,7 @@ impl Mission {
         cvt: &impl CvtLook,
         scratch: &mut Scratch,
     ) -> Result<NodeId, RunError> {
-        self.unpack_as(node, bytes, Some(cvt.store()), scratch, false)
+        self.unpack_as(node, bytes, Some(cvt), scratch, false)
     }
 
     /// Recognises and unpacks a packet from a container or meta-command,
@@ -3640,7 +3684,7 @@ impl Mission {
         cvt: &impl CvtLook,
         scratch: &mut Scratch,
     ) -> Result<NodeId, RunError> {
-        self.unpack_as(node, bytes, Some(cvt.store()), scratch, true)
+        self.unpack_as(node, bytes, Some(cvt), scratch, true)
     }
 
     /// Copies the values that a packet's conditions read from the current
@@ -3667,10 +3711,10 @@ impl Mission {
         &self,
         node: NodeId,
         classify: bool,
-        table: Option<&Store>,
+        table: Option<&dyn CvtLook>,
         ws: &mut Workspace,
     ) -> Result<(), RunError> {
-        let Some(store) = table else {
+        let Some(cvt) = table else {
             let e = &self.nodes[node.index];
             let needs = if classify { e.table_below } else { e.table };
             return match needs {
@@ -3678,11 +3722,42 @@ impl Mission {
                 None => Ok(()),
             };
         };
+        let store = cvt.store();
         if store.mission != self.id {
             return Err(RunError::Foreign);
         }
-        for &(id, slot, _) in &self.table_slots {
-            match store.values.val(slot as i64) {
+        for t in &self.table_slots {
+            let id = t.id;
+            if t.back > 0 {
+                // An earlier value, from the slot's ring.
+                let slot = SlotId {
+                    mission: self.id,
+                    index: t.slot,
+                };
+                // A table of this mission keeps every ring its references
+                // reach, so only another mission's refuses.
+                let entry =
+                    cvt.earlier(slot, t.back).map_err(|_| RunError::Foreign)?;
+                match entry.value {
+                    Some(d) => {
+                        let mut v = ws.vals.take(id);
+                        let vt = &self.slot_types[t.slot];
+                        // The ring holds values of the slot's type, in its
+                        // room: one it can't hold comes only from another
+                        // mission's table.
+                        if put_datum(vt, self.slot_caps[t.slot], &mut v, d)
+                            .is_err()
+                        {
+                            ws.vals.restore(id, v);
+                            return Err(RunError::Foreign);
+                        }
+                        ws.vals.put(id, v);
+                    }
+                    None => ws.vals.absent(id),
+                }
+                continue;
+            }
+            match store.values.val(t.slot as i64) {
                 Some(x) => {
                     let mut v = ws.vals.take(id);
                     assign(&mut v, x);
@@ -3721,7 +3796,7 @@ impl Mission {
         &self,
         node: NodeId,
         bytes: &[u8],
-        table: Option<&Store>,
+        table: Option<&dyn CvtLook>,
         scratch: &mut Scratch,
         classify: bool,
     ) -> Result<NodeId, RunError> {
@@ -4339,7 +4414,8 @@ impl Mission {
     /// entry's value. A packet that holds such a parameter in an entry
     /// with slots of its own, such as a repeated one, or of another shape
     /// than the parameter's, is refused under every reading: recording
-    /// its values is not yet supported.
+    /// its values is not yet supported; and so is one that holds it more
+    /// than twice under `last` where the table keeps earlier values of it.
     pub(crate) fn find_held_twice(&mut self) {
         let recs = &self.model.recs;
         let keys: std::collections::HashSet<&str> = self
@@ -4403,6 +4479,16 @@ impl Mission {
                 }
                 if ids.len() < 2 {
                     continue;
+                }
+                // The table's ring of earlier values records the first
+                // copy before the last; one between them, which the
+                // scratch doesn't keep, it can't record yet.
+                let ringed = self.ring_depth[first..first + count]
+                    .iter()
+                    .any(|&d| d > 0);
+                if zero == "last" && ringed && ids.len() > 2 {
+                    out[i] = Some((first, true));
+                    break;
                 }
                 match zero {
                     "last" => copies[i].push(LastCopies {
@@ -4937,7 +5023,7 @@ impl Mission {
         cvt: &impl CvtLook,
         out: &'b mut Buffer,
     ) -> Result<&'b [u8], RunError> {
-        self.pack_waiving(node, values, Some(cvt.store()), out, &[])
+        self.pack_waiving(node, values, Some(cvt), out, &[])
     }
 
     /// Packs a packet as [`Mission::pack`] does, but for the criteria it
@@ -4968,7 +5054,7 @@ impl Mission {
         &self,
         node: NodeId,
         values: &Store,
-        table: Option<&Store>,
+        table: Option<&dyn CvtLook>,
         out: &'b mut Buffer,
         waived: &[interp::Waiver],
     ) -> Result<&'b [u8], RunError> {
@@ -5008,7 +5094,7 @@ impl Mission {
         &self,
         node: NodeId,
         values: &Store,
-        table: Option<&Store>,
+        table: Option<&dyn CvtLook>,
         ws: &mut Workspace,
         out: &'b mut Buffer,
         waived: &[interp::Waiver],
@@ -5089,10 +5175,11 @@ impl Mission {
         if let (PacketError::NoValueYet { .. }, Some(id)) =
             (&e.error, ws.vals.unset_read())
         {
-            if let Some(&(_, _, name)) =
-                self.table_slots.iter().find(|t| t.0 == id)
-            {
-                return RunError::Packet(CodecError { detail: name, ..e });
+            if let Some(t) = self.table_slots.iter().find(|t| t.id == id) {
+                return RunError::Packet(CodecError {
+                    detail: t.name,
+                    ..e
+                });
             }
         }
         // An input refused, if that is what stopped packing: one whose

@@ -291,6 +291,17 @@ fail; each says how to get the old behaviour back where there is a way.
   `reject` refuses the commit (`CvtError::HeldTwice`), `first-in-packet`
   records the first, `last` each in order.
   ([#340](https://github.com/vomlehn/tcs-xtce/pull/340))
+- Earlier values in the current value table: a condition that reads a
+  negative `instance` of a parameter from the table reads the value
+  recorded that many values before the latest, from a ring the table
+  makes for each such parameter, as deep as the furthest reference
+  reaches; `CvtLook::earlier` gives one to the program, and
+  `CvtError::NotKept` refuses more than the table keeps. Every value
+  recorded counts, a packet's or a setter's. Whether a parameter's
+  initialValue is one of them is the new `--resolve-open
+  initial-in-history` (undefined 37), refused by default, with readings
+  `counts` and `not-counted`.
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:

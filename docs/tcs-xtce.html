@@ -1737,11 +1737,26 @@ packet with <tt class="docutils literal">NoValueYet</tt>; <tt class="docutils li
 <tt class="docutils literal">ValidityCondition</tt>, whose <tt class="docutils literal"><span class="pre">not-evaluated</span></tt> leaves the alarm level or
 the validity unjudged, and whose <tt class="docutils literal">false</tt> and <tt class="docutils literal">true</tt> decide the
 comparison. An <tt class="docutils literal">AlarmConditions</tt> reading one is refused.</p>
+<p><strong>Earlier values.</strong> A condition that reads a negative <tt class="docutils literal">instance</tt> of
+a parameter from the table reads an earlier value: -1 the value
+recorded before the latest, counting every value recorded, a packet's
+or a setter's. The table keeps the earlier values of each such
+parameter in a ring as deep as the furthest such reference reaches,
+made with the table, and <tt class="docutils literal"><span class="pre">CvtLook::earlier(slot,</span> back)</tt> gives one
+to the program as an <tt class="docutils literal">Entry</tt>, in state <tt class="docutils literal">Unset</tt> while fewer values
+have come, or <tt class="docutils literal"><span class="pre">CvtError::NotKept</span></tt> for more values back than the table
+keeps. A value further back than those that have come has none, which
+the context's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> reading decides, as above, even for a
+parameter with an <tt class="docutils literal">initialValue</tt>; whether the <tt class="docutils literal">initialValue</tt> is one
+of the earlier values is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-in-history</span></tt>'s
+(<a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>), refused by default. Under
+<tt class="docutils literal"><span class="pre">instance-zero:last</span></tt> a packet that holds such a parameter twice puts
+its first copy among the earlier values; one that holds it more than
+twice is refused with <tt class="docutils literal">HeldTwice</tt>'s <tt class="docutils literal">unbuilt</tt> set.</p>
 <p><strong>What isn't built yet.</strong> The readings of the design's points O3, O5
 and O6: a withheld value, a raw value of one no packet gave, and an
 algorithm's output, each refused for now, as <a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>
-says. Earlier values (negative instances),
-snapshots, saving and restoring the table, the room of string and
+says. Snapshots, saving and restoring the table, the room of string and
 binary session variables beyond their SizeRangeInCharacters, and the
 C, C++ and Python bridges are planned, as the design says.</p>
 </div>
@@ -8946,6 +8961,27 @@ given it absent, as it is given any value the packet leaves out.</p>
 <p>By default tcs-xtce refuses a container that holds such a condition
 as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">left-out-read:reject</span></tt>), with
 those derived from it.</p>
+<p><em>An initialValue among the earlier values</em>
+(<tt class="docutils literal"><span class="pre">initial-in-history</span></tt>). A condition may read an earlier value of a
+parameter from the run-time codec's current value table, a negative
+<tt class="docutils literal">instance</tt>, -1 being the value recorded before the latest. Before
+any value is recorded the latest is the parameter's
+<tt class="docutils literal">initialValue</tt>, the value it starts with; once one is, XTCE doesn't
+say whether the <tt class="docutils literal">initialValue</tt> is the value before it or there is
+none. tcs-xtce offers two readings. <tt class="docutils literal">counts</tt>: the <tt class="docutils literal">initialValue</tt>
+is the first value recorded, so it is -1 once one value has come, as
+Yamcs reads it (its <tt class="docutils literal">ProcessorData</tt> puts each parameter's initial
+value into the last-value cache, and <tt class="docutils literal">LastValueCache</tt> keeps a value
+already held as the first of the history it starts; Yamcs 5.14.2).
+<tt class="docutils literal"><span class="pre">not-counted</span></tt>: only values recorded after the table is made count,
+so -1 has no value until two have come. Either way a value further
+back than those that have come has none, which the context's
+<tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> reading decides (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>). The readings
+differ only on a parameter with an <tt class="docutils literal">initialValue</tt>.</p>
+<p>By default tcs-xtce refuses a condition that reads an earlier value
+of a parameter with an <tt class="docutils literal">initialValue</tt> from the table as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-in-history:reject</span></tt>), with the
+container and those derived from it.</p>
 <p><em>A base's initialValue against an assignment</em>
 (<tt class="docutils literal"><span class="pre">assignment-initial</span></tt>). A meta-command derived from another may
 give an argument of its base a value with an <tt class="docutils literal">ArgumentAssignment</tt>
@@ -9473,8 +9509,7 @@ Value Table design</a> lists:</p>
 <a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a> says, and <tt class="docutils literal"><span class="pre">no-value-yet-alarm</span></tt>, whose
 other readings tcs-xtce doesn't implement yet, refuses one an
 <tt class="docutils literal">AlarmConditions</tt> reads;</li>
-<li>an instance other than 0, an earlier value, which the table
-doesn't keep yet;</li>
+<li>a positive instance, a value yet to come;</li>
 <li>its raw value (<tt class="docutils literal">useCalibratedValue</tt> false), which a value no
 packet gave doesn't have;</li>
 <li>a parameter an algorithm gives values to, which the codec, running
@@ -9493,7 +9528,23 @@ records the first copy under <tt class="docutils literal"><span class="pre">firs
 in order, under <tt class="docutils literal">last</tt>, the last being the entry's value. It
 refuses under every reading a packet that holds such a parameter in
 an entry with slots of its own, such as a repeated one, whose
-values the table can't yet record. The generated codecs keep no table, so they refuse each of
+values the table can't yet record, and, under <tt class="docutils literal">last</tt>, one that
+holds it more than twice where a condition reads an earlier value
+of it.</p>
+<p>A negative instance reads an earlier value: -1 the value recorded
+before the latest, -2 the one before that, counting every value
+recorded, whatever recorded it, as the user ruled on 2026-12-22
+(3.4.4 settles it outside the container; <a class="reference internal" href="#reading-undefined-90">reading-undefined-90</a>
+covers a reference inside it). The table keeps each such
+parameter's earlier values in a ring, as deep as the furthest
+reference reaches, made with the table. Until that many values have
+come there is no value, which the context's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt>
+reading decides, whether or not the parameter has an
+<tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>); whether its <tt class="docutils literal">initialValue</tt>
+is one of the earlier values is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">initial-in-history</span></tt>'s point (<a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>).
+<tt class="docutils literal"><span class="pre">CvtLook::earlier(slot,</span> back)</tt> gives one to the program.</p>
+<p>The generated codecs keep no table, so they refuse each of
 these conditions as not supported, the refusal saying that the
 document is valid; <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> drops such an alarm or
 condition alone, and keeps the packet.</p>
@@ -10666,13 +10717,17 @@ for the system that runs them: under <tt class="docutils literal"><span class="p
 negative <tt class="docutils literal">instance</tt> there is refused as unsupported, as nothing
 says where instance 0 is outside a packet.</p>
 <p>The Element Description's &quot;recorded values in the past&quot; (3.4.4, p.
-3-18) may also be values received in earlier packets. That reading,
-<tt class="docutils literal"><span class="pre">instance-past:history</span></tt>, is not implemented (see <a class="reference internal" href="#not-implemented">Not
-implemented</a>). A positive <tt class="docutils literal">instance</tt>, a value yet to come, is
-refused as unsupported under every reading, the only choice: no
-reading is reasonable for a codec, as decoding a packet can't wait for
-a value that a later packet brings, and the Element Description says
-such an instance &quot;is not recommended&quot;.</p>
+3-18) may also be values received in earlier packets. Outside the
+container, where the run-time codec reads a parameter the packet
+doesn't hold from its current value table, that is how a negative
+<tt class="docutils literal">instance</tt> is read, with no option, as the user ruled on 2026-12-22:
+the table keeps the earlier values (<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>). Inside
+the container, reading them so, <tt class="docutils literal"><span class="pre">instance-past:history</span></tt>, is not
+implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A positive <tt class="docutils literal">instance</tt>, a
+value yet to come, is refused as unsupported under every reading,
+the only choice: no reading is reasonable for a codec, as decoding a
+packet can't wait for a value that a later packet brings, and the
+Element Description says such an instance &quot;is not recommended&quot;.</p>
 </li>
 <li><p id="reading-undefined-91"><strong>A relative path not found from its own SpaceSystem</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-91">undefined 91</a>). By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt>,
@@ -16436,6 +16491,25 @@ the most significant end (<a class="reference external" href="xtce-issues.html#i
 are set, its own <tt class="docutils literal">initialValue</tt>, keeping its last bytes; or kept
 whole where encoding computes the size from its length (see
 <a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">initial-in-history</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A condition that reads an earlier value (a negative <tt class="docutils literal">instance</tt>)
+of a parameter with an <tt class="docutils literal">initialValue</tt> from the current value
+table is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>): XTCE doesn't say
+whether the <tt class="docutils literal">initialValue</tt> is one of the earlier values.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">counts</tt></td>
+<td>The <tt class="docutils literal">initialValue</tt> is the first value recorded: once one value has
+come, it is the value before the latest, as Yamcs reads it
+(<tt class="docutils literal">ProcessorData</tt>, <tt class="docutils literal">LastValueCache</tt>; Yamcs 5.14.2).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">not-counted</span></tt></td>
+<td>Only values recorded after the table is made count: the value
+before the latest has none until two have come. Source: tcs-xtce's
+own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">instance-past</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

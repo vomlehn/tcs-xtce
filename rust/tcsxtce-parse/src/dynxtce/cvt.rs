@@ -24,6 +24,13 @@
 //! the thread holding it locks it again, and a second read guard can
 //! deadlock where a writer waits between the two. Drop the guard first.
 //!
+//! A slot that a reference reads an earlier value of, a negative
+//! instance, has a ring of earlier values, made with the table, as deep
+//! as the furthest such reference reaches; every value recorded counts,
+//! whatever gave it (the user's ruling of 2026-12-22 under
+//! `instance-past`). Whether an initialValue counts is `--resolve-open
+//! initial-in-history`'s (undefined 37; `docs/cvt-design.rst`, O4).
+//!
 //! The lock keeps each commit whole; it does not order commits. The value
 //! a slot holds is the last one committed, in the order the program
 //! commits, whatever the values' own times, as the Green Book's "value
@@ -33,7 +40,10 @@
 use std::fmt::{self, Write as _};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use crate::dynxtce::api::{Datum, RawValue, Scratch, SetError, Store};
+use crate::dynxtce::api::{
+    raw_at, typed_datum, Datum, RawValue, Scratch, SetError, Store,
+};
+use crate::dynxtce::interp::{assign, fresh, Look, Values};
 use crate::dynxtce::{Mission, NodeId, SlotId};
 use tcsxtce::flat::text::Text;
 use tcsxtce::setting::{Rendering, Spelling};
@@ -149,6 +159,15 @@ pub enum CvtError {
         /// refused by `instance-zero:reject`.
         unbuilt: bool,
     },
+    /// The table keeps fewer earlier values of the slot than were asked
+    /// for: as many as the furthest reference of the mission that reads
+    /// one reaches, and none for a slot no such reference reads.
+    NotKept {
+        /// The slot.
+        slot: SlotId,
+        /// How many values before the latest were asked for.
+        back: u32,
+    },
     /// A thread panicked while it held the table's write lock, which can
     /// leave an entry half written; the table can't be read or written
     /// again.
@@ -220,10 +239,19 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
         CvtError::HeldTwice { unbuilt: true, .. } => f.write_str(
             "the packet holds this parameter in an entry of its own, such \
              as a repeated one, or of another shape than the parameter's, \
-             and a condition reads the parameter from the current value \
-             table: recording such an entry's values in the table is not \
-             yet supported, so the packet is not committed. Hold the \
-             parameter in a plain entry, or read it only within the packet",
+             or, where a condition reads an earlier value of it, more than \
+             twice, and a condition reads the parameter from the current \
+             value table: recording such an entry's values in the table is \
+             not yet supported, so the packet is not committed. Hold the \
+             parameter in a plain entry, at most twice, or read it only \
+             within the packet",
+        ),
+        CvtError::NotKept { back, .. } => write!(
+            f,
+            "the current value table keeps fewer than {back} earlier values \
+             of this parameter: it keeps as many as the furthest negative \
+             instance of the mission's references to it reaches, and none \
+             where no reference reads an earlier value. Read a later value"
         ),
         CvtError::Poisoned => f.write_str(
             "a thread panicked while it was writing to the current value \
@@ -251,6 +279,170 @@ struct Records {
     sequence: Vec<u64>,
 }
 
+/// What a value of a slot was recorded with, besides the value: the
+/// record of the latest value, or of one in a ring of earlier values.
+#[derive(Debug, Clone, Copy)]
+struct Record {
+    /// Whether it is set, and of which kind.
+    state: State,
+    /// What recorded it.
+    origin: Option<Origin>,
+    /// The time it was recorded with.
+    time: Option<Time>,
+    /// What its ValidityCondition gave.
+    validity: Validity,
+    /// The slot's count of values recorded when it was.
+    sequence: u64,
+}
+
+/// The earlier values of the slots that keep them, each slot's in a ring
+/// made with the table: a value recorded over a slot's latest goes into
+/// the ring first, so that the ring holds the values before the latest,
+/// most recent last.
+///
+/// A ring as deep as `d` has `d + 1` places: the one at `head` is never
+/// read, and a value is written there and then taken in by moving
+/// `head` on, so that a value refused after it is written takes nothing
+/// out of the ring.
+#[derive(Debug)]
+struct Rings {
+    /// How many values before its latest each slot keeps, 0 for none.
+    depth: Arc<Vec<u32>>,
+    /// Where each slot's ring starts among the places.
+    start: Vec<usize>,
+    /// For each slot, the place in its ring written next, counted from
+    /// its start.
+    head: Vec<u32>,
+    /// For each slot, how many earlier values its ring holds, at most its
+    /// depth.
+    len: Vec<u32>,
+    /// The values in the places, each with its slot's room.
+    values: Values,
+    /// Their raw values, where unpacking or `set_raw` gave one.
+    raws: Values,
+    /// Their records.
+    records: Vec<Record>,
+}
+
+impl Rings {
+    /// Makes the rings of a mission's slots, each place with the room of
+    /// its slot's value, so that nothing written to them later
+    /// allocates.
+    ///
+    /// # Arguments
+    ///
+    /// * `depth`     - How many values before its latest each slot keeps.
+    /// * `templates` - Each slot's storage, with its room.
+    /// * `raw`       - Each slot's raw value's storage, with its room.
+    ///
+    /// # Returns
+    ///
+    /// The rings, each empty.
+    fn new(
+        depth: &Arc<Vec<u32>>,
+        templates: &[crate::dynxtce::interp::Val],
+        raw: &[crate::dynxtce::interp::Val],
+    ) -> Self {
+        let mut start = Vec::with_capacity(depth.len());
+        let mut values = Vec::new();
+        let mut raws = Vec::new();
+        for (i, &d) in depth.iter().enumerate() {
+            start.push(values.len());
+            for _ in 0..if d > 0 { d as usize + 1 } else { 0 } {
+                values.push(fresh(&templates[i]));
+                raws.push(fresh(&raw[i]));
+            }
+        }
+        let empty = Record {
+            state: State::Unset,
+            origin: None,
+            time: None,
+            validity: Validity::Unjudged,
+            sequence: 0,
+        };
+        let places = values.len();
+        Rings {
+            depth: Arc::clone(depth),
+            start,
+            head: vec![0; depth.len()],
+            len: vec![0; depth.len()],
+            values: Values::new(values),
+            raws: Values::new(raws),
+            records: vec![empty; places],
+        }
+    }
+
+    /// Takes a slot's latest value, as a store holds it, into the slot's
+    /// ring, with its record, if the slot keeps earlier values and the
+    /// value is one that counts: a recorded value, or, where `initial`
+    /// says so, an initialValue.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`       - The slot's index.
+    /// * `store`   - Where the value is.
+    /// * `rec`     - Its record.
+    /// * `initial` - Whether an initialValue counts as a value recorded
+    ///               (`--resolve-open initial-in-history:counts`).
+    fn keep(&mut self, i: usize, store: &Store, rec: Record, initial: bool) {
+        let d = self.depth[i];
+        let counts = match rec.state {
+            State::Recorded => true,
+            State::Initial => initial,
+            State::Unset => false,
+        };
+        if d == 0 || !counts {
+            return;
+        }
+        let at = (self.start[i] + self.head[i] as usize) as i64;
+        let id = i as i64;
+        for (dst, src) in [
+            (&mut self.values, &store.values),
+            (&mut self.raws, &store.raws),
+        ] {
+            match src.val(id) {
+                Some(v) => {
+                    let mut x = dst.take(at);
+                    assign(&mut x, v);
+                    dst.put(at, x);
+                }
+                None => dst.absent(at),
+            }
+        }
+        self.records[at as usize] = rec;
+        self.head[i] = (self.head[i] + 1) % (d + 1);
+        self.len[i] = (self.len[i] + 1).min(d);
+    }
+
+    /// Gives where a slot's ring holds the value a number of values
+    /// before the latest.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`    - The slot's index.
+    /// * `back` - How many values before the latest, at least 1.
+    ///
+    /// # Returns
+    ///
+    /// The place, or `None` if fewer values than that have come.
+    ///
+    /// # Errors
+    ///
+    /// The slot's depth, if the ring is shallower than `back`.
+    fn place(&self, i: usize, back: u32) -> Result<Option<usize>, u32> {
+        let d = self.depth[i];
+        if back == 0 || back > d {
+            return Err(d);
+        }
+        if back > self.len[i] {
+            return Ok(None);
+        }
+        let n = d + 1;
+        let off = (self.head[i] + n - back) % n;
+        Ok(Some(self.start[i] + off as usize))
+    }
+}
+
 /// What the table's lock guards: the values and their records.
 #[derive(Debug)]
 struct Table {
@@ -258,6 +450,52 @@ struct Table {
     store: Store,
     /// The record of each slot's value.
     records: Records,
+    /// The earlier values of the slots that keep them.
+    rings: Rings,
+}
+
+impl Table {
+    /// Gives the record of a slot's latest value.
+    ///
+    /// # Arguments
+    ///
+    /// * `i` - The slot's index.
+    ///
+    /// # Returns
+    ///
+    /// The record.
+    fn record(&self, i: usize) -> Record {
+        let state = if self.store.values.val(i as i64).is_none() {
+            State::Unset
+        } else if self.store.from_initial[i] || self.records.sequence[i] == 0 {
+            // Unpacking into a store set it, and the table records every
+            // value it holds: a slot with sequence 0 that is set holds a
+            // value nothing recorded, an argument's zero under
+            // argument-no-value:zero.
+            State::Initial
+        } else {
+            State::Recorded
+        };
+        Record {
+            state,
+            origin: self.records.origin[i],
+            time: self.records.time[i],
+            validity: self.records.validity[i],
+            sequence: self.records.sequence[i],
+        }
+    }
+
+    /// Takes a slot's latest value into its ring, if it keeps earlier
+    /// values, before a new value is recorded over it.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`       - The slot's index.
+    /// * `initial` - Whether an initialValue counts as a value recorded.
+    fn keep_latest(&mut self, i: usize, initial: bool) {
+        let rec = self.record(i);
+        self.rings.keep(i, &self.store, rec, initial);
+    }
 }
 
 /// The current value table (CVT) of a mission: see the module's
@@ -272,6 +510,10 @@ pub struct Cvt {
     /// in a way whose commit is refused (see [`CvtError::HeldTwice`]),
     /// and whether because recording it is not yet supported.
     held_twice: Arc<Vec<Option<(usize, bool)>>>,
+    /// Whether an initialValue counts as a value recorded, the first a
+    /// ring of earlier values holds (`--resolve-open
+    /// initial-in-history:counts`).
+    history_initial: bool,
     /// The values and their records, behind the table's own lock.
     table: RwLock<Table>,
 }
@@ -317,6 +559,26 @@ pub trait CvtLook {
     ///
     /// Foreign, for another mission's slot.
     fn entry(&self, slot: SlotId) -> Result<Entry<'_>, CvtError>;
+
+    /// Gives a value recorded before a slot's latest, from the slot's
+    /// ring of earlier values: what a negative instance reads.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot` - The slot, which must be the table's mission's.
+    /// * `back` - How many values before the latest: 1 for the one
+    ///            before it.
+    ///
+    /// # Returns
+    ///
+    /// The entry; one in state `Unset`, with no value, while fewer values
+    /// than that have come.
+    ///
+    /// # Errors
+    ///
+    /// Foreign, for another mission's slot; NotKept, for more values
+    /// back than the table keeps of the slot, or 0.
+    fn earlier(&self, slot: SlotId, back: u32) -> Result<Entry<'_>, CvtError>;
 
     /// Gives the store holding the table's values, for reading whole
     /// values, such as an aggregate's, as a store gives them.
@@ -372,10 +634,16 @@ impl Mission {
         let CvtLimits {} = limits;
         let store = self.store();
         let n = self.slots.len();
+        let rings = Rings::new(
+            &self.ring_depth,
+            &self.slot_templates,
+            &self.slot_raw_templates,
+        );
         Ok(Cvt {
             mission: self.id,
             read_only: Arc::clone(&self.slot_read_only),
             held_twice: Arc::clone(&self.held_twice),
+            history_initial: self.history_initial,
             table: RwLock::new(Table {
                 store,
                 records: Records {
@@ -384,6 +652,7 @@ impl Mission {
                     validity: vec![Validity::Unjudged; n],
                     sequence: vec![0; n],
                 },
+                rings,
             }),
         })
     }
@@ -412,7 +681,8 @@ impl Mission {
             CvtError::Origin { slot, .. }
             | CvtError::ReadOnly { slot }
             | CvtError::Set { slot, .. }
-            | CvtError::HeldTwice { slot, .. } => Some(*slot),
+            | CvtError::HeldTwice { slot, .. }
+            | CvtError::NotKept { slot, .. } => Some(*slot),
             _ => None,
         };
         if let Some(s) = slot.filter(|s| s.mission == self.id) {
@@ -527,9 +797,31 @@ impl Cvt {
                 unbuilt,
             });
         }
+        let initial = self.history_initial;
         let mut table = self.write()?;
-        let Table { store, records } = &mut *table;
+        // Each value the packet records over goes into its slot's ring
+        // first, where the slot keeps earlier values.
+        for &i in &scratch.touched {
+            table.keep_latest(i, initial);
+        }
+        let Table {
+            store,
+            records,
+            rings,
+        } = &mut *table;
         store.commit(scratch).map_err(|_| CvtError::Foreign)?;
+        // Under instance-zero:last the first copy, which the store now
+        // holds, is a value recorded before the last.
+        for &(i, _) in &scratch.copied {
+            let rec = Record {
+                state: State::Recorded,
+                origin: Some(origin),
+                time: Some(t),
+                validity: scratch.judged[i],
+                sequence: records.sequence[i] + 1,
+            };
+            rings.keep(i, store, rec, initial);
+        }
         store.commit_copies(scratch);
         for &i in &scratch.touched {
             records.origin[i] = Some(origin);
@@ -587,12 +879,27 @@ impl Cvt {
                 return Err(CvtError::Origin { slot, origin: by });
             }
         }
+        let initial = self.history_initial;
         let mut table = self.write()?;
-        let Table { store, records } = &mut *table;
-        store
-            .set(slot, value)
-            .map_err(|why| CvtError::Set { slot, why })?;
         let i = slot.index;
+        // The latest value goes into the slot's ring first: written into
+        // the one place a ring never reads, and taken in only once the
+        // set succeeds.
+        let before = table.rings.head.get(i).copied();
+        let len = table.rings.len.get(i).copied();
+        table.keep_latest(i, initial);
+        let Table {
+            store,
+            records,
+            rings,
+        } = &mut *table;
+        if let Err(why) = store.set(slot, value) {
+            if let (Some(h), Some(l)) = (before, len) {
+                rings.head[i] = h;
+                rings.len[i] = l;
+            }
+            return Err(CvtError::Set { slot, why });
+        }
         records.origin[i] = Some(by);
         records.time[i] = Some(t);
         records.validity[i] = Validity::Unjudged;
@@ -619,28 +926,50 @@ impl CvtLook for CvtRead<'_> {
             return Err(CvtError::Foreign);
         }
         let t = &*self.guard;
-        let i = slot.index;
-        let value = t.store.get(slot);
-        let state = if value.is_none() {
-            State::Unset
-        } else if t.store.from_initial[i] {
-            State::Initial
-        } else if t.records.sequence[i] == 0 {
-            // Unpacking into a store set it, and the table records every
-            // value it holds: only an argument's zero under
-            // argument-no-value:zero, which no packet gave.
-            State::Initial
-        } else {
-            State::Recorded
-        };
+        let rec = t.record(slot.index);
         Ok(Entry {
-            value,
+            value: t.store.get(slot),
             raw: t.store.get_raw(slot),
-            state,
-            origin: t.records.origin[i],
-            time: t.records.time[i],
-            validity: t.records.validity[i],
-            sequence: t.records.sequence[i],
+            state: rec.state,
+            origin: rec.origin,
+            time: rec.time,
+            validity: rec.validity,
+            sequence: rec.sequence,
+        })
+    }
+
+    fn earlier(&self, slot: SlotId, back: u32) -> Result<Entry<'_>, CvtError> {
+        if slot.mission != self.mission {
+            return Err(CvtError::Foreign);
+        }
+        let t = &*self.guard;
+        let i = slot.index;
+        let rings = &t.rings;
+        let Ok(place) = rings.place(i, back) else {
+            return Err(CvtError::NotKept { slot, back });
+        };
+        let Some(at) = place else {
+            return Ok(Entry {
+                value: None,
+                raw: RawValue::Unset,
+                state: State::Unset,
+                origin: None,
+                time: None,
+                validity: Validity::Unjudged,
+                sequence: 0,
+            });
+        };
+        let vt = &t.store.types[i];
+        let rec = rings.records[at];
+        let id = at as i64;
+        Ok(Entry {
+            value: rings.values.val(id).map(|v| typed_datum(v, vt)),
+            raw: raw_at(&rings.values, &rings.raws, id, vt),
+            state: rec.state,
+            origin: rec.origin,
+            time: rec.time,
+            validity: rec.validity,
+            sequence: rec.sequence,
         })
     }
 
