@@ -245,7 +245,7 @@ fail; each says how to get the old behaviour back where there is a way.
   `FlagSpec` in Rust, `xtce_pk_frame_spec`, `xtce_pk_flag_spec` and
   `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
   `invert_bits` for the reading.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#337](https://github.com/vomlehn/tcs-xtce/pull/337))
 
 ### Added
 
