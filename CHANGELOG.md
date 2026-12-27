@@ -569,7 +569,7 @@ fail; each says how to get the old behaviour back where there is a way.
   `xsi:type` such a `Derivation` needs, where the check it used before
   refused it. `tcs_xtce_schema::convert::convert_checked` converts a
   document its caller has already checked.
-  ([#PRB](https://github.com/vomlehn/tcs-xtce/pull/PRB))
+  ([#346](https://github.com/vomlehn/tcs-xtce/pull/346))
 
 ### Fixed
 
