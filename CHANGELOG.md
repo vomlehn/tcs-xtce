@@ -325,7 +325,7 @@ fail; each says how to get the old behaviour back where there is a way.
   `_with` methods, and the classes `Cvt` and `Entry`.
   `Mission::write_cvt_error_as` words a table's error in a front end's
   terms.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#344](https://github.com/vomlehn/tcs-xtce/pull/344))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:
