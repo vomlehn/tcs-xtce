@@ -510,6 +510,11 @@ fail; each says how to get the old behaviour back where there is a way.
   whose parameters differ in size is refused with a message that names
   the indirect entry and the parameters' sizes.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- For contributors: git merges CHANGELOG.md with its union driver
+  (`.gitattributes`), so branches that each add a line here merge with no
+  conflict, and `make changelog-check` refuses a section heading twice in
+  one release or an entry twice, which such a merge can leave.
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 
 ### Fixed
 
