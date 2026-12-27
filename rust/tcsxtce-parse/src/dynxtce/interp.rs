@@ -4217,6 +4217,12 @@ struct NodeInfo {
     /// bits after its last entry are the byte's most significant ones,
     /// which `unused-bits:must-be-zero` checks (see `layout::tail_fill`).
     tail_fill: bool,
+    /// The first argument the program gives that no entry of its packet
+    /// places but an IncludeCondition compares, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171), as
+    /// the node's `never_held` lists them, found once here so that decoding
+    /// allocates nothing to find it; `None` where there is none.
+    never_held: Option<Shared<Local>>,
 }
 
 /// Calls a function on each Value item among some items, those inside
@@ -4394,6 +4400,7 @@ impl Plan {
             // it, not for what its definition says: it isn't placed.
             let at = places.get(&n.index()).map_or("", String::as_str);
             let info = NodeInfo {
+                never_held: n.never_held(recs).first().copied(),
                 crit: m
                     .criteria
                     .iter()
@@ -5953,7 +5960,7 @@ impl Dec<'_, '_, '_> {
     /// Undecodable, naming the condition that compares such an argument.
     fn never_holds(&self, n: &Shared<Node>) -> CodecResult<()> {
         let recs = self.plan.recs();
-        let Some(lc) = n.never_held(recs).first().copied() else {
+        let Some(lc) = self.plan.info(n).never_held else {
             return Ok(());
         };
         let key = &n.get(recs).key;

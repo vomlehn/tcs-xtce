@@ -484,7 +484,7 @@ fn pick_encoded(m: &dynxtce::Mission, name: &str) -> String {
     let p = m.container(m.top(), "/Ds/Pick").unwrap();
     let mut store = m.store();
     let n = m.parameter(m.top(), "/Ds/N").unwrap();
-    store.set(n, dynxtce::Datum::Str(name.into())).unwrap();
+    store.set(n, dynxtce::Datum::Str(name)).unwrap();
     let x = m.parameter(m.top(), &format!("/Ds/{name}")).unwrap();
     store.set(x, dynxtce::Datum::Int(5)).unwrap();
     let mut out = Buffer::with_capacity(4);
