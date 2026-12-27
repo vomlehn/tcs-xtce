@@ -309,7 +309,11 @@ fn refusal(text: &str, flags: &'static str) -> String {
     }
 }
 
-/// Each document tried, whether it is [`biphase_m_auto`], and its name.
+/// The documents each refusal test tries.
+///
+/// # Returns
+///
+/// Each document, whether it is [`biphase_m_auto`], and its name.
 fn docs() -> [(String, bool, &'static str); 2] {
     [
         (nrzm_inverted(), false, "NRZ-M, inverted"),
