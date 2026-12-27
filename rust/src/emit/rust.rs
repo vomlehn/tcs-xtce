@@ -3452,6 +3452,18 @@ impl Exprs for Cx<'_> {
         )
     }
 
+    fn held(&self, lc: &Shared<Local>, place: Place<'_>) -> String {
+        if self.absent_able(lc) {
+            format!("{}.is_some()", self.opt_ref(lc, place))
+        } else {
+            "true".into()
+        }
+    }
+
+    fn either(&self, cond: &str, a: &str, b: &str) -> String {
+        format!("(if {cond} {{ {a} }} else {{ {b} }})")
+    }
+
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
         let raw_at = |lc: &Shared<Local>, path: &[PathStep], base: &str| {
             self.raw_at(lc, path, base)

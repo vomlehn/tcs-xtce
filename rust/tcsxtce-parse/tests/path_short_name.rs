@@ -472,7 +472,15 @@ fn a_member_or_another_index_after_an_index_is_taken() {
 
 #[test]
 fn an_alias_reference_is_left_to_alias_refs() {
+    // The schema's pattern has no ':', so the check against it refuses an
+    // alias reference, naming the reading that takes it; under that
+    // reading, the check leaves it to the reader, which leaves it to
+    // alias-refs, whatever path-short-name says.
     each_site("ns:a[1]", "", |site, got| {
+        let m = got.expect_err("ns:a[1]");
+        assert!(m.contains("alias-refs:namespace"), "{}: {m}", site.element);
+    });
+    each_site("ns:a[1]", "alias-refs:namespace", |site, got| {
         assert_eq!(got, Ok(()), "{}", site.element)
     });
 }

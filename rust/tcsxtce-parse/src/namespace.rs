@@ -126,8 +126,21 @@ pub fn earlier(root: &Tag<'_>) -> Option<String> {
 /// The element, or `None` if every one is in the namespace, or the text
 /// isn't XML the reader takes, which reading the document reports.
 pub fn first_foreign(text: &[u8]) -> Option<Foreign> {
-    let text = crate::xml::decode(text).ok()?;
-    let mut r = Reader::new(&text).ok()?;
+    first_foreign_in(&crate::xml::decode(text).ok()?)
+}
+
+/// Finds the first element outside XTCE 1.3's namespace in a document
+/// already decoded, whatever encoding its declaration names.
+///
+/// # Arguments
+///
+/// * `text` - The document's decoded text.
+///
+/// # Returns
+///
+/// As [`first_foreign`] gives it.
+pub fn first_foreign_in(text: &crate::xml::Decoded<'_>) -> Option<Foreign> {
+    let mut r = Reader::new(text).ok()?;
     r.allow_earlier();
     let root = r.root().ok()?;
     let mut scopes: Vec<HashMap<String, String>> = Vec::new();

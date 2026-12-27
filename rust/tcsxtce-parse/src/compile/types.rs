@@ -996,7 +996,9 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
 ///
 /// * `terms`   - Each term's (coefficient, exponent), in the order the
 ///               document gives them.
-/// * `reading` - The `polynomial-terms` reading.
+/// * `reading` - The `polynomial-terms` reading, or `override` where
+///               `--match-implementation polynomial-terms:yamcs` copies
+///               Yamcs.
 /// * `where_`  - What the calibrator belongs to, for the message.
 ///
 /// # Returns
@@ -1040,7 +1042,9 @@ fn polynomial_terms(
                 "a PolynomialCalibrator whose Terms {} and {} both have \
                  exponent {e}, and XTCE doesn't say whether their \
                  coefficients add or the later replaces the earlier \
-                 (contradictory 86)",
+                 (contradictory 86); Yamcs keeps the later, which \
+                 \x01--match-implementation polynomial-terms:yamcs \
+                 copies",
                 first + 1,
                 second + 1
             ),
@@ -5361,11 +5365,14 @@ impl Compiler<'_> {
                     )?;
                 }
                 let terms = p.term.iter().map(|t| (t.coefficient, t.exponent));
-                let terms = polynomial_terms(
-                    terms.collect(),
-                    self.resolve.get("polynomial-terms"),
-                    where_,
-                )?;
+                // --match-implementation polynomial-terms:yamcs reads
+                // them as override does; --resolve-open can't give the
+                // issue another resolution with it.
+                let reading = self
+                    .resolve
+                    .departs("polynomial-terms")
+                    .unwrap_or_else(|| self.resolve.get("polynomial-terms"));
+                let terms = polynomial_terms(terms.collect(), reading, where_)?;
                 Ok(Calibrator::Poly(Polynomial { terms }))
             }
             x::CalibratorChoice::SplineCalibrator(s) => {

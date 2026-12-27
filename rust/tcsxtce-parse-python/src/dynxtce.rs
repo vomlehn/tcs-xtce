@@ -348,6 +348,7 @@ fn py_setting(m: Mention<'_>) -> (&'static str, &'static str, Option<String>) {
             ("allow_behaviour", kind.map(|k| k.name().to_string()))
         }
         Setting::LeapSeconds => ("leap_seconds", None),
+        Setting::SchemaDir => ("schema_dir", None),
         Setting::MatchImplementation {
             departure,
             implementation,
@@ -1478,6 +1479,13 @@ impl Mission {
     ///                            in the same order, or `None` to name
     ///                            them `document 1` and so on;
     ///                            keyword-only.
+    /// * `schema_dir`           - A directory to look for OMG's XTCE 1.3
+    ///                            schema in first, as `xtce-1.3.xsd`, which
+    ///                            each document is checked against, as
+    ///                            `--schema-dir` names one, or `None` to
+    ///                            look only in the user's data directory
+    ///                            and a checkout's `references/`;
+    ///                            keyword-only.
     ///
     /// # Returns
     ///
@@ -1495,7 +1503,7 @@ impl Mission {
                         match_implementation = None,
                         allow_behaviour = None,
                         dynamic_allocations = false, leap_seconds = None,
-                        names = None))]
+                        names = None, schema_dir = None))]
     // Python's keyword arguments, flat: each is part of the Python API.
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -1507,11 +1515,13 @@ impl Mission {
         dynamic_allocations: bool,
         leap_seconds: Option<String>,
         names: Option<Vec<String>>,
+        schema_dir: Option<std::path::PathBuf>,
     ) -> PyResult<Self> {
         let mut resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
         )
         .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
+        resolve.set_schema_dir(schema_dir);
         resolve
             .match_implementations(
                 match_implementation.iter().flatten().map(String::as_str),

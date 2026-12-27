@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Comparisons after entries a packet may leave out: a parameter an
+     IndirectParameterRefEntry can choose, and an entry with an
+     IncludeCondition. Where the packet leaves such an entry out, it holds
+     no value of that parameter there (Element Description 4.3.4.8.8), and
+     a comparison reads the value of the parameter decoded last that the
+     packet does hold (instance 0 being the current value: XTCE 1.3
+     schema, ParameterInstanceRefType; Element Description 5.3.4). It is
+     read with instance-zero:last, absent-compare:absent-lowest and
+     string-fixed-padding:keep-padding. The Makefile generates its Rust;
+     rust/tests/indirect_instances.rs tests it, and generates its C and
+     Python itself.
+
+     S, a one-character string, names the parameter its indirect entry
+     holds: any of the mission's, each of whose names is one character.
+     In P, Y is there where H is 1: H's own entry's value where S names
+     another parameter, and the chosen H's where S names H. In L, Y is
+     there where H is 5: H's second entry's value where G is 1, which
+     includes it, and its first entry's where G is not. In T, Y is there
+     where H equals G, each its own entry's value or the chosen one's. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Ind">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <StringParameterType name="Sel">
+        <StringDataEncoding encoding="US-ASCII">
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>8</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </StringParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="G" parameterTypeRef="U8"/>
+      <Parameter name="H" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="Y" parameterTypeRef="U8"/>
+      <Parameter name="S" parameterTypeRef="Sel"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <IndirectParameterRefEntry>
+            <ParameterInstance parameterRef="S"/>
+          </IndirectParameterRefEntry>
+          <ParameterRefEntry parameterRef="Y">
+            <IncludeCondition>
+              <Comparison parameterRef="H" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="L">
+        <EntryList>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="H">
+            <IncludeCondition>
+              <Comparison parameterRef="G" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="Y">
+            <IncludeCondition>
+              <Comparison parameterRef="H" value="5"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="T">
+        <EntryList>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <IndirectParameterRefEntry>
+            <ParameterInstance parameterRef="S"/>
+          </IndirectParameterRefEntry>
+          <ParameterRefEntry parameterRef="Y">
+            <IncludeCondition>
+              <BooleanExpression>
+                <Condition>
+                  <ParameterInstanceRef parameterRef="H"/>
+                  <ComparisonOperator>==</ComparisonOperator>
+                  <ParameterInstanceRef parameterRef="G"/>
+                </Condition>
+              </BooleanExpression>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
