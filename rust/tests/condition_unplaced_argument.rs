@@ -60,7 +60,8 @@ fn doc() -> String {
 ///
 /// # Arguments
 ///
-/// * `flags` - The readings, as `issue:resolution` separated by commas.
+/// * `flags`    - The readings, as `issue:resolution` separated by
+///                commas.
 /// * `matching` - The departures copied, as `--match-implementation`
 ///                gives them; empty for none.
 ///
