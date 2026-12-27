@@ -1271,6 +1271,15 @@ pub enum SetError {
         /// What limits the value.
         of: RangeOf,
     },
+    /// The packet committed holds more than one value of a parameter,
+    /// and under `--resolve-open instance-zero:reject`, the default,
+    /// which of them is the parameter's current value is refused
+    /// (contradictory 28; the user, 2026-12-27): `instance-zero:last`
+    /// keeps the last, `first-in-packet` the first.
+    HeldTwice {
+        /// The parameter's first slot.
+        slot: SlotId,
+    },
 }
 
 /// What limits the values a [`SetError::Range`] is about, in the order
@@ -1497,6 +1506,16 @@ impl SetError {
         "aggregate",
         "another kind",
     ];
+
+    /// What a [`SetError::HeldTwice`] says, which the bridges put after
+    /// the parameter's path.
+    pub const HELD_TWICE: &'static str =
+        "the packet holds more than one value of the parameter, and which \
+         of them the store keeps is refused, as XTCE's schema makes \
+         instance 0 the first in a packet and its Element Description the \
+         last decoded (contradictory 28): give --resolve-open \
+         instance-zero:last to keep the last, or \
+         instance-zero:first-in-packet to keep the first";
 }
 
 impl fmt::Display for SetError {
@@ -1521,6 +1540,7 @@ impl fmt::Display for SetError {
             SetError::Range { given, bits, of } => {
                 write_range(f, given, *bits, *of)
             }
+            SetError::HeldTwice { .. } => f.write_str(SetError::HELD_TWICE),
         }
     }
 }
@@ -1692,6 +1712,10 @@ pub struct Scratch {
     wholes: Values,
     /// The whole values the packet sets.
     touched_wholes: Vec<usize>,
+    /// The first slot of a parameter the packet holds more than one
+    /// value of, under `--resolve-open instance-zero:reject`, which
+    /// committing then refuses; `None` for none.
+    twice: Option<usize>,
     /// Room for a CustomAlgorithm's outputs, as many as the mission's
     /// largest gives, made with the scratch so that evaluating them
     /// allocates nothing; locked while one is evaluated, as
@@ -3131,10 +3155,20 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; HeldTwice, leaving
+    /// the store as it was, if the packet holds more than one value of
+    /// a parameter under `--resolve-open instance-zero:reject`.
     pub fn commit(&mut self, scratch: &Scratch) -> Result<(), SetError> {
         if scratch.mission != self.mission {
             return Err(SetError::Foreign);
+        }
+        if let Some(index) = scratch.twice {
+            return Err(SetError::HeldTwice {
+                slot: SlotId {
+                    mission: self.mission,
+                    index,
+                },
+            });
         }
         for &i in &scratch.touched {
             let id = i as i64;
@@ -3245,6 +3279,7 @@ impl Mission {
             last: None,
             wholes: Values::like(&self.whole_templates),
             touched_wholes: Vec::with_capacity(self.whole_templates.len()),
+            twice: None,
             outputs: Mutex::new(vec![0.0; self.most_outputs]),
         }
     }
@@ -3328,6 +3363,7 @@ impl Mission {
         }
         scratch.touched.clear();
         scratch.touched_wholes.clear();
+        scratch.twice = None;
         scratch.last = None;
         if let Some(w) = self.unsupported_reason(node, false) {
             return Err(RunError::Unsupported(w));
@@ -3447,6 +3483,7 @@ impl Mission {
         }
         scratch.touched.clear();
         scratch.touched_wholes.clear();
+        scratch.twice = None;
         scratch.last = None;
         if let Some(w) = self.unsupported_reason(node, false) {
             return Err(RunError::Unsupported(w));
@@ -3472,10 +3509,14 @@ impl Mission {
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
         }
-        // instance 0 is a parameter's: a meta-command's fields keep the
-        // first, as an argument has no instances.
-        let last = dn.kind == "tm" && self.resolve.is("instance-zero", "last");
-        self.keep_unheld(&dn.fields, last, scratch);
+        // instance 0 is a parameter's: a meta-command's arguments have
+        // no instances.
+        let pick =
+            (dn.kind == "tm").then(|| self.resolve.is("instance-zero", "last"));
+        self.keep_unheld(&dn.fields, pick, scratch);
+        if dn.kind == "tm" && self.resolve.is("instance-zero", "reject") {
+            scratch.twice = self.held_twice(&dn.fields, scratch);
+        }
         // The values packing computes, packet lengths and checksums, and
         // those its inheritance fixes, which a program may still read.
         for l in &self.nodes[id.index].kept {
@@ -3511,26 +3552,27 @@ impl Mission {
         })
     }
 
-    /// Gives a parameter's or argument's slots the value of another field
-    /// of it, where the field holding them is absent from the packet just
-    /// decoded: the first such field the packet holds, of the slots'
-    /// shape, or in a container the last under `--resolve-open
-    /// instance-zero:last`, as instance 0 is the last value decoded there
-    /// (contradictory 28). A parameter an IndirectParameterRefEntry
-    /// didn't choose is not in the packet, and so the packet's own entry
-    /// of it gives the slots their value even where the choice holds
-    /// them.
+    /// Gives a parameter's or argument's slots the value of the field of
+    /// it that instance 0 is in a container's packet just decoded, among
+    /// the fields of the slots' shape the packet holds (contradictory 28;
+    /// the user, 2026-12-26 and 2026-12-27): the first, or the last under
+    /// `--resolve-open instance-zero:last`, whichever field holds the
+    /// slots, an entry an IndirectParameterRefEntry chose among them. In
+    /// a meta-command's, whose arguments have no instances, the field
+    /// holding the slots gives them their value, or where it is absent
+    /// the first other field of it the packet holds.
     ///
     /// # Arguments
     ///
     /// * `fields`  - The packet's fields, in order.
-    /// * `last`    - Whether the last field present gives the slots
-    ///               (`instance-zero:last`, in a container).
+    /// * `pick`    - In a container, whether instance 0 is the last value
+    ///               (`Some(true)`) or the first (`Some(false)`); `None`
+    ///               in a meta-command.
     /// * `scratch` - The scratch, which decoding filled.
     fn keep_unheld(
         &self,
         fields: &[(String, Shared<Local>)],
-        last: bool,
+        pick: Option<bool>,
         scratch: &mut Scratch,
     ) {
         let recs = self.plan.recs();
@@ -3539,20 +3581,25 @@ impl Mission {
         };
         for (i, (_, f)) in fields.iter().enumerate() {
             let l = f.get(recs);
+            // The field holding the slots has given them its value.
             if self.whole_of(l).is_none() || !there(l, scratch) {
                 continue;
             }
             let Some(run) = self.param_run(l) else {
                 continue;
             };
-            // Already given by the field holding the slots, or by one
-            // nearer the end that instance 0 counts from: an earlier
-            // one, or under `last` a later one.
+            // Given instead by a field nearer the end instance 0 counts
+            // from, or, in a meta-command, by the field holding the
+            // slots.
             let given = fields.iter().enumerate().any(|(j, (_, g))| {
                 let g = g.get(recs);
-                let nearer = if last { j > i } else { j < i };
+                let nearer = match pick {
+                    Some(true) => j > i,
+                    Some(false) => j < i,
+                    None => j < i || self.whole_of(g).is_none(),
+                };
                 g.key == l.key
-                    && (nearer || self.whole_of(g).is_none())
+                    && nearer
                     && self.param_run(g) == Some(run)
                     && there(g, scratch)
             });
@@ -3560,6 +3607,46 @@ impl Mission {
                 self.keep_slots(l, run, scratch);
             }
         }
+    }
+
+    /// Finds a parameter of which a container's packet just decoded
+    /// holds more than one value of the parameter's own shape, as
+    /// `--resolve-open instance-zero:reject` refuses to choose which the
+    /// store keeps (contradictory 28; the user, 2026-12-27). An entry
+    /// that holds only some of an array's elements, and one the packet
+    /// leaves out, don't count.
+    ///
+    /// # Arguments
+    ///
+    /// * `fields`  - The packet's fields, in order.
+    /// * `scratch` - The scratch, which decoding filled.
+    ///
+    /// # Returns
+    ///
+    /// The parameter's first slot, or `None` if there is none such.
+    fn held_twice(
+        &self,
+        fields: &[(String, Shared<Local>)],
+        scratch: &Scratch,
+    ) -> Option<usize> {
+        let recs = self.plan.recs();
+        let present = |l: &Local| {
+            scratch.work.vals.val(l.id).is_some() && self.param_run(l).is_some()
+        };
+        for (i, (_, f)) in fields.iter().enumerate() {
+            let l = f.get(recs);
+            if !present(l) {
+                continue;
+            }
+            let again = fields[i + 1..].iter().any(|(_, g)| {
+                let g = g.get(recs);
+                g.key == l.key && present(g)
+            });
+            if again {
+                return self.param_run(l).map(|(first, _)| first);
+            }
+        }
+        None
     }
 
     /// Keeps a value a packet just decoded in a scratch, in its slots, or

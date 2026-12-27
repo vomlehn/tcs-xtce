@@ -13455,11 +13455,23 @@ is <tt class="docutils literal"><span class="pre">change-sign:signed</span></tt>
 </li>
 <li><p id="reading-contradictory-28"><strong>Instance 0</strong> (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). tcs-xtce: the value decoded last
 before the reference; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:first-in-packet</span></tt> takes
-the first in the packet, as the schema says.</p>
+the first in the packet, as the schema says. The value a run-time
+codec's store keeps for a parameter the packet holds more than once,
+an entry an <tt class="docutils literal">IndirectParameterRefEntry</tt> chose among them, is the one
+instance 0 is: under <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt> the last entry of it the
+packet holds, an entry left out giving way to the one before it;
+under <tt class="docutils literal"><span class="pre">instance-zero:first-in-packet</span></tt> the first, one left out giving
+way to the one after it. A meta-command's container keeps the first
+entry of an argument, as an argument has no instances.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt>, which <tt class="docutils literal"><span class="pre">instance-zero:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under <tt class="docutils literal"><span class="pre">instance-zero:reject</span></tt> a document
+with such a parameter is read where nothing relies on its instance 0,
+but committing a packet that holds more than one value of it to a
+store fails, the store left as it was (<tt class="docutils literal">HeldTwice</tt> in Rust,
+<tt class="docutils literal">XTCE_DYN_ERROR_SET_HELD_TWICE</tt>, 72, in C, <tt class="docutils literal">SetError</tt> in Python);
+a packet that holds one value of it, the others left out, commits.</p>
 </li>
 <li><p id="reading-contradictory-29"><strong>Where an unqualified name is looked for</strong> (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>).
 tcs-xtce searches upward for an unqualified name, as the Element

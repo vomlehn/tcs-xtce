@@ -7263,6 +7263,39 @@ pub(crate) fn float_held(e: &crate::model::FloatEnc, y: f64) -> Option<f64> {
     float_bits(e, y).and_then(|b| float_value(e, b)).ok()
 }
 
+/// Gives the value a packet holds for a float of a type without a
+/// calibrator in an integer encoding: the float rounded to an integer as
+/// encoding rounds it, as decoding gives that integer back.
+///
+/// # Arguments
+///
+/// * `vt`   - The type, whose encoding is an IntegerDataEncoding.
+/// * `y`    - The value.
+/// * `mode` - The rounding, as `--resolve-open calibrated-rounding`
+///            gives it.
+///
+/// # Returns
+///
+/// The value held, or None if the encoding can't hold it, or the type's
+/// encoding isn't an integer one.
+pub(crate) fn int_held(vt: &VType, y: f64, mode: pk::Rounding) -> Option<f64> {
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    if e.bits > 64 {
+        // As wide as an f64 is precise, and wider: the rounded value.
+        let r = pk::rounded(y, mode);
+        return (r.is_finite() && (e.signed() || r >= 0.0)).then_some(r);
+    }
+    let bits = e.bits as u32;
+    let enc = int_enc(vt);
+    let raw = pk::f64_to_int(y, bits, enc, F, mode).ok()?;
+    if let Some(packed) = bcd(&e.encoding) {
+        pk::bcd_encode(raw, bits, packed, F).ok()?;
+    }
+    Some(pk::int_to_f64(raw, bits, enc))
+}
+
 /// Gives the raw value a float encoding's bits hold.
 ///
 /// # Arguments

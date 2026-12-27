@@ -13333,8 +13333,8 @@ typedef struct xtce_dyn_result {
 	 * numbers them (PACKET), the node, as its xtce_dyn_node's
 	 * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
 	 * slot, as its xtce_dyn_slot's
-	 * `index` (COPIES, COMPUTED, REQUIRES, RAW_INPUT, and SET_RANGE
-	 * from xtce_dyn_store_set); SIZE_MAX for none. */
+	 * `index` (COPIES, COMPUTED, REQUIRES, RAW_INPUT, SET_HELD_TWICE,
+	 * and SET_RANGE from xtce_dyn_store_set); SIZE_MAX for none. */
 	size_t at;
 	/* For XTCE_DYN_ERROR_REQUIRES, XTCE_DYN_ERROR_RAW_INPUT and
 	 * XTCE_DYN_ERROR_SET_RANGE, what the value is: an XTCE_DYN_GOT_
@@ -13599,6 +13599,11 @@ typedef struct xtce_dyn_result {
 /* No value that an ArgumentAssignment of the meta-command's included
  * containers assigns is at the place asked for. */
 #define XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT 71
+/* The packet committed holds more than one value of the parameter of
+ * slot `at`, and under --resolve-open instance-zero:reject which of
+ * them the store keeps is refused (contradictory 28); the store is left
+ * as it was. */
+#define XTCE_DYN_ERROR_SET_HELD_TWICE 72
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -17415,8 +17420,11 @@ xtce_dyn_result xtce_dyn_measure(const xtce_dyn_mission* m, xtce_dyn_node n,
  *
  * @param s        The store.
  * @param scratch  The scratch, unpacked into.
- * @return         Success, or XTCE_DYN_STATUS_ARGUMENT for a scratch of
- *                 another mission. */
+ * @return         Success; XTCE_DYN_STATUS_ARGUMENT for a scratch of
+ *                 another mission; or XTCE_DYN_STATUS_SET with
+ *                 XTCE_DYN_ERROR_SET_HELD_TWICE, the store left as it
+ *                 was, where the packet holds more than one value of a
+ *                 parameter under --resolve-open instance-zero:reject. */
 xtce_dyn_result xtce_dyn_commit(xtce_dyn_store* s,
 				const xtce_dyn_scratch* scratch);
 

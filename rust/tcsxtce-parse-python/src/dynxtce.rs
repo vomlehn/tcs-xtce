@@ -3817,11 +3817,19 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// `ValueError`, for another mission's scratch.
-    fn commit(&mut self, scratch: &Scratch) -> PyResult<()> {
-        self.s
-            .commit(&scratch.s)
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+    /// `ValueError`, for another mission's scratch; `SetError`, naming
+    /// the parameter, where the packet holds more than one value of it
+    /// under `--resolve-open instance-zero:reject`.
+    fn commit(&mut self, py: Python<'_>, scratch: &Scratch) -> PyResult<()> {
+        match self.s.commit(&scratch.s) {
+            Ok(()) => Ok(()),
+            Err(e @ xd::SetError::HeldTwice { slot }) => {
+                let m = self.mission.borrow(py);
+                let at = m.m.path_of_slot(slot);
+                Err(SetError::new_err(format!("{at}: {e}")))
+            }
+            Err(e) => Err(PyValueError::new_err(e.to_string())),
+        }
     }
 }
 

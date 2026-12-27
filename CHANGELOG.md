@@ -232,6 +232,19 @@ fail; each says how to get the old behaviour back where there is a way.
   `IncludeCondition` now says why: `fit` lets entries follow one located
   from the end, but not one with an `IncludeCondition`.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- The run-time codec's store keeps, of a parameter a packet holds more
+  than once, the value instance 0 is (contradictory 28, in
+  [the issues document][issues]), an entry an `IndirectParameterRefEntry`
+  chose among them: the last under `--resolve-open instance-zero:last`,
+  which `all:tcsxtce-0` gives, and the first under
+  `instance-zero:first-in-packet`; 0.8.1 kept the first entry outside
+  the choices. Under `instance-zero:reject`, the default, committing such
+  a packet fails with the new `SetError::HeldTwice`
+  (`XTCE_DYN_ERROR_SET_HELD_TWICE`, 72, in C; `SetError` in Python),
+  leaving the store as it was. `instance-zero:first-in-packet` keeps the
+  first, as 0.8.1 did except where an entry an
+  `IndirectParameterRefEntry` chose comes before the packet's own.
+  ([#331](https://github.com/vomlehn/tcs-xtce/pull/331))
 
 ### Added
 
@@ -510,6 +523,18 @@ fail; each says how to get the old behaviour back where there is a way.
   whose parameters differ in size is refused with a message that names
   the indirect entry and the parameters' sizes.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- `--resolve-open constant-no-initial:unchecked`, which
+  `constant-no-initial:tcsxtce-0` gives, delivers a constant parameter
+  with no `initialValue` unchecked, where `constant-no-initial:reject`,
+  the default, refuses it (undefined 176). An aggregate `initialValue`
+  that gives only some members has each member it gives checked, and a
+  float `initialValue` is compared as its encoding holds it: rounded to
+  an IEEE 754 or MIL-STD-1750A encoding's precision, or to an integer
+  as an `IntegerDataEncoding` rounds it, and refused where the encoding
+  can't hold it. A packet whose locations may leave a gap among more
+  than 4096 ways of including its conditional entries is refused with a
+  message that says so.
+  ([#331](https://github.com/vomlehn/tcs-xtce/pull/331))
 
 ### Fixed
 

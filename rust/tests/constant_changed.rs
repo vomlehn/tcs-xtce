@@ -131,8 +131,7 @@ fn doc() -> String {
 fn runtime_of(text: &str, flags: &str, matching: &str) -> dynxtce::Mission {
     // An empty item is refused, as --resolve-open refuses one.
     let mut r =
-        Resolutions::parse(flags.split(',').filter(|f| !f.is_empty()))
-            .unwrap();
+        Resolutions::parse(flags.split(',').filter(|f| !f.is_empty())).unwrap();
     if !matching.is_empty() {
         r.match_implementations([matching]).unwrap();
     }
@@ -529,7 +528,7 @@ fn a_float_initial_value_outside_its_encoding_is_refused() {
 fn a_calibrated_float_is_compared_unrounded() {
     let cal = |enc: &str| {
         format!(
-            r#"<FloatParameterType name="C32" sizeInBits="32">
+            r#"<FloatParameterType name="C32" sizeInBits="64">
                  <FloatDataEncoding sizeInBits="32"{enc}>
                    <DefaultCalibrator><PolynomialCalibrator>
                      <Term coefficient="1" exponent="1"/>
@@ -569,13 +568,14 @@ fn negative_zero_and_nan_are_compared_by_their_texts() {
     assert_eq!(unpack(&zero, "/Sat/P", "8000000000000000"), "ok");
     let got = unpack(&zero, "/Sat/P", "0000000000000000");
     assert!(got.starts_with("error Changed: "), "{got}");
-    assert!(got.contains("the packet holds 0 for K,"), "{got}");
+    assert!(got.contains("the packet holds 0.0 for K,"), "{got}");
+    assert!(got.contains("initialValue, is -0.0:"), "{got}");
     let nan = runtime_of(&one(F64, "F64", r#"initialValue="NaN""#), "", "");
     // Another NaN, with another payload and sign, is the same.
     assert_eq!(unpack(&nan, "/Sat/P", "7ff8000000000000"), "ok");
     assert_eq!(unpack(&nan, "/Sat/P", "fff0000000000001"), "ok");
     let got = unpack(&nan, "/Sat/P", "0000000000000000");
-    assert!(got.contains("the packet holds 0 for K,"), "{got}");
+    assert!(got.contains("the packet holds 0.0 for K,"), "{got}");
     assert!(got.contains("initialValue, is NaN:"), "{got}");
 }
 
@@ -749,5 +749,36 @@ fn the_generated_c_fails_on_a_value_that_differs() {
             "Ok",
             "Changed KG|0.10000000149011612|0.10000000894069672",
         ]
+    );
+}
+
+/// A float type held in an unsigned 8-bit integer encoding, `FI`.
+const FI: &str = r#"<FloatParameterType name="FI">
+    <IntegerDataEncoding sizeInBits="8"/></FloatParameterType>"#;
+
+#[test]
+fn a_float_in_an_integer_encoding_is_compared_rounded_to_an_integer() {
+    // 2.5 is held as 3 half away from zero and as 2 half to even, as
+    // encoding rounds it (undefined 14); the packet's value is compared
+    // with that (the user, 2026-12-26).
+    for (round, same, other) in
+        [("half-away", "03", "02"), ("half-even", "02", "03")]
+    {
+        let flags = format!("calibrated-rounding:{round}");
+        let m = runtime_of(&one(FI, "FI", r#"initialValue="2.5""#), &flags, "");
+        assert_eq!(unpack(&m, "/Sat/P", same), "ok", "{round}");
+        let got = unpack(&m, "/Sat/P", other);
+        assert!(got.starts_with("error Changed: "), "{round}: {got}");
+    }
+    // 300 no 8-bit unsigned encoding holds.
+    let text = one(FI, "FI", r#"initialValue="300""#);
+    let got =
+        refused(&text, &Options::current("calibrated-rounding:half-away"));
+    assert!(
+        got.contains(
+            "whose initialValue gives K 300, outside what its unsigned \
+             integer encoding of 8 bits holds, so no packet can hold it"
+        ),
+        "{got}"
     );
 }

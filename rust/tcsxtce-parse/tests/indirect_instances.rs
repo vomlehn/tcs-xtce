@@ -12,7 +12,7 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId, Store};
+use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId, SetError, Store};
 use tcsxtce_parse::setting::Spelling;
 use xtce::{mission, runtime, try_compile_with, Options};
 
@@ -240,15 +240,17 @@ fn a_choice_not_taken_leaves_the_parameter_its_own_entrys_value() {
 #[test]
 fn the_packets_own_entry_gives_the_parameter_where_it_is_chosen_too() {
     // S names Q, 0x71, and Q's own entry after it holds 0x21, the value
-    // the store gives Q, as it does where Q isn't chosen.
+    // the store gives Q, decoded last, as it does where Q isn't chosen.
     let m = runtime(&packet(&q_after()), "");
     let got = values(&m, "P", &[1, b'Q', 0x71, 0x21], &["Q"]);
     assert_eq!(got.unwrap(), "Q=33/33");
-    // And where its own entry comes first.
+    // Where its own entry comes first, the chosen one, decoded last, is
+    // instance 0 under instance-zero:last, which the tcsxtce-0 pin
+    // gives, and the store keeps it (Q-328-6).
     let entries = [entry("H"), entry("Q"), entry("S"), indirect("S")];
     let m = runtime(&packet(&entries), "");
     let got = values(&m, "P", &[1, 0x21, b'Q', 0x71], &["Q"]);
-    assert_eq!(got.unwrap(), "Q=33/33");
+    assert_eq!(got.unwrap(), "Q=113/113");
 }
 
 #[test]
@@ -341,15 +343,15 @@ fn a_later_choice_gives_the_parameter_where_an_earlier_is_not_taken() {
 #[test]
 fn an_include_condition_reads_the_value_the_packet_holds() {
     // Y is there when H is 1. S names X, so H is the first entry's, 1;
-    // where S names H, H is the chosen one, decoded last. The store gives
-    // H the value of the packet's own entry of it, the first.
+    // where S names H, H is the chosen one, decoded last, and the store
+    // gives H that value too, as instance 0 is it (Q-328-6).
     let m = runtime(&packet(&y_when_h()), LAST);
     let got = values(&m, "P", &[1, b'X', 0x2a, 7], &["Y"]);
     assert_eq!(got.unwrap(), "Y=7/7");
     let got = values(&m, "P", &[1, b'H', 2], &["H", "Y"]);
-    assert_eq!(got.unwrap(), "H=1/1 Y=-/-");
+    assert_eq!(got.unwrap(), "H=2/2 Y=-/-");
     let got = values(&m, "P", &[2, b'H', 1, 7], &["H", "Y"]);
-    assert_eq!(got.unwrap(), "H=2/2 Y=7/7");
+    assert_eq!(got.unwrap(), "H=1/1 Y=7/7");
 }
 
 #[test]
@@ -529,14 +531,36 @@ fn the_store_keeps_the_value_instance_zero_is() {
 }
 
 #[test]
-fn the_store_keeps_the_first_value_under_instance_zero_reject() {
-    // Nothing reads Q's instance 0, so the document compiles under the
-    // default reading, and the store keeps the first value in the
-    // packet, as it did before; what it should do is the open question
-    // Q-331-1 (refuse such documents, fail at commit, or keep the first).
-    let entries = [entry("Q"), entry("X"), entry("Q")];
+fn a_store_refuses_a_parameter_held_twice_under_instance_zero_reject() {
+    // Nothing reads Q's instance 0, so the document is read under the
+    // default reading, but committing a packet that holds two values of
+    // Q fails, naming Q's slot, and leaves the store as it was (the
+    // user, 2026-12-27).
+    let entries = [entry("G"), entry("Q"), entry_when("Q", "G", 0, 1)];
     let m = runtime(&packet(&entries), "instance-zero:reject");
-    assert_eq!(stored(&m, &[1, 2, 3], "Q"), "1");
+    let c = m.container(m.top(), "/Sat/P").unwrap();
+    let q = m.parameter(m.top(), "/Sat/Q").unwrap();
+    let mut store = m.store();
+    let mut scratch = m.scratch();
+    // One value of Q: the second entry is left out.
+    m.classify(c, &[0, 5], &mut scratch).unwrap();
+    store.commit(&scratch).unwrap();
+    assert_eq!(store.get(q), Some(Datum::Int(5)));
+    m.classify(c, &[1, 6, 7], &mut scratch).unwrap();
+    let e = store.commit(&scratch).unwrap_err();
+    let SetError::HeldTwice { slot } = e else {
+        panic!("{e:?}");
+    };
+    assert_eq!(m.path_of_slot(slot), "/Sat/Q");
+    assert_eq!(store.get(q), Some(Datum::Int(5)));
+    for part in [
+        "the packet holds more than one value of the parameter",
+        "(contradictory 28)",
+        "--resolve-open instance-zero:last",
+        "instance-zero:first-in-packet",
+    ] {
+        assert!(e.to_string().contains(part), "{part}: {e}");
+    }
 }
 
 #[test]
@@ -555,4 +579,27 @@ fn the_last_value_present_stands_in_for_one_left_out() {
     assert_eq!(stored(&last, &[1, 5, 6, 7], "Q"), "7");
     let first = runtime(&packet(&entries), "instance-zero:first-in-packet");
     assert_eq!(stored(&first, &[1, 5, 6, 7], "Q"), "5");
+}
+
+#[test]
+fn the_store_follows_instance_zero_after_a_choice_too() {
+    // S's entry chooses Q, and P's own entry of Q follows it (Q-328-6):
+    // the store keeps the chosen value under first-in-packet, P's own
+    // under last, and refuses to choose under reject. Where S names X,
+    // P's own entry alone gives Q.
+    let entries = [entry("S"), indirect("S"), entry("Q")];
+    let text = packet(&entries);
+    let first = runtime(&text, "instance-zero:first-in-packet");
+    assert_eq!(stored(&first, &[b'Q', 5, 6], "Q"), "5");
+    assert_eq!(stored(&first, &[b'X', 9, 6], "Q"), "6");
+    let last = runtime(&text, "instance-zero:last");
+    assert_eq!(stored(&last, &[b'Q', 5, 6], "Q"), "6");
+    assert_eq!(stored(&last, &[b'X', 9, 6], "Q"), "6");
+    let reject = runtime(&text, "instance-zero:reject");
+    assert_eq!(stored(&reject, &[b'X', 9, 6], "Q"), "6");
+    let c = reject.container(reject.top(), "/Sat/P").unwrap();
+    let mut scratch = reject.scratch();
+    reject.classify(c, &[b'Q', 5, 6], &mut scratch).unwrap();
+    let e = reject.store().commit(&scratch).unwrap_err();
+    assert!(matches!(e, SetError::HeldTwice { .. }), "{e:?}");
 }

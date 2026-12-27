@@ -775,6 +775,11 @@ impl<'a> Compiler<'a> {
             return Ok(());
         }
         let key = qname(&pkey);
+        // How encoding rounds a float in an integer encoding.
+        let round = crate::resolve::rounding(
+            crate::resolve::round_all(self.resolve.get("calibrated-rounding")),
+            false,
+        );
         let locals: Vec<Shared<Local>> = walk(items, true, &self.recs)
             .into_iter()
             .filter_map(|it| match it {
@@ -818,8 +823,12 @@ impl<'a> Compiler<'a> {
             };
             let mut checks = Vec::new();
             let mut at = Vec::new();
+            let held = Held {
+                name: &l.name,
+                round,
+            };
             if let Err(why) =
-                constant_checks(&vt, &initial, &l.name, &mut at, &mut checks)
+                constant_checks(&vt, &initial, held, &mut at, &mut checks)
             {
                 return unsupported(format!("{what}, {why}. {relax}"));
             }
@@ -6085,8 +6094,8 @@ fn join_member(step: &str, rest: &str) -> String {
 ///
 /// * `vt`      - The type of the value or member.
 /// * `initial` - Its initialValue, or the member's part of it.
-/// * `name`    - What an error names it: the parameter's name, then the
-///               members' on the path, each after a `.`.
+/// * `held`    - What an error names it, and how encoding rounds a float
+///               to an integer.
 /// * `at`      - The path to it, each member's place in its MemberList.
 /// * `out`     - Where the checks go.
 ///
@@ -6099,7 +6108,7 @@ fn join_member(step: &str, rest: &str) -> String {
 fn constant_checks(
     vt: &VType,
     initial: &Lit,
-    name: &str,
+    held: Held<'_>,
     at: &mut Vec<usize>,
     out: &mut Vec<crate::model::ConstantCheck>,
 ) -> std::result::Result<(), String> {
@@ -6112,10 +6121,14 @@ fn constant_checks(
                     continue;
                 };
                 at.push(j);
+                let name = format!("{}.{}", held.name, m.name);
                 let r = constant_checks(
                     &m.vtype,
                     x,
-                    &format!("{name}.{}", m.name),
+                    Held {
+                        name: &name,
+                        ..held
+                    },
                     at,
                     out,
                 );
@@ -6125,6 +6138,7 @@ fn constant_checks(
             Ok(())
         }
         _ => {
+            let name = held.name;
             if let Some(gap) = unset_member(vt, initial) {
                 return Err(format!(
                     "whose initialValue gives member {name}{gap} no value, \
@@ -6132,9 +6146,9 @@ fn constant_checks(
                      check the members given one by one"
                 ));
             }
-            let held = float_rounded(vt, initial, name)?;
+            let lit = float_rounded(vt, initial, held)?;
             let mut v = crate::dynxtce::interp::template(vt);
-            crate::dynxtce::interp::lit_assign(&mut v, vt, &held);
+            crate::dynxtce::interp::lit_assign(&mut v, vt, &lit);
             let mut expected = String::new();
             crate::dynxtce::interp::describe(vt, &v, &mut expected);
             out.push(crate::model::ConstantCheck {
@@ -6151,7 +6165,9 @@ fn constant_checks(
 /// holds, for `--resolve-open constant-changed:runtime-error` (undefined
 /// 176), so that a decimal initialValue the encoding can't hold exactly,
 /// such as 0.1 in 32 bits, is compared as the value a packet holds for it
-/// (the user, 2026-12-26). The float of a calibrated type, whose
+/// (the user, 2026-12-26); one of a type without a calibrator in an
+/// integer encoding is rounded to an integer as encoding rounds it. The
+/// float of a calibrated type, whose
 /// encoding holds the raw value, isn't rounded: it must be one an IEEE
 /// 754 encoding of 32 or 64 bits holds exactly.
 ///
@@ -6159,8 +6175,9 @@ fn constant_checks(
 ///
 /// * `vt`      - The type of the value.
 /// * `initial` - Its initialValue.
-/// * `name`    - What it is, for the message: the parameter's name,
-///               and the members' on the path to it, each after a `.`.
+/// * `held`    - What it is, for the message: the parameter's name, and
+///               the members' on the path to it, each after a `.`; and
+///               how encoding rounds a float to an integer.
 ///
 /// # Returns
 ///
@@ -6176,18 +6193,22 @@ fn constant_checks(
 fn float_rounded(
     vt: &VType,
     initial: &Lit,
-    name: &str,
+    held: Held<'_>,
 ) -> std::result::Result<Lit, String> {
+    let name = held.name;
     match (&vt.enc, initial) {
         (Encoding::Aggregate(e), Lit::Aggregate(ms)) => {
             let mut out = Vec::with_capacity(ms.len());
             for (m, x) in e.members.iter().zip(ms) {
                 out.push(match x {
-                    Some(x) => Some(float_rounded(
-                        &m.vtype,
-                        x,
-                        &format!("{name}.{}", m.name),
-                    )?),
+                    Some(x) => {
+                        let name = format!("{name}.{}", m.name);
+                        let held = Held {
+                            name: &name,
+                            ..held
+                        };
+                        Some(float_rounded(&m.vtype, x, held)?)
+                    }
                     None => None,
                 });
             }
@@ -6196,7 +6217,12 @@ fn float_rounded(
         (Encoding::Array(e), Lit::Array(xs)) => {
             let mut out = Vec::with_capacity(xs.len());
             for (i, x) in xs.iter().enumerate() {
-                out.push(float_rounded(&e.elem, x, &format!("{name}[{i}]"))?);
+                let name = format!("{name}[{i}]");
+                let held = Held {
+                    name: &name,
+                    ..held
+                };
+                out.push(float_rounded(&e.elem, x, held)?);
             }
             Ok(Lit::Array(out))
         }
@@ -6229,6 +6255,30 @@ fn float_rounded(
                 )),
             }
         }
+        (Encoding::Int(e), Lit::Float(x))
+            if vt.kind == "float" && vt.calibrator.is_none() =>
+        {
+            match crate::dynxtce::interp::int_held(vt, *x, held.round) {
+                Some(h) => Ok(Lit::Float(h)),
+                None => Err(format!(
+                    "whose initialValue gives {name} {x}, outside what its \
+                     {} integer encoding of {} bits holds, so no packet \
+                     can hold it",
+                    e.encoding, e.bits
+                )),
+            }
+        }
         _ => Ok(initial.clone()),
     }
+}
+
+/// What a constant's checks need besides its type and initialValue.
+#[derive(Clone, Copy)]
+struct Held<'a> {
+    /// What an error names the value: the parameter's name, then the
+    /// members' on the path, each after a `.`.
+    name: &'a str,
+    /// How encoding rounds a float in an integer encoding to an integer
+    /// (`--resolve-open calibrated-rounding`, undefined 14).
+    round: crate::packet::Rounding,
 }
