@@ -8218,6 +8218,12 @@ Requirements
   ``pip install docutils``) for ``make xref-check``, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
   and C++ program documentation, which ``make test`` makes to check that
   no documentation tool warns;
+* Pygments (python3-pygments, or ``pip install pygments``), which docutils
+  highlights the manuals' code blocks with; the committed pages are built
+  with docutils 0.22.4 and Pygments 2.19.2, and other versions write
+  different pages, which ``make test``'s page check reports;
+* ``pdftotext`` (poppler-utils), which ``make test``'s copy check reads the
+  XTCE references' PDFs with;
 * a checkout of `tcs-helpers <https://github.com/vomlehn/tcs-helpers>`__,
   0.15.0 or later, beside this one: ``make test``'s page and name checks,
   installing and packaging all use it;
