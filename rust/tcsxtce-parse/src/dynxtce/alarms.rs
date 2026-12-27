@@ -696,9 +696,10 @@ fn level_of(
 /// The level, or `None` when an alarm context reads a value the current
 /// value table has none of yet, under `--resolve-open
 /// no-value-yet-context:not-evaluated`, or when a change range had too
-/// few samples before this one to judge it, under `--resolve-open change-too-few:no-level`,
-/// or this one falls between those it judges, under
-/// `change-unjudged:no-level`: the sample is recorded, but not counted.
+/// few samples before this one to judge it, under `--resolve-open
+/// change-too-few:no-level`, or this one falls between those it judges,
+/// under `change-unjudged:no-level`: the sample is recorded, but not
+/// counted.
 /// Under `change-unjudged:carry-previous`, such a sample is recorded,
 /// not counted, and has the level last reported.
 ///

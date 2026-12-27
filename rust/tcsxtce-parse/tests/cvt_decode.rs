@@ -570,7 +570,8 @@ fn an_earlier_instance_is_refused() {
 
 #[test]
 fn a_raw_value_is_refused() {
-    let cond = r#"<Comparison parameterRef="Z" useCalibratedValue="false" value="1"/>"#;
+    let cond = r#"<Comparison parameterRef="Z" value="1"
+        useCalibratedValue="false"/>"#;
     let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
     let got = refused(&text, &[]);
     assert!(got.contains("useCalibratedValue false"), "{got}");

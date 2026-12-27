@@ -493,6 +493,23 @@ refuses, with <code>CvtError::HeldTwice</code>, a packet that holds such
 a parameter more than once. The generated codecs keep refusing these
 conditions. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/332">#332</a>)</p></li>
+<li><p><code>--resolve-open no-value-yet-decode</code>,
+<code>no-value-yet-context</code> and <code>no-value-yet-validity</code>
+(undefined 129): what a condition gives that reads from the current
+value table a parameter with no <code>initialValue</code> that has no
+value yet, in a condition read as a packet is decoded or encoded
+(<code>false</code>, <code>true</code>, or <code>packet-error</code>,
+failing with the new <code>PacketError::NoValueYet</code>,
+<code>XTCE_PK_NO_VALUE_YET</code> in C), an alarm’s
+<code>ContextMatch</code>, or a <code>ValidityCondition</code>
+(<code>not-evaluated</code>, <code>false</code>, <code>true</code>).
+<code>reject</code>, the default, refuses such a condition as before.
+<code>--resolve-open instance-zero</code> now also decides which copy
+the table records of such a parameter that a packet holds more than
+once: <code>reject</code> refuses the commit
+(<code>CvtError::HeldTwice</code>), <code>first-in-packet</code> records
+the first, <code>last</code> each in order. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/340">#340</a>)</p></li>
 <li><p>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
 19, each with its readings and a refusal by default, covering, by
 area:</p>
