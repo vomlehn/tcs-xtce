@@ -570,7 +570,7 @@ branch since are left out.
   `TriggeredMathOperationType`, whose `TriggerSet` and
   `outputParameterRef` a 1.3 `Derivation` has nothing to give. A refusal
   to read a 1.2 document now ends each reason with a full stop.
-  ([#PRA](https://github.com/vomlehn/tcs-xtce/pull/PRA))
+  ([#345](https://github.com/vomlehn/tcs-xtce/pull/345))
 - A parameter an `IndirectParameterRefEntry` could choose, but whose
   selector named another, was taken as a value of the packet. The
   parameter's own entry lost its value to the choice not taken, or a
