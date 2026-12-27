@@ -1017,14 +1017,39 @@ pub fn check_past(
     ))
 }
 
-/// Finds the value of a scope that a reference's instance names. Instance
-/// 0 is where `--resolve-open instance-zero` puts it: the one decoded
-/// last under `last`, the first in the packet under `first-in-packet`
-/// (contradictory 28). A negative instance -n is, as `instance-past`
-/// reads it (undefined 90), the value n before the one decoded last under
-/// `from-latest`, or the value n before instance 0 under
-/// `from-instance-zero`; `reject` refuses it where the two pick different
-/// values.
+/// Lists the criteria of a term, those inside its AllOf and AnyOf terms
+/// too.
+///
+/// # Arguments
+///
+/// * `t`    - The term.
+/// * `out`  - Where the criteria are added.
+/// * `recs` - The records of the model.
+fn each_criterion(t: &Term, out: &mut Vec<Shared<Criterion>>, recs: &Records) {
+    match t {
+        Term::Criterion(c) => out.push(*c),
+        Term::AllOf(a) => {
+            for x in &a.get(recs).terms {
+                each_criterion(x, out, recs);
+            }
+        }
+        Term::AnyOf(a) => {
+            for x in &a.get(recs).terms {
+                each_criterion(x, out, recs);
+            }
+        }
+        Term::Custom(_) => {}
+    }
+}
+
+/// A value a reference reads, and the earlier values of its parameter or
+/// argument it reads in its place where the packet leaves it out, as
+/// [`Criterion::fallback`] gives them.
+pub type Pick = (Shared<Local>, Vec<Shared<Local>>);
+
+/// Finds the value of a scope that a reference's instance names, as
+/// [`instance_pick`] does, where which value it is doesn't depend on what
+/// the packet holds.
 ///
 /// # Arguments
 ///
@@ -1041,8 +1066,9 @@ pub fn check_past(
 ///
 /// # Errors
 ///
-/// Unsupported, if the instance is positive, or before the first; or
-/// where `instance-zero` or `instance-past` refuses it.
+/// As [`instance_pick`]; and Unsupported where the value is one the
+/// packet may leave out and an earlier one is read in its place, which
+/// only a comparison reads yet.
 pub fn instance_of(
     scope: &[Shared<Local>],
     key: &str,
@@ -1051,6 +1077,89 @@ pub fn instance_of(
     res: &crate::resolve::Resolutions,
     recs: &Records,
 ) -> Result<Option<Shared<Local>>> {
+    match instance_pick(scope, key, instance, where_, res, recs)? {
+        Some((l, rest)) if !rest.is_empty() => {
+            not_yet_picked(where_, key, l.get(recs))
+        }
+        found => Ok(found.map(|(l, _)| l)),
+    }
+}
+
+/// Refuses a reference that reads a value the packet may leave out, or,
+/// where it does, an earlier value of the same parameter or argument,
+/// where only a comparison reads such a value yet.
+///
+/// # Arguments
+///
+/// * `where_` - What refers to it, for the message.
+/// * `key`    - The qualified name of the parameter or argument.
+/// * `l`      - The value the packet may leave out.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported.
+pub fn not_yet_picked<T>(where_: &str, key: &str, l: &Local) -> Result<T> {
+    unsupported(format!(
+        "{where_}: it reads {key}, whose value here is {} if the packet \
+         holds that, but an earlier value of {key} where it doesn't, as \
+         {} is an entry the packet may leave out (one with an \
+         IncludeCondition, or a parameter an IndirectParameterRefEntry can \
+         choose). Choosing between such values as a packet is decoded is \
+         not yet supported, except in a comparison, though the document is \
+         valid: read a value the packet always holds, or one it holds \
+         before that entry",
+        l.name, l.name
+    ))
+}
+
+/// Finds the value of a scope that a reference's instance names. Instance
+/// 0 is where `--resolve-open instance-zero` puts it: the one decoded
+/// last under `last`, the first in the packet under `first-in-packet`
+/// (contradictory 28). A negative instance -n is, as `instance-past`
+/// reads it (undefined 90), the value n before the one decoded last under
+/// `from-latest`, or the value n before instance 0 under
+/// `from-instance-zero`; `reject` refuses it where the two pick different
+/// values. A value the packet may leave out (an entry with an
+/// IncludeCondition, or a parameter an IndirectParameterRefEntry can
+/// choose) is no value of the packet where it is left out (XTCE 1.3
+/// schema, ParameterInstanceRefType: instance 0 is the current value;
+/// Element Description 5.3.4): instance 0 is then the next value toward
+/// the earlier under `last`, toward the later under `first-in-packet`,
+/// which the reading at run time takes in its place.
+///
+/// # Arguments
+///
+/// * `scope`    - The values decoded so far.
+/// * `key`      - The qualified name of the parameter or argument.
+/// * `instance` - The instance, 0 or less.
+/// * `where_`   - What refers to it, for error messages.
+/// * `res`      - The resolutions of what XTCE leaves open.
+/// * `recs`     - The records of the model.
+///
+/// # Returns
+///
+/// The Local, with the values read in its place where the packet leaves
+/// it out, in order (each where the one before it is left out too); or
+/// `None` if the scope holds no value of `key`.
+///
+/// # Errors
+///
+/// Unsupported, if the instance is positive, or before the first; or
+/// where `instance-zero` or `instance-past` refuses it; or for a negative
+/// instance where the packet may leave out a value it counts, which
+/// tcs-xtce doesn't count as a packet is decoded yet.
+pub fn instance_pick(
+    scope: &[Shared<Local>],
+    key: &str,
+    instance: i64,
+    where_: &str,
+    res: &crate::resolve::Resolutions,
+    recs: &Records,
+) -> Result<Option<Pick>> {
     if instance > 0 {
         return unsupported(format!(
             "{where_}: instance {instance} of {key}, a value yet to come"
@@ -1078,12 +1187,51 @@ pub fn instance_of(
             times(len)
         ));
     }
+    let optional = |l: &Shared<Local>| l.get(recs).optional;
+    if instance != 0 && found[..=back].iter().any(|l| optional(l)) {
+        let l = found[..=back].iter().find(|l| optional(l)).unwrap();
+        return unsupported(format!(
+            "{where_}: instance {instance} of {key}, counted back over {}, \
+             an entry the packet may leave out (one with an IncludeCondition, \
+             or a parameter an IndirectParameterRefEntry can choose), which \
+             is no value of the packet where it is left out. Counting \
+             values back over such an entry as a packet is decoded is not \
+             yet supported, though the document is valid: read instance 0, \
+             or a value the packet always holds",
+            l.get(recs).name
+        ));
+    }
+    // The values read in turn from instance 0, the one at `z` in
+    // `found`: toward the earlier from the latest, toward the later from
+    // the first, while the one before may be left out.
+    let pick = |z: usize| -> Pick {
+        let order: Vec<Shared<Local>> = if z == 0 {
+            found.iter().map(|l| **l).collect()
+        } else {
+            found.iter().rev().map(|l| **l).collect()
+        };
+        let mut rest = Vec::new();
+        let mut at = order[0];
+        for next in &order[1..] {
+            if !optional(&at) {
+                break;
+            }
+            rest.push(*next);
+            at = *next;
+        }
+        (order[0], rest)
+    };
     // Where instance 0 is in `found`, or why instance-zero refuses it.
     let zero = if len > 1 && res.is("instance-zero", "reject") {
+        let holds = if found.iter().any(|l| optional(l)) {
+            format!("may hold up to {len} times")
+        } else {
+            format!("holds {len} times")
+        };
         Err(format!(
-            "instance 0 of {key}, which the packet holds {len} times before \
-             it, is the last of them by one reading and the first by \
-             another (contradictory 28)"
+            "instance 0 of {key}, which the packet {holds} before it, is \
+             the last of them by one reading and the first by another \
+             (contradictory 28)"
         ))
     } else if res.is("instance-zero", "first-in-packet") {
         Ok(len - 1)
@@ -1092,7 +1240,7 @@ pub fn instance_of(
     };
     if instance == 0 {
         return match zero {
-            Ok(z) => Ok(Some(*found[z])),
+            Ok(z) => Ok(Some(pick(z))),
             Err(what) => {
                 crate::resolve::rejected("instance-zero", where_, &what)
             }
@@ -1132,7 +1280,7 @@ pub fn instance_of(
             }
         };
         return match from_zero {
-            Some(i) => Ok(Some(*found[i])),
+            Some(i) => Ok(Some((*found[i], Vec::new()))),
             None => unsupported(format!(
                 "{where_}: instance {instance} of {key}, {back} before \
                  instance 0. The packet holds {key} {} before the \
@@ -1147,7 +1295,7 @@ pub fn instance_of(
         };
     }
     match latest {
-        Some(i) => Ok(Some(*found[i])),
+        Some(i) => Ok(Some((*found[i], Vec::new()))),
         None => unsupported(format!(
             "{where_}: instance {instance} of {key}, which the packet holds \
              {} before it",
@@ -3062,6 +3210,8 @@ fn label_term(
                 other_target: None,
                 raw: false,
                 other_raw: false,
+                fallback: Vec::new(),
+                other_fallback: Vec::new(),
             },
         ))
     };
@@ -3234,6 +3384,10 @@ fn op_holds(op: &str, o: std::cmp::Ordering) -> bool {
 struct Side {
     /// The value's Local.
     local: Shared<Local>,
+    /// The earlier values of its parameter or argument read in its place
+    /// where the packet leaves it out, in order (see
+    /// [`Criterion::fallback`]).
+    fallback: Vec<Shared<Local>>,
     /// The path to the part of it compared.
     path: Vec<PathStep>,
     /// The type of that part.
@@ -3245,6 +3399,16 @@ struct Side {
 }
 
 impl Side {
+    /// Gives the value that is read where the packet holds none of the
+    /// side's values, which is absent only where it may be left out too.
+    ///
+    /// # Returns
+    ///
+    /// The last of its fallbacks, or its value where it has none.
+    fn last(&self) -> &Shared<Local> {
+        self.fallback.last().unwrap_or(&self.local)
+    }
+
     /// Gives the type of what is compared: the raw value's when it is
     /// kept beside the value held, else the value's.
     ///
@@ -3684,8 +3848,53 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         what: &str,
     ) -> Result<Found> {
+        let (found, rest) =
+            self.value_ref_pick(r, path, scope, where_, arg_key, what)?;
+        if !rest.is_empty() {
+            return not_yet_picked(where_, &found.3, found.0.get(&self.recs));
+        }
+        Ok(found)
+    }
+
+    /// Finds the value a reference names, as [`Compiler::value_ref_whole`]
+    /// does, with the values read in its place where the packet leaves it
+    /// out, as [`instance_pick`] gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its name;
+    ///               `None` elsewhere.
+    /// * `what`    - What the reference is, put before the value's name in
+    ///               a message, such as [`CRITERION`].
+    ///
+    /// # Returns
+    ///
+    /// The value's Local, the path to it there, its type and its name;
+    /// and the values read in its place, in order.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it isn't decoded before, or the values read in its
+    /// place are of another shape than it.
+    pub fn value_ref_pick(
+        &self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+        what: &str,
+    ) -> Result<(Found, Vec<Shared<Local>>)> {
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
+        let (found, rest) = match found {
+            Some((l, rest)) => (Some(l), rest),
+            None => (None, Vec::new()),
+        };
         let found = match (found, self.later_args.get(&pkey)) {
             (None, Some(Some(later))) if r.arg => Some(*later),
             (None, Some(None)) if r.arg => {
@@ -3747,8 +3956,31 @@ impl Compiler<'_> {
             &members,
             &format!("{where_}: criterion on {pkey}"),
         )?;
+        // A value read in its place is read at the same path, as the
+        // same type: one of another shape, such as an entry's copies
+        // where it isn't repeated, can't be.
+        for l in &rest {
+            let other = l.get(&self.recs);
+            let same = walk_members(other.vt(), &members, where_)
+                .is_ok_and(|(m, t)| m == member && t.kind == vt.kind)
+                && other.vt().kind == lvt.kind;
+            if !same {
+                return unsupported(format!(
+                    "{where_}: it reads {pkey}, whose value here is {} if \
+                     the packet holds that, but an earlier value of it, of \
+                     another shape, where it doesn't, as {} is an entry the \
+                     packet may leave out. Choosing between values of \
+                     different shapes, such as a repeated entry's copies \
+                     and one value, is not yet supported, though the \
+                     document is valid: read a value the packet always \
+                     holds",
+                    local.get(&self.recs).name,
+                    local.get(&self.recs).name
+                ));
+            }
+        }
         let pkey = ref_text(&pkey, &members);
-        Ok((local, member, vt, pkey))
+        Ok(((local, member, vt, pkey), rest))
     }
 
     /// Refuses a command entry's IncludeCondition on an argument whose
@@ -3813,8 +4045,10 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// The value's Local, or None if it isn't decoded before; the key of
-    /// the parameter or argument; and the path to a member.
+    /// The value's Local and those read in its place where the packet
+    /// leaves it out (see [`instance_pick`]), or None if it isn't decoded
+    /// before; the key of the parameter or argument; and the path to a
+    /// member.
     ///
     /// # Errors
     ///
@@ -3826,7 +4060,7 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
-    ) -> Result<(Option<Shared<Local>>, String, Vec<Step>)> {
+    ) -> Result<(Option<Pick>, String, Vec<Step>)> {
         let (pkey, members) = if r.arg {
             let Some(ak) = arg_key else {
                 return invalid(format!(
@@ -3840,7 +4074,7 @@ impl Compiler<'_> {
             let (k, m) = self.param_ref(&r.name, path)?;
             (qname(&k), m)
         };
-        let found = instance_of(
+        let found = instance_pick(
             scope,
             &pkey,
             r.instance,
@@ -3880,7 +4114,10 @@ impl Compiler<'_> {
             return Ok(None);
         };
         match self.ref_local(&r, path, scope, where_, None)? {
-            (Some(local), ..) => Ok(Some(local)),
+            (Some((local, rest)), pkey, _) if !rest.is_empty() => {
+                not_yet_picked(where_, &pkey, local.get(&self.recs))
+            }
+            (Some((local, _)), ..) => Ok(Some(local)),
             (None, pkey, _) => not_decoded(where_, &pkey),
         }
     }
@@ -4036,17 +4273,80 @@ impl Compiler<'_> {
         other: Option<&XRef>,
     ) -> Result<Term> {
         let a = self.side(r, path, scope, where_, arg_key, false)?;
+        let b = match other {
+            Some(o) => Some(self.side(o, path, scope, where_, arg_key, false)?),
+            None => None,
+        };
+        let picks = (
+            (a.local, a.fallback.clone()),
+            b.as_ref().map(|b| (b.local, b.fallback.clone())),
+        );
+        let t = self.compare_sides(a, b, op, text, where_)?;
+        self.set_fallbacks(&t, &picks.0, picks.1.as_ref());
+        Ok(t)
+    }
+
+    /// Gives each criterion of a comparison's term that reads a side's
+    /// value the values read in its place where the packet leaves it out.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The comparison's term.
+    /// * `a` - The first side's value and the values read in its place.
+    /// * `b` - The same for the second side, for a comparison of two.
+    fn set_fallbacks(&mut self, t: &Term, a: &Pick, b: Option<&Pick>) {
+        let mut crits = Vec::new();
+        each_criterion(t, &mut crits, &self.recs);
+        for c in crits {
+            let c = c.get_mut(&mut self.recs);
+            for (side, rest) in std::iter::once(a).chain(b) {
+                if c.local.same(side) {
+                    c.fallback.clone_from(rest);
+                }
+                if c.other.is_some_and(|o| o.same(side)) {
+                    c.other_fallback.clone_from(rest);
+                }
+            }
+        }
+    }
+
+    /// Compiles a comparison of the sides [`Compiler::comparison`] found.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The value compared.
+    /// * `b`      - A second value to compare with, or `None`.
+    /// * `op`     - The comparison operator, such as `==`.
+    /// * `text`   - The value compared with, as written, or `None`.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The term, as [`Compiler::comparison`] gives it, without the values
+    /// read in the sides' places.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::comparison`].
+    fn compare_sides(
+        &mut self,
+        a: Side,
+        b: Option<Side>,
+        op: &str,
+        text: Option<&str>,
+        where_: &str,
+    ) -> Result<Term> {
         if op != "==" && op != "!=" && !a.ordered() {
             self.order_kind(&a, op, where_)?;
         }
-        if let Some(o) = other {
-            let b = self.side(o, path, scope, where_, arg_key, false)?;
+        if let Some(b) = b {
             return self.two_values(a, b, op, where_);
         }
         // Nothing says what a comparison of an absent value with a
         // constant gives (undefined 34): refused, absent below every
-        // value, as tcs-xtce 0 read it, or false.
-        if a.local.get(&self.recs).optional
+        // value, as tcs-xtce 0 read it, or false. A value the packet may
+        // leave out is absent only where those read in its place are too.
+        if a.last().get(&self.recs).optional
             && self.resolve.is("absent-compare", "reject")
         {
             return crate::resolve::rejected(
@@ -4079,6 +4379,7 @@ impl Compiler<'_> {
             vt,
             name: pkey,
             raw,
+            ..
         } = a;
         let target = if member.is_empty() {
             None
@@ -4182,6 +4483,8 @@ impl Compiler<'_> {
                 other_target: None,
                 raw: kept,
                 other_raw: false,
+                fallback: Vec::new(),
+                other_fallback: Vec::new(),
             },
         )))
     }
@@ -4357,6 +4660,8 @@ impl Compiler<'_> {
                     other_target: None,
                     raw: false,
                     other_raw: false,
+                    fallback: Vec::new(),
+                    other_fallback: Vec::new(),
                 },
             )));
         }
@@ -4397,11 +4702,12 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         whole: bool,
     ) -> Result<Side> {
-        let (local, member, vt, name) = if whole {
-            self.value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?
+        let ((local, member, vt, name), fallback) = if whole {
+            self.value_ref_pick(r, path, scope, where_, arg_key, CRITERION)?
         } else {
             let found = self
-                .value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?;
+                .value_ref_pick(r, path, scope, where_, arg_key, CRITERION)?;
+            let (found, rest) = found;
             // Nothing says how a whole array or aggregate is compared
             // (undefined 77): refused, or with == and != only, as a JSON
             // initialValue gives it.
@@ -4419,7 +4725,7 @@ impl Compiler<'_> {
                     ),
                 );
             }
-            found
+            (found, rest)
         };
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
@@ -4461,10 +4767,13 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            self.keep_raw(&local, &member, t, &name, where_)?;
+            for l in std::iter::once(&local).chain(&fallback) {
+                self.keep_raw(l, &member, t, &name, where_)?;
+            }
         }
         Ok(Side {
             local,
+            fallback,
             path: member,
             vt,
             name,
@@ -4587,7 +4896,7 @@ impl Compiler<'_> {
         }
         let absent = [&a, &b]
             .into_iter()
-            .find(|s| s.local.get(&self.recs).optional)
+            .find(|s| s.last().get(&self.recs).optional)
             .map(|s| s.name.clone());
         if let Some(name) = absent {
             // Nothing says what a comparison with an absent value gives
@@ -4669,6 +4978,8 @@ impl Compiler<'_> {
                 other_target: Some(b.compared()),
                 raw: a.kept(),
                 other_raw: b.kept(),
+                fallback: Vec::new(),
+                other_fallback: Vec::new(),
             },
         )))
     }
@@ -4880,6 +5191,8 @@ impl Compiler<'_> {
                 other_target: None,
                 raw: false,
                 other_raw: false,
+                fallback: Vec::new(),
+                other_fallback: Vec::new(),
             },
         ))
     }
@@ -4942,6 +5255,13 @@ impl Compiler<'_> {
             }
             let r = input_xref(ch).expect("not a constant");
             let side = self.side(&r, path, scope, where_, arg_key, true)?;
+            if !side.fallback.is_empty() {
+                return not_yet_picked(
+                    where_,
+                    &side.name,
+                    side.local.get(&self.recs),
+                );
+            }
             if !matches!(
                 side.vt.kind.as_str(),
                 "int"
@@ -5077,7 +5397,12 @@ impl Compiler<'_> {
             };
             let (found, pkey, _) =
                 self.ref_local(&r, path, scope, where_, arg_key)?;
-            let Some(local) = found else {
+            if let Some((l, rest)) = &found {
+                if !rest.is_empty() {
+                    return not_yet_picked(where_, &pkey, l.get(&self.recs));
+                }
+            }
+            let Some((local, _)) = found else {
                 if !r.arg && self.ahead.contains(&pkey) {
                     // An input decoded after the hook runs has no value
                     // yet (undefined 85): refused, the only reading.

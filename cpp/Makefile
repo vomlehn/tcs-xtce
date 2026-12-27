@@ -69,8 +69,10 @@ $(TCSXTCE_LIB): FORCE | $(BUILD)
 # alone.
 PARSE_LIB   := $(BUILD)/libtcsxtce-parse.a
 # What a program linked with the static library needs besides it: the
-# maths and threads libraries and libdl, as Rust's standard library does.
-PARSE_LIBS  := $(PARSE_LIB) -lm -lpthread -ldl
+# maths and threads libraries and libdl, as Rust's standard library does,
+# and libxml2, which checks each document against its XTCE schema.
+PARSE_LIBS  := $(PARSE_LIB) $(shell pkg-config --libs libxml-2.0) -lm \
+	-lpthread -ldl
 
 .PHONY: parse-lib
 parse-lib: $(PARSE_LIB)

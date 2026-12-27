@@ -88,6 +88,10 @@ pub enum Setting<'a> {
         /// where the text names none.
         reading: Option<&'a str>,
     },
+    /// The directory OMG's XTCE schemas are looked for in first, before
+    /// the user's data directory and a checkout's `references/`:
+    /// `Resolutions::set_schema_dir`, `--schema-dir`.
+    SchemaDir,
 }
 
 /// A setting an error names, and what part it has in what it says.
@@ -112,6 +116,7 @@ impl<'a> From<Mark<'a>> for Mention<'a> {
                 }),
             },
             Name::LeapSeconds => Setting::LeapSeconds,
+            Name::SchemaDir => Setting::SchemaDir,
             Name::MatchImplementation => Setting::MatchImplementation {
                 departure: pair.map(|p| p.0),
                 implementation: pair.map(|p| p.1),
@@ -149,6 +154,7 @@ impl Setting<'_> {
                 (Name::AllowBehaviour, kind.map(Kind::name))
             }
             Setting::LeapSeconds => (Name::LeapSeconds, None),
+            Setting::SchemaDir => (Name::SchemaDir, None),
             Setting::MatchImplementation {
                 departure,
                 implementation,

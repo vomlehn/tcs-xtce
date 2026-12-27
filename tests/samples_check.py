@@ -7,8 +7,10 @@ which for each document checks that
 1. the XTCE binding accepts it exactly when ``xmllint`` finds it valid
    against the XTCE 1.3 schema.  Like the binding, which doesn't check
    namespaces, this reads older XTCE namespaces, and a document without
-   one, as 1.3; and since the binding leaves facets (patterns and ranges of
-   values) to xmllint, a document that breaks only facets may be accepted;
+   one, as 1.3.  The binding checks each document with libxml2, facets
+   (patterns and ranges of values) included, so a document that breaks
+   only facets is refused too; its summary still says when only facets
+   are broken;
 2. a document the binding accepts writes back to an equal document;
 3. the parser, tcs-xtce, never crashes: its size report and the code it
    generates in each language are written, or it reports an unsupported
