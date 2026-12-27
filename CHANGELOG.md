@@ -242,7 +242,7 @@ fail; each says how to get the old behaviour back where there is a way.
   packet that held it, from the current value table, in the run-time
   codec. A custom algorithm's input is given such a value absent, as
   before.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#341](https://github.com/vomlehn/tcs-xtce/pull/341))
 
 ### Added
 
