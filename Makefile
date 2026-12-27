@@ -532,6 +532,7 @@ screenshots: $(EDITOR_XSD)
 
 .PHONY: test-cpp
 test-cpp: cpp $(SAMPLES)
+	$(PYTHON) -I tests/cpp_target_dir_test.py
 	$(MAKE) -C cpp test
 
 .PHONY: test-python

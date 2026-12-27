@@ -657,6 +657,14 @@ branch since are left out.
 - Generated comments split readings such as `float-size:green-book`
   across lines.
   ([#137](https://github.com/vomlehn/tcs-xtce/pull/137))
+- Building the C libraries from source (`make -C cpp`, which `make
+  test-cpp` and `make install` run) took them from `rust/target/c`
+  whatever `CARGO_TARGET_DIR` said, so a build with a target directory
+  of its own copied libraries that weren't there, or old ones; it now
+  takes them from the target directory cargo builds in, as the rest of
+  the build does, and its link-time optimization builds use `lto`
+  there.
+  ([#338](https://github.com/vomlehn/tcs-xtce/pull/338))
 
 Fixes to the build, the tests and the documents that change nothing a
 user sees are left out; the git history has them.
