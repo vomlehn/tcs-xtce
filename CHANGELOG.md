@@ -513,8 +513,10 @@ fail; each says how to get the old behaviour back where there is a way.
 - For contributors: git merges CHANGELOG.md with its union driver
   (`.gitattributes`), so branches that each add a line here merge with no
   conflict, and `make changelog-check` refuses a section heading twice in
-  one release or an entry twice, which such a merge can leave.
-  ([#334](https://github.com/vomlehn/tcs-xtce/pull/334))
+  one release or an entry twice, which such a merge can leave. The HTML
+  pages are marked `linguist-generated` there too, so tcs-helpers' merge
+  queue builds them again after a merge rather than stopping on their
+  conflicts. ([#334](https://github.com/vomlehn/tcs-xtce/pull/334))
 
 ### Fixed
 

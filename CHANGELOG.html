@@ -767,7 +767,10 @@ href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</p></li>
 (<code>.gitattributes</code>), so branches that each add a line here
 merge with no conflict, and <code>make changelog-check</code> refuses a
 section heading twice in one release or an entry twice, which such a
-merge can leave. (<a
+merge can leave. The HTML pages are marked
+<code>linguist-generated</code> there too, so tcs-helpers’ merge queue
+builds them again after a merge rather than stopping on their conflicts.
+(<a
 href="https://github.com/vomlehn/tcs-xtce/pull/334">#334</a>)</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>

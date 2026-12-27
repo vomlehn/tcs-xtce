@@ -14,3 +14,11 @@ tests/digest/*.xtce -text
 # versions of a line both sides changed; tests/changelog_check.py refuses
 # either, and tests/changelog-union-check.sh shows the merge is clean.
 CHANGELOG.md merge=union
+
+# Every HTML page here is made from a source (make html; tcs-helpers'
+# html-pages keeps them current). The merge queue, tcs-helpers'
+# bin/cts-queue, leaves a conflict in a file marked so to be built again
+# after the merge, in a commit of its own, rather than counting it
+# against a branch; GitHub also collapses their diffs in a pull request.
+# A page written by hand would need -linguist-generated after this line.
+*.html linguist-generated
