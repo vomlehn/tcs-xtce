@@ -144,6 +144,14 @@ fail; each says how to get the old behaviour back where there is a way.
 - tcs-xtcee keeps its settings in `~/.tcs/tcs-xtcee/settings`; a file in
   the old place, under `$XDG_CONFIG_HOME`, is not read, so move it.
   ([#118](https://github.com/vomlehn/tcs-xtce/pull/118))
+- An entry with a `RepeatEntry` whose count may be above 1, located from
+  its container's end or from the next entry, is refused by default, as
+  XTCE doesn't say whether the location gives the end of its last copy or
+  of its first (undefined 177, in [the issues document][issues]); 0.8.1
+  ended the run of copies there. Give `--resolve-open
+  repeat-back-location:last-copy`, which `repeat-back-location:tcsxtce-0`
+  and `all:tcsxtce-0` give, to read it as before.
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 
 ### Added
 
@@ -345,6 +353,20 @@ fail; each says how to get the old behaviour back where there is a way.
   an entry whose condition is then false is skipped, with a warning
   naming it when the document is read.
   ([#310](https://github.com/vomlehn/tcs-xtce/pull/310))
+
+- `--resolve-open repeat-back-location:first-copy` reads a location from
+  the container's end or the next entry of an entry with a `RepeatEntry`
+  as the end of its first copy, the others following it (undefined 177).
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+- `--resolve-open abstract-packet-check` (undefined 178): under
+  `abstract-packet:pack`, an abstract container with a check whose field
+  only the containers derived from it hold is refused by default as
+  unsupported, where it was refused as invalid before; `runtime-error`
+  makes decoding or encoding a packet of that container alone fail with
+  `Mismatch`, naming the check and its field; `ignore` reads and writes
+  such a packet without the check, with a warning. Each holds in the
+  generated Rust, C and Python and in the run-time codec.
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 
 ### Fixed
 

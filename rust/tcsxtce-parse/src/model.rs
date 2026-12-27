@@ -4282,6 +4282,18 @@ impl Seek {
     }
 }
 
+/// While compiling: the copies of an entry with a RepeatEntry that is
+/// located back from an end, under `--resolve-open
+/// repeat-back-location:first-copy` (undefined 177), where the location
+/// gives the end of the first copy and the others follow it.
+#[derive(Debug, Clone)]
+pub struct FirstCopy {
+    /// How many copies: the RepeatEntry's Count, as repeat-count reads it.
+    pub count: Count,
+    /// The bits between each two copies: the RepeatEntry's Offset.
+    pub gap: Count,
+}
+
 /// While compiling: an entry whose end is `offset` bits before the end of
 /// the container that starts at Mark `start`.
 #[derive(Debug, Clone)]
@@ -4290,6 +4302,10 @@ pub struct EndSeek {
     pub start: i64,
     /// The bits before its end: a number, or what a value gives.
     pub offset: Count,
+    /// Under `repeat-back-location:first-copy`, the entry's copies, whose
+    /// first ends there; `None` where the entry's end, that of its last
+    /// copy, does.
+    pub first_copy: Option<FirstCopy>,
 }
 value_record!(EndSeek, "EndSeek", [start, offset]);
 
@@ -4392,6 +4408,10 @@ impl Transform {
 pub struct NextSeek {
     /// The bits: a number, or what a value gives.
     pub offset: Count,
+    /// Under `repeat-back-location:first-copy`, the entry's copies, whose
+    /// first ends there; `None` where the entry's end, that of its last
+    /// copy, does.
+    pub first_copy: Option<FirstCopy>,
 }
 value_record!(NextSeek, "NextSeek", [offset]);
 

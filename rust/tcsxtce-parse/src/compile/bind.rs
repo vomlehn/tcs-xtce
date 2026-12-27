@@ -22,11 +22,16 @@ use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, CopyField,
-    Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
-    InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek,
-    Order, PathStep, Result, Seek, Span, Term, VType, ValueRef,
+    Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr, FirstCopy,
+    InputSetDef, InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList,
+    MathOp, NextSeek, Order, PathStep, Result, Seek, Span, Term, VType,
+    ValueRef,
 };
 use crate::pyfmt::repr;
+
+/// The `--resolve-open` tag of which copy of a repeated entry a location
+/// back from an end places (undefined 177).
+pub const REPEAT_BACK: &str = "repeat-back-location";
 
 /// Says whether an integer encoding is most significant bit first, and
 /// big endian, or little endian in whole bytes: what a checksum field may
@@ -400,11 +405,93 @@ impl Compiler<'_> {
                 Count::Int(0) => Vec::new(),
                 off => vec![seek(None, off)],
             }),
-            "containerEnd" => {
-                Ok(vec![Item::EndSeek(EndSeek { start, offset: off })])
-            }
-            _ => Ok(vec![Item::NextSeek(NextSeek { offset: off })]),
+            "containerEnd" => Ok(vec![Item::EndSeek(EndSeek {
+                start,
+                offset: off,
+                first_copy: None,
+            })]),
+            _ => Ok(vec![Item::NextSeek(NextSeek {
+                offset: off,
+                first_copy: None,
+            })]),
         }
+    }
+
+    /// Settles which copy of an entry with a RepeatEntry its location
+    /// places, where the location goes back from the container's end or
+    /// from the next entry and the entry may have more than one copy
+    /// (undefined 177): the XTCE 1.3 schema says such a location gives the
+    /// entry's end, and nothing says whether that is the end of its last
+    /// copy or of its first. `--resolve-open repeat-back-location:reject`
+    /// refuses the entry; `last-copy`, which tcs-xtce 0 read, ends the
+    /// run of copies, with the gaps between them, there; `first-copy` ends
+    /// the first copy there, the others following it.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The entry's location, as [`Compiler::location`] gives
+    ///              it; under `first-copy` its EndSeek or NextSeek is
+    ///              given the copies.
+    /// * `rp`     - The entry's RepeatEntry, if it has one.
+    /// * `path`   - The key of the SpaceSystem the entry is in.
+    /// * `where_` - What the container is, for error messages.
+    /// * `entry`  - The entry, as [`super::criteria::entry_text`] names it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `repeat-back-location:reject`; or as
+    /// [`Compiler::repeat_values`]'s.
+    pub fn repeat_back(
+        &mut self,
+        out: &mut [Item],
+        rp: Option<RepeatRef<'_>>,
+        path: &Key,
+        where_: &str,
+        entry: &str,
+    ) -> Result<()> {
+        let Some(rp) = rp else {
+            return Ok(());
+        };
+        let from = match out.last() {
+            Some(Item::EndSeek(_)) => "the container's end (containerEnd)",
+            Some(Item::NextSeek(_)) => "the next entry (nextEntry)",
+            _ => return Ok(()),
+        };
+        let (count, gap) = self.repeat_values(rp, path, where_)?;
+        if matches!(count, IntValue::Int(1)) {
+            // One copy: its end is the entry's under every reading.
+            return Ok(());
+        }
+        if self.resolve.is(REPEAT_BACK, "reject") {
+            return crate::resolve::rejected(
+                REPEAT_BACK,
+                where_,
+                &format!(
+                    "{entry} has a RepeatEntry and is located back from \
+                     {from}, and XTCE says such a location gives the end \
+                     of the entry without saying whether that is the end \
+                     of its last copy or of its first (undefined 177)"
+                ),
+            );
+        }
+        if !self.resolve.is(REPEAT_BACK, "first-copy") {
+            return Ok(());
+        }
+        let count = match count {
+            IntValue::Int(c) => Count::Int(c),
+            IntValue::Dyn(d) => Count::Dyn(d),
+        };
+        let gap = match gap {
+            IntValue::Int(g) => Count::Int(g),
+            IntValue::Dyn(d) => Count::Dyn(d),
+        };
+        let first = Some(FirstCopy { count, gap });
+        match out.last_mut() {
+            Some(Item::EndSeek(es)) => es.first_copy = first,
+            Some(Item::NextSeek(ns)) => ns.first_copy = first,
+            _ => unreachable!("a location back from an end"),
+        }
+        Ok(())
     }
 
     /// Binds a location's DynSize and bounds it.
@@ -2528,7 +2615,16 @@ impl Compiler<'_> {
         let Item::NextSeek(ns) = &items[at] else {
             unreachable!("a NextSeek");
         };
-        let k = ns.offset.clone();
+        let k = match &ns.first_copy {
+            Some(fc) => first_copy_distance(
+                &ns.offset,
+                fc,
+                &items[at + 1..],
+                where_,
+                recs,
+            )?,
+            None => ns.offset.clone(),
+        };
         let (k_bits, k_dyn) = match &k {
             Count::Int(n) => (*n, None),
             Count::Dyn(d) => (0, Some((**d).clone())),
@@ -2682,6 +2778,73 @@ impl Compiler<'_> {
         }
         Ok(())
     }
+}
+
+/// Gives the distance from the end of the last copy of a repeated entry
+/// to the start of the entry after it, where `--resolve-open
+/// repeat-back-location:first-copy` reads its nextEntry location as the
+/// distance from the end of its first copy (undefined 177): the copies
+/// after the first, and the gaps before them, lie within that distance.
+///
+/// # Arguments
+///
+/// * `offset` - The location's distance, from the first copy's end.
+/// * `fc`     - The entry's copies.
+/// * `items`  - The entry's items.
+/// * `where_` - What they belong to, for error messages.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// The distance from the last copy's end, in bits.
+///
+/// # Errors
+///
+/// Unsupported, if the count of copies, the gap between them, a copy's
+/// size or the distance varies, which tcs-xtce doesn't support yet under
+/// this reading; or if the copies after the first take more than the
+/// distance, which would put them over the entry after it.
+fn first_copy_distance(
+    offset: &Count,
+    fc: &FirstCopy,
+    items: &[Item],
+    where_: &str,
+    recs: &Records,
+) -> Result<Count> {
+    let fixed = match (offset, &fc.count, &fc.gap, back_size(items, recs)) {
+        (
+            Count::Int(k),
+            Count::Int(n),
+            Count::Int(g),
+            BackSize::Known(b, spans, dists),
+        ) if spans.is_empty() && dists.is_empty() => Some((*k, *n, *g, b)),
+        _ => None,
+    };
+    let Some((k, n, g, total)) = fixed else {
+        return unsupported(format!(
+            "{where_}: an entry with a RepeatEntry located from the next \
+             entry, under \x02--resolve-open repeat-back-location:first-copy, \
+             whose count of copies, gap between copies, copy size or \
+             distance from the next entry a value gives, which tcs-xtce \
+             doesn't support yet under that reading (undefined 177): give \
+             them as fixed values, or give \x01--resolve-open \
+             repeat-back-location:last-copy"
+        ));
+    };
+    // The run takes n copies and the n - 1 gaps between them.
+    let rest = total - (total - (n - 1) * g) / n;
+    if rest > k {
+        return unsupported(format!(
+            "{where_}: an entry with a RepeatEntry located {k} bits before \
+             the next entry, whose copies after the first take {rest} bits \
+             with the gaps between them, so that under \x02--resolve-open \
+             repeat-back-location:first-copy they would lie over the next \
+             entry (undefined 177); locate it at least {rest} bits before \
+             the next entry, or give \x01--resolve-open \
+             repeat-back-location:last-copy"
+        ));
+    }
+    Ok(Count::Int(k - rest))
 }
 
 /// What an entry located from the next entry takes, worked out before it

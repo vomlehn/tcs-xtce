@@ -191,6 +191,24 @@ struct Entry<'b> {
     kind: Kind<'b>,
 }
 
+impl<'b> Kind<'b> {
+    /// Gives the entry's RepeatEntry.
+    ///
+    /// # Returns
+    ///
+    /// It, if it has one.
+    fn repeat(&self) -> Option<RepeatRef<'b>> {
+        match *self {
+            Kind::Param { rp, .. }
+            | Kind::Arg { rp, .. }
+            | Kind::Container { rp, .. } => rp,
+            Kind::Seg(seg) => seg.repeat(),
+            Kind::Indirect(ind) => ind.1,
+            Kind::Fixed(e) => RepeatRef::arg(e.repeat_entry.as_ref()),
+        }
+    }
+}
+
 /// Views the entries of a container a command includes.
 ///
 /// # Arguments
@@ -2556,6 +2574,8 @@ impl<'a> Compiler<'a> {
             let loc =
                 self.location(en.loc, start, path, values, where_, arg_key)?;
             let mut out = loc;
+            let text = entry_text(i + 1, en.name, None);
+            self.repeat_back(&mut out, en.kind.repeat(), path, where_, &text)?;
             let at_end = matches!(out.last(), Some(Item::EndSeek(_)));
             if at_end && matches!(en.kind, Kind::Container { .. }) {
                 if let Kind::Container { name, rp } = en.kind {

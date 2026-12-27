@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An abstract container whose check's field only the containers derived
+     from it hold, for the readings of what a packet that is that
+     container alone does with the check (undefined 178), the resolve-open
+     abstract-packet-check, which arises only where abstract-packet:pack
+     makes an abstract container a packet of its own entries
+     (contradictory 61). The Makefile generates its Rust with
+     abstract-packet-check:runtime-error and ignore;
+     rust/tests/abstract_packet_check.rs tests the Rust, generates its C
+     and Python and reads it into the run-time codec itself. Under
+     abstract-packet-check:reject, the default, the mission is refused.
+
+     Frame, abstract, holds Kind, a byte, and has an XOR check, over the
+     bits before its field, whose field is Sum, a byte that only Reading,
+     derived from Frame for Kind 1, holds, after Level, a byte. A packet
+     of Kind 2 is Frame alone. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Abs">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Kind" parameterTypeRef="U8"/>
+      <Parameter name="Level" parameterTypeRef="U8"/>
+      <Parameter name="Sum" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Frame" abstract="true">
+        <BinaryEncoding>
+          <ErrorDetectCorrect>
+            <XOR parameterRef="Sum"/>
+          </ErrorDetectCorrect>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="Kind"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Reading">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Level"/>
+          <ParameterRefEntry parameterRef="Sum"/>
+        </EntryList>
+        <BaseContainer containerRef="Frame">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Kind" value="1"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

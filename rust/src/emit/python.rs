@@ -2176,6 +2176,10 @@ impl Exprs for Cx<'_> {
         }
     }
 
+    fn truth(&self, b: bool) -> &'static str {
+        pb(b)
+    }
+
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
         let h = c.hook.get(self.recs);
         format!(

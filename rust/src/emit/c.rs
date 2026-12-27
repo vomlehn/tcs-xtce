@@ -1959,6 +1959,14 @@ impl Exprs for Cx<'_> {
         }
     }
 
+    fn truth(&self, b: bool) -> &'static str {
+        if b {
+            "true"
+        } else {
+            "false"
+        }
+    }
+
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
         let f = self.hook(&c.hook);
         format!(

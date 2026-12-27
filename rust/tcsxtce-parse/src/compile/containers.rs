@@ -33,8 +33,8 @@ use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
     CopyBody, CopyField, Count, Criterion, DynSize, Encoding, EndSeek, Error,
-    Fill, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node, Pad,
-    PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
+    Fill, FirstCopy, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node,
+    Pad, PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
     TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
 use crate::model::{Alt, Choice};
@@ -199,6 +199,62 @@ pub fn included_sized(
     }
 }
 
+/// Gives the location from the end of a packet whose size varies of the
+/// last copy of an entry with a RepeatEntry, where `--resolve-open
+/// repeat-back-location:first-copy` places its first copy there
+/// (undefined 177): the copies after the first, and the gaps before
+/// them, lie within that distance, before the packet's end.
+///
+/// # Arguments
+///
+/// * `es`     - The entry's EndSeek, from the first copy's end.
+/// * `rest`   - The bits of the copies after the first, with the gaps
+///              before them, or `None` where a value gives them.
+/// * `where_` - What the container is, for error messages.
+///
+/// # Returns
+///
+/// The EndSeek from the last copy's end.
+///
+/// # Errors
+///
+/// Unsupported, if values give the distance or the copies' bits, which
+/// tcs-xtce doesn't support yet under this reading, or the copies after
+/// the first take more than the distance, which would end them after the
+/// packet.
+fn first_copy_tail(
+    es: &EndSeek,
+    rest: Option<i64>,
+    where_: &str,
+) -> Result<EndSeek> {
+    let (Count::Int(o), Some(rest)) = (&es.offset, rest) else {
+        return unsupported(format!(
+            "{where_}: an entry with a RepeatEntry located from the end of a \
+             packet whose size varies, under \x02--resolve-open \
+             repeat-back-location:first-copy, whose distance from the end, \
+             count of copies or gap between copies a value gives, which \
+             tcs-xtce doesn't support yet under that reading (undefined \
+             177): give them as fixed values, or give \x01--resolve-open \
+             repeat-back-location:last-copy"
+        ));
+    };
+    if rest > *o {
+        return unsupported(format!(
+            "{where_}: an entry with a RepeatEntry located {o} bits from the \
+             end of a packet whose size varies, whose copies after the \
+             first take {rest} bits with the gaps between them, so that \
+             under \x02--resolve-open repeat-back-location:first-copy they \
+             would end after the packet (undefined 177); locate it at \
+             least {rest} bits from the end, or give \x01--resolve-open \
+             repeat-back-location:last-copy"
+        ));
+    }
+    Ok(EndSeek {
+        offset: Count::Int(o - rest),
+        ..es.clone()
+    })
+}
+
 /// Puts what places an entry from its container's end in place of the
 /// EndSeek that ends a list of items, or removes the EndSeek when the
 /// entry is placed after the one before it.
@@ -338,6 +394,8 @@ struct Entry<'b> {
     /// What it refers to, as written; `None` for an
     /// IndirectParameterRefEntry.
     name: Option<&'b str>,
+    /// Its RepeatEntry.
+    rp: Option<RepeatRef<'b>>,
 }
 
 /// Views an entry's common parts.
@@ -358,6 +416,7 @@ fn entry(ch: &x::EntryListChoice) -> Entry<'_> {
                 cond: $v.include_condition.as_ref(),
                 kind: $kind,
                 name: $name,
+                rp: RepeatRef::of($v.repeat_entry.as_ref()),
             }
         };
     }
@@ -1186,6 +1245,8 @@ impl<'a> Compiler<'a> {
                 None,
             )?;
             let mut out = loc;
+            let text = entry_text(n + 1, en.kind, en.name);
+            self.repeat_back(&mut out, en.rp, path, &where_, &text)?;
             match ch {
                 E::ParameterSegmentRefEntry(_)
                 | E::ContainerSegmentRefEntry(_)
@@ -2946,6 +3007,17 @@ impl<'a> Compiler<'a> {
         // decoding it tells starts after the previous entry, and the place
         // the location gives is where it must have ended by.
         let mut after_previous = false;
+        // Under repeat-back-location:first-copy (undefined 177), the first
+        // copy's bits, and those of the copies after it.
+        let first = match &es.first_copy {
+            Some(fc) => Some(self.first_copy_bits(fc, &sized, where_)?),
+            None => None,
+        };
+        // Only the first copy is gone back over then.
+        let sized = match first {
+            Some((copy, _)) => EndSized::Bits(copy),
+            None => sized,
+        };
         let (bits, span) = match sized {
             EndSized::Bits(n) => (n, None),
             EndSized::Span(sp) => (0, Some(*sp)),
@@ -3051,7 +3123,14 @@ impl<'a> Compiler<'a> {
                     spans: span.into_iter().collect(),
                     dists: dist.into_iter().collect(),
                 }));
-                (place, self.tail_after(es, where_))
+                let after = match first {
+                    Some((_, rest)) => {
+                        let es = first_copy_tail(es, rest, where_)?;
+                        self.tail_after(&es, where_)
+                    }
+                    None => self.tail_after(es, where_),
+                };
+                (place, after)
             }
         };
         Ok(if after_previous {
@@ -3060,6 +3139,70 @@ impl<'a> Compiler<'a> {
         } else {
             (Some(place), after)
         })
+    }
+
+    /// Measures the copies of an entry with a RepeatEntry located from its
+    /// container's end, under `--resolve-open
+    /// repeat-back-location:first-copy` (undefined 177): its first copy
+    /// ends at the location, so it is the first copy's size that is gone
+    /// back over.
+    ///
+    /// # Arguments
+    ///
+    /// * `fc`     - The entry's copies.
+    /// * `sized`  - What the whole entry's size is.
+    /// * `where_` - What the container is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The bits of the first copy, and those of the copies after it with
+    /// the gaps before them, or `None` for the latter where a value gives
+    /// the count or the gap.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if a copy's size varies, which tcs-xtce doesn't
+    /// support yet under this reading.
+    fn first_copy_bits(
+        &self,
+        fc: &FirstCopy,
+        sized: &EndSized,
+        where_: &str,
+    ) -> Result<(i64, Option<i64>)> {
+        let not_yet = || {
+            unsupported(format!(
+                "{where_}: an entry with a RepeatEntry located from its \
+                 container's end, under \x02--resolve-open \
+                 repeat-back-location:first-copy, whose copies' size \
+                 varies, which tcs-xtce doesn't support yet under that \
+                 reading (undefined 177): give \x01--resolve-open \
+                 repeat-back-location:last-copy"
+            ))
+        };
+        let rest = |copy: i64, count: &Count, gap: &Count| match (count, gap) {
+            (Count::Int(n), Count::Int(g)) => Some((n - 1) * (copy + g)),
+            _ => None,
+        };
+        match sized {
+            EndSized::Value(l) => {
+                let Encoding::Array(e) = &l.get(&self.recs).vt().enc else {
+                    return not_yet();
+                };
+                match fixed_bits(&e.elem) {
+                    Some(copy) => Ok((copy, rest(copy, &e.count, &e.gap))),
+                    None => not_yet(),
+                }
+            }
+            EndSized::Bits(total) => match (&fc.count, &fc.gap) {
+                (Count::Int(n), Count::Int(g)) => {
+                    // The run takes n copies and the n - 1 gaps between.
+                    let copy = (total - (n - 1) * g) / n;
+                    Ok((copy, Some(total - copy)))
+                }
+                _ => not_yet(),
+            },
+            EndSized::Span(_) => not_yet(),
+        }
     }
 
     /// Gives the items after an entry located from the end of a packet

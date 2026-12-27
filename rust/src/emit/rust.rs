@@ -3443,6 +3443,14 @@ impl Exprs for Cx<'_> {
         }
     }
 
+    fn truth(&self, b: bool) -> &'static str {
+        if b {
+            "true"
+        } else {
+            "false"
+        }
+    }
+
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
         let h = c.hook.get(self.recs);
         format!(
