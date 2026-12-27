@@ -559,9 +559,10 @@ fn a_custom_stream_fed_by_another_and_its_own_input_is_refused() {
 #[test]
 fn a_sync_pattern_or_mask_is_hexadecimal_digits_alone() {
     // xs:hexBinary has no sign and no `_`, which Python's int(s, 16)
-    // takes; the space around it the schema's whiteSpace collapse
-    // removes, and the 0x tcs-xtce always took, are taken.
-    for pattern in ["1A_CF", "-1ACF", "+1ACF", "1A CF", "0x_1ACF"] {
+    // takes, and no 0x, which tcs-xtce took before documents were checked
+    // against the schema; the check refuses each. The space around it
+    // the schema's whiteSpace collapse removes is taken.
+    for pattern in ["1A_CF", "-1ACF", "+1ACF", "1A CF", "0x_1ACF", "0x1ACF"] {
         assert_invalid(
             &stream_mission(&fixed(
                 &format!(r#"pattern="{pattern}" patternLengthInBits="16""#),
@@ -569,7 +570,7 @@ fn a_sync_pattern_or_mask_is_hexadecimal_digits_alone() {
                 "",
                 64,
             )),
-            "is not hexadecimal: the schema gives it as xs:hexBinary",
+            "which isn't an even number of hexadecimal digits",
         );
     }
     assert_invalid(
@@ -579,9 +580,9 @@ fn a_sync_pattern_or_mask_is_hexadecimal_digits_alone() {
             "",
             64,
         )),
-        "mask 'F_F' is not hexadecimal",
+        "attribute mask of <SyncPattern> is \"F_F\", which isn't",
     );
-    for pattern in [" 1ACF ", "0x1ACF", "1acf"] {
+    for pattern in [" 1ACF ", "1acf"] {
         let m = compile(&stream_mission(&fixed(
             &format!(r#"pattern="{pattern}" patternLengthInBits="16""#),
             "",

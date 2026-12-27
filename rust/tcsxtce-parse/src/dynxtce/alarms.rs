@@ -154,9 +154,11 @@ fn reads_absent(t: &Term, vals: &dyn Look) -> bool {
             Input::Value(l, ..) => absent(l),
             Input::Const(_) => false,
         }),
+        // A side is absent where none of the values it may read is there.
         Term::Criterion(c) => {
             let c = c.get(recs);
-            absent(&c.local) || c.other.as_ref().is_some_and(absent)
+            c.tried(false).all(|l| absent(&l))
+                || (c.other.is_some() && c.tried(true).all(|l| absent(&l)))
         }
     }
 }

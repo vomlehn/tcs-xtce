@@ -31,8 +31,11 @@ PKT_H   := $(TOP)/cpp/include/tcsxtce.h
 # builds it from rust/tcsxtce-parse-c.
 RT_LIB  := $(TOP)/cpp/build/libtcsxtce-parse.a
 # Linked with --gc-sections, which leaves out what the program doesn't
-# call: most of the library.
-RT_LIBS := $(RT_LIB) -lm -lpthread -ldl -Wl,--gc-sections
+# call: most of the library.  Besides it, the program needs libxml2,
+# which checks each document against its XTCE schema, and the maths and
+# threads libraries and libdl, as Rust's standard library does.
+RT_LIBS := $(RT_LIB) $(shell pkg-config --libs libxml-2.0) -lm -lpthread \
+	-ldl -Wl,--gc-sections
 # The documents that others build on come first: the mission, and so the
 # generated files and the C prefix, are named for the last, Rover.
 # Their enumerations can hold values no label lists, and their types

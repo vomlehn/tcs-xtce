@@ -34,11 +34,30 @@ tcs-xtce runs on Linux on x86-64. Install it one of two ways:
 * **From the packages** (A, below), for every language. The packages
   install on Ubuntu 22.04 or later, Debian 12 or later and a current
   Fedora, and need ``sudo``.
-* **From crates.io** (B, below), for Rust alone, with no ``sudo``. It
-  needs a Rust toolchain from https://rustup.rs.
+* **From crates.io** (B, below), for Rust alone. It needs a Rust
+  toolchain from https://rustup.rs, and libxml2's development files and
+  libclang, which tcs-xtce is built against, from the system's packages
+  (installing them needs ``sudo`` once): ``libxml2-dev``,
+  ``libclang-dev`` and ``pkg-config`` on Debian and Ubuntu,
+  ``libxml2-devel``, ``clang-devel`` and ``pkgconf-pkg-config`` on
+  Fedora.
 
 Building tcs-xtce yourself is for working on tcs-xtce, and `Building and
 testing <tcs-xtce.html#building-and-testing>`__ in the manual says how.
+
+Whichever way, tcs-xtce checks every XTCE document against OMG's XTCE
+1.3 schema before it reads it, and OMG doesn't allow the schema to be
+shipped with tcs-xtce, so download it once, into the directory where
+tcs-xtce looks for it:
+
+.. code-block:: sh
+
+   mkdir -p ~/.local/share/tcs-xtcee
+   curl -fsSL -o ~/.local/share/tcs-xtcee/xtce-1.3.xsd \
+       https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd
+
+`Finding OMG's schema <tcs-xtce.html#finding-omg-s-schema>`__ in the
+manual says where else it may be.
 
 A. From the packages
 --------------------
