@@ -301,7 +301,7 @@ fail; each says how to get the old behaviour back where there is a way.
   initialValue is one of them is the new `--resolve-open
   initial-in-history` (undefined 37), refused by default, with readings
   `counts` and `not-counted`.
-  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
+  ([#342](https://github.com/vomlehn/tcs-xtce/pull/342))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:
