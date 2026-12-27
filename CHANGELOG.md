@@ -144,6 +144,29 @@ fail; each says how to get the old behaviour back where there is a way.
 - tcs-xtcee keeps its settings in `~/.tcs/tcs-xtcee/settings`; a file in
   the old place, under `$XDG_CONFIG_HOME`, is not read, so move it.
   ([#118](https://github.com/vomlehn/tcs-xtce/pull/118))
+- Every document is checked against OMG's XTCE 1.3 schema with libxml2
+  before it is read, by `tcs-xtce`, `xtce-digest`, the run-time codec and
+  the C, C++ and Python libraries. A document the schema refuses is
+  refused, every place listed in plain words, so documents that 0.8.1 read
+  (an odd number of hexBinary digits or a `0x` prefix, a size of 0, an
+  empty or spaced name, a duplicate name a schema key forbids, a duration
+  that is not an `xs:duration`) are refused now. Documents with elements
+  outside the XTCE 1.3 namespace (Yamcs mode) are not checked. A
+  `--resolve-open` reading still decides a value the schema refuses:
+  `alias-refs:namespace` reads a `namespace:alias` reference.
+  OMG does not allow its schema to be shipped, so download it once from
+  https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd and save it as
+  `~/.local/share/tcs-xtcee/xtce-1.3.xsd`; `--schema-dir DIR` (in Rust
+  `Resolutions::set_schema_dir`, in C the `schema_dir` argument of
+  `xtce_dyn_mission_read_schema`, in C++ the last argument of
+  `tcsxtce::Mission::make`, in Python `Mission(..., schema_dir=...)`)
+  names a directory to look in first. A missing schema is refused with a
+  message saying where to get it and where to save it. Building now needs
+  `libxml2-dev` and `libclang-dev` (`libxml2-devel` and `clang-devel`),
+  and running needs libxml2 (2.9 or later); a program linked statically
+  against the C library needs `-lxml2`. The libxml2 wrapper is the new
+  crate `tcsxtce-validate`.
+  ([#315](https://github.com/vomlehn/tcs-xtce/pull/315))
 - A container entry that places a parameter whose `ParameterProperties`
   give `dataSource` `derived`, `local` or `ground` is refused by default,
   as XTCE doesn't say what it means (undefined 170, in
@@ -287,6 +310,11 @@ fail; each says how to get the old behaviour back where there is a way.
   ([#105](https://github.com/vomlehn/tcs-xtce/pull/105),
   [#145](https://github.com/vomlehn/tcs-xtce/pull/145),
   [#155](https://github.com/vomlehn/tcs-xtce/pull/155))
+- `--match-implementation polynomial-terms:yamcs`, which reads two terms
+  of one exponent in a polynomial calibrator as Yamcs does, the later
+  replacing the earlier; it agrees with `--resolve-open
+  polynomial-terms:override`.
+  ([#313](https://github.com/vomlehn/tcs-xtce/pull/313))
 - The `behaviour` Cargo feature, on by default, and `--allow-behaviour`:
   a build without the feature refuses calibrators, alarms, verifiers and
   algorithms unless their kinds are allowed. The C and Python bridges
@@ -403,6 +431,18 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- A parameter an `IndirectParameterRefEntry` could choose, but whose
+  selector named another, was taken as a value of the packet. The
+  parameter's own entry lost its value to the choice not taken, or a
+  value fixed by a base container's `RestrictionCriteria` was dropped;
+  and a comparison after the entry, such as a later `IncludeCondition`
+  or a message's `MatchCriteria` under `instance-zero:last`, read the
+  choice not taken instead of the value decoded. A comparison now reads
+  the latest value the packet holds, in the run-time codec and the
+  generated Rust, C and Python alike; a size, an algorithm's input or a
+  selector that would need such a choice made as the packet is decoded
+  is refused as not yet supported.
+  ([#326](https://github.com/vomlehn/tcs-xtce/pull/326))
 - An `ArgumentAssignment` naming an element or member of an argument,
   such as `x[0]` or `x.m`, was refused as an assignment to an unknown
   argument, though XTCE allows such names. Assignments that together fix

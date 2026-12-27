@@ -219,10 +219,15 @@ fn a_reference_to_no_part_of_the_argument_is_refused() {
         let got = invalid(&derived(ty, &assign(name, "1"), WHOLE));
         assert!(got.contains(want), "{name}: {got}");
     }
+    // A name not of the form the schema's pattern allows
+    // (ExpandedNameReferenceNoPathType) is refused by the schema check,
+    // before any part is looked for.
+    let attribute = "attribute argumentName of <ArgumentAssignment> is";
+    let form = "which isn't a name, which may be followed";
     for name in ["x[a]", "x[0", "x..m", "Sat/x.m", "x.m:1"] {
         let got = invalid(&derived("AG", &assign(name, "1"), WHOLE));
         assert!(
-            got.contains("isn't a name the schema allows"),
+            got.contains(attribute) && got.contains(form),
             "{name}: {got}"
         );
     }

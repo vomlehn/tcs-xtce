@@ -86,6 +86,7 @@ __pycache__/
 /rust/tests/mission/math_raw_operand.rs
 /rust/tests/mission/unplaced_argument.rs
 /rust/tests/mission/assignment_points.rs
+/rust/tests/mission/indirect_instances.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/checksum_readings_*.h

@@ -340,8 +340,10 @@ impl Compiler<'_> {
                     c.op.as_str(),
                     "==" | "!=" | "<" | "<=" | ">" | ">="
                 );
+                // One whose value is read in its place where the packet
+                // leaves it out reads one of several values.
                 match &c.value {
-                    Some(lit) if c.other.is_none() && ordered => {
+                    Some(lit) if c.other.is_none() && ordered && !c.picks() => {
                         Form::Leaf(Leaf {
                             site: self.site(&c.local, at),
                             path: &c.path,

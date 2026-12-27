@@ -12,4 +12,5 @@
 * -
   - ``override``
   - A later term of an exponent replaces an earlier one, so only the
-    last counts. Source: Yamcs 5.14.2, COSMOS (OpenC3) 7.6.0.
+    last counts, as ``--match-implementation polynomial-terms:yamcs``
+    reads them too. Source: Yamcs 5.14.2, COSMOS (OpenC3) 7.6.0.

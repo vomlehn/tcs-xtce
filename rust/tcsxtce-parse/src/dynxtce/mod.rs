@@ -698,7 +698,9 @@ fn set_also(nodes: &mut [NodeEntry], recs: &crate::model::Records) {
 /// assignment fixes, whose decoded values are as much the packet's as a
 /// field's are. A size, count or fixed value is left out where a field
 /// holds the same parameter or argument, which a second copy of it would
-/// overwrite.
+/// overwrite; a field that is an alternative, such as a parameter an
+/// IndirectParameterRefEntry can choose, doesn't leave it out, as the
+/// packet holds the alternative only when it is chosen.
 ///
 /// # Arguments
 ///
@@ -715,9 +717,12 @@ fn kept_of(
     let nb = node.get(recs);
     let fields: Vec<i64> =
         nb.fields.iter().map(|(_, l)| l.get(recs).id).collect();
+    let chosen =
+        crate::compile::mission::chosen_locals(&node.packet_items(recs), recs);
     let field_keys: Vec<&str> = nb
         .fields
         .iter()
+        .filter(|(_, l)| !chosen.iter().any(|c| c.same(l)))
         .map(|(_, l)| l.get(recs).key.as_str())
         .collect();
     let mut out: Vec<Shared<crate::model::Local>> = Vec::new();
@@ -736,6 +741,52 @@ fn kept_of(
             {
                 out.push(v.local);
             }
+        }
+    }
+    out
+}
+
+/// Finds the fields of a packet that hold their parameters' or
+/// arguments' own slots: of each parameter or argument, the first field
+/// outside a group of alternatives, or, where every field of it is in
+/// one, the first. An alternative, such as a parameter an
+/// IndirectParameterRefEntry can select (Element Description 4.3.4.8.8),
+/// is in the packet only when it is chosen, so it holds the slots only
+/// where nothing else in the packet holds that parameter: a choice not
+/// taken would otherwise leave the slots without the value of the
+/// packet's own entry of it.
+///
+/// # Arguments
+///
+/// * `node` - The packet.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The numbers of the Locals of those fields.
+pub(crate) fn slot_holders(
+    node: &Shared<Node>,
+    recs: &Records,
+) -> std::collections::HashSet<i64> {
+    let fields = &node.get(recs).fields;
+    let chosen =
+        crate::compile::mission::chosen_locals(&node.packet_items(recs), recs);
+    let alternative =
+        |l: &Shared<crate::model::Local>| chosen.iter().any(|c| c.same(l));
+    let mut out = std::collections::HashSet::new();
+    for (i, (_, f)) in fields.iter().enumerate() {
+        let l = f.get(recs);
+        let same = |g: &Shared<crate::model::Local>| g.get(recs).key == l.key;
+        let earlier = &fields[..i];
+        let holds = if alternative(f) {
+            // Only where the packet has nothing else of it.
+            !fields.iter().any(|(_, g)| same(g) && !alternative(g))
+                && !earlier.iter().any(|(_, g)| same(g))
+        } else {
+            !earlier.iter().any(|(_, g)| same(g) && !alternative(g))
+        };
+        if holds {
+            out.insert(l.id);
         }
     }
     out
@@ -793,10 +844,10 @@ fn entry_owners(
         for (name, why) in fixed_copies(n, recs) {
             copies.clashes.insert((ni, name), why);
         }
-        let mut seen = std::collections::HashSet::new();
+        let holders = slot_holders(&n.node, recs);
         for (_, l) in fields {
             let l = l.get(recs);
-            let first = seen.insert(l.key.clone());
+            let first = holders.contains(&l.id);
             let named = copy_name(l);
             let clashes = l.copy.first().is_some_and(|(c, _)| clash(c));
             if let Some(text) = &named {
@@ -3441,17 +3492,31 @@ impl Mission {
             None => {
                 let (head, steps) =
                     member_path(name).map_err(|e| fail(e.marked()))?;
-                // By its name alone, the first copy of an included value.
-                let held = n
-                    .node
-                    .scope(&self.model.recs)
-                    .into_iter()
+                // By its name alone, the first copy of an included value;
+                // the packet's own value before a parameter an
+                // alternative, such as an IndirectParameterRefEntry's
+                // choice, holds, which the packet holds only when it is
+                // chosen.
+                let recs = &self.model.recs;
+                let scope = n.node.scope(recs);
+                let chosen = crate::compile::mission::chosen_locals(
+                    &n.node.packet_items(recs),
+                    recs,
+                );
+                let named = |l: &&Shared<crate::model::Local>| {
+                    let l = l.get(recs);
+                    l.name == head && !self.copy_names.later.contains(&l.id)
+                };
+                let own = |l: &&Shared<crate::model::Local>| {
+                    !chosen.iter().any(|c| c.same(l))
+                };
+                let held = scope
+                    .iter()
                     .rev()
-                    .map(|l| l.get(&self.model.recs))
-                    .find(|l| {
-                        l.name == head && !self.copy_names.later.contains(&l.id)
-                    })
-                    .map(|l| (l.id, l.key.clone()));
+                    .filter(own)
+                    .find(named)
+                    .or_else(|| scope.iter().rev().find(named))
+                    .map(|l| (l.get(recs).id, l.get(recs).key.clone()));
                 if held.is_none() && !n.command {
                     return Err(fail(format!("{} holds no {head}", n.path)));
                 }
