@@ -34,8 +34,15 @@ jobs:
 
       # make xref-check imports docutils, which setup-python's interpreter
       # lacks: the apt package below installs it for the system Python only.
-      - name: Install docutils for the Python above
-        run: python -m pip install docutils
+      # Docutils needs Pygments too, to read the code-block directives in
+      # the manuals; without it every one is a "Pygments package not found"
+      # error. Both are pinned to the versions the committed pages were
+      # built with: html-check rebuilds every page and compares its bytes,
+      # and another version writes different HTML (docutils 0.23.2 and
+      # Pygments 2.21.1 changed every page). Move these with the versions
+      # the pages are made with.
+      - name: Install docutils and Pygments for the Python above
+        run: python -m pip install docutils==0.22.4 pygments==2.19.2
 
       # What building and testing need, as a developer installs it.
       - name: Install tools
@@ -86,4 +93,4 @@ jobs:
         run: >-
           cd rust && cargo publish --dry-run --allow-dirty
           -p tcsxtce -p tcsxtce-validate -p tcsxtce-parse -p tcs-xtce-format
-          -p tcs-xtce
+          -p tcs-xtce-schema -p tcs-xtce
