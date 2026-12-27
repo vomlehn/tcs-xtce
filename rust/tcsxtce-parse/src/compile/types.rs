@@ -51,7 +51,7 @@ use crate::text::{code_unit, encode_text, find_unit, whole_field, wire_cap};
 /// # Panics
 ///
 /// For units the schema doesn't name.
-pub fn time_unit(units: &str) -> f64 {
+pub(crate) fn time_unit(units: &str) -> f64 {
     match units {
         "seconds" => 1.0,
         "milliseconds" => 1e-3,
@@ -84,7 +84,7 @@ pub fn time_unit(units: &str) -> f64 {
 /// # Errors
 ///
 /// Unsupported, under `calendar-units:reject`, for days, months or years.
-pub fn check_calendar_unit(
+pub(crate) fn check_calendar_unit(
     resolve: &crate::resolve::Resolutions,
     units: &str,
     where_: &str,
@@ -120,7 +120,7 @@ pub fn check_calendar_unit(
 }
 
 /// The operators of a MathOperationCalibrator that take one operand.
-pub const MATH_UNARY: &[&str] = &[
+pub(crate) const MATH_UNARY: &[&str] = &[
     "ln", "log", "e^x", "1/x", "x!", "tan", "cos", "sin", "atan", "acos",
     "asin", "tanh", "cosh", "sinh", "atanh", "acosh", "asinh", "abs", "int",
     "!", "~",
@@ -136,7 +136,7 @@ pub const MATH_UNARY: &[&str] = &[
 /// # Returns
 ///
 /// Whether it can.
-pub fn is_member_name(s: &str) -> bool {
+pub(crate) fn is_member_name(s: &str) -> bool {
     let mut cs = s.chars();
     match cs.next() {
         Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
@@ -253,7 +253,7 @@ pub fn field_range(vt: &VType) -> (BigInt, BigInt) {
 /// # Returns
 ///
 /// (min, max), or `None` unless every bound is given inclusively.
-pub fn integer_range(t: &XType, calibrated: bool) -> Option<(i64, i64)> {
+pub(crate) fn integer_range(t: &XType, calibrated: bool) -> Option<(i64, i64)> {
     let ranges = t.valid_ranges()?.ranges();
     if ranges.is_empty()
         || ranges.iter().any(|r| {
@@ -289,7 +289,11 @@ pub fn integer_range(t: &XType, calibrated: bool) -> Option<(i64, i64)> {
 ///
 /// The bands; empty when there is no valid range, or when a calibrated
 /// type's range applies to the raw value.
-pub fn valid_bands(t: &XType, vt: &VType, calibrated: bool) -> Vec<Band> {
+pub(crate) fn valid_bands(
+    t: &XType,
+    vt: &VType,
+    calibrated: bool,
+) -> Vec<Band> {
     let Some(vr) = t.valid_ranges() else {
         return Vec::new();
     };
@@ -316,7 +320,7 @@ pub fn valid_bands(t: &XType, vt: &VType, calibrated: bool) -> Vec<Band> {
 /// # Returns
 ///
 /// The bands; empty when there is no valid range.
-pub fn bands(t: &XType, int: Option<&VType>) -> Vec<Band> {
+pub(crate) fn bands(t: &XType, int: Option<&VType>) -> Vec<Band> {
     let Some(vr) = t.valid_ranges() else {
         return Vec::new();
     };
@@ -825,7 +829,7 @@ pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
 /// # Returns
 ///
 /// Its valid range, or else its value range.
-pub fn int_bounds(vt: &VType) -> (BigInt, BigInt) {
+pub(crate) fn int_bounds(vt: &VType) -> (BigInt, BigInt) {
     match vt.valid_range {
         Some((a, b)) => (a.into(), b.into()),
         None => value_range(vt),
@@ -844,7 +848,7 @@ pub fn int_bounds(vt: &VType) -> (BigInt, BigInt) {
 ///
 /// The largest `(slope * x + intercept) / unit` for x in `rng`, at least
 /// 0 and at most `cap`.
-pub fn dyn_units(b: &DynSize, rng: &(BigInt, BigInt), cap: i64) -> i64 {
+pub(crate) fn dyn_units(b: &DynSize, rng: &(BigInt, BigInt), cap: i64) -> i64 {
     // The range's ends are of an integer of at most 128 bits, far inside a
     // double's range, and to_f64 never fails; were one infinite, the
     // answer would be `cap`, the most it may be, which is safe.
@@ -901,7 +905,7 @@ pub fn item_bits(vt: &VType) -> i64 {
 /// # Returns
 ///
 /// A copy of `vt` whose size or count is `b`.
-pub fn bounded(
+pub(crate) fn bounded(
     vt: &VType,
     mut b: DynSize,
     rng: &(BigInt, BigInt),
@@ -1188,7 +1192,11 @@ fn step_above_low_end(where_: &str, raw: f64, matched: bool) -> String {
 ///
 /// A calibrator giving `a * cal(x) + b`, or `cal` itself when `a` is 1 and
 /// `b` 0.
-pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
+pub(crate) fn affine(
+    cal: Option<Calibrator>,
+    a: f64,
+    b: f64,
+) -> Option<Calibrator> {
     if a == 1.0 && b == 0.0 {
         return cal;
     }
@@ -1346,7 +1354,7 @@ fn direct_curve(cal: Calibrator) -> Calibrator {
 /// # Errors
 ///
 /// Unsupported, if the text isn't hexadecimal.
-pub fn hex_bytes(text: &str, where_: &str) -> Result<Vec<u8>> {
+pub(crate) fn hex_bytes(text: &str, where_: &str) -> Result<Vec<u8>> {
     if !text.chars().all(|c| c.is_ascii_hexdigit()) {
         return invalid(format!("{where_}: {} is not hexBinary", repr(text)));
     }
@@ -1362,7 +1370,7 @@ pub fn hex_bytes(text: &str, where_: &str) -> Result<Vec<u8>> {
 
 /// An IntegerValueType, of a parameter or an argument.
 #[derive(Debug, Clone, Copy)]
-pub enum IntValueRef<'b> {
+pub(crate) enum IntValueRef<'b> {
     /// A parameter's.
     P(&'b x::IntegerValueType),
     /// An argument's.
@@ -1371,7 +1379,7 @@ pub enum IntValueRef<'b> {
 
 /// A DynamicValue, of a parameter or an argument.
 #[derive(Debug, Clone, Copy)]
-pub enum DynRef<'b> {
+pub(crate) enum DynRef<'b> {
     /// A parameter's.
     P(&'b x::DynamicValueType),
     /// An argument's.
@@ -1380,7 +1388,7 @@ pub enum DynRef<'b> {
 
 /// What an IntegerValueType gives: a number, or an unbound DynSize.
 #[derive(Debug, Clone)]
-pub enum IntValue {
+pub(crate) enum IntValue {
     /// A FixedValue.
     Int(i64),
     /// A DynamicValue or DiscreteLookupList.
@@ -1558,7 +1566,7 @@ impl Compiler<'_> {
     ///
     /// As [`Self::vtype`]'s; Unsupported, for a type without an encoding
     /// whose own attributes don't bound its values, saying what to add.
-    pub fn value_vtype(
+    pub(crate) fn value_vtype(
         &mut self,
         key: &Key,
         table: TypeTable,
@@ -1653,7 +1661,7 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// Whether it was.
-    pub fn unencoded_value(&self, vt: &VType) -> bool {
+    pub(crate) fn unencoded_value(&self, vt: &VType) -> bool {
         self.unencoded.iter().any(|((table, _), u)| {
             *table == TypeTable::Param && u.key == vt.key
         })
@@ -2091,7 +2099,7 @@ impl Compiler<'_> {
     /// whose raw and engineering values differ, and under its
     /// `engineering` for an enumeration. Invalid or Unsupported, for a type
     /// that doesn't compile.
-    pub fn output_form(
+    pub(crate) fn output_form(
         &mut self,
         pkey: &Key,
         where_: &str,
@@ -2726,7 +2734,7 @@ impl Compiler<'_> {
     /// Unsupported, if a base type is another kind of type, or, with the
     /// Element Description's rules, a type gives a data encoding where its
     /// base type has none; Cycle, if the chain of base types is a loop.
-    pub fn inherited(
+    pub(crate) fn inherited(
         &mut self,
         key: &Key,
         table: TypeTable,
@@ -3217,7 +3225,7 @@ impl Compiler<'_> {
     ///
     /// Invalid, if there are no dimensions or a fixed EndingIndex is
     /// before its fixed StartingIndex.
-    pub fn dimensions(
+    pub(crate) fn dimensions(
         &mut self,
         elem: Arc<VType>,
         dims: &[(IntValueRef<'_>, IntValueRef<'_>)],
@@ -3407,7 +3415,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if `sib` isn't an integer.
-    pub fn member_sized(
+    pub(crate) fn member_sized(
         &mut self,
         vt: &Arc<VType>,
         d: DynSize,
@@ -3741,7 +3749,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::dyn_size`]'s.
-    pub fn int_value(
+    pub(crate) fn int_value(
         &mut self,
         iv: IntValueRef<'_>,
         path: &Key,
@@ -3805,7 +3813,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it refers to a later instance of a parameter, its
     /// LinearAdjustment isn't finite, or its reference is malformed.
-    pub fn dyn_size(
+    pub(crate) fn dyn_size(
         &mut self,
         dv: DynRef<'_>,
         path: &Key,
@@ -3915,7 +3923,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the encoding uses something not supported.
-    pub fn encoding(
+    pub(crate) fn encoding(
         &mut self,
         e: EncRef<'_>,
         path: &Key,
@@ -5006,7 +5014,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if its bits are least significant first, or aren't
     /// whole bytes.
-    pub fn xform(
+    pub(crate) fn xform(
         &mut self,
         e: &BinaryEnc,
         time: bool,
@@ -5585,7 +5593,7 @@ impl Compiler<'_> {
     /// `stack-result:top` the top one is the result), and, under
     /// `--resolve-open double-overflow:reject`, the default, if a
     /// ValueOperand is a number too large for a double.
-    pub fn math_operation(
+    pub(crate) fn math_operation(
         &mut self,
         items: &[MItem<'_>],
         path: &Key,
@@ -5740,7 +5748,7 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// A copy of `vt` whose size or count is `b`.
-    pub fn bound(
+    pub(crate) fn bound(
         &mut self,
         vt: &VType,
         b: DynSize,
@@ -5772,7 +5780,7 @@ impl Compiler<'_> {
 /// What tcs-xtce knows of the sign of a value a MathOperation computes,
 /// for `--resolve-open modulo-sign:reject` and `bitwise-signed:reject`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sign {
+pub(crate) enum Sign {
     /// Zero.
     Zero,
     /// Zero or more.
@@ -5880,7 +5888,7 @@ impl Sign {
 ///
 /// [`Sign::NonNeg`] for such an integer encoding, else
 /// [`Sign::Unknown`].
-pub fn raw_sign(e: Option<EncRef<'_>>) -> Sign {
+pub(crate) fn raw_sign(e: Option<EncRef<'_>>) -> Sign {
     let Some(EncRef::Int(ie)) = e else {
         return Sign::Unknown;
     };
@@ -5905,7 +5913,7 @@ pub fn raw_sign(e: Option<EncRef<'_>>) -> Sign {
 /// # Returns
 ///
 /// The sign.
-pub fn sign_of(
+pub(crate) fn sign_of(
     e: &Expr,
     raw: Sign,
     value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
@@ -5970,7 +5978,7 @@ pub fn sign_of(
 /// # Errors
 ///
 /// Unsupported, naming `modulo-sign`, for such a `%`.
-pub fn reject_modulo(
+pub(crate) fn reject_modulo(
     e: &Expr,
     raw: Sign,
     value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
@@ -6035,7 +6043,7 @@ const BITWISE: [&str; 6] = ["<<", ">>", "&", "|", "xor", "~"];
 /// # Errors
 ///
 /// Unsupported, naming `bitwise-signed`, for such an operator.
-pub fn reject_bitwise(
+pub(crate) fn reject_bitwise(
     e: &Expr,
     raw: Sign,
     value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
@@ -6078,7 +6086,7 @@ pub fn reject_bitwise(
 /// # Errors
 ///
 /// Unsupported, naming `complement`, for a `~`.
-pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
+pub(crate) fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
     let Expr::Op(op, a) = e else {
         return Ok(());
     };
@@ -6113,7 +6121,7 @@ impl Compiler<'_> {
     ///
     /// The sign. A reference this can't follow, which compiling refuses
     /// or reads elsewhere, is of either sign.
-    pub fn operand_sign(&mut self, r: &Shared<ValueRef>) -> Sign {
+    pub(crate) fn operand_sign(&mut self, r: &Shared<ValueRef>) -> Sign {
         let (pref, path) = {
             let v = r.get(&self.recs);
             if v.ref_.value.use_calibrated_value != Some(false) {
@@ -6159,7 +6167,7 @@ impl Compiler<'_> {
     ///
     /// As [`reject_modulo`]'s, [`reject_complement`]'s and
     /// [`reject_bitwise`]'s.
-    pub fn reject_open_operators(
+    pub(crate) fn reject_open_operators(
         &mut self,
         e: &Expr,
         raw: Sign,
@@ -6194,7 +6202,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::reject_open_operators`]'s.
-    pub fn reject_open_operators_cal(
+    pub(crate) fn reject_open_operators_cal(
         &mut self,
         cal: &Calibrator,
         raw: Sign,
@@ -6544,7 +6552,7 @@ fn lsb_first_fill(
 /// contradicts; one whose bitOrder is leastSignificantBitFirst where
 /// `partial-bit-order` reads the value too, laying it out otherwise; or
 /// one of more than 64 bits.
-pub fn byte_order(
+pub(crate) fn byte_order(
     e: EncRef<'_>,
     bits: i64,
     resolve: &crate::resolve::Resolutions,
@@ -6921,7 +6929,7 @@ fn own_transform(
 ///
 /// The names of the from-binary and to-binary algorithms, either `None`
 /// if missing, or `None` if it has neither.
-pub fn transform_names(
+pub(crate) fn transform_names(
     e: EncRef<'_>,
 ) -> Option<(Option<String>, Option<String>)> {
     let (fa, ta) = match e {
@@ -7361,7 +7369,7 @@ fn check_bool_strings(vt: &VType, where_: &str) -> Result<()> {
 /// One item of a MathOperation's postfix expression, of a calibrator or
 /// of a MathAlgorithm.
 #[derive(Debug, Clone, Copy)]
-pub enum MItem<'b> {
+pub(crate) enum MItem<'b> {
     /// A ValueOperand.
     Value(&'b str),
     /// A ThisParameterOperand.
@@ -7384,7 +7392,9 @@ pub enum MItem<'b> {
 /// # Returns
 ///
 /// Its items, in order.
-pub fn calibrator_items(mc: &x::MathOperationCalibratorType) -> Vec<MItem<'_>> {
+pub(crate) fn calibrator_items(
+    mc: &x::MathOperationCalibratorType,
+) -> Vec<MItem<'_>> {
     mc.items
         .iter()
         .map(|i| match i {
@@ -7405,7 +7415,9 @@ pub fn calibrator_items(mc: &x::MathOperationCalibratorType) -> Vec<MItem<'_>> {
 /// # Returns
 ///
 /// Its items, in order.
-pub fn triggered_items(mo: &x::TriggeredMathOperationType) -> Vec<MItem<'_>> {
+pub(crate) fn triggered_items(
+    mo: &x::TriggeredMathOperationType,
+) -> Vec<MItem<'_>> {
     use x::TriggeredMathOperationChoice as T;
     mo.items
         .iter()

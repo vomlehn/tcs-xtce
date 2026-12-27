@@ -3863,10 +3863,10 @@ pub struct Local {
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
-    /// What fitting fills `initial` out with where another value gives
-    /// its count and `initial` holds fewer elements (see
-    /// [`crate::compile::fit`]). Not part of the model the parsers
-    /// compare: `initial` holds the value fitted.
+    /// What fitting, as the document is compiled, fills `initial` out
+    /// with where another value gives its count and `initial` holds
+    /// fewer elements. Not part of the model the parsers compare:
+    /// `initial` holds the value fitted.
     pub fill: InitialFill,
     /// For a value of a container a meta-command's container includes,
     /// the includes that copy it there, outermost first: each included

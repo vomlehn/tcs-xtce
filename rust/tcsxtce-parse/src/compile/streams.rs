@@ -16,15 +16,15 @@ use crate::model::{
 /// stream is compiled: the SpaceSystem it is in, its StreamRef, and a
 /// CustomStream's decodedStreamRef and encodedStreamRef.
 #[derive(Debug, Clone)]
-pub struct StreamRefs {
+pub(crate) struct StreamRefs {
     /// The key of the SpaceSystem it is defined in.
-    pub path: Key,
+    pub(crate) path: Key,
     /// Its StreamRef, if any.
-    pub stream_ref: Option<String>,
+    pub(crate) stream_ref: Option<String>,
     /// A CustomStream's decodedStreamRef.
-    pub decoded: Option<String>,
+    pub(crate) decoded: Option<String>,
     /// A CustomStream's encodedStreamRef.
-    pub encoded: Option<String>,
+    pub(crate) encoded: Option<String>,
 }
 
 /// Reads a sync pattern's or mask's xs:hexBinary: hexadecimal digits
@@ -144,7 +144,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, for a reference that names nothing.
-    pub fn service_containers(&self, skey: &Key) -> Result<Vec<String>> {
+    pub(crate) fn service_containers(&self, skey: &Key) -> Result<Vec<String>> {
         let (spath, sv) = self.services.get(skey).unwrap().clone();
         let mut refs: Vec<(Key, String)> = Vec::new();
         match &sv.choice {
@@ -187,7 +187,10 @@ impl Compiler<'_> {
     /// Unsupported, if its flag or sync pattern isn't supported,
     /// a variable stream has an InvertAlgorithm, a reference doesn't
     /// resolve, or it holds AncillaryData kept for tcs-xtce.
-    pub fn stream(&mut self, key: &Key) -> Result<(Mut<Stream>, StreamRefs)> {
+    pub(crate) fn stream(
+        &mut self,
+        key: &Key,
+    ) -> Result<(Mut<Stream>, StreamRefs)> {
         use x::StreamSetChoice as S;
         let (path, st) = self.streams.get(key).unwrap().clone();
         let where_ = format!("stream {}", qname(key));
@@ -562,7 +565,7 @@ impl Compiler<'_> {
     ///
     /// Cycle, if streams feed one another in a loop, or a CustomStream
     /// decodes into itself.
-    pub fn link_streams(
+    pub(crate) fn link_streams(
         &mut self,
         streams: &[(Mut<Stream>, StreamRefs)],
         errors: &mut Vec<Issue>,
@@ -747,7 +750,7 @@ fn two_sources<T>(
 ///
 /// The stream: no name, NRZL, 4 frames to verify and 1 to check, 6-bit
 /// flags of ones.
-pub fn stream_defaults() -> Stream {
+pub(crate) fn stream_defaults() -> Stream {
     Stream {
         pcm: "NRZL".into(),
         verify: 4,

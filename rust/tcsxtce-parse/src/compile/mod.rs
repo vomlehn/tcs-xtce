@@ -8,26 +8,26 @@
 //! defined in another whose root SpaceSystem is `PUS`.
 
 mod alarms;
-pub mod bind;
+pub(crate) mod bind;
 mod blocks;
-pub mod checks;
-pub mod commanding;
-pub mod commands;
-pub mod container_segments;
-pub mod containers;
+pub(crate) mod checks;
+pub(crate) mod commanding;
+pub(crate) mod commands;
+pub(crate) mod container_segments;
+pub(crate) mod containers;
 pub mod criteria;
 mod exclusive;
-pub mod fit;
+pub(crate) mod fit;
 mod imports;
-pub mod inherit;
-pub mod json;
+pub(crate) mod inherit;
+pub(crate) mod json;
 pub mod layout;
 pub mod mission;
-pub mod number_format;
+pub(crate) mod number_format;
 mod sending;
-pub mod streams;
+pub(crate) mod streams;
 pub mod types;
-pub mod xtype;
+pub(crate) mod xtype;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -48,15 +48,15 @@ use xtype::XType;
 /// use. It defines none, so a document that uses one was written for
 /// something tcs-xtce can't do, and is refused rather than read as if
 /// the name were absent.
-pub const OWN_ANCILLARY: &str = "tcs-xtce.";
+pub(crate) const OWN_ANCILLARY: &str = "tcs-xtce.";
 /// What the refusal of a Yamcs extension to XTCE says after naming it.
-pub const YAMCS_EXTENSION: &str = "is not supported (a Yamcs extension \
+pub(crate) const YAMCS_EXTENSION: &str = "is not supported (a Yamcs extension \
                                    to XTCE; see Extensions to XTCE in \
                                    other implementations)";
 /// The parameter a document written for Yamcs names as a string's
 /// Variable size when its LeadingSize or TerminationChar alone gives the
 /// size, a name for no parameter.
-pub const YAMCS_IGNORE: &str = "_yamcs_ignore";
+pub(crate) const YAMCS_IGNORE: &str = "_yamcs_ignore";
 
 /// The elements whose content the SpaceSystems' walk for AncillaryData
 /// kept for tcs-xtce leaves to the compiling of each item within them,
@@ -196,7 +196,7 @@ fn own_ancillary(
 /// # Returns
 ///
 /// Whether it has one with an input.
-pub fn has_inputs(set: Option<&x::InputSetType>) -> bool {
+pub(crate) fn has_inputs(set: Option<&x::InputSetType>) -> bool {
     set.is_some_and(|s| !s.items.is_empty())
 }
 
@@ -213,7 +213,7 @@ pub fn has_inputs(set: Option<&x::InputSetType>) -> bool {
 ///
 /// Unsupported, naming the first such AncillaryData and the elements
 /// within the element that hold it.
-pub fn refuse_own_ancillary(
+pub(crate) fn refuse_own_ancillary(
     write: &dyn Fn(&mut crate::xml::Writer<'_>) -> crate::xml::Result<()>,
     where_: &str,
 ) -> Result<()> {
@@ -273,7 +273,7 @@ fn own_ancillary_text(name: &str, within: &[String]) -> String {
 /// # Returns
 ///
 /// The keys, the first to try first.
-pub fn candidates_with(
+pub(crate) fn candidates_with(
     r: &str,
     cur: &[String],
     upward_names: bool,
@@ -542,7 +542,7 @@ pub fn scope_refusal(
 /// # Returns
 ///
 /// `/` and its parts joined by `/`.
-pub fn qname(key: &[String]) -> String {
+pub(crate) fn qname(key: &[String]) -> String {
     format!("/{}", key.join("/"))
 }
 
@@ -555,7 +555,7 @@ pub fn qname(key: &[String]) -> String {
 /// # Returns
 ///
 /// The key.
-pub fn unqname(name: &str) -> Key {
+pub(crate) fn unqname(name: &str) -> Key {
     name.trim_start_matches('/')
         .split('/')
         .map(String::from)
@@ -572,7 +572,7 @@ pub fn unqname(name: &str) -> Key {
 /// # Returns
 ///
 /// The key of the name in that SpaceSystem.
-pub fn child(path: &[String], name: &str) -> Key {
+pub(crate) fn child(path: &[String], name: &str) -> Key {
     let mut k = path.to_vec();
     k.push(name.to_string());
     k
@@ -697,7 +697,7 @@ pub(crate) fn plain_digits(s: &str, radix: u32) -> Option<num_bigint::BigInt> {
 /// # Errors
 ///
 /// Invalid, if the schema doesn't allow the name.
-pub fn check_name(name: &str, where_: &str) -> Result<()> {
+pub(crate) fn check_name(name: &str, where_: &str) -> Result<()> {
     let bad = |c: char| ".[]:/ \t\r\n".contains(c);
     if name.is_empty() || name.chars().any(bad) {
         return invalid(format!(
@@ -723,7 +723,7 @@ pub fn check_name(name: &str, where_: &str) -> Result<()> {
 ///
 /// Unsupported, under `name-characters:reject`, if it has a character
 /// the schema allows but the specification's text doesn't.
-pub fn check_name_characters(
+pub(crate) fn check_name_characters(
     resolve: &crate::resolve::Resolutions,
     name: &str,
     where_: &str,
@@ -755,15 +755,15 @@ pub fn check_name_characters(
 /// A name a definition has, kept from indexing, before the resolutions
 /// are known, for [`check_name_characters`] once they are.
 #[derive(Debug, Clone)]
-pub struct GivenName {
+pub(crate) struct GivenName {
     /// The name.
-    pub name: String,
+    pub(crate) name: String,
     /// What has it, for the message.
-    pub where_: String,
+    pub(crate) where_: String,
     /// The key of the SpaceSystem or definition it is in, to say where.
-    pub key: Key,
+    pub(crate) key: Key,
     /// Where its element starts.
-    pub at: Pos,
+    pub(crate) at: Pos,
 }
 
 /// The names each of XTCE's keys (the `xs:key` constraints on a
@@ -830,7 +830,7 @@ impl Names {
 /// added in, as a Python dictionary does: adding a key again replaces its
 /// value where it stands.
 #[derive(Debug)]
-pub struct Table<V> {
+pub(crate) struct Table<V> {
     /// The keys, in order.
     keys: Vec<Key>,
     /// Each key's value.
@@ -856,7 +856,7 @@ impl<V> Table<V> {
     ///
     /// * `key`   - Its key.
     /// * `value` - The definition.
-    pub fn insert(&mut self, key: Key, value: V) {
+    pub(crate) fn insert(&mut self, key: Key, value: V) {
         if self.map.insert(key.clone(), value).is_none() {
             self.pos.insert(key.clone(), self.keys.len());
             self.keys.push(key);
@@ -869,7 +869,7 @@ impl<V> Table<V> {
     ///
     /// * `key`   - Its key.
     /// * `value` - The definition.
-    pub fn set_default(&mut self, key: Key, value: V) {
+    pub(crate) fn set_default(&mut self, key: Key, value: V) {
         if !self.map.contains_key(&key) {
             self.insert(key, value);
         }
@@ -884,7 +884,7 @@ impl<V> Table<V> {
     /// # Returns
     ///
     /// Whether it has.
-    pub fn contains(&self, key: &[String]) -> bool {
+    pub(crate) fn contains(&self, key: &[String]) -> bool {
         self.map.contains_key(key)
     }
 
@@ -897,7 +897,7 @@ impl<V> Table<V> {
     /// # Returns
     ///
     /// The definition, if it has one.
-    pub fn get(&self, key: &[String]) -> Option<&V> {
+    pub(crate) fn get(&self, key: &[String]) -> Option<&V> {
         self.map.get(key)
     }
 
@@ -910,7 +910,7 @@ impl<V> Table<V> {
     /// # Returns
     ///
     /// Its place, if it has a definition.
-    pub fn position(&self, key: &[String]) -> Option<usize> {
+    pub(crate) fn position(&self, key: &[String]) -> Option<usize> {
         self.pos.get(key).copied()
     }
 
@@ -919,7 +919,7 @@ impl<V> Table<V> {
     /// # Returns
     ///
     /// The keys.
-    pub fn keys(&self) -> &[Key] {
+    pub(crate) fn keys(&self) -> &[Key] {
         &self.keys
     }
 
@@ -928,7 +928,7 @@ impl<V> Table<V> {
     /// # Returns
     ///
     /// Each key and its definition.
-    pub fn iter(&self) -> impl Iterator<Item = (&Key, &V)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&Key, &V)> {
         self.keys.iter().map(|k| (k, &self.map[k]))
     }
 }
@@ -946,7 +946,7 @@ impl Compiler<'_> {
     /// * `pos`  - Its place in its table, `containers`, `tc_containers`
     ///            or `mcs`.
     /// * `len`  - The number of keys in that table.
-    pub fn adopt(
+    pub(crate) fn adopt(
         &mut self,
         base: &Shared<Node>,
         node: &Shared<Node>,
@@ -980,7 +980,7 @@ pub enum TypeTable {
 /// What kind of definition compiling the packets may reach, so that a
 /// refusal in one that none reaches is reported as its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Checked {
+pub(crate) enum Checked {
     /// A parameter type or argument type, of the table it is in.
     Type(TypeTable),
     /// A parameter.
@@ -1002,7 +1002,7 @@ impl Compiler<'_> {
     ///
     /// * `kind` - What kind of definition it is.
     /// * `key`  - Its key.
-    pub fn reach(&mut self, kind: Checked, key: &[String]) {
+    pub(crate) fn reach(&mut self, kind: Checked, key: &[String]) {
         if self.checking
             || self.reached.get(&kind).is_some_and(|s| s.contains(key))
         {
@@ -1014,15 +1014,15 @@ impl Compiler<'_> {
 
 /// A container's BinaryEncoding, if it has one: all that the checks,
 /// sizes and transforms of a container, of telemetry or a command, need.
-pub type Bin<'b> = Option<&'b x::ContainerBinaryDataEncodingType>;
+pub(crate) type Bin<'b> = Option<&'b x::ContainerBinaryDataEncodingType>;
 
 /// The parser: the definitions of a mission's documents, indexed by
 /// key, and what compiling them has made so far.
 pub struct Compiler<'a> {
     /// The root SpaceSystem of each document.
-    pub roots: Vec<&'a x::SpaceSystemType>,
+    pub(crate) roots: Vec<&'a x::SpaceSystemType>,
     /// Whether `compile` leaves out what it can't compile.
-    pub skip_unsupported: bool,
+    pub(crate) skip_unsupported: bool,
     /// How what XTCE leaves open is resolved.
     pub resolve: crate::resolve::Resolutions,
     /// The leap seconds that a date and time written for a time counted
@@ -1035,227 +1035,227 @@ pub struct Compiler<'a> {
     /// While compiling an entry list under `--resolve-open
     /// end-not-last:fit`: the Fills that end the packet a distance after
     /// an entry located from its end, added at the end of the list.
-    pub tail_fills: Vec<crate::model::Fill>,
+    pub(crate) tail_fills: Vec<crate::model::Fill>,
     /// The parameter types: each one's SpaceSystem and definition.
-    pub ptypes: Table<(Key, XType)>,
+    pub(crate) ptypes: Table<(Key, XType)>,
     /// The parameters.
-    pub params: Table<(Key, &'a x::ParameterType)>,
+    pub(crate) params: Table<(Key, &'a x::ParameterType)>,
     /// The argument types.
-    pub atypes: Table<(Key, XType)>,
+    pub(crate) atypes: Table<(Key, XType)>,
     /// The keys of the parameter types a CommandMetaData defines, whose
     /// calibrators `--resolve-open command-calibrator` reads as it reads
     /// an argument type's.
-    pub command_ptypes: std::collections::HashSet<Key>,
+    pub(crate) command_ptypes: std::collections::HashSet<Key>,
     /// The sequence containers.
-    pub containers: Table<(Key, &'a x::SequenceContainerType)>,
+    pub(crate) containers: Table<(Key, &'a x::SequenceContainerType)>,
     /// The messages.
-    pub messages: Table<(Key, &'a x::MessageType)>,
+    pub(crate) messages: Table<(Key, &'a x::MessageType)>,
     /// The algorithms.
-    pub algorithms: Table<(Key, &'a x::AlgorithmSetChoice)>,
+    pub(crate) algorithms: Table<(Key, &'a x::AlgorithmSetChoice)>,
     /// The streams.
-    pub streams: Table<(Key, &'a x::StreamSetChoice)>,
+    pub(crate) streams: Table<(Key, &'a x::StreamSetChoice)>,
     /// The services.
-    pub services: Table<(Key, &'a x::ServiceType)>,
+    pub(crate) services: Table<(Key, &'a x::ServiceType)>,
     /// Each SpaceSystem's aliases: (its key, a nameSpace, an alias) -> the
     /// keys of what has that alias there.
-    pub aliases: HashMap<(Key, String, String), Vec<Key>>,
+    pub(crate) aliases: HashMap<(Key, String, String), Vec<Key>>,
     /// The hooks for the custom algorithms used, by (kind, name).
-    pub hooks: HashMap<(String, String), Shared<Hook>>,
+    pub(crate) hooks: HashMap<(String, String), Shared<Hook>>,
     /// The order the hooks were made in.
-    pub hook_order: Vec<Shared<Hook>>,
+    pub(crate) hook_order: Vec<Shared<Hook>>,
     /// The hooks whose inputs a use has given, which later uses must
     /// match.
-    pub shaped: HashSet<Shared<Hook>>,
+    pub(crate) shaped: HashSet<Shared<Hook>>,
     /// The first definition of each algorithm written in place, by the
     /// name [`Compiler::algorithm`] gives it.
-    pub in_place: HashMap<String, Defined>,
+    pub(crate) in_place: HashMap<String, Defined>,
     /// The first definition of each algorithm name as written, whatever
     /// SpaceSystem it is in.
-    pub by_name: HashMap<String, Defined>,
+    pub(crate) by_name: HashMap<String, Defined>,
     /// Each external algorithm, as [`external_names`] writes it, with
     /// the algorithm it is given for and where.
-    pub by_external: HashMap<String, (String, String)>,
+    pub(crate) by_external: HashMap<String, (String, String)>,
     /// The first definition of each algorithm whose ExternalAlgorithmSet
     /// was checked, by the name [`Compiler::algorithm`] gives it: those
     /// written in place and those a verifier, a significance's context or
     /// a transmission constraint names, which are only reported.
-    pub first_external: HashMap<String, Defined>,
+    pub(crate) first_external: HashMap<String, Defined>,
     /// The meta-commands.
-    pub mcs: Table<(Key, &'a x::MetaCommandType)>,
+    pub(crate) mcs: Table<(Key, &'a x::MetaCommandType)>,
     /// The BlockMetaCommands, each with its SpaceSystem's key.
-    pub blocks: Table<(Key, &'a x::BlockMetaCommandType)>,
+    pub(crate) blocks: Table<(Key, &'a x::BlockMetaCommandType)>,
     /// The MetaCommandRefs, by the key each gives a name in its
     /// SpaceSystem: its SpaceSystem's key, the reference as written, and
     /// where its MetaCommandSet starts.
-    pub mc_refs: Table<(Key, &'a str, Pos)>,
+    pub(crate) mc_refs: Table<(Key, &'a str, Pos)>,
     /// Each MetaCommandRef's key -> the meta-command it imports, chains of
     /// them followed.
-    pub mc_imports: HashMap<Key, Key>,
+    pub(crate) mc_imports: HashMap<Key, Key>,
     /// The ParameterRefs of ParameterSets, in the order found, each with
     /// its SpaceSystem's key.
-    pub param_set_refs: Vec<(Key, &'a x::ParameterRefType)>,
+    pub(crate) param_set_refs: Vec<(Key, &'a x::ParameterRefType)>,
     /// Under `--resolve-open parameter-set-ref:also-here` or `reject`, the
     /// name each ParameterRef gives the parameter it includes in its
     /// SpaceSystem, as a key -> the key of that parameter, chains of them
     /// followed; `reject` refuses a reference that finds one.
-    pub param_imports: HashMap<Key, Key>,
+    pub(crate) param_imports: HashMap<Key, Key>,
     /// Each BlockMetaCommand with the name of a meta-command in its
     /// SpaceSystem, its own or one a MetaCommandRef gives: its key and
     /// where it starts, for `compile` to judge once the resolutions are
     /// known.
-    pub block_clashes: Vec<(Key, Pos)>,
+    pub(crate) block_clashes: Vec<(Key, Pos)>,
     /// What the documents allow that generated code can only guess at, a
     /// warning each, once, in the order found.
-    pub warnings: Vec<String>,
+    pub(crate) warnings: Vec<String>,
     /// Errors in the documents that `compile` refuses whatever
     /// `skip_unsupported` says, in the order found.
-    pub invalid: Vec<Issue>,
+    pub(crate) invalid: Vec<Issue>,
     /// Each CommandContainer's meta-command.
-    pub mc_containers: HashMap<Key, Key>,
+    pub(crate) mc_containers: HashMap<Key, Key>,
     /// The key of every SpaceSystem, for a Significance's
     /// spaceSystemAtRisk to name one.
-    pub space_systems: HashSet<Key>,
+    pub(crate) space_systems: HashSet<Key>,
     /// Each alias a SpaceSystem's AliasSet gives it: the SpaceSystem's
     /// key, the alias's nameSpace and the alias. They name nothing; they
     /// are kept only so that a reference path using one as a step is
     /// refused as such (undefined 70).
-    pub system_aliases: Vec<(Key, String, String)>,
+    pub(crate) system_aliases: Vec<(Key, String, String)>,
     /// The names of SpaceSystems, definitions and arguments, as indexing
     /// finds them, for [`Compiler::refuse_name_characters`].
-    pub given_names: Vec<GivenName>,
+    pub(crate) given_names: Vec<GivenName>,
     /// The containers a CommandContainer may include or extend: those of
     /// CommandContainerSets, then telemetry's.
-    pub tc_containers: Table<(Key, &'a x::SequenceContainerType)>,
+    pub(crate) tc_containers: Table<(Key, &'a x::SequenceContainerType)>,
     /// The types compiled so far.
-    pub vtypes: HashMap<(TypeTable, Key), Arc<VType>>,
+    pub(crate) vtypes: HashMap<(TypeTable, Key), Arc<VType>>,
     /// The types without a data encoding compiled so far for values only
     /// read or set, never laid out (see `value_vtype`), kept apart from
     /// `vtypes`, whose types packets lay out.
-    pub unencoded: HashMap<(TypeTable, Key), Arc<VType>>,
+    pub(crate) unencoded: HashMap<(TypeTable, Key), Arc<VType>>,
     /// Whether the type being compiled is for a value only read or set,
     /// never laid out, which needs no data encoding (see `value_vtype`).
-    pub value_only: bool,
+    pub(crate) value_only: bool,
     /// The last number given to a Local.
-    pub ids: i64,
+    pub(crate) ids: i64,
     /// The aggregates being compiled, to find cycles.
-    pub aggregating: HashSet<(TypeTable, Key)>,
+    pub(crate) aggregating: HashSet<(TypeTable, Key)>,
     /// Whether every type, parameter and algorithm is being checked, used
     /// or not, by `check_all`, rather than compiled for a packet.
-    pub checking: bool,
+    pub(crate) checking: bool,
     /// Whether, while checking, a type was refused only because a packet
     /// would lay it out, which nothing does while checking: a type
     /// without an encoding.
-    pub unlaid: bool,
+    pub(crate) unlaid: bool,
     /// What `check_all` refuses as unsupported, each with what it refused,
     /// for `compile` to refuse where no packet reached it.
-    pub unused_refusals: Vec<(Checked, Key, Reason)>,
+    pub(crate) unused_refusals: Vec<(Checked, Key, Reason)>,
     /// What compiling the packets reached, so that a refusal `check_all`
     /// found in it is reported by the packet and not again.
-    pub reached: HashMap<Checked, HashSet<Key>>,
+    pub(crate) reached: HashMap<Checked, HashSet<Key>>,
     /// The nodes, by index, refused for the layout of their own entries
     /// (see `reject_layout`): what they hold, not where they
     /// are included, so refused even where nothing includes them.
-    pub layout_refused: HashSet<usize>,
+    pub(crate) layout_refused: HashSet<usize>,
     /// Each document's name and lines, in the order of `roots`, for
     /// saying where in it something is; none, to say nothing of where.
-    pub sources: Vec<SourceDocument>,
+    pub(crate) sources: Vec<SourceDocument>,
     /// Where each node's definition is: its document's place in `roots`
     /// and where its element starts, by the node's index.
-    pub node_at: HashMap<usize, (Option<usize>, Pos)>,
+    pub(crate) node_at: HashMap<usize, (Option<usize>, Pos)>,
     /// The nodes compiled so far, by key (a message's after `message`).
-    pub nodes: Table<Shared<Node>>,
+    pub(crate) nodes: Table<Shared<Node>>,
     /// The nodes in the order they were finished.
-    pub order: Vec<Shared<Node>>,
+    pub(crate) order: Vec<Shared<Node>>,
     /// The ids of the Locals of parameters split into segments, which may
     /// not hold a checksum.
-    pub segmented: HashSet<i64>,
+    pub(crate) segmented: HashSet<i64>,
     /// Each ContainerSegmentRefEntry compiled, once: where it is, as
     /// [`Compiler::place`] gives it, the key of the container it is a
     /// segment of, its sizeInBits, and what it is in, for `compile` to
     /// check against the container's size once every container is
     /// compiled.
-    pub container_segments: Vec<(Option<Location>, Key, i64, String)>,
+    pub(crate) container_segments: Vec<(Option<Location>, Key, i64, String)>,
     /// The aggregate of each repeated container compiled so far.
-    pub ctypes: HashMap<Key, Arc<VType>>,
+    pub(crate) ctypes: HashMap<Key, Arc<VType>>,
     /// The first copy type compiled for each repeated container whose
     /// entries read values outside it, which is compiled for each
     /// container including it: the origin of the others, whose name they
     /// share.
-    pub copy_origins: HashMap<Key, Arc<VType>>,
+    pub(crate) copy_origins: HashMap<Key, Arc<VType>>,
     /// The ErrorDetectCorrect of the containers included in the node being
     /// compiled.
-    pub included_checks: Vec<Included<'a>>,
+    pub(crate) included_checks: Vec<Included<'a>>,
     /// Whether the command entries being compiled are inside an
     /// IncludeCondition, theirs or that of a container including them, so
     /// that the checks of a container they include are made where it
     /// ends, when it is there.
-    pub tc_conditional: bool,
+    pub(crate) tc_conditional: bool,
     /// Whether the criteria or inputs being compiled are an alarm's,
     /// which read a checksum field as received: its raw value, which
     /// decoding keeps beside the record's fields.
-    pub received: bool,
+    pub(crate) received: bool,
     /// The keys of the values of each concrete packet, for
     /// `--resolve-open alarm-reevaluation` (incomplete 17), which asks
     /// whether a parameter comes in a packet without another; filled in
     /// before the packets' alarms are bound.
-    pub packet_values: Vec<HashSet<String>>,
+    pub(crate) packet_values: Vec<HashSet<String>>,
     /// The Mark placed before each segment of a checksum field split into
     /// segments, by the segment's record.
-    pub seg_marks: HashMap<usize, i64>,
+    pub(crate) seg_marks: HashMap<usize, i64>,
     /// The records of the model being built, which its handles are
     /// indices into.
-    pub recs: crate::model::Records,
+    pub(crate) recs: crate::model::Records,
     /// Each node's own container and its SpaceSystem, whose checks cover
     /// the packet, by the node's address; `None` for one whose checks are
     /// in its Transform.
-    pub node_edc: HashMap<usize, Option<(Bin<'a>, Key)>>,
+    pub(crate) node_edc: HashMap<usize, Option<(Bin<'a>, Key)>>,
     /// The containers that others derive from, once found.
-    pub derived: Option<HashSet<Key>>,
+    pub(crate) derived: Option<HashSet<Key>>,
     /// The containers reached only as candidates of an included abstract
     /// container, which aren't packets of their own, once found.
-    pub candidates: Option<HashSet<Key>>,
+    pub(crate) candidates: Option<HashSet<Key>>,
     /// The ErrorDetectCorrect of the containers each node includes, by
     /// the node's address.
-    pub node_included: HashMap<usize, Vec<Included<'a>>>,
+    pub(crate) node_included: HashMap<usize, Vec<Included<'a>>>,
     /// The nodes of the containers with an idlePattern other than 0, by
     /// the node's address, which `--resolve-open idle-pattern:reject`
     /// refuses where they may have bits no entry occupies.
-    pub idle: HashSet<usize>,
+    pub(crate) idle: HashSet<usize>,
     /// The argument assignments of each meta-command compiled, by the
     /// node's address.
-    pub node_assign: HashMap<usize, commands::Assign>,
+    pub(crate) node_assign: HashMap<usize, commands::Assign>,
     /// The AllOf criteria that argument assignments to parts of
     /// arguments make among meta-commands' criteria (see
     /// [`commands::Assignment`]), by their records' places: each fixes the
     /// whole value its comparisons compare.
-    pub part_assignments: HashSet<usize>,
+    pub(crate) part_assignments: HashSet<usize>,
     /// The place in its table of each container and meta-command adopted
     /// by its base, by the node's address.
-    pub node_pos: HashMap<usize, usize>,
+    pub(crate) node_pos: HashMap<usize, usize>,
     /// Each value whose initialValue a packet has fitted to the sizes
     /// other values give it (see [`fit`]), by its Local's place in its
     /// table: the value as read, as the first packet fitted it, and that
     /// packet's key, so that the packets that share it fit it alike.
-    pub fitted: HashMap<usize, (Lit, Lit, String)>,
+    pub(crate) fitted: HashMap<usize, (Lit, Lit, String)>,
     /// The qualified names of the parameters the telemetry packet being
     /// compiled lays out, for telling a criterion on a value it decodes
     /// later from one on a value it doesn't hold.
-    pub ahead: HashSet<String>,
+    pub(crate) ahead: HashSet<String>,
     /// Whether the container being compiled as a packet of its own is of
     /// a CommandContainerSet, whose references may name the containers of
     /// CommandContainerSets as well as telemetry's; false for one of
     /// telemetry's, whose references may name only telemetry's.
-    pub tc_family: bool,
+    pub(crate) tc_family: bool,
     /// Whether the RestrictionCriteria of a container derived from
     /// another are being compiled, against its base's values: a value of
     /// its own entries they compare is refused as `--resolve-open
     /// forward-condition:reject` refuses it, which `decode-then-test`
     /// reads.
-    pub restricting: bool,
+    pub(crate) restricting: bool,
     /// The condition being compiled, for the refusal of one that tests a
     /// parameter its packet doesn't carry before it as not yet supported
     /// (undefined 168); `None` while anything else is compiled.
-    pub condition: Option<criteria::CondOf>,
+    pub(crate) condition: Option<criteria::CondOf>,
     /// While a command entry's IncludeCondition is compiled, the keys of
     /// the arguments whose entries come after it in the same entry list,
     /// each with, under `--resolve-open forward-condition:given-value`,
@@ -1263,32 +1263,32 @@ pub struct Compiler<'a> {
     /// condition compares the value the program gives (contradictory
     /// 79); `None` under the other readings, or for an entry that is
     /// repeated or holds part of an array. Empty at any other time.
-    pub later_args: HashMap<String, Option<Shared<crate::model::Local>>>,
+    pub(crate) later_args: HashMap<String, Option<Shared<crate::model::Local>>>,
     /// The values an `IndirectParameterRefEntry` may choose, by their
     /// locals' places, which may not be checksum fields (undefined 76).
-    pub chosen: HashSet<usize>,
+    pub(crate) chosen: HashSet<usize>,
     /// The check that claims each checksum field, by the field's local's
     /// place: the address of its ErrorDetectCorrect element, which each
     /// packet derived from its container makes again.
-    pub claims: HashMap<usize, usize>,
+    pub(crate) claims: HashMap<usize, usize>,
 }
 
 /// The ErrorDetectCorrect of an included container, to compile once the
 /// packet is known.
 #[derive(Clone)]
-pub struct Included<'a> {
+pub(crate) struct Included<'a> {
     /// The container's BinaryEncoding.
-    pub container: Bin<'a>,
+    pub(crate) container: Bin<'a>,
     /// The SpaceSystem it is defined in.
-    pub path: Key,
+    pub(crate) path: Key,
     /// The Mark at its start.
-    pub start: i64,
+    pub(crate) start: i64,
     /// The Mark at its end.
-    pub end: i64,
+    pub(crate) end: i64,
     /// The values decoded by its end.
-    pub scope: Vec<Shared<crate::model::Local>>,
+    pub(crate) scope: Vec<Shared<crate::model::Local>>,
     /// Its qualified name.
-    pub key: String,
+    pub(crate) key: String,
 }
 
 impl<'a> Compiler<'a> {
@@ -1481,7 +1481,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, for such a name.
-    pub fn refuse_name_characters(&self) -> Result<()> {
+    pub(crate) fn refuse_name_characters(&self) -> Result<()> {
         for g in &self.given_names {
             check_name_characters(&self.resolve, &g.name, &g.where_)
                 .map_err(|e| self.locate(e, &g.key, g.at))?;
@@ -1500,7 +1500,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if a SpaceSystem holds such AncillaryData.
-    pub fn refuse_space_systems(&self) -> Result<()> {
+    pub(crate) fn refuse_space_systems(&self) -> Result<()> {
         for root in &self.roots {
             let found = own_ancillary(
                 &|w| root.write_xml(w, "SpaceSystem"),
@@ -1547,7 +1547,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The document's place in `roots`, if the key names one.
-    pub fn doc_of(&self, key: &[String]) -> Option<usize> {
+    pub(crate) fn doc_of(&self, key: &[String]) -> Option<usize> {
         self.roots
             .iter()
             .position(|r| key.first().is_some_and(|k| *k == r.name))
@@ -1560,7 +1560,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, naming the first such element of each document.
-    pub fn check_namespaces(&self) -> Result<()> {
+    pub(crate) fn check_namespaces(&self) -> Result<()> {
         if self.resolve.departs("element-namespace").is_some() {
             return Ok(());
         }
@@ -1594,7 +1594,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The place, or nothing when it isn't known.
-    pub fn spot(&self, doc: Option<usize>, at: Pos) -> Option<Location> {
+    pub(crate) fn spot(&self, doc: Option<usize>, at: Pos) -> Option<Location> {
         let doc = doc?;
         let src = self.sources.get(doc)?;
         Some(src.location(doc, at.offset()?))
@@ -1611,7 +1611,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The place, or nothing when it isn't known.
-    pub fn place(&self, key: &[String], at: Pos) -> Option<Location> {
+    pub(crate) fn place(&self, key: &[String], at: Pos) -> Option<Location> {
         self.spot(self.doc_of(key), at)
     }
 
@@ -1628,7 +1628,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The error.
-    pub fn duplicate(
+    pub(crate) fn duplicate(
         &self,
         first: (Option<usize>, Pos),
         second: (Option<usize>, Pos),
@@ -1662,7 +1662,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// A Cycle, as it was.
-    pub fn node_failed(
+    pub(crate) fn node_failed(
         &mut self,
         node: &Shared<crate::model::Node>,
         e: Error,
@@ -1693,7 +1693,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The error, saying where; a Cycle as it was.
-    pub fn locate(&self, e: Error, key: &[String], at: Pos) -> Error {
+    pub(crate) fn locate(&self, e: Error, key: &[String], at: Pos) -> Error {
         let place = self.place(key, at);
         match e {
             e @ Error::Cycle(_) => e,
@@ -1713,7 +1713,12 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The Cycle.
-    pub fn cycle(&self, key: &[String], at: Pos, message: &str) -> Error {
+    pub(crate) fn cycle(
+        &self,
+        key: &[String],
+        at: Pos,
+        message: &str,
+    ) -> Error {
         Error::Cycle(Issue::at(self.place(key, at), message).into())
     }
 
@@ -1724,7 +1729,7 @@ impl<'a> Compiler<'a> {
     /// * `node` - The node.
     /// * `key`  - The key of its definition.
     /// * `at`   - Where the definition's element starts.
-    pub fn set_node_place(
+    pub(crate) fn set_node_place(
         &mut self,
         node: &Shared<crate::model::Node>,
         key: &[String],
@@ -1743,7 +1748,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The place, or nothing when it isn't known.
-    pub fn node_place(
+    pub(crate) fn node_place(
         &self,
         node: &Shared<crate::model::Node>,
     ) -> Option<Location> {
@@ -1758,7 +1763,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The text, `NAME: LINE:COLUMN: `, by the node's index; none for a
     /// node whose place isn't known.
-    pub fn node_places(&self) -> HashMap<usize, String> {
+    pub(crate) fn node_places(&self) -> HashMap<usize, String> {
         self.node_at
             .iter()
             .filter_map(|(&n, &(doc, at))| {
@@ -1783,7 +1788,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Cycle, for a loop.
-    pub fn caught(&mut self, e: Error) -> Result<Reason> {
+    pub(crate) fn caught(&mut self, e: Error) -> Result<Reason> {
         match e {
             Error::Unsupported(m) => Ok(m),
             Error::Invalid(m) => {
@@ -2476,7 +2481,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if it names nothing.
-    pub fn resolve(
+    pub(crate) fn resolve(
         &self,
         ref_: &str,
         cur: &[String],
@@ -2776,7 +2781,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported, if it names no type.
-    pub fn resolve_type(
+    pub(crate) fn resolve_type(
         &self,
         ref_: &str,
         cur: &[String],
@@ -2796,7 +2801,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The table.
-    pub fn types(&self, table: TypeTable) -> &Table<(Key, XType)> {
+    pub(crate) fn types(&self, table: TypeTable) -> &Table<(Key, XType)> {
         match table {
             TypeTable::Param => &self.ptypes,
             TypeTable::Arg => &self.atypes,
@@ -2823,7 +2828,11 @@ impl<'a> Compiler<'a> {
     /// Invalid, if it names no parameter, or what [`Compiler::resolve`]
     /// refuses; Unsupported, under `parameter-set-ref:reject`, if it
     /// names a parameter only by way of a ParameterRef.
-    pub fn resolve_param(&self, ref_: &str, cur: &[String]) -> Result<Key> {
+    pub(crate) fn resolve_param(
+        &self,
+        ref_: &str,
+        cur: &[String],
+    ) -> Result<Key> {
         let has = |k: &[String]| {
             self.params.contains(k) || self.param_imports.contains_key(k)
         };
@@ -2871,7 +2880,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, if it names no parameter; Unsupported, if it names a
     /// member after `/`.
-    pub fn param_ref(
+    pub(crate) fn param_ref(
         &self,
         ref_: &str,
         cur: &[String],
@@ -2899,7 +2908,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if it is such a reference, naming the member as XTCE
     /// does.
-    pub fn refuse_slash_member(
+    pub(crate) fn refuse_slash_member(
         &self,
         ref_: &str,
         cur: &[String],
@@ -2935,7 +2944,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The number.
-    pub fn next_id(&mut self) -> i64 {
+    pub(crate) fn next_id(&mut self) -> i64 {
         self.ids += 1;
         self.ids
     }
@@ -2951,7 +2960,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// The one hook for `kind` and `name`.
-    pub fn hook(
+    pub(crate) fn hook(
         &mut self,
         kind: &str,
         name: &str,
@@ -3000,7 +3009,7 @@ impl<'a> Compiler<'a> {
     /// Invalid, where an issue's `reject` (the default for ambiguous 16
     /// and 17) finds the readings differ; Unsupported, if one algorithm
     /// would be used as two kinds, such as a transform and a criterion.
-    pub fn algorithm(&mut self, d: AlgorithmDef<'_>) -> Result<String> {
+    pub(crate) fn algorithm(&mut self, d: AlgorithmDef<'_>) -> Result<String> {
         let (key, here) = self.defined(&d);
         if self.resolve.is("algorithm-scope", "reject") {
             if let Some(f) = self.by_name.get(d.name) {
@@ -3104,7 +3113,10 @@ impl<'a> Compiler<'a> {
     ///
     /// Invalid, under `--resolve-open external-algorithms:reject`, the
     /// default, where the readings would differ.
-    pub fn check_external(&mut self, d: &AlgorithmDef<'_>) -> Result<()> {
+    pub(crate) fn check_external(
+        &mut self,
+        d: &AlgorithmDef<'_>,
+    ) -> Result<()> {
         if !self.resolve.is("external-algorithms", "reject") {
             return Ok(());
         }
@@ -3173,7 +3185,7 @@ impl<'a> Compiler<'a> {
     /// # Arguments
     ///
     /// * `message` - What to say.
-    pub fn warn(&mut self, message: String) {
+    pub(crate) fn warn(&mut self, message: String) {
         if !self.warnings.contains(&message) {
             self.warnings.push(message);
         }
@@ -3232,18 +3244,18 @@ fn behaviour_of(text: &[u8]) -> Vec<crate::behaviour::Found> {
 #[derive(Debug, Clone)]
 pub struct SourceDocument {
     /// Its name, such as its file's.
-    pub name: DocumentName,
+    pub(crate) name: DocumentName,
     /// Where each of its lines starts.
-    pub lines: Lines,
+    pub(crate) lines: Lines,
     /// Its first element outside XTCE 1.3's namespace, if any.
-    pub foreign: Option<crate::namespace::Foreign>,
+    pub(crate) foreign: Option<crate::namespace::Foreign>,
     /// Where each place in it came from, for a document whose includes
     /// were put in place; `None` when it is one file as read.
-    pub origins: Option<std::sync::Arc<crate::xinclude::Origins>>,
+    pub(crate) origins: Option<std::sync::Arc<crate::xinclude::Origins>>,
     /// Its elements that hold behaviour, which a build without the
     /// `behaviour` feature refuses unless `--allow-behaviour` allows
     /// them.
-    pub behaviour: Vec<crate::behaviour::Found>,
+    pub(crate) behaviour: Vec<crate::behaviour::Found>,
 }
 
 impl SourceDocument {
@@ -3258,7 +3270,7 @@ impl SourceDocument {
     ///
     /// The description; its lines are those of the text the bytes decode
     /// to, as reading them found it, or none if they don't decode.
-    pub fn new(name: DocumentName, text: &[u8]) -> SourceDocument {
+    pub(crate) fn new(name: DocumentName, text: &[u8]) -> SourceDocument {
         let lines = crate::xml::decode(text)
             .map(|d| Lines::new(d.text()))
             .unwrap_or_else(|_| Lines::new(""));
@@ -3307,7 +3319,7 @@ impl SourceDocument {
     /// # Returns
     ///
     /// The place.
-    pub fn location(&self, document: usize, offset: usize) -> Location {
+    pub(crate) fn location(&self, document: usize, offset: usize) -> Location {
         let (name, (line, column)) = match &self.origins {
             Some(o) => {
                 let (file, name, at) = o.place(offset);
@@ -3326,11 +3338,11 @@ impl SourceDocument {
 
 /// The heading of the list of issues an [`Error::Invalid`] refuses the
 /// documents for.
-pub const ISSUES_HEADING: &str = "issues in the XTCE documents:";
+pub(crate) const ISSUES_HEADING: &str = "issues in the XTCE documents:";
 
 /// The heading of the list of what an [`Error::Unsupported`] refuses the
 /// documents for.
-pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
+pub(crate) const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 
 /// Makes the error that refuses issues in the documents, listing each
 /// once, in the order found. An issue met at several places, such as a
@@ -3344,7 +3356,7 @@ pub const UNSUPPORTED_HEADING: &str = "unsupported XTCE constructs:";
 /// # Returns
 ///
 /// The error.
-pub fn issues_found(errors: &[Issue]) -> Error {
+pub(crate) fn issues_found(errors: &[Issue]) -> Error {
     Error::Invalid(Reason::list(ISSUES_HEADING, merged(errors)))
 }
 
@@ -3359,7 +3371,7 @@ pub fn issues_found(errors: &[Issue]) -> Error {
 /// # Returns
 ///
 /// The issues, each once.
-pub fn merged(errors: &[Issue]) -> Vec<Issue> {
+pub(crate) fn merged(errors: &[Issue]) -> Vec<Issue> {
     // Each message, with where it was met, in the order first met.
     let mut order: Vec<(&str, Vec<&Option<Location>>)> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
@@ -3401,7 +3413,7 @@ pub fn merged(errors: &[Issue]) -> Vec<Issue> {
 /// # Returns
 ///
 /// The error, saying it; a Cycle as it was.
-pub fn prefixed(e: Error, text: &str) -> Error {
+pub(crate) fn prefixed(e: Error, text: &str) -> Error {
     match e {
         e @ Error::Cycle(_) => e,
         e => e.map_reason(|r| r.prefixed(text)),
@@ -3410,37 +3422,37 @@ pub fn prefixed(e: Error, text: &str) -> Error {
 
 /// One definition of an algorithm written in place, for
 /// [`Compiler::algorithm`].
-pub struct AlgorithmDef<'d> {
+pub(crate) struct AlgorithmDef<'d> {
     /// What its function computes, as [`Compiler::hook`]'s kind, such as
     /// `criterion` or `binary_from`.
-    pub kind: &'d str,
+    pub(crate) kind: &'d str,
     /// Its name, as written.
-    pub name: &'d str,
+    pub(crate) name: &'d str,
     /// The key of the SpaceSystem it is written in.
-    pub path: &'d Key,
+    pub(crate) path: &'d Key,
     /// What tells its defining element from any other: the element's
     /// address, for one in the documents as read, or for one types copy
     /// as they inherit, the type that writes it and where in it.
-    pub def: String,
+    pub(crate) def: String,
     /// Its ExternalAlgorithmSet, if it has one.
-    pub external: Option<&'d x::ExternalAlgorithmSetType>,
+    pub(crate) external: Option<&'d x::ExternalAlgorithmSetType>,
     /// Where it is, for messages.
-    pub where_: &'d str,
+    pub(crate) where_: &'d str,
 }
 
 /// What [`Compiler::algorithm`] keeps of an algorithm's first definition.
 #[derive(Debug, Clone)]
-pub struct Defined {
+pub(crate) struct Defined {
     /// What its function computes, as [`AlgorithmDef::kind`].
-    pub kind: String,
+    pub(crate) kind: String,
     /// What tells its defining element from any other.
-    pub def: String,
+    pub(crate) def: String,
     /// The key of the SpaceSystem it is written in.
-    pub path: Key,
+    pub(crate) path: Key,
     /// Its external algorithms, as [`external_names`] writes them.
-    pub external: Vec<String>,
+    pub(crate) external: Vec<String>,
     /// Where it is, for messages.
-    pub where_: String,
+    pub(crate) where_: String,
 }
 
 /// Writes an ExternalAlgorithmSet as text to compare: each external
@@ -3453,7 +3465,7 @@ pub struct Defined {
 /// # Returns
 ///
 /// One text for each, sorted, as the set is unordered; none for no set.
-pub fn external_names(
+pub(crate) fn external_names(
     set: Option<&x::ExternalAlgorithmSetType>,
 ) -> Vec<String> {
     let mut v: Vec<String> = set
