@@ -1232,10 +1232,15 @@ nothing was unpacked, is refused with ``CvtError::NoPacket``, and the
 table is unchanged. A parameter a packet holds more than once is
 recorded with its first copy, as a ``Store`` records it, unless a
 condition reads the parameter from the table: then which copy is
-recorded is not yet decided (contradictory 28), and the commit is
-refused with ``CvtError::HeldTwice``, as is the commit of a packet
-that holds such a parameter in an entry with slots of its own, such as
-a repeated one, whose values don't reach the parameter's slots.
+recorded is ``--resolve-open instance-zero``'s point (contradictory
+28). Under ``reject``, the default, the commit is refused with
+``CvtError::HeldTwice``; under ``first-in-packet`` the first copy is
+recorded; under ``last`` each copy is, in the packet's order, so that
+the last is the entry's value and the sequence counts every copy. The
+commit of a packet that holds such a parameter in an entry with slots
+of its own, such as a repeated one, whose values don't reach the
+parameter's slots, is refused under every reading, with
+``HeldTwice``'s ``unbuilt`` set.
 
 The value a slot holds is the last one committed, in the order the
 program commits, whatever the values' times: the Green Book's
@@ -1303,11 +1308,23 @@ does afterwards allocates, its errors included:
 ``Mission::describe_cvt_into`` writes an error's message, naming the
 slot by its path, into the caller's buffer.
 
-**What isn't built yet.** The readings of the points the design
-decided (O1-O7): a parameter with no value yet, a withheld value, a raw
-value of one no packet gave, an algorithm's output, and which copy a
-packet holding a parameter twice records, each refused for now, as
-`reading-undefined-168`_ says. Earlier values (negative instances),
+**A parameter with no value yet.** A parameter with no
+``initialValue`` has no value in the table until a packet holds it or
+the program sets it. A condition that reads one is refused when the
+document is read, unless ``--resolve-open`` gives a reading for the
+condition's context (undefined 129): ``no-value-yet-decode`` for a
+condition read as a packet is decoded or encoded, whose ``false`` and
+``true`` decide the comparison and whose ``packet-error`` fails the
+packet with ``NoValueYet``; ``no-value-yet-context`` for an alarm's
+``ContextMatch`` and ``no-value-yet-validity`` for a
+``ValidityCondition``, whose ``not-evaluated`` leaves the alarm level or
+the validity unjudged, and whose ``false`` and ``true`` decide the
+comparison. An ``AlarmConditions`` reading one is refused.
+
+**What isn't built yet.** The readings of the design's points O3, O5
+and O6: a withheld value, a raw value of one no packet gave, and an
+algorithm's output, each refused for now, as `reading-undefined-168`_
+says. Earlier values (negative instances),
 snapshots, saving and restoring the table, the room of string and
 binary session variables beyond their SizeRangeInCharacters, and the
 C, C++ and Python bridges are planned, as the design says.
@@ -2470,6 +2487,17 @@ formats the message.
        C, with the place in ``bits`` and the number of elements in
        ``word``). To fix it, give the array enough elements to hold the
        one assigned, with the value assigned
+   * - ``NoValueYet``
+     - With ``--resolve-open no-value-yet-decode:packet-error``, the
+       run-time codec decoding or encoding a packet one of whose
+       conditions reads from the current value table a parameter that
+       the table has no value of yet: one with no ``initialValue`` that
+       no packet has held and the program hasn't set (`undefined 129`_;
+       ``XTCE_PK_NO_VALUE_YET``, 32, in C). ``field`` names the
+       container or meta-command, and ``detail`` the parameter. To fix
+       it, record a value of the parameter first, give it an
+       ``initialValue``, or choose another reading of
+       ``no-value-yet-decode``
 
 
 Canonical text

@@ -1,7 +1,8 @@
 //! Checks that a current value table allocates nothing once it is made:
 //! taking a guard, reading entries, judging, committing and setting, and
 //! unpacking a packet whose IncludeCondition reads a string from the
-//! table, as `docs/cvt-design.rst` asks ("Sizing and allocation"). A
+//! table and committing one that holds that string twice, as
+//! `docs/cvt-design.rst` asks ("Sizing and allocation"). A
 //! binary of its own, as it counts every allocation the process makes;
 //! one test, as tests on other threads would count too.
 
@@ -64,6 +65,7 @@ fn the_table_allocates_nothing_once_made() {
             <ParameterRefEntry parameterRef="T"/></EntryList>
           </SequenceContainer>
           <SequenceContainer name="E"><EntryList>
+            <ParameterRefEntry parameterRef="W"/>
             <ParameterRefEntry parameterRef="W"/></EntryList>
           </SequenceContainer>
           <SequenceContainer name="D"><EntryList>
@@ -119,10 +121,16 @@ fn the_table_allocates_nothing_once_made() {
         if k % 2 == 0 {
             {
                 let g = cvt.read().unwrap();
-                m.unpack_with(e_node, b"12345678", &g, &mut scratch)
-                    .unwrap();
+                // W twice: the table records the last copy, as
+                // instance-zero:last, which the tcsxtce-0 pin gives,
+                // reads it.
+                let packet = b"zzzzzzzz12345678";
+                m.unpack_with(e_node, packet, &g, &mut scratch).unwrap();
             }
             cvt.commit(&scratch, Time(i64::from(k))).unwrap();
+            let g = cvt.read().unwrap();
+            let got = g.entry(w).unwrap().value;
+            assert_eq!(got, Some(Datum::Str("12345678")));
         } else {
             cvt.set(w, Datum::Str("zzzzzzzz"), Time(99), Origin::Operator)
                 .unwrap();

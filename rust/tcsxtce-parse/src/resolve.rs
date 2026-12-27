@@ -1334,9 +1334,33 @@ pub const ISSUES: &[Issue] = &[
         "no-value-yet-constraint",
         &["reject", "not-evaluated", "false", "true", "wait"],
     ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by an alarm's ContextMatch that reads it from the
+    // current value table (undefined 168; docs/cvt-design.rst, O2): a
+    // parameter with no initialValue that no packet has given yet.
+    // Refused; no alarm context judged, so the sample has no alarm level;
+    // the ContextMatch not holding; or holding. A wait doesn't fit, as
+    // the sample's level can't wait for a later packet.
+    issue(
+        "no-value-yet-context",
+        &["reject", "not-evaluated", "false", "true"],
+    ),
     issue(
         "no-value-yet-criterion",
         &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by a condition read as a packet is decoded or
+    // encoded -- an entry's IncludeCondition, a RestrictionCriteria, a
+    // context calibrator's ContextMatch or a DiscreteLookup's criteria --
+    // that reads it from the current value table (undefined 168;
+    // docs/cvt-design.rst, O2). Refused; the comparison not holding, as
+    // Yamcs reads it; holding; or the packet failing, naming the
+    // parameter. A wait doesn't fit: decoding can't wait for a later
+    // packet.
+    issue(
+        "no-value-yet-decode",
+        &["reject", "false", "true", "packet-error"],
     ),
     issue(
         "no-value-yet-input",
@@ -1349,6 +1373,15 @@ pub const ISSUES: &[Issue] = &[
     issue(
         "no-value-yet-time",
         &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by a parameter's ValidityCondition that reads it
+    // from the current value table (undefined 168): refused; the
+    // validity left unjudged; the condition not holding, so the value is
+    // invalid; or holding, so it is valid.
+    issue(
+        "no-value-yet-validity",
+        &["reject", "not-evaluated", "false", "true"],
     ),
     // A container that isn't abstract and that another derives from,
     // whose criteria may match a packet too (ambiguous 24): refused; the

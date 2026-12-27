@@ -1655,10 +1655,15 @@ nothing was unpacked, is refused with <tt class="docutils literal"><span class="
 table is unchanged. A parameter a packet holds more than once is
 recorded with its first copy, as a <tt class="docutils literal">Store</tt> records it, unless a
 condition reads the parameter from the table: then which copy is
-recorded is not yet decided (contradictory 28), and the commit is
-refused with <tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt>, as is the commit of a packet
-that holds such a parameter in an entry with slots of its own, such as
-a repeated one, whose values don't reach the parameter's slots.</p>
+recorded is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero</span></tt>'s point (contradictory
+28). Under <tt class="docutils literal">reject</tt>, the default, the commit is refused with
+<tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt>; under <tt class="docutils literal"><span class="pre">first-in-packet</span></tt> the first copy is
+recorded; under <tt class="docutils literal">last</tt> each copy is, in the packet's order, so that
+the last is the entry's value and the sequence counts every copy. The
+commit of a packet that holds such a parameter in an entry with slots
+of its own, such as a repeated one, whose values don't reach the
+parameter's slots, is refused under every reading, with
+<tt class="docutils literal">HeldTwice</tt>'s <tt class="docutils literal">unbuilt</tt> set.</p>
 <p>The value a slot holds is the last one committed, in the order the
 program commits, whatever the values' times: the Green Book's
 &quot;decommutated last&quot; (3.4.4, p. 3-18). A program that wants its
@@ -1720,11 +1725,22 @@ string or binary value needs, when the table is made; nothing the table
 does afterwards allocates, its errors included:
 <tt class="docutils literal"><span class="pre">Mission::describe_cvt_into</span></tt> writes an error's message, naming the
 slot by its path, into the caller's buffer.</p>
-<p><strong>What isn't built yet.</strong> The readings of the points the design
-decided (O1-O7): a parameter with no value yet, a withheld value, a raw
-value of one no packet gave, an algorithm's output, and which copy a
-packet holding a parameter twice records, each refused for now, as
-<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a> says. Earlier values (negative instances),
+<p><strong>A parameter with no value yet.</strong> A parameter with no
+<tt class="docutils literal">initialValue</tt> has no value in the table until a packet holds it or
+the program sets it. A condition that reads one is refused when the
+document is read, unless <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> gives a reading for the
+condition's context (undefined 129): <tt class="docutils literal"><span class="pre">no-value-yet-decode</span></tt> for a
+condition read as a packet is decoded or encoded, whose <tt class="docutils literal">false</tt> and
+<tt class="docutils literal">true</tt> decide the comparison and whose <tt class="docutils literal"><span class="pre">packet-error</span></tt> fails the
+packet with <tt class="docutils literal">NoValueYet</tt>; <tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt> for an alarm's
+<tt class="docutils literal">ContextMatch</tt> and <tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> for a
+<tt class="docutils literal">ValidityCondition</tt>, whose <tt class="docutils literal"><span class="pre">not-evaluated</span></tt> leaves the alarm level or
+the validity unjudged, and whose <tt class="docutils literal">false</tt> and <tt class="docutils literal">true</tt> decide the
+comparison. An <tt class="docutils literal">AlarmConditions</tt> reading one is refused.</p>
+<p><strong>What isn't built yet.</strong> The readings of the design's points O3, O5
+and O6: a withheld value, a raw value of one no packet gave, and an
+algorithm's output, each refused for now, as <a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>
+says. Earlier values (negative instances),
 snapshots, saving and restoring the table, the room of string and
 binary session variables beyond their SizeRangeInCharacters, and the
 C, C++ and Python bridges are planned, as the design says.</p>
@@ -2904,6 +2920,18 @@ the array has (<a class="reference external" href="xtce-issues.html#undefined-17
 C, with the place in <tt class="docutils literal">bits</tt> and the number of elements in
 <tt class="docutils literal">word</tt>). To fix it, give the array enough elements to hold the
 one assigned, with the value assigned</td>
+</tr>
+<tr><td><tt class="docutils literal">NoValueYet</tt></td>
+<td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">no-value-yet-decode:packet-error</span></tt>, the
+run-time codec decoding or encoding a packet one of whose
+conditions reads from the current value table a parameter that
+the table has no value of yet: one with no <tt class="docutils literal">initialValue</tt> that
+no packet has held and the program hasn't set (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>;
+<tt class="docutils literal">XTCE_PK_NO_VALUE_YET</tt>, 32, in C). <tt class="docutils literal">field</tt> names the
+container or meta-command, and <tt class="docutils literal">detail</tt> the parameter. To fix
+it, record a value of the parameter first, give it an
+<tt class="docutils literal">initialValue</tt>, or choose another reading of
+<tt class="docutils literal"><span class="pre">no-value-yet-decode</span></tt></td>
 </tr>
 </tbody>
 </table>
@@ -9412,9 +9440,12 @@ as not yet supported, each to be decided by a point the <a class="reference exte
 Value Table design</a> lists:</p>
 <ul class="simple">
 <li>a parameter with no <tt class="docutils literal">initialValue</tt>, which may have no value yet
-(<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>): <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">no-value-yet-alarm:reject</span></tt>,
-the default, refuses one an <tt class="docutils literal">AlarmConditions</tt> reads, and the
-other contexts' settings are not built yet;</li>
+(<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>), by default: <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+<tt class="docutils literal"><span class="pre">no-value-yet-decode</span></tt>, <tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt> and
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> give readings that read one, as
+<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a> says, and <tt class="docutils literal"><span class="pre">no-value-yet-alarm</span></tt>, whose
+other readings tcs-xtce doesn't implement yet, refuses one an
+<tt class="docutils literal">AlarmConditions</tt> reads;</li>
 <li>an instance other than 0, an earlier value, which the table
 doesn't keep yet;</li>
 <li>its raw value (<tt class="docutils literal">useCalibratedValue</tt> false), which a value no
@@ -9427,11 +9458,15 @@ no algorithms, never records;</li>
 not yet decided;</li>
 <li>a whole array or aggregate, as against one member or element.</li>
 </ul>
-<p><tt class="docutils literal"><span class="pre">Cvt::commit</span></tt> refuses, with <tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt>, a packet that
-holds such a parameter more than once, or in an entry with slots of
-its own such as a repeated one: which of its values the table
-records is <a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>'s point, not yet built for the
-table. The generated codecs keep no table, so they refuse each of
+<p>Which copy the table records of such a parameter that a packet
+holds more than once is <a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>'s point,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero</span></tt>: <tt class="docutils literal"><span class="pre">Cvt::commit</span></tt> refuses such a
+packet with <tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt> under <tt class="docutils literal">reject</tt>, the default,
+records the first copy under <tt class="docutils literal"><span class="pre">first-in-packet</span></tt>, and each copy,
+in order, under <tt class="docutils literal">last</tt>, the last being the entry's value. It
+refuses under every reading a packet that holds such a parameter in
+an entry with slots of its own, such as a repeated one, whose
+values the table can't yet record. The generated codecs keep no table, so they refuse each of
 these conditions as not supported, the refusal saying that the
 document is valid; <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> drops such an alarm or
 condition alone, and keeps the packet.</p>
@@ -10828,7 +10863,23 @@ and <tt class="docutils literal"><span class="pre">number-format-negative</span>
 too; <tt class="docutils literal"><span class="pre">no-value-yet-constraint</span></tt>, a <tt class="docutils literal">TransmissionConstraint</tt>'s
 condition; <tt class="docutils literal"><span class="pre">no-value-yet-significance</span></tt>, a
 <tt class="docutils literal">ContextSignificance</tt>'s condition; and <tt class="docutils literal"><span class="pre">no-value-yet-time</span></tt>, a
-<tt class="docutils literal">TimeAssociation</tt>'s time. Each has the readings the issue
+<tt class="docutils literal">TimeAssociation</tt>'s time. Three more name the contexts in which
+a condition reads a parameter from the current value table
+(<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>), which has no value of one with no
+<tt class="docutils literal">initialValue</tt> until a packet holds it or the program sets it:
+<tt class="docutils literal"><span class="pre">no-value-yet-decode</span></tt>, a condition read as a packet is decoded
+or encoded (an entry's <tt class="docutils literal">IncludeCondition</tt>, a
+<tt class="docutils literal">RestrictionCriteria</tt>, a context calibrator's <tt class="docutils literal">ContextMatch</tt> or
+a <tt class="docutils literal">DiscreteLookup</tt>'s criteria); <tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt>, an
+alarm's <tt class="docutils literal">ContextMatch</tt>; and <tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt>, a
+<tt class="docutils literal">ValidityCondition</tt>. <tt class="docutils literal">reject</tt>, their default, refuses such a
+condition when the document is read; their other readings are
+built, and a <tt class="docutils literal">wait</tt> doesn't fit them, as decoding can't wait for
+a later packet: <tt class="docutils literal"><span class="pre">no-value-yet-decode</span></tt> has <tt class="docutils literal">false</tt>, as Yamcs
+reads an <tt class="docutils literal">IncludeCondition</tt>, <tt class="docutils literal">true</tt> and <tt class="docutils literal"><span class="pre">packet-error</span></tt>, the
+packet failing with <tt class="docutils literal">NoValueYet</tt>; the other two have
+<tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, <tt class="docutils literal">false</tt> and <tt class="docutils literal">true</tt>. The current value
+table's design gives the readings (<a class="reference external" href="cvt-design.html">Current Value Table design</a>, O2). The other six have the readings the issue
 offers: <tt class="docutils literal">reject</tt>, refusing what can read a parameter without an
 <tt class="docutils literal">initialValue</tt> before it has come; <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, the
 algorithm or condition not evaluated until a value exists;
@@ -16383,17 +16434,21 @@ without one that far back is refused. Source: tcs-xtce's own.</td>
 <tr><td><tt class="docutils literal"><span class="pre">instance-zero</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ParameterInstanceRef</tt> of instance 0 to a value the packet holds more
-than once before it is rejected.</td>
+than once before it is rejected; so is the commit to a current value
+table of a packet that holds more than once a parameter that a
+condition reads from the table (<tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">last</tt></td>
 <td>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the value decoded last
-(<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>), and a current value table's commit records
+each copy in the packet's order, so that the last is the entry's
+value. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">first-in-packet</span></tt></td>
-<td>It is the first in the packet, as the schema has it.</td>
+<td>It is the first in the packet, as the schema has it, and a current
+value table's commit records the first copy.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">integer-prefix</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16712,6 +16767,26 @@ so nothing is refused.</td>
 <td>Not implemented: they need a processor (see
 <a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm's <tt class="docutils literal">ContextMatch</tt> that reads from the current value table
+a parameter with no <tt class="docutils literal">initialValue</tt>, which may have no value yet,
+is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>
+<td>While the table has no value of the parameter, no alarm context is
+judged, and the value has no alarm level, counted by no monitor.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">false</tt></td>
+<td>The comparison doesn't hold: the next context, or the default
+alarm, applies.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">true</tt></td>
+<td>The comparison holds.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">no-value-yet-criterion</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A custom criterion, in an alarm context or a
@@ -16722,6 +16797,32 @@ that isn't there, is refused as unsupported (<a class="reference external" href=
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, <tt class="docutils literal">false</tt>, <tt class="docutils literal">true</tt>, <tt class="docutils literal">wait</tt></td>
 <td>Not implemented yet (see <a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">no-value-yet-decode</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A condition read as a packet is decoded or encoded -- an entry's
+<tt class="docutils literal">IncludeCondition</tt>, a <tt class="docutils literal">RestrictionCriteria</tt>, a context
+calibrator's <tt class="docutils literal">ContextMatch</tt> or a <tt class="docutils literal">DiscreteLookup</tt>'s criteria --
+that reads from the current value table a parameter with no
+<tt class="docutils literal">initialValue</tt>, which may have no value yet, is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">false</tt></td>
+<td>While the table has no value of the parameter, the comparison
+doesn't hold: the entry is left out, the derived container doesn't
+match, the next context or the default calibrator applies, the
+lookup takes its next entry. Yamcs reads an <tt class="docutils literal">IncludeCondition</tt>
+so.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">true</tt></td>
+<td>The comparison holds, whatever its operator.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">packet-error</span></tt></td>
+<td>Decoding or encoding the packet fails with <tt class="docutils literal">NoValueYet</tt>, naming
+the parameter.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">no-value-yet-input</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16758,6 +16859,25 @@ so nothing is refused.</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, <tt class="docutils literal">false</tt>, <tt class="docutils literal">true</tt>, <tt class="docutils literal">wait</tt></td>
 <td>Not implemented: they need a processor (see
 <a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">ValidityCondition</tt> that reads from the current value table a
+parameter with no <tt class="docutils literal">initialValue</tt>, which may have no value yet, is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>
+<td>While the table has no value of the parameter, the value's
+validity is left unjudged.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">false</tt></td>
+<td>The condition doesn't hold, so the value is invalid.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">true</tt></td>
+<td>The condition holds, so the value is valid.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">non-abstract-base</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

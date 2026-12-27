@@ -546,6 +546,8 @@ fn a_parameter_with_no_initial_value_is_refused() {
     assert!(got.contains("current value table (CVT)"), "{got}");
     assert!(got.contains("has no initialValue"), "{got}");
     assert!(got.contains("undefined 129"), "{got}");
+    assert!(got.contains("no-value-yet-decode:reject"), "{got}");
+    assert!(got.contains("false, true, packet-error"), "{got}");
 }
 
 #[test]
@@ -608,7 +610,7 @@ fn a_value_its_validity_condition_may_withhold_is_refused() {
 }
 
 #[test]
-fn a_packet_holding_the_parameter_twice_is_not_committed() {
+fn a_packet_holding_the_parameter_twice_is_not_committed_by_default() {
     let containers = p_with(ONE)
         + r#"<SequenceContainer name="Twice"><EntryList>
                <ParameterRefEntry parameterRef="Z"/>
@@ -622,13 +624,15 @@ fn a_packet_holding_the_parameter_twice_is_not_committed() {
     m.unpack_with(twice, &[1, 2], &cvt.read().unwrap(), &mut s)
         .unwrap();
     let got = cvt.commit(&s, Time(0));
-    let Err(e @ CvtError::HeldTwice { .. }) = got else {
+    let Err(e @ CvtError::HeldTwice { unbuilt: false, .. }) = got else {
         panic!("the commit should be refused: {got:?}");
     };
-    let mut buf = [0u8; 512];
+    let mut buf = [0u8; 1024];
     let (text, _) = m.describe_cvt_into(&e, &mut buf);
     assert!(text.starts_with("/Sat/Z: "), "{text}");
     assert!(text.contains("more than once"), "{text}");
+    assert!(text.contains("instance-zero:reject"), "{text}");
+    assert!(text.contains("instance-zero:last"), "{text}");
     // Nothing of the packet was recorded.
     let z = m.parameter(m.top(), "/Sat/Z").unwrap();
     assert_eq!(cvt.read().unwrap().entry(z).unwrap().sequence, 0);
@@ -646,4 +650,285 @@ fn the_generators_still_refuse_such_a_condition() {
     let got = e.to_string();
     assert!(got.contains("not yet supported"), "{got}");
     assert!(got.contains("undefined 168"), "{got}");
+}
+
+/// A Comparison of N, which has no initialValue, with 1.
+const N_ONE: &str = r#"<Comparison parameterRef="N" value="1"/>"#;
+
+/// Records a packet of container OtherN, giving N a value.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `cvt` - The table.
+/// * `n`   - N's value.
+fn set_n(m: &Mission, cvt: &Cvt, n: u8) {
+    let other = m.container(m.top(), "/Sat/OtherN").unwrap();
+    let mut s = m.scratch();
+    {
+        let g = cvt.read().unwrap();
+        m.unpack_with(other, &[n], &g, &mut s).unwrap();
+    }
+    cvt.commit(&s, Time(0)).unwrap();
+}
+
+#[test]
+fn no_value_yet_decode_false_leaves_the_entry_out() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(N_ONE), "");
+    let m = read(&text, &["no-value-yet-decode:false"]);
+    let cvt = table(&m);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7], "B"), None);
+    // Once a packet gives N a value, it is compared.
+    set_n(&m, &cvt, 1);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7, 8], "B"), Some(8));
+}
+
+#[test]
+fn no_value_yet_decode_true_takes_the_entry_in() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(N_ONE), "");
+    let m = read(&text, &["no-value-yet-decode:true"]);
+    let cvt = table(&m);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7, 8], "B"), Some(8));
+    set_n(&m, &cvt, 2);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7], "B"), None);
+}
+
+#[test]
+fn no_value_yet_decode_true_holds_whatever_the_operator() {
+    // "The comparison holds": != 1 holds as == 1 does.
+    let cond = r#"<Comparison parameterRef="N" value="1"
+        comparisonOperator="!="/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let m = read(&text, &["no-value-yet-decode:true"]);
+    let cvt = table(&m);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7, 8], "B"), Some(8));
+}
+
+#[test]
+fn no_value_yet_decode_packet_error_fails_naming_the_parameter() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(N_ONE), "");
+    let m = read(&text, &["no-value-yet-decode:packet-error"]);
+    let cvt = table(&m);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut s = m.scratch();
+    let got = m.unpack_with(p, &[7], &cvt.read().unwrap(), &mut s);
+    let Err(e @ RunError::Packet(_)) = got else {
+        panic!("the packet should fail: {got:?}");
+    };
+    let RunError::Packet(c) = &e else {
+        unreachable!()
+    };
+    assert_eq!(c.kind(), "NoValueYet");
+    let text = m.describe(&e);
+    assert!(
+        text.contains("reads /Sat/N from the current value table"),
+        "{text}"
+    );
+    assert!(text.contains("no-value-yet-decode:packet-error"), "{text}");
+    // Measuring it fails the same way.
+    let got = m.measure_with(p, &[7], &cvt.read().unwrap(), &mut s);
+    assert!(
+        matches!(got, Err(RunError::Packet(ref c)) if c.kind() == "NoValueYet")
+    );
+    // Once N has a value, the packet decodes.
+    set_n(&m, &cvt, 1);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7, 8], "B"), Some(8));
+}
+
+#[test]
+fn no_value_yet_decode_true_makes_derived_containers_overlap() {
+    // Under true, N == 1 and N == 2 both hold while N has no value: the
+    // two derived containers may both match a packet (undefined 24).
+    let containers = r#"
+        <SequenceContainer name="Base" abstract="true"><EntryList>
+          <ParameterRefEntry parameterRef="A"/></EntryList>
+        </SequenceContainer>
+        <SequenceContainer name="One"><EntryList/>
+          <BaseContainer containerRef="Base"><RestrictionCriteria>
+            <Comparison parameterRef="N" value="1"/></RestrictionCriteria>
+          </BaseContainer></SequenceContainer>
+        <SequenceContainer name="Two"><EntryList/>
+          <BaseContainer containerRef="Base"><RestrictionCriteria>
+            <Comparison parameterRef="N" value="2"/></RestrictionCriteria>
+          </BaseContainer></SequenceContainer>"#;
+    let text = doc(PLAIN_A, PLAIN_C, containers, "");
+    let got = refused(&text, &["no-value-yet-decode:true"]);
+    assert!(got.contains("derived-match"), "{got}");
+    // Under false, they still never both hold.
+    read(&text, &["no-value-yet-decode:false"]);
+}
+
+/// A's type with a WatchRange that applies where N is 1, and none
+/// otherwise.
+const N_CONTEXT: &str = r#"<IntegerParameterType name="AT" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+    <ContextAlarmList><ContextAlarm>
+      <StaticAlarmRanges rangeForm="outside">
+      <WatchRange maxInclusive="5"/></StaticAlarmRanges>
+      <ContextMatch><Comparison parameterRef="N" value="1"/>
+      </ContextMatch></ContextAlarm></ContextAlarmList>
+    </IntegerParameterType>"#;
+
+#[test]
+fn no_value_yet_context_is_refused_by_default() {
+    let text = doc(N_CONTEXT, PLAIN_C, A_ONLY, "");
+    let got = refused(&text, &["alarm-reevaluation:own-update"]);
+    assert!(got.contains("no-value-yet-context:reject"), "{got}");
+    assert!(got.contains("not-evaluated, false, true"), "{got}");
+}
+
+#[test]
+fn no_value_yet_context_readings() {
+    let text = doc(N_CONTEXT, PLAIN_C, A_ONLY, "");
+    for (reading, want) in [
+        ("not-evaluated", None),
+        ("false", Some(AlarmLevel::Normal)),
+        ("true", Some(AlarmLevel::Watch)),
+    ] {
+        let flag = format!("no-value-yet-context:{reading}");
+        let m = read(&text, &["alarm-reevaluation:own-update", &flag]);
+        let cvt = table(&m);
+        assert_eq!(level(&m, &cvt, &[7]), want, "{reading}");
+        // Once N has a value, the context is judged.
+        set_n(&m, &cvt, 1);
+        assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Watch), "{reading}");
+    }
+}
+
+/// The document of [`A_ONLY`] in which A's ValidityCondition is that N is
+/// 1.
+///
+/// # Returns
+///
+/// The document.
+fn n_validity() -> String {
+    doc(PLAIN_A, PLAIN_C, A_ONLY, "").replace(
+        r#"<Parameter name="A" parameterTypeRef="AT"/>"#,
+        r#"<Parameter name="A" parameterTypeRef="AT"><ParameterProperties>
+             <ValidityCondition><Comparison parameterRef="N" value="1"/>
+             </ValidityCondition></ParameterProperties></Parameter>"#,
+    )
+}
+
+#[test]
+fn no_value_yet_validity_is_refused_by_default() {
+    let got = refused(&n_validity(), &[]);
+    assert!(got.contains("no-value-yet-validity:reject"), "{got}");
+    assert!(got.contains("not-evaluated, false, true"), "{got}");
+}
+
+#[test]
+fn no_value_yet_validity_readings() {
+    let text = n_validity();
+    for (reading, want) in [
+        ("not-evaluated", Validity::Unjudged),
+        ("false", Validity::Invalid),
+        ("true", Validity::Valid),
+    ] {
+        let m = read(&text, &[&format!("no-value-yet-validity:{reading}")]);
+        let cvt = table(&m);
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let a = m.parameter(m.top(), "/Sat/A").unwrap();
+        let mut s = m.scratch();
+        {
+            let g = cvt.read().unwrap();
+            m.unpack_with(p, &[7], &g, &mut s).unwrap();
+        }
+        m.judge(&mut s).unwrap();
+        cvt.commit(&s, Time(0)).unwrap();
+        let got = cvt.read().unwrap().entry(a).unwrap().validity;
+        assert_eq!(got, want, "{reading}");
+    }
+}
+
+/// Container Twice, which holds Z twice, and P, whose condition reads Z
+/// from the table.
+///
+/// # Returns
+///
+/// The document.
+fn twice() -> String {
+    let containers = p_with(ONE)
+        + r#"<SequenceContainer name="Twice"><EntryList>
+               <ParameterRefEntry parameterRef="Z"/>
+               <ParameterRefEntry parameterRef="Z"/></EntryList>
+             </SequenceContainer>"#;
+    doc(PLAIN_A, PLAIN_C, &containers, "")
+}
+
+/// Commits a packet of container Twice and gives Z's entry's value and
+/// sequence.
+///
+/// # Arguments
+///
+/// * `flag` - The instance-zero reading.
+///
+/// # Returns
+///
+/// Z's value and sequence.
+fn twice_committed(flag: &str) -> (Option<i128>, u64) {
+    let m = read(&twice(), &[flag]);
+    let cvt = table(&m);
+    let t = m.container(m.top(), "/Sat/Twice").unwrap();
+    let mut s = m.scratch();
+    m.unpack_with(t, &[1, 2], &cvt.read().unwrap(), &mut s)
+        .unwrap();
+    cvt.commit(&s, Time(0)).unwrap();
+    let z = m.parameter(m.top(), "/Sat/Z").unwrap();
+    let g = cvt.read().unwrap();
+    let e = g.entry(z).unwrap();
+    let v = match e.value {
+        Some(Datum::Int(v)) => Some(v),
+        v => panic!("an integer, not {v:?}"),
+    };
+    (v, e.sequence)
+}
+
+#[test]
+fn instance_zero_last_records_every_copy() {
+    assert_eq!(twice_committed("instance-zero:last"), (Some(2), 2));
+}
+
+#[test]
+fn instance_zero_first_in_packet_records_the_first_copy() {
+    assert_eq!(
+        twice_committed("instance-zero:first-in-packet"),
+        (Some(1), 1)
+    );
+}
+
+#[test]
+fn a_repeated_entry_of_a_table_read_parameter_is_not_committed() {
+    let containers = p_with(ONE)
+        + r#"<SequenceContainer name="Twice"><EntryList>
+               <ParameterRefEntry parameterRef="Z">
+                 <RepeatEntry><Count><FixedValue>2</FixedValue></Count>
+                 </RepeatEntry></ParameterRefEntry></EntryList>
+             </SequenceContainer>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &containers, "");
+    // Under every reading of instance-zero.
+    for zero in ["reject", "first-in-packet", "last"] {
+        let zero = format!("instance-zero:{zero}");
+        let m = read(
+            &text,
+            &[
+                &zero,
+                "repeat-count:count-all",
+                "repeat-encode:each-copy",
+                "repeat-initial:each",
+            ],
+        );
+        let cvt = table(&m);
+        let t = m.container(m.top(), "/Sat/Twice").unwrap();
+        let mut s = m.scratch();
+        m.unpack_with(t, &[1, 2], &cvt.read().unwrap(), &mut s)
+            .unwrap();
+        let got = cvt.commit(&s, Time(0));
+        let Err(e @ CvtError::HeldTwice { unbuilt: true, .. }) = got else {
+            panic!("{zero}: the commit should be refused: {got:?}");
+        };
+        let mut buf = [0u8; 1024];
+        let (text, _) = m.describe_cvt_into(&e, &mut buf);
+        assert!(text.contains("not yet supported"), "{zero}: {text}");
+    }
 }

@@ -37,9 +37,12 @@
      Value Table design <cvt-design.html>`__ lists:
 
      * a parameter with no ``initialValue``, which may have no value yet
-       (`undefined 129`_): ``--resolve-open no-value-yet-alarm:reject``,
-       the default, refuses one an ``AlarmConditions`` reads, and the
-       other contexts' settings are not built yet;
+       (`undefined 129`_), by default: ``--resolve-open``
+       ``no-value-yet-decode``, ``no-value-yet-context`` and
+       ``no-value-yet-validity`` give readings that read one, as
+       `reading-undefined-129`_ says, and ``no-value-yet-alarm``, whose
+       other readings tcs-xtce doesn't implement yet, refuses one an
+       ``AlarmConditions`` reads;
      * an instance other than 0, an earlier value, which the table
        doesn't keep yet;
      * its raw value (``useCalibratedValue`` false), which a value no
@@ -52,11 +55,15 @@
        not yet decided;
      * a whole array or aggregate, as against one member or element.
 
-     ``Cvt::commit`` refuses, with ``CvtError::HeldTwice``, a packet that
-     holds such a parameter more than once, or in an entry with slots of
-     its own such as a repeated one: which of its values the table
-     records is `contradictory 28`_'s point, not yet built for the
-     table. The generated codecs keep no table, so they refuse each of
+     Which copy the table records of such a parameter that a packet
+     holds more than once is `contradictory 28`_'s point,
+     ``--resolve-open instance-zero``: ``Cvt::commit`` refuses such a
+     packet with ``CvtError::HeldTwice`` under ``reject``, the default,
+     records the first copy under ``first-in-packet``, and each copy,
+     in order, under ``last``, the last being the entry's value. It
+     refuses under every reading a packet that holds such a parameter in
+     an entry with slots of its own, such as a repeated one, whose
+     values the table can't yet record. The generated codecs keep no table, so they refuse each of
      these conditions as not supported, the refusal saying that the
      document is valid; ``--skip-unsupported`` drops such an alarm or
      condition alone, and keeps the packet.

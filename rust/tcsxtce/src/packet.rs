@@ -211,12 +211,21 @@ pub enum PacketError {
         index: usize,
         size: usize,
     },
+    /// When decoding or encoding `field`, a condition reads `parameter`
+    /// from the current value table, the parameter's last recorded value
+    /// (undefined 168), and the table has no value of it yet, under
+    /// `--resolve-open no-value-yet-decode:packet-error` (undefined 129).
+    /// Only the run-time codec reads the table.
+    NoValueYet {
+        field: &'static str,
+        parameter: &'static str,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 31] = [
+    pub const KINDS: [&'static str; 32] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -248,6 +257,7 @@ impl PacketError {
         "OneWay",
         "Changed",
         "ShortArray",
+        "NoValueYet",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -289,6 +299,7 @@ impl PacketError {
             Self::OneWay { .. } => "OneWay",
             Self::Changed { .. } => "Changed",
             Self::ShortArray { .. } => "ShortArray",
+            Self::NoValueYet { .. } => "NoValueYet",
         }
     }
 
@@ -303,7 +314,8 @@ impl PacketError {
     ///              field is left out, the include condition an
     ///              `Undecodable` can't test, why an `Unformattable`'s
     ///              value can't be shown, the operation an `Undefined`
-    ///              applies, or the value a `Changed`'s field must have;
+    ///              applies, the value a `Changed`'s field must have, or
+    ///              the parameter a `NoValueYet`'s condition reads;
     ///              ignored by the others.
     ///
     /// # Returns
@@ -376,6 +388,10 @@ impl PacketError {
                 index: 0,
                 size: 0,
             },
+            "NoValueYet" => Self::NoValueYet {
+                field,
+                parameter: second,
+            },
             _ => return None,
         })
     }
@@ -391,8 +407,9 @@ impl PacketError {
     /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
     /// the include condition an `Undecodable` can't test, why an
     /// `Unformattable`'s value can't be shown, the operation an
-    /// `Undefined` applies, or the value a `Changed`'s field must have
-    /// (empty for every other error).
+    /// `Undefined` applies, the value a `Changed`'s field must have, or
+    /// the parameter a `NoValueYet`'s condition reads (empty for every
+    /// other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Changed {
@@ -403,6 +420,7 @@ impl PacketError {
                 criterion,
             } => (container, criterion),
             Self::Excluded { field, condition } => (field, condition),
+            Self::NoValueYet { field, parameter } => (field, parameter),
             Self::Undecodable {
                 container,
                 condition,
@@ -482,7 +500,8 @@ impl PacketError {
 ///               field is left out, the include condition an
 ///               `Undecodable` can't test, why an `Unformattable`'s
 ///               value can't be shown, the operation an `Undefined`
-///               applies, or the value a `Changed`'s field must have;
+///               applies, the value a `Changed`'s field must have, or
+///               the parameter a `NoValueYet`'s condition reads;
 ///               ignored by the others.
 /// * `numbers` - The numbers the message holds, as
 ///               [`PacketError::numbers`] gives them: a `PartWord`'s
@@ -523,7 +542,8 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 ///                field is left out, the include condition an
 ///                `Undecodable` can't test, why an `Unformattable`'s
 ///                value can't be shown, the operation an `Undefined`
-///                applies, or the value a `Changed`'s field must have;
+///                applies, the value a `Changed`'s field must have, or
+///                the parameter a `NoValueYet`'s condition reads;
 ///                ignored by the others.
 /// * `numbers`  - The numbers the message holds, as
 ///                [`PacketError::numbers`] gives them: a `PartWord`'s
@@ -569,6 +589,17 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              they agree"
         ),
         "Mismatch" => write!(f, "{n} requires {second}"),
+        "NoValueYet" => write!(
+            f,
+            "{n} can't be decoded or encoded: a condition reads {second} \
+             from the current value table, its last recorded value, and the \
+             table has no value of it yet, as no packet has held it and \
+             nothing has set it (\u{2}--resolve-open \
+             no-value-yet-decode:packet-error, undefined 129): give {second} \
+             a value first, or give it an initialValue, or read the \
+             condition with \u{1}--resolve-open no-value-yet-decode:false \
+             or \u{1}--resolve-open no-value-yet-decode:true"
+        ),
         "Excluded" => write!(
             f,
             "{n} has a value, but it is left out of the packet, as \

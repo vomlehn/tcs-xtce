@@ -19,7 +19,7 @@ use crate::model::{
     Check, Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick,
     DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member,
     Mission, Node, Num, Order, PathStep, RawInput, Records, Require, Spec,
-    Term, Transform, TrialError, VType, TRIAL_ERROR,
+    Term, Transform, TrialError, Unset, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -2648,6 +2648,19 @@ pub trait Look {
         let _ = f;
     }
 
+    /// Notes the first value read from the current value table that the
+    /// table had no value of, where a comparison of it fails the packet
+    /// (`--resolve-open no-value-yet-decode:packet-error`), so that the
+    /// error can name its parameter; values that keep no such note
+    /// forget it.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    fn note_unset(&self, id: i64) {
+        let _ = id;
+    }
+
     /// Says whether packing waives a criterion: an ArgumentAssignment's,
     /// whose argument a block's step gives a value of its own under
     /// `--resolve-open block-step-override:step` (undefined 60). A waived
@@ -2731,6 +2744,11 @@ pub struct Values {
     /// notes it; set once, from a shared reference, and so a OnceLock,
     /// which can be shared between threads.
     refused: std::sync::OnceLock<RawFault>,
+    /// The number of the Local of the first value read from the current
+    /// value table that the table had no value of, where a comparison
+    /// of it fails the packet, as [`Look::note_unset`] notes it; set
+    /// once, from a shared reference, and so a OnceLock.
+    unset: std::sync::OnceLock<i64>,
     /// The criteria packing waives, as [`Look::waived`] says: empty but
     /// while a block's step is packed.
     waived: Vec<Waiver>,
@@ -2952,6 +2970,7 @@ impl Values {
             hooks: HookTable::default(),
             rules: Rules::default(),
             refused: std::sync::OnceLock::new(),
+            unset: std::sync::OnceLock::new(),
             waived: Vec::new(),
         }
     }
@@ -2970,6 +2989,7 @@ impl Values {
         self.hooks.copy(h);
         self.rules = rules;
         self.refused.take();
+        self.unset.take();
     }
 
     /// Sets the criteria packing waives (see [`Look::waived`]), replacing
@@ -3005,6 +3025,17 @@ impl Values {
     /// What was refused, or `None` if nothing was.
     pub(crate) fn refused(&self) -> Option<&RawFault> {
         self.refused.get()
+    }
+
+    /// Gives the first value read from the current value table that the
+    /// table had no value of, where a comparison of it failed the packet,
+    /// since the values were last readied.
+    ///
+    /// # Returns
+    ///
+    /// The number of its Local, or `None` if there was none.
+    pub(crate) fn unset_read(&self) -> Option<i64> {
+        self.unset.get().copied()
     }
 
     /// Takes a value's storage out, to fill it in place.
@@ -3208,6 +3239,11 @@ impl Look for Values {
         let _ = self.refused.set(f);
     }
 
+    fn note_unset(&self, id: i64) {
+        // Only the first is kept: it stopped the packet.
+        let _ = self.unset.set(id);
+    }
+
     fn waived(&self, criterion: usize) -> bool {
         self.waived.iter().any(|w| w.criterion == criterion)
     }
@@ -3253,6 +3289,10 @@ impl Look for With<'_> {
 
     fn refuse(&self, f: RawFault) {
         self.base.refuse(f)
+    }
+
+    fn note_unset(&self, id: i64) {
+        self.base.note_unset(id)
     }
 
     fn waived(&self, criterion: usize) -> bool {
@@ -3738,6 +3778,27 @@ fn criterion(
         }
     };
     let (v, vt) = side(l, c.raw, &c.target);
+    // A value read from the current value table, which has none of it
+    // yet: what the condition's no-value-yet point reads it as.
+    let unset = |l: &Local, v: Option<&Val>| match (&l.table, v) {
+        (Some(t), None) => Some((l.id, t.unset)),
+        _ => None,
+    };
+    let first = unset(l, v).or_else(|| {
+        o.and_then(|o| unset(o, side(o, c.other_raw, &c.other_target).0))
+    });
+    match first {
+        Some((_, Unset::False)) => return Ok(false),
+        Some((_, Unset::True)) => return Ok(true),
+        Some((id, Unset::Error)) => {
+            vals.note_unset(id);
+            return Err(PacketError::NoValueYet {
+                field: F,
+                parameter: F,
+            });
+        }
+        Some((_, Unset::Absent)) | None => {}
+    }
     if let Some(o) = o {
         let (w, ovt) = side(o, c.other_raw, &c.other_target);
         let (Some(v), Some(w)) = (v, w) else {

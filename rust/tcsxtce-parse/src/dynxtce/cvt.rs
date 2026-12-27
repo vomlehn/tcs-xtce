@@ -30,12 +30,13 @@
 //! decommutated last" says. A program that wants its packets' values in
 //! the order they came commits them in that order, from one thread.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use crate::dynxtce::api::{Datum, RawValue, Scratch, SetError, Store};
 use crate::dynxtce::{Mission, NodeId, SlotId};
 use tcsxtce::flat::text::Text;
+use tcsxtce::setting::{Rendering, Spelling};
 
 /// A time the program gives with each value recorded: integer
 /// nanoseconds from an epoch the program names. The table stores it and
@@ -133,15 +134,20 @@ pub enum CvtError {
         why: SetError,
     },
     /// The packet holds a parameter that conditions read from the table
-    /// more than once, or in an entry with slots of its own, such as a
-    /// repeated one: which of its values the table records is not yet
-    /// decided (`instance-zero`, contradictory 28; `docs/cvt-design.rst`,
-    /// O1), so nothing of the packet is recorded.
+    /// more than once, and `--resolve-open instance-zero:reject` refuses
+    /// to choose which copy the table records (contradictory 28;
+    /// `docs/cvt-design.rst`, O1); or it holds one in an entry with slots
+    /// of its own, such as a repeated one, or of another shape than the
+    /// parameter's, which the table can't yet record. Nothing of the
+    /// packet is recorded.
     HeldTwice {
         /// The packet's container or meta-command.
         node: NodeId,
         /// The parameter's first slot.
         slot: SlotId,
+        /// Whether recording it is not yet supported, rather than
+        /// refused by `instance-zero:reject`.
+        unbuilt: bool,
     },
     /// A thread panicked while it held the table's write lock, which can
     /// leave an entry half written; the table can't be read or written
@@ -195,14 +201,29 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
              program is that",
         ),
         CvtError::Set { why, .. } => write!(f, "{why}"),
-        CvtError::HeldTwice { .. } => f.write_str(
-            "the packet holds this parameter more than once, or in an entry \
-             of its own such as a repeated one, and a condition reads the \
-             parameter from the current value table: which of the packet's \
-             values the table records, the first or the last, is not yet \
-             supported (contradictory 28), so the packet is not committed. \
-             Hold the parameter once in the packet, or read it only within \
-             the packet",
+        // The settings it names, as the Rust library spells them.
+        CvtError::HeldTwice { unbuilt: false, .. } => Rendering {
+            out: f,
+            spelling: Spelling::Library,
+        }
+        .write_str(
+            "the packet holds this parameter more than once, and a \
+             condition reads the parameter from the current value table: \
+             which of the packet's values the table records, the first or \
+             the last, XTCE leaves open (contradictory 28), and \
+             \u{2}--resolve-open instance-zero:reject, the default, \
+             refuses to choose, so the packet is not committed. Hold the \
+             parameter once in the packet, or give \u{1}--resolve-open \
+             instance-zero:last or \u{1}--resolve-open \
+             instance-zero:first-in-packet",
+        ),
+        CvtError::HeldTwice { unbuilt: true, .. } => f.write_str(
+            "the packet holds this parameter in an entry of its own, such \
+             as a repeated one, or of another shape than the parameter's, \
+             and a condition reads the parameter from the current value \
+             table: recording such an entry's values in the table is not \
+             yet supported, so the packet is not committed. Hold the \
+             parameter in a plain entry, or read it only within the packet",
         ),
         CvtError::Poisoned => f.write_str(
             "a thread panicked while it was writing to the current value \
@@ -248,9 +269,9 @@ pub struct Cvt {
     /// Whether each slot is of a parameter marked `readOnly`.
     read_only: Arc<Vec<bool>>,
     /// For each container and meta-command, a parameter its packet holds
-    /// in a way the table can't yet record, whose commit is refused (see
-    /// [`CvtError::HeldTwice`]).
-    held_twice: Arc<Vec<Option<usize>>>,
+    /// in a way whose commit is refused (see [`CvtError::HeldTwice`]),
+    /// and whether because recording it is not yet supported.
+    held_twice: Arc<Vec<Option<(usize, bool)>>>,
     /// The values and their records, behind the table's own lock.
     table: RwLock<Table>,
 }
@@ -493,7 +514,7 @@ impl Cvt {
             mission: self.mission,
             index: node,
         });
-        if let Some(index) = self.held_twice[node] {
+        if let Some((index, unbuilt)) = self.held_twice[node] {
             return Err(CvtError::HeldTwice {
                 node: NodeId {
                     mission: self.mission,
@@ -503,16 +524,23 @@ impl Cvt {
                     mission: self.mission,
                     index,
                 },
+                unbuilt,
             });
         }
         let mut table = self.write()?;
         let Table { store, records } = &mut *table;
         store.commit(scratch).map_err(|_| CvtError::Foreign)?;
+        store.commit_copies(scratch);
         for &i in &scratch.touched {
             records.origin[i] = Some(origin);
             records.time[i] = Some(t);
             records.validity[i] = scratch.judged[i];
             records.sequence[i] += 1;
+        }
+        // Each copy beyond the first, under instance-zero:last, is a value
+        // recorded too.
+        for &(i, more) in &scratch.copied {
+            records.sequence[i] += more;
         }
         Ok(())
     }

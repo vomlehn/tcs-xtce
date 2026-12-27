@@ -31,7 +31,7 @@ use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
     Encoding, Hook, HookInput, Index, Input, Key, Lit, Local, Num, PathStep,
-    RawInput, Result, Step, Term, VType, RAW_MEMBERS,
+    RawInput, Result, Step, TableRef, Term, Unset, VType, RAW_MEMBERS,
 };
 use crate::pyfmt::repr;
 
@@ -4165,15 +4165,13 @@ impl Compiler<'_> {
         let (key, _) = self.param_ref(&r.name, path)?;
         let pkey = qname(&key);
         let name = as_written(&r.name, &pkey);
-        let what = |why: &str| {
-            format!(
-                "{where_}: it reads parameter {name}, which this packet \
-                 doesn't carry before it, so it is read from the current \
-                 value table (CVT), the parameter's last recorded value, as \
-                 the Green Book reads it (CCSDS 660.1-G-2, 3.4.4, p. 3-18; \
-                 undefined 168); {why}"
-            )
-        };
+        let head = format!(
+            "it reads parameter {name}, which this packet doesn't carry \
+             before it, so it is read from the current value table (CVT), \
+             the parameter's last recorded value, as the Green Book reads \
+             it (CCSDS 660.1-G-2, 3.4.4, p. 3-18; undefined 168)"
+        );
+        let what = |why: &str| format!("{where_}: {head}; {why}");
         if r.instance != 0 {
             return unsupported(what(&format!(
                 "instance {} is a value recorded before the last, and the \
@@ -4224,32 +4222,87 @@ impl Compiler<'_> {
                 mvt.kind
             )));
         }
-        if !initial_at(&vt, initial.as_ref(), &member) {
-            let why = "it has no initialValue, so the table may have no \
-                       value of it yet, and XTCE doesn't say what a \
-                       condition reading such a parameter gives (undefined \
-                       129)";
-            return match of.ctx() {
-                NoValueCtx::Alarm => unsupported(what(&format!(
-                    "{why}: \u{2}--resolve-open no-value-yet-alarm:reject, \
-                     the default, rejects it, and tcs-xtce doesn't implement \
-                     its other readings yet. Give the parameter an \
-                     initialValue"
-                ))),
-                NoValueCtx::Decode
-                | NoValueCtx::Context
-                | NoValueCtx::Validity => unsupported(what(&format!(
-                    "{why}, and the setting that will choose a reading for \
-                     this context is not built yet, so it is refused. Give \
-                     the parameter an initialValue"
-                ))),
-            };
-        }
+        let unset = if initial_at(&vt, initial.as_ref(), &member) {
+            Unset::Absent
+        } else {
+            self.unset_reading(of.ctx(), where_, &head)?
+        };
         let local = self.local(&r.name, &pkey, mvt.clone());
-        local.get_mut(&mut self.recs).table = Some(member);
+        local.get_mut(&mut self.recs).table = Some(TableRef {
+            path: member,
+            unset,
+        });
         self.table_reads
             .push(crate::model::TableRead { local, node });
         Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
+    }
+
+    /// Gives what a comparison of a parameter read from the current value
+    /// table gives while the table has no value of it: one with no
+    /// initialValue that no packet has given yet (undefined 129), as the
+    /// `--resolve-open` point of the condition's context reads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx`    - The condition's context.
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why from the table.
+    ///
+    /// # Returns
+    ///
+    /// The reading.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under the point's `reject`, naming the readings that
+    /// relax it; for an alarm's AlarmConditions, whose point's other
+    /// readings tcs-xtce doesn't implement yet, always.
+    fn unset_reading(
+        &self,
+        ctx: NoValueCtx,
+        where_: &str,
+        head: &str,
+    ) -> Result<Unset> {
+        let why = "it has no initialValue, so the table may have no value \
+                   of it yet, and XTCE doesn't say what a condition reading \
+                   such a parameter gives (undefined 129)";
+        let (point, offered): (&str, &[&str]) = match ctx {
+            NoValueCtx::Alarm => {
+                return unsupported(format!(
+                    "{where_}: {head}; {why}: \u{2}--resolve-open \
+                     no-value-yet-alarm:reject, the default, rejects it, \
+                     and tcs-xtce doesn't implement its other readings \
+                     yet. Give the parameter an initialValue"
+                ));
+            }
+            NoValueCtx::Decode => {
+                ("no-value-yet-decode", &["false", "true", "packet-error"])
+            }
+            NoValueCtx::Context => {
+                ("no-value-yet-context", &["not-evaluated", "false", "true"])
+            }
+            NoValueCtx::Validity => {
+                ("no-value-yet-validity", &["not-evaluated", "false", "true"])
+            }
+        };
+        Ok(match self.resolve.get(point) {
+            "false" => Unset::False,
+            "true" => Unset::True,
+            "packet-error" => Unset::Error,
+            "not-evaluated" => Unset::Absent,
+            _ => {
+                return crate::resolve::rejected_offering(
+                    point,
+                    where_,
+                    &format!(
+                        "{head}; {why}. Giving the parameter an \
+                         initialValue relaxes it too"
+                    ),
+                    offered,
+                )
+            }
+        })
     }
 
     /// Refuses a command entry's IncludeCondition on an argument whose

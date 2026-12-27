@@ -345,9 +345,23 @@ impl Compiler<'_> {
                     "==" | "!=" | "<" | "<=" | ">" | ">="
                 );
                 // One whose value is read in its place where the packet
-                // leaves it out reads one of several values.
+                // leaves it out reads one of several values. One read from
+                // the current value table that holds while the table has
+                // no value (no-value-yet-decode:true) may hold together
+                // with any other.
+                let always = c
+                    .local
+                    .get(&self.recs)
+                    .table
+                    .as_ref()
+                    .is_some_and(|t| t.unset == crate::model::Unset::True);
                 match &c.value {
-                    Some(lit) if c.other.is_none() && ordered && !c.picks() => {
+                    Some(lit)
+                        if c.other.is_none()
+                            && ordered
+                            && !c.picks()
+                            && !always =>
+                    {
                         Form::Leaf(Leaf {
                             site: self.site(&c.local, at),
                             path: &c.path,
@@ -392,8 +406,8 @@ impl Compiler<'_> {
     /// The site.
     fn site(&self, l: &Shared<Local>, at: Within<'_>) -> Site {
         let lc = l.get(&self.recs);
-        if let Some(path) = &lc.table {
-            return Site::Table(lc.key.clone(), path.clone());
+        if let Some(t) = &lc.table {
+            return Site::Table(lc.key.clone(), t.path.clone());
         }
         let place = at.and_then(|n| self.own_place(n, l));
         match (place, &l.get(&self.recs).vtype) {

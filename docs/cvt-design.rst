@@ -9,8 +9,10 @@ which the manual's `The current value table (CVT)
 <tcs-xtce.html#the-current-value-table-cvt>`__ describes, and decoding
 and encoding reading it through ``Mission::unpack_with``,
 ``classify_with``, ``measure_with`` and ``pack_with`` (undefined 168),
-with what O1-O3, O5 and O6 decide still refused, as the manual's
-reading of undefined 168 lists. The
+with the readings of O1 and O2 (and of ``no-value-yet-context`` and
+``no-value-yet-validity``, which the conformance suite names); what
+O3, O5 and O6 decide is still refused, as the manual's reading of
+undefined 168 lists. The
 user approved writing it on 2026-12-26 and, the same day, decided its
 design choices (`Design decisions`_, D1-D9) and its UAC points
 (`Points decided`_, O1-O7: where XTCE is undefined, incomplete,

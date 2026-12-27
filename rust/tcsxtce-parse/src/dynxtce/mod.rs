@@ -704,7 +704,7 @@ fn bind_table_reads(
         if out.iter().any(|&(id, _)| id == l.id) {
             continue;
         }
-        let path = l.table.as_deref().unwrap_or(&[]);
+        let path = l.table.as_ref().map_or(&[][..], |t| &t.path);
         let owner = by_key.get(l.key.as_str());
         let slot = match owner.map(|o| (&o.slots, &o.vt)) {
             Some((Ok(slots), Some(vt))) => {
@@ -1618,15 +1618,23 @@ pub struct Mission {
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
     /// Each value that conditions read from the current value table
-    /// (CVT): the number of its Local and the slot it is copied from.
-    table_slots: Vec<(i64, usize)>,
+    /// (CVT): the number of its Local, the slot it is copied from, and
+    /// the number among the plan's names of the slot's path, which an
+    /// error about a value the table has none of names.
+    table_slots: Vec<(i64, usize, u32)>,
     /// For each container and meta-command, by its place in `nodes`, the
     /// first slot of a parameter that conditions read from the current
-    /// value table and that a packet of it holds more than once, or in an
-    /// entry with slots of its own, such as a repeated one, which a
-    /// table's commit refuses (see [`Cvt::commit`]); `None` for one that
-    /// holds no such parameter so.
-    held_twice: Arc<Vec<Option<usize>>>,
+    /// value table and that a packet of it holds in a way a table's
+    /// commit refuses (see [`Cvt::commit`]), and whether that is because
+    /// recording it is not yet supported, rather than `--resolve-open
+    /// instance-zero:reject`; `None` for one whose commit is accepted.
+    held_twice: Arc<Vec<Option<(usize, bool)>>>,
+    /// For each container and meta-command, by its place in `nodes`,
+    /// under `--resolve-open instance-zero:last`: each parameter that
+    /// conditions read from the current value table and that a packet of
+    /// it holds more than once, the last copy of which a table's commit
+    /// records.
+    last_copies: Vec<Vec<api::LastCopies>>,
     /// The entries whose values are of another shape than their
     /// parameter's or argument's -- a repeated entry, or a parameter's
     /// array entry that holds only some of the array's elements -- each
@@ -2821,10 +2829,15 @@ impl Mission {
             slot_types.iter().map(|t| plan.template(t)).collect();
         // A value read from the table has the room of the slot it is
         // copied from.
-        for &(id, slot) in &table_slots {
-            let like = plan.template(&slot_types[slot]);
-            plan.read_from_table(id, &like);
-        }
+        // An error about a value the table has none of names its slot.
+        let table_slots: Vec<(i64, usize, u32)> = table_slots
+            .into_iter()
+            .map(|(id, slot)| {
+                let like = plan.template(&slot_types[slot]);
+                plan.read_from_table(id, &like);
+                (id, slot, plan.register(&slots[slot].path))
+            })
+            .collect();
         mark_table_nodes(&mut nodes, &model.table_reads, &c.recs, &mut plan);
         let slot_raw_templates =
             slot_raw_types.iter().map(|t| plan.template(t)).collect();
@@ -2968,6 +2981,7 @@ impl Mission {
             owner_slots,
             table_slots,
             held_twice: Arc::new(Vec::new()),
+            last_copies: Vec::new(),
             entries,
             entry_by_id,
             views,

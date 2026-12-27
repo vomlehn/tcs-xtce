@@ -3917,12 +3917,43 @@ pub struct Local {
     /// For a value that a condition reads from the current value table
     /// (CVT) rather than from its packet -- a parameter that no entry of
     /// the packet holds before the condition, which the Green Book reads
-    /// as the parameter's last recorded value (undefined 168) -- the path
-    /// from the parameter to the scalar it reads, empty for the parameter
-    /// itself. `None` for every other value, which a packet decodes or a
-    /// program gives. Only a mission read for the run-time codec has such
-    /// values ([`TableRead`]). Not part of the model the parsers compare.
-    pub table: Option<Vec<PathStep>>,
+    /// as the parameter's last recorded value (undefined 168) -- where it
+    /// is in the parameter and what a comparison of it gives while the
+    /// table has no value of it. `None` for every other value, which a
+    /// packet decodes or a program gives. Only a mission read for the
+    /// run-time codec has such values ([`TableRead`]). Not part of the
+    /// model the parsers compare.
+    pub table: Option<TableRef>,
+}
+
+/// How a condition reads a value from the current value table (see
+/// [`Local::table`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableRef {
+    /// The path from the parameter to the scalar read, empty for the
+    /// parameter itself.
+    pub path: Vec<PathStep>,
+    /// What a comparison of the value gives while the table has none.
+    pub unset: Unset,
+}
+
+/// What a comparison of a value read from the current value table gives
+/// while the table has no value of it (undefined 129), as the
+/// `--resolve-open` point of the condition's context reads it:
+/// `no-value-yet-decode`, `no-value-yet-context` or
+/// `no-value-yet-validity`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unset {
+    /// The value is absent, as a value its packet left out is: the
+    /// condition that reads it is not evaluated (`not-evaluated`). Also
+    /// for a value the table always has, one with an initialValue.
+    Absent,
+    /// The comparison doesn't hold (`false`).
+    False,
+    /// The comparison holds (`true`).
+    True,
+    /// The packet fails, naming the parameter (`packet-error`).
+    Error,
 }
 shared_record!(
     Local,

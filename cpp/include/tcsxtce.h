@@ -556,6 +556,12 @@ enum {
 	 * error's bits give the element's place, counted from 0, and its
 	 * word the elements the array has. */
 	XTCE_PK_SHORT_ARRAY = 31,
+	/* When decoding or encoding, a condition reads a parameter from
+	 * the current value table, which has no value of it yet
+	 * (--resolve-open no-value-yet-decode:packet-error, undefined
+	 * 129): the error's detail names the parameter. Only the run-time
+	 * codec gives it. */
+	XTCE_PK_NO_VALUE_YET = 32,
 };
 
 /* The size of an xtce_pk_error's found: the most bytes of a value's
@@ -572,8 +578,9 @@ typedef struct xtce_pk_error {
 	/* The criterion of a Mismatch, why an Excluded's field is left
 	 * out, the include condition an Undecodable can't test, why an
 	 * Unformattable's value can't be shown, the operation an
-	 * Undefined applies, or the canonical text of the value a Changed's
-	 * field must have, a string constant. */
+	 * Undefined applies, the canonical text of the value a Changed's
+	 * field must have, or the parameter a NoValueYet's condition reads,
+	 * a string constant. */
 	const char* detail;
 	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; for
 	 * XTCE_PK_SHORT_ARRAY, the place of the element assigned, counted
