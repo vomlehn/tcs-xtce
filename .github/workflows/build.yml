@@ -34,8 +34,11 @@ jobs:
 
       # make xref-check imports docutils, which setup-python's interpreter
       # lacks: the apt package below installs it for the system Python only.
-      - name: Install docutils for the Python above
-        run: python -m pip install docutils
+      # Docutils needs Pygments too, to read the code-block directives in
+      # the manuals; without it every one is a "Pygments package not found"
+      # error.
+      - name: Install docutils and Pygments for the Python above
+        run: python -m pip install docutils pygments
 
       # What building and testing need, as a developer installs it.
       - name: Install tools
