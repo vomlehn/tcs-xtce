@@ -55,8 +55,7 @@ class Duplicates(unittest.TestCase):
     def test_clean(self) -> None:
         """A log with each heading once per release, and the same
         heading in two releases, passes."""
-        self.assertEqual(cc.duplicates(LOG + "\n### Added\n\n- New.\n"),
-                         [])
+        self.assertEqual(cc.duplicates(LOG + "\n### Added\n\n- New.\n"), [])
 
     def test_heading_twice(self) -> None:
         """Two ``### Added`` in Unreleased are refused, naming both

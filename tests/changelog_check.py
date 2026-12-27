@@ -130,10 +130,10 @@ def duplicates(text: str) -> list[str]:
             return
         words = " ".join(" ".join(entry).split())
         if words in entries:
-            found.append(f"CHANGELOG.md line {start}: this list entry is "
-                         f"the same, word for word, as the one at line "
-                         f"{entries[words]}; a merge kept both. Delete one "
-                         f"of them.")
+            found.append(f"CHANGELOG.md line {start}: this list entry is the "
+                         "same, word for word, as the one at line "
+                         f"{entries[words]}; a merge kept both. Delete one of "
+                         "them.")
         else:
             entries[words] = start
         entry.clear()
@@ -148,10 +148,10 @@ def duplicates(text: str) -> list[str]:
             name = line[4:].strip()
             if name in headings:
                 found.append(f"CHANGELOG.md line {n}: the heading \"{line}\" "
-                             f"is in release section \"{release}\" twice, "
-                             f"here and at line {headings[name]}; a merge "
-                             f"kept both. Move the entries under this one "
-                             f"to the first and delete this heading.")
+                             f"is in release section \"{release}\" twice, here "
+                             f"and at line {headings[name]}; a merge kept "
+                             "both. Move the entries under this one to the "
+                             "first and delete this heading.")
             else:
                 headings[name] = n
         elif line.startswith("- "):
@@ -394,8 +394,8 @@ def main() -> int:
 
     twice = duplicates(new("CHANGELOG.md") or "")
     if twice:
-        print("changelog-check: CHANGELOG.md holds something twice, as a "
-              "union merge (.gitattributes) can leave it:", file=sys.stderr)
+        print("changelog-check: CHANGELOG.md holds something twice, as a union "
+              "merge (.gitattributes) can leave it:", file=sys.stderr)
         for message in twice:
             print(f"  {message}", file=sys.stderr)
         return 1
