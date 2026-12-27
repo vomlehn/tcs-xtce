@@ -271,7 +271,7 @@ impl Compiler<'_> {
                 whole: None,
                 withheld: false,
                 zero_fill: false,
-                constant: None,
+                constant: Vec::new(),
             },
         )
     }

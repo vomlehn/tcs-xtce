@@ -418,6 +418,11 @@ struct Live<'s> {
     /// under `--resolve-open change-unjudged:carry-previous`, so that it
     /// keeps the level last reported.
     carry: bool,
+    /// Which of the alarm's definitions gave the sample its level: a
+    /// context's place among the alarm's, from 0, or their count for the
+    /// default; the monitor remembers it, under `--resolve-open
+    /// context-held-alarm:alarm-state`.
+    arm: u32,
 }
 
 /// Raises a level to the one an alarm definition gives a value.
@@ -535,7 +540,12 @@ fn alarm_def(
 /// minConformance are those of the definition whose level is given:
 /// under `most-severe` the first of those giving the most severe level,
 /// and under `fall-through` the last one evaluated; a disabled one's are
-/// both 1.
+/// both 1. Under `fall-through` with `--resolve-open
+/// context-held-alarm:alarm-state`, a monitored context whose criteria
+/// hold and that holds the alarm raised, waiting for its own
+/// minConformance samples in limits, ends the search with its own level,
+/// as [`pk::AlarmStateIn::holds`] says, and the monitor is told which
+/// definition gave the level.
 ///
 /// # Arguments
 ///
@@ -556,61 +566,78 @@ fn level_of(
     mut live: Option<&mut Live<'_>>,
 ) -> u8 {
     let rules = vals.rules();
+    // Each context whose criteria hold, with its place.
     let mut active = a
         .contexts
         .iter()
-        .filter(|(c, _)| match c {
+        .enumerate()
+        .filter(|(_, (c, _))| match c {
             AlarmContext::Bound(t) => holds_all(t, vals),
             AlarmContext::Unbound(_) => false,
         })
-        .map(|(_, d)| d)
+        .map(|(k, (_, d))| (k as u32, d))
         .peekable();
     let none_active = active.peek().is_none();
     // The level one definition gives, and the minViolations and
     // minConformance it sets.
-    let mut one = |d: &AlarmDef| -> (u8, (u32, u32)) {
-        let mut lv = 0;
-        match live.as_deref_mut() {
-            Some(l) => {
-                (l.mv, l.mc) = (1, 1);
-                alarm_def(d, x, vt, vals, Some(&mut *l), &mut lv);
-                (lv, (l.mv, l.mc))
+    let one =
+        |d: &AlarmDef, live: &mut Option<&mut Live<'_>>| -> (u8, (u32, u32)) {
+            let mut lv = 0;
+            match live.as_deref_mut() {
+                Some(l) => {
+                    (l.mv, l.mc) = (1, 1);
+                    alarm_def(d, x, vt, vals, Some(&mut *l), &mut lv);
+                    (lv, (l.mv, l.mc))
+                }
+                None => {
+                    alarm_def(d, x, vt, vals, None, &mut lv);
+                    (lv, (1, 1))
+                }
             }
-            None => {
-                alarm_def(d, x, vt, vals, None, &mut lv);
-                (lv, (1, 1))
-            }
-        }
-    };
+        };
     let mut got: Option<(u8, (u32, u32))> = None;
+    // The definition that gives the level.
+    let mut arm = 0;
+    let default = a.default.as_ref().map(|d| (a.contexts.len() as u32, d));
     if rules.most_severe_contexts && !none_active {
-        let active: Vec<&AlarmDef> = active.collect();
-        if !active.iter().any(|d| d.disabled) {
-            for d in active {
-                let g = one(d);
+        let active: Vec<(u32, &AlarmDef)> = active.collect();
+        if !active.iter().any(|(_, d)| d.disabled) {
+            for (_, d) in active {
+                let g = one(d, &mut live);
                 if got.is_none_or(|(lv, _)| g.0 > lv) {
                     got = Some(g);
                 }
             }
         }
     } else if rules.fall_through_contexts {
-        for d in active.chain(a.default.as_ref()) {
+        for (k, d) in active.chain(default) {
             if d.disabled {
                 got = None;
                 break;
             }
-            let g = one(d);
+            let g = one(d, &mut live);
             got = Some(g);
+            arm = k;
             if g.0 > 0 {
                 break;
             }
+            // A context that holds the alarm judges the sample itself;
+            // the state is changed only once the level is reported, so it
+            // is read here as the sample found it.
+            let mc = d.min_conformance.max(1) as u32;
+            if rules.held_contexts
+                && live.as_deref().is_some_and(|l| l.s.holds(k, mc))
+            {
+                break;
+            }
         }
-    } else if let Some(d) = active.next().or(a.default.as_ref()) {
-        got = (!d.disabled).then(|| one(d));
+    } else if let Some((_, d)) = active.next().or(default) {
+        got = (!d.disabled).then(|| one(d, &mut live));
     }
     let (lv, persist) = got.unwrap_or((0, (1, 1)));
     if let Some(l) = live {
         (l.mv, l.mc) = persist;
+        l.arm = arm;
     }
     lv
 }
@@ -657,6 +684,7 @@ fn value_level(
         fault: false,
         wait: false,
         carry: false,
+        arm: 0,
     });
     let lv = level_of(a, x, vt, vals, live.as_mut());
     let Some(l) = live else {
@@ -680,7 +708,9 @@ fn value_level(
         // Recorded, not counted, keeping the level last reported.
         return Ok(Some(AlarmLevel::from_index(l.s.level())));
     }
-    Ok(Some(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc))))
+    Ok(Some(AlarmLevel::from_index(
+        l.s.update_from(lv, l.mv, l.mc, l.arm),
+    )))
 }
 
 /// Where [`visit`] is inside a field: the indices so far and the place of

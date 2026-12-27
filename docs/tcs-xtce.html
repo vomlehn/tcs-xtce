@@ -2090,7 +2090,12 @@ fixed count, which decoding always fills. Whether encoding takes a value
 for each copy of a repeated entry, as here, or one value it writes into
 every copy, is a reading of <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-encode</span></tt>; a
 <tt class="docutils literal">RepeatEntry</tt> whose count can be above 1 is refused until one is
-chosen (see <a class="reference internal" href="#reading-ambiguous-107">reading-ambiguous-107</a>).</p>
+chosen (see <a class="reference internal" href="#reading-ambiguous-107">reading-ambiguous-107</a>). A repeated
+<tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> or
+<tt class="docutils literal">StreamSegmentEntry</tt> is not such an entry: its copies are successive
+segments of one whole value, each holding other bits of it, so
+<tt class="docutils literal"><span class="pre">repeat-encode</span></tt> doesn't concern it under any reading, <tt class="docutils literal">reject</tt>
+included (see Segments under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 <p>An array entry with a <tt class="docutils literal">DimensionList</tt> carries part of the array: the
 elements from each dimension's <tt class="docutils literal">StartingIndex</tt> to its
 <tt class="docutils literal">EndingIndex</tt>, in the type's index space, last dimension fastest (the
@@ -2737,10 +2742,12 @@ from the other (<tt class="docutils literal">XTCE_PK_ONE_WAY</tt>, 29, in C)</td
 default, a packet holds a value of a parameter whose
 <tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> other than its current value, its
 <tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>; <tt class="docutils literal">XTCE_PK_CHANGED</tt>, 30, in
-C). <tt class="docutils literal">field</tt> names the parameter, <tt class="docutils literal">detail</tt> its current value as
-text, and <tt class="docutils literal">found</tt> the packet's value as text, cut to 44 bytes
-with <tt class="docutils literal">...</tt> after a longer one; <tt class="docutils literal">found()</tt> gives it in Rust, and
-the third item of <tt class="docutils literal">what</tt> in Python</td>
+C). <tt class="docutils literal">field</tt> names the parameter, or the member checked, such as
+<tt class="docutils literal">K.Hi</tt>, where its <tt class="docutils literal">initialValue</tt> gives only some members;
+<tt class="docutils literal">detail</tt> its current value as text, and <tt class="docutils literal">found</tt> the packet's
+value as text, cut to 44 bytes with <tt class="docutils literal">...</tt> after a longer one;
+<tt class="docutils literal">found()</tt> gives it in Rust, and the third item of <tt class="docutils literal">what</tt> in
+Python</td>
 </tr>
 <tr><td><tt class="docutils literal">ShortArray</tt></td>
 <td>With <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-variable-element:refuse-if-short</span></tt>,
@@ -3744,6 +3751,30 @@ packet is read, as a later entry may yet occupy them
 (<a class="reference internal" href="#reading-undefined-6">reading-undefined-6</a>). A gap skipped over while eight wait is
 checked at once, so a packet with more such gaps, some filled only by
 entries placed later, may fail with <tt class="docutils literal">Unused</tt>.</dd>
+<dt>Packets with many conditional entries</dt>
+<dd>A packet whose entries are placed by locations, such as an entry
+under an <tt class="docutils literal">IncludeCondition</tt> placed from the container's start, may
+leave bits no entry occupies, unless a later entry fills them. To
+know, tcs-xtce lays the packet out once for each way of including
+its conditional entries (each <tt class="docutils literal">IncludeCondition</tt> holding or
+failing, and each choice among alternatives) and checks each, but
+only where there are at most 4096 such ways, 12 independent
+conditional entries; a packet with more is taken as one whose
+locations may leave a gap. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:reject</span></tt>,
+the default (<a class="reference internal" href="#reading-undefined-6">reading-undefined-6</a>), such a packet is refused as
+unsupported, the message saying &quot;a gap a location may leave, as
+tcs-xtce looks for later entries that fill such gaps only in a
+packet with at most 4096 ways of including its conditional entries,
+and this one has more&quot;; <tt class="docutils literal"><span class="pre">idle-pattern:reject</span></tt> and, under
+<tt class="docutils literal"><span class="pre">partial-byte-order:lsb-first-fill</span></tt>, <tt class="docutils literal"><span class="pre">unused-bits:must-be-zero</span></tt>
+refuse it saying the same. The limit keeps reading a document from
+taking time and memory that grow twofold with each conditional entry.
+To read such a packet, give <tt class="docutils literal"><span class="pre">unused-bits</span></tt> another reading, such as
+<tt class="docutils literal">unchecked</tt>, or place fewer conditional entries in one packet, for
+instance by moving some into a container of their own that a
+<tt class="docutils literal">ContainerRefEntry</tt> includes under one condition. A packet with no
+location that may leave a gap is not affected, however many
+conditional entries it has.</dd>
 <dt>Maximum field size</dt>
 <dd>A value whose size, count or location another value gives takes at
 most 64 KiB (65536 bytes) on the wire. A <tt class="docutils literal">ValidRange</tt> on the size or
@@ -9348,14 +9379,37 @@ Python a binding generates, all check it; through the C bridge to
 the run-time codec the message says &quot;another value&quot;, as its result
 has no room for the packet's. Until tcs-xtce keeps a table of current
 values, which is designed but not yet built, a constant's current
-value is its <tt class="docutils literal">initialValue</tt>. Under the default,
-a constant with no <tt class="docutils literal">initialValue</tt>, one whose aggregate
-<tt class="docutils literal">initialValue</tt> gives a member no value, one whose float
-<tt class="docutils literal">initialValue</tt> its 32-bit IEEE 754 encoding can't hold exactly,
-and one whose float encoding isn't IEEE 754 are refused as not
-supported yet. A packet that leaves the parameter out, as an entry
-whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold, isn't checked, and nor is
-encoding: a constant's value is written as the program gives it.</p>
+value is its <tt class="docutils literal">initialValue</tt>.</p>
+<p>The values are compared by their canonical texts, the text each
+runtime's <tt class="docutils literal">describe</tt> writes. A float <tt class="docutils literal">initialValue</tt> is first
+rounded to the nearest value the parameter's float encoding holds,
+in any float format, as encoding it would round it: one the
+encoding can't hold exactly, such as 0.1 in 32 bits, is compared as
+the value a packet holds for it. Two floats are the same where
+their texts are: -0.0 differs from 0.0, as their texts do, and every
+NaN is the same as every other, as each is written <tt class="docutils literal">NaN</tt>. Where an
+aggregate's <tt class="docutils literal">initialValue</tt> gives only some of its members, at any
+depth, each member it gives is checked, named by its path, such as
+<tt class="docutils literal">K.Hi</tt>, and the others aren't.</p>
+<p>A constant with no <tt class="docutils literal">initialValue</tt> has no current value to compare
+the packet's with. By default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">constant-no-initial:reject</span></tt>) a document that places one is
+refused; <tt class="docutils literal"><span class="pre">constant-no-initial:unchecked</span></tt> delivers each packet's
+value of it unchecked, as tcs-xtce 0 did
+(<tt class="docutils literal"><span class="pre">constant-no-initial:tcsxtce-0</span></tt>). A third reading,
+<tt class="docutils literal"><span class="pre">first-packet</span></tt>, which would make the first packet's value the
+current one and check each later packet's against it, is planned
+for once tcs-xtce keeps a table of current values.</p>
+<p>Under the default, these are refused as not supported yet: an
+<tt class="docutils literal">initialValue</tt> that leaves a member of an array's element without
+a value; a float <tt class="docutils literal">initialValue</tt> outside what its encoding holds,
+which no packet can hold; and, of a calibrated float type, whose
+encoding holds the raw value, an encoding other than IEEE 754 of 32
+or 64 bits, or an <tt class="docutils literal">initialValue</tt> its 32-bit IEEE 754 encoding
+can't hold exactly. A packet that leaves the parameter out, as an
+entry whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold, isn't checked.
+Encoding isn't checked yet either: a constant's value is written as
+the program gives it; a check when encoding is planned.</p>
 <p><tt class="docutils literal">update</tt> delivers the packet's value, which will become the
 parameter's current value once tcs-xtce keeps a table of current
 values. It was the default before 1.0, as tcs-xtce 0 never read
@@ -11565,6 +11619,49 @@ runs, which tcs-xtce's monitors never do. A
 (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 </ol>
+<ol class="arabic" start="34">
+<li><p id="reading-incomplete-34"><strong>A sample in limits while a context that raised the alarm waits to
+clear it</strong> (<a class="reference external" href="xtce-issues.html#incomplete-34">incomplete 34</a>). The issue arises only under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:fall-through</span></tt> (<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>),
+and is read by <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-held-alarm</span></tt>. By default,
+<tt class="docutils literal"><span class="pre">context-held-alarm:reject</span></tt>, an alarm is refused as unsupported
+where an enabled <tt class="docutils literal">ContextAlarm</tt> has a <tt class="docutils literal">minConformance</tt> above 1
+and another <tt class="docutils literal">ContextAlarm</tt> or a <tt class="docutils literal">DefaultAlarm</tt> follows it, as
+only there can the readings give different levels. The refusal is
+reached only once <tt class="docutils literal"><span class="pre">alarm-context-count</span></tt> is given a reading other
+than <tt class="docutils literal">reject</tt> (<a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a>), as that refuses such an alarm
+first. <tt class="docutils literal"><span class="pre">context-held-alarm:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+<tt class="docutils literal">reject</tt> too: tcs-xtce 0 had no fall-through.</p>
+<p>Under <tt class="docutils literal"><span class="pre">context-held-alarm:sample</span></tt> each sample falls through on its
+own level: a context whose criteria hold and that raises nothing for
+the sample passes it on, whether or not it raised the alarm before.
+The <tt class="docutils literal">minConformance</tt> then counted is that of the definition whose
+level is given, as for every sample under <tt class="docutils literal"><span class="pre">fall-through</span></tt>.</p>
+<p>Under <tt class="docutils literal"><span class="pre">context-held-alarm:alarm-state</span></tt>, as the Green Book's
+4.3.2.3.4 (p. 4-53) has the search stop at a context &quot;in the alarm
+state&quot;, a context whose criteria hold, that gave the level now
+reported and raised it, and for which one more sample in limits would
+still leave its <tt class="docutils literal">minConformance</tt> unmet, judges the sample itself:
+the alarm stays raised, the sample counts towards that
+<tt class="docutils literal">minConformance</tt>, and the definitions after it are not tried. The
+sample that meets the <tt class="docutils literal">minConformance</tt> clears the context's alarm
+and, the context no longer being in the alarm state, falls through
+to the definitions after it, whose level is reported. A sample out
+of the context's limits is judged by the context under both
+readings. A context holds the alarm only while its criteria hold: a
+sample for which they don't goes to the definitions after it, as
+under <tt class="docutils literal">sample</tt>. Unmonitored, a sample's level is its own and the
+two readings agree.</p>
+<p>The monitor's alarm state remembers which definition gave the level
+reported, to tell which context holds the alarm: the Rust runtime's
+<tt class="docutils literal"><span class="pre">AlarmState::arm</span></tt>, set by <tt class="docutils literal"><span class="pre">AlarmState::update_from</span></tt> and read by
+<tt class="docutils literal"><span class="pre">AlarmState::holds</span></tt>; the C runtime's <tt class="docutils literal">xtce_pk_alarm_state.arm</tt>,
+<tt class="docutils literal">xtce_pk_alarm_update_from</tt> and <tt class="docutils literal">xtce_pk_alarm_holds</tt>; and the
+Python <tt class="docutils literal">AlarmState</tt>'s <tt class="docutils literal">update_from</tt> and <tt class="docutils literal">holds</tt>. The generated
+Rust, C and Python call them under <tt class="docutils literal"><span class="pre">alarm-state</span></tt>, as does the
+run-time codec.</p>
+</li>
+</ol>
 </div>
 </div>
 <div class="section" id="ambiguous">
@@ -11996,9 +12093,21 @@ encoder of every such entry another interface, and give the
 generated code a count field under <tt class="docutils literal"><span class="pre">same-value</span></tt> that <tt class="docutils literal"><span class="pre">each-copy</span></tt>
 has not, whatever count a packet turns out to have; a count another
 value gives is taken as able to be above 1. A fixed count of 1 is no
-repeat, and is accepted under every reading. The repeats of a
-segment entry are parts of one value (see <a class="reference internal" href="#reading-undefined-87">reading-undefined-87</a>),
-and this doesn't apply to them. <tt class="docutils literal"><span class="pre">each-copy</span></tt> is tcs-xtce 0's
+repeat, and is accepted under every reading.</p>
+<p>A <tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt> or
+<tt class="docutils literal">StreamSegmentEntry</tt> with a <tt class="docutils literal">RepeatEntry</tt> is not covered by this
+point, under any reading, <tt class="docutils literal">reject</tt> included: its copies are
+successive segments of one whole value, each holding the next bits
+of the parameter, container or stream, as the schema's
+<tt class="docutils literal">ParameterSegmentRefEntryType</tt> (XTCE 1.3, line 631),
+<tt class="docutils literal">ContainerSegmentRefEntryType</tt> (line 508) and
+<tt class="docutils literal">StreamSegmentEntryType</tt> (line 756) describe segments as portions
+of one value that is assembled from them, in sequence unless an
+<tt class="docutils literal">order</tt> says otherwise (see <a class="reference internal" href="#reading-undefined-87">reading-undefined-87</a>). Each copy
+has bits of its own, so there is no choice between a value for
+each copy and one value for them all; a program gives the whole
+value, or, for a segment that is a field of its own, each
+segment's bits. <tt class="docutils literal"><span class="pre">each-copy</span></tt> is tcs-xtce 0's
 reading, which <tt class="docutils literal"><span class="pre">repeat-encode:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
 too. Both readings are tcs-xtce's own, applied alike in the generated
 Rust, C and Python and in the run-time codec.</p>
@@ -13441,11 +13550,23 @@ is <tt class="docutils literal"><span class="pre">change-sign:signed</span></tt>
 </li>
 <li><p id="reading-contradictory-28"><strong>Instance 0</strong> (<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>). tcs-xtce: the value decoded last
 before the reference; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:first-in-packet</span></tt> takes
-the first in the packet, as the schema says.</p>
+the first in the packet, as the schema says. The value a run-time
+codec's store keeps for a parameter the packet holds more than once,
+an entry an <tt class="docutils literal">IndirectParameterRefEntry</tt> chose among them, is the one
+instance 0 is: under <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt> the last entry of it the
+packet holds, an entry left out giving way to the one before it;
+under <tt class="docutils literal"><span class="pre">instance-zero:first-in-packet</span></tt> the first, one left out giving
+way to the one after it. A meta-command's container keeps the first
+entry of an argument, as an argument has no instances.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero:reject</span></tt>); the reading above is
 <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt>, which <tt class="docutils literal"><span class="pre">instance-zero:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too. Under <tt class="docutils literal"><span class="pre">instance-zero:reject</span></tt> a document
+with such a parameter is read where nothing relies on its instance 0,
+but committing a packet that holds more than one value of it to a
+store fails, the store left as it was (<tt class="docutils literal">HeldTwice</tt> in Rust,
+<tt class="docutils literal">XTCE_DYN_ERROR_SET_HELD_TWICE</tt>, 72, in C, <tt class="docutils literal">SetError</tt> in Python);
+a packet that holds one value of it, the others left out, commits.</p>
 </li>
 <li><p id="reading-contradictory-29"><strong>Where an unqualified name is looked for</strong> (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>).
 tcs-xtce searches upward for an unqualified name, as the Element
@@ -15411,14 +15532,32 @@ tcs-xtce's own.</td>
 <tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> other than its current value, its
 <tt class="docutils literal">initialValue</tt> until tcs-xtce keeps a table of current values,
 fails with <tt class="docutils literal">Changed</tt>, as XTCE doesn't say what such a packet means
-(<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). A constant with no <tt class="docutils literal">initialValue</tt> is refused
-as not supported yet.</td>
+(<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). A float <tt class="docutils literal">initialValue</tt> is compared as its
+encoding holds it, and an aggregate's that gives only some members
+has those members checked. A constant with no <tt class="docutils literal">initialValue</tt> is
+read as <tt class="docutils literal"><span class="pre">constant-no-initial</span></tt> says.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">update</tt></td>
 <td>The packet's value is delivered; it becomes the parameter's current
 value once tcs-xtce keeps a table of current values. It was the
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">constant-no-initial</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">constant-changed:runtime-error</span></tt>, a container or meta-command
+that places a parameter whose <tt class="docutils literal">dataSource</tt> is <tt class="docutils literal">constant</tt> and
+which has no <tt class="docutils literal">initialValue</tt>, so no current value to compare a
+packet's value with, is rejected (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">unchecked</tt></td>
+<td>Each packet's value of such a parameter is delivered unchecked. It
+was the default before 1.0, as tcs-xtce 0 never read
+<tt class="docutils literal">dataSource</tt>; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own. A
+<tt class="docutils literal"><span class="pre">first-packet</span></tt> reading, checking each packet's value against the
+first one's, is planned for once tcs-xtce keeps a table of current
+values (see <a class="reference internal" href="#reading-undefined-176">reading-undefined-176</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">constraint-sense</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15500,6 +15639,29 @@ holds, else the default's. Source: the Green Book, 4.3.2.3.4 (p.
 <td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds and that raises a
 level gives it; when none does, the default. Source: the Green
 Book, 4.3.2.3.4 (p. 4-53).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">context-held-alarm</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt>, an alarm with an enabled
+<tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">minConformance</tt> is above 1, followed by
+another <tt class="docutils literal">ContextAlarm</tt> or a <tt class="docutils literal">DefaultAlarm</tt>, is refused as
+unsupported, as XTCE doesn't say whether a sample in that context's
+limits, while the alarm it raised waits to clear, falls through
+(<a class="reference external" href="xtce-issues.html#incomplete-34">incomplete 34</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">sample</tt></td>
+<td>Each sample falls through on its own level: a context that raises
+nothing for it passes it on, whether or not it raised the alarm.
+Source: the fall-through of <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>, applied to each
+sample.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">alarm-state</span></tt></td>
+<td>A context whose criteria hold and that holds the alarm raised,
+waiting for its <tt class="docutils literal">minConformance</tt> samples in limits, judges the
+sample itself, until that <tt class="docutils literal">minConformance</tt> is met. Source: 660.1-G-2,
+4.3.2.3.4, p. 4-53, &quot;active or in the alarm state&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">context-no-match</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17222,7 +17384,9 @@ count.</td>
 count above 1 or one another value gives, is rejected, as XTCE
 doesn't say whether encoding takes a value for each copy or one
 value for them all (<a class="reference external" href="xtce-issues.html#ambiguous-107">ambiguous 107</a>). A fixed count of 1 is
-accepted. Decoding is the same under every reading.</td>
+accepted. Decoding is the same under every reading. A repeated
+segment entry is not refused: its copies are successive segments
+of one value, which no reading changes.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">each-copy</span></tt></td>

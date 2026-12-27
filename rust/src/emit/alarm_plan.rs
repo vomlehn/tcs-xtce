@@ -27,6 +27,11 @@ pub enum ContextMode {
     /// going on to the next and then to the default while each raises
     /// none.
     FallThrough,
+    /// As `FallThrough`, but a context whose criteria hold and that holds
+    /// the alarm raised, waiting for its own minConformance samples in
+    /// limits, judges the sample itself, as `--resolve-open
+    /// context-held-alarm:alarm-state` reads it.
+    FallThroughHeld,
 }
 
 impl ContextMode {
@@ -43,7 +48,11 @@ impl ContextMode {
         if resolved(m, "context-alarms:most-severe") {
             ContextMode::MostSevere
         } else if resolved(m, "context-alarms:fall-through") {
-            ContextMode::FallThrough
+            if resolved(m, "context-held-alarm:alarm-state") {
+                ContextMode::FallThroughHeld
+            } else {
+                ContextMode::FallThrough
+            }
         } else {
             ContextMode::FirstActive
         }
@@ -70,6 +79,29 @@ pub enum Step<'m> {
     Else,
     /// Opens a block run when `lv` is 0 and the criteria, if any, hold.
     IfNoLevel(Option<&'m [Term]>),
+    /// Declares `arm`, 0, the definition that gives the level, under
+    /// `FallThroughHeld`.
+    DeclareArm {
+        /// Whether to declare `stop` too, false: whether a context that
+        /// holds the alarm has judged the sample.
+        stop: bool,
+    },
+    /// Opens a block run when `lv` is 0, `stop` is false and the
+    /// criteria, if any, hold, under `FallThroughHeld`.
+    IfOpen(Option<&'m [Term]>),
+    /// Sets `arm` to a definition's place, a ContextAlarm's among the
+    /// alarm's, from 0, or their count for the DefaultAlarm, under
+    /// `FallThroughHeld`; and, with a minConformance, sets `stop` when the
+    /// state says the definition holds the alarm and still waits for that
+    /// many samples in limits.
+    Arm {
+        /// The definition's place.
+        index: u32,
+        /// Its minConformance, where a definition follows it that `stop`
+        /// keeps from judging the sample, and it is above 1, so that it
+        /// can hold the alarm.
+        hold: Option<i64>,
+    },
     /// Opens a block run when `hit` is false.
     IfNoHit,
     /// Closes a block.
@@ -127,6 +159,24 @@ fn def(ad: &AlarmDef) -> Step<'_> {
     }
 }
 
+/// Says whether the code that gives the level an alarm gives a value
+/// tells the monitor which definition gave it, as [`Step::DeclareArm`]
+/// and [`Step::Arm`] work it out: under `FallThroughHeld`, for a
+/// monitored alarm with contexts.
+///
+/// # Arguments
+///
+/// * `al`   - The alarm.
+/// * `mode` - How its contexts are evaluated.
+/// * `live` - Whether it is monitored.
+///
+/// # Returns
+///
+/// Whether the code ends by giving the monitor `arm`.
+pub fn tracks_arm(al: &Alarm, mode: ContextMode, live: bool) -> bool {
+    live && mode == ContextMode::FallThroughHeld && !al.contexts.is_empty()
+}
+
 /// Plans the code that gives the level an alarm bound to a packet gives
 /// a value, evaluating its contexts as `mode` says. The default applies
 /// when no context's criteria hold; under `MostSevere`, the first of
@@ -136,7 +186,11 @@ fn def(ad: &AlarmDef) -> Step<'_> {
 /// annotation of `disabled` says: under `MostSevere`, a disabled
 /// context whose criteria hold gives none whatever the others give, and
 /// under `FallThrough` the contexts after one whose criteria hold, and
-/// the default, are not evaluated.
+/// the default, are not evaluated. Under `FallThroughHeld`, when
+/// monitored, a context whose criteria hold and that holds the alarm,
+/// waiting for its minConformance samples in limits, ends the search with
+/// its own level and persistence, and `arm` says which definition gave
+/// the level.
 ///
 /// # Arguments
 ///
@@ -231,18 +285,39 @@ pub fn context_steps(
                 out.push(Step::End);
             }
         }
-        ContextMode::FallThrough => {
-            let mut arms = ctxs
+        ContextMode::FallThrough | ContextMode::FallThroughHeld => {
+            let held = live && mode == ContextMode::FallThroughHeld;
+            let arms: Vec<(Option<&[Term]>, &AlarmDef)> = ctxs
                 .iter()
                 .map(|(t, ad)| (Some(*t), *ad))
                 .chain(al.default.iter().map(|d| (None, d)))
-                .peekable();
+                .collect();
+            // A definition may hold the alarm where it can be raised by it
+            // and wait for more than one sample in limits, and something
+            // follows it for it to keep from judging the sample.
+            let hold = |k: usize| {
+                let ad = arms[k].1;
+                (held
+                    && !ad.disabled
+                    && ad.min_conformance > 1
+                    && k + 1 < arms.len())
+                .then_some(ad.min_conformance)
+            };
+            let stops = (0..arms.len()).any(|k| hold(k).is_some());
+            if held {
+                out.push(Step::DeclareArm { stop: stops });
+            }
+            let mut arms = arms.iter().copied().enumerate().peekable();
             // The blocks a disabled definition opens, each closed at the
             // end: what follows it runs, in its else, only when it didn't
             // apply.
             let mut open = 0;
-            while let Some((terms, ad)) = arms.next() {
-                out.push(Step::IfNoLevel(terms));
+            while let Some((k, (terms, ad))) = arms.next() {
+                out.push(if stops && k > 0 {
+                    Step::IfOpen(terms)
+                } else {
+                    Step::IfNoLevel(terms)
+                });
                 if ad.disabled {
                     out.push(Step::Off);
                     if arms.peek().is_some() {
@@ -255,6 +330,12 @@ pub fn context_steps(
                     out.push(Step::ResetPersist);
                 }
                 out.push(Step::Def(ad));
+                if held {
+                    out.push(Step::Arm {
+                        index: k as u32,
+                        hold: hold(k),
+                    });
+                }
                 out.push(Step::End);
             }
             out.extend(std::iter::repeat_n(Step::End, open));

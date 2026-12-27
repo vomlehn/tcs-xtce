@@ -16,10 +16,10 @@ use crate::compile::layout::most_overlay_bytes;
 use crate::dump::Shared;
 use crate::model::{
     and_text, copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator,
-    Check, Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick,
-    DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member,
-    Mission, Node, Num, Order, PathStep, RawInput, Records, Require, Spec,
-    Term, Transform, TrialError, VType, TRIAL_ERROR,
+    Check, Choice, Cond, ConstantCheck, CopyBody, CopyField, Count, Criterion,
+    DerivedPick, DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local,
+    Member, Mission, Node, Num, Order, PathStep, RawInput, Records, Require,
+    Spec, Term, Transform, TrialError, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -1824,6 +1824,11 @@ pub struct Rules {
     /// context whose criteria hold, and then to its default, as
     /// `context-alarms:fall-through` asks.
     pub fall_through_contexts: bool,
+    /// Whether, under `fall_through_contexts`, a context whose criteria
+    /// hold and that holds the alarm raised, waiting for its own
+    /// minConformance samples in limits, judges the sample itself, as
+    /// `context-held-alarm:alarm-state` asks (incomplete 34).
+    pub held_contexts: bool,
     /// Whether a finite value too large for an IEEE 754 encoding is
     /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
     /// rather than refused as out of range (undefined 98).
@@ -4553,10 +4558,12 @@ impl Plan {
             &mut |l| {
                 let l = l.get(recs);
                 self.register(&l.name);
-                // What a constant's value must be, which an error names
-                // (undefined 176).
-                if let Some(expected) = &l.constant {
-                    self.register(expected);
+                // What a constant's value, or a member of it, must be,
+                // and the member's name, which an error names (undefined
+                // 176).
+                for c in &l.constant {
+                    self.register(&c.name);
+                    self.register(&c.expected);
                 }
                 let vt = l.vt();
                 let id = l.id as usize;
@@ -5512,32 +5519,41 @@ impl Dec<'_, '_, '_> {
             }
         }
         ws.vals.put(id, x);
-        match &l.constant {
-            Some(expected) => self.unchanged(l, expected),
-            None => Ok(()),
+        for c in &l.constant {
+            self.unchanged(l, c)?;
         }
+        Ok(())
     }
 
     /// Checks that the value just read of a parameter whose
-    /// ParameterProperties give dataSource constant is its current value,
-    /// its initialValue, by their canonical texts, under `--resolve-open
-    /// constant-changed:runtime-error` (undefined 176), as the generated
-    /// codecs check it, without allocating.
+    /// ParameterProperties give dataSource constant, or a member of it
+    /// its initialValue gives, is what its current value, its
+    /// initialValue, gives it, by their canonical texts, under
+    /// `--resolve-open constant-changed:runtime-error` (undefined 176), as
+    /// the generated codecs check it, without allocating.
     ///
     /// # Arguments
     ///
-    /// * `l`        - The parameter's Local.
-    /// * `expected` - The canonical text of its initialValue.
+    /// * `l` - The parameter's Local.
+    /// * `c` - The check: the member, if any, and the canonical text it
+    ///         must have.
     ///
     /// # Errors
     ///
-    /// Changed, naming the parameter and that text, and holding the start
-    /// of the text of the packet's value, if they differ.
-    fn unchanged(&self, l: &Local, expected: &str) -> CodecResult<()> {
-        let mut same = pk::SameText::new(expected);
-        match self.ws.vals.val(l.id) {
-            Some(v) => describe(l.vt(), v, &mut same),
-            // Never so, as the value was just read: nothing is the
+    /// Changed, naming the parameter or member and that text, and holding
+    /// the start of the text of the packet's value, if they differ.
+    fn unchanged(&self, l: &Local, c: &ConstantCheck) -> CodecResult<()> {
+        let mut same = pk::SameText::new(&c.expected);
+        let part = c.members.iter().try_fold(
+            self.ws.vals.val(l.id),
+            |v, &j| match v? {
+                Val::Agg(ms) => Some(ms.get(j)?.held()),
+                _ => None,
+            },
+        );
+        match part.flatten() {
+            Some(v) => describe(c.part_type(l.vt()), v, &mut same),
+            // Never so, as the value was just read whole: nothing is the
             // expected text.
             None => same.goes_on(),
         }
@@ -5550,8 +5566,8 @@ impl Dec<'_, '_, '_> {
                 expected: F,
                 found,
             },
-            field: self.plan.name_id(&l.name),
-            detail: self.plan.name_id(expected),
+            field: self.plan.name_id(&c.name),
+            detail: self.plan.name_id(&c.expected),
         })
     }
 
@@ -7250,6 +7266,39 @@ fn fit(e: &crate::model::FloatEnc, y: f64, rules: Rules) -> pk::Result<()> {
 /// The value held, or None if the encoding's format can't hold it.
 pub(crate) fn float_held(e: &crate::model::FloatEnc, y: f64) -> Option<f64> {
     float_bits(e, y).and_then(|b| float_value(e, b)).ok()
+}
+
+/// Gives the value a packet holds for a float of a type without a
+/// calibrator in an integer encoding: the float rounded to an integer as
+/// encoding rounds it, as decoding gives that integer back.
+///
+/// # Arguments
+///
+/// * `vt`   - The type, whose encoding is an IntegerDataEncoding.
+/// * `y`    - The value.
+/// * `mode` - The rounding, as `--resolve-open calibrated-rounding`
+///            gives it.
+///
+/// # Returns
+///
+/// The value held, or None if the encoding can't hold it, or the type's
+/// encoding isn't an integer one.
+pub(crate) fn int_held(vt: &VType, y: f64, mode: pk::Rounding) -> Option<f64> {
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    if e.bits > 64 {
+        // As wide as an f64 is precise, and wider: the rounded value.
+        let r = pk::rounded(y, mode);
+        return (r.is_finite() && (e.signed() || r >= 0.0)).then_some(r);
+    }
+    let bits = e.bits as u32;
+    let enc = int_enc(vt);
+    let raw = pk::f64_to_int(y, bits, enc, F, mode).ok()?;
+    if let Some(packed) = bcd(&e.encoding) {
+        pk::bcd_encode(raw, bits, packed, F).ok()?;
+    }
+    Some(pk::int_to_f64(raw, bits, enc))
 }
 
 /// Gives the raw value a float encoding's bits hold.

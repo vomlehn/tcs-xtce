@@ -13,14 +13,40 @@
      the run-time codec the message says "another value", as its result
      has no room for the packet's. Until tcs-xtce keeps a table of current
      values, which is designed but not yet built, a constant's current
-     value is its ``initialValue``. Under the default,
-     a constant with no ``initialValue``, one whose aggregate
-     ``initialValue`` gives a member no value, one whose float
-     ``initialValue`` its 32-bit IEEE 754 encoding can't hold exactly,
-     and one whose float encoding isn't IEEE 754 are refused as not
-     supported yet. A packet that leaves the parameter out, as an entry
-     whose ``IncludeCondition`` doesn't hold, isn't checked, and nor is
-     encoding: a constant's value is written as the program gives it.
+     value is its ``initialValue``.
+
+     The values are compared by their canonical texts, the text each
+     runtime's ``describe`` writes. A float ``initialValue`` is first
+     rounded to the nearest value the parameter's float encoding holds,
+     in any float format, as encoding it would round it: one the
+     encoding can't hold exactly, such as 0.1 in 32 bits, is compared as
+     the value a packet holds for it. Two floats are the same where
+     their texts are: -0.0 differs from 0.0, as their texts do, and every
+     NaN is the same as every other, as each is written ``NaN``. Where an
+     aggregate's ``initialValue`` gives only some of its members, at any
+     depth, each member it gives is checked, named by its path, such as
+     ``K.Hi``, and the others aren't.
+
+     A constant with no ``initialValue`` has no current value to compare
+     the packet's with. By default (``--resolve-open
+     constant-no-initial:reject``) a document that places one is
+     refused; ``constant-no-initial:unchecked`` delivers each packet's
+     value of it unchecked, as tcs-xtce 0 did
+     (``constant-no-initial:tcsxtce-0``). A third reading,
+     ``first-packet``, which would make the first packet's value the
+     current one and check each later packet's against it, is planned
+     for once tcs-xtce keeps a table of current values.
+
+     Under the default, these are refused as not supported yet: an
+     ``initialValue`` that leaves a member of an array's element without
+     a value; a float ``initialValue`` outside what its encoding holds,
+     which no packet can hold; and, of a calibrated float type, whose
+     encoding holds the raw value, an encoding other than IEEE 754 of 32
+     or 64 bits, or an ``initialValue`` its 32-bit IEEE 754 encoding
+     can't hold exactly. A packet that leaves the parameter out, as an
+     entry whose ``IncludeCondition`` doesn't hold, isn't checked.
+     Encoding isn't checked yet either: a constant's value is written as
+     the program gives it; a check when encoding is planned.
 
      ``update`` delivers the packet's value, which will become the
      parameter's current value once tcs-xtce keeps a table of current

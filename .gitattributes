@@ -6,3 +6,19 @@ tests/digest/*.xtce -text
 # each add a pattern do not conflict (union is safe here, as order and
 # duplicates do not matter to git).
 .gitignore merge=union
+
+# Every change adds its line under Unreleased at the same spot, so any two
+# branches merged together (a merge queue's train) would conflict there.
+# union keeps both sides' lines, ours first, with no conflict markers. It
+# can leave a section heading both sides added (two "### Added") or both
+# versions of a line both sides changed; tests/changelog_check.py refuses
+# either, and tests/changelog-union-check.sh shows the merge is clean.
+CHANGELOG.md merge=union
+
+# Every HTML page here is made from a source (make html; tcs-helpers'
+# html-pages keeps them current). The merge queue, tcs-helpers'
+# bin/cts-queue, leaves a conflict in a file marked so to be built again
+# after the merge, in a commit of its own, rather than counting it
+# against a branch; GitHub also collapses their diffs in a pull request.
+# A page written by hand would need -linguist-generated after this line.
+*.html linguist-generated

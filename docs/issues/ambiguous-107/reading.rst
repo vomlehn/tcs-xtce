@@ -35,9 +35,22 @@
      generated code a count field under ``same-value`` that ``each-copy``
      has not, whatever count a packet turns out to have; a count another
      value gives is taken as able to be above 1. A fixed count of 1 is no
-     repeat, and is accepted under every reading. The repeats of a
-     segment entry are parts of one value (see `reading-undefined-87`_),
-     and this doesn't apply to them. ``each-copy`` is tcs-xtce 0's
+     repeat, and is accepted under every reading.
+
+     A ``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` or
+     ``StreamSegmentEntry`` with a ``RepeatEntry`` is not covered by this
+     point, under any reading, ``reject`` included: its copies are
+     successive segments of one whole value, each holding the next bits
+     of the parameter, container or stream, as the schema's
+     ``ParameterSegmentRefEntryType`` (XTCE 1.3, line 631),
+     ``ContainerSegmentRefEntryType`` (line 508) and
+     ``StreamSegmentEntryType`` (line 756) describe segments as portions
+     of one value that is assembled from them, in sequence unless an
+     ``order`` says otherwise (see `reading-undefined-87`_). Each copy
+     has bits of its own, so there is no choice between a value for
+     each copy and one value for them all; a program gives the whole
+     value, or, for a segment that is a field of its own, each
+     segment's bits. ``each-copy`` is tcs-xtce 0's
      reading, which ``repeat-encode:tcsxtce-0`` and ``all:tcsxtce-0`` give
      too. Both readings are tcs-xtce's own, applied alike in the generated
      Rust, C and Python and in the run-time codec.
