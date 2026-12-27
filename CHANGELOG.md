@@ -530,6 +530,16 @@ fail; each says how to get the old behaviour back where there is a way.
   `forward-condition:reject` refuses it, offering `given-value`, which
   tests the value the program gives the argument, where the entry holds
   it whole and once. ([#330](https://github.com/vomlehn/tcs-xtce/pull/330))
+- A comparison on a parameter that a `RepeatEntry` lays out several
+  times reads one copy, as `--resolve-open instance-zero` places
+  instance 0 (contradictory 28, in [the issues document][issues]):
+  `last` reads the last copy, `first-in-packet` the first, and `reject`,
+  the default, refuses it where the packet holds the parameter more than
+  once before the comparison. It was refused before, as a comparison
+  between a whole array and a value (undefined 77), or as a choice
+  between values of different shapes where an
+  `IndirectParameterRefEntry` repeated it.
+  ([#335](https://github.com/vomlehn/tcs-xtce/pull/335))
 
 ### Fixed
 

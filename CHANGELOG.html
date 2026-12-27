@@ -787,6 +787,19 @@ judged by its own packet, where the argument comes after the condition
 offering <code>given-value</code>, which tests the value the program
 gives the argument, where the entry holds it whole and once. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/330">#330</a>)</p></li>
+<li><p>A comparison on a parameter that a <code>RepeatEntry</code> lays
+out several times reads one copy, as
+<code>--resolve-open instance-zero</code> places instance 0
+(contradictory 28, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): <code>last</code> reads the last copy,
+<code>first-in-packet</code> the first, and <code>reject</code>, the
+default, refuses it where the packet holds the parameter more than once
+before the comparison. It was refused before, as a comparison between a
+whole array and a value (undefined 77), or as a choice between values of
+different shapes where an <code>IndirectParameterRefEntry</code>
+repeated it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/335">#335</a>)</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main

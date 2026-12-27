@@ -3627,6 +3627,32 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
     }
 }
 
+/// Gives the path into the value a side of a criterion reads: its own,
+/// where the criterion's `copy_paths` give one, else the side's.
+///
+/// # Arguments
+///
+/// * `c`     - The criterion.
+/// * `l`     - The value, as [`picked`] found it.
+/// * `other` - Whether it is the other value's side.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The path.
+fn path_for<'c>(
+    c: &'c Criterion,
+    l: &Local,
+    other: bool,
+    recs: &Records,
+) -> &'c [PathStep] {
+    match c.copy_paths.iter().find(|(x, _)| x.get(recs).id == l.id) {
+        Some((_, p)) => p,
+        None if other => &c.other_path,
+        None => &c.path,
+    }
+}
+
 /// Finds the value a side of a criterion reads: the first of its values
 /// that the packet holds, or, where it holds none, the last, read as
 /// absent (see [`Criterion::fallback`]).
@@ -3734,8 +3760,10 @@ fn criterion(
             }
             return Ok(holds(&c.op, Some(v.is_some().cmp(&w.is_some()))));
         };
-        let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
-        let (y, yvt) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
+        let lp = path_for(c, l, false, vals.recs());
+        let op = path_for(c, o, true, vals.recs());
+        let (x, xvt) = compared(v, l.vt(), &vt, c.raw, lp)?;
+        let (y, yvt) = compared(w, o.vt(), &ovt, c.other_raw, op)?;
         // A raw value a program gave reads as its engineering value,
         // unless the raw value is what is compared.
         let x = if c.raw {
@@ -3755,7 +3783,8 @@ fn criterion(
         return Ok(!vals.rules().absent_false
             && matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
-    let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
+    let lp = path_for(c, l, false, vals.recs());
+    let (x, xvt) = compared(v, l.vt(), &vt, c.raw, lp)?;
     let x = if c.raw {
         Cow::Borrowed(x)
     } else {
@@ -5210,14 +5239,15 @@ fn require_fault(plan: &Plan, q: &Require, vals: &Values) -> Option<Fault> {
     let c = c.get(recs);
     let l = picked(c.tried(false), vals);
     let vt = l.vt();
+    let path = path_for(c, l, false, recs);
     Some(Fault {
         field: l.id,
         copy: None,
-        at: crate::dynxtce::api::scalar_offset(vt, &c.path, true)?,
-        slot: crate::dynxtce::api::slot_offset(vt, &c.path),
+        at: crate::dynxtce::api::scalar_offset(vt, path, true)?,
+        slot: crate::dynxtce::api::slot_offset(vt, path),
         criterion: plan.mismatch_id(&q.container, &c.text),
         got: crate::dynxtce::api::shown(
-            vals.val(l.id).and_then(|v| reach_value(v, vt, &c.path)),
+            vals.val(l.id).and_then(|v| reach_value(v, vt, path)),
         ),
     })
 }

@@ -814,6 +814,7 @@ fn assignment(
             other_raw: false,
             fallback: Vec::new(),
             other_fallback: Vec::new(),
+            copy_paths: Vec::new(),
         },
     )))
 }
@@ -1152,6 +1153,7 @@ fn part_assignment(
                     other_raw: false,
                     fallback: Vec::new(),
                     other_fallback: Vec::new(),
+                    copy_paths: Vec::new(),
                 },
             ))
         })

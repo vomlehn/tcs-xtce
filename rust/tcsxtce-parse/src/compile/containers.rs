@@ -4667,6 +4667,7 @@ impl<'a> Compiler<'a> {
                             other_raw: false,
                             fallback: Vec::new(),
                             other_fallback: Vec::new(),
+                            copy_paths: Vec::new(),
                         };
                         let new = Shared::new(&mut self.recs, new);
                         crit.push(Term::Criterion(new));
@@ -4949,6 +4950,7 @@ impl<'a> Compiler<'a> {
             other_raw: false,
             fallback: Vec::new(),
             other_fallback: Vec::new(),
+            copy_paths: Vec::new(),
         };
         MemberFix {
             value,
