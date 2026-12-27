@@ -1104,7 +1104,11 @@ pub(crate) fn instance_of(
 /// # Errors
 ///
 /// Always Unsupported.
-pub(crate) fn not_yet_picked<T>(where_: &str, key: &str, l: &Local) -> Result<T> {
+pub(crate) fn not_yet_picked<T>(
+    where_: &str,
+    key: &str,
+    l: &Local,
+) -> Result<T> {
     unsupported(format!(
         "{where_}: it reads {key}, whose value here is {} if the packet \
          holds that, but an earlier value of {key} where it doesn't, as \
