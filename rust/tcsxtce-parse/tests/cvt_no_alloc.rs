@@ -1,7 +1,9 @@
 //! Checks that a current value table allocates nothing once it is made:
-//! taking a guard, reading entries, judging, committing and setting, as
-//! `docs/cvt-design.rst` asks ("Sizing and allocation"). A binary of its
-//! own, as it counts every allocation the process makes.
+//! taking a guard, reading entries, judging, committing and setting, and
+//! unpacking a packet whose IncludeCondition reads a string from the
+//! table, as `docs/cvt-design.rst` asks ("Sizing and allocation"). A
+//! binary of its own, as it counts every allocation the process makes;
+//! one test, as tests on other threads would count too.
 
 mod xtce;
 
@@ -53,6 +55,7 @@ fn the_table_allocates_nothing_once_made() {
             </ValidityCondition></ParameterProperties></Parameter>
           <Parameter name="Q" parameterTypeRef="U8"/>
           <Parameter name="T" parameterTypeRef="Str"/>
+          <Parameter name="W" parameterTypeRef="Str" initialValue="abcdefgh"/>
         </ParameterSet>
         <ContainerSet>
           <SequenceContainer name="C"><EntryList>
@@ -60,11 +63,23 @@ fn the_table_allocates_nothing_once_made() {
             <ParameterRefEntry parameterRef="Q"/>
             <ParameterRefEntry parameterRef="T"/></EntryList>
           </SequenceContainer>
+          <SequenceContainer name="E"><EntryList>
+            <ParameterRefEntry parameterRef="W"/></EntryList>
+          </SequenceContainer>
+          <SequenceContainer name="D"><EntryList>
+            <ParameterRefEntry parameterRef="Q"/>
+            <ParameterRefEntry parameterRef="T"><IncludeCondition>
+              <Comparison parameterRef="W" value="12345678"/>
+            </IncludeCondition></ParameterRefEntry></EntryList>
+          </SequenceContainer>
         </ContainerSet>"#,
         "",
     );
     let m = runtime(&text, "");
     let c = m.container(m.top(), "/Sat/C").unwrap();
+    let d = m.container(m.top(), "/Sat/D").unwrap();
+    let e_node = m.container(m.top(), "/Sat/E").unwrap();
+    let w = m.parameter(m.top(), "/Sat/W").unwrap();
     let p = m.parameter(m.top(), "/Sat/P").unwrap();
     let t = m.parameter(m.top(), "/Sat/T").unwrap();
     let cvt = m.cvt(&CvtLimits::default()).unwrap();
@@ -89,6 +104,29 @@ fn the_table_allocates_nothing_once_made() {
             .set(t, Datum::Str("123456789"), Time(99), Origin::Operator)
             .unwrap_err();
         let _ = m.describe_cvt_into(&e, &mut message);
+        // A packet whose IncludeCondition reads W from the table: T is
+        // there only while W is 12345678, which E's packets and the
+        // operator give it in turn.
+        let with_t = [k, b'a', b'b', b'c', b'd', b'e', b'f', b'g', b'h'];
+        {
+            let g = cvt.read().unwrap();
+            let held =
+                g.entry(w).unwrap().value == Some(Datum::Str("12345678"));
+            let packet = if held { &with_t[..] } else { &with_t[..1] };
+            m.unpack_with(d, packet, &g, &mut scratch).unwrap();
+        }
+        cvt.commit(&scratch, Time(i64::from(k))).unwrap();
+        if k % 2 == 0 {
+            {
+                let g = cvt.read().unwrap();
+                m.unpack_with(e_node, b"12345678", &g, &mut scratch)
+                    .unwrap();
+            }
+            cvt.commit(&scratch, Time(i64::from(k))).unwrap();
+        } else {
+            cvt.set(w, Datum::Str("zzzzzzzz"), Time(99), Origin::Operator)
+                .unwrap();
+        }
     }
     let made = ALLOCS.load(Ordering::Relaxed) - before;
     assert_eq!(made, 0, "allocations after the table was made");

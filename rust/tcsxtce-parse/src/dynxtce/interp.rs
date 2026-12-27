@@ -3059,6 +3059,22 @@ impl Values {
         self.has_raw.fill(false);
     }
 
+    /// Makes every value absent but some, keeping their storage.
+    ///
+    /// # Arguments
+    ///
+    /// * `keep` - Whether each value, by the number of its Local, is
+    ///            kept as it is.
+    pub fn clear_but(&mut self, keep: &[bool]) {
+        for ((h, r), k) in self.here.iter_mut().zip(&mut self.has_raw).zip(keep)
+        {
+            if !k {
+                *h = false;
+                *r = false;
+            }
+        }
+    }
+
     /// Keeps a value's raw value beside it, for a comparison with
     /// `useCalibratedValue` false.
     ///
@@ -4195,6 +4211,11 @@ pub struct Plan {
     /// group, then each value's parameter and local, in the order the
     /// alternatives are found.
     arms: Vec<(i64, Vec<(String, i64)>)>,
+    /// Whether each Local, by its number, is a value conditions read from
+    /// the current value table (CVT), which the codec copies from the
+    /// table before decoding starts and decoding keeps (see
+    /// [`Workspace::fed`]).
+    table: Vec<bool>,
 }
 
 /// What the interpreter knows of a node.
@@ -4364,6 +4385,7 @@ impl Plan {
             overlay: 0,
             twins: HashMap::new(),
             arms: Vec::new(),
+            table: vec![false; size],
         };
         for h in hooks {
             let hk = h.get(recs);
@@ -4579,6 +4601,22 @@ impl Plan {
             },
             recs,
         );
+    }
+
+    /// Makes the storage of a value that conditions read from the current
+    /// value table (CVT), like the storage of the table's slot it is
+    /// copied from, so that copying it allocates nothing; and marks it as
+    /// one that decoding keeps when the table fed it (see
+    /// [`Workspace::fed`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `id`   - The number of its Local.
+    /// * `like` - The slot's storage, as it starts.
+    pub(crate) fn read_from_table(&mut self, id: i64, like: &Val) {
+        let i = id as usize;
+        self.templates[i] = fresh(like);
+        self.table[i] = true;
     }
 
     /// Numbers a name an error can be about, once.
@@ -5139,6 +5177,12 @@ pub struct Workspace {
     /// its type's valid ranges: false, unless packing from a store that
     /// skips the check sets it (see [`Rules::skip_raw_range`]).
     pub skip_raw_range: bool,
+    /// Whether the values that conditions read from the current value
+    /// table (CVT) have been copied in from a table, so that decoding
+    /// keeps them when it starts rather than making every value absent:
+    /// the codec's `_with` functions set it for one decoding or encoding
+    /// and clear it after.
+    pub fed: bool,
     /// Buffers for strings.
     bufs: Bufs,
     /// The data of each transformed container, by the Mark it starts at.
@@ -5309,6 +5353,7 @@ impl Workspace {
             given: vec![false; p.size],
             slot: vec![usize::MAX; p.size],
             skip_raw_range: false,
+            fed: false,
             fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
@@ -6090,7 +6135,12 @@ fn start<'d, 'w, 'p>(
     plan: &'p Plan,
     ws: &'w mut Workspace,
 ) -> Dec<'d, 'w, 'p> {
-    ws.vals.clear();
+    if ws.fed {
+        // The values read from the table stay, as the table gave them.
+        ws.vals.clear_but(&plan.table);
+    } else {
+        ws.vals.clear();
+    }
     ws.raws.clear();
     ws.fault = None;
     ws.vals.prepare(&plan.hooks, plan.rules);

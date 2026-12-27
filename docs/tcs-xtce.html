@@ -1653,13 +1653,39 @@ entry its IncludeCondition left out, a parameter of another packet --
 keeps its entry. A scratch whose last unpacking failed, or into which
 nothing was unpacked, is refused with <tt class="docutils literal"><span class="pre">CvtError::NoPacket</span></tt>, and the
 table is unchanged. A parameter a packet holds more than once is
-recorded with its first copy, as a <tt class="docutils literal">Store</tt> records it.</p>
+recorded with its first copy, as a <tt class="docutils literal">Store</tt> records it, unless a
+condition reads the parameter from the table: then which copy is
+recorded is not yet decided (contradictory 28), and the commit is
+refused with <tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt>, as is the commit of a packet
+that holds such a parameter in an entry with slots of its own, such as
+a repeated one, whose values don't reach the parameter's slots.</p>
 <p>The value a slot holds is the last one committed, in the order the
 program commits, whatever the values' times: the Green Book's
 &quot;decommutated last&quot; (3.4.4, p. 3-18). A program that wants its
 packets' values in the order the packets came commits them in that
 order. A program reprocessing archived packets alongside live ones
 uses a second table for them.</p>
+<p><strong>Reading the table while decoding.</strong> A condition that tests a
+parameter its packet doesn't carry reads the parameter's last recorded
+value from the table, as the Green Book reads such a reference
+(<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a> lists the conditions, and what is refused
+for now). <tt class="docutils literal"><span class="pre">Mission::unpack_with(node,</span> bytes, &amp;guard, &amp;mut scratch)</tt>
+decodes as <tt class="docutils literal">unpack</tt> does, given a <tt class="docutils literal">CvtLook</tt> such as a <tt class="docutils literal">CvtRead</tt>
+guard; <tt class="docutils literal">classify_with</tt>, <tt class="docutils literal">measure_with</tt> and <tt class="docutils literal">pack_with</tt> do the
+same for <tt class="docutils literal">classify</tt>, <tt class="docutils literal">measure</tt> and <tt class="docutils literal">pack</tt>. The table's value of
+each parameter such a condition reads is copied in as decoding or
+encoding starts, into room made when the mission was read, so nothing
+allocates, and every condition of the packet reads that one state of
+the table: those of its alarms and <tt class="docutils literal">ValidityCondition</tt>s too, which
+<tt class="docutils literal">judge</tt>, <tt class="docutils literal">validity</tt>, <tt class="docutils literal">alarms</tt> and <tt class="docutils literal">monitor_alarms</tt> evaluate
+afterwards from the scratch, with no table of their own. Drop the guard
+before committing the scratch. <tt class="docutils literal">unpack</tt>, <tt class="docutils literal">classify</tt>, <tt class="docutils literal">measure</tt>
+and <tt class="docutils literal">pack</tt>, given a packet whose conditions read the table, fail with
+<tt class="docutils literal"><span class="pre">RunError::Unsupported</span></tt>, the reason naming the <tt class="docutils literal">_with</tt> functions,
+so that no program's results change without a word. A packet's own
+value always comes first: a parameter it holds before the condition is
+read from the packet, never from the table. A packet of a block
+command (<tt class="docutils literal"><span class="pre">Mission::pack_block</span></tt>) can't read the table yet.</p>
 <p><strong>Setting a value.</strong> <tt class="docutils literal"><span class="pre">Cvt::set(slot,</span> value, time, origin)</tt> records a
 value the program gives, as the data source (<tt class="docutils literal"><span class="pre">Origin::DataSource</span></tt>)
 or as an operator's setting (<tt class="docutils literal"><span class="pre">Origin::Operator</span></tt>); a packet's origin
@@ -1694,14 +1720,14 @@ string or binary value needs, when the table is made; nothing the table
 does afterwards allocates, its errors included:
 <tt class="docutils literal"><span class="pre">Mission::describe_cvt_into</span></tt> writes an error's message, naming the
 slot by its path, into the caller's buffer.</p>
-<p><strong>What isn't built yet.</strong> Decoding doesn't read the table yet: a
-condition on a parameter its packet doesn't carry is still refused, as
-<a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a> says, until the
-<tt class="docutils literal">_with</tt> functions that read the table are built. Earlier values
-(negative instances), snapshots, saving and restoring the table, the
-room of string and binary session variables beyond their
-SizeRangeInCharacters, and the C, C++ and Python bridges are planned,
-as the design says.</p>
+<p><strong>What isn't built yet.</strong> The readings of the points the design
+decided (O1-O7): a parameter with no value yet, a withheld value, a raw
+value of one no packet gave, an algorithm's output, and which copy a
+packet holding a parameter twice records, each refused for now, as
+<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a> says. Earlier values (negative instances),
+snapshots, saving and restoring the table, the room of string and
+binary session variables beyond their SizeRangeInCharacters, and the
+C, C++ and Python bridges are planned, as the design says.</p>
 </div>
 <div class="section" id="showing-values-as-text-numberformat">
 <h2><a class="toc-backref" href="#toc-entry-20">Showing values as text: NumberFormat</a></h2>
@@ -6834,18 +6860,15 @@ the value each names from the last packet that held it, as Yamcs
 tests them (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with other XTCE implementations</a>). Evidence: none; core;
 cost: medium.</li>
 <li>The Green Book's reading of a condition on a parameter the packet
-doesn't carry before it (<a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a>): the parameter's last
-recorded value, from &quot;a conceptual value table&quot;, a value the
-container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
-3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
-entry's <tt class="docutils literal">IncludeCondition</tt>, in a telemetry or a command container,
-a container's <tt class="docutils literal">RestrictionCriteria</tt>, a context calibrator's
-<tt class="docutils literal">ContextMatch</tt>, a <tt class="docutils literal">DiscreteLookup</tt>'s criteria, an alarm's
-<tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>, and a <tt class="docutils literal">ValidityCondition</tt>.
-It needs the store of each parameter's last value across packets
-that <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt> needs. Until then, such a
-condition is refused as not supported, though the document is
-valid; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+doesn't carry before it (<a class="reference external" href="xtce-issues.html#undefined-168">undefined 168</a>) in the generated codecs:
+the parameter's last recorded value, from &quot;a conceptual value
+table&quot; (660.1-G-2, 3.4.4, pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p.
+5-29). The run-time codec reads it from its current value table;
+the generated codecs keep no table, so they refuse such a condition
+as not supported, though the document is valid, until a processor
+fed the packets' bytes gives them one (the <a class="reference external" href="cvt-design.html">Current Value Table
+design</a>, D9). The run-time codec still refuses
+what <a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a> lists. <tt class="docutils literal"><span class="pre">--match-implementation</span>
 <span class="pre">include-condition-outside-packet:yamcs</span></tt> reads a telemetry entry's
 <tt class="docutils literal">IncludeCondition</tt> as Yamcs does instead. Evidence: none; core;
 cost: medium.</li>
@@ -9364,11 +9387,8 @@ condition on any other parameter (660.1-G-2, 3.4.4, pp. 3-17 and
 is the parameter's last recorded value, from &quot;a conceptual value
 table&quot;, a value the container holds taking precedence, and tcs-xtce
 follows it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a>
-says. Such a document is valid. tcs-xtce keeps no values from one
-packet to the next yet, which that needs, so the reading is listed
-under <a class="reference internal" href="#not-implemented">Not implemented</a>, beside <tt class="docutils literal"><span class="pre">forward-condition:history</span></tt>, and
-each of these conditions on such a parameter is refused as not
-supported, the refusal saying that the document is valid:</p>
+says. Such a document is valid, and there is no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+option for it. The conditions it covers are:</p>
 <ul class="simple">
 <li>a telemetry entry's <tt class="docutils literal">IncludeCondition</tt>, and a container's
 <tt class="docutils literal">RestrictionCriteria</tt>;</li>
@@ -9377,13 +9397,48 @@ supported, the refusal saying that the document is valid:</p>
 <li>a context calibrator's <tt class="docutils literal">ContextMatch</tt>, and a <tt class="docutils literal">DiscreteLookup</tt>'s
 criteria;</li>
 <li>an alarm's <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>, and a
-<tt class="docutils literal">ValidityCondition</tt>. <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> drops such an alarm
-or condition alone, and keeps the packet.</li>
+<tt class="docutils literal">ValidityCondition</tt>.</li>
 </ul>
-<p>There is no <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for any of them.</p>
+<p>The run-time codec reads such a parameter from the current value
+table (see <a class="reference internal" href="#the-current-value-table-cvt">The current value table (CVT)</a>): <tt class="docutils literal"><span class="pre">Mission::unpack_with</span></tt>,
+<tt class="docutils literal">classify_with</tt>, <tt class="docutils literal">measure_with</tt> and <tt class="docutils literal">pack_with</tt> copy the
+table's value of each such parameter in as the packet is decoded or
+encoded, and every condition of the packet, those of its alarms and
+<tt class="docutils literal">ValidityCondition</tt>s too, reads that one state of the table.
+<tt class="docutils literal">unpack</tt>, <tt class="docutils literal">classify</tt>, <tt class="docutils literal">measure</tt> and <tt class="docutils literal">pack</tt>, which take no
+table, refuse such a packet, naming the functions that take one.
+What the table can't give yet is refused when the document is read,
+as not yet supported, each to be decided by a point the <a class="reference external" href="cvt-design.html">Current
+Value Table design</a> lists:</p>
+<ul class="simple">
+<li>a parameter with no <tt class="docutils literal">initialValue</tt>, which may have no value yet
+(<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>): <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">no-value-yet-alarm:reject</span></tt>,
+the default, refuses one an <tt class="docutils literal">AlarmConditions</tt> reads, and the
+other contexts' settings are not built yet;</li>
+<li>an instance other than 0, an earlier value, which the table
+doesn't keep yet;</li>
+<li>its raw value (<tt class="docutils literal">useCalibratedValue</tt> false), which a value no
+packet gave doesn't have;</li>
+<li>a parameter an algorithm gives values to, which the codec, running
+no algorithms, never records;</li>
+<li>a parameter with a <tt class="docutils literal">ValidityCondition</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-effect:withhold</span></tt> or <tt class="docutils literal"><span class="pre">withhold-calibration</span></tt>
+(<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>), where what a reader in another packet finds is
+not yet decided;</li>
+<li>a whole array or aggregate, as against one member or element.</li>
+</ul>
+<p><tt class="docutils literal"><span class="pre">Cvt::commit</span></tt> refuses, with <tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt>, a packet that
+holds such a parameter more than once, or in an entry with slots of
+its own such as a repeated one: which of its values the table
+records is <a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>'s point, not yet built for the
+table. The generated codecs keep no table, so they refuse each of
+these conditions as not supported, the refusal saying that the
+document is valid; <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> drops such an alarm or
+condition alone, and keeps the packet.</p>
 <p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">include-condition-outside-packet:yamcs</span></tt>
 reads a telemetry entry's <tt class="docutils literal">IncludeCondition</tt> as Yamcs does,
-departing from the Green Book: a comparison on such a parameter is
+departing from the Green Book, in the run-time codec and the
+generated codecs alike: a comparison on such a parameter is
 false, so a <tt class="docutils literal">ComparisonList</tt> or <tt class="docutils literal">ANDedConditions</tt> that holds one
 is false, <tt class="docutils literal">ORedConditions</tt> are decided by their other terms, and
 an entry whose condition is then false is left out of the packet.
@@ -9396,8 +9451,8 @@ is read the same way, as Yamcs finds it undefined too. A segment
 entry (<tt class="docutils literal">ParameterSegmentRefEntry</tt>, <tt class="docutils literal">ContainerSegmentRefEntry</tt>,
 <tt class="docutils literal">StreamSegmentEntry</tt>) that would be left out is refused, as
 leaving out one part of a value laid out in segments is not built.
-A <tt class="docutils literal">RestrictionCriteria</tt> and the other conditions above are
-refused under it as without it.</p>
+A <tt class="docutils literal">RestrictionCriteria</tt> and the other conditions above are read
+under it as without it.</p>
 </li>
 </ol>
 <ol class="arabic" start="170">

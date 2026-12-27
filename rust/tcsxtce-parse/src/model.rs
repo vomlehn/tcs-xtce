@@ -3914,6 +3914,15 @@ pub struct Local {
     /// other value. Not part of the model the parsers compare: the
     /// readings in force give it.
     pub constant: Option<String>,
+    /// For a value that a condition reads from the current value table
+    /// (CVT) rather than from its packet -- a parameter that no entry of
+    /// the packet holds before the condition, which the Green Book reads
+    /// as the parameter's last recorded value (undefined 168) -- the path
+    /// from the parameter to the scalar it reads, empty for the parameter
+    /// itself. `None` for every other value, which a packet decodes or a
+    /// program gives. Only a mission read for the run-time codec has such
+    /// values ([`TableRead`]). Not part of the model the parsers compare.
+    pub table: Option<Vec<PathStep>>,
 }
 shared_record!(
     Local,
@@ -6858,6 +6867,11 @@ pub struct Mission {
     /// the key a MetaCommandRef has in its SpaceSystem, and that of the
     /// meta-command it imports, which is compiled only where defined.
     pub command_refs: Vec<(Vec<String>, Vec<String>)>,
+    /// The values that conditions read from the current value table (CVT),
+    /// each with the packet whose decoding, encoding or alarms read it;
+    /// empty unless the mission was read for the run-time codec. Not part
+    /// of the model the parsers compare.
+    pub table_reads: Vec<TableRead>,
 }
 value_record!(
     Mission,
@@ -6867,6 +6881,23 @@ value_record!(
         warnings, monitored, streams, hooks
     ]
 );
+
+/// A value that a condition reads from the current value table (CVT):
+/// a parameter its packet doesn't hold before the condition (undefined
+/// 168). The run-time codec binds it to the parameter's slot when the
+/// mission is read and copies the table's value into it before the packet
+/// is decoded or encoded.
+#[derive(Debug, Clone)]
+pub struct TableRead {
+    /// The value the condition reads: its key is the parameter's, its
+    /// type the scalar's, and its [`Local::table`] the path to the scalar.
+    pub local: Shared<Local>,
+    /// The packet being compiled when the condition was: the container or
+    /// meta-command whose entries, criteria or alarms hold it. Decoding
+    /// or encoding the packet, or a packet derived from it, reads the
+    /// table.
+    pub node: Shared<Node>,
+}
 
 /// Every shared record of a model, each kind in a table of its own, which
 /// the records' handles ([`Shared`] and [`Mut`]) are indices into. The

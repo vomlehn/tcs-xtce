@@ -1,0 +1,649 @@
+//! Tests of decoding and encoding that read the current value table
+//! (CVT), `docs/cvt-design.rst`: a condition that tests a parameter its
+//! packet doesn't carry reads the parameter's last recorded value from
+//! the table, as the Green Book reads such a reference (CCSDS 660.1-G-2,
+//! 3.4.4, p. 3-18; 5.8.3 and 5.8.4, p. 5-29; undefined 168). Each kind of
+//! condition is tested once with the table's starting value and once
+//! after a packet of another container changed it: a telemetry entry's
+//! IncludeCondition, a RestrictionCriteria, a context calibrator's
+//! ContextMatch, a DiscreteLookup, an alarm's AlarmConditions and
+//! ContextMatch, a ValidityCondition and a command container entry's
+//! IncludeCondition. The functions that take no table refuse such a
+//! packet, naming those that do. What the table can't give yet is
+//! refused, one test each: a parameter with no initialValue, an earlier
+//! instance, a raw value, a value an algorithm gives, a value its
+//! ValidityCondition may withhold, and a commit of a packet that holds
+//! such a parameter twice.
+
+mod xtce;
+
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{
+    numbered, AlarmLevel, Cvt, CvtError, CvtLimits, CvtLook, Datum, Mission,
+    Resolutions, RunError, Time, Validity,
+};
+use xtce::{command, mission};
+
+/// The parameter types and parameters every document here has: A, B and
+/// C, unsigned bytes some packets hold; Z, an unsigned byte with the
+/// initialValue 0 that only container Other holds; N, an unsigned byte
+/// with no initialValue that only container OtherN holds.
+const PARAMS: &str = r#"
+    <ParameterSet>
+      <Parameter name="A" parameterTypeRef="AT"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="C" parameterTypeRef="CT"/>
+      <Parameter name="Z" parameterTypeRef="U8" initialValue="0"/>
+      <Parameter name="N" parameterTypeRef="U8"/>
+    </ParameterSet>"#;
+
+/// Builds a document of [`PARAMS`], A of type `at`, C of type `ct`, and
+/// containers Other (Z) and OtherN (N) besides those given.
+///
+/// # Arguments
+///
+/// * `at`         - A's type's XML, named AT.
+/// * `ct`         - C's type's XML, named CT.
+/// * `containers` - The other containers' XML.
+/// * `tc`         - The CommandMetaData's content.
+///
+/// # Returns
+///
+/// The document.
+fn doc(at: &str, ct: &str, containers: &str, tc: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>
+                 <IntegerParameterType name="U8" signed="false">
+                   <IntegerDataEncoding sizeInBits="8"/>
+                 </IntegerParameterType>
+                 {at}{ct}
+               </ParameterTypeSet>{PARAMS}
+               <ContainerSet>
+                 <SequenceContainer name="Other"><EntryList>
+                   <ParameterRefEntry parameterRef="Z"/></EntryList>
+                 </SequenceContainer>
+                 <SequenceContainer name="OtherN"><EntryList>
+                   <ParameterRefEntry parameterRef="N"/></EntryList>
+                 </SequenceContainer>
+                 {containers}
+               </ContainerSet>"#
+        ),
+        tc,
+    )
+}
+
+/// A's type when nothing of it is tested: an unsigned byte.
+const PLAIN_A: &str = r#"<IntegerParameterType name="AT" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+
+/// C's type when nothing of it is tested: an unsigned byte.
+const PLAIN_C: &str = r#"<IntegerParameterType name="CT" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+
+/// Container P: A, then B only where `cond` holds.
+///
+/// # Arguments
+///
+/// * `cond` - The IncludeCondition's content.
+///
+/// # Returns
+///
+/// The container's XML.
+fn p_with(cond: &str) -> String {
+    format!(
+        r#"<SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>
+             <ParameterRefEntry parameterRef="B"><IncludeCondition>
+               {cond}</IncludeCondition></ParameterRefEntry>
+           </EntryList></SequenceContainer>"#
+    )
+}
+
+/// Reads a document for the run-time codec.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - `--resolve-open` values.
+///
+/// # Returns
+///
+/// The mission, or the text of why it was refused.
+fn try_read(text: &str, flags: &[&str]) -> Result<Mission, String> {
+    let r = Resolutions::parse(flags.iter().copied()).unwrap();
+    Mission::read_from_with(numbered([text.as_bytes()]), &r)
+        .map_err(|e| e.to_string())
+}
+
+/// Reads a document for the run-time codec, which must accept it.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - `--resolve-open` values.
+///
+/// # Returns
+///
+/// The mission.
+fn read(text: &str, flags: &[&str]) -> Mission {
+    try_read(text, flags).unwrap_or_else(|e| panic!("refused: {e}"))
+}
+
+/// Gives the text of why a document is refused.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - `--resolve-open` values.
+///
+/// # Returns
+///
+/// The text.
+fn refused(text: &str, flags: &[&str]) -> String {
+    match try_read(text, flags) {
+        Ok(_) => panic!("read, but should be refused"),
+        Err(e) => e,
+    }
+}
+
+/// Makes a table for a mission.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// The table.
+fn table(m: &Mission) -> Cvt {
+    m.cvt(&CvtLimits::default()).unwrap()
+}
+
+/// Records a packet of container Other, giving Z a value.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `cvt` - The table.
+/// * `z`   - Z's value.
+fn set_z(m: &Mission, cvt: &Cvt, z: u8) {
+    let other = m.container(m.top(), "/Sat/Other").unwrap();
+    let mut s = m.scratch();
+    {
+        let g = cvt.read().unwrap();
+        m.unpack_with(other, &[z], &g, &mut s).unwrap();
+    }
+    cvt.commit(&s, Time(i64::from(z))).unwrap();
+}
+
+/// Unpacks a packet of a container with the table and gives a
+/// parameter's value from it.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `cvt`   - The table.
+/// * `path`  - The container's path.
+/// * `bytes` - The packet.
+/// * `name`  - The parameter's name in SpaceSystem Sat.
+///
+/// # Returns
+///
+/// The value, `None` where the packet doesn't hold it.
+fn unpacked(
+    m: &Mission,
+    cvt: &Cvt,
+    path: &str,
+    bytes: &[u8],
+    name: &str,
+) -> Option<i128> {
+    let c = m.container(m.top(), path).unwrap();
+    let mut s = m.scratch();
+    let g = cvt.read().unwrap();
+    m.unpack_with(c, bytes, &g, &mut s).unwrap();
+    let mut store = m.store();
+    store.commit(&s).unwrap();
+    let slot = m.parameter(m.top(), &format!("/Sat/{name}")).unwrap();
+    // A fresh store's value is the packet's, or none.
+    match store.get(slot) {
+        Some(Datum::Int(v)) => Some(v),
+        Some(Datum::Float(v)) => Some(v as i128),
+        None => None,
+        v => panic!("{name}: a number, not {v:?}"),
+    }
+}
+
+#[test]
+fn unpack_refuses_a_packet_that_reads_the_table_naming_unpack_with() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "");
+    let m = read(&text, &[]);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut s = m.scratch();
+    let Err(RunError::Unsupported(w)) = m.unpack(p, &[7], &mut s) else {
+        panic!("unpack should refuse P");
+    };
+    let why = m.reason(w).to_string();
+    assert!(why.contains("container /Sat/P"), "{why}");
+    assert!(why.contains("current value table (CVT)"), "{why}");
+    assert!(why.contains("unpack_with"), "{why}");
+    let Err(RunError::Unsupported(_)) = m.classify(p, &[7], &mut s) else {
+        panic!("classify should refuse P");
+    };
+    let Err(RunError::Unsupported(_)) = m.measure(p, &[7], &mut s) else {
+        panic!("measure should refuse P");
+    };
+    // A packet whose conditions read nothing from the table unpacks as
+    // before.
+    let other = m.container(m.top(), "/Sat/Other").unwrap();
+    m.unpack(other, &[1], &mut s).unwrap();
+}
+
+/// A Comparison of Z with 1.
+const ONE: &str = r#"<Comparison parameterRef="Z" value="1"/>"#;
+
+#[test]
+fn an_include_condition_reads_the_tables_value() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "");
+    let m = read(&text, &[]);
+    let cvt = table(&m);
+    // Z starts with its initialValue, 0: B is left out.
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7], "B"), None);
+    set_z(&m, &cvt, 1);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7, 8], "B"), Some(8));
+    set_z(&m, &cvt, 2);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7], "B"), None);
+}
+
+#[test]
+fn measure_with_reads_the_tables_value() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "");
+    let m = read(&text, &[]);
+    let cvt = table(&m);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut s = m.scratch();
+    use tcsxtce_parse::dynxtce::Measured;
+    let got = m.measure_with(p, &[7, 8], &cvt.read().unwrap(), &mut s);
+    assert_eq!(got.unwrap(), Measured::Length(1));
+    set_z(&m, &cvt, 1);
+    let got = m.measure_with(p, &[7, 8], &cvt.read().unwrap(), &mut s);
+    assert_eq!(got.unwrap(), Measured::Length(2));
+}
+
+#[test]
+fn a_restriction_criteria_reads_the_tables_value() {
+    let containers = r#"
+        <SequenceContainer name="Base" abstract="true"><EntryList>
+          <ParameterRefEntry parameterRef="A"/></EntryList>
+        </SequenceContainer>
+        <SequenceContainer name="One"><EntryList>
+          <ParameterRefEntry parameterRef="B"/></EntryList>
+          <BaseContainer containerRef="Base"><RestrictionCriteria>
+            <Comparison parameterRef="Z" value="1"/></RestrictionCriteria>
+          </BaseContainer></SequenceContainer>
+        <SequenceContainer name="Zero"><EntryList/>
+          <BaseContainer containerRef="Base"><RestrictionCriteria>
+            <Comparison parameterRef="Z" value="0"/></RestrictionCriteria>
+          </BaseContainer></SequenceContainer>"#;
+    let text = doc(PLAIN_A, PLAIN_C, containers, "");
+    let m = read(&text, &[]);
+    let cvt = table(&m);
+    let base = m.container(m.top(), "/Sat/Base").unwrap();
+    let zero = m.container(m.top(), "/Sat/Zero").unwrap();
+    let one = m.container(m.top(), "/Sat/One").unwrap();
+    let mut s = m.scratch();
+    let Err(RunError::Unsupported(_)) = m.classify(base, &[7], &mut s) else {
+        panic!("classify should refuse Base");
+    };
+    let got = m.classify_with(base, &[7], &cvt.read().unwrap(), &mut s);
+    assert_eq!(got.unwrap(), zero);
+    set_z(&m, &cvt, 1);
+    let got = m.classify_with(base, &[7, 8], &cvt.read().unwrap(), &mut s);
+    assert_eq!(got.unwrap(), one);
+}
+
+#[test]
+fn a_context_calibrator_reads_the_tables_value() {
+    let ct = r#"<FloatParameterType name="CT">
+        <IntegerDataEncoding sizeInBits="8">
+          <ContextCalibratorList><ContextCalibrator><ContextMatch>
+            <Comparison parameterRef="Z" value="1"/></ContextMatch>
+            <Calibrator><PolynomialCalibrator>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator></Calibrator>
+          </ContextCalibrator></ContextCalibratorList>
+        </IntegerDataEncoding></FloatParameterType>"#;
+    let containers = r#"<SequenceContainer name="P"><EntryList>
+        <ParameterRefEntry parameterRef="C"/></EntryList>
+        </SequenceContainer>"#;
+    let text = doc(PLAIN_A, ct, containers, "");
+    // Where no context holds, the raw value is the value (undefined 94).
+    let m = read(
+        &text,
+        &["calibrated-rounding:half-even", "context-no-match:raw"],
+    );
+    let cvt = table(&m);
+    // No context holds: the raw value, uncalibrated.
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7], "C"), Some(7));
+    set_z(&m, &cvt, 1);
+    assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7], "C"), Some(14));
+}
+
+#[test]
+fn a_discrete_lookup_reads_the_tables_value() {
+    // Binary data whose size in bits a DiscreteLookupList gives: 16
+    // where Z is 1, else 8.
+    let ct = r#"<BinaryParameterType name="CT"><BinaryDataEncoding>
+        <SizeInBits><DiscreteLookupList defaultValue="8">
+          <DiscreteLookup value="16">
+            <Comparison parameterRef="Z" value="1"/></DiscreteLookup>
+        </DiscreteLookupList></SizeInBits></BinaryDataEncoding>
+        </BinaryParameterType>"#;
+    let containers = r#"<SequenceContainer name="P"><EntryList>
+        <ParameterRefEntry parameterRef="C"/></EntryList>
+        </SequenceContainer>"#;
+    let text = doc(PLAIN_A, ct, containers, "");
+    let m = read(&text, &[]);
+    let cvt = table(&m);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let c = m.parameter(m.top(), "/Sat/C").unwrap();
+    let bytes_of = |bytes: &[u8]| {
+        let mut s = m.scratch();
+        m.unpack_with(p, bytes, &cvt.read().unwrap(), &mut s)
+            .unwrap();
+        let mut store = m.store();
+        store.commit(&s).unwrap();
+        match store.get(c) {
+            Some(Datum::Binary(b)) => b.to_vec(),
+            v => panic!("binary data, not {v:?}"),
+        }
+    };
+    assert_eq!(bytes_of(&[1]), [1]);
+    set_z(&m, &cvt, 1);
+    assert_eq!(bytes_of(&[1, 2]), [1, 2]);
+}
+
+/// A's type with an alarm whose AlarmConditions are `cond`.
+///
+/// # Arguments
+///
+/// * `cond` - The WarningAlarm's content.
+///
+/// # Returns
+///
+/// The type's XML.
+fn alarmed(cond: &str) -> String {
+    format!(
+        r#"<IntegerParameterType name="AT" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/>
+             <DefaultAlarm><AlarmConditions><WarningAlarm>{cond}
+             </WarningAlarm></AlarmConditions></DefaultAlarm>
+           </IntegerParameterType>"#
+    )
+}
+
+/// A container holding A alone.
+const A_ONLY: &str = r#"<SequenceContainer name="P"><EntryList>
+    <ParameterRefEntry parameterRef="A"/></EntryList></SequenceContainer>"#;
+
+/// Unpacks a packet of P with the table and gives A's alarm level.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `cvt`   - The table.
+/// * `bytes` - The packet.
+///
+/// # Returns
+///
+/// The level, `None` where none is given.
+fn level(m: &Mission, cvt: &Cvt, bytes: &[u8]) -> Option<AlarmLevel> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut s = m.scratch();
+    m.unpack_with(p, bytes, &cvt.read().unwrap(), &mut s)
+        .unwrap();
+    let mut got = None;
+    m.alarms(&s, |name, _, l| {
+        if name == "A" {
+            got = l;
+        }
+    })
+    .unwrap();
+    got
+}
+
+#[test]
+fn an_alarm_condition_reads_the_tables_value() {
+    let text = doc(&alarmed(ONE), PLAIN_C, A_ONLY, "");
+    // Whether such an alarm is evaluated again when Z changes is
+    // incomplete 17's point; own-update evaluates it with its own value.
+    let m = read(&text, &["alarm-reevaluation:own-update"]);
+    let cvt = table(&m);
+    assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Normal));
+    set_z(&m, &cvt, 1);
+    assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Warning));
+    // Under alarm-reevaluation:reject, the default, it is refused.
+    let got = refused(&text, &[]);
+    assert!(got.contains("alarm-reevaluation"), "{got}");
+}
+
+#[test]
+fn an_alarm_context_reads_the_tables_value() {
+    let at = r#"<IntegerParameterType name="AT" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ContextAlarmList><ContextAlarm>
+          <StaticAlarmRanges rangeForm="outside">
+          <WatchRange maxInclusive="5"/>
+          </StaticAlarmRanges>
+          <ContextMatch><Comparison parameterRef="Z" value="1"/>
+          </ContextMatch></ContextAlarm></ContextAlarmList>
+        </IntegerParameterType>"#;
+    let text = doc(at, PLAIN_C, A_ONLY, "");
+    let m = read(&text, &["alarm-reevaluation:own-update"]);
+    let cvt = table(&m);
+    // No context holds and there is no default alarm: no alarm.
+    assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Normal));
+    set_z(&m, &cvt, 1);
+    assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Watch));
+}
+
+#[test]
+fn a_validity_condition_reads_the_tables_value() {
+    let text = doc(PLAIN_A, PLAIN_C, A_ONLY, "").replace(
+        r#"<Parameter name="A" parameterTypeRef="AT"/>"#,
+        r#"<Parameter name="A" parameterTypeRef="AT"><ParameterProperties>
+             <ValidityCondition><Comparison parameterRef="Z" value="1"/>
+             </ValidityCondition></ParameterProperties></Parameter>"#,
+    );
+    let m = read(&text, &[]);
+    let cvt = table(&m);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let a = m.parameter(m.top(), "/Sat/A").unwrap();
+    let judged = |byte: u8| {
+        let mut s = m.scratch();
+        {
+            let g = cvt.read().unwrap();
+            m.unpack_with(p, &[byte], &g, &mut s).unwrap();
+        }
+        m.judge(&mut s).unwrap();
+        cvt.commit(&s, Time(0)).unwrap();
+        cvt.read().unwrap().entry(a).unwrap().validity
+    };
+    assert_eq!(judged(7), Validity::Invalid);
+    set_z(&m, &cvt, 1);
+    assert_eq!(judged(7), Validity::Valid);
+}
+
+/// A meta-command, Cmd, with argument X, an unsigned byte, which its
+/// container holds only where Z is 1.
+///
+/// # Returns
+///
+/// The CommandMetaData's content.
+fn cmd() -> String {
+    format!(
+        r#"<ArgumentTypeSet><IntegerArgumentType name="UA" signed="false">
+             <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+           </ArgumentTypeSet><MetaCommandSet>{}</MetaCommandSet>"#,
+        command(
+            "Cmd",
+            r#"<Argument name="X" argumentTypeRef="UA" initialValue="3"/>"#,
+            r#"<FixedValueEntry binaryValue="AA" sizeInBits="8"/>
+               <ArgumentRefEntry argumentRef="X"><IncludeCondition>
+                 <Comparison value="1">
+                   <ParameterInstanceRef parameterRef="Z"/></Comparison>
+               </IncludeCondition></ArgumentRefEntry>"#,
+        )
+    )
+}
+
+#[test]
+fn a_command_entrys_include_condition_reads_the_tables_value() {
+    let text = doc(PLAIN_A, PLAIN_C, "", &cmd());
+    let m = read(&text, &["excluded-value:ignore", "fixed-value-check:check"]);
+    let cvt = table(&m);
+    let node = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
+    let x = m.argument(node, "X").unwrap();
+    let mut store = m.store();
+    store.set(x, Datum::Int(9)).unwrap();
+    let mut out = Buffer::with_capacity(16);
+    let Err(RunError::Unsupported(_)) = m.pack(node, &store, &mut out) else {
+        panic!("pack should refuse Cmd");
+    };
+    let got = m.pack_with(node, &store, &cvt.read().unwrap(), &mut out);
+    assert_eq!(got.unwrap(), [0xAA]);
+    set_z(&m, &cvt, 1);
+    let got = m.pack_with(node, &store, &cvt.read().unwrap(), &mut out);
+    assert_eq!(got.unwrap(), [0xAA, 9]);
+    // And decoding it reads the table the same way.
+    let mut s = m.scratch();
+    let g = cvt.read().unwrap();
+    assert_eq!(m.unpack_with(node, &[0xAA, 9], &g, &mut s).unwrap(), node);
+}
+
+#[test]
+fn a_table_of_another_mission_is_refused() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "");
+    let m = read(&text, &[]);
+    let other = read(&text, &[]);
+    let cvt = table(&other);
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut s = m.scratch();
+    let got = m.unpack_with(p, &[7], &cvt.read().unwrap(), &mut s);
+    assert_eq!(got, Err(RunError::Foreign));
+}
+
+#[test]
+fn a_parameter_with_no_initial_value_is_refused() {
+    let text = doc(
+        PLAIN_A,
+        PLAIN_C,
+        &p_with(r#"<Comparison parameterRef="N" value="1"/>"#),
+        "",
+    );
+    let got = refused(&text, &[]);
+    assert!(got.contains("it reads parameter N (/Sat/N)"), "{got}");
+    assert!(got.contains("current value table (CVT)"), "{got}");
+    assert!(got.contains("has no initialValue"), "{got}");
+    assert!(got.contains("undefined 129"), "{got}");
+}
+
+#[test]
+fn an_alarm_condition_on_a_parameter_with_no_initial_value_is_refused() {
+    let cond = r#"<Comparison parameterRef="N" value="1"/>"#;
+    let text = doc(&alarmed(cond), PLAIN_C, A_ONLY, "");
+    let got = refused(&text, &["alarm-reevaluation:own-update"]);
+    assert!(got.contains("has no initialValue"), "{got}");
+    assert!(got.contains("no-value-yet-alarm"), "{got}");
+}
+
+#[test]
+fn an_earlier_instance_is_refused() {
+    let cond = r#"<Comparison parameterRef="Z" instance="-1" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let got = refused(&text, &[]);
+    assert!(got.contains("instance -1"), "{got}");
+    assert!(got.contains("doesn't keep earlier values"), "{got}");
+}
+
+#[test]
+fn a_raw_value_is_refused() {
+    let cond = r#"<Comparison parameterRef="Z" useCalibratedValue="false" value="1"/>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
+    let got = refused(&text, &[]);
+    assert!(got.contains("useCalibratedValue false"), "{got}");
+}
+
+#[test]
+fn an_algorithms_output_is_refused() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "").replace(
+        "</ContainerSet>",
+        r#"</ContainerSet><AlgorithmSet><MathAlgorithm name="Twice">
+             <MathOperation outputParameterRef="Z">
+               <ParameterInstanceRefOperand parameterRef="B"/>
+               <ValueOperand>2</ValueOperand><Operator>*</Operator>
+               <TriggerSet><OnParameterUpdateTrigger parameterRef="B"/>
+               </TriggerSet></MathOperation></MathAlgorithm>
+           </AlgorithmSet>"#,
+    );
+    let got = refused(&text, &[]);
+    assert!(got.contains("an algorithm gives it values"), "{got}");
+}
+
+#[test]
+fn a_value_its_validity_condition_may_withhold_is_refused() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "").replace(
+        r#"<Parameter name="Z" parameterTypeRef="U8" initialValue="0"/>"#,
+        r#"<Parameter name="Z" parameterTypeRef="U8" initialValue="0">
+             <ParameterProperties><ValidityCondition>
+               <Comparison parameterRef="Z" value="5"
+                 comparisonOperator="!="/></ValidityCondition>
+             </ParameterProperties></Parameter>"#,
+    );
+    let got = refused(&text, &["validity-effect:withhold"]);
+    assert!(got.contains("validity-effect:withhold"), "{got}");
+    assert!(got.contains("has a ValidityCondition"), "{got}");
+    // Under mark-only nothing is withheld, and it is read.
+    read(&text, &["validity-effect:mark-only"]);
+}
+
+#[test]
+fn a_packet_holding_the_parameter_twice_is_not_committed() {
+    let containers = p_with(ONE)
+        + r#"<SequenceContainer name="Twice"><EntryList>
+               <ParameterRefEntry parameterRef="Z"/>
+               <ParameterRefEntry parameterRef="Z"/></EntryList>
+             </SequenceContainer>"#;
+    let text = doc(PLAIN_A, PLAIN_C, &containers, "");
+    let m = read(&text, &[]);
+    let cvt = table(&m);
+    let twice = m.container(m.top(), "/Sat/Twice").unwrap();
+    let mut s = m.scratch();
+    m.unpack_with(twice, &[1, 2], &cvt.read().unwrap(), &mut s)
+        .unwrap();
+    let got = cvt.commit(&s, Time(0));
+    let Err(e @ CvtError::HeldTwice { .. }) = got else {
+        panic!("the commit should be refused: {got:?}");
+    };
+    let mut buf = [0u8; 512];
+    let (text, _) = m.describe_cvt_into(&e, &mut buf);
+    assert!(text.starts_with("/Sat/Z: "), "{text}");
+    assert!(text.contains("more than once"), "{text}");
+    // Nothing of the packet was recorded.
+    let z = m.parameter(m.top(), "/Sat/Z").unwrap();
+    assert_eq!(cvt.read().unwrap().entry(z).unwrap().sequence, 0);
+}
+
+#[test]
+fn the_generators_still_refuse_such_a_condition() {
+    // The generated codecs keep no table (docs/cvt-design.rst, D9): the
+    // model they are made from refuses the condition as before.
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "");
+    let got = xtce::try_compile_with(&[&text], &xtce::Options::default());
+    let Err(e) = got else {
+        panic!("the generators' model should refuse P");
+    };
+    let got = e.to_string();
+    assert!(got.contains("not yet supported"), "{got}");
+    assert!(got.contains("undefined 168"), "{got}");
+}

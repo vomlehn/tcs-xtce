@@ -663,6 +663,134 @@ struct NodeEntry {
     /// the bases it derives from that aren't abstract, nearest first;
     /// empty otherwise (ambiguous 24).
     also: Vec<usize>,
+    /// Where decoding or encoding a packet of it reads a value from the
+    /// current value table (CVT) -- a condition of it or of a base reads
+    /// a parameter the packet doesn't carry (undefined 168) -- the number
+    /// of the text saying so, which the codec's functions that take no
+    /// table give; `None` where it reads none.
+    table: Option<u32>,
+    /// The same, for a packet classified from it, where a container
+    /// derived from it may read one too.
+    table_below: Option<u32>,
+}
+
+/// Binds each value a condition reads from the current value table (CVT)
+/// to the slot of the parameter it reads, as the table holds it.
+///
+/// # Arguments
+///
+/// * `reads`  - The values read from the table, as compiling found them.
+/// * `params` - The mission's parameters, with their slots.
+/// * `c`      - The parser, whose records hold the values.
+///
+/// # Returns
+///
+/// Each value's Local's number and its slot, once each.
+///
+/// # Errors
+///
+/// Unsupported, for a value whose parameter has no slot the table holds,
+/// such as a string or binary value with no room, naming why.
+fn bind_table_reads(
+    reads: &[crate::model::TableRead],
+    params: &[Owner],
+    c: &Compiler<'_>,
+) -> Result<Vec<(i64, usize)>, Error> {
+    let by_key: std::collections::HashMap<&str, &Owner> =
+        params.iter().map(|o| (o.key.as_str(), o)).collect();
+    let mut out: Vec<(i64, usize)> = Vec::new();
+    for tr in reads {
+        let l = tr.local.get(&c.recs);
+        if out.iter().any(|&(id, _)| id == l.id) {
+            continue;
+        }
+        let path = l.table.as_deref().unwrap_or(&[]);
+        let owner = by_key.get(l.key.as_str());
+        let slot = match owner.map(|o| (&o.slots, &o.vt)) {
+            Some((Ok(slots), Some(vt))) => {
+                api::slot_offset(vt, path).and_then(|i| slots.get(i).copied())
+            }
+            Some((Err(why), _)) => {
+                return Err(Error::Unsupported(
+                    format!(
+                        "{}: a condition reads parameter {} from the current \
+                         value table (CVT), which holds no value of it: {why}",
+                        tr.node.get(&c.recs).key,
+                        l.key
+                    )
+                    .into(),
+                ));
+            }
+            _ => None,
+        };
+        let Some(slot) = slot else {
+            return Err(Error::Unsupported(
+                format!(
+                    "{}: a condition reads {}, a member or element of \
+                     parameter {}, from the current value table (CVT), \
+                     where no slot holds it alone: compare a value whose \
+                     place in the parameter is fixed",
+                    tr.node.get(&c.recs).key,
+                    l.name,
+                    l.key
+                )
+                .into(),
+            ));
+        };
+        out.push((l.id, slot));
+    }
+    Ok(out)
+}
+
+/// Marks the containers and meta-commands whose packets read values from
+/// the current value table (CVT), so that the codec's functions that take
+/// no table refuse them, naming those that do: a packet reads the table
+/// where a condition of it or of a base reads one, and a packet
+/// classified from a container may where one derived from it does.
+///
+/// # Arguments
+///
+/// * `nodes` - The mission's containers and meta-commands.
+/// * `reads` - The values read from the table, each with its packet.
+/// * `recs`  - The records of the model.
+/// * `plan`  - The plan, which numbers the texts.
+fn mark_table_nodes(
+    nodes: &mut [NodeEntry],
+    reads: &[crate::model::TableRead],
+    recs: &Records,
+    plan: &mut interp::Plan,
+) {
+    let readers: std::collections::HashSet<usize> =
+        reads.iter().map(|r| r.node.index()).collect();
+    if readers.is_empty() {
+        return;
+    }
+    for e in nodes {
+        let reads = |n: &Shared<Node>| readers.contains(&n.index());
+        let here = e.node.chain(recs).iter().any(reads);
+        let below = here || e.node.descendants(recs).iter().any(reads);
+        if !below {
+            continue;
+        }
+        let what = if e.command {
+            "meta-command"
+        } else {
+            "container"
+        };
+        let id = plan.register(&format!(
+            "{what} {}: a condition that decoding or encoding a packet of it \
+             reads, an IncludeCondition, a RestrictionCriteria, a context \
+             calibrator, a DiscreteLookup, an alarm or a ValidityCondition, \
+             reads a parameter that the packet doesn't carry, which is read \
+             from the current value table (CVT), the parameter's last \
+             recorded value, as the Green Book reads it (undefined 168); \
+             give the table to the function of the same name ending in \
+             _with: unpack_with, classify_with, measure_with or pack_with",
+            e.path
+        ));
+        e.table = here.then_some(id);
+        e.table_below = Some(id);
+    }
 }
 
 /// Lists, for each container, the bases it derives from that aren't
@@ -1489,6 +1617,16 @@ pub struct Mission {
     /// The first slot of each parameter and argument, and how many it
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
+    /// Each value that conditions read from the current value table
+    /// (CVT): the number of its Local and the slot it is copied from.
+    table_slots: Vec<(i64, usize)>,
+    /// For each container and meta-command, by its place in `nodes`, the
+    /// first slot of a parameter that conditions read from the current
+    /// value table and that a packet of it holds more than once, or in an
+    /// entry with slots of its own, such as a repeated one, which a
+    /// table's commit refuses (see [`Cvt::commit`]); `None` for one that
+    /// holds no such parameter so.
+    held_twice: Arc<Vec<Option<usize>>>,
     /// The entries whose values are of another shape than their
     /// parameter's or argument's -- a repeated entry, or a parameter's
     /// array entry that holds only some of the array's elements -- each
@@ -2299,6 +2437,9 @@ impl Mission {
         c.resolve = resolve.clone();
         c.leap = opts.leap_seconds.clone();
         c.allow_behaviour = opts.allow_behaviour;
+        // A condition's parameter its packet doesn't carry is read from
+        // the current value table (undefined 168).
+        c.table = true;
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
@@ -2507,6 +2648,8 @@ impl Mission {
                 message: false,
                 args: names,
                 also: Vec::new(),
+                table: None,
+                table_below: None,
             });
         }
         // Messages, which packets are classified as.
@@ -2525,11 +2668,16 @@ impl Mission {
                 message: true,
                 args: Vec::new(),
                 also: Vec::new(),
+                table: None,
+                table_below: None,
             });
         }
         if c.resolve.is("non-abstract-base", "both") {
             set_also(&mut nodes, &c.recs);
         }
+        // Each value a condition reads from the current value table, bound
+        // to its parameter's slot.
+        let table_slots = bind_table_reads(&model.table_reads, &params, &c)?;
         let all: Vec<_> = c.nodes.iter().map(|(_, n)| *n).collect();
         let mut plan = interp::Plan::new(
             all.iter(),
@@ -2671,6 +2819,13 @@ impl Mission {
             .collect();
         let slot_templates =
             slot_types.iter().map(|t| plan.template(t)).collect();
+        // A value read from the table has the room of the slot it is
+        // copied from.
+        for &(id, slot) in &table_slots {
+            let like = plan.template(&slot_types[slot]);
+            plan.read_from_table(id, &like);
+        }
+        mark_table_nodes(&mut nodes, &model.table_reads, &c.recs, &mut plan);
         let slot_raw_templates =
             slot_raw_types.iter().map(|t| plan.template(t)).collect();
         let slot_caps = slot_types
@@ -2811,6 +2966,8 @@ impl Mission {
             atypes,
             slot_caps: Arc::new(slot_caps),
             owner_slots,
+            table_slots,
+            held_twice: Arc::new(Vec::new()),
             entries,
             entry_by_id,
             views,
@@ -2842,6 +2999,7 @@ impl Mission {
         // compile/types.rs), so no packet's storage grows.
         debug_assert!(m.growing().is_none(), "{:?}", m.growing());
         m.find_wholes();
+        m.find_held_twice();
         m.find_required();
         m.find_checks(&c);
         m.find_included();
@@ -4600,7 +4758,7 @@ impl Mission {
                 .map_err(|error| fail(BlockFault::Value { argument, error }))?;
             }
             let bytes = self
-                .pack_waiving(node, &store, &mut out, &waived)
+                .pack_waiving(node, &store, None, &mut out, &waived)
                 .map_err(|e| fail(BlockFault::Run(e)))?;
             packets.push(bytes.to_vec());
         }

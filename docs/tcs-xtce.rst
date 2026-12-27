@@ -1230,7 +1230,12 @@ entry its IncludeCondition left out, a parameter of another packet --
 keeps its entry. A scratch whose last unpacking failed, or into which
 nothing was unpacked, is refused with ``CvtError::NoPacket``, and the
 table is unchanged. A parameter a packet holds more than once is
-recorded with its first copy, as a ``Store`` records it.
+recorded with its first copy, as a ``Store`` records it, unless a
+condition reads the parameter from the table: then which copy is
+recorded is not yet decided (contradictory 28), and the commit is
+refused with ``CvtError::HeldTwice``, as is the commit of a packet
+that holds such a parameter in an entry with slots of its own, such as
+a repeated one, whose values don't reach the parameter's slots.
 
 The value a slot holds is the last one committed, in the order the
 program commits, whatever the values' times: the Green Book's
@@ -1238,6 +1243,28 @@ program commits, whatever the values' times: the Green Book's
 packets' values in the order the packets came commits them in that
 order. A program reprocessing archived packets alongside live ones
 uses a second table for them.
+
+**Reading the table while decoding.** A condition that tests a
+parameter its packet doesn't carry reads the parameter's last recorded
+value from the table, as the Green Book reads such a reference
+(`reading-undefined-168`_ lists the conditions, and what is refused
+for now). ``Mission::unpack_with(node, bytes, &guard, &mut scratch)``
+decodes as ``unpack`` does, given a ``CvtLook`` such as a ``CvtRead``
+guard; ``classify_with``, ``measure_with`` and ``pack_with`` do the
+same for ``classify``, ``measure`` and ``pack``. The table's value of
+each parameter such a condition reads is copied in as decoding or
+encoding starts, into room made when the mission was read, so nothing
+allocates, and every condition of the packet reads that one state of
+the table: those of its alarms and ``ValidityCondition``\ s too, which
+``judge``, ``validity``, ``alarms`` and ``monitor_alarms`` evaluate
+afterwards from the scratch, with no table of their own. Drop the guard
+before committing the scratch. ``unpack``, ``classify``, ``measure``
+and ``pack``, given a packet whose conditions read the table, fail with
+``RunError::Unsupported``, the reason naming the ``_with`` functions,
+so that no program's results change without a word. A packet's own
+value always comes first: a parameter it holds before the condition is
+read from the packet, never from the table. A packet of a block
+command (``Mission::pack_block``) can't read the table yet.
 
 **Setting a value.** ``Cvt::set(slot, value, time, origin)`` records a
 value the program gives, as the data source (``Origin::DataSource``)
@@ -1276,14 +1303,14 @@ does afterwards allocates, its errors included:
 ``Mission::describe_cvt_into`` writes an error's message, naming the
 slot by its path, into the caller's buffer.
 
-**What isn't built yet.** Decoding doesn't read the table yet: a
-condition on a parameter its packet doesn't carry is still refused, as
-`undefined 168 <xtce-issues.html#undefined-168>`__ says, until the
-``_with`` functions that read the table are built. Earlier values
-(negative instances), snapshots, saving and restoring the table, the
-room of string and binary session variables beyond their
-SizeRangeInCharacters, and the C, C++ and Python bridges are planned,
-as the design says.
+**What isn't built yet.** The readings of the points the design
+decided (O1-O7): a parameter with no value yet, a withheld value, a raw
+value of one no packet gave, an algorithm's output, and which copy a
+packet holding a parameter twice records, each refused for now, as
+`reading-undefined-168`_ says. Earlier values (negative instances),
+snapshots, saving and restoring the table, the room of string and
+binary session variables beyond their SizeRangeInCharacters, and the
+C, C++ and Python bridges are planned, as the design says.
 
 
 Showing values as text: NumberFormat
@@ -6583,18 +6610,15 @@ Medium priority
      <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
      cost: medium.
    * The Green Book's reading of a condition on a parameter the packet
-     doesn't carry before it (`undefined 168`_): the parameter's last
-     recorded value, from "a conceptual value table", a value the
-     container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
-     3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
-     entry's ``IncludeCondition``, in a telemetry or a command container,
-     a container's ``RestrictionCriteria``, a context calibrator's
-     ``ContextMatch``, a ``DiscreteLookup``'s criteria, an alarm's
-     ``AlarmConditions`` or ``ContextMatch``, and a ``ValidityCondition``.
-     It needs the store of each parameter's last value across packets
-     that ``forward-condition:history`` needs. Until then, such a
-     condition is refused as not supported, though the document is
-     valid; ``--match-implementation
+     doesn't carry before it (`undefined 168`_) in the generated codecs:
+     the parameter's last recorded value, from "a conceptual value
+     table" (660.1-G-2, 3.4.4, pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p.
+     5-29). The run-time codec reads it from its current value table;
+     the generated codecs keep no table, so they refuse such a condition
+     as not supported, though the document is valid, until a processor
+     fed the packets' bytes gives them one (the `Current Value Table
+     design <cvt-design.html>`__, D9). The run-time codec still refuses
+     what `reading-undefined-168`_ lists. ``--match-implementation
      include-condition-outside-packet:yamcs`` reads a telemetry entry's
      ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
      cost: medium.

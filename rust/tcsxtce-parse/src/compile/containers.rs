@@ -4483,6 +4483,7 @@ impl<'a> Compiler<'a> {
                 withheld: false,
                 zero_fill: false,
                 constant: None,
+                table: None,
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -5258,7 +5259,10 @@ impl<'a> Compiler<'a> {
         // telemetry base of a CommandContainerSet container is telemetry's.
         let family = !self.containers.contains(key);
         let outer = std::mem::replace(&mut self.tc_family, family);
+        // A value its conditions read from the table is its.
+        let outer_node = self.table_node.replace(node);
         let built = self.tm_build(&node, key, &path, sc);
+        self.table_node = outer_node;
         self.tc_family = outer;
         match built {
             Ok(()) => {}

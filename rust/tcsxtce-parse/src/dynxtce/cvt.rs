@@ -132,6 +132,17 @@ pub enum CvtError {
         /// Why.
         why: SetError,
     },
+    /// The packet holds a parameter that conditions read from the table
+    /// more than once, or in an entry with slots of its own, such as a
+    /// repeated one: which of its values the table records is not yet
+    /// decided (`instance-zero`, contradictory 28; `docs/cvt-design.rst`,
+    /// O1), so nothing of the packet is recorded.
+    HeldTwice {
+        /// The packet's container or meta-command.
+        node: NodeId,
+        /// The parameter's first slot.
+        slot: SlotId,
+    },
     /// A thread panicked while it held the table's write lock, which can
     /// leave an entry half written; the table can't be read or written
     /// again.
@@ -184,6 +195,15 @@ fn write_bare(e: &CvtError, f: &mut dyn fmt::Write) -> fmt::Result {
              program is that",
         ),
         CvtError::Set { why, .. } => write!(f, "{why}"),
+        CvtError::HeldTwice { .. } => f.write_str(
+            "the packet holds this parameter more than once, or in an entry \
+             of its own such as a repeated one, and a condition reads the \
+             parameter from the current value table: which of the packet's \
+             values the table records, the first or the last, is not yet \
+             supported (contradictory 28), so the packet is not committed. \
+             Hold the parameter once in the packet, or read it only within \
+             the packet",
+        ),
         CvtError::Poisoned => f.write_str(
             "a thread panicked while it was writing to the current value \
              table, which may hold a half-written entry and can't be used \
@@ -227,6 +247,10 @@ pub struct Cvt {
     mission: u64,
     /// Whether each slot is of a parameter marked `readOnly`.
     read_only: Arc<Vec<bool>>,
+    /// For each container and meta-command, a parameter its packet holds
+    /// in a way the table can't yet record, whose commit is refused (see
+    /// [`CvtError::HeldTwice`]).
+    held_twice: Arc<Vec<Option<usize>>>,
     /// The values and their records, behind the table's own lock.
     table: RwLock<Table>,
 }
@@ -330,6 +354,7 @@ impl Mission {
         Ok(Cvt {
             mission: self.id,
             read_only: Arc::clone(&self.slot_read_only),
+            held_twice: Arc::clone(&self.held_twice),
             table: RwLock::new(Table {
                 store,
                 records: Records {
@@ -365,7 +390,8 @@ impl Mission {
         let slot = match e {
             CvtError::Origin { slot, .. }
             | CvtError::ReadOnly { slot }
-            | CvtError::Set { slot, .. } => Some(*slot),
+            | CvtError::Set { slot, .. }
+            | CvtError::HeldTwice { slot, .. } => Some(*slot),
             _ => None,
         };
         if let Some(s) = slot.filter(|s| s.mission == self.id) {
@@ -452,8 +478,10 @@ impl Cvt {
     /// # Errors
     ///
     /// Foreign, if the scratch is another mission's; NoPacket, if it
-    /// holds no packet decoded whole; Poisoned, as [`Cvt::read`]'s. The
-    /// table is unchanged after an error.
+    /// holds no packet decoded whole; HeldTwice, for a packet that holds a
+    /// parameter that conditions read from the table more than once;
+    /// Poisoned, as [`Cvt::read`]'s. The table is unchanged after an
+    /// error.
     pub fn commit(&self, scratch: &Scratch, t: Time) -> Result<(), CvtError> {
         if scratch.mission != self.mission {
             return Err(CvtError::Foreign);
@@ -465,6 +493,18 @@ impl Cvt {
             mission: self.mission,
             index: node,
         });
+        if let Some(index) = self.held_twice[node] {
+            return Err(CvtError::HeldTwice {
+                node: NodeId {
+                    mission: self.mission,
+                    index: node,
+                },
+                slot: SlotId {
+                    mission: self.mission,
+                    index,
+                },
+            });
+        }
         let mut table = self.write()?;
         let Table { store, records } = &mut *table;
         store.commit(scratch).map_err(|_| CvtError::Foreign)?;

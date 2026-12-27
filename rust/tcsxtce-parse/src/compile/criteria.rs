@@ -240,7 +240,98 @@ pub enum CondOf {
         /// What it is, as the message names it, such as `the condition`
         /// or `a context calibrator's ContextMatch`.
         what: String,
+        /// The context it is read in, for a parameter it reads with no
+        /// value yet.
+        ctx: NoValueCtx,
     },
+}
+
+impl CondOf {
+    /// Gives the context a condition is read in, for a parameter it reads
+    /// with no value yet (undefined 129).
+    ///
+    /// # Returns
+    ///
+    /// The context.
+    pub fn ctx(&self) -> NoValueCtx {
+        match self {
+            CondOf::Entry { .. } | CondOf::Restriction => NoValueCtx::Decode,
+            CondOf::Named { ctx, .. } => *ctx,
+        }
+    }
+}
+
+/// The context a condition reads a parameter in, which says which of
+/// undefined 129's points decides what a parameter with no value yet
+/// gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoValueCtx {
+    /// As a packet is decoded or encoded: an IncludeCondition, a
+    /// RestrictionCriteria, a context calibrator's ContextMatch or a
+    /// DiscreteLookup's criteria, for which `docs/cvt-design.rst` plans
+    /// `no-value-yet-decode` (O2).
+    Decode,
+    /// Another parameter's AlarmConditions: `no-value-yet-alarm`.
+    Alarm,
+    /// An alarm's ContextMatch, for which the design plans
+    /// `no-value-yet-context`.
+    Context,
+    /// A ValidityCondition, for which the design plans
+    /// `no-value-yet-validity`.
+    Validity,
+}
+
+/// Says whether the scalar a path reaches in a parameter's initialValue
+/// has a value there, so that the current value table always has one of
+/// it.
+///
+/// # Arguments
+///
+/// * `vt`      - The parameter's type.
+/// * `initial` - Its initialValue, or its type's, if it has one.
+/// * `path`    - The member and index steps to the scalar.
+///
+/// # Returns
+///
+/// Whether it has one; false where the path can't be followed in the
+/// value, such as an index whose place another value gives.
+fn initial_at(vt: &VType, initial: Option<&Lit>, path: &[PathStep]) -> bool {
+    let Some(mut lit) = initial else {
+        return false;
+    };
+    let mut vt = vt;
+    for step in path {
+        match (step, &vt.enc, lit) {
+            (
+                PathStep::Field(f),
+                Encoding::Aggregate(e),
+                Lit::Aggregate(ms),
+            ) => {
+                let Some(i) = e.members.iter().position(|m| &m.ident == f)
+                else {
+                    return false;
+                };
+                let Some(Some(m)) = ms.get(i) else {
+                    return false;
+                };
+                lit = m;
+                vt = &e.members[i].vtype;
+            }
+            (PathStep::Index(ix), Encoding::Array(e), Lit::Array(es))
+                if ix.stride == 0 =>
+            {
+                let Some(x) =
+                    usize::try_from(ix.i).ok().and_then(|i| es.get(i))
+                else {
+                    return false;
+                };
+                lit = x;
+                vt = &e.elem;
+            }
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// Names a parameter as a reference writes it, with its qualified name
@@ -318,7 +409,7 @@ pub fn outside_packet<T>(
              this packet doesn't carry: {nowhere}. That is not yet \
              supported, though {GREEN_BOOK_READING}. Change the document"
         )),
-        CondOf::Named { what } => unsupported(format!(
+        CondOf::Named { what, .. } => unsupported(format!(
             "{where_}: {what} tests parameter {name}, which is not decoded \
              before it in this packet. Where no entry of the packet holds \
              it, that is not yet supported, though {GREEN_BOOK_READING}. \
@@ -3837,7 +3928,7 @@ impl Compiler<'_> {
     /// Unsupported, if it isn't decoded before, or is an array or
     /// aggregate.
     pub fn value_ref(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
@@ -3877,7 +3968,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it isn't decoded before.
     pub(crate) fn value_ref_whole(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
@@ -3918,7 +4009,7 @@ impl Compiler<'_> {
     /// Unsupported, if it isn't decoded before, or the values read in its
     /// place are of another shape than it.
     pub(crate) fn value_ref_pick(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
@@ -3980,10 +4071,17 @@ impl Compiler<'_> {
             // carry before it (undefined 168).
             if let Some(of) = self
                 .condition
-                .as_ref()
+                .clone()
                 .filter(|_| !r.arg && what == CRITERION)
             {
-                return outside_packet(of, where_, &r.name, &pkey);
+                // Read from the current value table, for the run-time
+                // codec; refused otherwise.
+                if let (true, Some(node)) = (self.table, self.table_node) {
+                    let found =
+                        self.table_ref(&of, node, r, path, &members, where_)?;
+                    return Ok((found, Vec::new()));
+                }
+                return outside_packet(&of, where_, &r.name, &pkey);
             }
             return not_decoded(where_, &pkey);
         };
@@ -4018,6 +4116,140 @@ impl Compiler<'_> {
         }
         let pkey = ref_text(&pkey, &members);
         Ok(((local, member, vt, pkey), rest))
+    }
+
+    /// Makes the value a condition reads from the current value table
+    /// (CVT): a parameter that no entry of the packet holds before the
+    /// condition, which the Green Book reads as the parameter's last
+    /// recorded value (660.1-G-2, 3.4.4, p. 3-18; 5.8.3 and 5.8.4, p.
+    /// 5-29; undefined 168). It is recorded as a [`TableRead`] of the
+    /// packet being compiled, which the run-time codec binds to the
+    /// parameter's slot when the mission is read. What the table can't
+    /// give yet is refused as not yet supported, naming the point of
+    /// `docs/cvt-design.rst` still to be built that will decide it: an
+    /// earlier instance (history), a raw value (O5), a value an algorithm
+    /// gives (O6), a value its ValidityCondition may withhold (O3), and a
+    /// parameter with no initialValue, which may have no value yet
+    /// (undefined 129; O2 for the conditions read as a packet is decoded).
+    ///
+    /// [`TableRead`]: crate::model::TableRead
+    ///
+    /// # Arguments
+    ///
+    /// * `of`      - What the condition is.
+    /// * `node`    - The packet being compiled.
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `members` - The member and index steps after the parameter's name.
+    /// * `where_`  - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value: the scalar the reference names, with no path into it,
+    /// its type and its name as the reference writes it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for what the table can't give yet, a whole array or
+    /// aggregate among them; Invalid or Unsupported, as resolving the
+    /// parameter, its type or its members refuses them.
+    fn table_ref(
+        &mut self,
+        of: &CondOf,
+        node: Shared<crate::model::Node>,
+        r: &XRef,
+        path: &Key,
+        members: &[Step],
+        where_: &str,
+    ) -> Result<Found> {
+        let (key, _) = self.param_ref(&r.name, path)?;
+        let pkey = qname(&key);
+        let name = as_written(&r.name, &pkey);
+        let what = |why: &str| {
+            format!(
+                "{where_}: it reads parameter {name}, which this packet \
+                 doesn't carry before it, so it is read from the current \
+                 value table (CVT), the parameter's last recorded value, as \
+                 the Green Book reads it (CCSDS 660.1-G-2, 3.4.4, p. 3-18; \
+                 undefined 168); {why}"
+            )
+        };
+        if r.instance != 0 {
+            return unsupported(what(&format!(
+                "instance {} is a value recorded before the last, and the \
+                 table doesn't keep earlier values yet: read instance 0",
+                r.instance
+            )));
+        }
+        if r.calibrated == Some(false) {
+            return unsupported(what(
+                "reading its raw value (useCalibratedValue false) from the \
+                 table is not yet supported, as a value no packet gave, such \
+                 as its initialValue or one the program set, has none: \
+                 compare its calibrated value",
+            ));
+        }
+        if self.is_algorithm_output(&key) {
+            return unsupported(what(
+                "an algorithm gives it values, which the run-time codec \
+                 doesn't record in the table, as it runs no algorithms: \
+                 compare a parameter a packet holds",
+            ));
+        }
+        let withhold = ["withhold", "withhold-calibration"]
+            .into_iter()
+            .find(|r| self.resolve.is("validity-effect", r));
+        if let (Some(reading), Some(_)) =
+            (withhold, self.validity_condition(&pkey))
+        {
+            return unsupported(what(&format!(
+                "it has a ValidityCondition, and under \u{2}--resolve-open \
+                 validity-effect:{reading} a value whose condition doesn't \
+                 hold is withheld (undefined 119); what a reader in another \
+                 packet finds then is not yet supported: give \
+                 \u{1}--resolve-open validity-effect:mark-only or \
+                 \u{1}--resolve-open validity-effect:no-alarm"
+            )));
+        }
+        let (vt, initial) = self.param_value_parts(&key)?;
+        let (member, mvt) = walk_members(
+            &vt,
+            members,
+            &format!("{where_}: criterion on {pkey}"),
+        )?;
+        if matches!(mvt.kind.as_str(), "array" | "aggregate") {
+            return unsupported(what(&format!(
+                "reading a whole {} from the table is not yet supported: \
+                 compare one of its members or elements",
+                mvt.kind
+            )));
+        }
+        if !initial_at(&vt, initial.as_ref(), &member) {
+            let why = "it has no initialValue, so the table may have no \
+                       value of it yet, and XTCE doesn't say what a \
+                       condition reading such a parameter gives (undefined \
+                       129)";
+            return match of.ctx() {
+                NoValueCtx::Alarm => unsupported(what(&format!(
+                    "{why}: \u{2}--resolve-open no-value-yet-alarm:reject, \
+                     the default, rejects it, and tcs-xtce doesn't implement \
+                     its other readings yet. Give the parameter an \
+                     initialValue"
+                ))),
+                NoValueCtx::Decode
+                | NoValueCtx::Context
+                | NoValueCtx::Validity => unsupported(what(&format!(
+                    "{why}, and the setting that will choose a reading for \
+                     this context is not built yet, so it is refused. Give \
+                     the parameter an initialValue"
+                ))),
+            };
+        }
+        let local = self.local(&r.name, &pkey, mvt.clone());
+        local.get_mut(&mut self.recs).table = Some(member);
+        self.table_reads
+            .push(crate::model::TableRead { local, node });
+        Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
     }
 
     /// Refuses a command entry's IncludeCondition on an argument whose

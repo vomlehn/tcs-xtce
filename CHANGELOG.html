@@ -468,10 +468,31 @@ the scratch for the commit, and <code>Mission::describe_cvt_into</code>
 writes an error’s message into the caller’s buffer. Only the program’s
 own origins, <code>Origin::DataSource</code> and
 <code>Origin::Operator</code>, may set a value, and of a
-<code>readOnly</code> parameter only the first. Decoding doesn’t read
-the table yet: conditions on a parameter the packet doesn’t carry are
-still refused (undefined 168), and the C and Python bridges come
-later.</p></li>
+<code>readOnly</code> parameter only the first. The C, C++ and Python
+bridges come later. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/332">#332</a>)</p></li>
+<li><p>The run-time codec reads a condition’s parameter that the packet
+doesn’t carry from the current value table, the parameter’s last
+recorded value, as the Green Book reads it (undefined 168): a telemetry
+or command entry’s <code>IncludeCondition</code>, a
+<code>RestrictionCriteria</code>, a context calibrator’s
+<code>ContextMatch</code>, a <code>DiscreteLookup</code>’s criteria, an
+alarm’s <code>AlarmConditions</code> and <code>ContextMatch</code>, and
+a <code>ValidityCondition</code>. <code>Mission::unpack_with</code>,
+<code>classify_with</code>, <code>measure_with</code> and
+<code>pack_with</code> take a <code>CvtLook</code>, such as a
+<code>CvtRead</code> guard; <code>unpack</code>, <code>classify</code>,
+<code>measure</code> and <code>pack</code> refuse such a packet with
+<code>RunError::Unsupported</code>, naming them. What the table can’t
+give yet is still refused when the mission is read: a parameter with no
+<code>initialValue</code>, an earlier instance, a raw value, an
+algorithm’s output, and a value
+<code>--resolve-open validity-effect:withhold</code> or
+<code>withhold-calibration</code> may withhold. <code>Cvt::commit</code>
+refuses, with <code>CvtError::HeldTwice</code>, a packet that holds such
+a parameter more than once. The generated codecs keep refusing these
+conditions. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/332">#332</a>)</p></li>
 <li><p>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
 19, each with its readings and a refusal by default, covering, by
 area:</p>

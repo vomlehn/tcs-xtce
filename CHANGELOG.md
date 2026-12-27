@@ -248,9 +248,25 @@ fail; each says how to get the old behaviour back where there is a way.
   and `Mission::describe_cvt_into` writes an error's message into the
   caller's buffer. Only the program's own origins, `Origin::DataSource`
   and `Origin::Operator`, may set a value, and of a `readOnly` parameter
-  only the first. Decoding doesn't read the table yet: conditions on a
-  parameter the packet doesn't carry are still refused (undefined 168),
-  and the C and Python bridges come later.
+  only the first. The C, C++ and Python bridges come later.
+  ([#332](https://github.com/vomlehn/tcs-xtce/pull/332))
+- The run-time codec reads a condition's parameter that the packet
+  doesn't carry from the current value table, the parameter's last
+  recorded value, as the Green Book reads it (undefined 168): a telemetry
+  or command entry's `IncludeCondition`, a `RestrictionCriteria`, a
+  context calibrator's `ContextMatch`, a `DiscreteLookup`'s criteria, an
+  alarm's `AlarmConditions` and `ContextMatch`, and a
+  `ValidityCondition`. `Mission::unpack_with`, `classify_with`,
+  `measure_with` and `pack_with` take a `CvtLook`, such as a `CvtRead`
+  guard; `unpack`, `classify`, `measure` and `pack` refuse such a packet
+  with `RunError::Unsupported`, naming them. What the table can't give
+  yet is still refused when the mission is read: a parameter with no
+  `initialValue`, an earlier instance, a raw value, an algorithm's
+  output, and a value `--resolve-open validity-effect:withhold` or
+  `withhold-calibration` may withhold. `Cvt::commit` refuses, with
+  `CvtError::HeldTwice`, a packet that holds such a parameter more than
+  once. The generated codecs keep refusing these conditions.
+  ([#332](https://github.com/vomlehn/tcs-xtce/pull/332))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:

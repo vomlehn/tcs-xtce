@@ -11,7 +11,8 @@ use std::sync::Arc;
 use crate::generated as x;
 
 use super::criteria::{
-    computed, inputs_of, set_inputs, CondOf, CritRef, InputRef, XRef,
+    computed, inputs_of, set_inputs, CondOf, CritRef, InputRef, NoValueCtx,
+    XRef,
 };
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
@@ -1511,8 +1512,13 @@ impl<'a> Compiler<'a> {
             .collect();
         for n in &concrete {
             self.fit_initials(n)?;
-            self.bind_alarms(n)?;
-            self.bind_validity(n)?;
+            // A value its alarms and ValidityConditions read from the
+            // table is its.
+            self.table_node = Some(*n);
+            let bound =
+                self.bind_alarms(n).and_then(|()| self.bind_validity(n));
+            self.table_node = None;
+            bound?;
             self.bind_algorithms(n)?;
             self.settle_validity(n)?;
             for site in n.get(&self.recs).alarms.iter() {
@@ -1685,6 +1691,7 @@ impl<'a> Compiler<'a> {
                     self.mc_imports.get(k).map(|t| (k.clone(), t.clone()))
                 })
                 .collect(),
+            table_reads: std::mem::take(&mut self.table_reads),
         })
     }
 
@@ -2612,8 +2619,8 @@ impl<'a> Compiler<'a> {
                         CritRef::context(&e.value),
                         &a.path,
                         scope,
-                        known,
                         &w,
+                        NoValueCtx::Context,
                     )? {
                         Some(t) => t,
                         None => continue,
@@ -2863,7 +2870,6 @@ impl<'a> Compiler<'a> {
     fn bind_validity(&mut self, n: &Shared<Node>) -> Result<()> {
         let field_list: Vec<(String, Shared<Local>)> =
             n.get(&self.recs).fields.clone();
-        let known = self.known(n);
         let scope = n.scope(&self.recs);
         let nkey = n.get(&self.recs).key.clone();
         for (name, lc) in &field_list {
@@ -2894,8 +2900,8 @@ impl<'a> Compiler<'a> {
                 CritRef::match_criteria(mc),
                 &ppath,
                 &scope,
-                &known,
                 &where_,
+                NoValueCtx::Validity,
             )? {
                 n.get_mut(&mut self.recs).validity.push((
                     name.clone(),
@@ -3456,7 +3462,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The key of the SpaceSystem the parameter is in and its condition,
     /// or None if it has none.
-    fn validity_condition(
+    pub(super) fn validity_condition(
         &self,
         lkey: &str,
     ) -> Option<(Key, &'a x::MatchCriteriaType)> {
@@ -3536,8 +3542,9 @@ impl<'a> Compiler<'a> {
     /// * `mc`     - The XTCE match criteria.
     /// * `path`   - The key of the SpaceSystem they are written in.
     /// * `scope`  - The packet's values.
-    /// * `known`  - The packet's fields and the values it fixes.
     /// * `where_` - What the criteria are of, for error messages.
+    /// * `ctx`    - The context they are read in, for a parameter they
+    ///              read with no value yet.
     ///
     /// # Returns
     ///
@@ -3552,10 +3559,12 @@ impl<'a> Compiler<'a> {
         mc: CritRef<'_>,
         path: &Key,
         scope: &[Shared<Local>],
-        known: &[Shared<Local>],
         where_: &str,
+        ctx: NoValueCtx,
     ) -> Result<Option<Vec<Term>>> {
-        let terms = self.alarm_terms(mc, path, scope, known, where_);
+        // The packet's fields and the values it fixes.
+        let known = self.known(n);
+        let terms = self.alarm_terms(mc, path, scope, &known, where_, ctx);
         match terms {
             Ok(terms) => Ok(Some(terms)),
             Err(e) => {
@@ -3575,6 +3584,8 @@ impl<'a> Compiler<'a> {
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
     /// * `where_` - What the criteria are of, for error messages.
+    /// * `ctx`    - The context they are read in, for a parameter they
+    ///              read with no value yet.
     ///
     /// # Returns
     ///
@@ -3590,6 +3601,7 @@ impl<'a> Compiler<'a> {
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
+        ctx: NoValueCtx,
     ) -> Result<Vec<Term>> {
         // A checksum field is read as received, which decoding keeps in
         // the packet's record, as a raw value compared is (see
@@ -3600,6 +3612,7 @@ impl<'a> Compiler<'a> {
         // yet supported (undefined 168).
         self.condition = Some(CondOf::Named {
             what: "the condition".to_string(),
+            ctx,
         });
         let ts = self.match_(mc, path, scope, where_, None);
         self.condition = None;
@@ -3607,7 +3620,11 @@ impl<'a> Compiler<'a> {
         let ts = ts?;
         for t in &ts {
             for x in t.locals(&self.recs) {
-                if !holds(known, &x) && !x.get(&self.recs).computed() {
+                // A value read from the current value table is no
+                // packet's.
+                let table = x.get(&self.recs).table.is_some();
+                if !holds(known, &x) && !x.get(&self.recs).computed() && !table
+                {
                     let what =
                         format!("criteria on {}", x.get(&self.recs).name);
                     return computed(where_, &what);
@@ -3701,6 +3718,7 @@ impl<'a> Compiler<'a> {
                         scope,
                         known,
                         where_,
+                        NoValueCtx::Alarm,
                     );
                     terms?
                 }

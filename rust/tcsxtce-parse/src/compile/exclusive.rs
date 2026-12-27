@@ -40,6 +40,10 @@ enum Site {
     /// derived from one start, read with one type, by its distance and
     /// the type's address: every value read so holds the same.
     Place(i64, usize),
+    /// A value read from the current value table, by its parameter's key
+    /// and the path to the scalar: every read of it while one packet is
+    /// decoded gives the same value, as the table is read once.
+    Table(String, Vec<PathStep>),
 }
 
 /// One comparison of a value with a constant, as the test reads it.
@@ -387,6 +391,10 @@ impl Compiler<'_> {
     ///
     /// The site.
     fn site(&self, l: &Shared<Local>, at: Within<'_>) -> Site {
+        let lc = l.get(&self.recs);
+        if let Some(path) = &lc.table {
+            return Site::Table(lc.key.clone(), path.clone());
+        }
         let place = at.and_then(|n| self.own_place(n, l));
         match (place, &l.get(&self.recs).vtype) {
             (Some(p), Some(vt)) => Site::Place(p, Arc::as_ptr(vt) as usize),

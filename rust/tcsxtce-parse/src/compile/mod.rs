@@ -1256,6 +1256,22 @@ pub struct Compiler<'a> {
     /// parameter its packet doesn't carry before it as not yet supported
     /// (undefined 168); `None` while anything else is compiled.
     pub(crate) condition: Option<criteria::CondOf>,
+    /// Whether the mission is read for the run-time codec, which reads a
+    /// condition's parameter that the packet doesn't hold before it from
+    /// the current value table (CVT), as the Green Book reads it
+    /// (undefined 168): such a reference becomes a [`TableRead`]. False
+    /// for the generators, whose code keeps no table and refuses it
+    /// (`docs/cvt-design.rst`, D9).
+    ///
+    /// [`TableRead`]: crate::model::TableRead
+    pub table: bool,
+    /// The container or meta-command being compiled, or whose alarms and
+    /// ValidityConditions are being bound, that a value read from the
+    /// table is recorded against; `None` outside them, where such a
+    /// reference is refused as it is without the table.
+    pub(crate) table_node: Option<Shared<Node>>,
+    /// The values read from the table so far.
+    pub(crate) table_reads: Vec<crate::model::TableRead>,
     /// While a command entry's IncludeCondition is compiled, the keys of
     /// the arguments whose entries come after it in the same entry list,
     /// each with, under `--resolve-open forward-condition:given-value`,
@@ -1445,6 +1461,9 @@ impl<'a> Compiler<'a> {
             tc_family: false,
             restricting: false,
             condition: None,
+            table: false,
+            table_node: None,
+            table_reads: Vec::new(),
             later_args: HashMap::new(),
             unplaced: Vec::new(),
             args_placed: HashSet::new(),

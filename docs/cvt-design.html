@@ -367,8 +367,11 @@ ul.auto-toc {
 <p>Status: a design, 2026-12-26; building began 2026-12-27. Built so far,
 part of phase 1 (<a class="reference internal" href="#phases">Phases</a>): the table, its entries, its lock,
 <tt class="docutils literal">commit</tt>, <tt class="docutils literal">set</tt>, reading entries, <tt class="docutils literal">Time</tt> and <tt class="docutils literal"><span class="pre">Mission::judge</span></tt>,
-which the manual's <a class="reference external" href="tcs-xtce.html#the-current-value-table-cvt">The current value table (CVT)</a> describes; decoding
-doesn't read the table yet. The
+which the manual's <a class="reference external" href="tcs-xtce.html#the-current-value-table-cvt">The current value table (CVT)</a> describes, and decoding
+and encoding reading it through <tt class="docutils literal"><span class="pre">Mission::unpack_with</span></tt>,
+<tt class="docutils literal">classify_with</tt>, <tt class="docutils literal">measure_with</tt> and <tt class="docutils literal">pack_with</tt> (undefined 168),
+with what O1-O3, O5 and O6 decide still refused, as the manual's
+reading of undefined 168 lists. The
 user approved writing it on 2026-12-26 and, the same day, decided its
 design choices (<a class="reference internal" href="#design-decisions">Design decisions</a>, D1-D9) and its UAC points
 (<a class="reference internal" href="#points-decided">Points decided</a>, O1-O7: where XTCE is undefined, incomplete,

@@ -30,8 +30,8 @@ use crate::dynxtce::interp::{
     self, assign, CodecError, Look, Val, Values, Workspace,
 };
 use crate::dynxtce::{
-    alarms, cvt::Validity, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId,
-    SlotId, Slots, Unit, View,
+    alarms, cvt::CvtLook, cvt::Validity, wide::WideInt, AlarmLevel, Mission,
+    Monitor, NodeId, SlotId, Slots, Unit, View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -3342,6 +3342,62 @@ impl Mission {
         bytes: &[u8],
         scratch: &mut Scratch,
     ) -> Result<Measured, RunError> {
+        self.measure_in(node, bytes, None, scratch)
+    }
+
+    /// Measures a packet from its first bytes, as [`Mission::measure`]
+    /// does, reading what its conditions read from the current value
+    /// table (CVT) from a table: see [`Mission::unpack_with`].
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `bytes`   - The bytes so far.
+    /// * `cvt`     - The table, read through a guard held for the call.
+    /// * `scratch` - Storage for decoding; what it held is cleared.
+    ///
+    /// # Returns
+    ///
+    /// As [`Mission::measure`]'s.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::measure`]'s; Foreign for a table of another mission.
+    pub fn measure_with(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        cvt: &impl CvtLook,
+        scratch: &mut Scratch,
+    ) -> Result<Measured, RunError> {
+        self.measure_in(node, bytes, Some(cvt.store()), scratch)
+    }
+
+    /// Measures a packet, for [`Mission::measure`] and
+    /// [`Mission::measure_with`].
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `bytes`   - The bytes so far.
+    /// * `table`   - The values of the current value table, if given.
+    /// * `scratch` - Storage for decoding.
+    ///
+    /// # Returns
+    ///
+    /// As [`Mission::measure`]'s.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::measure_with`]'s; Unsupported, without a table, for
+    /// a packet whose conditions read one.
+    fn measure_in(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        table: Option<&Store>,
+        scratch: &mut Scratch,
+    ) -> Result<Measured, RunError> {
         if node.mission != self.id || scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
@@ -3350,14 +3406,15 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if n.get(self.plan.recs()).declared_abstract() {
-            match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
-                Ok(d) => d,
-                Err(w) => return Err(RunError::Unsupported(w)),
-            }
+        let classifying = n.get(self.plan.recs()).declared_abstract();
+        self.feed(node, classifying, table, &mut scratch.work)?;
+        let got = if classifying {
+            interp::classify(n, bytes, &self.plan, &mut scratch.work)
         } else {
-            interp::decode(n, bytes, &self.plan, &mut scratch.work)
+            Ok(interp::decode(n, bytes, &self.plan, &mut scratch.work))
         };
+        scratch.work.fed = false;
+        let got = got.map_err(RunError::Unsupported)?;
         Ok(match got {
             Ok(d) => Measured::Length(d.used),
             // Such a packet may start there, but can't be decoded.
@@ -3398,7 +3455,48 @@ impl Mission {
         bytes: &[u8],
         scratch: &mut Scratch,
     ) -> Result<NodeId, RunError> {
-        self.unpack_as(node, bytes, scratch, false)
+        self.unpack_as(node, bytes, None, scratch, false)
+    }
+
+    /// Unpacks a packet as [`Mission::unpack`] does, reading each value
+    /// a condition reads that the packet doesn't carry -- an
+    /// IncludeCondition's, a RestrictionCriteria's, a context
+    /// calibrator's, a DiscreteLookup's, and those of the packet's alarms
+    /// and ValidityConditions -- from a current value table (CVT), as the
+    /// parameter's last recorded value, as the Green Book reads such a
+    /// reference (CCSDS 660.1-G-2, 3.4.4, p. 3-18; undefined 168). The
+    /// values are copied from the table as the packet is unpacked, so
+    /// that every condition of the packet, those that [`Mission::judge`],
+    /// [`Mission::validity`], [`Mission::alarms`] and
+    /// [`Mission::monitor_alarms`] evaluate afterwards too, reads one
+    /// state of the table; commit the scratch to the table afterwards,
+    /// once the guard is dropped. Nothing allocates.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `bytes`   - The packet.
+    /// * `cvt`     - The table, read through a guard held for the call,
+    ///               such as [`Cvt::read`] gives.
+    /// * `scratch` - Where its values go; what it held before is replaced.
+    ///
+    /// # Returns
+    ///
+    /// The concrete container or meta-command it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::unpack`]'s; Foreign for a table of another mission.
+    ///
+    /// [`Cvt::read`]: crate::dynxtce::Cvt::read
+    pub fn unpack_with(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        cvt: &impl CvtLook,
+        scratch: &mut Scratch,
+    ) -> Result<NodeId, RunError> {
+        self.unpack_as(node, bytes, Some(cvt.store()), scratch, false)
     }
 
     /// Recognises and unpacks a packet from a container or meta-command,
@@ -3430,16 +3528,100 @@ impl Mission {
         bytes: &[u8],
         scratch: &mut Scratch,
     ) -> Result<NodeId, RunError> {
-        self.unpack_as(node, bytes, scratch, true)
+        self.unpack_as(node, bytes, None, scratch, true)
     }
 
-    /// Unpacks a packet into a scratch, for [`Mission::unpack`] and
-    /// [`Mission::classify`].
+    /// Recognises and unpacks a packet as [`Mission::classify`] does,
+    /// reading what its conditions read that the packet doesn't carry
+    /// from a current value table (CVT), as [`Mission::unpack_with`]
+    /// does.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command to start from.
+    /// * `bytes`   - The packet.
+    /// * `cvt`     - The table, read through a guard held for the call.
+    /// * `scratch` - Where its values go; what it held before is replaced.
+    ///
+    /// # Returns
+    ///
+    /// The concrete container or meta-command it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::unpack_with`]'s.
+    pub fn classify_with(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        cvt: &impl CvtLook,
+        scratch: &mut Scratch,
+    ) -> Result<NodeId, RunError> {
+        self.unpack_as(node, bytes, Some(cvt.store()), scratch, true)
+    }
+
+    /// Copies the values that a packet's conditions read from the current
+    /// value table (CVT) into a workspace, before it is decoded or
+    /// encoded, and marks them for decoding to keep; or, given no table,
+    /// refuses a packet whose conditions read one. Copying allocates
+    /// nothing: each value's storage has its slot's room.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`     - The container or meta-command.
+    /// * `classify` - Whether the packet is classified among the
+    ///                containers derived from it, whose conditions are
+    ///                read too.
+    /// * `table`    - The table's values, if given.
+    /// * `ws`       - The workspace.
+    ///
+    /// # Errors
+    ///
+    /// Foreign, for a table of another mission; Unsupported, without a
+    /// table, for a packet whose conditions read one, naming the
+    /// functions that take one.
+    fn feed(
+        &self,
+        node: NodeId,
+        classify: bool,
+        table: Option<&Store>,
+        ws: &mut Workspace,
+    ) -> Result<(), RunError> {
+        let Some(store) = table else {
+            let e = &self.nodes[node.index];
+            let needs = if classify { e.table_below } else { e.table };
+            return match needs {
+                Some(w) => Err(RunError::Unsupported(w)),
+                None => Ok(()),
+            };
+        };
+        if store.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        for &(id, slot) in &self.table_slots {
+            match store.values.val(slot as i64) {
+                Some(x) => {
+                    let mut v = ws.vals.take(id);
+                    assign(&mut v, x);
+                    ws.vals.put(id, v);
+                }
+                None => ws.vals.absent(id),
+            }
+        }
+        ws.fed = true;
+        Ok(())
+    }
+
+    /// Unpacks a packet into a scratch, for [`Mission::unpack`],
+    /// [`Mission::classify`] and their `_with` forms.
     ///
     /// # Arguments
     ///
     /// * `node`     - The container or meta-command.
     /// * `bytes`    - The packet.
+    /// * `table`    - The values of the current value table its
+    ///                conditions read, if given; without one, a packet
+    ///                that reads it is refused.
     /// * `scratch`  - Where its values go.
     /// * `classify` - Whether a node that isn't abstract is classified
     ///                among those derived from it, as an abstract one
@@ -3456,6 +3638,7 @@ impl Mission {
         &self,
         node: NodeId,
         bytes: &[u8],
+        table: Option<&Store>,
         scratch: &mut Scratch,
         classify: bool,
     ) -> Result<NodeId, RunError> {
@@ -3467,14 +3650,15 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if classify || n.get(self.plan.recs()).declared_abstract() {
-            match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
-                Ok(d) => d,
-                Err(w) => return Err(RunError::Unsupported(w)),
-            }
+        let classify = classify || n.get(self.plan.recs()).declared_abstract();
+        self.feed(node, classify, table, &mut scratch.work)?;
+        let got = if classify {
+            interp::classify(n, bytes, &self.plan, &mut scratch.work)
         } else {
-            interp::decode(n, bytes, &self.plan, &mut scratch.work)
+            Ok(interp::decode(n, bytes, &self.plan, &mut scratch.work))
         };
+        scratch.work.fed = false;
+        let got = got.map_err(RunError::Unsupported)?;
         let d = got.map_err(|e| self.codec_error(e, &scratch.work))?;
         // The bytes are the packet: any after it are refused unless
         // trailing-data:ignore-trailing (undefined 92).
@@ -4021,6 +4205,48 @@ impl Mission {
         self.whole_by_id.get(&l.id).copied()
     }
 
+    /// Finds, for each container and meta-command, a parameter that
+    /// conditions read from the current value table (CVT) and that a
+    /// packet of it holds more than once, or in an entry with slots of
+    /// its own, such as a repeated one, whose values don't reach the
+    /// parameter's slots: which of them the table records is
+    /// `instance-zero`'s point (contradictory 28; `docs/cvt-design.rst`,
+    /// O1), not yet built for the table, so a commit of such a packet is
+    /// refused.
+    pub(crate) fn find_held_twice(&mut self) {
+        let recs = &self.model.recs;
+        let keys: std::collections::HashSet<&str> = self
+            .model
+            .table_reads
+            .iter()
+            .map(|t| t.local.get(recs).key.as_str())
+            .collect();
+        let mut out = vec![None; self.nodes.len()];
+        if !keys.is_empty() {
+            for (i, n) in self.nodes.iter().enumerate() {
+                let mut seen: Vec<&str> = Vec::new();
+                for (_, f) in &n.node.get(recs).fields {
+                    let l = f.get(recs);
+                    if !keys.contains(l.key.as_str()) {
+                        continue;
+                    }
+                    let own = self.param_run(l);
+                    let plain = self.whole_of(l).is_none()
+                        && matches!(
+                            self.field_run(l),
+                            Some(Run::Slots(f, c)) if Some((f, c)) == own
+                        );
+                    if !plain || seen.contains(&l.key.as_str()) {
+                        out[i] = own.map(|(first, _)| first);
+                        break;
+                    }
+                    seen.push(l.key.as_str());
+                }
+            }
+        }
+        self.held_twice = Arc::new(out);
+    }
+
     /// Gives where a field's value is among the slots: a run of them, as
     /// [`Mission::slot_run`] gives it, or, for an array entry that holds
     /// part of its argument, the argument's slots of its elements.
@@ -4507,7 +4733,36 @@ impl Mission {
         values: &Store,
         out: &'b mut Buffer,
     ) -> Result<&'b [u8], RunError> {
-        self.pack_waiving(node, values, out, &[])
+        self.pack_waiving(node, values, None, out, &[])
+    }
+
+    /// Packs a packet as [`Mission::pack`] does, reading each value a
+    /// condition of it reads that the packet doesn't carry, such as a
+    /// command container entry's IncludeCondition on a parameter, from a
+    /// current value table (CVT), as [`Mission::unpack_with`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values of its fields.
+    /// * `cvt`    - The table, read through a guard held for the call.
+    /// * `out`    - The buffer the bytes go to.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::pack`]'s; Foreign for a table of another mission.
+    pub fn pack_with<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        cvt: &impl CvtLook,
+        out: &'b mut Buffer,
+    ) -> Result<&'b [u8], RunError> {
+        self.pack_waiving(node, values, Some(cvt.store()), out, &[])
     }
 
     /// Packs a packet as [`Mission::pack`] does, but for the criteria it
@@ -4520,6 +4775,9 @@ impl Mission {
     ///
     /// * `node`   - The container or meta-command.
     /// * `values` - The current values.
+    /// * `table`  - The values of the current value table its conditions
+    ///              read, if given; without one, a packet that reads it
+    ///              is refused.
     /// * `out`    - The buffer the bytes go to.
     /// * `waived` - The waived criteria, as [`Mission::step_waivers`]
     ///              gives them.
@@ -4535,6 +4793,7 @@ impl Mission {
         &self,
         node: NodeId,
         values: &Store,
+        table: Option<&Store>,
         out: &'b mut Buffer,
         waived: &[interp::Waiver],
     ) -> Result<&'b [u8], RunError> {
@@ -4544,18 +4803,54 @@ impl Mission {
         if let Some(w) = self.unsupported_reason(node, true) {
             return Err(RunError::Unsupported(w));
         }
-        let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
-        self.gather_fields(n, values, &mut ws, waived)?;
-        self.check_assigned_elements(n, &ws)?;
+        let got = self.pack_fed(node, values, table, &mut ws, out, waived);
+        ws.fed = false;
+        got
+    }
+
+    /// Packs a packet, for [`Mission::pack_waiving`], copying in the
+    /// values its conditions read from a current value table once its
+    /// fields' values are gathered.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values of its fields.
+    /// * `table`  - The values of the current value table, if given.
+    /// * `ws`     - The store's workspace, locked.
+    /// * `out`    - The buffer the bytes go to.
+    /// * `waived` - The waived criteria.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::pack_with`]'s.
+    fn pack_fed<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        table: Option<&Store>,
+        ws: &mut Workspace,
+        out: &'b mut Buffer,
+        waived: &[interp::Waiver],
+    ) -> Result<&'b [u8], RunError> {
+        let n = &self.nodes[node.index].node;
+        self.gather_fields(n, values, ws, waived)?;
+        // Gathering makes every other value absent.
+        self.feed(node, false, table, ws)?;
+        self.check_assigned_elements(n, ws)?;
         self.check_fixed(node.index, values, &ws.vals, waived)?;
-        self.check_entries(node.index, n, values, &ws)?;
-        let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
+        self.check_entries(node.index, n, values, ws)?;
+        let bytes = match interp::encode(n, &self.plan, ws, out) {
             Ok(b) => b,
-            Err(e) => return Err(self.codec_error(e, &ws)),
+            Err(e) => return Err(self.codec_error(e, ws)),
         };
-        self.check_worked_out(n, values, &ws)?;
-        self.check_computed(node.index, n, values, &mut ws, bytes)?;
+        self.check_worked_out(n, values, ws)?;
+        self.check_computed(node.index, n, values, ws, bytes)?;
         Ok(bytes)
     }
 
