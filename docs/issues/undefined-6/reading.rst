@@ -12,7 +12,12 @@
    whatever the order and locations of the entries: a location may skip
    bits that a later entry, placed back over them, occupies, and
    ``unused-bits:reject`` doesn't refuse a packet whose entries, at
-   locations that don't depend on the data, occupy every bit. A string
+   locations that don't depend on the data, occupy every bit. Where
+   entries have an ``IncludeCondition``, they must do so whichever of the
+   conditions hold, each taken as one that may hold or fail, whatever
+   the others do; an entry whose location places it at the bit after the
+   entry before it, with nothing after it, leaves no bit unoccupied
+   either way. A string
    whose size can never be more than its terminator or size tag leaves
    no such space, and is not refused. Decoding checks the bits skipped
    over once the packet is read; it keeps up to eight such gaps waiting

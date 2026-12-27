@@ -590,6 +590,8 @@ fn assignment(
             other_target: None,
             raw: false,
             other_raw: false,
+            fallback: Vec::new(),
+            other_fallback: Vec::new(),
         },
     )))
 }
@@ -686,6 +688,8 @@ fn part_assignment(
                     other_target: None,
                     raw: false,
                     other_raw: false,
+                    fallback: Vec::new(),
+                    other_fallback: Vec::new(),
                 },
             ))
         })
@@ -4015,7 +4019,11 @@ fn settled(t: &Term, recs: &Records) -> bool {
     };
     let c = c.get(recs);
     c.local.get(recs).computed()
-        || (c.op == "==" && c.path.is_empty() && c.other.is_none() && !c.raw)
+        || (c.op == "=="
+            && c.path.is_empty()
+            && c.other.is_none()
+            && !c.raw
+            && !c.picks())
 }
 
 /// Makes the Requires of a RestrictionCriteria in commanding, where, as
@@ -4048,7 +4056,7 @@ pub(crate) fn asserted(
     let fixes = |t: &Term| match t {
         Term::Criterion(c) => {
             let c = c.get(recs);
-            c.op == "==" && c.path.is_empty() && c.other.is_none()
+            c.op == "==" && c.path.is_empty() && c.other.is_none() && !c.picks()
         }
         _ => false,
     };

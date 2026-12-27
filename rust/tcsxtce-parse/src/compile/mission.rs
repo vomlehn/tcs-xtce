@@ -350,7 +350,10 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
 /// # Returns
 ///
 /// The Locals.
-fn chosen_locals(items: &[Item], recs: &Records) -> Vec<Shared<Local>> {
+pub(crate) fn chosen_locals(
+    items: &[Item],
+    recs: &Records,
+) -> Vec<Shared<Local>> {
     let mut out = Vec::new();
     for it in items {
         if let Item::Cond(c) = it {
@@ -2137,11 +2140,14 @@ impl<'a> Compiler<'a> {
                 let c = c.get(&self.recs);
                 // A raw value fixes nothing the packet holds.
                 // Nor does one on a checksum field, which encoding
-                // computes.
+                // computes, or one whose value is read in its place where
+                // the packet leaves it out, as which one it is depends on
+                // what the packet holds.
                 let fixes = c.op == "=="
                     && c.path.is_empty()
                     && c.other.is_none()
                     && !c.raw
+                    && !c.picks()
                     && !c.local.get(&self.recs).computed();
                 if fixes && !has(&fixed, &c.local) {
                     fixed.0.push((c.local, c.value.clone().unwrap()));
