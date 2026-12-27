@@ -350,6 +350,22 @@ The condition of an argument's entry is never read
    Yamcs's leaving the condition out there, and only there. Checked at
    Yamcs 5.14.2.
 
+A constant keeps its first value
+   Yamcs puts the initial value of each parameter whose ``dataSource`` is
+   ``constant`` in its last-value cache when the cache is made
+   (``ProcessorData.java``, lines 137-143), and gives that value for the
+   constant ever after (``LastValueCache.java``, lines 43-45). A packet
+   that holds another value of the constant delivers it to the
+   processor's subscribers (``ParameterProcessorManager.java``, line 256),
+   and the cache then refuses it with an exception (line 258;
+   ``LastValueCache.java``, lines 162-163), which also keeps the values
+   decoded after it in the packet out of the cache; Yamcs logs it. What
+   such a packet means is open in XTCE (`undefined 176
+   <xtce-issues.html#undefined-176>`__); ``--match-implementation
+   constant-changed:yamcs`` copies the delivering and the keeping of the
+   first value, not the exception's side effects. Checked at Yamcs
+   5.14.2.
+
 Alarms
 ------
 

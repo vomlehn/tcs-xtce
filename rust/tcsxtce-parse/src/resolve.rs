@@ -34,7 +34,8 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 5] = [
+pub const NO_REJECT: [&str; 6] = [
+    "constant-changed",
     "excluded-value",
     "missing-terminator",
     "spline-outside",
@@ -809,6 +810,18 @@ pub const ISSUES: &[Issue] = &[
     // `--match-implementation condition-unplaced-argument:yamcs` includes
     // the entry always, as Yamcs skips the IncludeCondition.
     issue("condition-unplaced-argument", &["reject", "argument-value"]),
+    // A packet whose value of a parameter whose ParameterProperties give
+    // dataSource constant differs from its current value, its
+    // initialValue until a current value table keeps another (undefined
+    // 176; the user, 2026-12-26): decoding fails, or the packet's value
+    // is delivered, as tcs-xtce 0, which never read dataSource, did.
+    // `--match-implementation constant-changed:yamcs` delivers it but
+    // keeps the first value as the current one, as Yamcs does.
+    was(
+        "constant-changed",
+        &["runtime-error", "update"],
+        &["update"],
+    ),
     // Which way a meta-command's TransmissionConstraint works
     // (contradictory 64): refused; the command held while its condition is
     // true, as the specification and the schema say; or held until it is
@@ -2063,7 +2076,7 @@ pub struct Departure {
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 17] = [
+pub const DEPARTURES: [Departure; 18] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -2164,6 +2177,16 @@ pub const DEPARTURES: [Departure; 17] = [
         statement: "XTCE doesn't say what a command entry's \
                     IncludeCondition on an argument no entry places \
                     compares (undefined 171)",
+    },
+    // Yamcs keeps a constant parameter's initial value as its current
+    // value whatever a packet holds (undefined 176): its LastValueCache
+    // gives a constant's initial value always.
+    Departure {
+        tag: "constant-changed",
+        implementations: &[("yamcs", "keep-first")],
+        statement: "XTCE doesn't say what a packet that holds a value of a \
+                    constant parameter other than its current value means \
+                    (undefined 176)",
     },
     Departure {
         tag: "polynomial-terms",
@@ -3695,6 +3718,7 @@ mod tests {
         ("command-container-base", "no-extend"),
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
+        ("constant-changed", "update"),
         ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),

@@ -542,7 +542,19 @@ enum {
 	 * ToBinaryTransformAlgorithm to encode it, or the reverse to decode
 	 * it. */
 	XTCE_PK_ONE_WAY = 29,
+	/* When decoding, the value the packet holds of a parameter whose
+	 * ParameterProperties give dataSource constant isn't its current
+	 * value, its initialValue (--resolve-open
+	 * constant-changed:runtime-error, undefined 176): the error's detail
+	 * is the canonical text of that value, its found the start of the
+	 * packet's. */
+	XTCE_PK_CHANGED = 30,
 };
+
+/* The size of an xtce_pk_error's found: the most bytes of a value's
+ * canonical text an error keeps (44), the "..." that marks a cut, and
+ * the NUL after them. */
+#define XTCE_PK_FOUND_SIZE 48
 
 /* An error: what went wrong, and where. */
 typedef struct xtce_pk_error {
@@ -552,8 +564,9 @@ typedef struct xtce_pk_error {
 	const char* field;
 	/* The criterion of a Mismatch, why an Excluded's field is left
 	 * out, the include condition an Undecodable can't test, why an
-	 * Unformattable's value can't be shown, or the operation an
-	 * Undefined applies, a string constant. */
+	 * Unformattable's value can't be shown, the operation an
+	 * Undefined applies, or the canonical text of the value a Changed's
+	 * field must have, a string constant. */
 	const char* detail;
 	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; 0 for
 	 * the others. */
@@ -561,6 +574,10 @@ typedef struct xtce_pk_error {
 	/* For XTCE_PK_PART_WORD, the bits in each word the CRC takes its
 	 * data in; 0 for the others. */
 	size_t word;
+	/* For XTCE_PK_CHANGED, the start of the canonical text of the value
+	 * the packet holds, "..." after it where it was cut, NUL-terminated;
+	 * empty for the others. */
+	uint8_t found[48];
 } xtce_pk_error;
 
 /** Names an error code as every runtime names it.
@@ -4044,6 +4061,24 @@ void xtce_pk_text_label(xtce_pk_text* t, const char* s);
  * @param b  The bytes. */
 void xtce_pk_text_bytes(xtce_pk_text* t, xtce_bytes_ref b);
 #define xtce_pk_text_bytes(t, b, n) xtce_pk_text_bytes((t), XTCE_REF(b, n))
+
+/** Checks, when decoding, that the value a packet holds of a parameter
+ * whose ParameterProperties give dataSource constant is its current
+ * value, its initialValue, by their canonical texts, as code generated
+ * with --resolve-open constant-changed:runtime-error does (undefined
+ * 176), and records an error if it isn't.
+ *
+ * @param t         The canonical text of the packet's value, written into
+ *                  a buffer with room for more than the expected text and
+ *                  more than 60 bytes; a text cut short is longer than
+ *                  the expected one, and so differs.
+ * @param field     The parameter's field, a string constant.
+ * @param expected  The canonical text of its initialValue, a string
+ *                  constant.
+ * @param e         The error to fill in, or NULL to record nothing.
+ * @return          0 if the texts are the same, else XTCE_PK_CHANGED. */
+int xtce_pk_constant(const xtce_pk_text* t, const char* field,
+		     const char* expected, xtce_pk_error* e);
 
 /* Alarms the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -13256,11 +13291,13 @@ typedef struct xtce_dyn_result {
 	 * (COPIES), the criterion, as the mission numbers names
 	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), the
 	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
-	 * is left out, or the include condition that can't be tested, as
-	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED or
-	 * XTCE_PK_UNDECODABLE), or the bits of data a CRC covers (PACKET
-	 * with XTCE_PK_PART_WORD); SIZE_MAX for none, and for the other
-	 * PACKET errors. */
+	 * is left out, the include condition that can't be tested, or the
+	 * canonical text of the value a constant parameter must have, as
+	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED,
+	 * XTCE_PK_UNDECODABLE or XTCE_PK_CHANGED, whose value found the
+	 * scratch holds), or the bits of data a CRC covers (PACKET with
+	 * XTCE_PK_PART_WORD); SIZE_MAX for none, and for the other PACKET
+	 * errors. */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;

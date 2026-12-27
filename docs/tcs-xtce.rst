@@ -2143,8 +2143,10 @@ they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
 criterion in ``detail``, for ``Excluded``, why the field is left out,
 for ``Undecodable``, the include condition that can't be tested, for
-``Unformattable``, why the value can't be shown as text, or for
-``Undefined``, the operation that is undefined and its operand.
+``Unformattable``, why the value can't be shown as text, for
+``Undefined``, the operation that is undefined and its operand, or for
+``Changed``, the constant's current value, with the packet's value in
+``found``.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -2301,6 +2303,15 @@ formats the message.
        as a ``FromBinaryTransformAlgorithm``, or decoding one it gives only
        as a ``ToBinaryTransformAlgorithm``: tcs-xtce doesn't make one
        from the other (``XTCE_PK_ONE_WAY``, 29, in C)
+   * - ``Changed``
+     - With ``--resolve-open constant-changed:runtime-error``, the
+       default, a packet holds a value of a parameter whose
+       ``dataSource`` is ``constant`` other than its current value, its
+       ``initialValue`` (`undefined 176`_; ``XTCE_PK_CHANGED``, 30, in
+       C). ``field`` names the parameter, ``detail`` its current value as
+       text, and ``found`` the packet's value as text, cut to 44 bytes
+       with ``...`` after a longer one; ``found()`` gives it in Rust, and
+       the third item of ``what`` in Python
 
 
 Canonical text
@@ -7335,6 +7346,26 @@ that depart differently.
        is not copied. Without it, ``--resolve-open
        condition-unplaced-argument`` says what such a condition gives
        (`reading-undefined-171`_); the two can't both be given.
+   * - ``constant-changed``
+     - ``yamcs``
+     - Delivers the value a packet holds of a parameter whose
+       ``dataSource`` is ``constant`` for that packet, and keeps the first
+       value, its ``initialValue``, as its current value
+       (``keep-first``), as Yamcs does: its ``ProcessorData`` puts each
+       constant's initial value in the last-value cache when the cache is
+       made (``ProcessorData.java``, lines 137-143), and the cache gives
+       that value for a constant ever after (``LastValueCache.java``,
+       lines 43-45); a decoded value of a constant reaches the
+       processor's subscribers (``ParameterProcessorManager.java``, line
+       256) before the cache refuses to take it, throwing an exception
+       (line 258, and ``LastValueCache.java``, lines 162-163). That
+       exception also keeps the values decoded after the constant in the
+       same packet out of the cache, and Yamcs logs it; neither is copied.
+       A constant with no initial value is left out of the cache, and
+       never has a current value. Checked at Yamcs 5.14.2. Until tcs-xtce
+       keeps a table of current values, it delivers what ``--resolve-open
+       constant-changed:update`` does (`reading-undefined-176`_); the two
+       can't both be given.
    * - ``polynomial-terms``
      - ``yamcs``
      - Reads a ``PolynomialCalibrator`` with two or more ``Term``

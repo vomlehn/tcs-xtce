@@ -1,0 +1,13 @@
+* - ``constant-changed``
+  - ``runtime-error``
+  - Decoding a packet that holds a value of a parameter whose
+    ``dataSource`` is ``constant`` other than its current value, its
+    ``initialValue`` until tcs-xtce keeps a table of current values,
+    fails with ``Changed``, as XTCE doesn't say what such a packet means
+    (`undefined 176`_). A constant with no ``initialValue`` is refused
+    as not supported yet.
+* -
+  - ``update``
+  - The packet's value is delivered; it becomes the parameter's current
+    value once tcs-xtce keeps a table of current values. It was the
+    default before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.

@@ -637,6 +637,104 @@ impl<'a> Compiler<'a> {
         )
     }
 
+    /// Readies, under `--resolve-open constant-changed:runtime-error`
+    /// (undefined 176), the check decoding makes of a parameter whose
+    /// ParameterProperties give dataSource constant, which an entry
+    /// places: that the packet's value is the parameter's current value,
+    /// its initialValue until a current value table keeps another. The
+    /// Green Book calls a constant "an unchanging telemetered value";
+    /// XTCE doesn't say what a packet that holds another value of one
+    /// means. Under `update`, and under `--match-implementation
+    /// constant-changed:yamcs`, which keeps the first value as the
+    /// current one but delivers each packet's, nothing is checked.
+    ///
+    /// # Arguments
+    ///
+    /// * `pref`   - The parameter, as the entry names it.
+    /// * `path`   - The key of the SpaceSystem the entry is written in.
+    /// * `where_` - What the container is, for the message.
+    /// * `entry`  - The entry, such as `entry 2, a ParameterRefEntry of K`.
+    /// * `items`  - The items the entry compiled to, which hold the
+    ///              parameter's value once it is whole.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the reference doesn't resolve; Unsupported where the
+    /// check isn't supported yet: for a parameter with no initialValue,
+    /// whose current value nothing gives until a current value table is
+    /// kept, for an aggregate initialValue that leaves a member without
+    /// a value, and for a float initialValue its encoding can't hold.
+    pub fn placed_constant(
+        &mut self,
+        pref: &str,
+        path: &[String],
+        where_: &str,
+        entry: &str,
+        items: &[Item],
+    ) -> Result<()> {
+        use x::TelemetryDataSourceType as T;
+        const TAG: &str = "constant-changed";
+        let pkey = self.resolve_param(pref, path)?;
+        let source = self
+            .params
+            .get(&pkey)
+            .and_then(|(_, p)| p.parameter_properties.as_ref())
+            .and_then(|pp| pp.data_source);
+        if source != Some(T::Constant)
+            || !self.resolve.is(TAG, "runtime-error")
+            || self.resolve.departs(TAG).is_some()
+        {
+            return Ok(());
+        }
+        let key = qname(&pkey);
+        let locals: Vec<Shared<Local>> = walk(items, true, &self.recs)
+            .into_iter()
+            .filter_map(|it| match it {
+                Item::Value(v) if v.local.get(&self.recs).key == key => {
+                    Some(v.local)
+                }
+                _ => None,
+            })
+            .collect();
+        let what = format!(
+            "{where_}: {entry} places parameter {key}, whose \
+             ParameterProperties give dataSource=\"constant\""
+        );
+        let relax = format!(
+            "\u{2}--resolve-open {TAG}:runtime-error checks that a \
+             packet's value of it is its current value (undefined 176), \
+             and tcs-xtce doesn't support that check here yet: give \
+             \u{1}--resolve-open {TAG}:update to take each packet's value \
+             instead"
+        );
+        for lc in locals {
+            let l = lc.get(&self.recs);
+            let vt = l.vt().clone();
+            let Some(initial) = l.initial.clone() else {
+                return unsupported(format!(
+                    "{what}, and no initialValue, so it has no current \
+                     value until a current value table keeps one, which \
+                     tcs-xtce doesn't yet. {relax}"
+                ));
+            };
+            if let Some(gap) = unset_member(&vt, &initial) {
+                return unsupported(format!(
+                    "{what}, whose initialValue gives member {gap} no \
+                     value, so its current value is incomplete. {relax}"
+                ));
+            }
+            if let Some(why) = float_unheld(&vt, &initial) {
+                return unsupported(format!("{what}, {why}. {relax}"));
+            }
+            let mut v = crate::dynxtce::interp::template(&vt);
+            crate::dynxtce::interp::lit_assign(&mut v, &vt, &initial);
+            let mut text = String::new();
+            crate::dynxtce::interp::describe(&vt, &v, &mut text);
+            lc.get_mut(&mut self.recs).constant = Some(text);
+        }
+        Ok(())
+    }
+
     /// Applies `--resolve-open derived-transform-span` (undefined 160) to
     /// a container with transform algorithms that inherits entries from
     /// its bases, or, abstract and included, has the containers derived
@@ -1397,6 +1495,7 @@ impl<'a> Compiler<'a> {
             {
                 let entry = entry_text(n + 1, en.kind, en.name);
                 self.placed_source(pref, path, &where_, &entry)?;
+                self.placed_constant(pref, path, &where_, &entry, &out)?;
             }
             let refuse = self.resolve.is("overlap", "runtime-error");
             let after = self.resolve.is("next-self-sized", "after-previous");
@@ -4085,6 +4184,7 @@ impl<'a> Compiler<'a> {
                 whole: None,
                 withheld: false,
                 zero_fill: false,
+                constant: None,
             },
         );
         // The member of each value so far, by its Local's address, in order.
@@ -5578,4 +5678,91 @@ fn copy_inputs<T>(name: &str, what: &str) -> Result<T> {
          Limitations in the manual): remove the InputSet, or don't repeat \
          the container"
     ))
+}
+
+/// Finds the first member an aggregate initialValue gives no value, at
+/// any depth, for `--resolve-open constant-changed:runtime-error`
+/// (undefined 176), whose current value must be whole.
+///
+/// # Arguments
+///
+/// * `vt` - The type of the value.
+/// * `v`  - The initialValue.
+///
+/// # Returns
+///
+/// The member's path from the value, its members' names joined by `.`
+/// and an element's index in brackets, such as `Hi` or `[1].Hi`, or
+/// `None` if every member has a value.
+fn unset_member(vt: &VType, v: &Lit) -> Option<String> {
+    match (&vt.enc, v) {
+        (Encoding::Aggregate(e), Lit::Aggregate(ms)) => {
+            e.members.iter().zip(ms).find_map(|(m, x)| match x {
+                None => Some(m.name.clone()),
+                Some(x) => unset_member(&m.vtype, x)
+                    .map(|rest| join_member(&m.name, &rest)),
+            })
+        }
+        (Encoding::Array(e), Lit::Array(xs)) => {
+            xs.iter().enumerate().find_map(|(i, x)| {
+                unset_member(&e.elem, x)
+                    .map(|rest| join_member(&format!("[{i}]"), &rest))
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Joins a step of a member's path to the rest of it.
+///
+/// # Arguments
+///
+/// * `step` - The step: a member's name or an element's index.
+/// * `rest` - The rest of the path.
+///
+/// # Returns
+///
+/// The path: `rest` after `step`, with a `.` between them where `rest`
+/// names a member.
+fn join_member(step: &str, rest: &str) -> String {
+    if rest.starts_with('[') {
+        format!("{step}{rest}")
+    } else {
+        format!("{step}.{rest}")
+    }
+}
+
+/// Says why a float initialValue can't be the value a packet holds, for
+/// `--resolve-open constant-changed:runtime-error` (undefined 176): an
+/// IEEE 754 encoding of 32 bits that can't hold it exactly, or a float
+/// encoding other than IEEE 754 of 32 or 64 bits, whose values tcs-xtce
+/// doesn't yet compare with an initialValue.
+///
+/// # Arguments
+///
+/// * `vt`      - The parameter's type.
+/// * `initial` - Its initialValue.
+///
+/// # Returns
+///
+/// Why, or `None` if the encoding can hold it, or it isn't a float with
+/// a float encoding.
+fn float_unheld(vt: &VType, initial: &Lit) -> Option<String> {
+    let (Encoding::Float(e), Lit::Float(x)) = (&vt.enc, initial) else {
+        return None;
+    };
+    if !e.native() {
+        return Some(format!(
+            "whose {} encoding of {} bits tcs-xtce doesn't yet compare with \
+             its initialValue",
+            e.fmt, e.bits
+        ));
+    }
+    if e.bits == 32 && (*x as f32) as f64 != *x && !x.is_nan() {
+        return Some(format!(
+            "whose initialValue, {x}, its 32-bit IEEE 754 encoding can't \
+             hold exactly, so no packet can hold it"
+        ));
+    }
+    None
 }

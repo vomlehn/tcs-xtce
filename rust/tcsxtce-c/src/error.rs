@@ -105,6 +105,16 @@ pub const XTCE_PK_PART_WORD: c_int = 28;
 /// way: a FromBinaryTransformAlgorithm and no ToBinaryTransformAlgorithm
 /// to encode it, or the reverse to decode it.
 pub const XTCE_PK_ONE_WAY: c_int = 29;
+/// When decoding, the value the packet holds of a parameter whose
+/// ParameterProperties give dataSource `constant` isn't its current
+/// value, its initialValue (`--resolve-open
+/// constant-changed:runtime-error`, undefined 176): `detail` is the
+/// canonical text of that value, `found` the start of the packet's.
+pub const XTCE_PK_CHANGED: c_int = 30;
+
+/// The size of [`xtce_pk_error::found`]: the most bytes of a value's text
+/// an error keeps, the `...` that marks a cut, and the NUL after them.
+pub const XTCE_PK_FOUND_SIZE: usize = packet::FOUND_ROOM + 1;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -127,6 +137,37 @@ pub struct xtce_pk_error {
     /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
     /// data in; 0 for the others.
     pub word: usize,
+    /// For `XTCE_PK_CHANGED`, the start of the canonical text of the
+    /// value the packet holds, `...` after it where it was cut,
+    /// NUL-terminated; empty for the others.
+    pub found: [u8; XTCE_PK_FOUND_SIZE],
+}
+
+/// Gives the text of the value an error found, as C holds it.
+///
+/// # Arguments
+///
+/// * `found` - The error's `found`.
+///
+/// # Returns
+///
+/// The text, up to its NUL; empty if it isn't UTF-8, which only a caller
+/// that wrote into it itself can make it.
+fn found_text(found: &[u8]) -> &str {
+    let end = found.iter().position(|&b| b == 0).unwrap_or(found.len());
+    core::str::from_utf8(&found[..end]).unwrap_or("")
+}
+
+/// Puts the text of the value an error found where C holds it.
+///
+/// # Arguments
+///
+/// * `found` - The error's `found`.
+/// * `text`  - The text, at most [`packet::FOUND_ROOM`] bytes.
+fn set_found(found: &mut [u8; XTCE_PK_FOUND_SIZE], text: &str) {
+    *found = [0; XTCE_PK_FOUND_SIZE];
+    let n = text.len().min(packet::FOUND_ROOM);
+    found[..n].copy_from_slice(&text.as_bytes()[..n]);
 }
 
 /// Gives the C name of a field name that the Rust runtime chose itself,
@@ -278,6 +319,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         }
         PacketError::PartWord { field, .. } => (XTCE_PK_PART_WORD, field, None),
         PacketError::OneWay { field } => (XTCE_PK_ONE_WAY, field, None),
+        PacketError::Changed {
+            field, expected, ..
+        } => (XTCE_PK_CHANGED, field, Some(expected)),
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -311,6 +355,7 @@ pub fn record(
         err.field = c_name(field, f);
         err.detail = detail.and_then(|d| c_name(d, None));
         (err.bits, err.word) = e.numbers();
+        set_found(&mut err.found, e.found());
     }
     code
 }
@@ -408,6 +453,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_PERCENT_OF_ZERO => c!("PercentOfZero"),
         XTCE_PK_PART_WORD => c!("PartWord"),
         XTCE_PK_ONE_WAY => c!("OneWay"),
+        XTCE_PK_CHANGED => c!("Changed"),
         _ => c!("Unknown"),
     }
 }
@@ -471,6 +517,11 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             word: e.word,
         },
         XTCE_PK_ONE_WAY => PacketError::OneWay { field },
+        XTCE_PK_CHANGED => PacketError::Changed {
+            field,
+            expected: e.detail.map_or("", |d| d.to_str()),
+            found: packet::Found::shown(found_text(&e.found)),
+        },
         _ => return None,
     })
 }
@@ -530,8 +581,65 @@ pub fn xtce_pk_fail(
         e.detail = detail;
         e.bits = 0;
         e.word = 0;
+        e.found = [0; XTCE_PK_FOUND_SIZE];
     }
     code
+}
+
+/// Checks, when decoding, that the value a packet holds of a parameter
+/// whose ParameterProperties give dataSource `constant` is its current
+/// value, its initialValue, by their canonical texts, as C code generated
+/// with `--resolve-open constant-changed:runtime-error` does (undefined
+/// 176), and records an error if it isn't.
+///
+/// # Arguments
+///
+/// * `t`        - The canonical text of the packet's value, written into
+///                a buffer with room for more than the expected text and
+///                more than `XTCE_PK_FOUND_MAX` bytes; a text cut short
+///                is longer than the expected one, and so differs.
+/// * `field`    - The parameter's field, a string constant.
+/// * `expected` - The canonical text of its initialValue, a string
+///                constant.
+/// * `e`        - The error to fill in, or NULL to record nothing.
+///
+/// # Returns
+///
+/// `XTCE_PK_OK` if the texts are the same, else `XTCE_PK_CHANGED`.
+#[ffi_export]
+pub fn xtce_pk_constant<'a>(
+    t: &'a crate::text::xtce_pk_text<'a>,
+    field: Name,
+    expected: char_p::Ref<'static>,
+    e: Option<&mut xtce_pk_error>,
+) -> c_int {
+    let held = t.len.min(t.buf.len().saturating_sub(1));
+    let bytes = &t.buf[..held];
+    // A text cut short may end inside a character: what comes before it.
+    let text = match core::str::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(x) => core::str::from_utf8(&bytes[..x.valid_up_to()]).unwrap_or(""),
+    };
+    let mut same = packet::SameText::new(expected.to_str());
+    // Writing to a SameText never fails.
+    let _ = same.write_str(text);
+    if held < t.len {
+        // The buffer has room for all of the expected text, so a text it
+        // couldn't hold is another.
+        same.goes_on();
+    }
+    let Some(found) = same.changed() else {
+        return XTCE_PK_OK;
+    };
+    if let Some(e) = e {
+        e.code = XTCE_PK_CHANGED;
+        e.field = field;
+        e.detail = Some(expected);
+        e.bits = 0;
+        e.word = 0;
+        set_found(&mut e.found, found.as_str());
+    }
+    XTCE_PK_CHANGED
 }
 
 #[cfg(test)]
@@ -542,7 +650,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 29] = [
+        const MAPPED: [&str; 30] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -572,6 +680,7 @@ mod tests {
             "Trailing",
             "PartWord",
             "OneWay",
+            "Changed",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

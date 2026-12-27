@@ -678,6 +678,20 @@ compares an argument no entry places, what it gives is open in XTCE
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">condition-unplaced-argument:yamcs</span></tt> copies
 Yamcs's leaving the condition out there, and only there. Checked at
 Yamcs 5.14.2.</dd>
+<dt>A constant keeps its first value</dt>
+<dd>Yamcs puts the initial value of each parameter whose <tt class="docutils literal">dataSource</tt> is
+<tt class="docutils literal">constant</tt> in its last-value cache when the cache is made
+(<tt class="docutils literal">ProcessorData.java</tt>, lines 137-143), and gives that value for the
+constant ever after (<tt class="docutils literal">LastValueCache.java</tt>, lines 43-45). A packet
+that holds another value of the constant delivers it to the
+processor's subscribers (<tt class="docutils literal">ParameterProcessorManager.java</tt>, line 256),
+and the cache then refuses it with an exception (line 258;
+<tt class="docutils literal">LastValueCache.java</tt>, lines 162-163), which also keeps the values
+decoded after it in the packet out of the cache; Yamcs logs it. What
+such a packet means is open in XTCE (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>); <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">constant-changed:yamcs</span></tt> copies the delivering and the keeping of the
+first value, not the exception's side effects. Checked at Yamcs
+5.14.2.</dd>
 </dl>
 </div>
 <div class="section" id="alarms">

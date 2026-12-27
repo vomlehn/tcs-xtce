@@ -3905,6 +3905,15 @@ pub struct Local {
     /// argument-no-value:zero` reads undefined 37. Not part of the
     /// canonical text: the readings in force give it.
     pub zero_fill: bool,
+    /// For the value of a parameter whose ParameterProperties give
+    /// dataSource `constant`, under `--resolve-open
+    /// constant-changed:runtime-error` (undefined 176): the text every
+    /// runtime's describe writes of its current value, its initialValue,
+    /// which decoding compares with the text of the value the packet
+    /// holds, failing with Changed where they differ. `None` for every
+    /// other value. Not part of the model the parsers compare: the
+    /// readings in force give it.
+    pub constant: Option<String>,
 }
 shared_record!(
     Local,

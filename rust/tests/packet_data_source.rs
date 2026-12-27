@@ -250,9 +250,17 @@ fn the_default_refuses_each_source_not_telemetered() {
 fn a_telemetered_constant_or_unsourced_parameter_is_no_part_of_it() {
     // The Green Book calls a constant "an unchanging telemetered value"
     // (4.3.3.6), and a parameter with no dataSource is telemetered.
+    // Whether a constant's value may change is undefined 176's, which
+    // constant-changed:update leaves out of this.
     let text = doc(&(entry("A") + &entry("T") + &entry("K")));
     assert_eq!(
-        decoded(&text, "", "", &[1, 2, 3], &["A", "T", "K"]),
+        decoded(
+            &text,
+            "constant-changed:update",
+            "",
+            &[1, 2, 3],
+            &["A", "T", "K"]
+        ),
         "A=1 T=2 K=3"
     );
 }
