@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Entries with a RepeatEntry whose count may be above 1, located back
+     from their container's end or from the next entry, for the readings
+     of which copy the location places (undefined 177), the resolve-open
+     repeat-back-location: under last-copy the copies, with the gaps
+     between them, end at the location; under first-copy the first copy
+     ends there and the others follow it. The Makefile generates its Rust
+     with each of the two; rust/tests/repeat_back_location.rs tests the
+     Rust, generates its C and Python and reads it into the run-time codec
+     itself. Under repeat-back-location:reject, the default, the mission is
+     refused. Every value is an unsigned byte, and each RepeatEntry's Count
+     is the number of copies (repeat-count:count-all, contradictory 15).
+
+     EndBox, 8 bytes, holds H, then two copies of R a byte apart, located
+     2 bytes from its end. EndTail, a packet whose size varies, holds H,
+     then two copies of R a byte apart, located 2 bytes from its end.
+     NextBack holds H, two copies of R a byte apart, located 2 bytes
+     before T, and T in its last byte, placed from its start. NextGap holds
+     H, two copies of R a byte apart, located 3 bytes before T, which
+     follows them. CellBox, 4 bytes, holds two copies of included
+     container Cell, of C, located a byte from its end. DynBox, 6 bytes,
+     holds N, then N copies of D, located 2 bytes from its end. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Back">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="C" parameterTypeRef="U8"/>
+      <Parameter name="D" parameterTypeRef="U8"/>
+      <Parameter name="H" parameterTypeRef="U8"/>
+      <Parameter name="N" parameterTypeRef="U8"/>
+      <Parameter name="R" parameterTypeRef="U8"/>
+      <Parameter name="T" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="EndBox">
+        <BinaryEncoding>
+          <SizeInBits><FixedValue>64</FixedValue></SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="R">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>16</FixedValue>
+            </LocationInContainerInBits>
+            <RepeatEntry>
+              <Count><FixedValue>2</FixedValue></Count>
+              <Offset><FixedValue>8</FixedValue></Offset>
+            </RepeatEntry>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="EndTail">
+        <EntryList>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="R">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>16</FixedValue>
+            </LocationInContainerInBits>
+            <RepeatEntry>
+              <Count><FixedValue>2</FixedValue></Count>
+              <Offset><FixedValue>8</FixedValue></Offset>
+            </RepeatEntry>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NextBack">
+        <EntryList>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="R">
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <FixedValue>16</FixedValue>
+            </LocationInContainerInBits>
+            <RepeatEntry>
+              <Count><FixedValue>2</FixedValue></Count>
+              <Offset><FixedValue>8</FixedValue></Offset>
+            </RepeatEntry>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="T">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>56</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NextGap">
+        <EntryList>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="R">
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <FixedValue>24</FixedValue>
+            </LocationInContainerInBits>
+            <RepeatEntry>
+              <Count><FixedValue>2</FixedValue></Count>
+              <Offset><FixedValue>8</FixedValue></Offset>
+            </RepeatEntry>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="T"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Cell">
+        <EntryList>
+          <ParameterRefEntry parameterRef="C"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CellBox">
+        <BinaryEncoding>
+          <SizeInBits><FixedValue>32</FixedValue></SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ContainerRefEntry containerRef="Cell">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>8</FixedValue>
+            </LocationInContainerInBits>
+            <RepeatEntry>
+              <Count><FixedValue>2</FixedValue></Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="DynBox">
+        <BinaryEncoding>
+          <SizeInBits><FixedValue>48</FixedValue></SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="D">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>16</FixedValue>
+            </LocationInContainerInBits>
+            <RepeatEntry>
+              <Count>
+                <DynamicValue>
+                  <ParameterInstanceRef parameterRef="N"/>
+                </DynamicValue>
+              </Count>
+            </RepeatEntry>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

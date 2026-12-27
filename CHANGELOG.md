@@ -213,6 +213,14 @@ fail; each says how to get the old behaviour back where there is a way.
   that does so, which 0.8.1 refused as invalid, follows the same point,
   and under `last-wins` (and so `tcsxtce-0`) the step sends the last
   value. ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
+- An entry with a `RepeatEntry` whose count may be above 1, located from
+  its container's end or from the next entry, is refused by default, as
+  XTCE doesn't say whether the location gives the end of its last copy or
+  of its first (undefined 177, in [the issues document][issues]); 0.8.1
+  ended the run of copies there. Give `--resolve-open
+  repeat-back-location:last-copy`, which `repeat-back-location:tcsxtce-0`
+  and `all:tcsxtce-0` give, to read it as before.
+  ([#327](https://github.com/vomlehn/tcs-xtce/pull/327))
 
 ### Added
 
@@ -466,6 +474,20 @@ fail; each says how to get the old behaviour back where there is a way.
   block-step-values` part by part, and a part an assignment fixes
   follows `block-step-override`.
   ([#324](https://github.com/vomlehn/tcs-xtce/pull/324))
+
+- `--resolve-open repeat-back-location:first-copy` reads a location from
+  the container's end or the next entry of an entry with a `RepeatEntry`
+  as the end of its first copy, the others following it (undefined 177).
+  ([#327](https://github.com/vomlehn/tcs-xtce/pull/327))
+- `--resolve-open abstract-packet-check` (undefined 178): under
+  `abstract-packet:pack`, an abstract container with a check whose field
+  only the containers derived from it hold is refused by default as
+  unsupported, where it was refused as invalid before; `runtime-error`
+  makes decoding or encoding a packet of that container alone fail with
+  `Mismatch`, naming the check and its field; `ignore` reads and writes
+  such a packet without the check, with a warning. Each holds in the
+  generated Rust, C and Python and in the run-time codec.
+  ([#327](https://github.com/vomlehn/tcs-xtce/pull/327))
 
 ### Fixed
 

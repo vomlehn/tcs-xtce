@@ -18,8 +18,8 @@ use super::{qname, AlgorithmDef, Bin, Compiler};
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, walk_copies, Check, CheckPart, Encoding, Input,
-    IntEnc, Item, Key, Local, Mark, Node, Require, Result, Spec, Term,
+    invalid, unsupported, walk, walk_copies, AnyOf, Check, CheckPart, Encoding,
+    Input, IntEnc, Item, Key, Local, Mark, Node, Require, Result, Spec, Term,
     Transform, VType,
 };
 use std::sync::Arc;
@@ -73,21 +73,38 @@ fn unplaced_checks(be: Bin<'_>) -> Vec<String> {
     use x::ErrorDetectCorrectChoice as E;
     edc.items
         .iter()
-        .filter_map(|ch| match ch {
-            E::Checksum(c) if c.parameter_ref.is_none() => {
-                Some(format!("Checksum {}", c.name))
-            }
-            E::CRC(c) if c.parameter_ref.is_none() => {
-                Some(format!("{}-bit CRC", c.width))
-            }
-            E::XOR(c) if c.parameter_ref.is_none() => Some("XOR".to_string()),
-            E::Parity(c) if c.parameter_ref.is_none() => {
-                Some("Parity".to_string())
-            }
-            _ => None,
+        .filter(|ch| match ch {
+            E::Checksum(c) => c.parameter_ref.is_none(),
+            E::CRC(c) => c.parameter_ref.is_none(),
+            E::XOR(c) => c.parameter_ref.is_none(),
+            E::Parity(c) => c.parameter_ref.is_none(),
         })
+        .map(check_label)
         .collect()
 }
+
+/// Names an ErrorDetectCorrect item as messages name it.
+///
+/// # Arguments
+///
+/// * `ch` - The item.
+///
+/// # Returns
+///
+/// Its name, such as `Checksum sum8`, `16-bit CRC`, `XOR` or `Parity`.
+fn check_label(ch: &x::ErrorDetectCorrectChoice) -> String {
+    use x::ErrorDetectCorrectChoice as E;
+    match ch {
+        E::Checksum(c) => format!("Checksum {}", c.name),
+        E::CRC(c) => format!("{}-bit CRC", c.width),
+        E::XOR(_) => "XOR".to_string(),
+        E::Parity(_) => "Parity".to_string(),
+    }
+}
+
+/// The `--resolve-open` tag of a check that an abstract container packed
+/// as a packet of its own doesn't place (undefined 178).
+const ABSTRACT_CHECK: &str = "abstract-packet-check";
 
 /// Refuses a check from outside a transformed container, on a field
 /// inside it, whose bits cover the container's bytes, as `--resolve-open
@@ -1163,6 +1180,9 @@ impl<'a> Compiler<'a> {
             let key = n.get(&self.recs).key.clone();
             let mut group = Vec::new();
             for (name, v) in edc_items(sc) {
+                if !self.alone_check(node, v, &path, &below, where_)? {
+                    continue;
+                }
                 let c = self.check(
                     name, v, &path, &below, 0, None, &key, where_, true,
                 )?;
@@ -1336,6 +1356,113 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(out)
+    }
+
+    /// Settles a check of a container in the inheritance chain of an
+    /// abstract container or meta-command that `--resolve-open
+    /// abstract-packet:pack` makes a packet of its own (contradictory 61),
+    /// whose field it doesn't place, as only those derived from it may
+    /// (undefined 178): `--resolve-open abstract-packet-check:reject`
+    /// refuses it; `runtime-error` makes decoding or encoding a packet
+    /// that is that container alone fail, naming the check and its field,
+    /// with a Require that never holds among the items it has only as the
+    /// packet; and `ignore` reads and writes such a packet without the
+    /// check, with a warning, as `check-location:ignore` does a check
+    /// that names no field (undefined 104).
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet whose checks are being compiled.
+    /// * `v`      - The check.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `scope`  - The values its field may be among.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether the check is made in the packet: false where its field
+    /// isn't there and a reading other than `reject` leaves it out.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `abstract-packet-check:reject`; or if the
+    /// field's reference doesn't resolve.
+    fn alone_check(
+        &mut self,
+        node: &Shared<Node>,
+        v: &x::ErrorDetectCorrectChoice,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<bool> {
+        if !node.get(&self.recs).abstract_packet {
+            return Ok(true);
+        }
+        use x::ErrorDetectCorrectChoice as E;
+        let pref = match v {
+            E::Checksum(c) => &c.parameter_ref,
+            E::CRC(c) => &c.parameter_ref,
+            E::XOR(c) => &c.parameter_ref,
+            E::Parity(c) => &c.parameter_ref,
+        };
+        let pk =
+            self.resolve_param(pref.as_deref().expect("a parameter"), path)?;
+        let pkey = qname(&pk);
+        if scope.iter().any(|l| l.get(&self.recs).key == pkey) {
+            return Ok(true);
+        }
+        let what = format!(
+            "its {} has its value in parameter {pkey}, which only the \
+             containers derived from it may hold",
+            check_label(v)
+        );
+        if self.resolve.is(ABSTRACT_CHECK, "reject") {
+            return crate::resolve::rejected(
+                ABSTRACT_CHECK,
+                where_,
+                &format!(
+                    "{what}, and \x02--resolve-open abstract-packet:pack \
+                     makes it a packet of its own entries, without that \
+                     field; XTCE doesn't say what such a packet does with \
+                     the check (undefined 178)"
+                ),
+            );
+        }
+        if self.resolve.is(ABSTRACT_CHECK, "ignore") {
+            self.warn(format!(
+                "{where_}: {what}; under \x02--resolve-open \
+                 abstract-packet-check:ignore a packet that is this \
+                 container alone is read and written without the check, \
+                 which is neither computed nor verified"
+            ));
+            return Ok(false);
+        }
+        // runtime-error: a packet that is it alone can't be checked.
+        let key = node.get(&self.recs).key.clone();
+        let never = Shared::new(
+            &mut self.recs,
+            AnyOf {
+                terms: Vec::new(),
+                text: String::new(),
+            },
+        );
+        let fail = Item::Require(Require {
+            criteria: vec![Term::AnyOf(never)],
+            container: key,
+            text: format!(
+                "the field {pkey} of its {}, which only the containers \
+                 derived from it hold, so that a packet that is it alone \
+                 can't be checked (\x02--resolve-open \
+                 abstract-packet-check:runtime-error)",
+                check_label(v)
+            ),
+            fixes: false,
+            late: false,
+            in_command_metadata: false,
+            assigned: Vec::new(),
+        });
+        node.get_mut(&mut self.recs).own_items.insert(0, fail);
+        Ok(false)
     }
 
     /// Binds the inputs of a custom checksum checked when the packet ends

@@ -595,6 +595,18 @@ reported too, where the Element Description says &quot;Abstract containers
 do not create concrete instances or new entities themselves&quot;
 (660.1-G-2, 4.3.4.9.5.2, p. 4-152), and a packet that two derived
 containers match is reported as both.</dd>
+<dt>A container's checks are never made</dt>
+<dd>A container's <tt class="docutils literal">BinaryEncoding</tt> is read only for its size
+(<tt class="docutils literal">XtceStaxReader.readSequenceContainer</tt>, lines 2482 to 2484, checked
+at Yamcs 5.14.2): its <tt class="docutils literal">ErrorDetectCorrect</tt> checks are neither
+verified when decoding nor computed when encoding, though the schema
+says the check is &quot;used with this container&quot;. So an abstract container
+that Yamcs reports as a packet (see above) whose check's field only the
+containers derived from it hold, where XTCE says nothing of what such a
+packet does with the check (<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>), is read without it, as
+tcs-xtce's <tt class="docutils literal"><span class="pre">abstract-packet-check:ignore</span></tt> reads it, but with no
+warning; tcs-xtce offers no <tt class="docutils literal"><span class="pre">--match-implementation</span></tt> for it, as
+Yamcs never makes any container's checks.</dd>
 <dt>Instance 0</dt>
 <dd>Since Yamcs 5.10.4 each reference counts its instance from where its
 <tt class="docutils literal">relativeTo</tt> says, and the reader sets it by the element: a

@@ -4413,6 +4413,9 @@ impl Plan {
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
+            // And those it has only as the packet, such as the Require
+            // that fails one that can't be checked alone (undefined 178).
+            p.register_items(&m.own_items, recs);
             // A value whose alarm a monitor can't judge is named.
             for site in &m.alarms {
                 p.register(&site.xtce);

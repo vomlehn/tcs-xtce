@@ -4850,6 +4850,17 @@ Locations
    demo's ``Tail`` packet has ``TailSum`` a byte before the end of a
    packet whose size varies.
 
+   An entry with a ``RepeatEntry`` whose count may be above 1 (a fixed
+   count above 1, or one a value gives), located from its container's end
+   or from the next entry, is refused by default, as XTCE doesn't say
+   which copy's end the location gives (`reading-undefined-177`_).
+   ``--resolve-open repeat-back-location:last-copy`` ends the run of
+   copies there, with the gaps between them, as a value of an array type
+   ends, which is what the paragraphs above describe and how tcs-xtce 0
+   read it; the demo reads its ``EndSegBlock``, ``EndSegs`` and
+   ``VaryBlock`` so. ``first-copy`` ends the first copy there, the others
+   following it.
+
    ``containerStart`` is the start of the
    packet for inherited entries, and the inclusion point for entries of
    an included container. That follows the annotation of

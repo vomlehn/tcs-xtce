@@ -75,6 +75,9 @@ __pycache__/
 /rust/tests/mission/assign_parts.rs
 /rust/tests/mission/binary_alarm*.rs
 /rust/tests/mission/repeat_encode_*.rs
+/rust/tests/mission/repeat_back_*.rs
+/rust/tests/mission/abstract_check_*.rs
+/rust/tests/mission/*.rs.err
 /rust/tests/mission/undefined_arithmetic_*.rs
 /rust/tests/mission/nul_width.rs
 /rust/tests/mission/unlisted_alarm_*.rs

@@ -254,6 +254,20 @@ Abstract containers and the bases of packets
    (660.1-G-2, 4.3.4.9.5.2, p. 4-152), and a packet that two derived
    containers match is reported as both.
 
+A container's checks are never made
+   A container's ``BinaryEncoding`` is read only for its size
+   (``XtceStaxReader.readSequenceContainer``, lines 2482 to 2484, checked
+   at Yamcs 5.14.2): its ``ErrorDetectCorrect`` checks are neither
+   verified when decoding nor computed when encoding, though the schema
+   says the check is "used with this container". So an abstract container
+   that Yamcs reports as a packet (see above) whose check's field only the
+   containers derived from it hold, where XTCE says nothing of what such a
+   packet does with the check (`undefined 178
+   <xtce-issues.html#undefined-178>`__), is read without it, as
+   tcs-xtce's ``abstract-packet-check:ignore`` reads it, but with no
+   warning; tcs-xtce offers no ``--match-implementation`` for it, as
+   Yamcs never makes any container's checks.
+
 Instance 0
    Since Yamcs 5.10.4 each reference counts its instance from where its
    ``relativeTo`` says, and the reader sets it by the element: a

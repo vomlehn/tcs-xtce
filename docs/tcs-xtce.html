@@ -5123,6 +5123,16 @@ XTCE 1.2 and 1.3 propose <tt class="docutils literal">nextEntry</tt> for depreca
 &quot;should be avoided&quot;, a container that uses it draws a warning. The
 demo's <tt class="docutils literal">Tail</tt> packet has <tt class="docutils literal">TailSum</tt> a byte before the end of a
 packet whose size varies.</p>
+<p>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose count may be above 1 (a fixed
+count above 1, or one a value gives), located from its container's end
+or from the next entry, is refused by default, as XTCE doesn't say
+which copy's end the location gives (<a class="reference internal" href="#reading-undefined-177">reading-undefined-177</a>).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-back-location:last-copy</span></tt> ends the run of
+copies there, with the gaps between them, as a value of an array type
+ends, which is what the paragraphs above describe and how tcs-xtce 0
+read it; the demo reads its <tt class="docutils literal">EndSegBlock</tt>, <tt class="docutils literal">EndSegs</tt> and
+<tt class="docutils literal">VaryBlock</tt> so. <tt class="docutils literal"><span class="pre">first-copy</span></tt> ends the first copy there, the others
+following it.</p>
 <p class="last"><tt class="docutils literal">containerStart</tt> is the start of the
 packet for inherited entries, and the inclusion point for entries of
 an included container. That follows the annotation of
@@ -8808,6 +8818,33 @@ it whatever its size, so both readings read it alike and none is
 refused.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="177">
+<li><p id="reading-undefined-177"><strong>A repeated entry located back from an end</strong> (<a class="reference external" href="xtce-issues.html#undefined-177">undefined 177</a>).
+An entry with a <tt class="docutils literal">RepeatEntry</tt> whose count may be above 1 (a fixed
+count above 1, or one a value gives), located from its container's
+end or from the next entry, is refused by default, naming the entry
+and the issue (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-back-location:reject</span></tt>), as
+XTCE says such a location gives the entry's end without saying which
+copy's. One whose fixed count is 1 is read alike by every reading,
+and isn't refused. <tt class="docutils literal"><span class="pre">repeat-back-location:last-copy</span></tt> places the end
+of the last copy there: the copies, with the <tt class="docutils literal">Offset</tt> gaps between
+them, are a run placed back from the location, as a value of an
+array type is. tcs-xtce 0 read every such entry so, a repeated
+included container among them, which <tt class="docutils literal"><span class="pre">repeat-back-location:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give. <tt class="docutils literal"><span class="pre">repeat-back-location:first-copy</span></tt>
+places the end of the first copy there, and the others follow it
+forward, each its gap after the one before. They must still end
+within their container, as any entries must: past the end of one of
+fixed size, the document is refused as invalid; from the end of a
+packet whose size varies, or from the next entry, they must fit
+within the location's distance, or the entry is refused. Under
+<tt class="docutils literal"><span class="pre">first-copy</span></tt> a copy's size must be fixed, and from the next entry
+or the end of a packet whose size varies so must the count, the gap
+and the distance; tcs-xtce refuses others as not yet supported. Both
+readings hold alike in the generated Rust, C and Python and in the
+run-time codec.</p>
+</li>
+</ol>
 <ol class="arabic" start="64">
 <li><p id="reading-undefined-64"><strong>The</strong> <tt class="docutils literal">initialValue</tt> <strong>of a repeated parameter or argument</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-64">undefined 64</a>). By default, tcs-xtce refuses an entry with a
@@ -9042,6 +9079,32 @@ lost the check unnoticed; <tt class="docutils literal"><span class="pre">check-l
 value by a guess, such as in the bits the check covers or the
 container's last bits, isn't offered: no document gives a placement,
 and a wrong one would make wrong packets without a word.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="178">
+<li><p id="reading-undefined-178"><strong>A check of an abstract packet whose field it doesn't hold</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>). It arises only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">abstract-packet:pack</span></tt> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>), which makes an abstract
+container or meta-command a packet of its own entries: a check of
+it, or of a container it derives from, whose field neither it nor
+any container it derives from holds, only those derived from it. By
+default tcs-xtce refuses the container
+(<tt class="docutils literal"><span class="pre">abstract-packet-check:reject</span></tt>), naming the check, its field and
+the issue. Under <tt class="docutils literal"><span class="pre">abstract-packet-check:runtime-error</span></tt> the document
+is read, and decoding or encoding a packet that is that container
+alone, none derived from it matching, fails with <tt class="docutils literal">Mismatch</tt>,
+naming the check and its field; a packet of a container derived from
+it is checked as before. Under <tt class="docutils literal"><span class="pre">abstract-packet-check:ignore</span></tt> such
+a packet is read and written without the check, which is neither
+computed nor verified, and tcs-xtce warns of each such check, naming
+it, its field and the container, when it reads the document, as
+<tt class="docutils literal"><span class="pre">check-location:ignore</span></tt> does for a check that names no field
+(<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>). Each reading holds alike in the generated Rust,
+C and Python and in the run-time codec. tcs-xtce 0 refused such a
+container as invalid, saying its field isn't in the container;
+<tt class="docutils literal"><span class="pre">abstract-packet-check:tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt>. Yamcs reads a
+container's <tt class="docutils literal">BinaryEncoding</tt> only for its size, and so never makes
+or verifies such a check (see <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="140">
@@ -13891,6 +13954,24 @@ takes it.</td>
 entries, encoded and decoded as a concrete one is. Source: the
 Green Book, 4.3.4.9.5.3, p. 4-154.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">abstract-packet-check</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">abstract-packet:pack</span></tt>, an abstract container or meta-command
+with a check whose field only those derived from it hold is refused,
+as XTCE doesn't say what a packet of it alone does with the check
+(<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding or encoding a packet that is the abstract container alone
+fails with <tt class="docutils literal">Mismatch</tt>, naming the check and its field.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>Such a packet is read and written without the check, with a
+warning, as <tt class="docutils literal"><span class="pre">check-location:ignore</span></tt> reads a check that names no
+field (<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">aggregate-array</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An aggregate's member of an array type is refused as unsupported
@@ -16994,6 +17075,24 @@ takes it. Source: <tt class="docutils literal">CRCType</tt>'s annotation.</td>
 XOR; a CRC that isn't a whole number of bytes is refused as
 unsupported. Source: the <tt class="docutils literal">reflectRemainder</tt> attribute's
 annotation.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-back-location</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An entry with a <tt class="docutils literal">RepeatEntry</tt> whose count may be above 1, located
+from its container's end or from the next entry, is refused, as XTCE
+doesn't say whether the location gives the end of its last copy or of
+its first (<a class="reference external" href="xtce-issues.html#undefined-177">undefined 177</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">last-copy</span></tt></td>
+<td>The copies, with the gaps between them, end at the location. It was
+the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">first-copy</span></tt></td>
+<td>The first copy ends at the location, and the others follow it. A
+copy's size must be fixed, and from the next entry or the end of a
+packet whose size varies, the count, the gap and the distance too.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -300,6 +300,16 @@ pub const ISSUES: &[Issue] = &[
     // did, as the schema says one is never instantiated; or a packet of
     // its own entries, as the Green Book's inheritance example makes one.
     issue("abstract-packet", &["reject", "pack"]),
+    // A check of an abstract container that abstract-packet:pack makes a
+    // packet of its own, whose field only the containers derived from it
+    // place (undefined 178): refused; a packet that is the container alone
+    // failing to decode or encode, naming the check and its field; or such
+    // a packet read and written without the check, with a warning, as
+    // check-location:ignore reads a check that names no field.
+    issue(
+        "abstract-packet-check",
+        &["reject", "runtime-error", "ignore"],
+    ),
     // An aggregate's member of an array type, which the schema allows
     // and MemberType's documentation says is "not supported"
     // (contradictory 77): refused, as tcs-xtce 0 did, or laid out packed,
@@ -1571,6 +1581,16 @@ pub const ISSUES: &[Issue] = &[
         "remainder-reflect",
         &["reject", "bit-reflect", "byte-swap"],
         &["bit-reflect"],
+    ),
+    // Which copy of an entry with a RepeatEntry a location back from its
+    // container's end or from the next entry places (undefined 177):
+    // refused where the count can be above 1; the last, the copies with
+    // the gaps between them ending there, as tcs-xtce 0 read it; or the
+    // first, the others following it.
+    was(
+        "repeat-back-location",
+        &["reject", "last-copy", "first-copy"],
+        &["last-copy"],
     ),
     was(
         "repeat-count",
@@ -3821,6 +3841,7 @@ mod tests {
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("remainder-reflect", "bit-reflect"),
+        ("repeat-back-location", "last-copy"),
         ("repeat-count", "count-all"),
         ("repeat-encode", "each-copy"),
         ("restriction-encode", "fill-missing"),
