@@ -232,6 +232,20 @@ fail; each says how to get the old behaviour back where there is a way.
   `IncludeCondition` now says why: `fit` lets entries follow one located
   from the end, but not one with an `IncludeCondition`.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- A stream of NRZ-M, NRZ-S, Bi-phase-M or Bi-phase-S that is inverted, or
+  is a fixed frame stream with an `AutoInvert`, is refused by default,
+  under the new `--resolve-open invert-target` (undefined 29): `levels`
+  inverts the levels before decoding, which for those codes changes no
+  bit but NRZ-M's and NRZ-S's first, and `decoded-bits` complements the
+  bits decoded; an `InvertAlgorithm` is given levels or bits to match.
+  0.8.1 inverted the levels for `inverted` and the bits for `AutoInvert`,
+  which neither reading gives, so `all:tcsxtce-0` refuses such a stream
+  too: give `levels` to read `inverted` as 0.8.1 did, or `decoded-bits`
+  to read `AutoInvert` so. The runtimes' stream specs, `FrameSpec` and
+  `FlagSpec` in Rust, `xtce_pk_frame_spec`, `xtce_pk_flag_spec` and
+  `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
+  `invert_bits` for the reading.
+  ([#PR](https://github.com/vomlehn/tcs-xtce/pull/PR))
 
 ### Added
 

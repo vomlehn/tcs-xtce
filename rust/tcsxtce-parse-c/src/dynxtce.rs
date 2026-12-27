@@ -3755,7 +3755,9 @@ pub type xtce_dyn_time_to_fn = extern "C" fn(
 pub type xtce_dyn_stream_decode_fn =
     extern "C" fn(ctx: *mut c_void, data: *const u8, n: usize);
 
-/// An InvertAlgorithm: the bit a bit stands for.
+/// An InvertAlgorithm: the bit a decoded bit stands for under
+/// `--resolve-open invert-target:decoded-bits`, or the level a level of
+/// the line stands for under `levels`.
 pub type xtce_dyn_bit_invert_fn =
     extern "C" fn(ctx: *mut c_void, bit: u8) -> u8;
 
