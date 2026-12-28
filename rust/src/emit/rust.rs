@@ -4244,6 +4244,38 @@ impl<'m> RustEmitter<'m> {
         );
     }
 
+    /// Writes, at the start of a decoder, a binding of each argument the
+    /// program gives a meta-command that no entry places but an
+    /// IncludeCondition compares (undefined 171): an error, though not one
+    /// the compiler sees always returns, so that the criteria and the
+    /// packet below are still made of values. Decoding fails first, as
+    /// the run-time codec's does, since the packet never holds the value,
+    /// before an assignment's criterion or a derived packet reads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The node decoded, or the root of the kind decoded.
+    /// * `key`   - The node's key, named as the container in the error.
+    /// * `depth` - The indentation of the statements.
+    fn given_bindings(&mut self, n: &Shared<Node>, key: &str, depth: usize) {
+        let cx = self.cx;
+        for (lc, text) in super::codec_plan::given_undecodable(n, cx.recs) {
+            let l = cx.local(&lc);
+            self.line(
+                &format!(
+                    "let {} = Err::<{}, PacketError>(\
+                     PacketError::Undecodable {{ container: {}, \
+                     condition: {} }})?;",
+                    cx.v(&lc),
+                    field_type(l.field_vt(), cx.alloc, l.optional),
+                    rstr(key),
+                    rstr(&text)
+                ),
+                depth,
+            );
+        }
+    }
+
     /// Writes statements failing with NoAlgorithm unless each of some hooks
     /// is set.
     ///
@@ -5418,6 +5450,7 @@ impl<'m> RustEmitter<'m> {
                 self.line("r.set_check_unused(true);", 2);
             }
         }
+        self.given_bindings(ns, &n.key, 2);
         let v_place = |lc: &Shared<Local>| cx.v(lc);
         // Criteria on checksum fields once the checks are verified.
         let mut checked = Vec::new();
@@ -5446,24 +5479,6 @@ impl<'m> RustEmitter<'m> {
         }
         for r in late_requires(ns, recs) {
             self.require(&r, &v_place, 2);
-        }
-        // An argument the program gives that no entry places (undefined
-        // 171): an error, though not one the compiler sees always
-        // returns, so that the packet below is still made of values.
-        for (lc, text) in super::codec_plan::given_undecodable(ns, recs) {
-            let l = cx.local(&lc);
-            self.line(
-                &format!(
-                    "let {} = Err::<{}, PacketError>(\
-                     PacketError::Undecodable {{ container: {}, \
-                     condition: {} }})?;",
-                    cx.v(&lc),
-                    field_type(l.field_vt(), cx.alloc, l.optional),
-                    rstr(&n.key),
-                    rstr(&text)
-                ),
-                2,
-            );
         }
         let used = if empty { "0".to_string() } else { self.used(n) };
         self.line(
@@ -6851,6 +6866,7 @@ impl<'m> RustEmitter<'m> {
         if check_unused(cx.m) {
             self.line("r.set_check_unused(true);", 2);
         }
+        self.given_bindings(&k.root, &root.key, 2);
         self.read_items(&root.items, 2, &root.key, false);
         self.dispatch(&k.root, 2);
         self.line("}", 1);

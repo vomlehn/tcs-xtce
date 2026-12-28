@@ -32,15 +32,36 @@ use xtce::{command, compile_with, mission, try_compile_with, Options};
 /// The point's tag.
 const TAG: &str = "condition-unplaced-argument";
 
-/// The readings the mission is read with: argument-value, an argument
-/// the program gives no value sent as zero (undefined 37), and a fixed
-/// value's bits not checked when decoding (undefined 10).
+/// The readings the mission is read with: argument-value, and
+/// [`OTHERS`].
 const GIVEN: &str = "condition-unplaced-argument:argument-value,\
-                     argument-no-value:zero,fixed-value-check:ignore";
+                     argument-no-value:zero,fixed-value-check:ignore,\
+                     forward-condition:given-value,\
+                     base-assignments:optional";
 
 /// The other readings the mission needs, for the default of the point
-/// and for Yamcs's reading.
-const OTHERS: &str = "argument-no-value:zero,fixed-value-check:ignore";
+/// and for Yamcs's reading: an argument the program gives no value sent
+/// as zero (undefined 37), a fixed value's bits not checked when
+/// decoding (undefined 10), a condition on an argument whose entry comes
+/// later compared with the value the program gives it (contradictory
+/// 79, for Tail), and a derived meta-command that assigns only some of
+/// its base's arguments.
+const OTHERS: &str = "argument-no-value:zero,fixed-value-check:ignore,\
+                      forward-condition:given-value,\
+                      base-assignments:optional";
+
+/// [`OTHERS`], but with contradictory 79's default, which refuses a
+/// condition on an argument whose entry comes later.
+const OTHERS_NO_FORWARD: &str = "argument-no-value:zero,\
+                                 fixed-value-check:ignore,\
+                                 base-assignments:optional";
+
+/// [`GIVEN`], but with contradictory 79's default, as
+/// [`OTHERS_NO_FORWARD`].
+const GIVEN_NO_FORWARD: &str = "condition-unplaced-argument:argument-value,\
+                                argument-no-value:zero,\
+                                fixed-value-check:ignore,\
+                                base-assignments:optional";
 
 /// The value of `--match-implementation` that reads the point as Yamcs
 /// does.
@@ -323,6 +344,11 @@ print(attempt(lambda: sat.Set(payload=7, mode=1).to_bytes().hex()))
 print(attempt(lambda: sat.Set.decode(bytes.fromhex("07"))))
 print(attempt(lambda: sat.Mark(mode=1, level=5).to_bytes().hex()))
 print(attempt(lambda: sat.Mark.decode(bytes.fromhex("aa05"))))
+print(attempt(lambda: sat.GateOn(pay=7).to_bytes().hex()))
+print(attempt(lambda: sat.GateOn.decode(bytes.fromhex("07"))))
+print(attempt(lambda: sat.Tail(hk=1, hv=9).to_bytes().hex()))
+print(attempt(lambda: sat.Tail(hk=0).to_bytes().hex()))
+print(attempt(lambda: sat.Tail.decode(bytes.fromhex("0901"))))
 "#;
     let m = compile_with(&[&doc()], &Options::current(GIVEN));
     let code = python::emit(&m, "unplaced-argument.xtce").unwrap();
@@ -335,6 +361,11 @@ print(attempt(lambda: sat.Mark.decode(bytes.fromhex("aa05"))))
         "error Excluded",
         "error Undecodable",
         "aa05",
+        "error Undecodable",
+        "07",
+        "error Undecodable",
+        "0901",
+        "00",
         "error Undecodable",
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), want);
@@ -371,6 +402,28 @@ int main(void)
 	set(1, 7);
 	printf("%s\n", xtce_pk_error_kind(sat_Set_decode(&back, sent,
 		sizeof sent, &err)));
+	sat_GateOn on = {0};
+	sat_GateOn on_back;
+	uint8_t buf[8];
+	size_t len = 0;
+	on.has_pay = 1;
+	on.pay = 7;
+	printf("%s", xtce_pk_error_kind(sat_GateOn_encode(&on, buf,
+		sizeof buf, &len, &err)));
+	for (size_t i = 0; i < len; i++)
+		printf(" %02x", buf[i]);
+	printf("\n");
+	printf("%s\n", xtce_pk_error_kind(sat_GateOn_decode(&on_back, sent,
+		sizeof sent, &err)));
+	sat_Tail tail = {0};
+	tail.hk = 1;
+	tail.has_hv = 1;
+	tail.hv = 9;
+	printf("%s", xtce_pk_error_kind(sat_Tail_encode(&tail, buf,
+		sizeof buf, &len, &err)));
+	for (size_t i = 0; i < len; i++)
+		printf(" %02x", buf[i]);
+	printf("\n");
 	return 0;
 }
 "#;
@@ -379,7 +432,15 @@ int main(void)
     };
     assert_eq!(
         out.lines().collect::<Vec<_>>(),
-        ["Ok 07", "Ok", "Excluded", "Undecodable"]
+        [
+            "Ok 07",
+            "Ok",
+            "Excluded",
+            "Undecodable",
+            "Ok 07",
+            "Undecodable",
+            "Ok 09 01"
+        ]
     );
 }
 
@@ -388,14 +449,19 @@ fn yamcs_leaves_the_condition_out_and_warns() {
     let m = compile_with(&[&doc()], &yamcs());
     let w = &m.warnings;
     let entries = [
-        "meta-command /Un/Set: entry 1, an ArgumentRefEntry",
-        "meta-command /Un/Mark: entry 1, a FixedValueEntry",
-        "meta-command /Un/Mark: entry 2, an ArgumentRefEntry",
+        ("meta-command /Un/Set: entry 1, an ArgumentRefEntry", "Mode"),
+        ("meta-command /Un/Mark: entry 1, a FixedValueEntry", "Mode"),
+        (
+            "meta-command /Un/Mark: entry 2, an ArgumentRefEntry",
+            "Mode",
+        ),
+        ("meta-command /Un/Gate: entry 1, an ArgumentRefEntry", "Sel"),
+        ("meta-command /Un/Head: entry 1, an ArgumentRefEntry", "Hk"),
     ];
     assert_eq!(w.len(), entries.len(), "{w:?}");
-    for (w, entry) in w.iter().zip(entries) {
+    for (w, (entry, arg)) in w.iter().zip(entries) {
         assert!(w.starts_with(entry), "{w}");
-        assert!(w.contains("compares argument 'Mode'"), "{w}");
+        assert!(w.contains(&format!("compares argument '{arg}'")), "{w}");
         assert!(w.contains(&format!("--match-implementation {YAMCS}")));
         assert!(w.contains("(undefined 171)"), "{w}");
     }
@@ -454,56 +520,186 @@ fn an_argument_placed_after_the_condition_is_no_part_of_it() {
            <ArgumentRefEntry argumentRef="k"/>"#
     );
     let text = command_doc(&entries, "");
-    for opts in [Options::current(OTHERS), Options::current(GIVEN), yamcs()] {
+    let mut yamcs = yamcs();
+    yamcs.resolve = vec![OTHERS_NO_FORWARD];
+    for opts in [
+        Options::current(OTHERS_NO_FORWARD),
+        Options::current(GIVEN_NO_FORWARD),
+        yamcs,
+    ] {
         let got = refused(&text, &opts);
         assert!(got.contains("(contradictory 79)"), "{got}");
         assert!(!got.contains("undefined 171"), "{got}");
     }
 }
 
-#[test]
-fn argument_value_refuses_an_assignment_to_such_an_argument() {
-    // D assigns k, which C's condition compares and no entry places:
-    // checking the value given against the one assigned isn't built.
-    let more = r#"<MetaCommand name="D"><BaseMetaCommand metaCommandRef="C">
+/// A meta-command D, derived from C, that assigns C's argument k the
+/// value `k`, and lays out nothing of its own.
+///
+/// # Arguments
+///
+/// * `k` - The value assigned.
+///
+/// # Returns
+///
+/// The meta-command, as XML.
+fn assigning(k: u8) -> String {
+    format!(
+        r#"<MetaCommand name="D{k}"><BaseMetaCommand metaCommandRef="C">
         <ArgumentAssignmentList><ArgumentAssignment argumentName="k"
-        argumentValue="1"/></ArgumentAssignmentList></BaseMetaCommand>
-        <CommandContainer name="DC"><EntryList/>
+        argumentValue="{k}"/></ArgumentAssignmentList></BaseMetaCommand>
+        <CommandContainer name="DC{k}"><EntryList/>
         <BaseContainer containerRef="CC"/></CommandContainer>
-        </MetaCommand>"#;
+        </MetaCommand>"#
+    )
+}
+
+#[test]
+fn argument_value_compares_the_value_an_assignment_gives() {
+    // D1 and D0 assign k, which C's condition compares and no entry
+    // places: the condition compares the value assigned, and decoding
+    // still fails, as the packet never holds k.
     let entries = format!(
         r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
     );
-    let got = refused(&command_doc(&entries, more), &Options::current(GIVEN));
+    let r = Resolutions::parse(GIVEN.split(',')).unwrap();
+    let read = |k: u8| {
+        let text = command_doc(&entries, &assigning(k));
+        dynxtce::Mission::read_from_with([("d.xtce", text.as_bytes())], &r)
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let m = read(1);
+    assert_eq!(pack(&m, "/Sat/D1", &[("v", 9)]), "09");
+    // The error names C, whose condition compares k.
+    let got = unpack(&m, "/Sat/D1", "09");
+    assert!(got.starts_with("error Undecodable: /Sat/C"), "{got}");
+    let m = read(0);
+    assert_eq!(pack(&m, "/Sat/D0", &[]), "");
+    assert_eq!(pack(&m, "/Sat/D0", &[("v", 9)]), "error Excluded");
+    let got = unpack(&m, "/Sat/D0", "");
+    assert!(got.starts_with("error Undecodable: /Sat/C"), "{got}");
+}
+
+#[test]
+fn siblings_assigning_such_an_argument_are_undefined_36() {
+    // No entry holds k, so nothing in a packet tells D1 from D0: which
+    // one a packet of C is stays undefined 36's, refused by default.
+    let entries = format!(
+        r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
+    );
+    let more = format!("{}{}", assigning(1), assigning(0));
+    let got = refused(&command_doc(&entries, &more), &Options::current(GIVEN));
+    assert!(got.contains("(undefined 36)"), "{got}");
+}
+
+#[test]
+fn an_assigned_argument_no_entry_places_is_fixed_in_the_mission() {
+    // GateOn assigns Sel, which Gate's condition compares and no entry
+    // places.
+    let m = runtime(GIVEN, "");
+    assert_eq!(pack(&m, "/Un/GateOn", &[("Pay", 7)]), "07");
+    assert_eq!(pack(&m, "/Un/GateOn", &[]), "00");
+    // The error names Gate, whose condition compares Sel.
+    let got = unpack(&m, "/Un/GateOn", "07");
+    assert!(got.starts_with("error Undecodable: /Un/Gate "), "{got}");
+    assert!(got.contains("/Un/Gate#Sel == 1"), "{got}");
+    // The generated Rust has no field Sel.
+    let p = unpl::GateOn { pay: Some(7) };
+    assert_eq!(p.to_bytes().unwrap(), unhex("07"));
+    let e = unpl::GateOn::decode(&unhex("07")).unwrap_err();
+    assert_eq!(e.kind(), "Undecodable");
+}
+
+/// A meta-command D, derived from C, that places C's argument k in an
+/// entry of its own, as `entry` lays it out.
+///
+/// # Arguments
+///
+/// * `entry` - D's entries.
+///
+/// # Returns
+///
+/// The meta-command, as XML.
+fn placing(entry: &str) -> String {
+    format!(
+        r#"<MetaCommand name="D"><BaseMetaCommand metaCommandRef="C"/>
+        <CommandContainer name="DC"><EntryList>{entry}</EntryList>
+        <BaseContainer containerRef="CC"/></CommandContainer>
+        </MetaCommand>"#
+    )
+}
+
+#[test]
+fn a_derived_command_placing_such_an_argument_is_contradictory_79() {
+    // C alone is undefined 171's; D, judged by its own packet, places k
+    // after C's condition.
+    let entries = format!(
+        r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
+    );
+    let text = command_doc(
+        &entries,
+        &placing(r#"<ArgumentRefEntry argumentRef="k"/>"#),
+    );
+    let got = refused(&text, &Options::current(GIVEN_NO_FORWARD));
     for part in [
-        "meta-command /Sat/D: an ArgumentAssignment assigns argument 'k'",
-        "(undefined 171)",
-        "not yet supported",
+        "meta-command /Sat/D: it places argument 'k', which an \
+         IncludeCondition of a base meta-command compares, after the \
+         condition",
+        "(contradictory 79)",
+        "--resolve-open forward-condition:reject rejects it",
+        "given-value",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+    let r = Resolutions::parse(GIVEN.split(',')).unwrap();
+    let m = dynxtce::Mission::read_from_with([("d.xtce", text.as_bytes())], &r)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(pack(&m, "/Sat/C", &[("k", 1), ("v", 9)]), "09");
+    assert_eq!(pack(&m, "/Sat/D", &[("k", 1), ("v", 9)]), "0901");
+    assert_eq!(pack(&m, "/Sat/D", &[("k", 0)]), "00");
+    assert_eq!(pack(&m, "/Sat/D", &[("k", 0), ("v", 9)]), "error Excluded");
+    let got = unpack(&m, "/Sat/D", "0901");
+    assert!(got.starts_with("error "), "{got}");
+}
+
+#[test]
+fn given_value_refuses_a_derived_entry_that_is_repeated() {
+    // D's entry for k is repeated: given-value compares the value given
+    // only where the entry holds the argument whole and once.
+    let entries = format!(
+        r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
+    );
+    let repeated = r#"<ArgumentRefEntry argumentRef="k"><RepeatEntry>
+        <Count><FixedValue>2</FixedValue></Count></RepeatEntry>
+        </ArgumentRefEntry>"#;
+    let text = command_doc(&entries, &placing(repeated));
+    let opts = Options {
+        resolve: vec![GIVEN, "repeat-count:count-all,repeat-encode:each-copy"],
+        current: true,
+        ..Options::default()
+    };
+    let got = refused(&text, &opts);
+    for part in [
+        "meta-command /Sat/D: it places argument 'k', which an \
+         IncludeCondition of a base meta-command compares",
+        "(contradictory 79)",
+        "holds it whole and once",
+        "give 'k' such an entry",
     ] {
         assert!(got.contains(part), "{part}: {got}");
     }
 }
 
 #[test]
-fn argument_value_refuses_a_derived_command_that_places_such_an_argument() {
-    let more = r#"<MetaCommand name="D"><BaseMetaCommand metaCommandRef="C">
-        <ArgumentAssignmentList><ArgumentAssignment argumentName="v"
-        argumentValue="1"/></ArgumentAssignmentList></BaseMetaCommand>
-        <CommandContainer name="DC"><EntryList><ArgumentRefEntry
-        argumentRef="k"/></EntryList>
-        <BaseContainer containerRef="CC"/></CommandContainer>
-        </MetaCommand>"#;
-    let entries = format!(
-        r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
-    );
-    let got = refused(&command_doc(&entries, more), &Options::current(GIVEN));
-    for part in [
-        "meta-command /Sat/D: it places argument 'k', which an \
-         IncludeCondition of its base meta-command compares",
-        "not yet supported",
-    ] {
-        assert!(got.contains(part), "{part}: {got}");
-    }
+fn the_mission_judges_tail_by_its_own_packet() {
+    let m = runtime(GIVEN, "");
+    assert_eq!(pack(&m, "/Un/Head", &[("Hk", 1), ("Hv", 9)]), "09");
+    assert_eq!(pack(&m, "/Un/Tail", &[("Hk", 1), ("Hv", 9)]), "0901");
+    assert_eq!(pack(&m, "/Un/Tail", &[("Hk", 0)]), "00");
+    let p = unpl::Tail { hv: Some(9), hk: 1 };
+    assert_eq!(p.to_bytes().unwrap(), unhex("0901"));
+    let p = unpl::Tail { hv: None, hk: 0 };
+    assert_eq!(p.to_bytes().unwrap(), unhex("00"));
 }
 
 #[test]
