@@ -508,8 +508,8 @@ href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>), a document with such a constant is now refused,
 even one in a 64-bit IEEE 754 encoding, whose value was compared
 unrounded before: give <code>calibrator-inverse:invert</code> to compare
-it, or <code>constant-changed:update</code> to compare nothing.
-PR_LINK</li>
+it, or <code>constant-changed:update</code> to compare nothing. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/348">#348</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -913,7 +913,8 @@ encoding, as the value a packet holds for it (undefined 176); a
 calibrator tcs-xtce can’t take back, a
 <code>ContextCalibratorList</code>, a value outside a spline’s
 calibrated values and a raw value the encoding can’t hold are refused,
-saying so. PR_LINK</p></li>
+saying so. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/348">#348</a>)</p></li>
 <li><p><code>--resolve-open calibrator-this:calibrated</code> (ambiguous
 5, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
@@ -922,7 +923,8 @@ calibrated value: an XTCE 1.2 <code>ParameterToSet</code>’s
 <code>Derivation</code> keeps the operand, which XTCE 1.3 reads there as
 the target’s calibrated value, and a
 <code>MathOperationCalibrator</code> that uses it is refused as a loop,
-as it computes that value. PR_LINK</p></li>
+as it computes that value. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/348">#348</a>)</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main

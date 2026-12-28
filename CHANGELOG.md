@@ -279,7 +279,8 @@ fail; each says how to get the old behaviour back where there is a way.
   such a constant is now refused, even one in a 64-bit IEEE 754
   encoding, whose value was compared unrounded before: give
   `calibrator-inverse:invert` to compare it, or
-  `constant-changed:update` to compare nothing. PR_LINK
+  `constant-changed:update` to compare nothing.
+  ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
 
 ### Added
 
@@ -631,13 +632,14 @@ fail; each says how to get the old behaviour back where there is a way.
   holds for it (undefined 176); a calibrator tcs-xtce can't take back, a
   `ContextCalibratorList`, a value outside a spline's calibrated values
   and a raw value the encoding can't hold are refused, saying so.
-  PR_LINK
+  ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
 - `--resolve-open calibrator-this:calibrated` (ambiguous 5, in
   [the issues document][issues]) reads `ThisParameterOperand` as the
   calibrated value: an XTCE 1.2 `ParameterToSet`'s `Derivation` keeps
   the operand, which XTCE 1.3 reads there as the target's calibrated
   value, and a `MathOperationCalibrator` that uses it is refused as a
-  loop, as it computes that value. PR_LINK
+  loop, as it computes that value.
+  ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
 
 ### Fixed
 
