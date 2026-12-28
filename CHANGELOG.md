@@ -269,13 +269,16 @@ fail; each says how to get the old behaviour back where there is a way.
   `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
   `invert_start` for the reading, and `Line::new`, `Line::of` and
   `level_inverted_bit` in Rust take it.
+  ([#349](https://github.com/vomlehn/tcs-xtce/pull/349))
 - A `VariableFrameStream` with an `AutoInvert`, which tcs-xtce ignored,
   is refused as not implemented: leave out the `AutoInvert`. An
   `InvertAlgorithm` in one was refused as invalid; it is now refused with
   its `AutoInvert`, as not implemented.
+  ([#349](https://github.com/vomlehn/tcs-xtce/pull/349))
 - A `CustomStream` whose `pcmType` isn't `NRZL`, or whose `inverted` is
   `true`, which tcs-xtce ignored, is refused as not implemented: decode
   the line code and any inversion in its `DecodingAlgorithm`.
+  ([#349](https://github.com/vomlehn/tcs-xtce/pull/349))
 - The run-time codec's store keeps, of a parameter a packet holds more
   than once, the value instance 0 is (contradictory 28, in
   [the issues document][issues]), an entry an `IndirectParameterRefEntry`
