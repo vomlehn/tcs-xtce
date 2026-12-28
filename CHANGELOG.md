@@ -240,7 +240,7 @@ fail; each says how to get the old behaviour back where there is a way.
   over than the short segment has are still refused. A segment entry
   located from its container's end is measured by the bits its segments
   hold, not by its `sizeInBits`.
-  (PR_LINK)
+  ([#347](https://github.com/vomlehn/tcs-xtce/pull/347))
 - An `IndirectParameterRefEntry` that chooses a parameter whose
   `ParameterProperties` give `dataSource` `derived`, `local` or `ground`
   follows `--resolve-open packet-data-source` too (undefined 170, in
