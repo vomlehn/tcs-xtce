@@ -22,3 +22,16 @@
      whose ``DataSource`` says a ground parameter is, from its point of
      view, the same as a telemetered one; a ``derived`` or ``local``
      parameter still follows ``--resolve-open packet-data-source``.
+
+     An ``IndirectParameterRefEntry`` follows the same readings when the
+     packet is decoded or encoded, as which parameter it places is known
+     only then. Under ``reject`` the document is read, and a selector
+     value that chooses a ``derived``, ``local`` or ``ground`` parameter
+     makes decoding or encoding that packet fail, the error naming the
+     selector, the parameter, its ``dataSource``, the point and the
+     reading that relaxes it, in the run-time codec and in the generated
+     Rust, C and Python alike; the generated codecs give no field for a
+     parameter that can't be chosen. ``decode-as-telemetered`` reads the
+     chosen parameter from the packet, and ``--match-implementation
+     packet-data-source:yamcs`` a chosen ``ground`` one, as for any other
+     entry.

@@ -4185,6 +4185,15 @@ pub struct Criterion {
     pub fallback: Vec<Shared<Local>>,
     /// The same for `other`.
     pub other_fallback: Vec<Shared<Local>>,
+    /// The values among the fallbacks of either side that are read at
+    /// another path than their side's `path` or `other_path`, each with
+    /// its own: a repeated entry's copies of a parameter, of which a
+    /// comparison reads the one copy that instance 0 names, as
+    /// `--resolve-open instance-zero` places it (contradictory 28), where
+    /// another of the side's values is the parameter laid out once. Empty
+    /// where every value of a side is read at its side's path. Not part of
+    /// the canonical text.
+    pub copy_paths: Vec<(Shared<Local>, Vec<PathStep>)>,
 }
 shared_record!(
     Criterion,
@@ -4231,6 +4240,29 @@ impl Criterion {
         first.into_iter().chain(rest.iter().copied())
     }
 
+    /// Gives the path into one of the values a side of the criterion may
+    /// read: its own, where [`Criterion::copy_paths`] gives one, else the
+    /// side's.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The value, one of those [`Criterion::tried`] gives.
+    /// * `other` - Whether it is the other value's side.
+    ///
+    /// # Returns
+    ///
+    /// The path.
+    pub fn path_of(&self, l: Shared<Local>, other: bool) -> &[PathStep] {
+        if let Some((_, p)) = self.copy_paths.iter().find(|(c, _)| c.same(&l)) {
+            return p;
+        }
+        if other {
+            &self.other_path
+        } else {
+            &self.path
+        }
+    }
+
     /// Says whether which value the criterion reads depends on what the
     /// packet holds, as its fallbacks make it.
     ///
@@ -4263,15 +4295,18 @@ impl Criterion {
             op: self.op.clone(),
             value: self.value.clone(),
             text: self.text.clone(),
-            path: self.path.clone(),
+            path: self.path_of(local, false).to_vec(),
             target: self.target.clone(),
             other,
-            other_path: self.other_path.clone(),
+            other_path: other
+                .map_or(&self.other_path[..], |o| self.path_of(o, true))
+                .to_vec(),
             other_target: self.other_target.clone(),
             raw: self.raw,
             other_raw: self.other_raw,
             fallback: Vec::new(),
             other_fallback: Vec::new(),
+            copy_paths: Vec::new(),
         }
     }
 }
@@ -6137,9 +6172,13 @@ impl Term {
         match self {
             Term::Criterion(t) => {
                 let c = t.get(recs);
-                let mut out: Vec<_> =
-                    c.tried(false).map(|l| (l, c.path.clone())).collect();
-                out.extend(c.tried(true).map(|o| (o, c.other_path.clone())));
+                let mut out: Vec<_> = c
+                    .tried(false)
+                    .map(|l| (l, c.path_of(l, false).to_vec()))
+                    .collect();
+                out.extend(
+                    c.tried(true).map(|o| (o, c.path_of(o, true).to_vec())),
+                );
                 out
             }
             Term::Custom(t) => input_paths(&t.get(recs).inputs),
@@ -6629,6 +6668,37 @@ impl Shared<Node> {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Lists the arguments the program gives a meta-command that no entry
+    /// of its packet places but an IncludeCondition compares, under
+    /// `--resolve-open condition-unplaced-argument:argument-value`
+    /// (undefined 171): its own and its bases' [`Node::given`], each
+    /// once. One that a derived meta-command places, which
+    /// `--resolve-open forward-condition:given-value` reads as an
+    /// argument whose entry comes later (contradictory 79), is held by
+    /// the packet, and left out. A decoder never holds the values listed,
+    /// and so fails with Undecodable.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The arguments' values, bases' first.
+    pub fn never_held(&self, recs: &Records) -> Vec<Shared<Local>> {
+        let placed = self.scope(recs);
+        let mut out: Vec<Shared<Local>> = Vec::new();
+        for b in self.chain(recs) {
+            for lc in &b.get(recs).given {
+                let held = placed.iter().any(|p| p.same(lc));
+                if !held && !out.iter().any(|g| g.same(lc)) {
+                    out.push(*lc);
+                }
+            }
+        }
+        out
     }
 
     /// Lists every node that inherits from this one.

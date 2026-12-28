@@ -20,3 +20,18 @@
     store fails, the store left as it was (``HeldTwice`` in Rust,
     ``XTCE_DYN_ERROR_SET_HELD_TWICE``, 72, in C, ``SetError`` in Python);
     a packet that holds one value of it, the others left out, commits.
+
+    A parameter that a ``RepeatEntry`` lays out several times is held as
+    many times as the entry has copies, and a comparison on it reads one
+    copy. It doesn't read the copies as a whole array: they are one
+    parameter laid out again, not an array, so `undefined 77`_, which is
+    about comparing a whole array or aggregate, doesn't apply. Under
+    ``reject`` such a comparison is refused wherever the packet holds the
+    parameter more than once before it. ``last`` reads the last copy and
+    ``first-in-packet`` the first. Where the copies are an
+    ``IndirectParameterRefEntry``'s that the packet may leave out, the
+    value read in their place is the parameter laid out once, as for any
+    entry the packet may leave out. Not yet supported, and refused: the
+    last copy where another value gives the ``RepeatEntry``'s count, an
+    instance other than 0 of such a parameter, and a parameter that is an
+    array or an aggregate.

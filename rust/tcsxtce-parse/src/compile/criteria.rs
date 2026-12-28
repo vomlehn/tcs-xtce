@@ -3347,6 +3347,55 @@ fn check_valid(vt: &VType, v: &Num, text: &str, where_: &str) -> Result<()> {
 /// there, its type and its name for messages.
 pub(crate) type Found = (Shared<Local>, Vec<PathStep>, Arc<VType>, String);
 
+/// The values a reference reads in its place at a path of their own,
+/// each with it (see [`Criterion::copy_paths`]).
+type Copies = Vec<(Shared<Local>, Vec<PathStep>)>;
+
+/// What a reference names, before its path into the value is walked: the
+/// value's Local, the values read in its place, in order, its qualified
+/// name, and the member and element steps the reference takes into it.
+type Named = (Shared<Local>, Vec<Shared<Local>>, String, Vec<Step>);
+
+/// Where a reference's value is found, as [`Compiler::value_ref_found`]
+/// finds it.
+enum Lookup {
+    /// In the packet, before the reference: what the reference names,
+    /// before its path into the value is walked.
+    Packet(Named),
+    /// In the current value table, for a condition on a parameter the
+    /// packet doesn't carry before it (undefined 168): the value read
+    /// there, its path already walked.
+    Table(Found),
+}
+
+/// The copy of a repeated entry a comparison reads: the path into the
+/// value found, the type there, and the values read in its place at a
+/// path of their own.
+type OneCopy = (Vec<PathStep>, Arc<VType>, Copies);
+
+/// Says whether a value's type is a repeated entry's copies of a
+/// parameter or argument that is neither an array nor an aggregate:
+/// the array [`Compiler::repeat`] makes of the copies, which keeps the
+/// key of the one copy's type, where an array type of the document has
+/// a key of its own.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The type of one copy and how many there are, or `None` for any other
+/// type.
+fn copies_of(vt: &VType) -> Option<(&Arc<VType>, &crate::model::Count)> {
+    let Encoding::Array(a) = &vt.enc else {
+        return None;
+    };
+    let scalar = !matches!(a.elem.kind.as_str(), "array" | "aggregate");
+    (vt.kind == "array" && a.dims == 1 && a.elem.key == vt.key && scalar)
+        .then_some((&a.elem, &a.count))
+}
+
 /// Compares a value with an enumeration label that stands for more than
 /// one raw value: equal to it is equal to any of them, and unequal to it
 /// is unequal to all of them.
@@ -3391,6 +3440,7 @@ fn label_term(
                 other_raw: false,
                 fallback: Vec::new(),
                 other_fallback: Vec::new(),
+                copy_paths: Vec::new(),
             },
         ))
     };
@@ -3569,6 +3619,9 @@ struct Side {
     fallback: Vec<Shared<Local>>,
     /// The path to the part of it compared.
     path: Vec<PathStep>,
+    /// The values among `fallback` read at another path than `path`,
+    /// each with its own (see [`Criterion::copy_paths`]).
+    copy_paths: Vec<(Shared<Local>, Vec<PathStep>)>,
     /// The type of that part.
     vt: Arc<VType>,
     /// Its name, for messages.
@@ -4074,6 +4127,153 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         reader: Reader<'_>,
     ) -> Result<(Found, Vec<Shared<Local>>)> {
+        let mut named = match self
+            .value_ref_found(r, path, scope, where_, arg_key, reader)?
+        {
+            Lookup::Packet(named) => named,
+            Lookup::Table(found) => return Ok((found, Vec::new())),
+        };
+        let found = self.value_ref_shaped(&named, where_)?;
+        self.read_left_out(r, path, reader, &mut named, where_)?;
+        Ok((found, named.1))
+    }
+
+    /// Finds the value a comparison's reference names, as
+    /// [`Compiler::value_ref_pick`] does; but where the value is a
+    /// repeated entry's copies of a parameter that is neither an array nor
+    /// an aggregate, the one copy that instance 0 names, as
+    /// [`Compiler::one_copy`] chooses it.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its
+    ///               name; `None` elsewhere.
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
+    ///
+    /// # Returns
+    ///
+    /// As [`Compiler::value_ref_pick`]'s, and the values read in its place
+    /// at a path of their own (see [`Criterion::copy_paths`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::value_ref_pick`]'s, and as [`Compiler::one_copy`]'s.
+    fn value_ref_copy(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+        reader: Reader<'_>,
+    ) -> Result<(Found, Vec<Shared<Local>>, Copies)> {
+        let mut named = match self
+            .value_ref_found(r, path, scope, where_, arg_key, reader)?
+        {
+            Lookup::Packet(named) => named,
+            Lookup::Table(found) => return Ok((found, Vec::new(), Vec::new())),
+        };
+        if named.3.is_empty() {
+            // The value read from the table where the packet leaves the
+            // copies out is one value, read at a path of its own, so it
+            // is gathered before the copy is chosen.
+            self.read_left_out(r, path, reader, &mut named, where_)?;
+            let (local, rest, pkey, members) = &named;
+            if let Some((member, vt, copies)) =
+                self.one_copy(r, pkey, local, rest, where_)?
+            {
+                let pkey = ref_text(pkey, members);
+                return Ok(((*local, member, vt, pkey), named.1, copies));
+            }
+            let found = self.value_ref_shaped(&named, where_)?;
+            return Ok((found, named.1, Vec::new()));
+        }
+        let found = self.value_ref_shaped(&named, where_)?;
+        self.read_left_out(r, path, reader, &mut named, where_)?;
+        Ok((found, named.1, Vec::new()))
+    }
+
+    /// Adds to the values read in a value's place the one a condition
+    /// reads where the packet leaves out the entry that holds it, as
+    /// [`Compiler::left_out`] gives it (undefined 37;
+    /// `docs/cvt-design.rst`, O7): for a condition's reference to a
+    /// parameter whose last value found the packet may leave out, and
+    /// only under `left-out-read:last-value`.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The reference.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `reader` - What the reference is read for.
+    /// * `named`  - What [`Compiler::value_ref_found`] found, whose values
+    ///              read in its place gain the one read from the table.
+    /// * `where_` - What the reference is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::left_out`]'s.
+    fn read_left_out(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        reader: Reader<'_>,
+        named: &mut Named,
+        where_: &str,
+    ) -> Result<()> {
+        let (local, rest, pkey, members) = &*named;
+        let last = rest.last().unwrap_or(local);
+        let cond = matches!(reader, Reader::Condition);
+        if cond && !r.arg && last.get(&self.recs).optional {
+            let (pkey, members) = (pkey.clone(), members.clone());
+            if let Some(t) = self.left_out(r, path, &members, &pkey, where_)? {
+                named.1.push(t);
+            }
+        }
+        Ok(())
+    }
+
+    /// Finds the value a reference names among those decoded before it,
+    /// and those read in its place, refusing it where it isn't decoded
+    /// before, as [`Compiler::value_ref_pick`] says.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its
+    ///               name; `None` elsewhere.
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
+    ///
+    /// # Returns
+    ///
+    /// Where the packet holds the value: its Local, the values read in
+    /// its place, in order, its qualified name, and the member and
+    /// element steps the reference takes into it. Where a condition reads
+    /// it from the current value table: the value found there, as
+    /// [`Compiler::value_ref_pick`] gives it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::value_ref_pick`]'s, but for those of shape.
+    fn value_ref_found(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+        reader: Reader<'_>,
+    ) -> Result<Lookup> {
         let what = reader.text();
         let crit = !matches!(reader, Reader::Other(_));
         let (found, pkey, members) =
@@ -4135,24 +4335,50 @@ impl Compiler<'_> {
                 if let (true, Some(node)) = (self.table, self.table_node) {
                     let found =
                         self.table_ref(&of, node, r, path, &members, where_)?;
-                    return Ok((found, Vec::new()));
+                    return Ok(Lookup::Table(found));
                 }
                 return outside_packet(&of, where_, &r.name, &pkey);
             }
             return not_decoded(where_, &pkey);
         };
+        Ok(Lookup::Packet((local, rest, pkey, members)))
+    }
+
+    /// Gives the path into a value a reference names and the type there,
+    /// as [`Compiler::value_ref_pick`] does, once
+    /// [`Compiler::value_ref_found`] has found it.
+    ///
+    /// # Arguments
+    ///
+    /// * `named`  - The value, the values read in its place, in order, its
+    ///              qualified name and the member and element steps the
+    ///              reference takes, as [`Compiler::value_ref_found`]
+    ///              gives them.
+    /// * `where_` - What the reference is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value's Local, the path to it there, its type and its name.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, where a step isn't in the value, or the values read
+    /// in its place are of another shape than it.
+    fn value_ref_shaped(&self, named: &Named, where_: &str) -> Result<Found> {
+        let (local, rest, pkey, members) = named;
+        let local = *local;
         let lvt = local.get(&self.recs).vt().clone();
         let (member, vt) = walk_members(
             &lvt,
-            &members,
+            members,
             &format!("{where_}: criterion on {pkey}"),
         )?;
         // A value read in its place is read at the same path, as the
         // same type: one of another shape, such as an entry's copies
         // where it isn't repeated, can't be.
-        for l in &rest {
+        for l in rest {
             let other = l.get(&self.recs);
-            let same = walk_members(other.vt(), &members, where_)
+            let same = walk_members(other.vt(), members, where_)
                 .is_ok_and(|(m, t)| m == member && t.kind == vt.kind)
                 && other.vt().kind == lvt.kind;
             if !same {
@@ -4170,19 +4396,8 @@ impl Compiler<'_> {
                 ));
             }
         }
-        // A condition on a parameter that an entry before it holds, which
-        // the packet may leave out (undefined 37; docs/cvt-design.rst,
-        // O7): what it reads then is left-out-read's.
-        let mut rest = rest;
-        let last = rest.last().unwrap_or(&local);
-        let cond = matches!(reader, Reader::Condition);
-        if cond && !r.arg && last.get(&self.recs).optional {
-            if let Some(t) = self.left_out(r, path, &members, &pkey, where_)? {
-                rest.push(t);
-            }
-        }
-        let pkey = ref_text(&pkey, &members);
-        Ok(((local, member, vt, pkey), rest))
+        let pkey = ref_text(pkey, members);
+        Ok((local, member, vt, pkey))
     }
 
     /// Reads a parameter that a condition names, which an entry before
@@ -4549,6 +4764,147 @@ impl Compiler<'_> {
         })
     }
 
+    /// Chooses, for a comparison on a parameter that a RepeatEntry lays
+    /// out several times, the one copy that instance 0 names, as
+    /// `--resolve-open instance-zero` places it (contradictory 28): such
+    /// copies are one parameter laid out again, not an array, so that
+    /// undefined 77, which is about comparing a whole array or aggregate,
+    /// doesn't apply. `reject` refuses a reference where the packet holds
+    /// the parameter more than once before it, as it refuses one to a
+    /// parameter that two entries place; `last` reads the last copy, and
+    /// `first-in-packet` the first, of the value [`instance_pick`] found
+    /// and of each value read in its place.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The reference.
+    /// * `pkey`   - The parameter's qualified name.
+    /// * `local`  - The value [`instance_pick`] found.
+    /// * `rest`   - The values read in its place, in order.
+    /// * `where_` - What the reference is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// `None` where neither `local` nor any of `rest` is such copies;
+    /// otherwise the path into `local` and the type there, and each of
+    /// `rest` whose path differs, with its own.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported: where `instance-zero:reject` refuses it; for a
+    /// negative instance, or for the last copy where another value gives
+    /// the count, which tcs-xtce doesn't read yet; and where the values
+    /// read in its place are of another type than the copy.
+    fn one_copy(
+        &self,
+        r: &XRef,
+        pkey: &str,
+        local: &Shared<Local>,
+        rest: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Option<OneCopy>> {
+        let recs = &self.recs;
+        let values = std::iter::once(local).chain(rest);
+        if !values
+            .clone()
+            .any(|l| copies_of(l.get(recs).vt()).is_some())
+        {
+            return Ok(None);
+        }
+        let times = |c: &crate::model::Count| match c {
+            crate::model::Count::Int(n) => format!("{n} times"),
+            crate::model::Count::Dyn(_) => "as many times as another \
+                                            value gives"
+                .into(),
+        };
+        if r.instance != 0 {
+            return unsupported(format!(
+                "{where_}: instance {} of {pkey}, which a RepeatEntry lays \
+                 out several times: counting back over a repeated entry's \
+                 copies is not yet supported, though the document is \
+                 valid: read instance 0",
+                r.instance
+            ));
+        }
+        let zero = self.resolve.get("instance-zero");
+        let mut out: Vec<(Shared<Local>, Vec<PathStep>, Arc<VType>)> =
+            Vec::new();
+        for l in values {
+            let lvt = l.get(recs).vt().clone();
+            let Some((elem, count)) = copies_of(&lvt) else {
+                out.push((*l, Vec::new(), lvt));
+                continue;
+            };
+            let fixed = match count {
+                crate::model::Count::Int(n) => Some(*n),
+                crate::model::Count::Dyn(_) => None,
+            };
+            let i = match zero {
+                "last" => match fixed {
+                    Some(n) => n - 1,
+                    None => {
+                        return unsupported(format!(
+                            "{where_}: instance 0 of {pkey}, which a \
+                             RepeatEntry lays out as many times as another \
+                             value gives, is its last copy under \
+                             \u{2}--resolve-open instance-zero:last; reading \
+                             the last copy where the count isn't fixed is \
+                             not yet supported, though the document is \
+                             valid: give the RepeatEntry a FixedValue \
+                             Count, or \u{1}--resolve-open \
+                             instance-zero:first-in-packet"
+                        ));
+                    }
+                },
+                "first-in-packet" => 0,
+                _ => {
+                    return crate::resolve::rejected(
+                        "instance-zero",
+                        where_,
+                        &format!(
+                            "instance 0 of {pkey}, which the packet holds \
+                             {} before it, as a RepeatEntry lays it out, is \
+                             the last of them by one reading and the first \
+                             by another (contradictory 28)",
+                            times(count)
+                        ),
+                    );
+                }
+            };
+            let step = PathStep::Index(Index {
+                i,
+                count: fixed,
+                stride: 0,
+                per: 1,
+                need: 0,
+            });
+            out.push((*l, vec![step], elem.clone()));
+        }
+        let (_, member, vt) = out.remove(0);
+        // A value read in its place must be of the copy's type.
+        for (l, _, t) in &out {
+            if t.kind != vt.kind || t.key != vt.key {
+                return unsupported(format!(
+                    "{where_}: it reads {pkey}, a copy of whose repeated \
+                     entry is of type {}, but in its place, where the packet \
+                     leaves it out, {}, of type {}. Choosing between values \
+                     of different types is not yet supported, though the \
+                     document is valid: read a value the packet always \
+                     holds",
+                    vt.key,
+                    l.get(recs).name,
+                    t.key
+                ));
+            }
+        }
+        let copies = out
+            .into_iter()
+            .filter(|(_, p, _)| *p != member)
+            .map(|(l, p, _)| (l, p))
+            .collect();
+        Ok(Some((member, vt, copies)))
+    }
+
     /// Refuses a command entry's IncludeCondition on an argument whose
     /// entry comes after it in the command (contradictory 79), as
     /// `--resolve-open forward-condition:reject` does, offering
@@ -4847,8 +5203,12 @@ impl Compiler<'_> {
             (a.local, a.fallback.clone()),
             b.as_ref().map(|b| (b.local, b.fallback.clone())),
         );
+        let mut copies = a.copy_paths.clone();
+        if let Some(b) = &b {
+            copies.extend(b.copy_paths.iter().cloned());
+        }
         let t = self.compare_sides(a, b, op, text, where_)?;
-        self.set_fallbacks(&t, &picks.0, picks.1.as_ref());
+        self.set_fallbacks(&t, &picks.0, picks.1.as_ref(), &copies);
         Ok(t)
     }
 
@@ -4857,14 +5217,24 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `t` - The comparison's term.
-    /// * `a` - The first side's value and the values read in its place.
-    /// * `b` - The same for the second side, for a comparison of two.
-    fn set_fallbacks(&mut self, t: &Term, a: &Pick, b: Option<&Pick>) {
+    /// * `t`      - The comparison's term.
+    /// * `a`      - The first side's value and the values read in its
+    ///              place.
+    /// * `b`      - The same for the second side, for a comparison of two.
+    /// * `copies` - The values among them read at a path of their own
+    ///              (see [`Criterion::copy_paths`]).
+    fn set_fallbacks(
+        &mut self,
+        t: &Term,
+        a: &Pick,
+        b: Option<&Pick>,
+        copies: &[(Shared<Local>, Vec<PathStep>)],
+    ) {
         let mut crits = Vec::new();
         each_criterion(t, &mut crits, &self.recs);
         for c in crits {
             let c = c.get_mut(&mut self.recs);
+            c.copy_paths = copies.to_vec();
             for (side, rest) in std::iter::once(a).chain(b) {
                 if c.local.same(side) {
                     c.fallback.clone_from(rest);
@@ -5051,6 +5421,7 @@ impl Compiler<'_> {
                 other_raw: false,
                 fallback: Vec::new(),
                 other_fallback: Vec::new(),
+                copy_paths: Vec::new(),
             },
         )))
     }
@@ -5228,6 +5599,7 @@ impl Compiler<'_> {
                     other_raw: false,
                     fallback: Vec::new(),
                     other_fallback: Vec::new(),
+                    copy_paths: Vec::new(),
                 },
             )));
         }
@@ -5276,12 +5648,13 @@ impl Compiler<'_> {
         } else {
             Reader::Condition
         };
+        let mut copy_paths = Vec::new();
         let ((local, member, vt, name), fallback) = if whole {
             self.value_ref_pick(r, path, scope, where_, arg_key, reader)?
         } else {
-            let found =
-                self.value_ref_pick(r, path, scope, where_, arg_key, reader)?;
-            let (found, rest) = found;
+            let (found, rest, copies) =
+                self.value_ref_copy(r, path, scope, where_, arg_key, reader)?;
+            copy_paths = copies;
             // Nothing says how a whole array or aggregate is compared
             // (undefined 77): refused, or with == and != only, as a JSON
             // initialValue gives it.
@@ -5342,12 +5715,18 @@ impl Compiler<'_> {
         };
         if let Some(RawForm::Kept(t)) = &raw {
             for l in std::iter::once(&local).chain(&fallback) {
-                self.keep_raw(l, &member, t, &name, where_)?;
+                let at = copy_paths
+                    .iter()
+                    .find(|(c, _)| c.same(l))
+                    .map_or(&member, |(_, p)| p)
+                    .clone();
+                self.keep_raw(l, &at, t, &name, where_)?;
             }
         }
         Ok(Side {
             local,
             fallback,
+            copy_paths,
             path: member,
             vt,
             name,
@@ -5554,6 +5933,7 @@ impl Compiler<'_> {
                 other_raw: b.kept(),
                 fallback: Vec::new(),
                 other_fallback: Vec::new(),
+                copy_paths: Vec::new(),
             },
         )))
     }
@@ -5767,6 +6147,7 @@ impl Compiler<'_> {
                 other_raw: false,
                 fallback: Vec::new(),
                 other_fallback: Vec::new(),
+                copy_paths: Vec::new(),
             },
         ))
     }

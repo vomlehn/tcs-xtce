@@ -20,10 +20,16 @@
      any other. Decoding such a command fails with ``Undecodable``,
      naming the condition, whether or not decoding would reach it, as the
      packet never holds the value; a command derived from such a
-     meta-command fails the same way. Not yet supported under it, and
-     refused: an ``ArgumentAssignment`` to such an argument, and a
-     derived meta-command that places an argument a base meta-command's
-     condition compares this way.
+     meta-command fails the same way. An ``ArgumentAssignment`` to such
+     an argument in a derived meta-command fixes it, as it fixes any
+     argument: the condition compares the value assigned, the generated
+     codecs give the derived command no field for it, and decoding still
+     fails with ``Undecodable``. Each command is judged by its own
+     packet: a derived meta-command that places, in an entry of its own,
+     an argument a base meta-command's condition compares holds it after
+     the condition, which is `contradictory 79`_'s (see
+     `reading-contradictory-79`_), while the base alone stays this
+     point's.
 
      ``--match-implementation condition-unplaced-argument:yamcs`` leaves
      the condition of an ``ArgumentRefEntry`` or a ``FixedValueEntry``

@@ -5895,7 +5895,10 @@ name. A boolean selector is refused, unless <tt class="docutils literal"><span c
 <tt class="docutils literal">zeroStringValue</tt> as the name, as an enumeration's label
 (<a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>). An entry may not choose a checksum field
 (<a class="reference external" href="xtce-issues.html#undefined-76">undefined 76</a>), nor be chosen by a value decoded after it
-(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). A
+(<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>). Choosing a parameter whose
+<tt class="docutils literal">ParameterProperties</tt> give <tt class="docutils literal">dataSource</tt> <tt class="docutils literal">derived</tt>, <tt class="docutils literal">local</tt> or
+<tt class="docutils literal">ground</tt> fails when the packet is decoded or encoded, by default,
+as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">packet-data-source</span></tt> says (<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>). A
 value that is none of the enumeration's labels, or (for an integer or
 string) names no parameter, fails with <tt class="docutils literal">Mismatch</tt>, when decoding
 and when encoding, before anything after it. In the demo's <tt class="docutils literal">Dwell</tt> packet, <tt class="docutils literal">DwellSel</tt> chooses
@@ -9730,6 +9733,18 @@ value is checked as <a class="reference internal" href="#reading-undefined-176">
 whose <tt class="docutils literal">DataSource</tt> says a ground parameter is, from its point of
 view, the same as a telemetered one; a <tt class="docutils literal">derived</tt> or <tt class="docutils literal">local</tt>
 parameter still follows <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">packet-data-source</span></tt>.</p>
+<p>An <tt class="docutils literal">IndirectParameterRefEntry</tt> follows the same readings when the
+packet is decoded or encoded, as which parameter it places is known
+only then. Under <tt class="docutils literal">reject</tt> the document is read, and a selector
+value that chooses a <tt class="docutils literal">derived</tt>, <tt class="docutils literal">local</tt> or <tt class="docutils literal">ground</tt> parameter
+makes decoding or encoding that packet fail, the error naming the
+selector, the parameter, its <tt class="docutils literal">dataSource</tt>, the point and the
+reading that relaxes it, in the run-time codec and in the generated
+Rust, C and Python alike; the generated codecs give no field for a
+parameter that can't be chosen. <tt class="docutils literal"><span class="pre">decode-as-telemetered</span></tt> reads the
+chosen parameter from the packet, and <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">packet-data-source:yamcs</span></tt> a chosen <tt class="docutils literal">ground</tt> one, as for any other
+entry.</p>
 </li>
 </ol>
 <ol class="arabic" start="176">
@@ -10158,10 +10173,16 @@ codecs keep the argument as a field of the command, as they keep
 any other. Decoding such a command fails with <tt class="docutils literal">Undecodable</tt>,
 naming the condition, whether or not decoding would reach it, as the
 packet never holds the value; a command derived from such a
-meta-command fails the same way. Not yet supported under it, and
-refused: an <tt class="docutils literal">ArgumentAssignment</tt> to such an argument, and a
-derived meta-command that places an argument a base meta-command's
-condition compares this way.</p>
+meta-command fails the same way. An <tt class="docutils literal">ArgumentAssignment</tt> to such
+an argument in a derived meta-command fixes it, as it fixes any
+argument: the condition compares the value assigned, the generated
+codecs give the derived command no field for it, and decoding still
+fails with <tt class="docutils literal">Undecodable</tt>. Each command is judged by its own
+packet: a derived meta-command that places, in an entry of its own,
+an argument a base meta-command's condition compares holds it after
+the condition, which is <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>'s (see
+<a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>), while the base alone stays this
+point's.</p>
 <p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">condition-unplaced-argument:yamcs</span></tt> leaves
 the condition of an <tt class="docutils literal">ArgumentRefEntry</tt> or a <tt class="docutils literal">FixedValueEntry</tt>
 out, as Yamcs 5.14.2 does, which never reads it, so that the entry
@@ -13677,8 +13698,16 @@ decoding such a command fails with <tt class="docutils literal">Undecodable</tt>
 generated Rust, C and Python alike: it can be built, not decoded.
 Only an argument whose later entry holds it whole and once is read
 so; one whose entry is repeated or holds part of an array, one the
-command's entries never hold, and one an included container or a
-derived meta-command holds, stay refused under every resolution.</p>
+command's entries never hold, and one an included container holds,
+stay refused under every resolution.</p>
+<p>Each command is judged by its own packet. A derived meta-command
+whose own entry places an argument that a base meta-command's
+condition compares, and that no entry of the base places, holds the
+argument after the condition: <tt class="docutils literal">reject</tt> refuses it, offering
+<tt class="docutils literal"><span class="pre">given-value</span></tt>, which tests the condition against the value the
+program gives the argument, as above, where that entry holds it
+whole and once. The base meta-command alone, which never holds the
+argument, is <a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>'s (see <a class="reference internal" href="#reading-undefined-171">reading-undefined-171</a>).</p>
 </li>
 </ol>
 </div>
@@ -13990,6 +14019,20 @@ but committing a packet that holds more than one value of it to a
 store fails, the store left as it was (<tt class="docutils literal">HeldTwice</tt> in Rust,
 <tt class="docutils literal">XTCE_DYN_ERROR_SET_HELD_TWICE</tt>, 72, in C, <tt class="docutils literal">SetError</tt> in Python);
 a packet that holds one value of it, the others left out, commits.</p>
+<p>A parameter that a <tt class="docutils literal">RepeatEntry</tt> lays out several times is held as
+many times as the entry has copies, and a comparison on it reads one
+copy. It doesn't read the copies as a whole array: they are one
+parameter laid out again, not an array, so <a class="reference external" href="xtce-issues.html#undefined-77">undefined 77</a>, which is
+about comparing a whole array or aggregate, doesn't apply. Under
+<tt class="docutils literal">reject</tt> such a comparison is refused wherever the packet holds the
+parameter more than once before it. <tt class="docutils literal">last</tt> reads the last copy and
+<tt class="docutils literal"><span class="pre">first-in-packet</span></tt> the first. Where the copies are an
+<tt class="docutils literal">IndirectParameterRefEntry</tt>'s that the packet may leave out, the
+value read in their place is the parameter laid out once, as for any
+entry the packet may leave out. Not yet supported, and refused: the
+last copy where another value gives the <tt class="docutils literal">RepeatEntry</tt>'s count, an
+instance other than 0 of such a parameter, and a parameter that is an
+array or an aggregate.</p>
 </li>
 <li><p id="reading-contradictory-29"><strong>Where an unqualified name is looked for</strong> (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>).
 tcs-xtce searches upward for an unqualified name, as the Element
@@ -16700,8 +16743,9 @@ argument stays refused.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">given-value</span></tt></td>
 <td>A command's <tt class="docutils literal">IncludeCondition</tt> on an argument whose entry comes
-after it in the command tests, when the command is built, the value
-the program gives that argument; decoding such a command fails with
+after it in the command, or one a base meta-command's condition
+compares that a derived meta-command places, tests, when the command
+is built, the value the program gives that argument; decoding such a command fails with
 <tt class="docutils literal">Undecodable</tt>, as the argument isn't read yet (see
 <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>). Telemetry's conditions and criteria
 are read as under <tt class="docutils literal">reject</tt>. Source: the Green Book's example in
@@ -16862,21 +16906,24 @@ without one that far back is refused. Source: tcs-xtce's own.</td>
 <tr><td><tt class="docutils literal"><span class="pre">instance-zero</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ParameterInstanceRef</tt> of instance 0 to a value the packet holds more
-than once before it is rejected; so is the commit to a current value
-table of a packet that holds more than once a parameter that a
-condition reads from the table (<tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt>).</td>
+than once before it, two entries' or a <tt class="docutils literal">RepeatEntry</tt>'s copies, is
+rejected; so is the commit to a current value table of a packet that
+holds more than once a parameter that a condition reads from the
+table (<tt class="docutils literal"><span class="pre">CvtError::HeldTwice</span></tt>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">last</tt></td>
 <td>A <tt class="docutils literal">ParameterInstanceRef</tt>'s instance 0 is the value decoded last
-(<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>), and a current value table's commit records
-each copy in the packet's order, so that the last is the entry's
-value. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>), the last copy of a repeated entry, and a
+current value table's commit records each copy in the packet's
+order, so that the last is the entry's value. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">first-in-packet</span></tt></td>
-<td>It is the first in the packet, as the schema has it, and a current
-value table's commit records the first copy.</td>
+<td>It is the first in the packet, as the schema has it, the first copy
+of a repeated entry, and a current value table's commit records the
+first copy.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">integer-prefix</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17615,7 +17662,9 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <td><tt class="docutils literal">reject</tt></td>
 <td>A container entry that places a parameter whose <tt class="docutils literal">dataSource</tt> is
 <tt class="docutils literal">derived</tt>, <tt class="docutils literal">local</tt> or <tt class="docutils literal">ground</tt> is refused as unsupported, as
-XTCE doesn't say what it means (<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>).</td>
+XTCE doesn't say what it means (<a class="reference external" href="xtce-issues.html#undefined-170">undefined 170</a>); an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> that chooses such a parameter fails
+when the packet is decoded or encoded.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">decode-as-telemetered</span></tt></td>

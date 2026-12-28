@@ -5639,7 +5639,10 @@ Indirect entries
    ``zeroStringValue`` as the name, as an enumeration's label
    (`undefined 33`_). An entry may not choose a checksum field
    (`undefined 76`_), nor be chosen by a value decoded after it
-   (`contradictory 79`_). A
+   (`contradictory 79`_). Choosing a parameter whose
+   ``ParameterProperties`` give ``dataSource`` ``derived``, ``local`` or
+   ``ground`` fails when the packet is decoded or encoded, by default,
+   as ``--resolve-open packet-data-source`` says (`undefined 170`_). A
    value that is none of the enumeration's labels, or (for an integer or
    string) names no parameter, fails with ``Mismatch``, when decoding
    and when encoding, before anything after it. In the demo's ``Dwell`` packet, ``DwellSel`` chooses

@@ -461,6 +461,18 @@ read the value from the last packet that held it, from the current value
 table, in the run-time codec. A custom algorithm’s input is given such a
 value absent, as before. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/341">#341</a>)</li>
+<li>An <code>IndirectParameterRefEntry</code> that chooses a parameter
+whose <code>ParameterProperties</code> give <code>dataSource</code>
+<code>derived</code>, <code>local</code> or <code>ground</code> follows
+<code>--resolve-open packet-data-source</code> too (undefined 170, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): under <code>reject</code>, the default, the
+document is read, and decoding or encoding a packet whose selector
+chooses such a parameter fails, the error naming the selector, the
+parameter, its <code>dataSource</code> and the reading that relaxes it,
+in the run-time codec and in generated Rust, C and Python; 0.8.1 read it
+from the packet, as <code>decode-as-telemetered</code> does. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/330">#330</a>)</li>
 <li>A stream of NRZ-M, NRZ-S, Bi-phase-M or Bi-phase-S that is inverted,
 or is a fixed frame stream with an <code>AutoInvert</code>, is refused
 by default, under the new <code>--resolve-open invert-target</code>
@@ -909,6 +921,31 @@ fixed size; 0.8.1 refused it, calling it an included container or
 segment. One whose parameters differ in size is refused with a message
 that names the indirect entry and the parameters’ sizes. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</p></li>
+<li><p>Under
+<code>--resolve-open condition-unplaced-argument:argument-value</code>
+(undefined 171), an <code>ArgumentAssignment</code> in a derived
+meta-command to an argument that no entry places and a base’s
+<code>IncludeCondition</code> compares fixes it, the condition comparing
+the value assigned; it was refused as not yet supported. A derived
+meta-command that places such an argument in an entry of its own is
+judged by its own packet, where the argument comes after the condition
+(contradictory 79): <code>forward-condition:reject</code> refuses it,
+offering <code>given-value</code>, which tests the value the program
+gives the argument, where the entry holds it whole and once. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/330">#330</a>)</p></li>
+<li><p>A comparison on a parameter that a <code>RepeatEntry</code> lays
+out several times reads one copy, as
+<code>--resolve-open instance-zero</code> places instance 0
+(contradictory 28, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): <code>last</code> reads the last copy,
+<code>first-in-packet</code> the first, and <code>reject</code>, the
+default, refuses it where the packet holds the parameter more than once
+before the comparison. It was refused before, as a comparison between a
+whole array and a value (undefined 77), or as a choice between values of
+different shapes where an <code>IndirectParameterRefEntry</code>
+repeated it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/336">#336</a>)</p></li>
 <li><p>For contributors: git merges CHANGELOG.md with its union driver
 (<code>.gitattributes</code>), so branches that each add a line here
 merge with no conflict, and <code>make changelog-check</code> refuses a

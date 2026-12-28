@@ -2259,12 +2259,12 @@ impl<'a> Compiler<'a> {
         let all = n.packet_items(&self.recs);
         let mut values = set_values(n, &self.recs);
         // The arguments the program gives that no entry places, which a
-        // condition compares (undefined 171): its own and its bases'.
-        for b in n.chain(&self.recs) {
-            for lc in b.get(&self.recs).given.clone() {
-                if !values.iter().any(|v| v.same(&lc)) {
-                    values.push(lc);
-                }
+        // condition compares (undefined 171): its own and its bases', but
+        // those an ArgumentAssignment fixes.
+        for lc in n.never_held(&self.recs) {
+            let fixed = n.get(&self.recs).fixed.contains_key(&lc);
+            if !fixed && !values.iter().any(|v| v.same(&lc)) {
+                values.push(lc);
             }
         }
         // The values an IndirectParameterRefEntry can select are named

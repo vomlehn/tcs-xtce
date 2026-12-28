@@ -2041,9 +2041,9 @@ pub trait Dispatch<'m>: sealed::Sealed {
 /// Lists the arguments of a meta-command that no entry places but an
 /// entry's IncludeCondition compares, which the program gives, under
 /// `--resolve-open condition-unplaced-argument:argument-value` (undefined
-/// 171): its own and its bases'. A decoder never holds their values, so it
-/// fails with Undecodable before it would give one, even where it never
-/// reaches the condition.
+/// 171): its own and its bases', as the node's `never_held` lists them. A
+/// decoder never holds their values, so it fails with Undecodable before
+/// it would give one, even where it never reaches the condition.
 ///
 /// # Arguments
 ///
@@ -2058,14 +2058,7 @@ pub fn given_undecodable(
     n: &Shared<Node>,
     recs: &Records,
 ) -> Vec<(Shared<Local>, String)> {
-    let mut given: Vec<Shared<Local>> = Vec::new();
-    for b in n.chain(recs) {
-        for lc in &b.get(recs).given {
-            if !given.iter().any(|g| g.same(lc)) {
-                given.push(*lc);
-            }
-        }
-    }
+    let given = n.never_held(recs);
     if given.is_empty() {
         return Vec::new();
     }
