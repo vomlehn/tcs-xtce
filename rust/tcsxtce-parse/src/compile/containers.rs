@@ -694,8 +694,10 @@ impl<'a> Compiler<'a> {
 
     /// Refuses, under `--resolve-open packet-data-source:reject`
     /// (undefined 170), an entry that places a parameter whose
-    /// ParameterProperties give dataSource derived, local or ground, as
-    /// [`Compiler::refused_source`] says.
+    /// ParameterProperties give dataSource derived, local or ground. A
+    /// constant and a parameter with no dataSource are telemetered, and
+    /// pass; `--match-implementation packet-data-source:yamcs` passes a
+    /// ground parameter alone.
     ///
     /// # Arguments
     ///
