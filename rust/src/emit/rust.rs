@@ -19,7 +19,8 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
+    Walk,
 };
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
@@ -5210,26 +5211,20 @@ impl<'m> RustEmitter<'m> {
         }
     }
 
-    /// Writes the statement failing with Changed unless the value just
+    /// Writes the statements failing with Changed unless the value just
     /// read of a parameter whose ParameterProperties give dataSource
-    /// constant is its current value, its initialValue, by their
-    /// canonical texts (`--resolve-open constant-changed:runtime-error`,
-    /// undefined 176).
+    /// constant, or each member of it its initialValue gives, is what its
+    /// current value, its initialValue, gives it, by their canonical texts
+    /// (`--resolve-open constant-changed:runtime-error`, undefined 176).
     ///
     /// # Arguments
     ///
-    /// * `lc`       - The parameter's value.
-    /// * `expected` - The canonical text of its initialValue.
-    /// * `store`    - Where the value was put: inside an include
-    ///                condition, it is `Some`.
-    /// * `depth`    - The indentation of the statement.
-    fn unchanged(
-        &mut self,
-        lc: &Local,
-        expected: &str,
-        store: Store,
-        depth: usize,
-    ) {
+    /// * `lc`    - The parameter's value, whose `constant` holds the
+    ///             checks.
+    /// * `store` - Where the value was put: inside an include condition,
+    ///             it is `Some`.
+    /// * `depth` - The indentation of the statements.
+    fn unchanged(&mut self, lc: &Local, store: Store, depth: usize) {
         let id = lc.id;
         let (x, d) = match store {
             Store::Declare => (format!("v{id}"), depth),
@@ -5238,17 +5233,23 @@ impl<'m> RustEmitter<'m> {
                 (format!("(*x{id})"), depth + 1)
             }
         };
-        self.line(
-            &format!(
-                "pk::check_constant({}, {}, |f| {{",
-                rstr(&lc.name),
-                rstr(expected)
-            ),
-            d,
-        );
-        self.line(&(describe(lc.vt(), &x) + ";"), d + 1);
-        self.line("Ok(())", d + 1);
-        self.line("})?;", d);
+        for c in &lc.constant {
+            let part = c
+                .idents(lc.vt())
+                .iter()
+                .fold(x.clone(), |at, m| format!("({at}).{m}"));
+            self.line(
+                &format!(
+                    "pk::check_constant({}, {}, |f| {{",
+                    rstr(&c.name),
+                    rstr(&c.expected)
+                ),
+                d,
+            );
+            self.line(&(describe(c.part_type(lc.vt()), &part) + ";"), d + 1);
+            self.line("Ok(())", d + 1);
+            self.line("})?;", d);
+        }
         if store == Store::Assign {
             self.line("}", depth);
         }
@@ -6158,7 +6159,8 @@ impl<'m> RustEmitter<'m> {
             self.line("let mut carry = false;", 2);
         }
         let mut depth = 2;
-        for step in context_steps(al, ContextMode::of(cx.m), live) {
+        let mode = ContextMode::of(cx.m);
+        for step in context_steps(al, mode, live) {
             let cond = |t: &[Term]| {
                 let t: Vec<String> =
                     t.iter().map(|c| cx.term(c, place)).collect();
@@ -6181,6 +6183,29 @@ impl<'m> RustEmitter<'m> {
                     };
                     self.line(&format!("if {c} {{"), depth);
                     depth += 1;
+                }
+                Step::DeclareArm { stop } => {
+                    self.line("let mut arm = 0u32;", depth);
+                    if stop {
+                        self.line("let mut stop = false;", depth);
+                    }
+                }
+                Step::IfOpen(t) => {
+                    let c = match t {
+                        Some(t) => format!("lv == 0 && !stop && ({})", cond(t)),
+                        None => "lv == 0 && !stop".into(),
+                    };
+                    self.line(&format!("if {c} {{"), depth);
+                    depth += 1;
+                }
+                Step::Arm { index, hold } => {
+                    self.line(&format!("arm = {index};"), depth);
+                    if let Some(mc) = hold {
+                        self.line(
+                            &format!("stop = s.holds({index}, {mc});"),
+                            depth,
+                        );
+                    }
                 }
                 Step::IfNoHit => {
                     self.line("if !hit {", depth);
@@ -6254,7 +6279,11 @@ impl<'m> RustEmitter<'m> {
                 self.line("return Ok(Some(s.level()));", 3);
                 self.line("}", 2);
             }
-            self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
+            if tracks_arm(al, mode, live) {
+                self.line("Ok(Some(s.update_from(lv, mv, mc, arm)))", 2);
+            } else {
+                self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
+            }
         } else {
             self.line("Some(lv)", 2);
         }
@@ -7435,8 +7464,8 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         } else {
             self.line(&format!("{open}{expr}{close}"), depth);
         }
-        if let Some(expected) = &lc.constant {
-            self.unchanged(lc, expected, p.store, depth);
+        if !lc.constant.is_empty() {
+            self.unchanged(lc, p.store, depth);
         }
     }
 

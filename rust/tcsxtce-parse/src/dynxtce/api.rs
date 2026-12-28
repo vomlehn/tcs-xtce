@@ -1273,6 +1273,15 @@ pub enum SetError {
         /// What limits the value.
         of: RangeOf,
     },
+    /// The packet committed holds more than one value of a parameter,
+    /// and under `--resolve-open instance-zero:reject`, the default,
+    /// which of them is the parameter's current value is refused
+    /// (contradictory 28; the user, 2026-12-27): `instance-zero:last`
+    /// keeps the last, `first-in-packet` the first.
+    HeldTwice {
+        /// The parameter's first slot.
+        slot: SlotId,
+    },
 }
 
 /// What limits the values a [`SetError::Range`] is about, in the order
@@ -1499,6 +1508,16 @@ impl SetError {
         "aggregate",
         "another kind",
     ];
+
+    /// What a [`SetError::HeldTwice`] says, which the bridges put after
+    /// the parameter's path.
+    pub const HELD_TWICE: &'static str =
+        "the packet holds more than one value of the parameter, and which \
+         of them the store keeps is refused, as XTCE's schema makes \
+         instance 0 the first in a packet and its Element Description the \
+         last decoded (contradictory 28): give --resolve-open \
+         instance-zero:last to keep the last, or \
+         instance-zero:first-in-packet to keep the first";
 }
 
 impl fmt::Display for SetError {
@@ -1523,6 +1542,7 @@ impl fmt::Display for SetError {
             SetError::Range { given, bits, of } => {
                 write_range(f, given, *bits, *of)
             }
+            SetError::HeldTwice { .. } => f.write_str(SetError::HELD_TWICE),
         }
     }
 }
@@ -1699,10 +1719,11 @@ pub struct Scratch {
     wholes: Values,
     /// The whole values the packet sets.
     touched_wholes: Vec<usize>,
-    /// Under `--resolve-open instance-zero:last`, the value of the last
+    /// Under `--resolve-open instance-zero:last`, the value of the first
     /// copy of each parameter that conditions read from the current value
     /// table and that the packet holds more than once, by slot, which a
-    /// table's commit records over the first copy a [`Store`] keeps.
+    /// table's commit records in the slot's ring of earlier values before
+    /// the last copy, which a [`Store`] keeps.
     copies: Values,
     /// The raw values of those copies.
     copies_raw: Values,
@@ -1710,6 +1731,10 @@ pub struct Scratch {
     /// the packet holds beyond the first, which a table's commit counts
     /// in the slot's sequence.
     pub(super) copied: Vec<(usize, u64)>,
+    /// The first slot of a parameter the packet holds more than one
+    /// value of, under `--resolve-open instance-zero:reject`, which
+    /// committing then refuses; `None` for none.
+    pub(super) twice: Option<usize>,
     /// Room for a CustomAlgorithm's outputs, as many as the mission's
     /// largest gives, made with the scratch so that evaluating them
     /// allocates nothing; locked while one is evaluated, as
@@ -2225,18 +2250,20 @@ fn gather_inside(
 /// A parameter that conditions read from the current value table and
 /// that a packet holds, as [`Mission::find_held_twice`] gathers it: its
 /// key; its first slot and how many it has, if it has slots of its own;
-/// whether every copy's value can be recorded in them; and the number and
-/// type of the Local of each copy, in the packet's order.
+/// for each copy, in the packet's order, whether it can hold the slots
+/// and whether it can be kept whole and copied into them; and the number
+/// and type of the Local of each copy, in the same order.
 type Held<'a> = (
     &'a str,
     Option<(usize, usize)>,
-    bool,
+    Vec<(bool, bool)>,
     Vec<(i64, Arc<VType>)>,
 );
 
 /// A parameter that conditions read from the current value table and
 /// that a packet holds more than once, under `--resolve-open
-/// instance-zero:last`, whose last copy a table's commit records.
+/// instance-zero:last`, whose first copy a table's commit records among
+/// its earlier values before the last.
 #[derive(Debug, Clone)]
 pub(crate) struct LastCopies {
     /// The parameter's first slot.
@@ -3260,10 +3287,20 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; HeldTwice, leaving
+    /// the store as it was, if the packet holds more than one value of
+    /// a parameter under `--resolve-open instance-zero:reject`.
     pub fn commit(&mut self, scratch: &Scratch) -> Result<(), SetError> {
         if scratch.mission != self.mission {
             return Err(SetError::Foreign);
+        }
+        if let Some(index) = scratch.twice {
+            return Err(SetError::HeldTwice {
+                slot: SlotId {
+                    mission: self.mission,
+                    index,
+                },
+            });
         }
         for &i in &scratch.touched {
             let id = i as i64;
@@ -3298,15 +3335,16 @@ impl Store {
         Ok(())
     }
 
-    /// Records, for a current value table's commit, the last copy of each
-    /// parameter that conditions read from the table and that the
-    /// scratch's packet holds more than once, over the first that
-    /// [`Store::commit`] recorded, under `--resolve-open
-    /// instance-zero:last` (see [`Scratch::copied`]).
+    /// Records, for a current value table's commit, the first copy of
+    /// each parameter that conditions read from the table and that the
+    /// scratch's packet holds more than once, under `--resolve-open
+    /// instance-zero:last` (see [`Scratch::copied`]), for the table to
+    /// keep among its earlier values before [`Store::commit`] records the
+    /// last copy.
     ///
     /// # Arguments
     ///
-    /// * `scratch` - The scratch, already committed, of this store's
+    /// * `scratch` - The scratch, not yet committed, of this store's
     ///               mission.
     pub(super) fn commit_copies(&mut self, scratch: &Scratch) {
         for &(i, _) in &scratch.copied {
@@ -3338,6 +3376,7 @@ impl Scratch {
         self.touched.clear();
         self.touched_wholes.clear();
         self.copied.clear();
+        self.twice = None;
         self.last = None;
     }
 }
@@ -3421,6 +3460,7 @@ impl Mission {
             copies: Values::like(&self.slot_templates),
             copies_raw: Values::like(&self.slot_raw_templates),
             copied: Vec::with_capacity(self.slots.len()),
+            twice: None,
             outputs: Mutex::new(vec![0.0; self.most_outputs]),
         }
     }
@@ -3870,8 +3910,15 @@ impl Mission {
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
         }
-        self.keep_unheld(&dn.fields, scratch);
-        self.keep_last_copies(id.index, scratch);
+        // instance 0 is a parameter's: a meta-command's arguments have
+        // no instances.
+        let pick =
+            (dn.kind == "tm").then(|| self.resolve.is("instance-zero", "last"));
+        self.keep_unheld(&dn.fields, pick, scratch);
+        self.keep_first_copies(id.index, scratch);
+        if dn.kind == "tm" && self.resolve.is("instance-zero", "reject") {
+            scratch.twice = self.held_twice(&dn.fields, scratch);
+        }
         // The values packing computes, packet lengths and checksums, and
         // those its inheritance fixes, which a program may still read.
         for l in &self.nodes[id.index].kept {
@@ -3907,20 +3954,27 @@ impl Mission {
         })
     }
 
-    /// Gives a parameter's or argument's slots the value of another field
-    /// of it, where the field holding them is absent from the packet just
-    /// decoded: the first such field the packet holds, of the slots'
-    /// shape. A parameter an IndirectParameterRefEntry didn't choose is
-    /// not in the packet, and so the packet's own entry of it gives the
-    /// slots their value even where the choice holds them.
+    /// Gives a parameter's or argument's slots the value of the field of
+    /// it that instance 0 is in a container's packet just decoded, among
+    /// the fields of the slots' shape the packet holds (contradictory 28;
+    /// the user, 2026-12-26 and 2026-12-27): the first, or the last under
+    /// `--resolve-open instance-zero:last`, whichever field holds the
+    /// slots, an entry an IndirectParameterRefEntry chose among them. In
+    /// a meta-command's, whose arguments have no instances, the field
+    /// holding the slots gives them their value, or where it is absent
+    /// the first other field of it the packet holds.
     ///
     /// # Arguments
     ///
     /// * `fields`  - The packet's fields, in order.
+    /// * `pick`    - In a container, whether instance 0 is the last value
+    ///               (`Some(true)`) or the first (`Some(false)`); `None`
+    ///               in a meta-command.
     /// * `scratch` - The scratch, which decoding filled.
     fn keep_unheld(
         &self,
         fields: &[(String, Shared<Local>)],
+        pick: Option<bool>,
         scratch: &mut Scratch,
     ) {
         let recs = self.plan.recs();
@@ -3929,18 +3983,25 @@ impl Mission {
         };
         for (i, (_, f)) in fields.iter().enumerate() {
             let l = f.get(recs);
+            // The field holding the slots has given them its value.
             if self.whole_of(l).is_none() || !there(l, scratch) {
                 continue;
             }
             let Some(run) = self.param_run(l) else {
                 continue;
             };
-            // Already given by the field holding the slots, or by an
-            // earlier one this gave them.
+            // Given instead by a field nearer the end instance 0 counts
+            // from, or, in a meta-command, by the field holding the
+            // slots.
             let given = fields.iter().enumerate().any(|(j, (_, g))| {
                 let g = g.get(recs);
+                let nearer = match pick {
+                    Some(true) => j > i,
+                    Some(false) => j < i,
+                    None => j < i || self.whole_of(g).is_none(),
+                };
                 g.key == l.key
-                    && (j < i || self.whole_of(g).is_none())
+                    && nearer
                     && self.param_run(g) == Some(run)
                     && there(g, scratch)
             });
@@ -3948,6 +4009,46 @@ impl Mission {
                 self.keep_slots(l, run, scratch);
             }
         }
+    }
+
+    /// Finds a parameter of which a container's packet just decoded
+    /// holds more than one value of the parameter's own shape, as
+    /// `--resolve-open instance-zero:reject` refuses to choose which the
+    /// store keeps (contradictory 28; the user, 2026-12-27). An entry
+    /// that holds only some of an array's elements, and one the packet
+    /// leaves out, don't count.
+    ///
+    /// # Arguments
+    ///
+    /// * `fields`  - The packet's fields, in order.
+    /// * `scratch` - The scratch, which decoding filled.
+    ///
+    /// # Returns
+    ///
+    /// The parameter's first slot, or `None` if there is none such.
+    fn held_twice(
+        &self,
+        fields: &[(String, Shared<Local>)],
+        scratch: &Scratch,
+    ) -> Option<usize> {
+        let recs = self.plan.recs();
+        let present = |l: &Local| {
+            scratch.work.vals.val(l.id).is_some() && self.param_run(l).is_some()
+        };
+        for (i, (_, f)) in fields.iter().enumerate() {
+            let l = f.get(recs);
+            if !present(l) {
+                continue;
+            }
+            let again = fields[i + 1..].iter().any(|(_, g)| {
+                let g = g.get(recs);
+                g.key == l.key && present(g)
+            });
+            if again {
+                return self.param_run(l).map(|(first, _)| first);
+            }
+        }
+        None
     }
 
     /// Keeps a value a packet just decoded in a scratch, in its slots, or
@@ -3990,25 +4091,32 @@ impl Mission {
         self.keep_slots(l, run, scratch);
     }
 
-    /// Keeps, under `--resolve-open instance-zero:last`, the last copy
+    /// Keeps, under `--resolve-open instance-zero:last`, the first copy
     /// of each parameter that conditions read from the current value
     /// table and that a packet just decoded holds more than once, for a
-    /// table's commit to record (see [`Scratch::copies`]).
+    /// table's commit to record among the earlier values before the last
+    /// copy, which the scratch's slots hold (see [`Scratch::copies`]). A
+    /// parameter the packet holds only one copy of this time keeps
+    /// nothing here.
     ///
     /// # Arguments
     ///
     /// * `node`    - The place of the packet's node among the nodes.
     /// * `scratch` - The scratch, which decoding filled.
-    fn keep_last_copies(&self, node: usize, scratch: &mut Scratch) {
+    fn keep_first_copies(&self, node: usize, scratch: &mut Scratch) {
         for c in &self.last_copies[node] {
             let (first, count) = (&c.first, &c.count);
             let vals = &scratch.work.vals;
             let mut held =
                 c.copies.iter().filter(|(id, _)| vals.val(*id).is_some());
-            let Some((id, vt)) = held.next_back() else {
+            let Some((id, vt)) = held.next() else {
                 continue;
             };
             let (id, more) = (*id, held.count() as u64);
+            // One copy alone is the value the slots hold, and no earlier.
+            if more == 0 {
+                continue;
+            }
             let mut at = *first;
             let v = scratch.work.vals.val(id);
             scatter(vt, v, &mut scratch.copies, &mut at);
@@ -4077,7 +4185,11 @@ impl Mission {
         let mut by_id = std::collections::HashMap::new();
         let mut templates = Vec::new();
         for n in &self.nodes {
-            let holders = super::slot_holders(&n.node, &self.model.recs);
+            let holders = super::slot_holders(
+                &n.node,
+                &self.model.recs,
+                self.resolve.is("instance-zero", "last"),
+            );
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
                 // An entry that holds part of its argument reads the
@@ -4449,7 +4561,8 @@ impl Mission {
     /// conditions read from the current value table (CVT) and that a
     /// packet of it holds more than once: which copy the table records is
     /// `instance-zero`'s point (contradictory 28; `docs/cvt-design.rst`,
-    /// O1). Under `reject`, a commit of such a packet is refused; under
+    /// O1). Under `reject`, a commit of a packet that holds two copies is
+    /// refused, as [`Store::commit`] refuses it; under
     /// `first-in-packet` the first copy is recorded, as a [`Store`]
     /// records it; under `last` each copy is, so that the last is the
     /// entry's value. A packet that holds such a parameter in an entry
@@ -4485,35 +4598,45 @@ impl Mission {
                 let i = match held.iter().position(|h| h.0 == l.key) {
                     Some(i) => i,
                     None => {
-                        held.push((&l.key, own, true, Vec::new()));
+                        held.push((&l.key, own, Vec::new(), Vec::new()));
                         held.len() - 1
                     }
                 };
                 let h = &mut held[i];
-                // The first copy fills the parameter's slots; a later one
-                // of the same shape, kept whole, can be copied into them.
-                let fits = match h.3.is_empty() {
-                    true => {
-                        self.whole_of(l).is_none()
-                            && self.param_run(l) == own
-                            && matches!(
-                                self.field_run(l),
-                                Some(Run::Slots(f, c)) if Some((f, c)) == own
-                            )
-                    }
-                    false => own.is_some_and(|(_, c)| {
-                        slot_count(l.vt()) == c
-                            && !self.entry_by_id.contains_key(&l.id)
-                            && !self.views.contains_key(&l.id)
-                    }),
-                };
-                h.2 &= fits;
+                // The copy instance 0 is fills the parameter's slots;
+                // another of the same shape, kept whole, can be copied
+                // into them.
+                let holds = self.whole_of(l).is_none()
+                    && self.param_run(l) == own
+                    && matches!(
+                        self.field_run(l),
+                        Some(Run::Slots(f, c)) if Some((f, c)) == own
+                    );
+                let whole = own.is_some_and(|(_, c)| {
+                    slot_count(l.vt()) == c
+                        && !self.entry_by_id.contains_key(&l.id)
+                        && !self.views.contains_key(&l.id)
+                });
+                h.2.push((holds, whole));
                 h.3.push((l.id, l.vt().clone()));
             }
-            for (_, own, fits, ids) in held {
+            for (_, own, kinds, ids) in held {
                 let Some((first, count)) = own else {
                     continue;
                 };
+                // Instance 0, which holds the slots, is the last copy
+                // under instance-zero:last and the first otherwise.
+                let zeroth = match zero {
+                    "last" => kinds.len() - 1,
+                    _ => 0,
+                };
+                let fits = kinds.iter().enumerate().all(|(j, &(h, w))| {
+                    if j == zeroth {
+                        h
+                    } else {
+                        w
+                    }
+                });
                 if !fits {
                     out[i] = Some((first, true));
                     break;
@@ -4531,14 +4654,15 @@ impl Mission {
                     out[i] = Some((first, true));
                     break;
                 }
-                match zero {
-                    "last" => copies[i].push(LastCopies {
+                // Under first-in-packet the store records the first copy,
+                // and under reject a packet that holds two is refused
+                // when it is committed, as the store refuses it.
+                if zero == "last" {
+                    copies[i].push(LastCopies {
                         first,
                         count,
                         copies: ids,
-                    }),
-                    "first-in-packet" => {}
-                    _ => out[i] = out[i].or(Some((first, false))),
+                    });
                 }
             }
         }

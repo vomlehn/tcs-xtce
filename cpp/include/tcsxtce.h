@@ -543,10 +543,12 @@ enum {
 	 * it. */
 	XTCE_PK_ONE_WAY = 29,
 	/* When decoding, the value the packet holds of a parameter whose
-	 * ParameterProperties give dataSource constant isn't its current
-	 * value, its initialValue (--resolve-open
-	 * constant-changed:runtime-error, undefined 176): the error's detail
-	 * is the canonical text of that value, its found the start of the
+	 * ParameterProperties give dataSource constant, or of a member its
+	 * initialValue gives, isn't what its current value, its
+	 * initialValue, gives it (--resolve-open
+	 * constant-changed:runtime-error, undefined 176): the error's field
+	 * names the parameter or the member, such as "K.Hi", its detail is
+	 * the canonical text of that value, and its found the start of the
 	 * packet's. */
 	XTCE_PK_CHANGED = 30,
 	/* When encoding, an array argument whose size is known only when
@@ -3773,6 +3775,11 @@ typedef struct xtce_pk_alarm_state {
 	/* How many samples have been recorded, for --resolve-open
 	 * change-sample-span:decimate, which judges every `k`th. */
 	uint64_t seen;
+	/* Which of the alarm's definitions the last sample that set the
+	 * level reported came from, as xtce_pk_alarm_update_from was told: a
+	 * ContextAlarm's place among the alarm's, from 0, or their count for
+	 * the DefaultAlarm. */
+	uint32_t arm;
 } xtce_pk_alarm_state;
 
 /** Finds the level to report for a sample: an alarm is raised after
@@ -3788,6 +3795,40 @@ typedef struct xtce_pk_alarm_state {
  * @return                 The level to report. */
 int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
 			 uint32_t min_violations, uint32_t min_conformance);
+
+/** Finds the level to report for a sample, as xtce_pk_alarm_update does,
+ * and remembers which of the alarm's definitions gave the sample its
+ * level when it is in alarm and the level reported is raised, for
+ * --resolve-open context-held-alarm:alarm-state.
+ *
+ * @param s                The parameter's monitor state, updated.
+ * @param level            The sample's own level.
+ * @param min_violations   How many samples in a row must be in alarm to
+ *                         raise it.
+ * @param min_conformance  How many in a row must not be to clear it.
+ * @param arm              The definition that gave the sample its level:
+ *                         a ContextAlarm's place among the alarm's, from
+ *                         0, or their count for the DefaultAlarm.
+ * @return                 The level to report. */
+int xtce_pk_alarm_update_from(xtce_pk_alarm_state* s, int level,
+			      uint32_t min_violations,
+			      uint32_t min_conformance, uint32_t arm);
+
+/** Says whether a definition of an alarm holds the alarm raised and still
+ * waits for in-limits samples: the level reported is raised, the last
+ * sample that set it came from that definition, and a sample in limits now
+ * would leave the run of samples out of alarm short of the definition's
+ * minConformance. Under --resolve-open context-held-alarm:alarm-state such
+ * a context judges the sample itself.
+ *
+ * @param s                The parameter's monitor state.
+ * @param arm              The definition: a ContextAlarm's place among the
+ *                         alarm's, from 0, or their count for the
+ *                         DefaultAlarm.
+ * @param min_conformance  Its minConformance.
+ * @return                 Whether it holds the alarm. */
+bool xtce_pk_alarm_holds(const xtce_pk_alarm_state* s, uint32_t arm,
+			 uint32_t min_conformance);
 
 /* A change range's flags, or'ed, for xtce_pk_alarm_change. */
 enum {
@@ -4102,9 +4143,11 @@ void xtce_pk_text_bytes(xtce_pk_text* t, xtce_bytes_ref b);
  *                  a buffer with room for more than the expected text and
  *                  more than 60 bytes; a text cut short is longer than
  *                  the expected one, and so differs.
- * @param field     The parameter's field, a string constant.
- * @param expected  The canonical text of its initialValue, a string
- *                  constant.
+ * @param field     The parameter's name, or the member's path, such as
+ *                  "K.Hi", where its initialValue gives only some
+ *                  members, each checked alone; a string constant.
+ * @param expected  The canonical text of its initialValue, or of the
+ *                  member's part of it, a string constant.
  * @param e         The error to fill in, or NULL to record nothing.
  * @return          0 if the texts are the same, else XTCE_PK_CHANGED. */
 int xtce_pk_constant(const xtce_pk_text* t, const char* field,
@@ -13343,8 +13386,8 @@ typedef struct xtce_dyn_result {
 	 * numbers them (PACKET), the node, as its xtce_dyn_node's
 	 * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
 	 * slot, as its xtce_dyn_slot's
-	 * `index` (COPIES, COMPUTED, REQUIRES, RAW_INPUT, and SET_RANGE
-	 * from xtce_dyn_store_set); SIZE_MAX for none. */
+	 * `index` (COPIES, COMPUTED, REQUIRES, RAW_INPUT, SET_HELD_TWICE,
+	 * and SET_RANGE from xtce_dyn_store_set); SIZE_MAX for none. */
 	size_t at;
 	/* For XTCE_DYN_ERROR_REQUIRES, XTCE_DYN_ERROR_RAW_INPUT and
 	 * XTCE_DYN_ERROR_SET_RANGE, what the value is: an XTCE_DYN_GOT_
@@ -13609,40 +13652,45 @@ typedef struct xtce_dyn_result {
 /* No value that an ArgumentAssignment of the meta-command's included
  * containers assigns is at the place asked for. */
 #define XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT 71
+/* The packet committed holds more than one value of the parameter of
+ * slot `at`, and under --resolve-open instance-zero:reject which of
+ * them the store keeps is refused (contradictory 28); the store is left
+ * as it was. */
+#define XTCE_DYN_ERROR_SET_HELD_TWICE 72
 /* The scratch holds no packet decoded whole, so there is nothing to
  * commit. */
-#define XTCE_DYN_ERROR_CVT_NO_PACKET 72
+#define XTCE_DYN_ERROR_CVT_NO_PACKET 73
 /* A setter may not give a value of the origin `n`, an XTCE_DYN_ORIGIN_
  * code, to the slot `at`. */
-#define XTCE_DYN_ERROR_CVT_ORIGIN 73
+#define XTCE_DYN_ERROR_CVT_ORIGIN 74
 /* The slot `at` is of a parameter marked readOnly, which only its data
  * source may set. */
-#define XTCE_DYN_ERROR_CVT_READ_ONLY 74
+#define XTCE_DYN_ERROR_CVT_READ_ONLY 75
 /* The packet of the node `node` holds the parameter of the slot `at` more
- * than once, or in an entry of its own, and a condition reads the
- * parameter from the table: `n` is 1 where recording it is not yet
- * supported, 0 where --resolve-open instance-zero:reject refuses it. */
-#define XTCE_DYN_ERROR_CVT_HELD_TWICE 75
+ * than once under --resolve-open instance-zero:reject, which refuses it
+ * (`n` is 0), or one a condition reads from the table in an entry of its
+ * own, whose recording is not yet supported (`n` is 1). */
+#define XTCE_DYN_ERROR_CVT_HELD_TWICE 76
 /* The table keeps fewer than `n` values of the slot `at` before its
  * latest. */
-#define XTCE_DYN_ERROR_CVT_NOT_KEPT 76
+#define XTCE_DYN_ERROR_CVT_NOT_KEPT 77
 /* The buffer given for a save is shorter than the `n` bytes it takes. */
-#define XTCE_DYN_ERROR_CVT_TOO_SMALL 77
+#define XTCE_DYN_ERROR_CVT_TOO_SMALL 78
 /* The save is of version `n` of the format; this library reads version
  * `got_i`. */
-#define XTCE_DYN_ERROR_CVT_VERSION 78
+#define XTCE_DYN_ERROR_CVT_VERSION 79
 /* The save is of a table of another mission: its digest isn't the
  * mission's.  The `why` of xtce_dyn_cvt_restored names both digests. */
-#define XTCE_DYN_ERROR_CVT_DIGEST 79
+#define XTCE_DYN_ERROR_CVT_DIGEST 80
 /* The bytes aren't a save: at byte `n`, what `packet`, an XTCE_DYN_SAVE_
  * code, says. */
-#define XTCE_DYN_ERROR_CVT_FORMAT 80
+#define XTCE_DYN_ERROR_CVT_FORMAT 81
 /* A thread panicked while it was writing to the table, which can't be
  * used again. */
-#define XTCE_DYN_ERROR_CVT_POISONED 81
+#define XTCE_DYN_ERROR_CVT_POISONED 82
 /* The buffer given for an entry's bytes is shorter than the `n` bytes its
  * value and raw value take. */
-#define XTCE_DYN_ERROR_CVT_ENTRY_ROOM 82
+#define XTCE_DYN_ERROR_CVT_ENTRY_ROOM 83
 
 /* What is wrong in bytes given as a save, in the `packet` of a result of
  * XTCE_DYN_ERROR_CVT_FORMAT. */
@@ -17511,8 +17559,11 @@ xtce_dyn_result xtce_dyn_measure(const xtce_dyn_mission* m, xtce_dyn_node n,
  *
  * @param s        The store.
  * @param scratch  The scratch, unpacked into.
- * @return         Success, or XTCE_DYN_STATUS_ARGUMENT for a scratch of
- *                 another mission. */
+ * @return         Success; XTCE_DYN_STATUS_ARGUMENT for a scratch of
+ *                 another mission; or XTCE_DYN_STATUS_SET with
+ *                 XTCE_DYN_ERROR_SET_HELD_TWICE, the store left as it
+ *                 was, where the packet holds more than one value of a
+ *                 parameter under --resolve-open instance-zero:reject. */
 xtce_dyn_result xtce_dyn_commit(xtce_dyn_store* s,
 				const xtce_dyn_scratch* scratch);
 

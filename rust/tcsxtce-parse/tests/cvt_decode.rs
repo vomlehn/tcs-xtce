@@ -1094,6 +1094,65 @@ fn instance_zero_first_in_packet_records_the_first_copy() {
     );
 }
 
+/// Commits a packet of a container that holds N, which no condition
+/// reads from the table, twice.
+///
+/// # Arguments
+///
+/// * `flags` - `--resolve-open` values.
+///
+/// # Returns
+///
+/// What the commit gave, and N's entry's value and sequence after it.
+fn n_twice_committed(
+    flags: &[&str],
+) -> (Result<(), CvtError>, Option<i128>, u64) {
+    let containers = p_with(ONE)
+        + r#"<SequenceContainer name="TwiceN"><EntryList>
+               <ParameterRefEntry parameterRef="N"/>
+               <ParameterRefEntry parameterRef="N"/></EntryList>
+             </SequenceContainer>"#;
+    let m = read(&doc(PLAIN_A, PLAIN_C, &containers, ""), flags);
+    let cvt = table(&m);
+    let t = m.container(m.top(), "/Sat/TwiceN").unwrap();
+    let mut s = m.scratch();
+    m.unpack_with(t, &[1, 2], &cvt.read().unwrap(), &mut s)
+        .unwrap();
+    let got = cvt.commit(&s, Time(0));
+    let n = m.parameter(m.top(), "/Sat/N").unwrap();
+    let g = cvt.read().unwrap();
+    let e = g.entry(n).unwrap();
+    let v = match e.value {
+        Some(Datum::Int(v)) => Some(v),
+        None => None,
+        v => panic!("an integer, not {v:?}"),
+    };
+    (got, v, e.sequence)
+}
+
+#[test]
+fn a_parameter_no_condition_reads_held_twice_is_refused_by_default() {
+    // As Store::commit refuses it under instance-zero:reject.
+    let (got, v, seq) = n_twice_committed(&[]);
+    assert!(
+        matches!(got, Err(CvtError::HeldTwice { unbuilt: false, .. })),
+        "{got:?}"
+    );
+    assert_eq!((v, seq), (None, 0));
+}
+
+#[test]
+fn a_parameter_no_condition_reads_follows_instance_zero() {
+    // The table records the copy the store keeps.
+    let (got, v, seq) = n_twice_committed(&["instance-zero:last"]);
+    assert!(got.is_ok(), "{got:?}");
+    assert_eq!((v, seq), (Some(2), 1));
+    let flag = "instance-zero:first-in-packet";
+    let (got, v, seq) = n_twice_committed(&[flag]);
+    assert!(got.is_ok(), "{got:?}");
+    assert_eq!((v, seq), (Some(1), 1));
+}
+
 #[test]
 fn a_repeated_entry_of_a_table_read_parameter_is_not_committed() {
     let containers = p_with(ONE)

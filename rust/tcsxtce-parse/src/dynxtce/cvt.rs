@@ -147,13 +147,13 @@ pub enum CvtError {
         /// Why.
         why: SetError,
     },
-    /// The packet holds a parameter that conditions read from the table
-    /// more than once, and `--resolve-open instance-zero:reject` refuses
-    /// to choose which copy the table records (contradictory 28;
-    /// `docs/cvt-design.rst`, O1); or it holds one in an entry with slots
-    /// of its own, such as a repeated one, or of another shape than the
-    /// parameter's, which the table can't yet record. Nothing of the
-    /// packet is recorded.
+    /// The packet holds a parameter more than once, and `--resolve-open
+    /// instance-zero:reject` refuses to choose which copy the table
+    /// records, as [`Store::commit`] refuses it (contradictory 28;
+    /// `docs/cvt-design.rst`, O1); or it holds one that conditions read
+    /// from the table in an entry with slots of its own, such as a
+    /// repeated one, or of another shape than the parameter's, which the
+    /// table can't yet record. Nothing of the packet is recorded.
     HeldTwice {
         /// The packet's container or meta-command.
         node: NodeId,
@@ -292,9 +292,8 @@ fn write_bare(
         // The settings it names, as the Rust library spells them.
         CvtError::HeldTwice { unbuilt: false, .. } => {
             Rendering { out: f, spelling }.write_str(
-                "the packet holds this parameter more than once, and a \
-             condition reads the parameter from the current value table: \
-             which of the packet's values the table records, the first or \
+                "the packet holds this parameter more than once: which of \
+             the packet's values the table records, the first or \
              the last, XTCE leaves open (contradictory 28), and \
              \u{2}--resolve-open instance-zero:reject, the default, \
              refuses to choose, so the packet is not committed. Hold the \
@@ -949,10 +948,11 @@ impl Cvt {
     /// # Errors
     ///
     /// Foreign, if the scratch is another mission's; NoPacket, if it
-    /// holds no packet decoded whole; HeldTwice, for a packet that holds a
-    /// parameter that conditions read from the table more than once;
-    /// Poisoned, as [`Cvt::read`]'s. The table is unchanged after an
-    /// error.
+    /// holds no packet decoded whole; HeldTwice, for a packet that holds
+    /// a parameter more than once under `--resolve-open
+    /// instance-zero:reject`, as [`Store::commit`] refuses it, or one
+    /// whose copies the table can't record yet; Poisoned, as
+    /// [`Cvt::read`]'s. The table is unchanged after an error.
     pub fn commit(&self, scratch: &Scratch, t: Time) -> Result<(), CvtError> {
         if scratch.mission != self.mission {
             return Err(CvtError::Foreign);
@@ -964,7 +964,9 @@ impl Cvt {
             mission: self.mission,
             index: node,
         });
-        if let Some((index, unbuilt)) = self.held_twice[node] {
+        // Under instance-zero:reject, as the store refuses it.
+        let twice = scratch.twice.map(|index| (index, false));
+        if let Some((index, unbuilt)) = self.held_twice[node].or(twice) {
             return Err(CvtError::HeldTwice {
                 node: NodeId {
                     mission: self.mission,
@@ -989,9 +991,10 @@ impl Cvt {
             records,
             rings,
         } = &mut *table;
-        store.commit(scratch).map_err(|_| CvtError::Foreign)?;
-        // Under instance-zero:last the first copy, which the store now
-        // holds, is a value recorded before the last.
+        // Under instance-zero:last the first copy is a value recorded
+        // before the last: the store holds it for the ring to take, and
+        // then the last.
+        store.commit_copies(scratch);
         for &(i, _) in &scratch.copied {
             let rec = Record {
                 state: State::Recorded,
@@ -1002,7 +1005,9 @@ impl Cvt {
             };
             rings.keep(i, store, rec, initial);
         }
-        store.commit_copies(scratch);
+        // Neither of its refusals can come: the scratch is the table's
+        // mission's, and HeldTwice was refused above.
+        store.commit(scratch).map_err(|_| CvtError::Foreign)?;
         for &i in &scratch.touched {
             records.origin[i] = Some(origin);
             records.time[i] = Some(t);

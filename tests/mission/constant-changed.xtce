@@ -16,7 +16,17 @@
      Hi, 1 and 2; Arr, KR, an array of two bytes, 1 and 2; Long, KL, a
      string of 64 bytes, all "a". Cond holds KC, a byte, 9, only where T
      is 1. Tele holds TI, a telemetered byte whose initialValue is 5,
-     which no part of the point checks. -->
+     which no part of the point checks.
+
+     Partial holds KP, a LoHi whose initialValue gives Hi alone, 2: only
+     KP.Hi is checked. Nested holds KQ, of the aggregate Nest, A a LoHi and
+     B a byte, whose initialValue gives A.Lo, 1, and B, 4, and not A.Hi.
+     Flt32 holds KG, a 32-bit IEEE 754 float whose initialValue, 0.1, it
+     can't hold exactly, and Mil32 KM, a 32-bit MILSTD_1750A float with the
+     same initialValue: each is compared rounded to its encoding. NoInit
+     holds KN, a byte with no initialValue, which constant-no-initial,
+     unchecked in the readings the Makefile and the tests give, leaves
+     unchecked. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Kc">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -61,10 +71,22 @@
           </SizeInBits>
         </BinaryDataEncoding>
       </BinaryParameterType>
+      <FloatParameterType name="F32" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+      <FloatParameterType name="M32" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="32" encoding="MILSTD_1750A"/>
+      </FloatParameterType>
       <AggregateParameterType name="LoHi">
         <MemberList>
           <Member name="Lo" typeRef="U8"/>
           <Member name="Hi" typeRef="U8"/>
+        </MemberList>
+      </AggregateParameterType>
+      <AggregateParameterType name="Nest">
+        <MemberList>
+          <Member name="A" typeRef="LoHi"/>
+          <Member name="B" typeRef="U8"/>
         </MemberList>
       </AggregateParameterType>
       <ArrayParameterType name="Pair" arrayTypeRef="U8">
@@ -113,6 +135,23 @@
         <ParameterProperties dataSource="constant"/>
       </Parameter>
       <Parameter name="KC" parameterTypeRef="U8" initialValue="9">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KP" parameterTypeRef="LoHi"
+          initialValue='{"Hi": 2}'>
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KQ" parameterTypeRef="Nest"
+          initialValue='{"A": {"Lo": 1}, "B": 4}'>
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KG" parameterTypeRef="F32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KM" parameterTypeRef="M32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KN" parameterTypeRef="U8">
         <ParameterProperties dataSource="constant"/>
       </Parameter>
     </ParameterSet>
@@ -185,6 +224,36 @@
         <EntryList>
           <ParameterRefEntry parameterRef="T"/>
           <ParameterRefEntry parameterRef="TI"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Partial">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KP"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Nested">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KQ"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Flt32">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KG"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Mil32">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KM"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NoInit">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KN"/>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>

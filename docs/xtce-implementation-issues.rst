@@ -390,10 +390,30 @@ An assignment to part of an argument names no argument
    (`undefined 173 <xtce-issues.html#undefined-173>`__);
    ``--match-implementation assignment-whole-and-part:yamcs`` copies
    Yamcs's reading, with ``--resolve-open assignment-whole-value:json``
-   to read the whole value. A list that assigns one argument twice is
-   refused when the command is built ("Cannot overwrite the argument"),
-   not when the document is read (`undefined 172
-   <xtce-issues.html#undefined-172>`__). Checked at Yamcs 5.14.2.
+   to read the whole value. Checked at Yamcs 5.14.2.
+
+An argument assigned twice is refused only when the command is built
+   ``XtceStaxReader.readArgumentAssignmentList`` (yamcs-xtce, lines
+   3640-3655) adds each ``ArgumentAssignment`` of a list to the
+   meta-command as it is read (``MetaCommand.addArgumentAssignment``,
+   lines 278-283), without looking for one that names the same argument,
+   so a document whose list assigns an argument twice loads.
+   ``MetaCommand.getEffectiveArgumentAssignmentList`` (lines 172-184)
+   joins the lists of the meta-command and of each of its bases, the
+   topmost base's first. ``MetaCommandProcessor.buildCommand``
+   (yamcs-core, lines 62-72) then starts from the values given when the
+   command is sent and adds the joined list's assignments one by one,
+   refusing the command with "Cannot overwrite the argument ... which is
+   defined in the inheritance assignment list" when an argument already
+   has a value. The message thus comes from any of three clashes: a
+   value sent for an argument that a list assigns; a list that assigns
+   one argument twice, the second assignment finding the first's value
+   (`undefined 172 <xtce-issues.html#undefined-172>`__); and a derived
+   meta-command that assigns an argument a base meta-command assigns
+   too, though the class comment of ``MetaCommand`` (lines 25-27) and
+   the Element Description's Table 4-20 have the derived assignment
+   take the base's place. Each is refused when the command is built,
+   not when the document is read. Checked at Yamcs 5.14.2.
 
 An aggregate's whole value in an assignment may leave members out
    ``AggregateDataType.convertType`` reads an aggregate argument's whole

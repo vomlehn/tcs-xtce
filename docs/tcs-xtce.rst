@@ -1229,16 +1229,17 @@ slot the packet set, all at once. A slot the packet didn't set -- an
 entry its IncludeCondition left out, a parameter of another packet --
 keeps its entry. A scratch whose last unpacking failed, or into which
 nothing was unpacked, is refused with ``CvtError::NoPacket``, and the
-table is unchanged. A parameter a packet holds more than once is
-recorded with its first copy, as a ``Store`` records it, unless a
-condition reads the parameter from the table: then which copy is
-recorded is ``--resolve-open instance-zero``'s point (contradictory
-28). Under ``reject``, the default, the commit is refused with
-``CvtError::HeldTwice``; under ``first-in-packet`` the first copy is
-recorded; under ``last`` each copy is, in the packet's order, so that
-the last is the entry's value and the sequence counts every copy. The
-commit of a packet that holds such a parameter in an entry with slots
-of its own, such as a repeated one, whose values don't reach the
+table is unchanged. Which copy is recorded of a parameter a packet
+holds more than once is ``--resolve-open instance-zero``'s point
+(contradictory 28), as it is a ``Store``'s. Under ``reject``, the
+default, the commit is refused with ``CvtError::HeldTwice``, as
+``Store::commit`` refuses it with ``SetError::HeldTwice``; under
+``first-in-packet`` the first copy is recorded; under ``last`` the
+last is the entry's value, and where a condition reads the parameter
+from the table each copy is recorded, in the packet's order, so that
+the sequence counts every copy. The commit of a packet that holds a
+parameter a condition reads from the table in an entry with slots of
+its own, such as a repeated one, whose values don't reach the
 parameter's slots, is refused under every reading, with
 ``HeldTwice``'s ``unbuilt`` set.
 
@@ -1923,7 +1924,12 @@ fixed count, which decoding always fills. Whether encoding takes a value
 for each copy of a repeated entry, as here, or one value it writes into
 every copy, is a reading of ``--resolve-open repeat-encode``; a
 ``RepeatEntry`` whose count can be above 1 is refused until one is
-chosen (see `reading-ambiguous-107`_).
+chosen (see `reading-ambiguous-107`_). A repeated
+``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` or
+``StreamSegmentEntry`` is not such an entry: its copies are successive
+segments of one whole value, each holding other bits of it, so
+``repeat-encode`` doesn't concern it under any reading, ``reject``
+included (see Segments under `Supported XTCE`_).
 
 An array entry with a ``DimensionList`` carries part of the array: the
 elements from each dimension's ``StartingIndex`` to its
@@ -2542,10 +2548,12 @@ formats the message.
        default, a packet holds a value of a parameter whose
        ``dataSource`` is ``constant`` other than its current value, its
        ``initialValue`` (`undefined 176`_; ``XTCE_PK_CHANGED``, 30, in
-       C). ``field`` names the parameter, ``detail`` its current value as
-       text, and ``found`` the packet's value as text, cut to 44 bytes
-       with ``...`` after a longer one; ``found()`` gives it in Rust, and
-       the third item of ``what`` in Python
+       C). ``field`` names the parameter, or the member checked, such as
+       ``K.Hi``, where its ``initialValue`` gives only some members;
+       ``detail`` its current value as text, and ``found`` the packet's
+       value as text, cut to 44 bytes with ``...`` after a longer one;
+       ``found()`` gives it in Rust, and the third item of ``what`` in
+       Python
    * - ``ShortArray``
      - With ``--resolve-open assignment-variable-element:refuse-if-short``,
        encoding a command one of whose ``ArgumentAssignment`` elements
@@ -3644,6 +3652,31 @@ Gaps waiting to be checked
    (`reading-undefined-6`_). A gap skipped over while eight wait is
    checked at once, so a packet with more such gaps, some filled only by
    entries placed later, may fail with ``Unused``.
+
+Packets with many conditional entries
+   A packet whose entries are placed by locations, such as an entry
+   under an ``IncludeCondition`` placed from the container's start, may
+   leave bits no entry occupies, unless a later entry fills them. To
+   know, tcs-xtce lays the packet out once for each way of including
+   its conditional entries (each ``IncludeCondition`` holding or
+   failing, and each choice among alternatives) and checks each, but
+   only where there are at most 4096 such ways, 12 independent
+   conditional entries; a packet with more is taken as one whose
+   locations may leave a gap. Under ``--resolve-open unused-bits:reject``,
+   the default (`reading-undefined-6`_), such a packet is refused as
+   unsupported, the message saying "a gap a location may leave, as
+   tcs-xtce looks for later entries that fill such gaps only in a
+   packet with at most 4096 ways of including its conditional entries,
+   and this one has more"; ``idle-pattern:reject`` and, under
+   ``partial-byte-order:lsb-first-fill``, ``unused-bits:must-be-zero``
+   refuse it saying the same. The limit keeps reading a document from
+   taking time and memory that grow twofold with each conditional entry.
+   To read such a packet, give ``unused-bits`` another reading, such as
+   ``unchecked``, or place fewer conditional entries in one packet, for
+   instance by moving some into a container of their own that a
+   ``ContainerRefEntry`` includes under one condition. A packet with no
+   location that may leave a gap is not affected, however many
+   conditional entries it has.
 
 Maximum field size
    A value whose size, count or location another value gives takes at
@@ -8460,6 +8493,12 @@ Requirements
   ``pip install docutils``) for ``make xref-check``, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
   and C++ program documentation, which ``make test`` makes to check that
   no documentation tool warns;
+* Pygments (python3-pygments, or ``pip install pygments``), which docutils
+  highlights the manuals' code blocks with; the committed pages are built
+  with docutils 0.22.4 and Pygments 2.19.2, and other versions write
+  different pages, which ``make test``'s page check reports;
+* ``pdftotext`` (poppler-utils), which ``make test``'s copy check reads the
+  XTCE references' PDFs with;
 * a checkout of `tcs-helpers <https://github.com/vomlehn/tcs-helpers>`__,
   0.15.0 or later, beside this one: ``make test``'s page and name checks,
   installing and packaging all use it;

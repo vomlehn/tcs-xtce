@@ -441,3 +441,65 @@ fn a_gap_one_combination_of_conditions_leaves_is_refused() {
     ));
     says_gap(&refused(&text));
 }
+
+/// A meta-command C of K, then X at the bit after K when K is 1, then
+/// `n` more arguments, each when K is 1: 2 to the power `n + 1` ways of
+/// including its conditional entries.
+///
+/// # Arguments
+///
+/// * `n` - How many arguments follow X.
+///
+/// # Returns
+///
+/// The document.
+fn many_conditions(n: usize) -> String {
+    let names: Vec<String> = (1..=n).map(|i| format!("Y{i}")).collect();
+    let mut others = vec![("X", "U8")];
+    others.extend(names.iter().map(|y| (y.as_str(), "U8")));
+    let ys: String = names
+        .iter()
+        .map(|y| {
+            format!(
+                r#"<ArgumentRefEntry argumentRef="{y}"><IncludeCondition>
+                     <Comparison value="1">
+                       <ArgumentInstanceRef argumentRef="K"/>
+                     </Comparison></IncludeCondition></ArgumentRefEntry>"#
+            )
+        })
+        .collect();
+    doc(&meta(
+        "C",
+        "",
+        &args(&others),
+        &format!(
+            r#"<ArgumentRefEntry argumentRef="K"/>{}{ys}"#,
+            placed_if("ArgumentRefEntry", "X", 8, 1)
+        ),
+        "",
+    ))
+}
+
+#[test]
+fn a_packet_with_4096_ways_of_including_its_entries_is_looked_through() {
+    // 12 conditional entries: 4096 ways, each with no gap.
+    let text = many_conditions(11);
+    compile_with(&[&text], &Options::current(READINGS));
+}
+
+#[test]
+fn a_packet_with_more_than_4096_ways_is_refused_saying_so() {
+    // 13 conditional entries: 8192 ways, more than are looked through,
+    // so X's location is taken as one that may leave a gap.
+    let got = refused(&many_conditions(12));
+    says_gap(&got);
+    assert!(
+        got.contains(
+            "as tcs-xtce looks for later entries that fill such gaps only \
+             in a packet with at most 4096 ways of including its \
+             conditional entries, and this one has more (see Limitations \
+             in the manual)"
+        ),
+        "{got}"
+    );
+}

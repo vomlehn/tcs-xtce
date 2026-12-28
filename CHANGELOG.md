@@ -243,6 +243,19 @@ fail; each says how to get the old behaviour back where there is a way.
   codec. A custom algorithm's input is given such a value absent, as
   before.
   ([#341](https://github.com/vomlehn/tcs-xtce/pull/341))
+- The run-time codec's store keeps, of a parameter a packet holds more
+  than once, the value instance 0 is (contradictory 28, in
+  [the issues document][issues]), an entry an `IndirectParameterRefEntry`
+  chose among them: the last under `--resolve-open instance-zero:last`,
+  which `all:tcsxtce-0` gives, and the first under
+  `instance-zero:first-in-packet`; 0.8.1 kept the first entry outside
+  the choices. Under `instance-zero:reject`, the default, committing such
+  a packet fails with the new `SetError::HeldTwice`
+  (`XTCE_DYN_ERROR_SET_HELD_TWICE`, 72, in C; `SetError` in Python),
+  leaving the store as it was. `instance-zero:first-in-packet` keeps the
+  first, as 0.8.1 did except where an entry an
+  `IndirectParameterRefEntry` chose comes before the packet's own.
+  ([#331](https://github.com/vomlehn/tcs-xtce/pull/331))
 
 ### Added
 
@@ -602,6 +615,36 @@ fail; each says how to get the old behaviour back where there is a way.
   whose parameters differ in size is refused with a message that names
   the indirect entry and the parameters' sizes.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- For contributors: git merges CHANGELOG.md with its union driver
+  (`.gitattributes`), so branches that each add a line here merge with no
+  conflict, and `make changelog-check` refuses a section heading twice in
+  one release or an entry twice, which such a merge can leave. The HTML
+  pages are marked `linguist-generated` there too, so tcs-helpers' merge
+  queue builds them again after a merge rather than stopping on their
+  conflicts. ([#334](https://github.com/vomlehn/tcs-xtce/pull/334))
+- `--resolve-open constant-no-initial:unchecked`, which
+  `constant-no-initial:tcsxtce-0` gives, delivers a constant parameter
+  with no `initialValue` unchecked, where `constant-no-initial:reject`,
+  the default, refuses it (undefined 176). An aggregate `initialValue`
+  that gives only some members has each member it gives checked, and a
+  float `initialValue` is compared as its encoding holds it: rounded to
+  an IEEE 754 or MIL-STD-1750A encoding's precision, or to an integer
+  as an `IntegerDataEncoding` rounds it, and refused where the encoding
+  can't hold it. A packet whose locations may leave a gap among more
+  than 4096 ways of including its conditional entries is refused with a
+  message that says so.
+  ([#331](https://github.com/vomlehn/tcs-xtce/pull/331))
+- `--resolve-open context-held-alarm` (incomplete 34): under
+  `context-alarms:fall-through`, whether a context that raised the alarm
+  and waits for its own `minConformance` samples in limits judges the
+  next sample in its limits (`alarm-state`), or lets it fall through to
+  the definitions after it (`sample`). By default (`reject`, which
+  `all:tcsxtce-0` gives too) an alarm whose `ContextAlarm` has a
+  `minConformance` above 1 and is followed by another definition is
+  refused. The runtimes' alarm state remembers which definition gave the
+  level: `AlarmState::update_from` and `holds` in Rust and Python,
+  `xtce_pk_alarm_update_from` and `xtce_pk_alarm_holds` in C.
+  ([#339](https://github.com/vomlehn/tcs-xtce/pull/339))
 
 ### Fixed
 
@@ -620,6 +663,14 @@ branch since are left out.
   selector that would need such a choice made as the packet is decoded
   is refused as not yet supported.
   ([#326](https://github.com/vomlehn/tcs-xtce/pull/326))
+- An entry located from the end of a packet
+  (`referenceLocation="containerEnd"`) with entries after it was refused
+  as "not its last" when the packet had no `BinaryEncoding` of its own
+  and took its size from its base container's. Such a packet's size is
+  fixed, so the entry is now placed that far back from the end its
+  base's size gives, in the run-time codec and the generated Rust, C and
+  Python, for a parameter and a `StreamSegmentEntry` alike.
+  ([#333](https://github.com/vomlehn/tcs-xtce/pull/333))
 - An entry with an `IncludeCondition` located from the next entry
   (`referenceLocation="nextEntry"`) was refused as having no entry after
   it, though one followed. It is now placed back from that entry when
@@ -709,6 +760,14 @@ branch since are left out.
 - Generated comments split readings such as `float-size:green-book`
   across lines.
   ([#137](https://github.com/vomlehn/tcs-xtce/pull/137))
+- Building the C libraries from source (`make -C cpp`, which `make
+  test-cpp` and `make install` run) took them from `rust/target/c`
+  whatever `CARGO_TARGET_DIR` said, so a build with a target directory
+  of its own copied libraries that weren't there, or old ones; it now
+  takes them from the target directory cargo builds in, as the rest of
+  the build does, and its link-time optimization builds use `lto`
+  there.
+  ([#338](https://github.com/vomlehn/tcs-xtce/pull/338))
 
 Fixes to the build, the tests and the documents that change nothing a
 user sees are left out; the git history has them.

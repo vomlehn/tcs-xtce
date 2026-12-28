@@ -901,7 +901,13 @@ fn kept_of(
 /// Finds the fields of a packet that hold their parameters' or
 /// arguments' own slots: of each parameter or argument, the first field
 /// outside a group of alternatives, or, where every field of it is in
-/// one, the first. An alternative, such as a parameter an
+/// one, the first; in a container, under `--resolve-open
+/// instance-zero:last`, the last. A store's value of a parameter the
+/// packet holds more than once is so the one its instance 0 is
+/// (contradictory 28; the user, 2026-12-26): the first in the packet, as
+/// the schema has it, or the last decoded, as the Element Description
+/// has it. A meta-command's fields keep the first, as an argument has no
+/// instances. An alternative, such as a parameter an
 /// IndirectParameterRefEntry can select (Element Description 4.3.4.8.8),
 /// is in the packet only when it is chosen, so it holds the slots only
 /// where nothing else in the packet holds that parameter: a choice not
@@ -912,6 +918,8 @@ fn kept_of(
 ///
 /// * `node` - The packet.
 /// * `recs` - The records of the model.
+/// * `last` - Whether instance 0 is the last value decoded
+///            (`instance-zero:last`).
 ///
 /// # Returns
 ///
@@ -919,8 +927,12 @@ fn kept_of(
 pub(crate) fn slot_holders(
     node: &Shared<Node>,
     recs: &Records,
+    last: bool,
 ) -> std::collections::HashSet<i64> {
     let fields = &node.get(recs).fields;
+    // instance 0 is a parameter's: a meta-command's fields keep the
+    // first, as an argument has no instances.
+    let last = last && node.get(recs).kind == "tm";
     let chosen =
         crate::compile::mission::chosen_locals(&node.packet_items(recs), recs);
     let alternative =
@@ -929,13 +941,22 @@ pub(crate) fn slot_holders(
     for (i, (_, f)) in fields.iter().enumerate() {
         let l = f.get(recs);
         let same = |g: &Shared<crate::model::Local>| g.get(recs).key == l.key;
-        let earlier = &fields[..i];
+        // The fields that come before it in the order instance 0 counts
+        // from: the earlier ones, or under `last` the later ones. Of the
+        // alternatives, such as the containers derived from an included
+        // abstract one, which a packet holds one of, the first holds the
+        // slots either way, so that the program's value of the parameter
+        // packs whichever is chosen.
+        let flip = last && !alternative(f);
+        let before = if flip { &fields[i + 1..] } else { &fields[..i] };
+        let before: Vec<&Shared<crate::model::Local>> =
+            before.iter().map(|(_, g)| g).collect();
         let holds = if alternative(f) {
             // Only where the packet has nothing else of it.
             !fields.iter().any(|(_, g)| same(g) && !alternative(g))
-                && !earlier.iter().any(|(_, g)| same(g))
+                && !before.iter().any(|g| same(g))
         } else {
-            !earlier.iter().any(|(_, g)| same(g) && !alternative(g))
+            !before.iter().any(|g| same(g) && !alternative(g))
         };
         if holds {
             out.insert(l.id);
@@ -965,6 +986,9 @@ pub(crate) fn slot_holders(
 /// * `args`   - The arguments.
 /// * `recs`   - The records of the model.
 /// * `slots`  - The slots, which the entries' are added to.
+/// * `last`   - Whether instance 0 is the last value decoded
+///              (`--resolve-open instance-zero:last`), which decides the
+///              field of a parameter held twice that holds its slots.
 ///
 /// # Returns
 ///
@@ -979,6 +1003,7 @@ fn entry_owners(
     args: &[Owner],
     recs: &Records,
     slots: &mut Vec<SlotEntry>,
+    last: bool,
 ) -> EntryOwners {
     let mut entries = Vec::new();
     let mut by_id = std::collections::HashMap::new();
@@ -996,7 +1021,7 @@ fn entry_owners(
         for (name, why) in fixed_copies(n, recs) {
             copies.clashes.insert((ni, name), why);
         }
-        let holders = slot_holders(&n.node, recs);
+        let holders = slot_holders(&n.node, recs, last);
         for (_, l) in fields {
             let l = l.get(recs);
             let first = holders.contains(&l.id);
@@ -2757,6 +2782,7 @@ impl Mission {
             fall_through_contexts: c
                 .resolve
                 .is("context-alarms", "fall-through"),
+            held_contexts: c.resolve.is("context-held-alarm", "alarm-state"),
             ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
             float_result: c.resolve.is("undefined-arithmetic", "float-result"),
             // A store's setting, not the mission's: packing copies it.
@@ -2826,7 +2852,14 @@ impl Mission {
             by_id: entry_by_id,
             copies: copy_names,
             views,
-        } = entry_owners(&nodes, &params, &args, &c.recs, &mut slots);
+        } = entry_owners(
+            &nodes,
+            &params,
+            &args,
+            &c.recs,
+            &mut slots,
+            c.resolve.is("instance-zero", "last"),
+        );
         let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
         let mut slot_read_only = vec![false; slots.len()];

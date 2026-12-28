@@ -298,7 +298,8 @@ test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       stream-check digest-check float-check ccsds-check rebuild-check \
       examples \
       test-editor line-width doc-headers html-check doc-check clippy \
-      xref-check operational-names release-set rust-current copy-check
+      xref-check operational-names release-set rust-current copy-check \
+      changelog-union-check
 
 # Every non-trivial function, hand-written or generated, has a header that
 # describes it, its parameters and what it returns.  Last, with line-width,
@@ -327,6 +328,13 @@ doc-headers:
 changelog-check:
 	$(PYTHON) -I tests/changelog_check_test.py
 	$(PYTHON) -I tests/changelog_check.py
+
+# git merges CHANGELOG.md with its union driver (.gitattributes), so two
+# branches that each add a line under Unreleased merge with no conflict:
+# a merge made in a temporary repository shows it.
+.PHONY: changelog-union-check
+changelog-union-check:
+	sh tests/changelog-union-check.sh
 
 .PHONY: xref-check
 xref-check:
@@ -524,6 +532,7 @@ screenshots: $(EDITOR_XSD)
 
 .PHONY: test-cpp
 test-cpp: cpp $(SAMPLES)
+	$(PYTHON) -I tests/cpp_target_dir_test.py
 	$(MAKE) -C cpp test
 
 .PHONY: test-python

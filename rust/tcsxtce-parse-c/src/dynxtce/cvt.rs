@@ -33,38 +33,38 @@ use super::{
 
 /// The packet holds no packet decoded whole, so there is nothing to
 /// commit.
-pub const XTCE_DYN_ERROR_CVT_NO_PACKET: i32 = 72;
+pub const XTCE_DYN_ERROR_CVT_NO_PACKET: i32 = 73;
 /// A setter may not give a value of the origin `n`, an
 /// `XTCE_DYN_ORIGIN_` code, to the slot `at`.
-pub const XTCE_DYN_ERROR_CVT_ORIGIN: i32 = 73;
+pub const XTCE_DYN_ERROR_CVT_ORIGIN: i32 = 74;
 /// The slot `at` is of a parameter marked `readOnly`, which only its data
 /// source may set.
-pub const XTCE_DYN_ERROR_CVT_READ_ONLY: i32 = 74;
+pub const XTCE_DYN_ERROR_CVT_READ_ONLY: i32 = 75;
 /// The packet of the node `node` holds the parameter of the slot `at`
-/// more than once, or in an entry of its own, and a condition reads the
-/// parameter from the table: `n` is 1 where recording it is not yet
-/// supported, 0 where `--resolve-open instance-zero:reject` refuses it.
-pub const XTCE_DYN_ERROR_CVT_HELD_TWICE: i32 = 75;
+/// more than once under `--resolve-open instance-zero:reject`, which
+/// refuses it (`n` is 0), or one a condition reads from the table in an
+/// entry of its own, whose recording is not yet supported (`n` is 1).
+pub const XTCE_DYN_ERROR_CVT_HELD_TWICE: i32 = 76;
 /// The table keeps fewer than `n` values of the slot `at` before its
 /// latest.
-pub const XTCE_DYN_ERROR_CVT_NOT_KEPT: i32 = 76;
+pub const XTCE_DYN_ERROR_CVT_NOT_KEPT: i32 = 77;
 /// The buffer given for a save is shorter than the `n` bytes it takes.
-pub const XTCE_DYN_ERROR_CVT_TOO_SMALL: i32 = 77;
+pub const XTCE_DYN_ERROR_CVT_TOO_SMALL: i32 = 78;
 /// The save is of version `n` of the format; this library reads version
 /// `got_i`.
-pub const XTCE_DYN_ERROR_CVT_VERSION: i32 = 78;
+pub const XTCE_DYN_ERROR_CVT_VERSION: i32 = 79;
 /// The save is of a table of another mission: its digest isn't the
 /// mission's. The `why` of `xtce_dyn_cvt_restored` names both digests.
-pub const XTCE_DYN_ERROR_CVT_DIGEST: i32 = 79;
+pub const XTCE_DYN_ERROR_CVT_DIGEST: i32 = 80;
 /// The bytes aren't a save: at byte `n`, what `packet`, an
 /// `XTCE_DYN_SAVE_` code, says.
-pub const XTCE_DYN_ERROR_CVT_FORMAT: i32 = 80;
+pub const XTCE_DYN_ERROR_CVT_FORMAT: i32 = 81;
 /// A thread panicked while it was writing to the table, which can't be
 /// used again.
-pub const XTCE_DYN_ERROR_CVT_POISONED: i32 = 81;
+pub const XTCE_DYN_ERROR_CVT_POISONED: i32 = 82;
 /// The buffer given for an entry's bytes is shorter than the `n` bytes
 /// its value and raw value take.
-pub const XTCE_DYN_ERROR_CVT_ENTRY_ROOM: i32 = 82;
+pub const XTCE_DYN_ERROR_CVT_ENTRY_ROOM: i32 = 83;
 
 /// The bytes don't start with a save's mark.
 pub const XTCE_DYN_SAVE_MARK: i32 = 0;

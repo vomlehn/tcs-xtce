@@ -37,9 +37,15 @@ libs: tcsxtce-lib parse-lib
 # file whose only rule is a phony prerequisite with no recipe never counts
 # as newer, and its programs went on linking the old library.
 # Both libraries are built with the c profile, where a panic aborts, into
-# rust/target/c.
+# the c directory of cargo's target directory: rust/target, or
+# CARGO_TARGET_DIR where that is set, as the top Makefile's release_dir
+# (rust/tcs-xtce.mk) takes it, so that the libraries copied are the ones
+# cargo just built. cargo takes a relative CARGO_TARGET_DIR from where it
+# runs, ../rust here.
 CARGO       ?= cargo
-CARGO_OUT   := ../rust/target/c
+CARGO_REL   := $(if $(filter /%,$(CARGO_TARGET_DIR)),,../rust/)
+CARGO_DIR   := $(abspath $(CARGO_REL)$(or $(CARGO_TARGET_DIR),target))
+CARGO_OUT   := $(CARGO_DIR)/c
 TCSXTCE_LIB := $(BUILD)/libtcsxtce.a
 # What a program linked with the static library needs besides it: only
 # the maths library, since libtcsxtce is built without Rust's standard
@@ -88,12 +94,13 @@ $(PARSE_LIB): FORCE | $(BUILD)
 # compiled with clang -flto and linked with one of them by an LLVM linker
 # is optimized with the runtime as one program, which inlines the
 # runtime's small functions into generated code.  They have a target
-# directory of their own, rust/target/lto, so that the two builds don't
-# rebuild each other's.  examples/lto.mk links them.
+# directory of their own, lto in cargo's (rust/target/lto by default), so
+# that the two builds don't rebuild each other's.  examples/lto.mk links
+# them.
 LTO_BUILD := $(BUILD)/lto
-LTO_CARGO := RUSTFLAGS=-Clinker-plugin-lto CARGO_TARGET_DIR=target/lto \
+LTO_CARGO := RUSTFLAGS=-Clinker-plugin-lto CARGO_TARGET_DIR=$(CARGO_DIR)/lto \
              $(CARGO) build --profile c
-LTO_OUT   := ../rust/target/lto/c
+LTO_OUT   := $(CARGO_DIR)/lto/c
 LTO_PARSE := $(LTO_BUILD)/libtcsxtce-parse.a
 
 .PHONY: lto-libs

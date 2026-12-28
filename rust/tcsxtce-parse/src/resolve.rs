@@ -873,6 +873,19 @@ pub const ISSUES: &[Issue] = &[
         &["runtime-error", "update"],
         &["update"],
     ),
+    // A parameter whose ParameterProperties give dataSource constant with
+    // no initialValue, under constant-changed:runtime-error (undefined
+    // 176; the user, 2026-12-26): it has no current value to compare a
+    // packet's with until a current value table keeps one, so the
+    // document is refused, or the packet's value is delivered unchecked.
+    // A `first-packet` reading, checking each packet's value against the
+    // first one's, waits for the current value table. tcs-xtce 0, which
+    // never read dataSource, checked nothing.
+    was(
+        "constant-no-initial",
+        &["reject", "unchecked"],
+        &["unchecked"],
+    ),
     // Which way a meta-command's TransmissionConstraint works
     // (contradictory 64): refused; the command held while its condition is
     // true, as the specification and the schema say; or held until it is
@@ -908,6 +921,13 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "first-active", "most-severe", "fall-through"],
         &["first-active"],
     ),
+    // Under context-alarms:fall-through, an in-limits sample while a
+    // context whose criteria hold has raised the alarm and waits for its
+    // own minConformance samples in limits (incomplete 34): refused where
+    // such a context has a minConformance above 1 and another definition
+    // follows it; the sample falls through on its own level, as every
+    // sample does; or the context, its alarm still raised, judges it.
+    issue("context-held-alarm", &["reject", "sample", "alarm-state"]),
     // An encoding with context calibrators and no DefaultCalibrator, where
     // no context matches (undefined 94): refused unless the contexts
     // always match, the raw value as the engineering value, as tcs-xtce 0
@@ -3842,6 +3862,7 @@ mod tests {
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
         ("constant-changed", "update"),
+        ("constant-no-initial", "unchecked"),
         ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),

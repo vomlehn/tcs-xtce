@@ -430,6 +430,41 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaisesRegex(SetError, "256 is more than its encoding"):
             store.set(x, 256.0)
 
+    def test_a_parameter_held_twice_fails_at_commit(self):
+        # Contradictory 28: under instance-zero:reject, the default,
+        # committing a packet that holds two values of X fails, naming X
+        # and leaving the store as it was; instance-zero:last keeps the
+        # last (the user, 2026-12-27).
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="U8"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="P"><EntryList>'
+               b'<ParameterRefEntry parameterRef="X"/>'
+               b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc])
+        x = m.parameter(m.top, "/Sat/X")
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        scratch = m.scratch()
+        m.unpack(p, bytes([1, 2]), scratch)
+        with self.assertRaisesRegex(
+                SetError, r"^/Sat/X: the packet holds more than one value"):
+            store.commit(scratch)
+        self.assertIsNone(store.get(x))
+        m = Mission([doc], resolve_open=["instance-zero:last"])
+        x = m.parameter(m.top, "/Sat/X")
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        scratch = m.scratch()
+        m.unpack(p, bytes([1, 2]), scratch)
+        store.commit(scratch)
+        self.assertEqual(store.get(x), 2)
+
     def test_a_calibrated_value_set_has_no_raw_value_until_unpacked(self):
         # A float type with a calibrator, 2x + 1, in an 8-bit unsigned
         # integer encoding: once set, its raw value is NOT_YET_ENCODED, as the

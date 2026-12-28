@@ -1,8 +1,9 @@
 """Tests the parts of tests/changelog_check.py that need no git or cargo.
 
 Each test gives a small input whose answer is known: the Unreleased
-section found, a header's comments left out, a Python module's public
-names listed, and the lines two lists differ in.
+section found, what a union merge left twice in a change log, a
+header's comments left out, a Python module's public names listed, and
+the lines two lists differ in.
 
 Run as ``python3 -I tests/changelog_check_test.py`` from the top of a
 checkout (``make changelog-check`` runs it first).
@@ -46,6 +47,50 @@ class Unreleased(unittest.TestCase):
         """An Unreleased section with no version after it runs to the
         end."""
         self.assertEqual(cc.unreleased("## [Unreleased]\n\n- x\n"), "- x")
+
+
+class Duplicates(unittest.TestCase):
+    """A heading twice in one release, or an entry twice, is refused."""
+
+    def test_clean(self) -> None:
+        """A log with each heading once per release, and the same
+        heading in two releases, passes."""
+        self.assertEqual(cc.duplicates(LOG + "\n### Added\n\n- New.\n"), [])
+
+    def test_heading_twice(self) -> None:
+        """Two ``### Added`` in Unreleased are refused, naming both
+        lines and the release."""
+        log = ("## [Unreleased]\n\n### Added\n\n- One.\n\n"
+               "### Added\n\n- Two.\n")
+        found = cc.duplicates(log)
+        self.assertEqual(len(found), 1)
+        self.assertIn("line 7", found[0])
+        self.assertIn("line 3", found[0])
+        self.assertIn('"[Unreleased]"', found[0])
+
+    def test_heading_twice_in_version(self) -> None:
+        """A heading twice within a version's section is refused too."""
+        log = ("## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\n"
+               "### Fixed\n\n- A.\n\n### Fixed\n\n- B.\n")
+        found = cc.duplicates(log)
+        self.assertEqual(len(found), 1)
+        self.assertIn('"[0.1.0] - 2026-01-01"', found[0])
+
+    def test_entry_twice(self) -> None:
+        """An entry twice, wrapped differently, is refused, naming both
+        lines."""
+        log = ("## [Unreleased]\n\n- A change\n  that wraps.\n"
+               "- A change that\n  wraps.\n")
+        found = cc.duplicates(log)
+        self.assertEqual(len(found), 1)
+        self.assertIn("line 5", found[0])
+        self.assertIn("line 3", found[0])
+
+    def test_entries_differ(self) -> None:
+        """Entries that share a first line but differ later both
+        pass."""
+        log = "- Same start\n  one end.\n- Same start\n  other end.\n"
+        self.assertEqual(cc.duplicates(log), [])
 
 
 class CDeclarations(unittest.TestCase):
