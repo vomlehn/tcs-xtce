@@ -48,6 +48,10 @@ fixed-value-check:ignore
 included-assignment:checked
 instance-past:from-latest
 instance-zero:last
+# invert-target has no tcs-xtce 0 reading: tcs-xtce 0 inverted the levels
+# for inverted, as levels does, and the bits for AutoInvert. The demo's
+# inverted Beacon has no AutoInvert, so levels reads it as tcs-xtce 0 did.
+invert-target:levels
 min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored

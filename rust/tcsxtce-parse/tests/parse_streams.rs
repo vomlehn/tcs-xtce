@@ -7,7 +7,8 @@ mod xtce;
 use tcsxtce_parse::model::{stream_functions, Mission, Stream};
 use xtce::{
     assert_invalid, assert_loop, assert_reject_only, assert_rejected,
-    assert_rejects, assert_unsupported, compile, mission, resolved,
+    assert_rejects, assert_unsupported, compile, compile_with, mission,
+    resolved, Options,
 };
 
 /// Builds telemetry with a container F and a StreamSet.
@@ -80,15 +81,20 @@ fn only(m: &Mission) -> &Stream {
 
 #[test]
 fn a_fixed_frame_stream() {
-    let m = compile(&stream_mission(&fixed(
-        concat!(
-            r#"pattern="FF1ACFFC1D" patternLengthInBits="32" "#,
-            r#"mask="F0F0" maskLengthInBits="12""#,
-        ),
-        r#"<AutoInvert badFramesToAutoInvert="2"/>"#,
-        r#"syncApertureInBits="2" pcmType="NRZS" inverted="true""#,
-        64,
-    )));
+    // An inverted NRZ-S stream with an AutoInvert reaches undefined 29's
+    // invert-target, which tcs-xtce 0 took no reading of.
+    let m = compile_with(
+        &[&stream_mission(&fixed(
+            concat!(
+                r#"pattern="FF1ACFFC1D" patternLengthInBits="32" "#,
+                r#"mask="F0F0" maskLengthInBits="12""#,
+            ),
+            r#"<AutoInvert badFramesToAutoInvert="2"/>"#,
+            r#"syncApertureInBits="2" pcmType="NRZS" inverted="true""#,
+            64,
+        ))],
+        &Options::resolving("invert-target:levels"),
+    );
     let st = only(&m);
     assert_eq!(
         (st.ident.as_str(), st.container.as_str(), st.fixed),

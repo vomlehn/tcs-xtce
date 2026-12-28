@@ -3972,6 +3972,7 @@ impl<'m> RustEmitter<'m> {
                     ("invert_revert", tf(st.invert_revert).into()),
                     ("pcm", format!("pk::Pcm::{pcm}")),
                     ("inverted", tf(st.inverted).into()),
+                    ("invert_bits", tf(st.invert_bits).into()),
                 ]
             } else {
                 self.line("pub const SPEC: pk::FlagSpec = pk::FlagSpec {", 1);
@@ -3981,6 +3982,7 @@ impl<'m> RustEmitter<'m> {
                     ("max_bits", st.max_bits.to_string()),
                     ("pcm", format!("pk::Pcm::{pcm}")),
                     ("inverted", tf(st.inverted).into()),
+                    ("invert_bits", tf(st.invert_bits).into()),
                 ]
             };
             for (name, v) in fields {

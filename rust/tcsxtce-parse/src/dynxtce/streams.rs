@@ -405,6 +405,7 @@ fn synchronizer<'m>(
             invert_revert: st.invert_revert,
             pcm: pcm(&st.pcm),
             inverted: st.inverted,
+            invert_bits: st.invert_bits,
         };
         macro_rules! make {
             ($b:expr, $y:expr) => {
@@ -425,6 +426,7 @@ fn synchronizer<'m>(
             max_bits: st.max_bits.max(0) as usize,
             pcm: pcm(&st.pcm),
             inverted: st.inverted,
+            invert_bits: st.invert_bits,
         };
         macro_rules! make {
             ($b:expr, $y:expr) => {

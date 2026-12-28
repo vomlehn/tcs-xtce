@@ -15,8 +15,13 @@ fn readme_example() -> Result<(), Box<dyn std::error::Error>> {
     let mut c = Compiler::new(vec![&doc.root], false)?;
     // The demo mission reaches points XTCE leaves open, which tcs-xtce
     // rejects by default; it is read as tcs-xtce 0 read them by default,
-    // and its checksum fields not of whole bytes as their raw bits.
-    c.resolve = Resolutions::parse(["all:tcsxtce-0", "check-field:raw-bits"])?;
+    // its checksum fields not of whole bytes as their raw bits, and its
+    // inverted stream as inverted in its levels, which tcs-xtce 0 did too.
+    c.resolve = Resolutions::parse([
+        "all:tcsxtce-0",
+        "check-field:raw-bits",
+        "invert-target:levels",
+    ])?;
     let mission = c.compile()?;
     println!("{} packets", mission.nodes.len());
     Ok(())

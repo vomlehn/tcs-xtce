@@ -6650,6 +6650,11 @@ pub struct Stream {
     /// Whether losing the lock undoes AutoInvert's inversion, under
     /// `--resolve-open auto-invert-lock-loss:revert`.
     pub invert_revert: bool,
+    /// What `inverted` and AutoInvert invert, under `--resolve-open
+    /// invert-target` (undefined 29): the decoded bits when true
+    /// (`decoded-bits`), the levels before decoding when false
+    /// (`levels`).
+    pub invert_bits: bool,
     /// A variable stream's flag length.
     pub flag_bits: i64,
     /// Whether its flags are ones.
@@ -6730,6 +6735,7 @@ value_record!(
         invert_after,
         invert_fails,
         invert_revert,
+        invert_bits,
         flag_bits,
         flag_ones,
         max_bits,
