@@ -4668,9 +4668,14 @@ enum {
 typedef struct xtce_pk_line {
 	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
 	int pcm;
-	/* Whether the levels are inverted first. */
+	/* Whether the stream is inverted. */
 	bool inverted;
-	/* The level before, for NRZM and NRZS. */
+	/* What `inverted` and AutoInvert invert, as --resolve-open
+	 * invert-target reads it: the decoded bits when true (decoded-bits),
+	 * the levels before decoding when false (levels). */
+	bool invert_bits;
+	/* The level before, for NRZM and NRZS, after any inversion of the
+	 * levels. */
 	uint8_t prev;
 	/* A bi-phase bit's first half, or XTCE_PK_NO_BIT. */
 	uint8_t half;
@@ -4714,13 +4719,17 @@ typedef struct xtce_pk_frame_spec {
 	uint64_t invert_after;
 	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
 	int pcm;
-	/* Whether the levels are inverted first. */
+	/* Whether the stream is inverted. */
 	bool inverted;
 	/* How many times Verify fails, since the stream was last locked or
 	 * inverted, before AutoInvert inverts it; 0 never. */
 	unsigned invert_fails;
 	/* Whether losing the lock undoes AutoInvert's inversion. */
 	bool invert_revert;
+	/* What `inverted` and AutoInvert invert, as --resolve-open
+	 * invert-target reads it: the decoded bits when true (decoded-bits),
+	 * the levels before decoding when false (levels). */
+	bool invert_bits;
 } xtce_pk_frame_spec;
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
@@ -4778,7 +4787,9 @@ typedef struct xtce_pk_frame_sync {
 	 * counted. */
 	uint64_t entered[4];
 	/* An InvertAlgorithm: what a bit is once AutoInvert has inverted
-	 * the stream, in place of its complement (NULL for that). */
+	 * the stream, in place of its complement, or what a level is, in
+	 * place of its inversion, when the spec's invert_bits is false
+	 * (NULL for the complement or the inversion). */
 	uint8_t (*invert)(uint8_t bit);
 	/* Where a frame's bytes are built. */
 	xtce_bytes_mut frame;
@@ -4937,8 +4948,12 @@ typedef struct xtce_pk_flag_spec {
 	size_t max_bits;
 	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
 	int pcm;
-	/* Whether the levels are inverted first. */
+	/* Whether the stream is inverted. */
 	bool inverted;
+	/* Whether `inverted` complements the decoded bits (--resolve-open
+	 * invert-target:decoded-bits), not inverts the levels before
+	 * decoding (levels). */
+	bool invert_bits;
 } xtce_pk_flag_spec;
 
 /* Finds the frames of a VariableFrameStream in a stream of bytes: frames lie
@@ -14811,11 +14826,12 @@ typedef bool (*xtce_dyn_time_to_fn)(void* ctx, double seconds, uint8_t* out,
 typedef void (*xtce_dyn_stream_decode_fn)(void* ctx, const uint8_t* data,
 					  size_t n);
 
-/** An InvertAlgorithm.
+/** An InvertAlgorithm: given a decoded bit under --resolve-open
+ * invert-target:decoded-bits, or a level of the line under levels.
  *
  * @param ctx  The context.
- * @param bit  A bit.
- * @return     The bit it stands for. */
+ * @param bit  A bit, or a level.
+ * @return     The bit, or the level, it stands for. */
 typedef uint8_t (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit);
 
 /** A custom checksum, as xtce_dyn_checksum_fn, whose algorithm has

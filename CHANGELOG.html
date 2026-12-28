@@ -461,6 +461,24 @@ read the value from the last packet that held it, from the current value
 table, in the run-time codec. A custom algorithm’s input is given such a
 value absent, as before. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/341">#341</a>)</li>
+<li>A stream of NRZ-M, NRZ-S, Bi-phase-M or Bi-phase-S that is inverted,
+or is a fixed frame stream with an <code>AutoInvert</code>, is refused
+by default, under the new <code>--resolve-open invert-target</code>
+(undefined 29): <code>levels</code> inverts the levels before decoding,
+which for those codes changes no bit but NRZ-M’s and NRZ-S’s first, and
+<code>decoded-bits</code> complements the bits decoded; an
+<code>InvertAlgorithm</code> is given levels or bits to match. 0.8.1
+inverted the levels for <code>inverted</code> and the bits for
+<code>AutoInvert</code>, which neither reading gives, so
+<code>all:tcsxtce-0</code> refuses such a stream too: give
+<code>levels</code> to read <code>inverted</code> as 0.8.1 did, or
+<code>decoded-bits</code> to read <code>AutoInvert</code> so. The
+runtimes’ stream specs, <code>FrameSpec</code> and <code>FlagSpec</code>
+in Rust, <code>xtce_pk_frame_spec</code>, <code>xtce_pk_flag_spec</code>
+and <code>xtce_pk_line</code> in C and <code>FrameSync</code> and
+<code>FlagSync</code> in Python, gain <code>invert_bits</code> for the
+reading. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/337">#337</a>)</li>
 <li>The run-time codec’s store keeps, of a parameter a packet holds more
 than once, the value instance 0 is (contradictory 28, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the

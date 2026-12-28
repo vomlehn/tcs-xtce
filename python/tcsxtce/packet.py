@@ -611,14 +611,17 @@ class FrameSync:
 
     Attributes:
         invert: An InvertAlgorithm: what a bit is once AutoInvert has
-                inverted the stream, in place of its complement; or None.
+                inverted the stream, in place of its complement, or what
+                a level is, in place of its inversion, when
+                ``invert_bits`` is False; or None.
     """
 
     def __init__(self, frame_bits: int, pattern: int, mask: int,
                  pattern_bits: int, location: int, max_errors: int,
                  aperture: int, verify: int, check: int, invert_after: int,
                  pcm: str = "NRZL", inverted: bool = False,
-                 invert_fails: int = 0, invert_revert: bool = False) -> None:
+                 invert_fails: int = 0, invert_revert: bool = False,
+                 invert_bits: bool = False) -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
@@ -636,16 +639,20 @@ class FrameSync:
             invert_after:  The bits searched without a pattern that invert
                            the stream, or 0 never to invert it so.
             pcm:           The stream's PCM type.
-            inverted:      Whether its levels are inverted.
+            inverted:      Whether the stream is inverted.
             invert_fails:  The times Verify fails, since the stream was last
                            locked or inverted, that invert it, or 0 never to
                            invert it so.
             invert_revert: Whether losing the lock undoes the inversion.
+            invert_bits:   Whether ``inverted`` and AutoInvert complement
+                           the decoded bits (``--resolve-open
+                           invert-target:decoded-bits``), not invert the
+                           levels before decoding (``levels``).
         """
         self._sync = _FrameSync(frame_bits, pattern, mask, pattern_bits,
                                 location, max_errors, aperture, verify, check,
                                 invert_after, pcm, inverted, invert_fails,
-                                invert_revert)
+                                invert_revert, invert_bits)
         self.invert = None
 
     def push(self, data) -> list:
@@ -679,17 +686,23 @@ class FlagSync:
     """
 
     def __init__(self, flag_bits: int, flag_ones: bool, max_bits: int,
-                 pcm: str = "NRZL", inverted: bool = False) -> None:
+                 pcm: str = "NRZL", inverted: bool = False,
+                 invert_bits: bool = False) -> None:
         """Makes a synchronizer hunting for a flag.
 
         Args:
-            flag_bits: The flag's run of bits.
-            flag_ones: Whether the run is of ones, else zeros.
-            max_bits:  The most bits a frame may have.
-            pcm:       The stream's PCM type.
-            inverted:  Whether its levels are inverted.
+            flag_bits:   The flag's run of bits.
+            flag_ones:   Whether the run is of ones, else zeros.
+            max_bits:    The most bits a frame may have.
+            pcm:         The stream's PCM type.
+            inverted:    Whether the stream is inverted.
+            invert_bits: Whether ``inverted`` complements the decoded bits
+                         (``--resolve-open invert-target:decoded-bits``),
+                         not inverts the levels before decoding
+                         (``levels``).
         """
-        self._sync = _FlagSync(flag_bits, flag_ones, max_bits, pcm, inverted)
+        self._sync = _FlagSync(flag_bits, flag_ones, max_bits, pcm, inverted,
+                               invert_bits)
 
     def push(self, data) -> list:
         """Finds the frames that the next bytes of the stream complete.

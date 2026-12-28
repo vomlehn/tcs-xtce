@@ -6627,11 +6627,21 @@ frames' worth of bits in vain inverts the bits, and under
 a pattern found do, counted since the stream last locked or was
 inverted; under <tt class="docutils literal"><span class="pre">auto-invert-lock-loss:revert</span></tt> losing the lock then
 undoes the inversion, and under <tt class="docutils literal">keep</tt> it doesn't (see
-<a class="reference internal" href="#reading-ambiguous-114">reading-ambiguous-114</a>). The demo's <tt class="docutils literal">Downlink</tt> has 128-bit
-frames led by the CCSDS sync marker; <tt class="docutils literal">Deep</tt> has Bi-phase-L frames led by an 80-bit pattern
-with a byte masked out, and <tt class="docutils literal">Beacon</tt> inverted Bi-phase-S frames led
-by a 72-bit one, which may slip up to 100 bits. A frame is given once
-the bits that could hold the next pattern have come.</p>
+<a class="reference internal" href="#reading-ambiguous-114">reading-ambiguous-114</a>). Whether <tt class="docutils literal">inverted</tt> and <tt class="docutils literal">AutoInvert</tt>
+invert the levels before decoding or the bits once decoded is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">invert-target</span></tt>'s: by default a stream of NRZ-M,
+NRZ-S, Bi-phase-M or Bi-phase-S, for which the two differ, is refused
+when it is inverted or has an <tt class="docutils literal">AutoInvert</tt>; inverting the levels of
+those four codes changes no bit but NRZ-M's and NRZ-S's first, so
+under <tt class="docutils literal"><span class="pre">invert-target:levels</span></tt> their <tt class="docutils literal">AutoInvert</tt> can't find a
+pattern that wasn't there before (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>). The
+demo's <tt class="docutils literal">Downlink</tt> has 128-bit frames led by the CCSDS sync marker;
+<tt class="docutils literal">Deep</tt> has Bi-phase-L frames led by an 80-bit pattern with a byte
+masked out, and <tt class="docutils literal">Beacon</tt> inverted Bi-phase-S frames led by a 72-bit
+one, which may slip up to 100 bits, read with
+<tt class="docutils literal"><span class="pre">invert-target:levels</span></tt>, so that its inversion changes no bit, as
+tcs-xtce 0 read it. A frame is given once the bits that could hold
+the next pattern have come.</p>
 <p>Between pushes, a fixed stream's synchronizer tells where it stands:
 its state (Search, Verify, Lock or Check, as the schema's
 <tt class="docutils literal">SyncStrategyType</tt> names them), how many good patterns in a row
@@ -8846,14 +8856,39 @@ with a warning, and refuses it with no entry after it, which is an
 issue; an entry before the next whose size varies is
 <a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>.</p>
 </li>
-<li><p id="reading-undefined-29"><strong>What a stream's settings mean</strong> (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce inverts
-the levels before decoding, starts NRZ at level 0, takes a flag as
+<li><p id="reading-undefined-29"><strong>What a stream's settings mean</strong> (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). Whether
+<tt class="docutils literal">inverted</tt> and <tt class="docutils literal">AutoInvert</tt> invert a stream's levels before they
+are decoded or its bits once decoded is open, and the two differ for
+<tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>, <tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>, which decode a bit
+from a change of level or none: inverting every level changes no
+change, so it leaves every bit as it was but the first of an <tt class="docutils literal">NRZM</tt>
+or <tt class="docutils literal">NRZS</tt> stream, which is decoded against the starting level. By
+default tcs-xtce refuses, as unsupported, a stream of one of those
+four line codes with <tt class="docutils literal"><span class="pre">inverted=&quot;true&quot;</span></tt> or, for a fixed frame
+stream, an <tt class="docutils literal">AutoInvert</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">invert-target:reject</span></tt>);
+for <tt class="docutils literal">NRZL</tt> and <tt class="docutils literal">BiPhaseL</tt>, whose bit is a level, the readings
+agree. Under <tt class="docutils literal"><span class="pre">invert-target:levels</span></tt>, both invert each level before
+it is decoded, and an <tt class="docutils literal">InvertAlgorithm</tt> is given each level in
+place of its inversion; so for those four line codes <tt class="docutils literal">AutoInvert</tt>
+can't find a sync pattern that wasn't there before, unless the
+pattern takes in an <tt class="docutils literal">NRZM</tt> or <tt class="docutils literal">NRZS</tt> stream's first bit. Under
+<tt class="docutils literal"><span class="pre">decoded-bits</span></tt>, both complement each bit once decoded, and an
+<tt class="docutils literal">InvertAlgorithm</tt> is given each decoded bit. tcs-xtce 0 inverted
+the levels for <tt class="docutils literal">inverted</tt> and the bits for <tt class="docutils literal">AutoInvert</tt>, a mix
+neither reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+<tt class="docutils literal">reject</tt>. The <tt class="docutils literal">FrameSpec</tt> and <tt class="docutils literal">FlagSpec</tt> of Rust, the
+<tt class="docutils literal">xtce_pk_frame_spec</tt> and <tt class="docutils literal">xtce_pk_flag_spec</tt> of C and the
+<tt class="docutils literal">FrameSync</tt> and <tt class="docutils literal">FlagSync</tt> of Python carry the reading as
+<tt class="docutils literal">invert_bits</tt>, true for <tt class="docutils literal"><span class="pre">decoded-bits</span></tt>.</p>
+<p>Of the stream's other settings, tcs-xtce starts NRZ-M and NRZ-S at
+level 0, after any inversion of the levels, takes a flag as
 <tt class="docutils literal">flagSizeInBits</tt> ones with a zero on each side (HDLC's, for 6) and
-removes the bit stuffed after <tt class="docutils literal">flagSizeInBits - 1</tt> ones, takes a 1 in
-the mask as &quot;compare&quot;, and counts a frame in bits. A flag of 1 bit is
-rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>, its only resolution):
-no reasonable reading exists, as a bit stuffed after no ones would
-follow every bit, and XTCE gives no other pattern for the flag.</p>
+removes the bit stuffed after <tt class="docutils literal">flagSizeInBits - 1</tt> ones, takes a 1
+in the mask as &quot;compare&quot;, and counts a frame in bits. A flag of 1 bit
+is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>, its only
+resolution): no reasonable reading exists, as a bit stuffed after no
+ones would follow every bit, and XTCE gives no other pattern for the
+flag.</p>
 </li>
 <li><p id="reading-undefined-30"><strong>Transforms on data that isn't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>).
 tcs-xtce rejects a transform in a container whose <tt class="docutils literal">SizeInBits</tt> isn't
@@ -16794,6 +16829,37 @@ MetaCommand&quot; there XTCE doesn't say (<a class="reference external" href="xt
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose sending sets it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">invert-target</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A stream whose <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>, <tt class="docutils literal">BiPhaseM</tt> or
+<tt class="docutils literal">BiPhaseS</tt>, with <tt class="docutils literal"><span class="pre">inverted=&quot;true&quot;</span></tt> or, for a fixed frame
+stream, an <tt class="docutils literal">AutoInvert</tt>, is refused as unsupported, as XTCE
+doesn't say whether inverting a stream inverts its levels or its
+decoded bits, which differ for those line codes (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>).
+tcs-xtce 0 inverted the levels for <tt class="docutils literal">inverted</tt> and the bits for
+<tt class="docutils literal">AutoInvert</tt>, a mix neither reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes <tt class="docutils literal">reject</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">levels</tt></td>
+<td><tt class="docutils literal">inverted</tt> and <tt class="docutils literal">AutoInvert</tt> invert each level of the line
+before it is decoded, and an <tt class="docutils literal">InvertAlgorithm</tt> is given each
+level in place of its inversion. For <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>,
+<tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>, which decode a bit from a change of
+level or none, this changes no bit but the first of an <tt class="docutils literal">NRZM</tt> or
+<tt class="docutils literal">NRZS</tt> stream, so <tt class="docutils literal">AutoInvert</tt> can't find a sync pattern that
+wasn't there before, unless the pattern takes in the stream's first
+bit. Source: <tt class="docutils literal">inverted</tt>'s place beside <tt class="docutils literal">pcmType</tt>, the line
+code, on <tt class="docutils literal">PCMStreamType</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">decoded-bits</span></tt></td>
+<td><tt class="docutils literal">inverted</tt> and <tt class="docutils literal">AutoInvert</tt> complement each bit once the levels
+are decoded, and an <tt class="docutils literal">InvertAlgorithm</tt> is given each decoded bit
+in place of its complement. Source: <tt class="docutils literal">AutoInvertType</tt>'s note, which
+inverts &quot;the incoming data&quot; in order to &quot;look for frame sync&quot;, which
+inverting the levels of those four codes can't help.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">json-dimensions</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -8813,6 +8813,11 @@ pub struct FrameSpec<'a> {
     pub invert_revert: bool,
     pub pcm: Pcm,
     pub inverted: bool,
+    /// What `inverted` and AutoInvert invert, as `--resolve-open
+    /// invert-target` reads it (undefined 29): the decoded bits when
+    /// true (`decoded-bits`), the levels before decoding when false
+    /// (`levels`).
+    pub invert_bits: bool,
 }
 
 impl FrameSpec<'_> {
@@ -9101,7 +9106,11 @@ where
     pub fn with_storage(spec: FrameSpec<'a>, bits: B, frame: F) -> Self {
         Self {
             spec,
-            state: FrameState::new(Line::of(spec.pcm, spec.inverted)),
+            state: FrameState::new(Line::of(
+                spec.pcm,
+                spec.inverted,
+                spec.invert_bits,
+            )),
             bits,
             invert: None,
             frame,
@@ -9168,6 +9177,10 @@ pub struct FlagSpec {
     pub max_bits: usize,
     pub pcm: Pcm,
     pub inverted: bool,
+    /// Whether `inverted` complements the decoded bits
+    /// (`--resolve-open invert-target:decoded-bits`), not the levels
+    /// before decoding (`levels`).
+    pub invert_bits: bool,
 }
 
 impl FlagSpec {
@@ -9260,7 +9273,11 @@ where
     pub fn with_storage(spec: FlagSpec, bits: B, frame: F) -> Self {
         Self {
             spec,
-            state: FlagState::new(Line::of(spec.pcm, spec.inverted)),
+            state: FlagState::new(Line::of(
+                spec.pcm,
+                spec.inverted,
+                spec.invert_bits,
+            )),
             bits,
             frame,
         }
@@ -11693,6 +11710,7 @@ mod tests {
             invert_revert: false,
             pcm: Pcm::Nrzl,
             inverted: false,
+            invert_bits: false,
         };
         let data = [0x00, 0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03];
         let mut fixed = FrameSync::<128, 2>::new(spec);

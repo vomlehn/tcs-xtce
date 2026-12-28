@@ -6370,11 +6370,21 @@ Streams
    a pattern found do, counted since the stream last locked or was
    inverted; under ``auto-invert-lock-loss:revert`` losing the lock then
    undoes the inversion, and under ``keep`` it doesn't (see
-   `reading-ambiguous-114`_). The demo's ``Downlink`` has 128-bit
-   frames led by the CCSDS sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
-   with a byte masked out, and ``Beacon`` inverted Bi-phase-S frames led
-   by a 72-bit one, which may slip up to 100 bits. A frame is given once
-   the bits that could hold the next pattern have come.
+   `reading-ambiguous-114`_). Whether ``inverted`` and ``AutoInvert``
+   invert the levels before decoding or the bits once decoded is
+   ``--resolve-open invert-target``'s: by default a stream of NRZ-M,
+   NRZ-S, Bi-phase-M or Bi-phase-S, for which the two differ, is refused
+   when it is inverted or has an ``AutoInvert``; inverting the levels of
+   those four codes changes no bit but NRZ-M's and NRZ-S's first, so
+   under ``invert-target:levels`` their ``AutoInvert`` can't find a
+   pattern that wasn't there before (see `reading-undefined-29`_). The
+   demo's ``Downlink`` has 128-bit frames led by the CCSDS sync marker;
+   ``Deep`` has Bi-phase-L frames led by an 80-bit pattern with a byte
+   masked out, and ``Beacon`` inverted Bi-phase-S frames led by a 72-bit
+   one, which may slip up to 100 bits, read with
+   ``invert-target:levels``, so that its inversion changes no bit, as
+   tcs-xtce 0 read it. A frame is given once the bits that could hold
+   the next pattern have come.
 
    Between pushes, a fixed stream's synchronizer tells where it stands:
    its state (Search, Verify, Lock or Check, as the schema's

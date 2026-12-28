@@ -7,9 +7,11 @@ doesn't.  See docs/runtime-codec-design.rst.
 
     # The demo mission reaches points XTCE leaves open, which tcs-xtce
     # rejects by default; it is read as tcs-xtce 0 read them by default,
-    # and its checksum fields not of whole bytes as their raw bits.
+    # its checksum fields not of whole bytes as their raw bits, and its
+    # inverted stream as inverted in its levels, which tcs-xtce 0 did too.
     m = Mission([open("demo.xtce", "rb").read()],
-                resolve_open=["all:tcsxtce-0", "check-field:raw-bits"])
+                resolve_open=["all:tcsxtce-0", "check-field:raw-bits",
+                              "invert-target:levels"])
     root = m.container(m.top, "/Demo/CCSDSPacket")
     scratch, store = m.scratch(), m.store()
     node = m.unpack(root, packet, scratch)

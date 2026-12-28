@@ -312,6 +312,8 @@ impl Compiler<'_> {
             ),
             S::CustomStream(_) => unreachable!("a CustomStream returned"),
         };
+        let inverts = out.fixed && auto_invert.is_some();
+        self.invert_target(&mut out, inverts, &where_)?;
         if let Some(alg) = auto_invert
             .as_ref()
             .and_then(|a| a.invert_algorithm.as_ref())
@@ -513,6 +515,69 @@ impl Compiler<'_> {
                 );
             }
         }
+        Ok(())
+    }
+
+    /// Reads what a fixed or variable stream's `inverted` and a fixed
+    /// stream's AutoInvert invert as `--resolve-open invert-target` says
+    /// (undefined 29): the levels before decoding (`levels`) or the
+    /// decoded bits (`decoded-bits`). The readings differ only for a
+    /// line code that decodes a bit from a change of level, NRZ-M,
+    /// NRZ-S, Bi-phase-M and Bi-phase-S, whose bits inverting every
+    /// level leaves as they are; its `reject` refuses a stream of one of
+    /// them that is inverted or has an AutoInvert.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`         - The stream, its line code and `inverted` set.
+    /// * `auto_invert` - Whether it is a fixed stream with an AutoInvert.
+    /// * `where_`      - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, where the readings differ.
+    fn invert_target(
+        &self,
+        out: &mut Stream,
+        auto_invert: bool,
+        where_: &str,
+    ) -> Result<()> {
+        out.invert_bits = match self.resolve.get("invert-target") {
+            "levels" => false,
+            "decoded-bits" => true,
+            _ => {
+                let changes = matches!(
+                    out.pcm.as_str(),
+                    "NRZM" | "NRZS" | "BiPhaseM" | "BiPhaseS"
+                );
+                if changes && (out.inverted || auto_invert) {
+                    let what = match (out.inverted, auto_invert) {
+                        (true, true) => "inverted=\"true\" and an AutoInvert",
+                        (true, false) => "inverted=\"true\"",
+                        _ => "an AutoInvert",
+                    };
+                    return crate::resolve::rejected(
+                        "invert-target",
+                        where_,
+                        &format!(
+                            "pcmType=\"{}\" with {what}, and XTCE doesn't \
+                             say whether a stream is inverted by inverting \
+                             its levels before they are decoded, which for \
+                             {} changes {}, or by complementing the bits \
+                             decoded (undefined 29)",
+                            out.pcm,
+                            out.pcm,
+                            if out.pcm.starts_with("NRZ") {
+                                "only the stream's first bit"
+                            } else {
+                                "no bit"
+                            }
+                        ),
+                    );
+                }
+                false
+            }
+        };
         Ok(())
     }
 

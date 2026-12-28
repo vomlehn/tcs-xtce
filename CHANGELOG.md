@@ -243,6 +243,20 @@ fail; each says how to get the old behaviour back where there is a way.
   codec. A custom algorithm's input is given such a value absent, as
   before.
   ([#341](https://github.com/vomlehn/tcs-xtce/pull/341))
+- A stream of NRZ-M, NRZ-S, Bi-phase-M or Bi-phase-S that is inverted, or
+  is a fixed frame stream with an `AutoInvert`, is refused by default,
+  under the new `--resolve-open invert-target` (undefined 29): `levels`
+  inverts the levels before decoding, which for those codes changes no
+  bit but NRZ-M's and NRZ-S's first, and `decoded-bits` complements the
+  bits decoded; an `InvertAlgorithm` is given levels or bits to match.
+  0.8.1 inverted the levels for `inverted` and the bits for `AutoInvert`,
+  which neither reading gives, so `all:tcsxtce-0` refuses such a stream
+  too: give `levels` to read `inverted` as 0.8.1 did, or `decoded-bits`
+  to read `AutoInvert` so. The runtimes' stream specs, `FrameSpec` and
+  `FlagSpec` in Rust, `xtce_pk_frame_spec`, `xtce_pk_flag_spec` and
+  `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
+  `invert_bits` for the reading.
+  ([#337](https://github.com/vomlehn/tcs-xtce/pull/337))
 - The run-time codec's store keeps, of a parameter a packet holds more
   than once, the value instance 0 is (contradictory 28, in
   [the issues document][issues]), an entry an `IndirectParameterRefEntry`
