@@ -42,12 +42,13 @@ const TAG: &str = "constant-changed";
 /// The readings the mission's types need: a fixed-size string's padding
 /// kept (contradictory 73), a boolean's value read as an xs:boolean
 /// (ambiguous 22), a value no label lists refused at run time (undefined
-/// 13), and an entry left out giving no value (undefined 37); and the
-/// reading that leaves KN, a constant with no initialValue, unchecked
-/// (undefined 176).
+/// 13), and an entry left out giving no value (undefined 37); the reading
+/// that leaves KN, a constant with no initialValue, unchecked (undefined
+/// 176); and the one that takes KH's and KO's calibrators back to their
+/// raw values (undefined 158).
 const OTHERS: &str = "string-fixed-padding:keep-padding,boolean-value:boolean,\
                       unlisted-enum:runtime-error,absent-initial:absent,\
-                      constant-no-initial:unchecked";
+                      constant-no-initial:unchecked,calibrator-inverse:invert";
 
 /// The reading that delivers the packet's value.
 const UPDATE: &str = "constant-changed:update";
@@ -61,8 +62,11 @@ const YAMCS: &str = "constant-changed:yamcs";
 /// that differs, the canonical text of the other value and that of the
 /// initialValue. Partial's packets differ in Lo, which isn't checked, as
 /// well; Nested's in A.Hi, which isn't checked either. Flt32 and Mil32
-/// hold 0.1 rounded to their encodings, then the next value up.
-const CASES: [(&str, &str, &str, &str, &str, &str); 13] = [
+/// hold 0.1 rounded to their encodings, then the next value up. Cal32 and
+/// CalMil hold the raw value of 0.1 through the calibrator 1 + 2x, -0.45,
+/// rounded to their encodings, then the next value up, which calibrate to
+/// the values given.
+const CASES: [(&str, &str, &str, &str, &str, &str); 15] = [
     ("Int", "0105", "0107", "KI", "7", "5"),
     (
         "Flt",
@@ -103,6 +107,22 @@ const CASES: [(&str, &str, &str, &str, &str, &str); 13] = [
         "KM",
         "0.10000000894069672",
         "0.09999999403953552",
+    ),
+    (
+        "Cal32",
+        "01bee66666",
+        "01bee66667",
+        "KH",
+        "0.09999996423721313",
+        "0.10000002384185791",
+    ),
+    (
+        "CalMil",
+        "018ccccdff",
+        "018cccceff",
+        "KO",
+        "0.10000014305114746",
+        "0.10000002384185791",
     ),
 ];
 
@@ -524,42 +544,231 @@ fn a_float_initial_value_outside_its_encoding_is_refused() {
     compile_with(&[&text], &Options::current(UPDATE));
 }
 
+/// The reading that takes a telemetry type's calibrator back to the raw
+/// value (undefined 158).
+const INVERT: &str = "calibrator-inverse:invert";
+
+/// [`INVERT`], with the reading that rounds a raw value half up
+/// (undefined 14), which a float in an integer encoding needs.
+const INVERT_UP: &str = "calibrator-inverse:invert,calibrated-rounding:half-up";
+
+/// [`UPDATE`], with the reading that rounds a raw value half up.
+const UPDATE_UP: &str = "constant-changed:update,calibrated-rounding:half-up";
+
+/// The reading that rounds a raw value half up, alone.
+const ROUND_UP: &str = "calibrated-rounding:half-up";
+
+/// A float type `C` calibrated by `calibrator`, in `encoding`, a
+/// FloatDataEncoding or IntegerDataEncoding element's name and
+/// attributes.
+///
+/// # Arguments
+///
+/// * `encoding`   - The encoding's element name and attributes, such as
+///                  `FloatDataEncoding sizeInBits="32"`.
+/// * `calibrator` - The DefaultCalibrator's content.
+///
+/// # Returns
+///
+/// The type.
+fn calibrated(encoding: &str, calibrator: &str) -> String {
+    let element = encoding.split(' ').next().unwrap();
+    format!(
+        r#"<FloatParameterType name="C" sizeInBits="64">
+             <{encoding}>
+               <DefaultCalibrator>{calibrator}</DefaultCalibrator>
+             </{element}></FloatParameterType>"#
+    )
+}
+
+/// The calibrator 1 + 2x.
+const LINE: &str = r#"<PolynomialCalibrator>
+    <Term coefficient="1" exponent="0"/>
+    <Term coefficient="2" exponent="1"/></PolynomialCalibrator>"#;
+
+/// A spline through (0, 0) and (10, 25), which doesn't extrapolate.
+const SPLINE: &str = r#"<SplineCalibrator order="1">
+    <SplinePoint raw="0" calibrated="0"/>
+    <SplinePoint raw="10" calibrated="25"/></SplineCalibrator>"#;
+
 #[test]
-fn a_calibrated_float_is_compared_unrounded() {
-    let cal = |enc: &str| {
-        format!(
-            r#"<FloatParameterType name="C32" sizeInBits="64">
-                 <FloatDataEncoding sizeInBits="32"{enc}>
-                   <DefaultCalibrator><PolynomialCalibrator>
-                     <Term coefficient="1" exponent="1"/>
-                   </PolynomialCalibrator></DefaultCalibrator>
-                 </FloatDataEncoding></FloatParameterType>"#
-        )
-    };
-    let text = one(&cal(""), "C32", r#"initialValue="0.1""#);
+fn a_calibrated_float_is_refused_by_default() {
+    // The float of a calibrated type, whatever its encoding, even one an
+    // IEEE 754 encoding of 64 bits holds exactly (undefined 158).
+    for enc in [
+        r#"FloatDataEncoding sizeInBits="32""#,
+        r#"FloatDataEncoding sizeInBits="64""#,
+        r#"FloatDataEncoding sizeInBits="32" encoding="MILSTD_1750A""#,
+        r#"IntegerDataEncoding sizeInBits="8""#,
+    ] {
+        let text = one(&calibrated(enc, LINE), "C", r#"initialValue="0.5""#);
+        let got = refused(&text, &Options::current(ROUND_UP));
+        for part in [
+            "whose initialValue gives K, of a calibrated type, 0.5: the \
+             value a packet holds for it is found only by taking 0.5 back \
+             through the calibrator",
+            "(undefined 158)",
+            "--resolve-open calibrator-inverse:reject, the default, \
+             refuses to",
+            "give --resolve-open calibrator-inverse:invert to take it back",
+            "or --resolve-open constant-changed:update to take each \
+             packet's value without comparing it",
+        ] {
+            assert!(got.contains(part), "{enc}: {part}: {got}");
+        }
+        // update compares nothing, and so takes nothing back.
+        compile_with(&[&text], &Options::current(UPDATE_UP));
+        compile_with(&[&text], &Options::current(INVERT_UP));
+    }
+}
+
+#[test]
+fn invert_compares_a_float_in_an_integer_encoding_as_a_packet_holds_it() {
+    // 7 is 2.8 raw, held as 3, which calibrates to 7.5.
+    let ty = calibrated(r#"IntegerDataEncoding sizeInBits="8""#, SPLINE);
+    let text = one(&ty, "C", r#"initialValue="7""#);
+    let m = runtime_of(&text, INVERT_UP, "");
+    assert_eq!(unpack(&m, "/Sat/P", "03"), "ok");
+    let got = unpack(&m, "/Sat/P", "02");
+    assert!(got.starts_with("error Changed: "), "{got}");
+    assert!(got.contains("the packet holds 5.0 for K,"), "{got}");
+    assert!(got.contains("initialValue, is 7.5:"), "{got}");
+    // calibrated-rounding:toward-zero holds 2.8 as 2, which calibrates to
+    // 5 (undefined 14).
+    let m = runtime_of(&text, INVERT_DOWN, "");
+    assert_eq!(unpack(&m, "/Sat/P", "02"), "ok");
+}
+
+/// [`INVERT`], with the reading that rounds a raw value toward zero
+/// (undefined 14).
+const INVERT_DOWN: &str =
+    "calibrator-inverse:invert,calibrated-rounding:toward-zero";
+
+#[test]
+fn invert_compares_a_calibrated_member_as_a_packet_holds_it() {
+    let types = format!(
+        r#"{U8}{}<AggregateParameterType name="LoC"><MemberList>
+             <Member name="Lo" typeRef="U8"/>
+             <Member name="C" typeRef="C"/>
+           </MemberList></AggregateParameterType>"#,
+        calibrated(r#"FloatDataEncoding sizeInBits="32""#, LINE)
+    );
+    let text = one(&types, "LoC", r#"initialValue='{"Lo": 1, "C": 0.1}'"#);
     let got = refused(&text, &Options::current(""));
+    assert!(got.contains("whose initialValue gives K.C, of a"), "{got}");
+    let m = runtime_of(&text, INVERT, "");
+    assert_eq!(unpack(&m, "/Sat/P", "01bee66666"), "ok");
+    let got = unpack(&m, "/Sat/P", "01bee66667");
+    assert!(got.starts_with("error Changed: "), "{got}");
+    assert!(got.contains("c=0.10000002384185791"), "{got}");
+}
+
+#[test]
+fn invert_refuses_a_polynomial_it_cannot_take_back() {
+    let square = r#"<PolynomialCalibrator>
+        <Term coefficient="1" exponent="2"/></PolynomialCalibrator>"#;
+    let ty = calibrated(r#"FloatDataEncoding sizeInBits="32""#, square);
+    let text = one(&ty, "C", r#"initialValue="4""#);
+    let libm = "calibrator-inverse:invert,calibration-precision:libm";
+    let got = refused(&text, &Options::current(libm));
+    for part in [
+        "whose initialValue gives K, of a calibrated type, 4, its type's \
+         PolynomialCalibrator, of a degree other than 1 or of slope 0, \
+         which tcs-xtce can't take back to a raw value",
+        "--resolve-open constant-changed:update",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+}
+
+#[test]
+fn invert_refuses_a_spline_it_cannot_take_back() {
+    let peak = r#"<SplineCalibrator order="1">
+        <SplinePoint raw="0" calibrated="0"/>
+        <SplinePoint raw="5" calibrated="10"/>
+        <SplinePoint raw="10" calibrated="0"/></SplineCalibrator>"#;
+    let ty = calibrated(r#"FloatDataEncoding sizeInBits="32""#, peak);
+    let text = one(&ty, "C", r#"initialValue="4""#);
+    let got = refused(&text, &Options::current(INVERT));
     assert!(
         got.contains(
-            "whose initialValue gives K, of a calibrated type, 0.1, which \
-             its 32-bit IEEE 754 encoding can't hold exactly"
+            "its type's SplineCalibrator, of an order other than 1, or \
+             whose calibrated values don't steadily rise or fall, which \
+             tcs-xtce can't take back"
+        ),
+        "{got}"
+    );
+}
+
+#[test]
+fn invert_refuses_a_value_outside_a_splines_calibrated_values() {
+    let ty = calibrated(r#"FloatDataEncoding sizeInBits="32""#, SPLINE);
+    let text = one(&ty, "C", r#"initialValue="30""#);
+    let got = refused(&text, &Options::current(INVERT));
+    assert!(
+        got.contains(
+            "whose initialValue gives K, of a calibrated type, 30, outside \
+             the calibrated values of its type's SplineCalibrator"
+        ),
+        "{got}"
+    );
+}
+
+#[test]
+fn invert_refuses_a_raw_value_outside_its_encoding() {
+    // 1000 is 499.5 raw, more than 8 unsigned bits hold.
+    let ty = calibrated(r#"IntegerDataEncoding sizeInBits="8""#, LINE);
+    let text = one(&ty, "C", r#"initialValue="1000""#);
+    let got = refused(&text, &Options::current(INVERT_UP));
+    assert!(
+        got.contains(
+            "whose initialValue gives K, of a calibrated type, 1000, whose \
+             raw value lies outside what its unsigned integer encoding of \
+             8 bits holds, so no packet can hold it"
+        ),
+        "{got}"
+    );
+}
+
+#[test]
+fn invert_refuses_a_context_calibrator() {
+    let text = mission(
+        &format!(
+            r#"<ParameterTypeSet>{U8}
+                 <FloatParameterType name="Ctx" sizeInBits="64">
+                   <FloatDataEncoding sizeInBits="32">
+                     <DefaultCalibrator>{LINE}</DefaultCalibrator>
+                     <ContextCalibratorList><ContextCalibrator>
+                       <ContextMatch>
+                         <Comparison parameterRef="F" value="1"/>
+                       </ContextMatch>
+                       <Calibrator>{LINE}</Calibrator>
+                     </ContextCalibrator></ContextCalibratorList>
+                   </FloatDataEncoding></FloatParameterType>
+               </ParameterTypeSet>
+               <ParameterSet>
+                 <Parameter name="F" parameterTypeRef="U8"/>
+                 <Parameter name="K" parameterTypeRef="Ctx"
+                   initialValue="0.5">
+                   <ParameterProperties dataSource="constant"/>
+                 </Parameter>
+               </ParameterSet>
+               <ContainerSet><SequenceContainer name="P"><EntryList>
+                 <ParameterRefEntry parameterRef="F"/>
+                 <ParameterRefEntry parameterRef="K"/>
+               </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    );
+    let got = refused(&text, &Options::current(INVERT));
+    assert!(
+        got.contains(
+            "its type's ContextCalibratorList chooses the calibrator by \
+             the packet's values"
         ),
         "{got}"
     );
     compile_with(&[&text], &Options::current(UPDATE));
-    let mil = cal(r#" encoding="MILSTD_1750A""#);
-    let got = refused(
-        &one(&mil, "C32", r#"initialValue="0.5""#),
-        &Options::current(""),
-    );
-    assert!(
-        got.contains("whose MILSTD_1750A encoding of 32 bits holds the raw"),
-        "{got}"
-    );
-    // 0.5 a 32-bit IEEE 754 encoding holds exactly.
-    compile_with(
-        &[&one(&cal(""), "C32", r#"initialValue="0.5""#)],
-        &Options::current(""),
-    );
 }
 
 #[test]
@@ -583,7 +792,7 @@ fn negative_zero_and_nan_are_compared_by_their_texts() {
 fn the_generated_rust_fails_on_each_kind_of_value_that_differs() {
     /// Decodes a packet of each container, giving the error, if any.
     type Decode = fn(&[u8]) -> Option<PacketError>;
-    let decoders: [(&str, Decode); 13] = [
+    let decoders: [(&str, Decode); 15] = [
         ("Int", |b| kc::Int::decode(b).err()),
         ("Flt", |b| kc::Flt::decode(b).err()),
         ("Str", |b| kc::Str::decode(b).err()),
@@ -597,6 +806,8 @@ fn the_generated_rust_fails_on_each_kind_of_value_that_differs() {
         ("Nested", |b| kc::Nested::decode(b).err()),
         ("Flt32", |b| kc::Flt32::decode(b).err()),
         ("Mil32", |b| kc::Mil32::decode(b).err()),
+        ("Cal32", |b| kc::Cal32::decode(b).err()),
+        ("CalMil", |b| kc::CalMil::decode(b).err()),
     ];
     for ((name, same, other, param, found, expected), (n, decode)) in
         CASES.iter().zip(decoders)
@@ -672,7 +883,8 @@ fn the_generated_python_fails_on_each_kind_of_value_that_differs() {
 /// another value of its constant, printing the error's kind, field,
 /// detail and found, then the message of the last; then packets of
 /// Partial and Flt32 holding their initialValues, Lo of Partial's
-/// unchecked, and of Partial, Nested and Flt32 holding other values.
+/// unchecked, and of Partial, Nested and Flt32 holding other values; then
+/// of Cal32 holding its initialValue's raw value and another.
 const MAIN: &str = r#"
 static void show(int rc, const xtce_pk_error* err)
 {
@@ -692,12 +904,15 @@ int main(void)
 	static const uint8_t b[] = {1, 1, 0xff, 5};
 	static const uint8_t f[] = {1, 0x3d, 0xcc, 0xcc, 0xcd};
 	static const uint8_t g[] = {1, 0x3d, 0xcc, 0xcc, 0xce};
+	static const uint8_t h[] = {1, 0xbe, 0xe6, 0x66, 0x66};
+	static const uint8_t k[] = {1, 0xbe, 0xe6, 0x66, 0x67};
 	sat_Int i;
 	sat_Str s;
 	sat_Cond c;
 	sat_Partial p;
 	sat_Nested n;
 	sat_Flt32 x;
+	sat_Cal32 y;
 	xtce_pk_error err;
 	char msg[1024];
 	printf("%s\n", xtce_pk_error_kind(sat_Int_decode(&i, same,
@@ -716,6 +931,9 @@ int main(void)
 	printf("%s\n", xtce_pk_error_kind(sat_Flt32_decode(&x, f,
 		sizeof f, &err)));
 	show(sat_Flt32_decode(&x, g, sizeof g, &err), &err);
+	printf("%s\n", xtce_pk_error_kind(sat_Cal32_decode(&y, h,
+		sizeof h, &err)));
+	show(sat_Cal32_decode(&y, k, sizeof k, &err), &err);
 	return 0;
 }
 "#;
@@ -748,6 +966,8 @@ fn the_generated_c_fails_on_a_value_that_differs() {
             "Changed KQ.B|4|5",
             "Ok",
             "Changed KG|0.10000000149011612|0.10000000894069672",
+            "Ok",
+            "Changed KH|0.10000002384185791|0.09999996423721313",
         ]
     );
 }

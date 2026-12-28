@@ -269,6 +269,17 @@ fail; each says how to get the old behaviour back where there is a way.
   first, as 0.8.1 did except where an entry an
   `IndirectParameterRefEntry` chose comes before the packet's own.
   ([#331](https://github.com/vomlehn/tcs-xtce/pull/331))
+- A constant parameter's float `initialValue` of a calibrated telemetry
+  type is compared with each packet's value under `--resolve-open
+  constant-changed:runtime-error` as the value a packet holds for it:
+  taken back through the calibrator to its raw value, rounded to what
+  the encoding holds and calibrated again. That takes the calibrator
+  back, so under `--resolve-open calibrator-inverse:reject`, the default
+  (undefined 158, in [the issues document][issues]), a document with
+  such a constant is now refused, even one in a 64-bit IEEE 754
+  encoding, whose value was compared unrounded before: give
+  `calibrator-inverse:invert` to compare it, or
+  `constant-changed:update` to compare nothing. PR_LINK
 
 ### Added
 
@@ -614,6 +625,19 @@ fail; each says how to get the old behaviour back where there is a way.
   refused it. `tcs_xtce_schema::convert::convert_checked` converts a
   document its caller has already checked.
   ([#346](https://github.com/vomlehn/tcs-xtce/pull/346))
+- `--resolve-open calibrator-inverse:invert` compares a constant's float
+  `initialValue` of a calibrated type, in a float encoding of any format,
+  MIL-STD-1750A among them, or an integer encoding, as the value a packet
+  holds for it (undefined 176); a calibrator tcs-xtce can't take back, a
+  `ContextCalibratorList`, a value outside a spline's calibrated values
+  and a raw value the encoding can't hold are refused, saying so.
+  PR_LINK
+- `--resolve-open calibrator-this:calibrated` (ambiguous 5, in
+  [the issues document][issues]) reads `ThisParameterOperand` as the
+  calibrated value: an XTCE 1.2 `ParameterToSet`'s `Derivation` keeps
+  the operand, which XTCE 1.3 reads there as the target's calibrated
+  value, and a `MathOperationCalibrator` that uses it is refused as a
+  loop, as it computes that value. PR_LINK
 
 ### Fixed
 

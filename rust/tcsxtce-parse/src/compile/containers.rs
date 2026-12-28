@@ -797,7 +797,10 @@ impl<'a> Compiler<'a> {
     /// An aggregate initialValue that gives only some members has each
     /// member it gives checked, and no other (the user, 2026-12-26). A
     /// float initialValue is compared as its encoding holds it, rounded
-    /// to the encoding's precision (the user, 2026-12-26). A constant
+    /// to the encoding's precision (the user, 2026-12-26); one of a
+    /// calibrated type is taken back through the calibrator and
+    /// calibrated again, which `--resolve-open calibrator-inverse:reject`
+    /// refuses (undefined 158; the user, 2026-12-28). A constant
     /// with no initialValue has no current value to compare with: it is
     /// refused, or left unchecked under `--resolve-open
     /// constant-no-initial:unchecked` (the user, 2026-12-26).
@@ -817,9 +820,10 @@ impl<'a> Compiler<'a> {
     /// `constant-no-initial:reject` refuses a constant with no
     /// initialValue, and where the check isn't supported yet: for an
     /// initialValue that leaves a member of an array's element without a
-    /// value, and for a float initialValue its encoding can't hold, or
-    /// whose calibrated type's encoding can't hold it exactly or isn't
-    /// IEEE 754 of 32 or 64 bits.
+    /// value, and for a float initialValue its encoding can't hold; for a
+    /// float initialValue of a calibrated type, where
+    /// `calibrator-inverse:reject` refuses to take the calibrator back
+    /// (undefined 158), and where it can't be taken back.
     pub fn placed_constant(
         &mut self,
         pref: &str,
@@ -844,11 +848,9 @@ impl<'a> Compiler<'a> {
             return Ok(());
         }
         let key = qname(&pkey);
-        // How encoding rounds a float in an integer encoding.
-        let round = crate::resolve::rounding(
-            crate::resolve::round_all(self.resolve.get("calibrated-rounding")),
-            false,
-        );
+        // How encoding rounds a float in an integer encoding, and how a
+        // calibrator is computed.
+        let rules = crate::dynxtce::interp::Rules::of(&self.resolve);
         let locals: Vec<Shared<Local>> = walk(items, true, &self.recs)
             .into_iter()
             .filter_map(|it| match it {
@@ -894,12 +896,26 @@ impl<'a> Compiler<'a> {
             let mut at = Vec::new();
             let held = Held {
                 name: &l.name,
-                round,
+                rules,
             };
-            if let Err(why) =
-                constant_checks(&vt, &initial, held, &mut at, &mut checks)
-            {
-                return unsupported(format!("{what}, {why}. {relax}"));
+            match constant_checks(&vt, &initial, held, &mut at, &mut checks) {
+                Ok(()) => {}
+                Err(Refusal::Unsupported(why)) => {
+                    return unsupported(format!("{what}, {why}. {relax}"));
+                }
+                Err(Refusal::Inverse(why)) => {
+                    return unsupported(format!(
+                        "{what}, {why}. XTCE doesn't say whether a \
+                         telemetry type's calibrator is taken back to the \
+                         raw value (undefined 158), and \u{2}--resolve-open \
+                         calibrator-inverse:reject, the default, refuses \
+                         to: give \u{1}--resolve-open \
+                         calibrator-inverse:invert to take it back, or \
+                         \u{1}--resolve-open {TAG}:update to take each \
+                         packet's value without comparing it (undefined \
+                         176)"
+                    ));
+                }
             }
             lc.get_mut(&mut self.recs).constant = checks;
         }
@@ -6214,17 +6230,17 @@ fn join_member(step: &str, rest: &str) -> String {
 ///
 /// # Errors
 ///
-/// Why the check isn't supported yet, worded to follow "whose
+/// Why the check can't be made, worded to follow "whose
 /// ParameterProperties give dataSource=\"constant\", ": a member of an
-/// array's element without a value, or a float as [`float_rounded`]
-/// refuses it.
+/// array's element without a value, which isn't supported yet, or a
+/// float as [`float_rounded`] refuses it.
 fn constant_checks(
     vt: &VType,
     initial: &Lit,
     held: Held<'_>,
     at: &mut Vec<usize>,
     out: &mut Vec<crate::model::ConstantCheck>,
-) -> std::result::Result<(), String> {
+) -> std::result::Result<(), Refusal> {
     match (&vt.enc, initial) {
         (Encoding::Aggregate(e), Lit::Aggregate(ms))
             if unset_member(vt, initial).is_some() =>
@@ -6253,11 +6269,11 @@ fn constant_checks(
         _ => {
             let name = held.name;
             if let Some(gap) = unset_member(vt, initial) {
-                return Err(format!(
+                return Err(Refusal::Unsupported(format!(
                     "whose initialValue gives member {name}{gap} no value, \
                      inside an array's element, where tcs-xtce doesn't yet \
                      check the members given one by one"
-                ));
+                )));
             }
             let lit = float_rounded(vt, initial, held)?;
             let mut v = crate::dynxtce::interp::template(vt);
@@ -6280,9 +6296,12 @@ fn constant_checks(
 /// such as 0.1 in 32 bits, is compared as the value a packet holds for it
 /// (the user, 2026-12-26); one of a type without a calibrator in an
 /// integer encoding is rounded to an integer as encoding rounds it. The
-/// float of a calibrated type, whose
-/// encoding holds the raw value, isn't rounded: it must be one an IEEE
-/// 754 encoding of 32 or 64 bits holds exactly.
+/// float of a calibrated type, whose encoding holds the raw value, is
+/// taken back through the calibrator to its raw value, rounded to what
+/// the encoding holds, and calibrated again, giving the value a packet
+/// holds for it (the user, 2026-12-26), where `--resolve-open
+/// calibrator-inverse:invert` lets the calibrator be taken back (undefined
+/// 158; the user, 2026-12-28).
 ///
 /// # Arguments
 ///
@@ -6290,7 +6309,9 @@ fn constant_checks(
 /// * `initial` - Its initialValue.
 /// * `held`    - What it is, for the message: the parameter's name, and
 ///               the members' on the path to it, each after a `.`; and
-///               how encoding rounds a float to an integer.
+///               the rules of the mission's readings, which say how
+///               encoding rounds a float to an integer and how a
+///               calibrator is computed.
 ///
 /// # Returns
 ///
@@ -6300,14 +6321,13 @@ fn constant_checks(
 ///
 /// Why it can't be compared, worded to follow "whose ParameterProperties
 /// give dataSource=\"constant\", ": a float outside what its encoding
-/// holds, which no packet can then hold; of a calibrated type, a float
-/// encoding other than IEEE 754 of 32 or 64 bits, or one of 32 bits
-/// that can't hold it exactly.
+/// holds, which no packet can then hold; the float of a calibrated type,
+/// as [`calibrated_rounded`] refuses it.
 fn float_rounded(
     vt: &VType,
     initial: &Lit,
     held: Held<'_>,
-) -> std::result::Result<Lit, String> {
+) -> std::result::Result<Lit, Refusal> {
     let name = held.name;
     match (&vt.enc, initial) {
         (Encoding::Aggregate(e), Lit::Aggregate(ms)) => {
@@ -6339,50 +6359,185 @@ fn float_rounded(
             }
             Ok(Lit::Array(out))
         }
-        (Encoding::Float(e), Lit::Float(x)) if vt.calibrator.is_some() => {
-            if !e.native() {
-                return Err(format!(
-                    "whose {} encoding of {} bits holds the raw value of \
-                     {name}, of a calibrated type, which tcs-xtce doesn't \
-                     yet compare with its initialValue",
-                    e.fmt, e.bits
-                ));
-            }
-            if e.bits == 32 && (*x as f32) as f64 != *x && !x.is_nan() {
-                return Err(format!(
-                    "whose initialValue gives {name}, of a calibrated type, \
-                     {x}, which its 32-bit IEEE 754 encoding can't hold \
-                     exactly, and tcs-xtce doesn't yet round a calibrated \
-                     value to its encoding"
-                ));
-            }
-            Ok(initial.clone())
+        (Encoding::Float(_) | Encoding::Int(_), Lit::Float(x))
+            if vt.kind == "float" && vt.calibrator.is_some() =>
+        {
+            calibrated_rounded(vt, *x, held).map(Lit::Float)
         }
         (Encoding::Float(e), Lit::Float(x)) => {
             match crate::dynxtce::interp::float_held(e, *x) {
                 Some(h) if h.is_finite() || !x.is_finite() => Ok(Lit::Float(h)),
-                _ => Err(format!(
+                _ => Err(Refusal::Unsupported(format!(
                     "whose initialValue gives {name} {x}, outside what its \
                      {} encoding of {} bits holds, so no packet can hold it",
                     e.fmt, e.bits
-                )),
+                ))),
             }
         }
         (Encoding::Int(e), Lit::Float(x))
             if vt.kind == "float" && vt.calibrator.is_none() =>
         {
-            match crate::dynxtce::interp::int_held(vt, *x, held.round) {
+            let round = crate::resolve::rounding(held.rules.round_all, false);
+            match crate::dynxtce::interp::int_held(vt, *x, round) {
                 Some(h) => Ok(Lit::Float(h)),
-                None => Err(format!(
+                None => Err(Refusal::Unsupported(format!(
                     "whose initialValue gives {name} {x}, outside what its \
                      {} integer encoding of {} bits holds, so no packet \
                      can hold it",
                     e.encoding, e.bits
-                )),
+                ))),
             }
         }
         _ => Ok(initial.clone()),
     }
+}
+
+/// Gives the value a packet holds for a float initialValue of a
+/// calibrated type, which [`float_rounded`] compares: the value taken back
+/// through the calibrator to its raw value, rounded to what the encoding
+/// holds, and calibrated again (the user, 2026-12-26), as
+/// `--resolve-open calibrator-inverse:invert` takes a calibrator back
+/// (undefined 158; the user, 2026-12-28). A command's type, whose
+/// calibrator `command-calibrator` reads, is taken back under either
+/// reading of `calibrator-inverse`, as encoding takes it back.
+///
+/// # Arguments
+///
+/// * `vt`   - The type, a float type with a calibrator, in a float or
+///            integer encoding.
+/// * `x`    - The initialValue.
+/// * `held` - What it is, for the message, and the rules of the
+///            mission's readings.
+///
+/// # Returns
+///
+/// The value a packet holds for it.
+///
+/// # Errors
+///
+/// Inverse, where `calibrator-inverse:reject` refuses to take the
+/// calibrator back; Unsupported, for a ContextCalibratorList, whose
+/// calibrator the packet's values choose, a calibrator tcs-xtce can't
+/// take back, a value outside a spline's calibrated values, and a raw
+/// value outside what the encoding holds.
+fn calibrated_rounded(
+    vt: &VType,
+    x: f64,
+    held: Held<'_>,
+) -> std::result::Result<f64, Refusal> {
+    use crate::model::Calibrator as C;
+    use crate::packet::PacketError;
+    let name = held.name;
+    if let Some(C::Context(_)) = &vt.calibrator {
+        return Err(Refusal::Unsupported(format!(
+            "whose initialValue gives {name}, of a calibrated type, {x}, \
+             and its type's ContextCalibratorList chooses the calibrator by \
+             the packet's values, so that the value a packet holds for the \
+             initialValue isn't known until the packet is decoded, where \
+             tcs-xtce doesn't yet find it"
+        )));
+    }
+    if vt.refuse_inverse {
+        return Err(Refusal::Inverse(format!(
+            "whose initialValue gives {name}, of a calibrated type, {x}: \
+             the value a packet holds for it is found only by taking {x} \
+             back through the calibrator to the raw value the encoding \
+             holds, and calibrating that"
+        )));
+    }
+    let e = match crate::dynxtce::interp::calibrated_held(vt, x, held.rules) {
+        Ok(Some(h)) if h.is_finite() || !x.is_finite() => return Ok(h),
+        Ok(_) => {
+            return Err(Refusal::Unsupported(format!(
+                "whose initialValue gives {name}, of a calibrated type, \
+                 {x}, whose raw value lies outside what its {} holds, so \
+                 no packet can hold it",
+                encoding_text(&vt.enc)
+            )))
+        }
+        Err(e) => e,
+    };
+    let why = match (&e, &vt.calibrator) {
+        (PacketError::NotInvertible { .. }, Some(c)) => format!(
+            "its type's {}, which tcs-xtce can't take back to a raw value: \
+             only a PolynomialCalibrator of degree 1 and a SplineCalibrator \
+             of order 1 whose calibrated values steadily rise or fall can \
+             be; give the parameter a type with one of those, or one \
+             without a calibrator",
+            calibrator_text(c)
+        ),
+        (PacketError::Calibration { .. }, _) => "outside the calibrated \
+             values of its type's SplineCalibrator, which doesn't \
+             extrapolate, so no packet can hold it"
+            .to_string(),
+        (PacketError::Missing { .. }, _) => "and its type's calibrator \
+             reads other values of the packet, which tcs-xtce doesn't \
+             take back"
+            .to_string(),
+        _ => format!(
+            "which tcs-xtce can't take back through its type's calibrator \
+             ({} error)",
+            e.kind()
+        ),
+    };
+    Err(Refusal::Unsupported(format!(
+        "whose initialValue gives {name}, of a calibrated type, {x}, {why}"
+    )))
+}
+
+/// Names a calibrator that can't be taken back, for a message.
+///
+/// # Arguments
+///
+/// * `c` - The calibrator.
+///
+/// # Returns
+///
+/// What it is, and why it can't be taken back.
+fn calibrator_text(c: &crate::model::Calibrator) -> &'static str {
+    use crate::model::Calibrator as C;
+    match c {
+        C::Poly(_) => {
+            "PolynomialCalibrator, of a degree other than 1 or of slope 0"
+        }
+        C::Spline(_) => {
+            "SplineCalibrator, of an order other than 1, or whose \
+             calibrated values don't steadily rise or fall"
+        }
+        C::Math(_) => "MathOperationCalibrator",
+        C::Context(_) => "ContextCalibratorList",
+        C::Direct(_) => "calibrator",
+    }
+}
+
+/// Names a float or integer encoding, for a message.
+///
+/// # Arguments
+///
+/// * `e` - The encoding.
+///
+/// # Returns
+///
+/// Its format and size, such as `IEEE754 encoding of 32 bits`.
+fn encoding_text(e: &Encoding) -> String {
+    match e {
+        Encoding::Float(e) => format!("{} encoding of {} bits", e.fmt, e.bits),
+        Encoding::Int(e) => {
+            format!("{} integer encoding of {} bits", e.encoding, e.bits)
+        }
+        _ => "encoding".to_string(),
+    }
+}
+
+/// Why a constant's value can't be compared with each packet's.
+enum Refusal {
+    /// The comparison isn't supported yet: the message, worded to follow
+    /// "whose ParameterProperties give dataSource=\"constant\", ".
+    Unsupported(String),
+    /// The comparison needs a calibrator taken back to the raw value,
+    /// which `--resolve-open calibrator-inverse:reject` refuses (undefined
+    /// 158): the message, worded as `Unsupported`'s.
+    Inverse(String),
 }
 
 /// What a constant's checks need besides its type and initialValue.
@@ -6391,9 +6546,10 @@ struct Held<'a> {
     /// What an error names the value: the parameter's name, then the
     /// members' on the path, each after a `.`.
     name: &'a str,
-    /// How encoding rounds a float in an integer encoding to an integer
-    /// (`--resolve-open calibrated-rounding`, undefined 14).
-    round: crate::packet::Rounding,
+    /// The rules of the mission's readings: how encoding rounds a float
+    /// to an integer (`--resolve-open calibrated-rounding`, undefined 14),
+    /// and how a calibrator is computed.
+    rules: crate::dynxtce::interp::Rules,
 }
 
 /// Makes the alternative of an IndirectParameterRefEntry that fails when

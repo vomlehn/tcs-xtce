@@ -463,7 +463,11 @@ Open points (category iii), 1.2-1.3
       calibrator case
 
     Decided: decision 44: older documents use the existing open point named
-    under Related issue, with its readings. (the user, 2026-12-17)
+    under Related issue, with its readings. (the user, 2026-12-17) That
+    point, calibrator-this, has had the calibrated reading above as well
+    since 2026-12-28: a 1.2 ParameterToSet's operand is then kept, as 1.3
+    reads it, while in a calibrator the reading is refused as a loop.
+    (the user, 2026-12-28)
 
     Related issue: `ambiguous 5 <xtce-issues.html#ambiguous-5>`__.
 

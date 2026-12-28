@@ -634,13 +634,23 @@ pub const ISSUES: &[Issue] = &[
     // it back through its type's calibrator to the raw value (undefined
     // 158; the user, 2026-12-24, Q436): refused at run time, where a
     // calibrator the document gives would be inverted, or inverted, as
-    // tcs-xtce 0 did, which the pin gives. No document is refused, as only
-    // packing meets it. A command's type is read by command-calibrator.
+    // tcs-xtce 0 did, which the pin gives. A document is refused only
+    // where constant-changed:runtime-error would invert a calibrator to
+    // compare a constant's float initialValue with a packet's value
+    // (the user, 2026-12-28). A command's type is read by
+    // command-calibrator.
     was("calibrator-inverse", &["reject", "invert"], &["invert"]),
     // A MathOperationCalibrator's ThisParameterOperand (ambiguous 5):
-    // refused, or the raw value, the calibrator's input, as tcs-xtce 0
-    // read it; the calibrated value would be circular.
-    was("calibrator-this", &["reject", "raw"], &["raw"]),
+    // refused; the raw value, the calibrator's input, as tcs-xtce 0 read
+    // it; or the calibrated value, which in a calibrator is refused as a
+    // loop, as the calibrator computes it, and which an XTCE 1.2
+    // ParameterToSet's Derivation keeps as XTCE 1.3 reads it, the
+    // target's calibrated value (1213-105; the user, 2026-12-28).
+    was(
+        "calibrator-this",
+        &["reject", "raw", "calibrated"],
+        &["raw"],
+    ),
     // The order of a change alarm's ranges in the inside form
     // (incomplete 29), which ChangeAlarmRangesType gives for the outside
     // form only: refused where an inside one has more than one range, or

@@ -2126,7 +2126,10 @@ fn rules_up_12_13(
 /// and its outputParameterRef, leaving the expression XTCE 1.3's
 /// ArgumentMathOperationType holds; and a ThisParameterOperand in it,
 /// which 1.2 calls the calibrator's value, takes calibrator-this's
-/// reading (decision 44 of docs/xtce-version-differences.rst, 1213-105).
+/// reading (decision 44 of docs/xtce-version-differences.rst, 1213-105):
+/// under `raw` it becomes a ParameterInstanceRefOperand of the target's
+/// raw value, and under `calibrated` it is kept, as XTCE 1.3 reads it as
+/// the target's calibrated value (the user, 2026-12-28).
 ///
 /// # Arguments
 ///
@@ -2189,6 +2192,8 @@ fn set_derivation_12(
                     ThisParameterOperand, which XTCE 1.2 calls the \
                     calibrator's value, outside any calibrator";
         let r = cx.point("calibrator-this", op.id, &at, what, out);
+        // Under calibrated it is kept: XTCE 1.3 reads it as the target's
+        // calibrated value.
         if r.as_deref() == Some("raw") {
             let mut by = sibling(op, "ParameterInstanceRefOperand", op.id);
             by.attrs.push(Attr::new("parameterRef", &target));
@@ -2923,6 +2928,25 @@ mod tests {
                 "<Derivation><ParameterInstanceRefOperand \
                  parameterRef=\"p\" useCalibratedValue=\"false\"/>"
             ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn keeps_a_12_set_derivations_own_operand_under_calibrated() {
+        // calibrator-this:calibrated: XTCE 1.3 reads the operand as the
+        // target's calibrated value, so it is kept (the user, 2026-12-28).
+        let mut a = Answers::new();
+        a.insert(
+            reading_key("set-derivation-12"),
+            "ignore-trigger".to_string(),
+        );
+        a.insert(reading_key("calibrator-this"), "calibrated".to_string());
+        let o = set_derivation("<ThisParameterOperand/>", &a);
+        assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
+        let text = o.doc.unwrap().write();
+        assert!(
+            text.contains("<Derivation><ThisParameterOperand/>"),
             "{text}"
         );
     }

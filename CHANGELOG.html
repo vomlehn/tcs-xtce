@@ -496,6 +496,20 @@ default, committing such a packet fails with the new
 except where an entry an <code>IndirectParameterRefEntry</code> chose
 comes before the packet’s own. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/331">#331</a>)</li>
+<li>A constant parameter’s float <code>initialValue</code> of a
+calibrated telemetry type is compared with each packet’s value under
+<code>--resolve-open constant-changed:runtime-error</code> as the value
+a packet holds for it: taken back through the calibrator to its raw
+value, rounded to what the encoding holds and calibrated again. That
+takes the calibrator back, so under
+<code>--resolve-open calibrator-inverse:reject</code>, the default
+(undefined 158, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>), a document with such a constant is now refused,
+even one in a 64-bit IEEE 754 encoding, whose value was compared
+unrounded before: give <code>calibrator-inverse:invert</code> to compare
+it, or <code>constant-changed:update</code> to compare nothing.
+PR_LINK</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -892,6 +906,23 @@ with libxml2, which reads the <code>xsi:type</code> such a
 it. <code>tcs_xtce_schema::convert::convert_checked</code> converts a
 document its caller has already checked. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/346">#346</a>)</p></li>
+<li><p><code>--resolve-open calibrator-inverse:invert</code> compares a
+constant’s float <code>initialValue</code> of a calibrated type, in a
+float encoding of any format, MIL-STD-1750A among them, or an integer
+encoding, as the value a packet holds for it (undefined 176); a
+calibrator tcs-xtce can’t take back, a
+<code>ContextCalibratorList</code>, a value outside a spline’s
+calibrated values and a raw value the encoding can’t hold are refused,
+saying so. PR_LINK</p></li>
+<li><p><code>--resolve-open calibrator-this:calibrated</code> (ambiguous
+5, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>) reads <code>ThisParameterOperand</code> as the
+calibrated value: an XTCE 1.2 <code>ParameterToSet</code>’s
+<code>Derivation</code> keeps the operand, which XTCE 1.3 reads there as
+the target’s calibrated value, and a
+<code>MathOperationCalibrator</code> that uses it is refused as a loop,
+as it computes that value. PR_LINK</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main

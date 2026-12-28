@@ -63,10 +63,35 @@ fn this_in_a_calibrator_follows_calibrator_this() {
     assert_rejects(&text, &fine, "calibrator-this:reject");
     let got = resolved(&text, "calibrator-this:reject").unwrap_err();
     assert!(got.contains("(ambiguous 5)"), "{got}");
-    assert!(got.contains("its other resolution, raw"), "{got}");
+    assert!(
+        got.contains("one of its other resolutions, raw, calibrated"),
+        "{got}"
+    );
     // raw: the operand is the value the calibrator calibrates.
     let m = runtime(&text, "calibrator-this:raw");
     assert_eq!(decoded(&m, &[21]), Ok("Float(42.0)".into()));
+}
+
+#[test]
+fn this_in_a_calibrator_is_a_loop_under_calibrated() {
+    // calibrated: the operand is the value the calibrator computes, which
+    // would depend on itself (the user, 2026-12-28).
+    let text = calibrated(&doubling("<ThisParameterOperand/>"));
+    let got = resolved(&text, "calibrator-this:calibrated").unwrap_err();
+    for part in [
+        "a loop: a MathOperationCalibrator uses a ThisParameterOperand",
+        "calibrator-this:calibrated",
+        "that is the value the calibrator computes",
+        "(ambiguous 5)",
+        "calibrator-this:raw",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+    // A calibrator without the operand is read under it as under the
+    // others.
+    let fine = calibrated(&doubling("<ValueOperand>3</ValueOperand>"));
+    let m = runtime(&fine, "calibrator-this:calibrated");
+    assert_eq!(decoded(&m, &[21]), Ok("Float(6.0)".into()));
 }
 
 /// A SplineCalibrator through (0, 0), (2, 4) and (4, 16).
