@@ -149,6 +149,14 @@ pub fn not_implemented(tag: &str, resolution: &str) -> Option<&'static str> {
 /// error that says so, naming what it waits for.
 const NOT_BUILT: &[(&str, &str, &str)] = &[
     (
+        "character-width-12",
+        "limit",
+        "it needs the run-time codec and the generated code to refuse a \
+         value holding a character beyond a string type's characterWidth, \
+         which XTCE 1.3, into which tcs-xtce converts an XTCE 1.2 \
+         document, has no way to say (undefined 180)",
+    ),
+    (
         "context-run",
         "*",
         "it reads a run of alarm samples counted for each context apart, \
@@ -690,6 +698,13 @@ pub const ISSUES: &[Issue] = &[
         "change-unjudged",
         &["reject", "normal", "no-level", "carry-previous"],
     ),
+    // An XTCE 1.2 string type's characterWidth (undefined 180; the user,
+    // 2026-12-23, Q323, Q353 and Q354), where its encoding can code a
+    // character whose code point needs more bits than the width: refused;
+    // a hint about the engineering value's size, limiting nothing, as
+    // XTCE 1.3 reads it; or a limit on the characters a value may hold,
+    // which is not built yet. tcs-xtce 0 didn't read XTCE 1.2.
+    issue("character-width-12", &["reject", "hint", "limit"]),
     // A character set's own byte order against byteOrder, written or
     // the schema's default (contradictory 1): refused, the character
     // set's, as tcs-xtce 0 read it, byteOrder's, or a written byteOrder's
@@ -1214,6 +1229,13 @@ pub const ISSUES: &[Issue] = &[
     // holds back (undefined 58): refused where the base is in another
     // SpaceSystem, or the base's or the derived command's.
     issue("interlock-scope", &["reject", "defining", "issuing"]),
+    // What a stream's inverted and its AutoInvert invert (undefined 29;
+    // the user, Q192): refused where the readings differ, a line code
+    // that decodes a bit from a change of level with inverted="true" or
+    // an AutoInvert; the levels before decoding; or the decoded bits.
+    // tcs-xtce 0 inverted the levels for inverted and the bits for
+    // AutoInvert, a mix no reading names, so tcsxtce-0 takes reject.
+    issue("invert-target", &["reject", "levels", "decoded-bits"]),
     // How the JSON initialValue of an array of several dimensions is
     // laid out (ambiguous 18): refused, or arrays inside arrays, the
     // first dimension outermost, as Yamcs reads it.
@@ -1235,6 +1257,11 @@ pub const ISSUES: &[Issue] = &[
     // refused, as only packing a value from its engineering value meets
     // it.
     issue("math-calibrator-inverse", &["reject"]),
+    // An initialValue on a member of an XTCE 1.2 argument's aggregate type,
+    // where 1.2 says a member's initialValue gives parameters' initial
+    // values (undefined 181; the user, 2026-12-22, Q214): refused, or the
+    // argument's initial value, as for a parameter, as XTCE 1.3 says.
+    issue("member-initial-argument-12", &["reject", "applied"]),
     // A message whose container has a BaseContainer (contradictory 60):
     // refused where the readings differ, or with the base's entries, as
     // tcs-xtce 0 read it.
@@ -1630,6 +1657,10 @@ pub const ISSUES: &[Issue] = &[
     // repeated included container's values (undefined 64): refused, or
     // every copy starting with them.
     issue("repeat-initial", &["reject", "each"]),
+    // An XTCE 1.2 RepeatEntry with no Offset, to which 1.2 gives no
+    // default (undefined 182; the user, 2026-12-22, Q214): refused, or the
+    // copies with no gap between them, XTCE 1.3's default of 0.
+    issue("repeat-offset-12", &["reject", "contiguous"]),
     // A check in a repeated container (undefined 31): refused, or each
     // copy's check covering that copy.
     issue("repeated-check", &["reject", "each-copy"]),
@@ -1700,6 +1731,13 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "inherit", "base-first"],
         &["inherit"],
     ),
+    // An XTCE 1.2 ParameterToSet's Derivation, which 1.2 can give only as
+    // a TriggeredMathOperationType, with a TriggerSet and an
+    // outputParameterRef that mean nothing there (undefined 183; the
+    // user, 2026-12-23, Q370): refused, or the expression evaluated when
+    // the ParameterToSet is made and set into its parameter alone, the
+    // two ignored.
+    issue("set-derivation-12", &["reject", "ignore-trigger"]),
     // When a ParameterToSet with setOnVerification "failed" is made
     // (undefined 154; the user, 2026-12-22, Q208, and 2026-12-24, Q417):
     // refused, or made only when the command's FailedVerifier passes.

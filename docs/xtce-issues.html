@@ -1322,6 +1322,26 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-179">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-180">180</a></td>
+<td>Whether an XTCE 1.2 string type's characterWidth limits its characters</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-180">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-181">181</a></td>
+<td>The initialValue of a member of an XTCE 1.2 argument's aggregate type</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-181">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-182">182</a></td>
+<td>An XTCE 1.2 RepeatEntry that gives no Offset</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-182">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-183">183</a></td>
+<td>An XTCE 1.2 ParameterToSet's Derivation</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-183">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -3954,6 +3974,47 @@ both, and no default for the slope is stated.</li>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-169">undefined 169 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-049">1213-049</a>.</p>
 </div>
+<div class="section" id="undefined-180-whether-an-xtce-1-2-string-type-s-characterwidth-limits-its-characters">
+<span id="undefined-180"></span><h3>Undefined 180: Whether an XTCE 1.2 string type's characterWidth limits its characters</h3>
+<p>An XTCE 1.2 string type may give a <tt class="docutils literal">characterWidth</tt> of 8 or 16, and the
+XTCE 1.2 schema says nothing of what it does. The Element Description
+reads it as the number of bits of each character the type supports, a
+type without one holding any Unicode character, which makes it a limit
+on the characters a value may hold. XTCE 1.3's schema, which adds a
+width of 32, calls it a hint about the size of the engineering value an
+implementation keeps, which limits nothing; that settles the point for
+XTCE 1.3 documents only, as a later version's annotation doesn't say
+what an earlier version's document meant.</p>
+<p>The two readings differ only where the type's encoding can code a
+character whose code point needs more bits than the width: under a
+width of 8, a <tt class="docutils literal"><span class="pre">Windows-1252</span></tt> string (whose 0x80 is U+20AC, the euro
+sign) or any UTF encoding; under 16, any UTF encoding, which codes
+characters up to U+10FFFF, UTF-16 in two 16-bit units for one beyond
+U+FFFF. A <tt class="docutils literal"><span class="pre">US-ASCII</span></tt> or <tt class="docutils literal"><span class="pre">ISO-8859-1</span></tt> string fits a width of 8, and
+any but a UTF encoding fits 16. A type without a <tt class="docutils literal">StringDataEncoding</tt>
+of its own has values that may hold any character.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">StringArgumentType</tt>'s and <tt class="docutils literal">StringParameterType</tt>'s
+<tt class="docutils literal">characterWidth</tt> (lines 3734 and 3765), each annotated as an optional
+hint about the size of the engineering type to use; its
+<tt class="docutils literal">CharacterWidthType</tt> (line 3885), 8, 16 or 32.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ArgumentStringDataType</tt>'s and <tt class="docutils literal">StringDataType</tt>'s
+<tt class="docutils literal">characterWidth</tt> (lines 3581 and 3608), with no annotation; its
+<tt class="docutils literal">CharacterWidthType</tt> (line 3724), 8 or 16, with none either; the
+encodings, <tt class="docutils literal">StringEncodingType</tt>, used by
+<tt class="docutils literal">ArgumentStringDataEncodingType</tt> and <tt class="docutils literal">StringDataEncodingType</tt>
+(lines 4083 and 4109), <tt class="docutils literal"><span class="pre">UTF-8</span></tt> by default.</li>
+<li>660.1-G-2: 4.3.2.4.2.5, &quot;CharacterWidth Attribute&quot;, p. 4-69: without
+one, the type holds all of Unicode; with one, it gives the bits
+supported.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-180">undefined 180 in the manual</a>.</p>
+<p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-069">1213-069</a> and <a class="reference external" href="xtce-version-differences.html#v1213-070">1213-070</a>.</p>
+</div>
 </div>
 <div class="section" id="containers-and-streams">
 <h2><a class="toc-backref" href="#toc-entry-9">Containers and streams</a></h2>
@@ -4263,20 +4324,25 @@ container whose <tt class="docutils literal">SizeInBits</tt> is fixed at 100.</l
 </div>
 <div class="section" id="undefined-29-what-a-stream-s-settings-mean">
 <span id="undefined-29"></span><h3>Undefined 29: What a stream's settings mean</h3>
-<p><tt class="docutils literal">inverted</tt> has no annotation, so whether the line levels or the decoded
-bits are inverted is open (they differ for NRZ-M, NRZ-S, Bi-phase-M and
-Bi-phase-S), as is the starting level of an NRZ-M or NRZ-S stream. A
-variable stream's flag is a series of ones or zeros made illegal elsewhere
-by bit insertion, with no pattern given, nor which bits are inserted, nor
-what a flag of one bit, which <tt class="docutils literal">flagSizeInBits</tt> allows, would be. A sync mask is truncated from the
-left, without saying whether a 1 in it compares a bit. Nor is it said
-whether a bi-phase stream's <tt class="docutils literal">frameLengthInBits</tt> counts bits or half bits.</p>
+<p><tt class="docutils literal">inverted</tt> has no annotation, and <tt class="docutils literal">AutoInvertType</tt>'s says only that
+&quot;the incoming data&quot; is inverted, so whether the line levels or the decoded
+bits are inverted is open, for each of them (they differ for NRZ-M, NRZ-S,
+Bi-phase-M and Bi-phase-S, whose bits inverting the levels leaves as they
+were, but for NRZ-M's and NRZ-S's first), as is the starting level of an
+NRZ-M or NRZ-S stream, and whether it is taken before or after the levels
+are inverted. A variable stream's flag is a series of ones or zeros made
+illegal elsewhere by bit insertion, with no pattern given, nor which bits
+are inserted, nor what a flag of one bit, which <tt class="docutils literal">flagSizeInBits</tt> allows,
+would be. A sync mask is truncated from the left, without saying whether a
+1 in it compares a bit. Nor is it said whether a bi-phase stream's
+<tt class="docutils literal">frameLengthInBits</tt> counts bits or half bits.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10, only
 names the kinds of stream.</li>
 <li>XTCE 1.3 schema: <tt class="docutils literal">PCMStreamType</tt> (line 3032), its <tt class="docutils literal">inverted</tt> (line
-3040), with no annotation; <tt class="docutils literal">VariableFrameStreamType</tt> (lines 3111 and
+3040), with no annotation; <tt class="docutils literal">AutoInvertType</tt> (line 2934): &quot;invert the
+incoming data&quot;; <tt class="docutils literal">VariableFrameStreamType</tt> (lines 3111 and
 3113): &quot;a series of one's or zero's (usually one's)&quot; ... &quot;made to be
 illegal in the PCM stream by zero or one bit insertion&quot;; <tt class="docutils literal">FlagType</tt>'s
 <tt class="docutils literal">flagSizeInBits</tt> (line 2971), with no annotation, a
@@ -4286,7 +4352,7 @@ left&quot;; <tt class="docutils literal">FixedFrameStreamType</tt>'s <tt class="
 no annotation.</li>
 <li>XTCE 1.2 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">PCMStreamType</tt> (line 2889; <tt class="docutils literal">inverted</tt>,
-line 2897), <tt class="docutils literal">VariableFrameStreamType</tt> (lines 2968 and 2970),
+line 2897), <tt class="docutils literal">AutoInvertType</tt> (line 2791), <tt class="docutils literal">VariableFrameStreamType</tt> (lines 2968 and 2970),
 <tt class="docutils literal">FlagType</tt>'s <tt class="docutils literal">flagSizeInBits</tt> (line 2828), <tt class="docutils literal">SyncPatternType</tt>'s
 <tt class="docutils literal">maskLengthInBits</tt> (lines 2957 and 2959) and <tt class="docutils literal">frameLengthInBits</tt>
 (line 2869).</li>
@@ -5467,6 +5533,37 @@ refers to a service that holds a set of containers; its example has
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-167">undefined 167 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-175">1213-175</a>.</p>
 </div>
+<div class="section" id="undefined-182-an-xtce-1-2-repeatentry-that-gives-no-offset">
+<span id="undefined-182"></span><h3>Undefined 182: An XTCE 1.2 RepeatEntry that gives no Offset</h3>
+<p>An XTCE 1.2 <tt class="docutils literal">RepeatEntry</tt> may leave out its <tt class="docutils literal">Offset</tt>, the distance
+between its copies, and XTCE 1.2 gives the <tt class="docutils literal">Offset</tt> no default and
+no annotation, so nothing says where the copies after the first lie.
+XTCE 1.3's schema gives a default of 0, the copies contiguous; that
+settles the point for XTCE 1.3 documents only, as a later version's
+default doesn't say what an earlier version's document meant. The
+Element Description's default of one is that of XTCE 1.1's
+<tt class="docutils literal">offsetSizeInBits</tt> (<a class="reference internal" href="#contradictory-16">contradictory 16</a>), an attribute XTCE 1.2 doesn't
+have.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">RepeatType</tt> (line 5549), its <tt class="docutils literal">Offset</tt> (line 5559),
+whose annotation gives the default of 0, contiguous;
+<tt class="docutils literal">ArgumentRepeatType</tt> (line 5566), called identical to it, its
+<tt class="docutils literal">Offset</tt> (line 5576) without an annotation.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">RepeatType</tt> (line 5194), its <tt class="docutils literal">Offset</tt> (line 5204),
+optional, with no default or annotation; <tt class="docutils literal">ArgumentRepeatType</tt> (line
+5207), its <tt class="docutils literal">Offset</tt> (line 5217) the same; the <tt class="docutils literal">RepeatEntry</tt> of a
+telemetry entry and of a command entry (lines 645 and 682).</li>
+<li>660.1-G-2: 4.3.4.8.10.3.1, &quot;General&quot; (of &quot;RepeatEntry&quot;), p. 4-148, gives
+an <tt class="docutils literal">offsetSizeInBits</tt> that defaults to one, which XTCE 1.2 doesn't
+have.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-182">undefined 182 in the manual</a>.</p>
+<p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-082">1213-082</a>.</p>
+</div>
 </div>
 <div class="section" id="commands">
 <h2><a class="toc-backref" href="#toc-entry-10">Commands</a></h2>
@@ -6284,6 +6381,78 @@ Element&quot;, p. 4-163, uses plain names.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-162">undefined 162 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-091">1213-091</a>, <a class="reference external" href="xtce-version-differences.html#v1213-094">1213-094</a>.</p>
+</div>
+<div class="section" id="undefined-181-the-initialvalue-of-a-member-of-an-xtce-1-2-argument-s-aggregate-type">
+<span id="undefined-181"></span><h3>Undefined 181: The initialValue of a member of an XTCE 1.2 argument's aggregate type</h3>
+<p>XTCE 1.2 gives a parameter's aggregate type and an argument's aggregate
+type members of one type, <tt class="docutils literal">MemberType</tt>, whose <tt class="docutils literal">initialValue</tt> its
+schema says sets the initial values of parameters, overriding the one
+their type gives. Nothing says what a member's <tt class="docutils literal">initialValue</tt> does in
+an argument's aggregate type: whether it is the initial value of the
+argument's member, as for a parameter, or means nothing. XTCE 1.3 extends
+the annotation to arguments, which settles the point for XTCE 1.3
+documents only, as a later version's annotation doesn't say what an
+earlier version's document meant.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">MemberType</tt> (line 3670), its <tt class="docutils literal">initialValue</tt>
+(line 3678), annotated as setting the initial values of parameters and
+of arguments.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">MemberType</tt> (line 3517), whose annotation says a
+member's <tt class="docutils literal">typeRef</tt> names an argument type in an argument's aggregate;
+its <tt class="docutils literal">initialValue</tt> (line 3525), annotated as setting the initial
+values of parameters alone; <tt class="docutils literal">AggregateArgumentType</tt> (line 1296) has
+such members through <tt class="docutils literal">MemberListType</tt> (line 3534).</li>
+<li>660.1-G-2: 4.3.2.4.11.2, &quot;MemberList/Member Elements&quot;, p. 4-110,
+describes a parameter's aggregate type alone; nothing on an argument's.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-181">undefined 181 in the manual</a>.</p>
+<p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-055">1213-055</a>.</p>
+</div>
+<div class="section" id="undefined-183-an-xtce-1-2-parametertoset-s-derivation">
+<span id="undefined-183"></span><h3>Undefined 183: An XTCE 1.2 ParameterToSet's Derivation</h3>
+<p>An XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt> sets its parameter to a <tt class="docutils literal">NewValue</tt> or
+to the value of a <tt class="docutils literal">Derivation</tt>, an expression in postfix form. The
+<tt class="docutils literal">Derivation</tt> is of <tt class="docutils literal">MathOperationType</tt>, which is abstract, so a
+document must name, with <tt class="docutils literal">xsi:type</tt>, a concrete type derived from it,
+and the XTCE 1.2 schema has one: <tt class="docutils literal">TriggeredMathOperationType</tt>, which
+requires a <tt class="docutils literal">TriggerSet</tt>, saying when the expression is evaluated, and
+an <tt class="docutils literal">outputParameterRef</tt>, naming the parameter its value goes to. A
+<tt class="docutils literal">ParameterToSet</tt> already says both, as the stage of the command's
+verification its <tt class="docutils literal">setOnVerification</tt> names and as its own
+<tt class="docutils literal">parameterRef</tt>, and nothing says what the two required parts mean
+there: whether the trigger evaluates the expression again, or the output
+is set as well. The Element Description's example gives a
+<tt class="docutils literal">Derivation</tt> without <tt class="docutils literal">xsi:type</tt>, which the XTCE 1.2 schema refuses.
+XTCE 1.3 gives the <tt class="docutils literal">Derivation</tt> the concrete
+<tt class="docutils literal">ArgumentMathOperationType</tt>, without either part, which settles the
+point for XTCE 1.3 documents only.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.9, &quot;ParameterToSetList&quot;, p. 15, says
+only when the parameters are set.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterToSetType</tt> (line 2253), its <tt class="docutils literal">Derivation</tt>
+(line 2261) of <tt class="docutils literal">ArgumentMathOperationType</tt> (line 5277), which has no
+trigger or output.</li>
+<li>XTCE 1.2 specification: 6.1.3.2.9, &quot;ParameterToSetList&quot;, p. 15, as XTCE
+1.3.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ParameterToSetType</tt> (line 2189), its <tt class="docutils literal">Derivation</tt>
+(line 2197) of <tt class="docutils literal">MathOperationType</tt> (line 4981), abstract;
+<tt class="docutils literal">TriggeredMathOperationType</tt> (lines 2604 to 2612), derived from it,
+its <tt class="docutils literal">TriggerSet</tt> (line 2608) and its <tt class="docutils literal">outputParameterRef</tt> (line
+2610) both required; no other type is derived from
+<tt class="docutils literal">MathOperationType</tt>.</li>
+<li>660.1-G-2: 4.4.5.3.7, &quot;ParameterToSetList Element&quot;, p. 4-178: the
+parameter is set once the stage is reached, from a <tt class="docutils literal">NewValue</tt> or a
+<tt class="docutils literal">Derivation</tt>; its example's <tt class="docutils literal">Derivation</tt> has no <tt class="docutils literal">xsi:type</tt>, no
+<tt class="docutils literal">TriggerSet</tt> and no <tt class="docutils literal">outputParameterRef</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-183">undefined 183 in the manual</a>.</p>
+<p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-098">1213-098</a> and <a class="reference external" href="xtce-version-differences.html#v1213-105">1213-105</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names">

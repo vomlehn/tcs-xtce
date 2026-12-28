@@ -1223,8 +1223,9 @@ on, read XTCE 1.2 documents as well as XTCE 1.3 ones. A document is
 taken to be of the version its root element's namespace names. An XTCE
 1.2 document is:</p>
 <ol class="arabic simple">
-<li>checked against the XTCE 1.2 schema, and refused, each problem named
-by its line, if it isn't valid;</li>
+<li>checked against the XTCE 1.2 schema with libxml2, as an XTCE 1.3
+document is checked against its schema, and refused, each problem
+named by its line, if it isn't valid;</li>
 <li>converted to XTCE 1.3 in memory, by the same rules <tt class="docutils literal"><span class="pre">tcs-xtcee</span>
 convert</tt> uses (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">converting between versions</a> in the tcs-xtcee
 manual);</li>
@@ -1244,8 +1245,8 @@ stops, naming the file, where to download it from and where to put it.
 from 1.3's and nothing says which a 1.2 document means, the point is a
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> issue of its own, its default, <tt class="docutils literal">reject</tt>, refusing
 the document and naming the readings that allow it (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
-issues: --resolve-open</a>, the issues whose names start <tt class="docutils literal">v12-</tt>,
-<tt class="docutils literal"><span class="pre">container-order</span></tt> and <tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt>). Each difference
+issues: --resolve-open</a>, the issues whose names start <tt class="docutils literal">v12-</tt> or end
+<tt class="docutils literal"><span class="pre">-12</span></tt>, <tt class="docutils literal"><span class="pre">container-order</span></tt> and <tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt>). Each difference
 between the versions, and how it is read, is listed in <a class="reference external" href="xtce-version-differences.html">the differences
 between XTCE versions</a>. A refusal also
 names <tt class="docutils literal"><span class="pre">tcs-xtcee</span> convert FILE <span class="pre">--to</span> 1.3</tt>, which converts the document
@@ -1265,9 +1266,12 @@ operational library, and its C and Python bridges, <tt class="docutils literal">
 and <tt class="docutils literal">tcsxtce_parse</tt>, read XTCE 1.3 alone. Given an XTCE 1.2 document,
 they refuse it, naming <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, which reads it, and <tt class="docutils literal"><span class="pre">tcs-xtcee</span>
 convert FILE <span class="pre">--to</span> 1.3</tt>, which converts it.</p>
-<p><strong>Validation.</strong> The check against the XTCE 1.2 schema is made, for now,
-by tcs-xtce-schema's own validator; libxml2 validation, being built
-separately, is to replace it.</p>
+<p><strong>Validation.</strong> The check against the XTCE 1.2 schema is libxml2's,
+which reads <tt class="docutils literal">xsi:type</tt>: XTCE 1.2 can give a <tt class="docutils literal">ParameterToSet</tt>'s
+<tt class="docutils literal">Derivation</tt> only through it, as a <tt class="docutils literal">TriggeredMathOperationType</tt>
+(<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>). tcs-xtcee still checks a document with its own
+validator, which doesn't read <tt class="docutils literal">xsi:type</tt> and so refuses such a
+<tt class="docutils literal">Derivation</tt>.</p>
 </div>
 <div class="section" id="issues-in-the-documents">
 <h2><a class="toc-backref" href="#toc-entry-17">Issues in the documents</a></h2>
@@ -6378,11 +6382,21 @@ frames' worth of bits in vain inverts the bits, and under
 a pattern found do, counted since the stream last locked or was
 inverted; under <tt class="docutils literal"><span class="pre">auto-invert-lock-loss:revert</span></tt> losing the lock then
 undoes the inversion, and under <tt class="docutils literal">keep</tt> it doesn't (see
-<a class="reference internal" href="#reading-ambiguous-114">reading-ambiguous-114</a>). The demo's <tt class="docutils literal">Downlink</tt> has 128-bit
-frames led by the CCSDS sync marker; <tt class="docutils literal">Deep</tt> has Bi-phase-L frames led by an 80-bit pattern
-with a byte masked out, and <tt class="docutils literal">Beacon</tt> inverted Bi-phase-S frames led
-by a 72-bit one, which may slip up to 100 bits. A frame is given once
-the bits that could hold the next pattern have come.</p>
+<a class="reference internal" href="#reading-ambiguous-114">reading-ambiguous-114</a>). Whether <tt class="docutils literal">inverted</tt> and <tt class="docutils literal">AutoInvert</tt>
+invert the levels before decoding or the bits once decoded is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">invert-target</span></tt>'s: by default a stream of NRZ-M,
+NRZ-S, Bi-phase-M or Bi-phase-S, for which the two differ, is refused
+when it is inverted or has an <tt class="docutils literal">AutoInvert</tt>; inverting the levels of
+those four codes changes no bit but NRZ-M's and NRZ-S's first, so
+under <tt class="docutils literal"><span class="pre">invert-target:levels</span></tt> their <tt class="docutils literal">AutoInvert</tt> can't find a
+pattern that wasn't there before (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>). The
+demo's <tt class="docutils literal">Downlink</tt> has 128-bit frames led by the CCSDS sync marker;
+<tt class="docutils literal">Deep</tt> has Bi-phase-L frames led by an 80-bit pattern with a byte
+masked out, and <tt class="docutils literal">Beacon</tt> inverted Bi-phase-S frames led by a 72-bit
+one, which may slip up to 100 bits, read with
+<tt class="docutils literal"><span class="pre">invert-target:levels</span></tt>, so that its inversion changes no bit, as
+tcs-xtce 0 read it. A frame is given once the bits that could hold
+the next pattern have come.</p>
 <p>Between pushes, a fixed stream's synchronizer tells where it stands:
 its state (Search, Verify, Lock or Check, as the schema's
 <tt class="docutils literal">SyncStrategyType</tt> names them), how many good patterns in a row
@@ -8319,6 +8333,23 @@ it at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s defau
 1.3 one has XTCE 1.3's default, 1.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="180">
+<li><p id="reading-undefined-180"><strong>Whether an XTCE 1.2 string type's characterWidth limits its
+characters</strong> (<a class="reference external" href="xtce-issues.html#undefined-180">undefined 180</a>). By default tcs-xtce refuses as
+unsupported an XTCE 1.2 string type with a <tt class="docutils literal">characterWidth</tt> whose
+encoding can code a character beyond it, or that has no
+<tt class="docutils literal">StringDataEncoding</tt> of its own (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">character-width-12:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>).
+<tt class="docutils literal"><span class="pre">character-width-12:hint</span></tt> takes the width as a hint, limiting no
+character, as XTCE 1.3 does. <tt class="docutils literal"><span class="pre">character-width-12:limit</span></tt>, which
+would allow only the characters whose code points fit in the width,
+a character beyond U+FFFF never fitting a width of 16, isn't built
+yet: XTCE 1.3, into which tcs-xtce converts the document, can't say
+it, and the run-time codec and the generated code would have to
+refuse such a value. A type whose encoding codes no character
+beyond its width reads alike under every reading.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
@@ -8600,14 +8631,39 @@ with a warning, and refuses it with no entry after it, which is an
 issue; an entry before the next whose size varies is
 <a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>.</p>
 </li>
-<li><p id="reading-undefined-29"><strong>What a stream's settings mean</strong> (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce inverts
-the levels before decoding, starts NRZ at level 0, takes a flag as
+<li><p id="reading-undefined-29"><strong>What a stream's settings mean</strong> (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). Whether
+<tt class="docutils literal">inverted</tt> and <tt class="docutils literal">AutoInvert</tt> invert a stream's levels before they
+are decoded or its bits once decoded is open, and the two differ for
+<tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>, <tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>, which decode a bit
+from a change of level or none: inverting every level changes no
+change, so it leaves every bit as it was but the first of an <tt class="docutils literal">NRZM</tt>
+or <tt class="docutils literal">NRZS</tt> stream, which is decoded against the starting level. By
+default tcs-xtce refuses, as unsupported, a stream of one of those
+four line codes with <tt class="docutils literal"><span class="pre">inverted=&quot;true&quot;</span></tt> or, for a fixed frame
+stream, an <tt class="docutils literal">AutoInvert</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">invert-target:reject</span></tt>);
+for <tt class="docutils literal">NRZL</tt> and <tt class="docutils literal">BiPhaseL</tt>, whose bit is a level, the readings
+agree. Under <tt class="docutils literal"><span class="pre">invert-target:levels</span></tt>, both invert each level before
+it is decoded, and an <tt class="docutils literal">InvertAlgorithm</tt> is given each level in
+place of its inversion; so for those four line codes <tt class="docutils literal">AutoInvert</tt>
+can't find a sync pattern that wasn't there before, unless the
+pattern takes in an <tt class="docutils literal">NRZM</tt> or <tt class="docutils literal">NRZS</tt> stream's first bit. Under
+<tt class="docutils literal"><span class="pre">decoded-bits</span></tt>, both complement each bit once decoded, and an
+<tt class="docutils literal">InvertAlgorithm</tt> is given each decoded bit. tcs-xtce 0 inverted
+the levels for <tt class="docutils literal">inverted</tt> and the bits for <tt class="docutils literal">AutoInvert</tt>, a mix
+neither reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+<tt class="docutils literal">reject</tt>. The <tt class="docutils literal">FrameSpec</tt> and <tt class="docutils literal">FlagSpec</tt> of Rust, the
+<tt class="docutils literal">xtce_pk_frame_spec</tt> and <tt class="docutils literal">xtce_pk_flag_spec</tt> of C and the
+<tt class="docutils literal">FrameSync</tt> and <tt class="docutils literal">FlagSync</tt> of Python carry the reading as
+<tt class="docutils literal">invert_bits</tt>, true for <tt class="docutils literal"><span class="pre">decoded-bits</span></tt>.</p>
+<p>Of the stream's other settings, tcs-xtce starts NRZ-M and NRZ-S at
+level 0, after any inversion of the levels, takes a flag as
 <tt class="docutils literal">flagSizeInBits</tt> ones with a zero on each side (HDLC's, for 6) and
-removes the bit stuffed after <tt class="docutils literal">flagSizeInBits - 1</tt> ones, takes a 1 in
-the mask as &quot;compare&quot;, and counts a frame in bits. A flag of 1 bit is
-rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>, its only resolution):
-no reasonable reading exists, as a bit stuffed after no ones would
-follow every bit, and XTCE gives no other pattern for the flag.</p>
+removes the bit stuffed after <tt class="docutils literal">flagSizeInBits - 1</tt> ones, takes a 1
+in the mask as &quot;compare&quot;, and counts a frame in bits. A flag of 1 bit
+is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>, its only
+resolution): no reasonable reading exists, as a bit stuffed after no
+ones would follow every bit, and XTCE gives no other pattern for the
+flag.</p>
 </li>
 <li><p id="reading-undefined-30"><strong>Transforms on data that isn't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>).
 tcs-xtce rejects a transform in a container whose <tt class="docutils literal">SizeInBits</tt> isn't
@@ -9434,6 +9490,16 @@ attribute's service and drops the text, which the conversion reports
 as left out.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="182">
+<li><p id="reading-undefined-182"><strong>An XTCE 1.2 RepeatEntry that gives no Offset</strong> (<a class="reference external" href="xtce-issues.html#undefined-182">undefined 182</a>).
+By default tcs-xtce refuses as unsupported an XTCE 1.2
+<tt class="docutils literal">RepeatEntry</tt>, of a telemetry or a command entry, without an
+<tt class="docutils literal">Offset</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-offset-12:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading
+XTCE 1.2</a>). <tt class="docutils literal"><span class="pre">repeat-offset-12:contiguous</span></tt> lays its copies out with
+no gap between them, XTCE 1.3's default of 0. An XTCE 1.3 one has
+XTCE 1.3's default, 0.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -9888,6 +9954,32 @@ in an <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-argument-path:reject</span></tt>, its only resolution;
 see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>): arguments aren't a <tt class="docutils literal">SpaceSystem</tt>'s
 members, so no reading says what the path names.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="181">
+<li><p id="reading-undefined-181"><strong>The initialValue of a member of an XTCE 1.2 argument's aggregate
+type</strong> (<a class="reference external" href="xtce-issues.html#undefined-181">undefined 181</a>). By default tcs-xtce refuses as unsupported
+an XTCE 1.2 document with an <tt class="docutils literal">initialValue</tt> on a member of an
+argument's aggregate type (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">member-initial-argument-12:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>).
+<tt class="docutils literal"><span class="pre">member-initial-argument-12:applied</span></tt> makes it the initial value of
+the argument's member, as for a parameter, as XTCE 1.3 says. An
+XTCE 1.3 one is read as XTCE 1.3 says.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="183">
+<li><p id="reading-undefined-183"><strong>An XTCE 1.2 ParameterToSet's Derivation</strong> (<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>). By
+default tcs-xtce refuses as unsupported an XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt>
+with a <tt class="docutils literal">Derivation</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-derivation-12:reject</span></tt>;
+see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>). <tt class="docutils literal"><span class="pre">set-derivation-12:ignore-trigger</span></tt> takes
+the <tt class="docutils literal">Derivation</tt>'s <tt class="docutils literal">TriggerSet</tt> and <tt class="docutils literal">outputParameterRef</tt> as
+meaning nothing there and leaves them out: the expression is
+evaluated when the <tt class="docutils literal">ParameterToSet</tt> is made, and its value set into
+its own <tt class="docutils literal">parameterRef</tt> alone, as XTCE 1.3 has it. A
+<tt class="docutils literal">ThisParameterOperand</tt> in it, which XTCE 1.2 calls the calibrator's
+value, takes the reading of <tt class="docutils literal"><span class="pre">calibrator-this</span></tt> (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>):
+refused by default, and the parameter's raw value under
+<tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>. An XTCE 1.3 <tt class="docutils literal">Derivation</tt> has neither part.</p>
 </li>
 </ol>
 </div>
@@ -15099,6 +15191,26 @@ has none; it is recorded, but not counted. Source: tcs-xtce's own.</td>
 <td>A sample between those judged has the level last reported; it is
 recorded, but not counted. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">character-width-12</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 string type with a <tt class="docutils literal">characterWidth</tt> is refused as
+unsupported where its encoding can code a character whose code point
+needs more bits than the width, or where it has no
+<tt class="docutils literal">StringDataEncoding</tt> of its own, as XTCE 1.2 doesn't say whether
+the width limits the characters a value holds (<a class="reference external" href="xtce-issues.html#undefined-180">undefined 180</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">hint</tt></td>
+<td>The width is a hint about the size of the engineering value, limiting
+no character, as XTCE 1.3 says.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">limit</tt></td>
+<td>Not built yet: only the characters whose code points fit in the
+width would be allowed, a value holding another refused, and a
+character beyond U+FFFF would never fit a width of 16. Giving it is
+an error that says so. Source: the Element Description, 4.3.2.4.2.5.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
@@ -16452,6 +16564,37 @@ MetaCommand&quot; there XTCE doesn't say (<a class="reference external" href="xt
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose sending sets it.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">invert-target</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A stream whose <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>, <tt class="docutils literal">BiPhaseM</tt> or
+<tt class="docutils literal">BiPhaseS</tt>, with <tt class="docutils literal"><span class="pre">inverted=&quot;true&quot;</span></tt> or, for a fixed frame
+stream, an <tt class="docutils literal">AutoInvert</tt>, is refused as unsupported, as XTCE
+doesn't say whether inverting a stream inverts its levels or its
+decoded bits, which differ for those line codes (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>).
+tcs-xtce 0 inverted the levels for <tt class="docutils literal">inverted</tt> and the bits for
+<tt class="docutils literal">AutoInvert</tt>, a mix neither reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes <tt class="docutils literal">reject</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">levels</tt></td>
+<td><tt class="docutils literal">inverted</tt> and <tt class="docutils literal">AutoInvert</tt> invert each level of the line
+before it is decoded, and an <tt class="docutils literal">InvertAlgorithm</tt> is given each
+level in place of its inversion. For <tt class="docutils literal">NRZM</tt>, <tt class="docutils literal">NRZS</tt>,
+<tt class="docutils literal">BiPhaseM</tt> and <tt class="docutils literal">BiPhaseS</tt>, which decode a bit from a change of
+level or none, this changes no bit but the first of an <tt class="docutils literal">NRZM</tt> or
+<tt class="docutils literal">NRZS</tt> stream, so <tt class="docutils literal">AutoInvert</tt> can't find a sync pattern that
+wasn't there before, unless the pattern takes in the stream's first
+bit. Source: <tt class="docutils literal">inverted</tt>'s place beside <tt class="docutils literal">pcmType</tt>, the line
+code, on <tt class="docutils literal">PCMStreamType</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">decoded-bits</span></tt></td>
+<td><tt class="docutils literal">inverted</tt> and <tt class="docutils literal">AutoInvert</tt> complement each bit once the levels
+are decoded, and an <tt class="docutils literal">InvertAlgorithm</tt> is given each decoded bit
+in place of its complement. Source: <tt class="docutils literal">AutoInvertType</tt>'s note, which
+inverts &quot;the incoming data&quot; in order to &quot;look for frame sync&quot;, which
+inverting the levels of those four codes can't help.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">json-dimensions</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>The JSON <tt class="docutils literal">initialValue</tt> of an array of several dimensions is
@@ -16491,6 +16634,17 @@ true is rejected, as XTCE doesn't say what it means
 packing a telemetry value from its engineering value does, fails
 with <tt class="docutils literal">NotInvertible</tt> at run time; no document is refused
 (<a class="reference external" href="xtce-issues.html#undefined-151">undefined 151</a>). The only resolution so far.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">member-initial-argument-12</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">initialValue</tt> on a member of an XTCE 1.2 argument's aggregate
+type is refused as unsupported, as XTCE 1.2 says a member's
+<tt class="docutils literal">initialValue</tt> gives parameters' initial values (<a class="reference external" href="xtce-issues.html#undefined-181">undefined 181</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">applied</tt></td>
+<td>It is the initial value of the argument's member, as for a parameter,
+as XTCE 1.3 says.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">message-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17397,6 +17551,16 @@ with those of its values; where another value gives the count, as
 many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-offset-12</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">RepeatEntry</tt> with no <tt class="docutils literal">Offset</tt> is refused as
+unsupported, as XTCE 1.2 gives the <tt class="docutils literal">Offset</tt> no default
+(<a class="reference external" href="xtce-issues.html#undefined-182">undefined 182</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">contiguous</tt></td>
+<td>Its copies lie with no gap between them, XTCE 1.3's default of 0.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeated-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check in a repeated container, of it, a
@@ -17559,6 +17723,21 @@ the Element Description's Table 4-20 (4.4.5.2.3.4, p. 4-164).</td>
 base's first, then its own. Source: the schema's
 <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394; 1.2, line
 2320; 1.1, line 1013).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">set-derivation-12</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt> with a <tt class="docutils literal">Derivation</tt> is refused as
+unsupported, as XTCE 1.2 gives one only as a
+<tt class="docutils literal">TriggeredMathOperationType</tt>, whose required <tt class="docutils literal">TriggerSet</tt> and
+<tt class="docutils literal">outputParameterRef</tt> mean nothing there (<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">ignore-trigger</span></tt></td>
+<td>The <tt class="docutils literal">TriggerSet</tt> and <tt class="docutils literal">outputParameterRef</tt> are left out: the
+expression is evaluated when the <tt class="docutils literal">ParameterToSet</tt> is made, and its
+value set into the <tt class="docutils literal">ParameterToSet</tt>'s own parameter alone, as XTCE
+1.3 has it. A <tt class="docutils literal">ThisParameterOperand</tt> in it takes
+<tt class="docutils literal"><span class="pre">calibrator-this</span></tt>'s reading.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">set-on-failed</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

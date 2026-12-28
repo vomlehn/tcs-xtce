@@ -18,9 +18,15 @@ use tcsxtce::packet::{FlagSpec, FrameSpec};
 pub struct xtce_pk_line {
     /// The line code, `XTCE_PK_NRZL` to `XTCE_PK_BIPHASE_S`.
     pub pcm: c_int,
-    /// Whether the levels are inverted first.
+    /// Whether the stream is inverted.
     pub inverted: bool,
-    /// The level before, for NRZ-M and NRZ-S.
+    /// What `inverted` and AutoInvert invert, as `--resolve-open
+    /// invert-target` reads it: the decoded bits when true
+    /// (`decoded-bits`), the levels before decoding when false
+    /// (`levels`).
+    pub invert_bits: bool,
+    /// The level before, for NRZ-M and NRZ-S, after any inversion of the
+    /// levels.
     pub prev: u8,
     /// A bi-phase bit's first half, or `XTCE_PK_NO_BIT`.
     pub half: u8,
@@ -31,6 +37,7 @@ impl From<Line> for xtce_pk_line {
         Self {
             pcm: l.pcm,
             inverted: l.inverted,
+            invert_bits: l.invert_bits,
             prev: l.prev,
             half: l.half,
         }
@@ -42,6 +49,7 @@ impl From<xtce_pk_line> for Line {
         Self {
             pcm: l.pcm,
             inverted: l.inverted,
+            invert_bits: l.invert_bits,
             prev: l.prev,
             half: l.half,
         }
@@ -55,7 +63,7 @@ pub type xtce_pk_frame_fn =
     Option<extern "C" fn(*mut c_void, *const u8, usize)>;
 
 /// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
-/// stream.
+/// stream, or what a level is under `--resolve-open invert-target:levels`.
 pub type xtce_pk_invert_fn = Option<extern "C" fn(u8) -> u8>;
 
 /// An InvertAlgorithm, as `xtce_pk_invert_fn`, given first the `ctx` its
@@ -122,13 +130,18 @@ pub struct xtce_pk_frame_spec<'a> {
     pub invert_after: u64,
     /// The line code, `XTCE_PK_NRZL` to `XTCE_PK_BIPHASE_S`.
     pub pcm: c_int,
-    /// Whether the levels are inverted first.
+    /// Whether the stream is inverted.
     pub inverted: bool,
     /// How many times Verify fails, since the stream was last locked or
     /// inverted, before AutoInvert inverts it; 0 never.
     pub invert_fails: c_uint,
     /// Whether losing the lock undoes AutoInvert's inversion.
     pub invert_revert: bool,
+    /// What `inverted` and AutoInvert invert, as `--resolve-open
+    /// invert-target` reads it: the decoded bits when true
+    /// (`decoded-bits`), the levels before decoding when false
+    /// (`levels`).
+    pub invert_bits: bool,
 }
 
 /// Finds the frames of a FixedFrameStream; see
@@ -208,6 +221,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
             invert_revert: sp.invert_revert,
             pcm: pcm_of(sp.pcm),
             inverted: sp.inverted,
+            invert_bits: sp.invert_bits,
         }
     }
 
@@ -384,7 +398,8 @@ pub fn xtce_pk_frame_sync_init<'a>(
     bits: c_slice::Mut<'a, u8>,
     frame: c_slice::Mut<'a, u8>,
 ) {
-    let st = FrameState::new(Line::new(spec.pcm, spec.inverted));
+    let st =
+        FrameState::new(Line::new(spec.pcm, spec.inverted, spec.invert_bits));
     let mut sync = xtce_pk_frame_sync {
         spec,
         pattern,
@@ -550,8 +565,12 @@ pub struct xtce_pk_flag_spec {
     pub max_bits: usize,
     /// The line code, `XTCE_PK_NRZL` to `XTCE_PK_BIPHASE_S`.
     pub pcm: c_int,
-    /// Whether the levels are inverted first.
+    /// Whether the stream is inverted.
     pub inverted: bool,
+    /// Whether `inverted` complements the decoded bits (`--resolve-open
+    /// invert-target:decoded-bits`), not inverts the levels before
+    /// decoding (`levels`).
+    pub invert_bits: bool,
 }
 
 /// Finds the frames of a VariableFrameStream; see
@@ -591,6 +610,7 @@ impl xtce_pk_flag_sync<'_> {
             max_bits: sp.max_bits,
             pcm: pcm_of(sp.pcm),
             inverted: sp.inverted,
+            invert_bits: sp.invert_bits,
         };
         let mut st = FlagState {
             line: self.line.into(),
@@ -629,7 +649,8 @@ pub fn xtce_pk_flag_sync_init<'a>(
     bits: c_slice::Mut<'a, u8>,
     frame: c_slice::Mut<'a, u8>,
 ) {
-    let st = FlagState::new(Line::new(spec.pcm, spec.inverted));
+    let st =
+        FlagState::new(Line::new(spec.pcm, spec.inverted, spec.invert_bits));
     s.write(xtce_pk_flag_sync {
         spec,
         line: st.line.into(),

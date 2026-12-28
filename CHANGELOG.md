@@ -242,6 +242,20 @@ fail; each says how to get the old behaviour back where there is a way.
   run-time codec and in generated Rust, C and Python; 0.8.1 read it from
   the packet, as `decode-as-telemetered` does.
   ([#330](https://github.com/vomlehn/tcs-xtce/pull/330))
+- A stream of NRZ-M, NRZ-S, Bi-phase-M or Bi-phase-S that is inverted, or
+  is a fixed frame stream with an `AutoInvert`, is refused by default,
+  under the new `--resolve-open invert-target` (undefined 29): `levels`
+  inverts the levels before decoding, which for those codes changes no
+  bit but NRZ-M's and NRZ-S's first, and `decoded-bits` complements the
+  bits decoded; an `InvertAlgorithm` is given levels or bits to match.
+  0.8.1 inverted the levels for `inverted` and the bits for `AutoInvert`,
+  which neither reading gives, so `all:tcsxtce-0` refuses such a stream
+  too: give `levels` to read `inverted` as 0.8.1 did, or `decoded-bits`
+  to read `AutoInvert` so. The runtimes' stream specs, `FrameSpec` and
+  `FlagSpec` in Rust, `xtce_pk_frame_spec`, `xtce_pk_flag_spec` and
+  `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
+  `invert_bits` for the reading.
+  ([#337](https://github.com/vomlehn/tcs-xtce/pull/337))
 - The run-time codec's store keeps, of a parameter a packet holds more
   than once, the value instance 0 is (contradictory 28, in
   [the issues document][issues]), an entry an `IndirectParameterRefEntry`
@@ -583,6 +597,23 @@ fail; each says how to get the old behaviour back where there is a way.
   level: `AlarmState::update_from` and `holds` in Rust and Python,
   `xtce_pk_alarm_update_from` and `xtce_pk_alarm_holds` in C.
   ([#339](https://github.com/vomlehn/tcs-xtce/pull/339))
+- Four `--resolve-open` issues of reading an XTCE 1.2 document, each
+  refusing by default what XTCE 1.2 leaves open (undefined 180 to 183):
+  `repeat-offset-12` (`contiguous`), a `RepeatEntry` with no `Offset`;
+  `member-initial-argument-12` (`applied`), an `initialValue` on a member
+  of an argument's aggregate type; `set-derivation-12`
+  (`ignore-trigger`), a `ParameterToSet`'s `Derivation`, which XTCE 1.2
+  gives only as a `TriggeredMathOperationType`; and `character-width-12`
+  (`hint`; `limit` is not built yet), a string type's `characterWidth`
+  where its encoding can code a wider character. tcs-xtce and
+  tcs-xtcee's conversion read the first, second and fourth as
+  `contiguous`, `applied` and `hint` do, and refused the third; tcs-xtce
+  now refuses each by default, and tcs-xtcee asks for the reading. tcs-xtce now checks an
+  XTCE 1.2 document against its schema with libxml2, which reads the
+  `xsi:type` such a `Derivation` needs, where the check it used before
+  refused it. `tcs_xtce_schema::convert::convert_checked` converts a
+  document its caller has already checked.
+  ([#346](https://github.com/vomlehn/tcs-xtce/pull/346))
 
 ### Fixed
 
