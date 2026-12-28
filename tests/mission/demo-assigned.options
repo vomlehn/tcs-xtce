@@ -24,6 +24,7 @@
 --resolve-open segment-repeat-order:count-up
 --resolve-open indirect-boolean:string
 --resolve-open absent-compare:false
+--resolve-open left-out-read:absent
 --resolve-open compare-whole:json-equal
 --resolve-open order-kinds:natural
 --resolve-open check-criteria:computed

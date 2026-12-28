@@ -122,6 +122,11 @@ pub const XTCE_PK_FOUND_SIZE: usize = packet::FOUND_ROOM + 1;
 /// gives the element's place, counted from 0, and `word` the elements the
 /// array has.
 pub const XTCE_PK_SHORT_ARRAY: c_int = 31;
+/// When decoding or encoding, a condition reads a parameter from the
+/// current value table, which has no value of it yet, under
+/// `--resolve-open no-value-yet-decode:packet-error` (undefined 129):
+/// `detail` names the parameter. Only the run-time codec gives it.
+pub const XTCE_PK_NO_VALUE_YET: c_int = 32;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -135,8 +140,10 @@ pub struct xtce_pk_error {
     pub field: Name,
     /// The criterion of a Mismatch, why an Excluded's field is left
     /// out, the include condition an Undecodable can't test, why an
-    /// Unformattable's value can't be shown, or the operation an Undefined
-    /// applies, a string constant, or NULL.
+    /// Unformattable's value can't be shown, the operation an Undefined
+    /// applies, the canonical text of the value a Changed's field must
+    /// have, or the parameter a NoValueYet's condition reads, a string
+    /// constant, or NULL.
     pub detail: Name,
     /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; for
     /// `XTCE_PK_SHORT_ARRAY`, the place of the element assigned, counted
@@ -255,8 +262,10 @@ pub fn output_error_code(e: OutputError) -> c_int {
 ///
 /// The code, the field or container the error names, and the criterion
 /// of a Mismatch, why an Excluded's field is left out, the include
-/// condition an Undecodable can't test, or why an Unformattable's value
-/// can't be shown.
+/// condition an Undecodable can't test, why an Unformattable's value
+/// can't be shown, the operation an Undefined applies, the value a
+/// Changed's field must have, or the parameter a NoValueYet's condition
+/// reads.
 pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
     match *e {
         PacketError::Truncated { field } => (XTCE_PK_TRUNCATED, field, None),
@@ -333,6 +342,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         } => (XTCE_PK_CHANGED, field, Some(expected)),
         PacketError::ShortArray { field, .. } => {
             (XTCE_PK_SHORT_ARRAY, field, None)
+        }
+        PacketError::NoValueYet { field, parameter } => {
+            (XTCE_PK_NO_VALUE_YET, field, Some(parameter))
         }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
@@ -467,6 +479,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_ONE_WAY => c!("OneWay"),
         XTCE_PK_CHANGED => c!("Changed"),
         XTCE_PK_SHORT_ARRAY => c!("ShortArray"),
+        XTCE_PK_NO_VALUE_YET => c!("NoValueYet"),
         _ => c!("Unknown"),
     }
 }
@@ -539,6 +552,10 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             field,
             index: e.bits,
             size: e.word,
+        },
+        XTCE_PK_NO_VALUE_YET => PacketError::NoValueYet {
+            field,
+            parameter: e.detail.map_or("", |d| d.to_str()),
         },
         _ => return None,
     })
@@ -668,7 +685,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 31] = [
+        const MAPPED: [&str; 32] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -700,6 +717,7 @@ mod tests {
             "OneWay",
             "Changed",
             "ShortArray",
+            "NoValueYet",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

@@ -1170,6 +1170,241 @@ text is good. This is apart from the ``hexBinary`` of a document's
 values.
 
 
+The current value table (CVT)
+-----------------------------
+
+The run-time codec decodes one packet at a time. A program that keeps
+the values of every packet it receives, the latest value of each
+parameter, keeps them in a current value table (CVT): a ``Cvt`` in
+Rust, made by ``Mission::cvt``. The name is ground systems' (OpenC3
+COSMOS uses it); the Green Book calls the same idea a "conceptual value
+table" (CCSDS 660.1-G-2, 3.4.4, p. 3-18), the place a reference to a
+parameter reads its last recorded value from where the packet being
+processed doesn't hold it. "Current" means the latest value received,
+which may be old: XTCE makes no value expire. The design, with the
+decisions behind it, is the `Current Value Table design
+<cvt-design.html>`__; this section describes what is built.
+
+**What an entry holds.** The table has an entry for each slot (see
+`Values as text, fields by name, and packets in hexadecimal`_), read
+through ``CvtLook::entry(slot)`` as an ``Entry``:
+
+.. list-table:: An entry of the current value table
+   :header-rows: 1
+   :widths: 18 82
+
+   * - Field
+     - What it holds
+   * - ``value``
+     - The engineering value, as a ``Datum``; ``None`` while the state is
+       ``Unset``.
+   * - ``raw``
+     - The raw value, as ``Store::get_raw`` gives it: a value no packet
+       gave has none until something encodes it
+       (``RawValue::NotYetEncoded``).
+   * - ``state``
+     - ``Unset`` (no value yet), ``Initial`` (its ``initialValue``,
+       nothing having replaced it) or ``Recorded``.
+   * - ``origin``
+     - What recorded the value: ``Origin::Packet`` with the container or
+       meta-command, ``Origin::DataSource`` or ``Origin::Operator``;
+       ``None`` unless ``Recorded``.
+   * - ``time``
+     - The ``Time`` the program gave with the value: integer nanoseconds
+       from an epoch the program names. The table never reads a clock,
+       so a program reprocessing an archive gives each packet's own
+       time, and a test a virtual clock's. ``None`` unless ``Recorded``.
+   * - ``validity``
+     - ``Valid`` or ``Invalid``, what the parameter's ValidityCondition
+       gave for the value, or ``Unjudged``: it has none, a value the
+       condition reads was absent, the program didn't judge the packet,
+       or a setter gave the value.
+   * - ``sequence``
+     - How many values the slot has recorded: 0 while ``Unset`` or
+       ``Initial``, one more with each value, so that a reader compares
+       two to see whether a slot changed.
+
+**Recording a packet.** A packet's values go into the table in three
+steps: ``Mission::unpack`` (or ``classify``) decodes it into a
+``Scratch``; ``Mission::judge(&mut scratch)`` evaluates the
+ValidityCondition of each of its fields that has one, keeping the
+outcome in the scratch; ``Cvt::commit(&scratch, time)`` records every
+slot the packet set, all at once. A slot the packet didn't set -- an
+entry its IncludeCondition left out, a parameter of another packet --
+keeps its entry. A scratch whose last unpacking failed, or into which
+nothing was unpacked, is refused with ``CvtError::NoPacket``, and the
+table is unchanged. Which copy is recorded of a parameter a packet
+holds more than once is ``--resolve-open instance-zero``'s point
+(contradictory 28), as it is a ``Store``'s. Under ``reject``, the
+default, the commit is refused with ``CvtError::HeldTwice``, as
+``Store::commit`` refuses it with ``SetError::HeldTwice``; under
+``first-in-packet`` the first copy is recorded; under ``last`` the
+last is the entry's value, and where a condition reads the parameter
+from the table each copy is recorded, in the packet's order, so that
+the sequence counts every copy. The commit of a packet that holds a
+parameter a condition reads from the table in an entry with slots of
+its own, such as a repeated one, whose values don't reach the
+parameter's slots, is refused under every reading, with
+``HeldTwice``'s ``unbuilt`` set.
+
+The value a slot holds is the last one committed, in the order the
+program commits, whatever the values' times: the Green Book's
+"decommutated last" (3.4.4, p. 3-18). A program that wants its
+packets' values in the order the packets came commits them in that
+order. A program reprocessing archived packets alongside live ones
+uses a second table for them.
+
+**Reading the table while decoding.** A condition that tests a
+parameter its packet doesn't carry reads the parameter's last recorded
+value from the table, as the Green Book reads such a reference
+(`reading-undefined-168`_ lists the conditions, and what is refused
+for now). ``Mission::unpack_with(node, bytes, &guard, &mut scratch)``
+decodes as ``unpack`` does, given a ``CvtLook`` such as a ``CvtRead``
+guard; ``classify_with``, ``measure_with`` and ``pack_with`` do the
+same for ``classify``, ``measure`` and ``pack``. The table's value of
+each parameter such a condition reads is copied in as decoding or
+encoding starts, into room made when the mission was read, so nothing
+allocates, and every condition of the packet reads that one state of
+the table: those of its alarms and ``ValidityCondition``\ s too, which
+``judge``, ``validity``, ``alarms`` and ``monitor_alarms`` evaluate
+afterwards from the scratch, with no table of their own. Drop the guard
+before committing the scratch. ``unpack``, ``classify``, ``measure``
+and ``pack``, given a packet whose conditions read the table, fail with
+``RunError::Unsupported``, the reason naming the ``_with`` functions,
+so that no program's results change without a word. A packet's own
+value always comes first: a parameter it holds before the condition is
+read from the packet, never from the table. A packet of a block
+command (``Mission::pack_block``) can't read the table yet.
+
+**Setting a value.** ``Cvt::set(slot, value, time, origin)`` records a
+value the program gives, as the data source (``Origin::DataSource``)
+or as an operator's setting (``Origin::Operator``); a packet's origin
+is refused with ``CvtError::Origin``, as only ``commit`` records a
+packet's values. A parameter whose ParameterProperties mark it
+``readOnly`` may be set only as its data source, as the XTCE 1.3
+schema's annotation of ``readOnly`` says; an operator's setting of one
+is refused with ``CvtError::ReadOnly``. A value the slot can't hold is
+refused with ``CvtError::Set``, saying why as ``Store::set`` does: a
+string longer than its room is refused, never cut short.
+
+**Threads.** A ``Cvt`` is ``Send`` and ``Sync``, and every method takes
+``&self``, so a program shares it as an ``Arc<Cvt>`` with no lock of
+its own: it holds one ``std::sync::RwLock`` inside. ``Cvt::read`` gives
+a ``CvtRead`` guard holding the read lock until it is dropped; any
+number may be held at once, on any threads, and every entry read
+through one is of the same state of the table, never half of a commit.
+``commit`` and ``set`` take the write lock only while they write, and
+wait for the guards held when they start. Two things to avoid, which
+Rust's borrow rules can't catch:
+
+- committing or setting on a thread that holds a guard, which waits
+  for itself: drop the guard first;
+- taking a second guard on a thread that holds one, which can deadlock
+  where a writer is waiting between the two.
+
+Which of a waiting reader and a waiting writer goes first is the
+operating system's choice, as Rust's ``RwLock`` promises no order. A
+lock left poisoned by a thread that panicked while writing is reported
+as ``CvtError::Poisoned`` by every later call, never by a panic.
+
+**Allocation.** ``Mission::cvt`` makes every entry, with the room each
+string or binary value needs, when the table is made; nothing the table
+does afterwards allocates, its errors included:
+``Mission::describe_cvt_into`` writes an error's message, naming the
+slot by its path, into the caller's buffer.
+
+**A parameter with no value yet.** A parameter with no
+``initialValue`` has no value in the table until a packet holds it or
+the program sets it. A condition that reads one is refused when the
+document is read, unless ``--resolve-open`` gives a reading for the
+condition's context (undefined 129): ``no-value-yet-decode`` for a
+condition read as a packet is decoded or encoded, whose ``false`` and
+``true`` decide the comparison and whose ``packet-error`` fails the
+packet with ``NoValueYet``; ``no-value-yet-context`` for an alarm's
+``ContextMatch`` and ``no-value-yet-validity`` for a
+``ValidityCondition``, whose ``not-evaluated`` leaves the alarm level or
+the validity unjudged, and whose ``false`` and ``true`` decide the
+comparison. An ``AlarmConditions`` reading one is refused.
+
+**Earlier values.** A condition that reads a negative ``instance`` of
+a parameter from the table reads an earlier value: -1 the value
+recorded before the latest, counting every value recorded, a packet's
+or a setter's. The table keeps the earlier values of each such
+parameter in a ring as deep as the furthest such reference reaches,
+made with the table, and ``CvtLook::earlier(slot, back)`` gives one
+to the program as an ``Entry``, in state ``Unset`` while fewer values
+have come, or ``CvtError::NotKept`` for more values back than the table
+keeps. A value further back than those that have come has none, which
+the context's ``no-value-yet-`` reading decides, as above, even for a
+parameter with an ``initialValue``; whether the ``initialValue`` is one
+of the earlier values is ``--resolve-open initial-in-history``'s
+(`reading-undefined-37`_), refused by default. Under
+``instance-zero:last`` a packet that holds such a parameter twice puts
+its first copy among the earlier values; one that holds it more than
+twice is refused with ``HeldTwice``'s ``unbuilt`` set.
+
+**Saving and restoring.** A parameter's ``persistence``, true where it
+is left out, asks for its value to survive a restart as far as the
+implementation can or defines (XTCE 1.3 schema; CCSDS 660.1-G-2,
+4.3.3.8). tcs-xtce's extent: ``Cvt::save_into(&mut buf)`` writes, under
+the read lock and allocating nothing, the latest value of each slot of
+such a parameter that something recorded, with its raw value where it
+has one apart from it, its time, validity and sequence, after a header
+naming the format's version and the mission's digest, as
+``xtce-digest`` computes it. ``Cvt::save_size`` gives the most bytes a
+save takes, known when the table is made, so that the buffer can be
+made at setup; a buffer too small is refused with
+``CvtError::TooSmall``, naming the size. ``Mission::cvt_restored(&limits,
+&bytes)`` makes a table at setup, as ``Mission::cvt`` does, and gives it
+the saved values, each checked as ``Cvt::set`` checks one, with the
+origin ``Origin::Restore`` and the saved time, validity and sequence;
+every other slot starts with its ``initialValue``, or no value, and the
+earlier values a negative instance reads start empty. It refuses, and
+makes no table from, a save of another mission (``CvtError::Digest``,
+naming both digests), of another version of the format
+(``CvtError::Version``), bytes that aren't exactly a save
+(``CvtError::Format``, saying at which byte and what is wrong there),
+and a value the slot refuses (``CvtError::Set``). The format is
+described in ``tcsxtce-parse``'s ``dynxtce/persist.rs``. A save is
+bound to the documents, not to the ``--resolve-open`` readings: restore
+it into the mission read with the readings it was saved under.
+
+**From C, C++ and Python.** The C interface in ``tcsxtce.h`` gives
+the table as an ``xtce_dyn_cvt``, made by ``xtce_dyn_cvt_new`` or
+``xtce_dyn_cvt_restored`` and freed by ``xtce_dyn_cvt_free``; any
+number of threads may use one at once. Each function takes the
+table's lock for the call alone: ``xtce_dyn_cvt_entry`` and
+``xtce_dyn_cvt_earlier`` copy an entry into an
+``xtce_dyn_table_entry``, a string's, binary value's or wide integer's
+bytes into a buffer the caller gives (one too small is refused with
+``XTCE_DYN_ERROR_CVT_ENTRY_ROOM``, and the entry's ``need`` says how
+large to make it), so two entries read by two calls may be of two
+states of the table, which their sequences tell apart.
+``xtce_dyn_unpack_with``, ``xtce_dyn_classify_with``,
+``xtce_dyn_measure_with`` and ``xtce_dyn_pack_with`` hold the read lock
+for the call. ``xtce_dyn_cvt_commit``, ``xtce_dyn_cvt_set`` (with an
+``XTCE_DYN_ORIGIN_`` code), ``xtce_dyn_cvt_save_size`` and
+``xtce_dyn_cvt_save`` do what their Rust namesakes do. A refusal is the
+status ``XTCE_DYN_STATUS_TABLE`` with an ``XTCE_DYN_ERROR_CVT_`` code,
+or ``XTCE_DYN_STATUS_SET`` for a value a slot can't hold, and
+``xtce_dyn_describe`` gives its message; a result can't hold a save's
+digest, so ``xtce_dyn_cvt_restored``'s ``why`` gives the message naming
+both digests. C++ wraps the table as ``tcsxtce::Cvt``, whose calls give
+``std::expected`` and never throw, with ``tcsxtce::unpack_with`` and
+the rest beside ``unpack``. Python's ``Mission.cvt()`` gives a ``Cvt``,
+whose ``entry`` and ``earlier`` give an ``Entry`` of Python values, and
+``Mission.unpack_with`` and the rest read it; refusals raise
+``SetError`` for a value a set can't give, ``PacketError`` (or
+``UnsupportedError``) for a packet a commit refuses, and ``ValueError``
+otherwise.
+
+**What isn't built yet.** The readings of the design's points O3, O5
+and O6: a withheld value, a raw value of one no packet gave, and an
+algorithm's output, each refused for now, as `reading-undefined-168`_
+says. Snapshots and the room of string and binary session variables
+beyond their SizeRangeInCharacters are planned, as the design says.
+
+
 Showing values as text: NumberFormat
 ------------------------------------
 
@@ -2334,6 +2569,17 @@ formats the message.
        C, with the place in ``bits`` and the number of elements in
        ``word``). To fix it, give the array enough elements to hold the
        one assigned, with the value assigned
+   * - ``NoValueYet``
+     - With ``--resolve-open no-value-yet-decode:packet-error``, the
+       run-time codec decoding or encoding a packet one of whose
+       conditions reads from the current value table a parameter that
+       the table has no value of yet: one with no ``initialValue`` that
+       no packet has held and the program hasn't set (`undefined 129`_;
+       ``XTCE_PK_NO_VALUE_YET``, 32, in C). ``field`` names the
+       container or meta-command, and ``detail`` the parameter. To fix
+       it, record a value of the parameter first, give it an
+       ``initialValue``, or choose another reading of
+       ``no-value-yet-decode``
 
 
 Canonical text
@@ -4794,17 +5040,22 @@ Criteria
    ``300`` on an 8-bit value 44; tcs-xtce takes the first reading, which
    fails on invalid data.
 
-   A comparison of a value that may be absent, with a constant or with
-   another value of the packet, is refused unless ``--resolve-open
-   absent-compare`` says how (`undefined 34`_). Under
+   A condition reading a value that an entry before it holds, which the
+   packet may leave out, is refused unless ``--resolve-open
+   left-out-read`` says what it reads (`undefined 37`_): ``absent``
+   reads it as absent, and ``last-value`` reads the current value
+   table's value, in the run-time codec only. A comparison of a value
+   that may be absent, with a constant or with another value of the
+   packet, is refused unless ``--resolve-open absent-compare`` says how
+   (`undefined 34`_). Under
    ``absent-compare:absent-lowest``, as with C++'s ``std::optional``, an
    absent value is below every value: it is ``!=``, ``<`` and ``<=`` any
    constant, and not ``==``, ``>`` or ``>=`` it; under
    ``absent-compare:false`` every comparison with it is false.
    ``Compared``'s ``CmpFive`` is included when ``CmpOpt`` is present and
    5, and ``CmpNotFive`` otherwise, as the demo reads it with
-   ``absent-compare:absent-lowest``. Values that may be absent can't be used
-   by a calibrator. Only a plain ``==``
+   ``left-out-read:absent`` and ``absent-compare:absent-lowest``. Values
+   that may be absent can't be used by a calibrator. Only a plain ``==``
    comparison with a constant fixes a field's value, so derived packets
    chosen by other criteria keep those fields, and encoding checks them.
 
@@ -6523,18 +6774,15 @@ Medium priority
      <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
      cost: medium.
    * The Green Book's reading of a condition on a parameter the packet
-     doesn't carry before it (`undefined 168`_): the parameter's last
-     recorded value, from "a conceptual value table", a value the
-     container holds taking precedence (660.1-G-2, 3.4.4, pp. 3-17 and
-     3-18; 4.3.2.3.6, p. 4-56; 5.8.3 and 5.8.4, p. 5-29). It covers an
-     entry's ``IncludeCondition``, in a telemetry or a command container,
-     a container's ``RestrictionCriteria``, a context calibrator's
-     ``ContextMatch``, a ``DiscreteLookup``'s criteria, an alarm's
-     ``AlarmConditions`` or ``ContextMatch``, and a ``ValidityCondition``.
-     It needs the store of each parameter's last value across packets
-     that ``forward-condition:history`` needs. Until then, such a
-     condition is refused as not supported, though the document is
-     valid; ``--match-implementation
+     doesn't carry before it (`undefined 168`_) in the generated codecs:
+     the parameter's last recorded value, from "a conceptual value
+     table" (660.1-G-2, 3.4.4, pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p.
+     5-29). The run-time codec reads it from its current value table;
+     the generated codecs keep no table, so they refuse such a condition
+     as not supported, though the document is valid, until a processor
+     fed the packets' bytes gives them one (the `Current Value Table
+     design <cvt-design.html>`__, D9). The run-time codec still refuses
+     what `reading-undefined-168`_ lists. ``--match-implementation
      include-condition-outside-packet:yamcs`` reads a telemetry entry's
      ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
      cost: medium.

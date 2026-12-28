@@ -364,7 +364,24 @@ ul.auto-toc {
 <div class="document" id="tcs-xtce-design-the-current-value-table">
 <h1 class="title">tcs-xtce Design: The Current Value Table</h1>
 
-<p>Status: a design for review, 2026-12-26. Nothing here is built. The
+<p>Status: a design, 2026-12-26; building began 2026-12-27. Built so far,
+part of phase 1 (<a class="reference internal" href="#phases">Phases</a>): the table, its entries, its lock,
+<tt class="docutils literal">commit</tt>, <tt class="docutils literal">set</tt>, reading entries, <tt class="docutils literal">Time</tt> and <tt class="docutils literal"><span class="pre">Mission::judge</span></tt>,
+which the manual's <a class="reference external" href="tcs-xtce.html#the-current-value-table-cvt">The current value table (CVT)</a> describes, and decoding
+and encoding reading it through <tt class="docutils literal"><span class="pre">Mission::unpack_with</span></tt>,
+<tt class="docutils literal">classify_with</tt>, <tt class="docutils literal">measure_with</tt> and <tt class="docutils literal">pack_with</tt> (undefined 168),
+with the readings of O1, O2, O4 and O7 (and of
+<tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt> and <tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt>, which the
+conformance suite names), of phase 3 the rings of earlier values
+that a negative instance outside the container reads, and of phase 4
+saving and restoring (<a class="reference internal" href="#d8">D8</a>), as <tt class="docutils literal"><span class="pre">Mission::cvt_restored</span></tt>, which makes
+a table from a save, rather than the sketch's <tt class="docutils literal"><span class="pre">Cvt::restore</span></tt>, with
+the C, C++ and Python interfaces (<a class="reference internal" href="#the-interface">The interface</a>; the C entry is
+<tt class="docutils literal">xtce_dyn_table_entry</tt>, as <tt class="docutils literal">xtce_dyn_entry</tt> names a container's
+entry already, and the C table keeps its mission, so its functions
+take no mission but the <tt class="docutils literal">_with</tt> ones and <tt class="docutils literal">xtce_dyn_cvt_restored</tt>); what
+O3, O5 and O6 decide is still refused, as the manual's reading of
+undefined 168 lists. The
 user approved writing it on 2026-12-26 and, the same day, decided its
 design choices (<a class="reference internal" href="#design-decisions">Design decisions</a>, D1-D9) and its UAC points
 (<a class="reference internal" href="#points-decided">Points decided</a>, O1-O7: where XTCE is undefined, incomplete,

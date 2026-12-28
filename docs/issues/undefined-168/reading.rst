@@ -12,11 +12,8 @@
      is the parameter's last recorded value, from "a conceptual value
      table", a value the container holds taking precedence, and tcs-xtce
      follows it, as `Where the Element Description settles a point`_
-     says. Such a document is valid. tcs-xtce keeps no values from one
-     packet to the next yet, which that needs, so the reading is listed
-     under `Not implemented`_, beside ``forward-condition:history``, and
-     each of these conditions on such a parameter is refused as not
-     supported, the refusal saying that the document is valid:
+     says. Such a document is valid, and there is no ``--resolve-open``
+     option for it. The conditions it covers are:
 
      * a telemetry entry's ``IncludeCondition``, and a container's
        ``RestrictionCriteria``;
@@ -25,14 +22,73 @@
      * a context calibrator's ``ContextMatch``, and a ``DiscreteLookup``'s
        criteria;
      * an alarm's ``AlarmConditions`` or ``ContextMatch``, and a
-       ``ValidityCondition``. ``--skip-unsupported`` drops such an alarm
-       or condition alone, and keeps the packet.
+       ``ValidityCondition``.
 
-     There is no ``--resolve-open`` option for any of them.
+     The run-time codec reads such a parameter from the current value
+     table (see `The current value table (CVT)`_): ``Mission::unpack_with``,
+     ``classify_with``, ``measure_with`` and ``pack_with`` copy the
+     table's value of each such parameter in as the packet is decoded or
+     encoded, and every condition of the packet, those of its alarms and
+     ``ValidityCondition``\ s too, reads that one state of the table.
+     ``unpack``, ``classify``, ``measure`` and ``pack``, which take no
+     table, refuse such a packet, naming the functions that take one.
+     What the table can't give yet is refused when the document is read,
+     as not yet supported, each to be decided by a point the `Current
+     Value Table design <cvt-design.html>`__ lists:
+
+     * a parameter with no ``initialValue``, which may have no value yet
+       (`undefined 129`_), by default: ``--resolve-open``
+       ``no-value-yet-decode``, ``no-value-yet-context`` and
+       ``no-value-yet-validity`` give readings that read one, as
+       `reading-undefined-129`_ says, and ``no-value-yet-alarm``, whose
+       other readings tcs-xtce doesn't implement yet, refuses one an
+       ``AlarmConditions`` reads;
+     * a positive instance, a value yet to come;
+     * its raw value (``useCalibratedValue`` false), which a value no
+       packet gave doesn't have;
+     * a parameter an algorithm gives values to, which the codec, running
+       no algorithms, never records;
+     * a parameter with a ``ValidityCondition`` under ``--resolve-open
+       validity-effect:withhold`` or ``withhold-calibration``
+       (`undefined 119`_), where what a reader in another packet finds is
+       not yet decided;
+     * a whole array or aggregate, as against one member or element.
+
+     Which copy the table records of such a parameter that a packet
+     holds more than once is `contradictory 28`_'s point,
+     ``--resolve-open instance-zero``: ``Cvt::commit`` refuses such a
+     packet with ``CvtError::HeldTwice`` under ``reject``, the default,
+     records the first copy under ``first-in-packet``, and each copy,
+     in order, under ``last``, the last being the entry's value. It
+     refuses under every reading a packet that holds such a parameter in
+     an entry with slots of its own, such as a repeated one, whose
+     values the table can't yet record, and, under ``last``, one that
+     holds it more than twice where a condition reads an earlier value
+     of it.
+
+     A negative instance reads an earlier value: -1 the value recorded
+     before the latest, -2 the one before that, counting every value
+     recorded, whatever recorded it, as the user ruled on 2026-12-22
+     (3.4.4 settles it outside the container; `reading-undefined-90`_
+     covers a reference inside it). The table keeps each such
+     parameter's earlier values in a ring, as deep as the furthest
+     reference reaches, made with the table. Until that many values have
+     come there is no value, which the context's ``no-value-yet-``
+     reading decides, whether or not the parameter has an
+     ``initialValue`` (`undefined 129`_); whether its ``initialValue``
+     is one of the earlier values is ``--resolve-open
+     initial-in-history``'s point (`reading-undefined-37`_).
+     ``CvtLook::earlier(slot, back)`` gives one to the program.
+
+     The generated codecs keep no table, so they refuse each of
+     these conditions as not supported, the refusal saying that the
+     document is valid; ``--skip-unsupported`` drops such an alarm or
+     condition alone, and keeps the packet.
 
      ``--match-implementation include-condition-outside-packet:yamcs``
      reads a telemetry entry's ``IncludeCondition`` as Yamcs does,
-     departing from the Green Book: a comparison on such a parameter is
+     departing from the Green Book, in the run-time codec and the
+     generated codecs alike: a comparison on such a parameter is
      false, so a ``ComparisonList`` or ``ANDedConditions`` that holds one
      is false, ``ORedConditions`` are decided by their other terms, and
      an entry whose condition is then false is left out of the packet.
@@ -45,5 +101,5 @@
      entry (``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry``,
      ``StreamSegmentEntry``) that would be left out is refused, as
      leaving out one part of a value laid out in segments is not built.
-     A ``RestrictionCriteria`` and the other conditions above are
-     refused under it as without it.
+     A ``RestrictionCriteria`` and the other conditions above are read
+     under it as without it.

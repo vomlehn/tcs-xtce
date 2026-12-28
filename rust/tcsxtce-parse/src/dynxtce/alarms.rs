@@ -11,8 +11,8 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
-    Input, Local, Node, Num, OutForm, SiteStep, Term, VType, Validity, Watched,
-    MAX_ALARM_RANK,
+    Input, Local, Node, Num, OutForm, SiteStep, Term, Unset, VType, Validity,
+    Watched, MAX_ALARM_RANK,
 };
 use crate::packet::{self as pk, AlarmLevel, Delta};
 use num_bigint::Sign;
@@ -129,7 +129,11 @@ fn holds_all(terms: &[Term], vals: &dyn Look) -> bool {
     terms.iter().all(|t| interp::term(t, vals).unwrap_or(false))
 }
 
-/// Says whether a value that criteria read is absent.
+/// Says whether a value that criteria read is absent: one the packet
+/// doesn't hold, or one read from the current value table, which has none
+/// of it yet, whose comparison the condition's no-value-yet point leaves
+/// unevaluated (its `not-evaluated`); one whose comparison that point
+/// decides, as holding or not, isn't.
 ///
 /// # Arguments
 ///
@@ -140,25 +144,62 @@ fn holds_all(terms: &[Term], vals: &dyn Look) -> bool {
 ///
 /// Whether one is.
 fn reads_absent(t: &Term, vals: &dyn Look) -> bool {
+    reads_one(t, vals, &|l| {
+        vals.val(l.id).is_none()
+            && l.table.as_ref().is_none_or(|t| t.unset == Unset::Absent)
+    })
+}
+
+/// Says whether criteria read a value from the current value table that
+/// the table has none of yet, and whose comparison the condition's
+/// no-value-yet point leaves unevaluated (its `not-evaluated`).
+///
+/// # Arguments
+///
+/// * `t`    - The criteria.
+/// * `vals` - The values of the packet.
+///
+/// # Returns
+///
+/// Whether they do.
+fn reads_unset(t: &Term, vals: &dyn Look) -> bool {
+    reads_one(t, vals, &|l| {
+        vals.val(l.id).is_none()
+            && l.table.as_ref().is_some_and(|t| t.unset == Unset::Absent)
+    })
+}
+
+/// Says whether criteria read a value that meets a test: a side of a
+/// comparison all of whose values do, or a custom criterion's input.
+///
+/// # Arguments
+///
+/// * `t`    - The criteria.
+/// * `vals` - The values of the packet.
+/// * `test` - The test.
+///
+/// # Returns
+///
+/// Whether they do.
+fn reads_one(t: &Term, vals: &dyn Look, test: &dyn Fn(&Local) -> bool) -> bool {
     let recs = vals.recs();
-    let absent =
-        |l: &crate::dump::Shared<Local>| vals.val(l.get(recs).id).is_none();
+    let meets = |l: &crate::dump::Shared<Local>| test(l.get(recs));
     match t {
         Term::AllOf(a) => {
-            a.get(recs).terms.iter().any(|x| reads_absent(x, vals))
+            a.get(recs).terms.iter().any(|x| reads_one(x, vals, test))
         }
         Term::AnyOf(a) => {
-            a.get(recs).terms.iter().any(|x| reads_absent(x, vals))
+            a.get(recs).terms.iter().any(|x| reads_one(x, vals, test))
         }
         Term::Custom(c) => c.get(recs).inputs.iter().any(|i| match i {
-            Input::Value(l, ..) => absent(l),
+            Input::Value(l, ..) => meets(l),
             Input::Const(_) => false,
         }),
-        // A side is absent where none of the values it may read is there.
+        // A side meets it where every value it may read does.
         Term::Criterion(c) => {
             let c = c.get(recs);
-            c.tried(false).all(|l| absent(&l))
-                || (c.other.is_some() && c.tried(true).all(|l| absent(&l)))
+            c.tried(false).all(|l| meets(&l))
+                || (c.other.is_some() && c.tried(true).all(|l| meets(&l)))
         }
     }
 }
@@ -261,6 +302,10 @@ impl Look for Held<'_> {
         self.base.refuse(f)
     }
 
+    fn note_unset(&self, id: i64) {
+        self.base.note_unset(id)
+    }
+
     fn waived(&self, criterion: usize) -> bool {
         self.base.waived(criterion)
     }
@@ -301,12 +346,31 @@ pub(crate) fn validity(
     f: &mut dyn FnMut(&str, Option<bool>),
 ) {
     // Each is reported by its field's XTCE name, not the identifier
-    // generated code gives the field. Under a withhold reading each
-    // condition sees the other fields withheld by theirs as absent.
+    // generated code gives the field.
+    validity_each(n, vals, &mut |l, holds| f(&l.name, holds));
+}
+
+/// Evaluates the ValidityCondition of each field of a packet whose
+/// parameter has one, giving each field's Local.
+///
+/// # Arguments
+///
+/// * `n`    - The packet's node.
+/// * `vals` - The values of the packet.
+/// * `f`    - Called with each such field's Local, in order, and whether
+///            its condition holds: `None` when the field or a value the
+///            condition reads is absent.
+pub(crate) fn validity_each(
+    n: &Node,
+    vals: &dyn Look,
+    f: &mut dyn FnMut(&Local, Option<bool>),
+) {
+    // Under a withhold reading each condition sees the other fields
+    // withheld by theirs as absent.
     for (_, l, terms) in &n.validity {
         let l = l.get(vals.recs());
         let own = Held::new(vals, &n.validity, Some(l.id));
-        f(&l.name, field_validity(l, terms, &own));
+        f(l, field_validity(l, terms, &own));
     }
 }
 
@@ -656,10 +720,13 @@ fn level_of(
 ///
 /// # Returns
 ///
-/// The level, or `None` when a change range had too few samples before
-/// this one to judge it, under `--resolve-open change-too-few:no-level`,
-/// or this one falls between those it judges, under
-/// `change-unjudged:no-level`: the sample is recorded, but not counted.
+/// The level, or `None` when an alarm context reads a value the current
+/// value table has none of yet, under `--resolve-open
+/// no-value-yet-context:not-evaluated`, or when a change range had too
+/// few samples before this one to judge it, under `--resolve-open
+/// change-too-few:no-level`, or this one falls between those it judges,
+/// under `change-unjudged:no-level`: the sample is recorded, but not
+/// counted.
 /// Under `change-unjudged:carry-previous`, such a sample is recorded,
 /// not counted, and has the level last reported.
 ///
@@ -676,6 +743,17 @@ fn value_level(
     vals: &dyn Look,
     state: Option<(&mut State, f64)>,
 ) -> Result<Option<AlarmLevel>, ()> {
+    // A context that reads a value the current value table has none of
+    // yet, under no-value-yet-context:not-evaluated: no context is
+    // judged, and the sample has no level, recorded and counted by no
+    // monitor.
+    let unjudged = a.contexts.iter().any(|(c, _)| match c {
+        AlarmContext::Bound(t) => t.iter().any(|t| reads_unset(t, vals)),
+        AlarmContext::Unbound(_) => false,
+    });
+    if unjudged {
+        return Ok(None);
+    }
     let mut live = state.map(|(s, t)| Live {
         s,
         t,
@@ -814,8 +892,11 @@ fn visit(
 ///               value set (undefined 153).
 /// * `f`       - Called with each value's name (XTCE names, `[]` where
 ///               each index goes), its indices and its level, `None` when
-///               the value is absent or not valid, or when a change range
-///               has too few samples before it to judge it under
+///               the value is absent or not valid, when an alarm context
+///               reads a value the current value table has none of yet
+///               under `--resolve-open
+///               no-value-yet-context:not-evaluated`, or when a change
+///               range has too few samples before it to judge it under
 ///               `--resolve-open change-too-few:no-level`, or its change
 ///               is a percentage of a sample of 0.
 ///

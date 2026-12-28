@@ -75,6 +75,53 @@
     would keep values from one packet to the next, which it doesn't do
     now, are still open.
 
+    *A condition reading a value the packet left out*
+    (``left-out-read``). A condition, such as an ``IncludeCondition``,
+    may read a parameter that an entry before it in the same packet
+    holds, where that entry may be left out: its own
+    ``IncludeCondition`` doesn't hold. XTCE doesn't say what the
+    condition reads then. tcs-xtce offers two readings. ``absent``: the
+    value is absent, and ``absent-compare`` (`undefined 34`_) says what
+    a comparison with an absent value gives; tcs-xtce 0 read it so, and
+    ``left-out-read:tcsxtce-0`` and ``all:tcsxtce-0`` give it.
+    ``last-value``: the condition reads the value from the last packet
+    that held the parameter, from the run-time codec's current value
+    table, as Yamcs reads it; where no packet has held it yet,
+    ``no-value-yet-decode`` (`undefined 129`_) says what the condition
+    reads. Only the run-time codec keeps the table, through
+    ``Mission::unpack_with`` and the other ``_with`` functions; the
+    generated codecs refuse ``last-value``. The readings differ only on
+    a packet that leaves the entry out. The option is a condition's
+    only: a custom algorithm's input that names such a parameter is
+    given it absent, as it is given any value the packet leaves out.
+
+    By default tcs-xtce refuses a container that holds such a condition
+    as unsupported (``--resolve-open left-out-read:reject``), with
+    those derived from it.
+
+    *An initialValue among the earlier values*
+    (``initial-in-history``). A condition may read an earlier value of a
+    parameter from the run-time codec's current value table, a negative
+    ``instance``, -1 being the value recorded before the latest. Before
+    any value is recorded the latest is the parameter's
+    ``initialValue``, the value it starts with; once one is, XTCE doesn't
+    say whether the ``initialValue`` is the value before it or there is
+    none. tcs-xtce offers two readings. ``counts``: the ``initialValue``
+    is the first value recorded, so it is -1 once one value has come, as
+    Yamcs reads it (its ``ProcessorData`` puts each parameter's initial
+    value into the last-value cache, and ``LastValueCache`` keeps a value
+    already held as the first of the history it starts; Yamcs 5.14.2).
+    ``not-counted``: only values recorded after the table is made count,
+    so -1 has no value until two have come. Either way a value further
+    back than those that have come has none, which the context's
+    ``no-value-yet-`` reading decides (`undefined 129`_). The readings
+    differ only on a parameter with an ``initialValue``.
+
+    By default tcs-xtce refuses a condition that reads an earlier value
+    of a parameter with an ``initialValue`` from the table as
+    unsupported (``--resolve-open initial-in-history:reject``), with the
+    container and those derived from it.
+
     *A base's initialValue against an assignment*
     (``assignment-initial``). A meta-command derived from another may
     give an argument of its base a value with an ``ArgumentAssignment``

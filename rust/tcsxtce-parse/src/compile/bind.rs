@@ -10,7 +10,8 @@ use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
 use super::criteria::{
-    instance_of, walk_members, ArgKey, CondOf, CritRef, ValueRules, XRef,
+    instance_of, walk_members, ArgKey, CondOf, CritRef, NoValueCtx, ValueRules,
+    XRef,
 };
 use super::fit::{ENCODE_ISSUE, REPEAT_ISSUE, SUBSET_ISSUE};
 use super::layout::{span_of, static_end};
@@ -272,6 +273,7 @@ impl Compiler<'_> {
                 withheld: false,
                 zero_fill: false,
                 constant: Vec::new(),
+                table: None,
             },
         )
     }
@@ -1681,6 +1683,7 @@ impl Compiler<'_> {
                     // it is refused as not yet supported (undefined 168).
                     let outer = self.condition.replace(CondOf::Named {
                         what: "a context calibrator's ContextMatch".into(),
+                        ctx: NoValueCtx::Decode,
                     });
                     let terms = self.match_(
                         CritRef::context(&mc.value),
@@ -2176,6 +2179,7 @@ impl Compiler<'_> {
             // refused as not yet supported (undefined 168).
             let outer = self.condition.replace(CondOf::Named {
                 what: "a DiscreteLookup".into(),
+                ctx: NoValueCtx::Decode,
             });
             let mut got = Ok(());
             for (c, value) in crits {
