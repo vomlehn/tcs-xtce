@@ -797,11 +797,12 @@ impl<'a> Compiler<'a> {
     /// An aggregate initialValue that gives only some members has each
     /// member it gives checked, and no other (the user, 2026-12-26). A
     /// float initialValue is compared as its encoding holds it, rounded
-    /// to the encoding's precision (the user, 2026-12-26); one of a
-    /// calibrated type is taken back through the calibrator and
-    /// calibrated again, which `--resolve-open calibrator-inverse:reject`
-    /// refuses (undefined 158; the user, 2026-12-28). A constant
-    /// with no initialValue has no current value to compare with: it is
+    /// to the encoding's precision (the user, 2026-12-26); a float or
+    /// integer one of a calibrated type is taken back through the
+    /// calibrator and calibrated again, which `--resolve-open
+    /// calibrator-inverse:reject` refuses (undefined 158; the user,
+    /// 2026-12-28). A constant with no initialValue has no current value
+    /// to compare with: it is
     /// refused, or left unchecked under `--resolve-open
     /// constant-no-initial:unchecked` (the user, 2026-12-26).
     ///
@@ -6296,10 +6297,11 @@ fn constant_checks(
 /// such as 0.1 in 32 bits, is compared as the value a packet holds for it
 /// (the user, 2026-12-26); one of a type without a calibrator in an
 /// integer encoding is rounded to an integer as encoding rounds it. The
-/// float of a calibrated type, whose encoding holds the raw value, is
-/// taken back through the calibrator to its raw value, rounded to what
-/// the encoding holds, and calibrated again, giving the value a packet
-/// holds for it (the user, 2026-12-26), where `--resolve-open
+/// float or integer of a calibrated type, whose encoding holds the raw
+/// value, is taken back through the calibrator to its raw value, rounded
+/// to what the encoding holds, and calibrated again, an integer then
+/// rounded as decoding rounds it, giving the value a packet holds for it
+/// (the user, 2026-12-26), where `--resolve-open
 /// calibrator-inverse:invert` lets the calibrator be taken back (undefined
 /// 158; the user, 2026-12-28).
 ///
@@ -6321,8 +6323,8 @@ fn constant_checks(
 ///
 /// Why it can't be compared, worded to follow "whose ParameterProperties
 /// give dataSource=\"constant\", ": a float outside what its encoding
-/// holds, which no packet can then hold; the float of a calibrated type,
-/// as [`calibrated_rounded`] refuses it.
+/// holds, which no packet can then hold; the float or integer of a
+/// calibrated type, as [`calibrated_rounded`] refuses it.
 fn float_rounded(
     vt: &VType,
     initial: &Lit,
@@ -6364,6 +6366,15 @@ fn float_rounded(
         {
             calibrated_rounded(vt, *x, held).map(Lit::Float)
         }
+        (Encoding::Float(_) | Encoding::Int(_), Lit::Int(i))
+            if vt.kind == "int" && vt.calibrator.is_some() =>
+        {
+            use num_traits::{FromPrimitive, ToPrimitive};
+            let x = i.to_f64().unwrap_or(f64::INFINITY);
+            let h = calibrated_rounded(vt, x, held)?;
+            // A whole number inside the type's bounds, which an Int holds.
+            Ok(Lit::Int(crate::model::Int::from_f64(h).unwrap_or_default()))
+        }
         (Encoding::Float(e), Lit::Float(x)) => {
             match crate::dynxtce::interp::float_held(e, *x) {
                 Some(h) if h.is_finite() || !x.is_finite() => Ok(Lit::Float(h)),
@@ -6392,10 +6403,11 @@ fn float_rounded(
     }
 }
 
-/// Gives the value a packet holds for a float initialValue of a
-/// calibrated type, which [`float_rounded`] compares: the value taken back
-/// through the calibrator to its raw value, rounded to what the encoding
-/// holds, and calibrated again (the user, 2026-12-26), as
+/// Gives the value a packet holds for a float or integer initialValue of
+/// a calibrated type, which [`float_rounded`] compares: the value taken
+/// back through the calibrator to its raw value, rounded to what the
+/// encoding holds, and calibrated again, an integer type's value then
+/// rounded to an integer (the user, 2026-12-26), as
 /// `--resolve-open calibrator-inverse:invert` takes a calibrator back
 /// (undefined 158; the user, 2026-12-28). A command's type, whose
 /// calibrator `command-calibrator` reads, is taken back under either
@@ -6403,9 +6415,9 @@ fn float_rounded(
 ///
 /// # Arguments
 ///
-/// * `vt`   - The type, a float type with a calibrator, in a float or
-///            integer encoding.
-/// * `x`    - The initialValue.
+/// * `vt`   - The type, a float or integer type with a calibrator, in a
+///            float or integer encoding.
+/// * `x`    - The initialValue, as a double.
 /// * `held` - What it is, for the message, and the rules of the
 ///            mission's readings.
 ///
@@ -6418,8 +6430,9 @@ fn float_rounded(
 /// Inverse, where `calibrator-inverse:reject` refuses to take the
 /// calibrator back; Unsupported, for a ContextCalibratorList, whose
 /// calibrator the packet's values choose, a calibrator tcs-xtce can't
-/// take back, a value outside a spline's calibrated values, and a raw
-/// value outside what the encoding holds.
+/// take back, a value outside a spline's calibrated values, a raw value
+/// outside what the encoding holds, and an integer type's calibrated
+/// value that, rounded, is outside what the type holds.
 fn calibrated_rounded(
     vt: &VType,
     x: f64,
@@ -6469,6 +6482,11 @@ fn calibrated_rounded(
         (PacketError::Calibration { .. }, _) => "outside the calibrated \
              values of its type's SplineCalibrator, which doesn't \
              extrapolate, so no packet can hold it"
+            .to_string(),
+        (PacketError::OutOfRange { .. }, _) => "whose value calibrated \
+             again from the raw value the encoding holds, rounded to an \
+             integer, lies outside what its type holds, so no packet can \
+             hold it"
             .to_string(),
         (PacketError::Missing { .. }, _) => "and its type's calibrator \
              reads other values of the packet, which tcs-xtce doesn't \

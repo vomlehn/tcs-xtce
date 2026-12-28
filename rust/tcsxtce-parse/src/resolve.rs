@@ -636,8 +636,8 @@ pub const ISSUES: &[Issue] = &[
     // calibrator the document gives would be inverted, or inverted, as
     // tcs-xtce 0 did, which the pin gives. A document is refused only
     // where constant-changed:runtime-error would invert a calibrator to
-    // compare a constant's float initialValue with a packet's value
-    // (the user, 2026-12-28). A command's type is read by
+    // compare a constant's float or integer initialValue with a packet's
+    // value (the user, 2026-12-28). A command's type is read by
     // command-calibrator.
     was("calibrator-inverse", &["reject", "invert"], &["invert"]),
     // A MathOperationCalibrator's ThisParameterOperand (ambiguous 5):

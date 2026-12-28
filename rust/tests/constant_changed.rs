@@ -44,11 +44,12 @@ const TAG: &str = "constant-changed";
 /// (ambiguous 22), a value no label lists refused at run time (undefined
 /// 13), and an entry left out giving no value (undefined 37); the reading
 /// that leaves KN, a constant with no initialValue, unchecked (undefined
-/// 176); and the one that takes KH's and KO's calibrators back to their
-/// raw values (undefined 158).
+/// 176); and the ones that take KH's, KO's and KZ's calibrators back to
+/// their raw values (undefined 158), rounding half up (undefined 14).
 const OTHERS: &str = "string-fixed-padding:keep-padding,boolean-value:boolean,\
                       unlisted-enum:runtime-error,absent-initial:absent,\
-                      constant-no-initial:unchecked,calibrator-inverse:invert";
+                      constant-no-initial:unchecked,calibrator-inverse:invert,\
+                      calibrated-rounding:half-up";
 
 /// The reading that delivers the packet's value.
 const UPDATE: &str = "constant-changed:update";
@@ -65,8 +66,10 @@ const YAMCS: &str = "constant-changed:yamcs";
 /// hold 0.1 rounded to their encodings, then the next value up. Cal32 and
 /// CalMil hold the raw value of 0.1 through the calibrator 1 + 2x, -0.45,
 /// rounded to their encodings, then the next value up, which calibrate to
-/// the values given.
-const CASES: [(&str, &str, &str, &str, &str, &str); 15] = [
+/// the values given. CalInt holds 3, the raw value of 7 through a spline
+/// of slope 2.5, which calibrates to 7.5, held as 8, then 2, which
+/// calibrates to 5.
+const CASES: [(&str, &str, &str, &str, &str, &str); 16] = [
     ("Int", "0105", "0107", "KI", "7", "5"),
     (
         "Flt",
@@ -124,6 +127,7 @@ const CASES: [(&str, &str, &str, &str, &str, &str); 15] = [
         "0.10000014305114746",
         "0.10000002384185791",
     ),
+    ("CalInt", "0103", "0102", "KZ", "5", "8"),
 ];
 
 /// Reads the mission.
@@ -730,6 +734,75 @@ fn invert_refuses_a_raw_value_outside_its_encoding() {
     );
 }
 
+/// An unsigned integer type `CI`, of 8 bits, in an 8-bit integer
+/// encoding calibrated by `calibrator`.
+///
+/// # Arguments
+///
+/// * `calibrator` - The DefaultCalibrator's content.
+///
+/// # Returns
+///
+/// The type.
+fn calibrated_int(calibrator: &str) -> String {
+    format!(
+        r#"<IntegerParameterType name="CI" signed="false" sizeInBits="8">
+             <IntegerDataEncoding sizeInBits="8">
+               <DefaultCalibrator>{calibrator}</DefaultCalibrator>
+             </IntegerDataEncoding></IntegerParameterType>"#
+    )
+}
+
+#[test]
+fn a_calibrated_integer_is_refused_by_default() {
+    let text = one(&calibrated_int(LINE), "CI", r#"initialValue="7""#);
+    let got = refused(&text, &Options::current(ROUND_UP));
+    for part in [
+        "whose initialValue gives K, of a calibrated type, 7: the value a \
+         packet holds for it is found only by taking 7 back",
+        "--resolve-open calibrator-inverse:reject, the default",
+        "give --resolve-open calibrator-inverse:invert to take it back",
+        "or --resolve-open constant-changed:update to take each",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+    compile_with(&[&text], &Options::current(UPDATE_UP));
+    compile_with(&[&text], &Options::current(INVERT_UP));
+}
+
+#[test]
+fn invert_compares_a_calibrated_integer_as_a_packet_holds_it() {
+    // 7 is 2.8 raw, held as 3, which calibrates to 7.5, held as 8 half up
+    // and as 7 toward zero (undefined 14).
+    let text = one(&calibrated_int(SPLINE), "CI", r#"initialValue="7""#);
+    let m = runtime_of(&text, INVERT_UP, "");
+    assert_eq!(unpack(&m, "/Sat/P", "03"), "ok");
+    let got = unpack(&m, "/Sat/P", "02");
+    assert!(got.contains("the packet holds 5 for K,"), "{got}");
+    assert!(got.contains("initialValue, is 8:"), "{got}");
+    // Toward zero 2.8 is held as 2, which calibrates to 5.
+    let m = runtime_of(&text, INVERT_DOWN, "");
+    assert_eq!(unpack(&m, "/Sat/P", "02"), "ok");
+}
+
+#[test]
+fn invert_refuses_a_calibrated_integer_its_type_cannot_hold() {
+    // 255 is 63.75 raw through 4x, held as 64, which calibrates to 256,
+    // more than 8 unsigned bits hold.
+    let four = r#"<PolynomialCalibrator>
+        <Term coefficient="4" exponent="1"/></PolynomialCalibrator>"#;
+    let text = one(&calibrated_int(four), "CI", r#"initialValue="255""#);
+    let got = refused(&text, &Options::current(INVERT_UP));
+    assert!(
+        got.contains(
+            "whose initialValue gives K, of a calibrated type, 255, whose \
+             value calibrated again from the raw value the encoding holds, \
+             rounded to an integer, lies outside what its type holds"
+        ),
+        "{got}"
+    );
+}
+
 #[test]
 fn invert_refuses_a_context_calibrator() {
     let text = mission(
@@ -792,7 +865,7 @@ fn negative_zero_and_nan_are_compared_by_their_texts() {
 fn the_generated_rust_fails_on_each_kind_of_value_that_differs() {
     /// Decodes a packet of each container, giving the error, if any.
     type Decode = fn(&[u8]) -> Option<PacketError>;
-    let decoders: [(&str, Decode); 15] = [
+    let decoders: [(&str, Decode); 16] = [
         ("Int", |b| kc::Int::decode(b).err()),
         ("Flt", |b| kc::Flt::decode(b).err()),
         ("Str", |b| kc::Str::decode(b).err()),
@@ -808,6 +881,7 @@ fn the_generated_rust_fails_on_each_kind_of_value_that_differs() {
         ("Mil32", |b| kc::Mil32::decode(b).err()),
         ("Cal32", |b| kc::Cal32::decode(b).err()),
         ("CalMil", |b| kc::CalMil::decode(b).err()),
+        ("CalInt", |b| kc::CalInt::decode(b).err()),
     ];
     for ((name, same, other, param, found, expected), (n, decode)) in
         CASES.iter().zip(decoders)

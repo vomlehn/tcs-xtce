@@ -8212,8 +8212,9 @@ calibrator, a value set as its raw value, and a value of a type
 with a <tt class="docutils literal">ContextCalibratorList</tt> and no <tt class="docutils literal">DefaultCalibrator</tt> for
 which none of its contexts holds are packed as before. A document
 is refused in one case: where <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">constant-changed:runtime-error</span></tt> compares a constant's float
-<tt class="docutils literal">initialValue</tt> of a calibrated telemetry type with each packet's
+<span class="pre">constant-changed:runtime-error</span></tt> compares a constant's float or
+integer <tt class="docutils literal">initialValue</tt> of a calibrated telemetry type with each
+packet's
 value, which needs the value a packet holds for it, found by
 inverting the calibrator (<a class="reference internal" href="#reading-undefined-176">reading-undefined-176</a>; the user,
 2026-12-28). The message names the two readings that read it,
@@ -9452,11 +9453,14 @@ value of it unchecked, as tcs-xtce 0 did
 <tt class="docutils literal"><span class="pre">first-packet</span></tt>, which would make the first packet's value the
 current one and check each later packet's against it, is planned
 for once tcs-xtce keeps a table of current values.</p>
-<p>A float <tt class="docutils literal">initialValue</tt> of a calibrated type, whose encoding holds
-the raw value, is compared as the value a packet holds for it: it
-is taken back through the calibrator to its raw value, which is
-rounded to what the encoding holds, as encoding it would round it,
-and calibrated again, as decoding calibrates it. Taking a telemetry
+<p>A float or integer <tt class="docutils literal">initialValue</tt> of a calibrated type, whose
+encoding holds the raw value, is compared as the value a packet
+holds for it: it is taken back through the calibrator to its raw
+value, which is rounded to what the encoding holds, as encoding it
+would round it, and calibrated again, as decoding calibrates it; an
+integer type's calibrated value is then rounded to an integer as
+decoding rounds it (<tt class="docutils literal"><span class="pre">calibrated-rounding</span></tt>, <a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>), and
+refused where the type can't hold the result. Taking a telemetry
 type's calibrator back is what <tt class="docutils literal"><span class="pre">calibrator-inverse</span></tt> reads
 (<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>): under <tt class="docutils literal"><span class="pre">calibrator-inverse:reject</span></tt>, the default,
 a document that places such a constant is refused, and the message
@@ -15087,7 +15091,8 @@ import without it.</td>
 <tt class="docutils literal">NotInvertible</tt> at run time where a calibrator the document gives
 its type would be inverted to find the raw value. A document is
 refused where <tt class="docutils literal"><span class="pre">constant-changed:runtime-error</span></tt> would need the
-calibrator inverted to compare a constant's float <tt class="docutils literal">initialValue</tt>
+calibrator inverted to compare a constant's float or integer
+<tt class="docutils literal">initialValue</tt>
 with a packet's value (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). XTCE doesn't say whether
 encoding inverts a telemetry type's calibrator (<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>).</td>
 </tr>
@@ -15721,7 +15726,8 @@ tcs-xtce's own.</td>
 <tt class="docutils literal">initialValue</tt> until tcs-xtce keeps a table of current values,
 fails with <tt class="docutils literal">Changed</tt>, as XTCE doesn't say what such a packet means
 (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). A float <tt class="docutils literal">initialValue</tt> is compared as its
-encoding holds it; one of a calibrated type is taken back through
+encoding holds it; a float or integer one of a calibrated type is
+taken back through
 the calibrator to its raw value and calibrated again, which
 <tt class="docutils literal"><span class="pre">calibrator-inverse:reject</span></tt> refuses (<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>); and an
 aggregate's that gives only some members

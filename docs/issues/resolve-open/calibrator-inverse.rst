@@ -4,7 +4,8 @@
     ``NotInvertible`` at run time where a calibrator the document gives
     its type would be inverted to find the raw value. A document is
     refused where ``constant-changed:runtime-error`` would need the
-    calibrator inverted to compare a constant's float ``initialValue``
+    calibrator inverted to compare a constant's float or integer
+    ``initialValue``
     with a packet's value (`undefined 176`_). XTCE doesn't say whether
     encoding inverts a telemetry type's calibrator (`undefined 158`_).
 * -

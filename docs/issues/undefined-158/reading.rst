@@ -12,8 +12,9 @@
      with a ``ContextCalibratorList`` and no ``DefaultCalibrator`` for
      which none of its contexts holds are packed as before. A document
      is refused in one case: where ``--resolve-open
-     constant-changed:runtime-error`` compares a constant's float
-     ``initialValue`` of a calibrated telemetry type with each packet's
+     constant-changed:runtime-error`` compares a constant's float or
+     integer ``initialValue`` of a calibrated telemetry type with each
+     packet's
      value, which needs the value a packet holds for it, found by
      inverting the calibrator (`reading-undefined-176`_; the user,
      2026-12-28). The message names the two readings that read it,

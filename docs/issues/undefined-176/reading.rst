@@ -37,11 +37,14 @@
      current one and check each later packet's against it, is planned
      for once tcs-xtce keeps a table of current values.
 
-     A float ``initialValue`` of a calibrated type, whose encoding holds
-     the raw value, is compared as the value a packet holds for it: it
-     is taken back through the calibrator to its raw value, which is
-     rounded to what the encoding holds, as encoding it would round it,
-     and calibrated again, as decoding calibrates it. Taking a telemetry
+     A float or integer ``initialValue`` of a calibrated type, whose
+     encoding holds the raw value, is compared as the value a packet
+     holds for it: it is taken back through the calibrator to its raw
+     value, which is rounded to what the encoding holds, as encoding it
+     would round it, and calibrated again, as decoding calibrates it; an
+     integer type's calibrated value is then rounded to an integer as
+     decoding rounds it (``calibrated-rounding``, `undefined 14`_), and
+     refused where the type can't hold the result. Taking a telemetry
      type's calibrator back is what ``calibrator-inverse`` reads
      (`undefined 158`_): under ``calibrator-inverse:reject``, the default,
      a document that places such a constant is refused, and the message

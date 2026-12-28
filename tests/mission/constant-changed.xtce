@@ -30,7 +30,11 @@
      it, 0.1 taken back through the calibrator to its raw value, rounded
      to the encoding and calibrated again, which needs
      calibrator-inverse:invert (undefined 158), given in the readings the
-     Makefile and the tests give. NoInit
+     Makefile and the tests give. CalInt holds KZ, of CI, an integer type
+     in a byte calibrated by the spline through (0, 0) and (10, 25), whose
+     initialValue, 7, is 2.8 raw, held as 3, which calibrates to 7.5 and
+     so is held as 8, rounding half up (calibrated-rounding:half-up,
+     undefined 14, given there too). NoInit
      holds KN, a byte with no initialValue, which constant-no-initial,
      unchecked in the readings the Makefile and the tests give, leaves
      unchecked. -->
@@ -104,6 +108,16 @@
           </DefaultCalibrator>
         </FloatDataEncoding>
       </FloatParameterType>
+      <IntegerParameterType name="CI" signed="false">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <SplineCalibrator order="1">
+              <SplinePoint raw="0" calibrated="0"/>
+              <SplinePoint raw="10" calibrated="25"/>
+            </SplineCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
       <AggregateParameterType name="LoHi">
         <MemberList>
           <Member name="Lo" typeRef="U8"/>
@@ -182,6 +196,9 @@
         <ParameterProperties dataSource="constant"/>
       </Parameter>
       <Parameter name="KO" parameterTypeRef="CM32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KZ" parameterTypeRef="CI" initialValue="7">
         <ParameterProperties dataSource="constant"/>
       </Parameter>
       <Parameter name="KN" parameterTypeRef="U8">
@@ -293,6 +310,12 @@
         <EntryList>
           <ParameterRefEntry parameterRef="T"/>
           <ParameterRefEntry parameterRef="KO"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CalInt">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KZ"/>
         </EntryList>
       </SequenceContainer>
       <SequenceContainer name="NoInit">

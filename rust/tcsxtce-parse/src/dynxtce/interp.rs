@@ -7357,18 +7357,20 @@ impl Look for Bare {
 }
 
 /// Gives the engineering value a packet holds for a value of a calibrated
-/// float type: the value taken back through the type's calibrator to its
-/// raw value, the raw value rounded to what the type's encoding holds, as
-/// encoding rounds it, and the result calibrated again, as decoding
-/// calibrates it (the user, 2026-12-26 and 2026-12-28). The calibrator
+/// float or integer type: the value taken back through the type's
+/// calibrator to its raw value, the raw value rounded to what the type's
+/// encoding holds, as encoding rounds it, and the result calibrated
+/// again, as decoding calibrates it, and, for an integer type, rounded to
+/// an integer its type holds, as decoding rounds it (the user, 2026-12-26
+/// and 2026-12-28). The calibrator
 /// is inverted as `--resolve-open calibrator-inverse:invert` inverts it
 /// (undefined 158), whatever that point's reading: the caller decides
 /// whether the reading lets it be.
 ///
 /// # Arguments
 ///
-/// * `vt`    - The type, a float type with a calibrator, and a float or
-///             integer encoding.
+/// * `vt`    - The type, a float or integer type with a calibrator, and
+///             a float or integer encoding.
 /// * `y`     - The engineering value.
 /// * `rules` - The rules of the mission's readings: how a raw value is
 ///             rounded to an integer, and how a polynomial is computed.
@@ -7384,7 +7386,8 @@ impl Look for Bare {
 /// degree other than 1, a spline whose calibrated values don't steadily
 /// rise or fall, or a math operation; the runtime's, if a spline doesn't
 /// cover the value or the raw value; Missing, if a calibrator reads a
-/// value of the packet.
+/// value of the packet; OutOfRange, if an integer type's calibrated value,
+/// rounded, is outside what the type holds.
 pub(crate) fn calibrated_held(
     vt: &VType,
     y: f64,
@@ -7400,10 +7403,15 @@ pub(crate) fn calibrated_held(
         Encoding::Int(_) => int_held(vt, x, round_mode(vt, &vals)),
         _ => Some(x),
     };
-    match held {
-        Some(h) => apply(vt.calibrator.as_ref(), h, &vals).map(Some),
-        None => Ok(None),
+    let Some(h) = held else {
+        return Ok(None);
+    };
+    let y = apply(vt.calibrator.as_ref(), h, &vals)?;
+    if vt.kind != "int" {
+        return Ok(Some(y));
     }
+    let (lo, lim) = rounding_bounds(vt);
+    pk::round_to_int(y, lo, lim, F, round_mode(vt, &vals)).map(Some)
 }
 
 /// Gives the value a packet holds for a float in an integer encoding,
