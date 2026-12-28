@@ -2645,9 +2645,24 @@ mod tests {
     ///
     /// The conversion's outcome, its document checked.
     fn up_from_12(inside: &str) -> Outcome {
+        up_from_12_with(inside, Answers::new())
+    }
+
+    /// Converts a 1.2 document to 1.3 as [`up_from_12`] does, with some
+    /// answers given beforehand, such as the reading of an open point.
+    ///
+    /// # Arguments
+    ///
+    /// * `inside`  - What the 1.2 SpaceSystem holds.
+    /// * `answers` - The answers given before the conversion asks.
+    ///
+    /// # Returns
+    ///
+    /// The conversion's outcome, its document checked.
+    fn up_from_12_with(inside: &str, answers: Answers) -> Outcome {
         let d = doc(Version::V1_2, inside);
         assert!(!check(&d).has_errors(), "{:?}", check(&d).problems);
-        let mut answers = Answers::new();
+        let mut answers = answers;
         let mut o = convert(&d, Version::V1_3, &answers);
         for n in &o.needs {
             answers.insert(n.key.clone(), "8".to_string());
@@ -2942,7 +2957,14 @@ mod tests {
              <Member name=\"y\" typeRef=\"S\" initialValue=\"0b11\"/>\
              </MemberList></AggregateArgumentType>\
              </ArgumentTypeSet></CommandMetaData>";
-        let o = up_from_12(inside);
+        // An argument member's initialValue is member-initial-argument-12
+        // (undefined 181), which reject refuses; applied keeps it.
+        let mut answers = Answers::new();
+        answers.insert(
+            "resolve-open:member-initial-argument-12".to_string(),
+            "applied".to_string(),
+        );
+        let o = up_from_12_with(inside, answers);
         let text = o.doc.as_ref().unwrap().write();
         assert!(text.contains("initialValue=\"31\""), "{text}");
         assert!(text.contains("initialValue=\"0x1E\""), "{text}");
