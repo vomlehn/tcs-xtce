@@ -601,6 +601,109 @@ fn a_1_2_picoseconds_change_rate_reads_as_1_3() {
     );
 }
 
+/// A packet of one parameter of an aggregate type of two 8-bit members,
+/// each with an initial value.
+///
+/// # Arguments
+///
+/// * `ns` - The XTCE namespace.
+/// * `y`  - The initialValue of the member y, as written.
+///
+/// # Returns
+///
+/// The document.
+fn pair(ns: &str, y: &str) -> String {
+    doc(
+        ns,
+        &format!(
+            r#"<TelemetryMetaData>
+ <ParameterTypeSet>
+  <IntegerParameterType name="U8" signed="false" sizeInBits="8">
+   <IntegerDataEncoding sizeInBits="8"/>
+  </IntegerParameterType>
+  <AggregateParameterType name="Pair">
+   <MemberList>
+    <Member name="x" typeRef="U8" initialValue="1"/>
+    <Member name="y" typeRef="U8" initialValue="{y}"/>
+   </MemberList>
+  </AggregateParameterType>
+ </ParameterTypeSet>
+ <ParameterSet>
+  <Parameter name="p" parameterTypeRef="Pair"/>
+ </ParameterSet>
+ <ContainerSet>
+  <SequenceContainer name="Packet">
+   <EntryList>
+    <ParameterRefEntry parameterRef="p"/>
+   </EntryList>
+  </SequenceContainer>
+ </ContainerSet>
+</TelemetryMetaData>"#
+        ),
+    )
+}
+
+#[test]
+fn a_1_2_members_hexadecimal_initial_value_reads_as_its_value() {
+    // XTCE 1.2 allows 0x, 0o and 0b in an integer member's initialValue
+    // (1213-055), which XTCE 1.3's schema refuses.
+    same(&pair(NS12, "0x02"), &pair(NS13, "2"), &["--dump-model"]);
+}
+
+/// A relative time of seconds as a 64-bit float, with a warning range
+/// in the units given.
+///
+/// # Arguments
+///
+/// * `ns`    - The XTCE namespace.
+/// * `units` - The timeUnits of its StaticAlarmRanges.
+///
+/// # Returns
+///
+/// The document.
+fn time_alarm(ns: &str, units: &str) -> String {
+    doc(
+        ns,
+        &format!(
+            r#"<TelemetryMetaData>
+ <ParameterTypeSet>
+  <RelativeTimeParameterType name="Ps">
+   <Encoding>
+    <FloatDataEncoding sizeInBits="64"/>
+   </Encoding>
+   <DefaultAlarm>
+    <StaticAlarmRanges rangeForm="inside" timeUnits="{units}">
+     <WarningRange minInclusive="1" maxInclusive="2"/>
+    </StaticAlarmRanges>
+   </DefaultAlarm>
+  </RelativeTimeParameterType>
+ </ParameterTypeSet>
+ <ParameterSet>
+  <Parameter name="ps" parameterTypeRef="Ps"/>
+ </ParameterSet>
+ <ContainerSet>
+  <SequenceContainer name="Packet">
+   <EntryList>
+    <ParameterRefEntry parameterRef="ps"/>
+   </EntryList>
+  </SequenceContainer>
+ </ContainerSet>
+</TelemetryMetaData>"#
+        ),
+    )
+}
+
+#[test]
+fn a_1_2_static_time_alarms_picoseconds_reads() {
+    // XTCE 1.2 spells picoseconds picoSeconds in a time alarm's static
+    // ranges as in its change-per-second ones.
+    same(
+        &time_alarm(NS12, "picoSeconds"),
+        &time_alarm(NS13, "picoseconds"),
+        &["--dump-containers"],
+    );
+}
+
 #[test]
 fn a_1_2_prefixed_integer_reads_as_its_value() {
     // An integer argument type's initial value, which 1.2 lets be written

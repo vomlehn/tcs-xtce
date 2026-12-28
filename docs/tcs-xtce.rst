@@ -3883,7 +3883,14 @@ Segments put together
    them; and the copies, without an ``order``, of a parameter's segment
    entry whose ``RepeatEntry`` count or ``Offset`` another value gives,
    for a parameter of at most 64 bits (see Segments under `Supported
-   XTCE`_). XTCE sets no such limits.
+   XTCE`_). It also refuses as unsupported the segments of a container,
+   its ``ContainerSegmentRefEntry`` entries, where one of them is repeated
+   by a ``RepeatEntry`` whose ``Count`` or ``Offset`` is a
+   ``DynamicValue`` or a ``DiscreteLookupList``: it puts a container
+   back together only when it can tell, before decoding, that its
+   segments hold the whole of it, and a number of copies known only from
+   the packet leaves that open. Give such a ``RepeatEntry`` a
+   ``FixedValue`` ``Count`` and ``Offset``. XTCE sets no such limits.
 
 Checks in raw bits least significant bit first
    Under ``--resolve-open check-field:raw-bits``, a checksum field whose bits

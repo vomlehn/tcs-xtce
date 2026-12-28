@@ -96,6 +96,8 @@ fn a_1_2_slope_left_out_is_refused_by_default() {
     // The LinearAdjustment is on line 13 of the document as written.
     assert!(err.contains("13:8: "), "{err}");
     assert!(err.contains("Reading XTCE 1.2"), "{err}");
+    // Each refusal ends its sentence before the advice after the list.
+    assert!(err.contains(".\nEach refusal names"), "{err}");
 }
 
 #[test]

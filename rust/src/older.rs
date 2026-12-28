@@ -132,6 +132,12 @@ pub fn read(
             .map(|(r, id)| format!("{}{r}", line_of(*id)))
             .collect();
         why.extend(out.needs.iter().map(|n| n.question.clone()));
+        // Each is a sentence of its own, as the text after them is.
+        for w in &mut why {
+            if !w.ends_with('.') {
+                w.push('.');
+            }
+        }
         return Err(format!(
             "this XTCE {from} document can't be read as it is:\n  {}\n\
              Each refusal names the --resolve-open reading that allows it; \
