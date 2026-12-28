@@ -6,19 +6,20 @@
 //! "Reading XTCE 1.2" in docs/tcs-xtce.rst. tcs-xtce doesn't read
 //! XTCE 1.1: a 1.1 document is left to the reader, which refuses it.
 //!
-//! The conversion checks the document against its own version's schema
-//! and the result against XTCE 1.3's, which OMG publishes and doesn't
-//! allow to be shipped: they are found where the editor keeps them, and
-//! downloaded only when `--download-schemas` asks for it.
+//! The document is checked against its own version's schema with
+//! libxml2, and the conversion checks its result against XTCE 1.3's.
+//! OMG publishes the schemas and doesn't allow them to be shipped:
+//! they are found where the editor keeps them, and downloaded only when
+//! `--download-schemas` asks for it.
 
 use std::path::Path;
 
-use tcs_xtce_schema::convert::{convert_with, Answers};
+use tcs_xtce_schema::convert::{convert_checked, Answers};
 use tcs_xtce_schema::schema::Version;
 use tcs_xtce_schema::tree::{Document as Tree, Id};
-use tcs_xtce_schema::validate::{check, Severity};
 use tcsxtce_parse::model::DocumentName;
 use tcsxtce_parse::resolve::Resolutions;
+use tcsxtce_parse::validate::{self, Refusal};
 use tcsxtce_parse::xinclude::Origins;
 use tcsxtce_parse::Document;
 
@@ -94,25 +95,35 @@ pub fn read(
             })
             .unwrap_or_default()
     };
-    // Pending replacement: libxml2 validation, being built in a PR of its
-    // own, replaces this check by tcs-xtce-schema's own validator (the
-    // user, 2026-12-19: no Rust validator). Don't extend it or add uses.
-    let report = check(&tree);
-    let errors: Vec<String> = report
-        .problems
-        .iter()
-        .filter(|p| p.severity == Severity::Error)
-        .map(|p| format!("{}{}", line_of(Some(p.id)), p.message))
-        .collect();
-    if !errors.is_empty() {
+    // The document is checked with libxml2, as an XTCE 1.3 document is
+    // (the user, 2026-12-19: no Rust validator), which reads xsi:type,
+    // as tcs-xtce-schema's own check doesn't; so it is converted without
+    // that check.
+    let version = match from {
+        Version::V1_2 => validate::Version::V1_2,
+        Version::V1_3 => unreachable!("only an earlier version is converted"),
+    };
+    let refused = match validate::check(&decoded, version, resolve, None) {
+        Ok(()) => None,
+        Err(Refusal::Invalid(invalid)) => Some(invalid.error()),
+        Err(Refusal::Unreadable(e) | Refusal::Refused(e)) => Some(e),
+    };
+    if let Some(e) = refused {
+        // The message keeps the marks of the settings it names, which
+        // the command line names as options when it writes it.
+        let at = if e.line > 0 {
+            format!("{}:{}: ", e.line, e.column)
+        } else {
+            String::new()
+        };
         return Err(format!(
             "this XTCE {from} document isn't valid against the XTCE {from} \
              schema, so what it means can't be known for certain; correct \
-             it first:\n  {}\n(see {MANUAL})",
-            errors.join("\n  ")
+             it first:\n  {at}{}\n(see {MANUAL})",
+            e.message
         ));
     }
-    let out = convert_with(&tree, Version::V1_3, &Answers::new(), resolve);
+    let out = convert_checked(&tree, Version::V1_3, &Answers::new(), resolve);
     if !out.refused.is_empty() || !out.needs.is_empty() {
         let mut why: Vec<String> = out
             .refused

@@ -834,6 +834,27 @@ remembers which definition gave the level:
 Python, <code>xtce_pk_alarm_update_from</code> and
 <code>xtce_pk_alarm_holds</code> in C. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/339">#339</a>)</p></li>
+<li><p>Four <code>--resolve-open</code> issues of reading an XTCE 1.2
+document, each refusing by default what XTCE 1.2 leaves open (undefined
+180 to 183): <code>repeat-offset-12</code> (<code>contiguous</code>), a
+<code>RepeatEntry</code> with no <code>Offset</code>;
+<code>member-initial-argument-12</code> (<code>applied</code>), an
+<code>initialValue</code> on a member of an argument’s aggregate type;
+<code>set-derivation-12</code> (<code>ignore-trigger</code>), a
+<code>ParameterToSet</code>’s <code>Derivation</code>, which XTCE 1.2
+gives only as a <code>TriggeredMathOperationType</code>; and
+<code>character-width-12</code> (<code>hint</code>; <code>limit</code>
+is not built yet), a string type’s <code>characterWidth</code> where its
+encoding can code a wider character. tcs-xtce and tcs-xtcee’s conversion
+read the first, second and fourth as <code>contiguous</code>,
+<code>applied</code> and <code>hint</code> do, and refused the third;
+tcs-xtce now refuses each by default, and tcs-xtcee asks for the
+reading. tcs-xtce now checks an XTCE 1.2 document against its schema
+with libxml2, which reads the <code>xsi:type</code> such a
+<code>Derivation</code> needs, where the check it used before refused
+it. <code>tcs_xtce_schema::convert::convert_checked</code> converts a
+document its caller has already checked. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/346">#346</a>)</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main

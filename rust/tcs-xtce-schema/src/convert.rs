@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use crate::content::Automaton;
 use crate::schema::Version;
 use crate::schema::{Schema, TypeRef};
-use crate::tree::{Attr, Document, Element, Id, Node};
+use crate::tree::{local_name, Attr, Document, Element, Id, Node};
 use crate::validate::{check, Problem, Report, Severity, XSI};
 
 /// What one conversion did, or would need to do.
@@ -206,6 +206,44 @@ pub fn convert_with(
         out.refused_at.push(None);
         return out;
     }
+    convert_checked(doc, target, answers, readings)
+}
+
+/// Converts a document that its caller has checked against its
+/// version's schema, as [`convert_with`] does after checking it with
+/// this crate's own check.  tcs-xtce checks a document with libxml2
+/// instead, which reads `xsi:type` where this crate's check doesn't, so
+/// that an XTCE 1.2 ParameterToSet's Derivation, which 1.2 can give only
+/// as a TriggeredMathOperationType through `xsi:type`, reaches the rule
+/// that reads it.  The result is still checked against the target's
+/// schema with this crate's check.
+///
+/// # Arguments
+///
+/// * `doc`      - The document, which is not changed, and which the
+///                caller has found valid against its version's schema.
+/// * `target`   - The version to convert it to.
+/// * `answers`  - Answers to needs a previous try reported.
+/// * `readings` - The reading of each open point.
+///
+/// # Returns
+///
+/// What the conversion did, as [`convert`] says.
+pub fn convert_checked(
+    doc: &Document,
+    target: Version,
+    answers: &Answers,
+    readings: &dyn Readings,
+) -> Outcome {
+    let mut out = Outcome::default();
+    let from = match Version::of_document(doc) {
+        Ok(v) => v,
+        Err(e) => {
+            out.refused.push(e);
+            out.refused_at.push(None);
+            return out;
+        }
+    };
     if from == target {
         out.doc = Some(doc.clone());
         return out;
@@ -2040,6 +2078,200 @@ fn rules_up_12_13(
             );
         }
     }
+    // repeat-offset-12: 1.2 gives a RepeatEntry's Offset no default, and
+    // 1.3 reads an absent one as 0, contiguous.  Both of 1.2's
+    // RepeatEntry types, a telemetry entry's RepeatType and a command
+    // entry's ArgumentRepeatType, have it optional.
+    if e.local() == "RepeatEntry" && child_index(e, "Offset").is_none() {
+        let what = "the RepeatEntry has no Offset, to which XTCE 1.2 gives \
+                    no default, so the distance between its copies isn't \
+                    stated";
+        cx.point("repeat-offset-12", e.id, &here, what, out);
+    }
+    // member-initial-argument-12: 1.2's MemberType says a member's
+    // initialValue gives parameters' initial values, though an
+    // argument's aggregate type has members of the same type; 1.3 says
+    // it gives arguments' too.
+    if e.local() == "Member"
+        && e.get("initialValue").is_some()
+        && path.len() >= 3
+        && path[path.len() - 3].starts_with("AggregateArgumentType")
+    {
+        let what = "the member of an argument's aggregate type has an \
+                    initialValue, which XTCE 1.2 says gives the initial \
+                    values of parameters, not saying what it does for an \
+                    argument";
+        cx.point("member-initial-argument-12", e.id, &here, what, out);
+    }
+    // set-derivation-12: 1.2 types a ParameterToSet's Derivation as the
+    // abstract MathOperationType, so a document gives it as the one type
+    // derived from that, TriggeredMathOperationType, with a TriggerSet
+    // and an outputParameterRef, which a ParameterToSet has no use for.
+    if e.local() == "ParameterToSet" {
+        set_derivation_12(e, &here, cx, out);
+    }
+    // character-width-12: 1.2 doesn't say whether a string type's
+    // characterWidth limits the characters a value holds, as the Green
+    // Book has it, or is a hint, as 1.3 says.  Where the type's encoding
+    // codes no character wider than the width, the two agree.
+    if matches!(e.local(), "StringParameterType" | "StringArgumentType") {
+        if let Some(w) = e.get("characterWidth") {
+            character_width_12(e, &w, &here, cx, out);
+        }
+    }
+}
+
+/// Applies set-derivation-12 to an XTCE 1.2 ParameterToSet: under
+/// `ignore-trigger`, its Derivation loses its `xsi:type`, its TriggerSet
+/// and its outputParameterRef, leaving the expression XTCE 1.3's
+/// ArgumentMathOperationType holds; and a ThisParameterOperand in it,
+/// which 1.2 calls the calibrator's value, takes calibrator-this's
+/// reading (decision 44 of docs/xtce-version-differences.rst, 1213-105).
+///
+/// # Arguments
+///
+/// * `e`    - The ParameterToSet.
+/// * `here` - Where it is.
+/// * `cx`   - The answers to needs and the readings of open points.
+/// * `out`  - What the rules find, added to.
+fn set_derivation_12(
+    e: &mut Element,
+    here: &str,
+    cx: &Ctx<'_>,
+    out: &mut Vec<Record>,
+) {
+    let target = e.get("parameterRef").unwrap_or_default();
+    let Some(d) = child_mut(e, "Derivation") else {
+        return;
+    };
+    let at = format!("{here}/Derivation");
+    let what = "the ParameterToSet has a Derivation, which XTCE 1.2 can \
+                give only as a TriggeredMathOperationType, with a \
+                TriggerSet and an outputParameterRef that a ParameterToSet \
+                has no use for: it is set when the command reaches its \
+                setOnVerification stage, into its own parameterRef";
+    if cx
+        .point("set-derivation-12", d.id, &at, what, out)
+        .is_none()
+    {
+        return;
+    }
+    // The schema check allows no other attribute named type with a
+    // prefix: only XML Schema's xsi:type.
+    let typed: Vec<String> = d
+        .attrs
+        .iter()
+        .filter(|a| a.name.contains(':') && local_name(&a.name) == "type")
+        .map(|a| a.name.clone())
+        .collect();
+    for a in typed
+        .iter()
+        .chain(std::iter::once(&"outputParameterRef".into()))
+    {
+        if let Some(v) = take_attr(d, a) {
+            out.push(Record::Changed(format!(
+                "{at}: @{a}=\"{v}\" left out, by \
+                 set-derivation-12:ignore-trigger"
+            )));
+        }
+    }
+    if !take_children(d, "TriggerSet").is_empty() {
+        out.push(Record::Changed(format!(
+            "{at}: TriggerSet left out, by set-derivation-12:ignore-trigger"
+        )));
+    }
+    for c in &mut d.children {
+        let Node::Element(op) = c else { continue };
+        if op.local() != "ThisParameterOperand" {
+            continue;
+        }
+        let what = "the ParameterToSet's Derivation has a \
+                    ThisParameterOperand, which XTCE 1.2 calls the \
+                    calibrator's value, outside any calibrator";
+        let r = cx.point("calibrator-this", op.id, &at, what, out);
+        if r.as_deref() == Some("raw") {
+            let mut by = sibling(op, "ParameterInstanceRefOperand", op.id);
+            by.attrs.push(Attr::new("parameterRef", &target));
+            by.attrs.push(Attr::new("useCalibratedValue", "false"));
+            by.empty = true;
+            by.children.clear();
+            *op = by;
+            out.push(Record::Changed(format!(
+                "{at}: ThisParameterOperand -> the raw value of \
+                 {target:?}, by calibrator-this:raw"
+            )));
+        }
+    }
+}
+
+/// The largest code point each of XTCE 1.2's string encodings can code
+/// (StringEncodingType, 1.2 schema, line 4083's type): US-ASCII's
+/// U+007F, ISO-8859-1's U+00FF, Windows-1252's U+2122 (the trade mark
+/// sign, which it codes as 0x99), and Unicode's U+10FFFF for the UTF
+/// encodings.
+///
+/// # Arguments
+///
+/// * `encoding` - The encoding's name.
+///
+/// # Returns
+///
+/// The code point.
+fn widest_code_point(encoding: &str) -> u32 {
+    match encoding.trim() {
+        "US-ASCII" => 0x7F,
+        "ISO-8859-1" => 0xFF,
+        "Windows-1252" => 0x2122,
+        _ => 0x10_FFFF,
+    }
+}
+
+/// Applies character-width-12 to an XTCE 1.2 string type with a
+/// characterWidth: the point is met where its encoding can code a
+/// character whose code point needs more bits than the width, or where
+/// the type has no encoding of its own, whose values may then hold any
+/// character.  Under `hint` the width stays, as the hint XTCE 1.3 reads
+/// it as.
+///
+/// # Arguments
+///
+/// * `e`     - The string type.
+/// * `width` - Its characterWidth, as written.
+/// * `here`  - Where it is.
+/// * `cx`    - The answers to needs and the readings of open points.
+/// * `out`   - What the rules find, added to.
+fn character_width_12(
+    e: &Element,
+    width: &str,
+    here: &str,
+    cx: &Ctx<'_>,
+    out: &mut Vec<Record>,
+) {
+    // The 1.2 schema allows 8 and 16 alone.
+    let Ok(bits) = width.trim().parse::<u32>() else {
+        return;
+    };
+    let encoding = e
+        .elements()
+        .find(|c| c.local() == "StringDataEncoding")
+        .map(|c| c.get("encoding").unwrap_or_else(|| "UTF-8".to_string()));
+    let widest = encoding.as_deref().map_or(0x10_FFFF, widest_code_point);
+    if widest < 1 << bits {
+        return;
+    }
+    let by = match &encoding {
+        Some(name) => format!("its encoding, {name}, can code"),
+        None => {
+            "it has no StringDataEncoding, so its values may hold".to_string()
+        }
+    };
+    let what = format!(
+        "the string type's characterWidth is {bits} bits, and {by} a \
+         character whose code point needs more; XTCE 1.2 doesn't say \
+         whether the width limits the characters a value may hold, as \
+         the Green Book has it, or is a hint, as XTCE 1.3 says"
+    );
+    cx.point("character-width-12", e.id, here, &what, out);
 }
 
 /// The rules of the step from XTCE 1.3 to 1.2, applied to one element.
@@ -2575,6 +2807,109 @@ mod tests {
         assert_eq!(times("1e-40", j).as_deref(), Some("315576E-38"));
         assert_eq!(times("-INF", j).as_deref(), Some("-INF"));
         assert_eq!(times("1x", j), None);
+    }
+
+    /// Converts an XTCE 1.2 command that sets a parameter to a
+    /// Derivation, given as XTCE 1.2 allows, a TriggeredMathOperationType
+    /// through xsi:type, which this crate's own check doesn't read.
+    ///
+    /// # Arguments
+    ///
+    /// * `operand` - The Derivation's first operand, written out.
+    /// * `answers` - The readings, as answers.
+    ///
+    /// # Returns
+    ///
+    /// The conversion's outcome.
+    fn set_derivation(operand: &str, answers: &Answers) -> Outcome {
+        let d = Document::parse(&format!(
+            "<?xml version=\"1.0\"?>\n<SpaceSystem xmlns=\"{}\" \
+             xmlns:xsi=\"{XSI}\" name=\"S\"><TelemetryMetaData>\
+             <ParameterTypeSet><FloatParameterType name=\"R\"/>\
+             </ParameterTypeSet><ParameterSet>\
+             <Parameter name=\"p\" parameterTypeRef=\"R\"/>\
+             <Parameter name=\"o\" parameterTypeRef=\"R\"/>\
+             </ParameterSet></TelemetryMetaData><CommandMetaData>\
+             <MetaCommandSet><MetaCommand name=\"m\"><ParameterToSetList>\
+             <ParameterToSet parameterRef=\"p\"><Derivation \
+             xsi:type=\"TriggeredMathOperationType\" \
+             outputParameterRef=\"o\">{operand}\
+             <ValueOperand>1</ValueOperand><Operator>+</Operator>\
+             <TriggerSet><OnParameterUpdateTrigger parameterRef=\"o\"/>\
+             </TriggerSet></Derivation></ParameterToSet>\
+             </ParameterToSetList></MetaCommand></MetaCommandSet>\
+             </CommandMetaData></SpaceSystem>\n",
+            Version::V1_2.namespace()
+        ))
+        .unwrap();
+        convert_checked(&d, Version::V1_3, answers, answers)
+    }
+
+    #[test]
+    fn refuses_a_12_set_derivation_by_default() {
+        let mut a = Answers::new();
+        a.insert(reading_key("set-derivation-12"), "reject".to_string());
+        let o = set_derivation("<ValueOperand>2</ValueOperand>", &a);
+        assert!(
+            matches!(&o.refused[..], [m]
+                if m.contains("set-derivation-12:reject")
+                    && m.contains("ignore-trigger")),
+            "{:?}",
+            o.refused
+        );
+    }
+
+    #[test]
+    fn reads_a_12_set_derivation_without_its_trigger() {
+        let mut a = Answers::new();
+        a.insert(
+            reading_key("set-derivation-12"),
+            "ignore-trigger".to_string(),
+        );
+        let o = set_derivation("<ValueOperand>2</ValueOperand>", &a);
+        assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
+        let text = o.doc.unwrap().write();
+        for gone in ["xsi:type", "outputParameterRef", "TriggerSet"] {
+            assert!(!text.contains(gone), "{gone}: {text}");
+        }
+        assert!(
+            text.contains(
+                "<Derivation><ValueOperand>2</ValueOperand>\
+                 <ValueOperand>1</ValueOperand><Operator>+</Operator>\
+                 </Derivation>"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn reads_a_12_set_derivations_own_operand_by_calibrator_this() {
+        // XTCE 1.2 calls ThisParameterOperand the calibrator's value
+        // (1213-105, decision 44): calibrator-this decides.
+        let mut a = Answers::new();
+        a.insert(
+            reading_key("set-derivation-12"),
+            "ignore-trigger".to_string(),
+        );
+        a.insert(reading_key("calibrator-this"), "reject".to_string());
+        let o = set_derivation("<ThisParameterOperand/>", &a);
+        assert!(
+            matches!(&o.refused[..], [m]
+                if m.contains("calibrator-this:reject")),
+            "{:?}",
+            o.refused
+        );
+        a.insert(reading_key("calibrator-this"), "raw".to_string());
+        let o = set_derivation("<ThisParameterOperand/>", &a);
+        assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
+        let text = o.doc.unwrap().write();
+        assert!(
+            text.contains(
+                "<Derivation><ParameterInstanceRefOperand \
+                 parameterRef=\"p\" useCalibratedValue=\"false\"/>"
+            ),
+            "{text}"
+        );
     }
 
     #[test]
