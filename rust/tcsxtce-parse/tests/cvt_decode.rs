@@ -15,7 +15,10 @@
 //! withhold, and a commit of a packet that holds such a parameter twice.
 //! An earlier instance reads the slot's ring of earlier values, with
 //! `initial-in-history` (undefined 37, O4) saying whether an
-//! initialValue is one of them.
+//! initialValue is one of them. A condition on a value the packet may
+//! leave out reads it as `left-out-read` says (undefined 37, O7), a
+//! repeated parameter's copies too, with `instance-zero` (contradictory
+//! 28) choosing the copy where the packet holds them.
 
 mod xtce;
 
@@ -1251,6 +1254,146 @@ fn left_out_read_last_value_reads_the_table() {
     assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[1, 4], "C"), None);
     commit(&[1, 4]);
     assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0], "C"), None);
+}
+
+/// Container P: A; two copies of B, a RepeatEntry, where A is 1; and C
+/// where B is 5, a condition on a repeated parameter that the packet may
+/// leave out, which both `instance-zero` (contradictory 28) and
+/// `left-out-read` (undefined 37) decide; and container OtherB, B once,
+/// which gives the table B's value.
+const LEFT_OUT_COPIES: &str = r#"<SequenceContainer name="P"><EntryList>
+    <ParameterRefEntry parameterRef="A"/>
+    <ParameterRefEntry parameterRef="B">
+      <RepeatEntry><Count><FixedValue>2</FixedValue></Count></RepeatEntry>
+      <IncludeCondition><Comparison parameterRef="A" value="1"/>
+      </IncludeCondition></ParameterRefEntry>
+    <ParameterRefEntry parameterRef="C"><IncludeCondition>
+      <Comparison parameterRef="B" value="5"/></IncludeCondition>
+    </ParameterRefEntry></EntryList></SequenceContainer>
+    <SequenceContainer name="OtherB"><EntryList>
+      <ParameterRefEntry parameterRef="B"/></EntryList>
+    </SequenceContainer>"#;
+
+/// The readings [`LEFT_OUT_COPIES`] needs besides `instance-zero`'s:
+/// B read from the table where the packet leaves its copies out, C left
+/// out while the table has no value of B (undefined 129), a RepeatEntry's
+/// Count as the number of copies (contradictory 15), and a value for each
+/// copy when encoding (ambiguous 107).
+const COPIES_FLAGS: &[&str] = &[
+    "left-out-read:last-value",
+    "no-value-yet-decode:false",
+    "repeat-count:count-all",
+    "repeat-encode:each-copy",
+];
+
+/// Reads [`LEFT_OUT_COPIES`] under `left-out-read:last-value` and an
+/// `instance-zero` reading, and checks the criterion on B that C's
+/// IncludeCondition makes: it reads the copy the reading names, and, in
+/// its place where the packet leaves the copies out, B's value from the
+/// table, which [`Criterion::copy_paths`] gives a path of its own, the
+/// whole value, as the table holds one value of B, not its copies.
+///
+/// [`Criterion::copy_paths`]: tcsxtce_parse::model::Criterion::copy_paths
+///
+/// # Arguments
+///
+/// * `zero` - The instance-zero reading.
+/// * `copy` - The copy it names, counted from 0.
+///
+/// # Returns
+///
+/// The mission.
+fn left_out_copies(zero: &str, copy: i64) -> Mission {
+    use tcsxtce_parse::model::PathStep;
+    let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT_COPIES, "");
+    let flag = format!("instance-zero:{zero}");
+    let mut flags = COPIES_FLAGS.to_vec();
+    flags.push(flag.as_str());
+    let m = read(&text, &flags);
+    let recs = &m.model().recs;
+    let on_b: Vec<_> = recs
+        .criteria
+        .iter()
+        .filter(|c| !c.fallback.is_empty())
+        .collect();
+    assert_eq!(on_b.len(), 1, "{zero}: one criterion reads the table");
+    let c = on_b[0];
+    let [PathStep::Index(ix)] = c.path.as_slice() else {
+        panic!("{zero}: the criterion reads one copy: {:?}", c.path);
+    };
+    assert_eq!(ix.i, copy, "{zero}: the copy read");
+    let [t] = c.fallback.as_slice() else {
+        panic!("{zero}: one value in the copies' place: {:?}", c.fallback);
+    };
+    assert!(t.get(recs).table.is_some(), "{zero}: read from the table");
+    let [(l, path)] = c.copy_paths.as_slice() else {
+        panic!("{zero}: one path of its own: {:?}", c.copy_paths);
+    };
+    assert!(l.same(t), "{zero}: the path is the table value's");
+    assert!(path.is_empty(), "{zero}: the whole value: {path:?}");
+    m
+}
+
+/// Records a packet of container OtherB, giving B a value.
+///
+/// # Arguments
+///
+/// * `m`   - The mission.
+/// * `cvt` - The table.
+/// * `b`   - B's value.
+fn set_b(m: &Mission, cvt: &Cvt, b: u8) {
+    let other = m.container(m.top(), "/Sat/OtherB").unwrap();
+    let mut s = m.scratch();
+    {
+        let g = cvt.read().unwrap();
+        m.unpack_with(other, &[b], &g, &mut s).unwrap();
+    }
+    cvt.commit(&s, Time(i64::from(b))).unwrap();
+}
+
+#[test]
+fn left_out_read_last_value_reads_the_table_for_left_out_copies() {
+    // The copy instance 0 names, and packets of P whose B copies are
+    // 5 then 4 and 4 then 5, each followed by C.
+    for (zero, copy, c54, c45) in [
+        ("first-in-packet", 0, Some(9), None),
+        ("last", 1, None, Some(9)),
+    ] {
+        let m = left_out_copies(zero, copy);
+        let cvt = table(&m);
+        // B has no value yet: C is left out.
+        assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0], "C"), None, "{zero}");
+        // Where the packet leaves the copies out, B is the table's.
+        set_b(&m, &cvt, 5);
+        let got = unpacked(&m, &cvt, "/Sat/P", &[0, 9], "C");
+        assert_eq!(got, Some(9), "{zero}");
+        // Where it holds them, the copy the reading names, whatever the
+        // table holds.
+        let bytes: &[u8] = if c54.is_some() {
+            &[1, 5, 4, 9]
+        } else {
+            &[1, 5, 4]
+        };
+        let got = unpacked(&m, &cvt, "/Sat/P", bytes, "C");
+        assert_eq!(got, c54, "{zero}: 5 then 4");
+        let bytes: &[u8] = if c45.is_some() {
+            &[1, 4, 5, 9]
+        } else {
+            &[1, 4, 5]
+        };
+        let got = unpacked(&m, &cvt, "/Sat/P", bytes, "C");
+        assert_eq!(got, c45, "{zero}: 4 then 5");
+        set_b(&m, &cvt, 4);
+        assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0], "C"), None, "{zero}");
+    }
+}
+
+#[test]
+fn left_out_copies_under_instance_zero_reject_are_refused() {
+    let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT_COPIES, "");
+    let got = refused(&text, COPIES_FLAGS);
+    assert!(got.contains("instance-zero"), "{got}");
+    assert!(got.contains("contradictory 28"), "{got}");
 }
 
 #[test]
