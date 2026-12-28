@@ -45,12 +45,12 @@ use super::common::{
     checks_range, checksum_mask, doc_header, empty, eng_bounds, field_comment,
     field_range, flt, format_c_name, format_fields, has_inputs, header_lines,
     hex_items, hook_doc, ident, ignores_trailing, inputs, int_bytes, int_enc,
-    int_encoding, int_role, int_width, inverter_inputs, invertible,
-    items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int, lit_truth,
-    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, past_type,
-    past_type_bounds, patched_at, pattern_name, pick_words, post_place, py_opt,
-    raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
-    refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    int_encoding, int_role, int_width, invert_gives, inverter_inputs,
+    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
+    lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward,
+    past_type, past_type_bounds, patched_at, pattern_name, pick_words,
+    post_place, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
     rounding, scaled_time, seek_call, site_level_summary, site_state,
     size_args, size_span, skipped_by, starts_full, str_cap, stream_algorithm,
     stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks, tf,
@@ -9044,9 +9044,14 @@ impl<'m> CEmitter<'m> {
         if !fns.is_empty() {
             let names: Vec<&str> =
                 fns.iter().map(|(_, n)| n.as_str()).collect();
+            // An InvertAlgorithm's function has no context.
+            let with = if fns.iter().any(|(k, _)| *k == "decode") {
+                ", each decoding function with the context it is called with"
+            } else {
+                ""
+            };
             doc += &format!(
-                " The application gives it its functions: {} (a decoding \
-                 function with the context it is called with).",
+                " The application gives it its functions: {}{with}.",
                 names.join(", ")
             );
         }
@@ -9093,8 +9098,18 @@ impl<'m> CEmitter<'m> {
                      Constants.",
                     st.inverter, st.key
                 ),
-                &[("c", "The stream."), ("bit", "The bit, 0 or 1.")],
-                Some("What the bit is once AutoInvert has inverted it."),
+                &[
+                    ("c", "The stream."),
+                    (
+                        "bit",
+                        if st.invert_bits {
+                            "The decoded bit, 0 or 1."
+                        } else {
+                            "The level of the line, 0 or 1."
+                        },
+                    ),
+                ],
+                Some(&format!("Gives {}.", invert_gives(st))),
             );
             self.line(
                 &format!(
@@ -9129,7 +9144,7 @@ impl<'m> CEmitter<'m> {
                 &format!(
                     "static const xtce_pk_frame_spec {t}_spec = {{{}, \
                      {t}_pattern, {t}_mask, {}, {}, {}, {}, {}, {}, \
-                     UINT64_C({}), {pcm}, {}, {}, {}, {}}};",
+                     UINT64_C({}), {pcm}, {}, {}, {}, {}, {}}};",
                     st.frame_bits,
                     st.pattern_bits,
                     st.location,
@@ -9141,7 +9156,8 @@ impl<'m> CEmitter<'m> {
                     tf(st.inverted),
                     st.invert_fails,
                     tf(st.invert_revert),
-                    tf(st.invert_bits)
+                    tf(st.invert_bits),
+                    tf(st.invert_start)
                 ),
                 0,
             );
@@ -9150,12 +9166,13 @@ impl<'m> CEmitter<'m> {
             self.line(
                 &format!(
                     "static const xtce_pk_flag_spec {t}_spec = {{{}, {}, {}, \
-                     {pcm}, {}, {}}};",
+                     {pcm}, {}, {}, {}}};",
                     st.flag_bits,
                     tf(st.flag_ones),
                     st.max_bits,
                     tf(st.inverted),
-                    tf(st.invert_bits)
+                    tf(st.invert_bits),
+                    tf(st.invert_start)
                 ),
                 0,
             );
@@ -9180,9 +9197,10 @@ impl<'m> CEmitter<'m> {
                 fparams.push((
                     n,
                     format!(
-                        "The InvertAlgorithm {} of stream {}: what a bit is \
-                         once AutoInvert has inverted the stream.",
-                        x.inverter, x.key
+                        "The InvertAlgorithm {} of stream {}: {}.",
+                        x.inverter,
+                        x.key,
+                        invert_gives(x)
                     ),
                 ));
             }
@@ -9444,8 +9462,10 @@ impl<'m> CEmitter<'m> {
             );
         } else {
             self.comment(
-                "What a bit is once AutoInvert has inverted the stream, \
-                 the Constants given first.",
+                &format!(
+                    "Gives {}, the Constants given first.",
+                    invert_gives(st)
+                ),
                 0,
             );
             self.line(

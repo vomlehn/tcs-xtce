@@ -34,7 +34,8 @@ trait Push: fmt::Debug + Send + Sync {
     /// # Arguments
     ///
     /// * `data`   - The bytes.
-    /// * `invert` - What a bit is once AutoInvert inverts the stream.
+    /// * `invert` - What a bit or a level is once AutoInvert inverts the
+    ///              stream, as `BitInvertFn` says.
     /// * `f`      - Called with each frame.
     fn push_inverting(
         &mut self,
@@ -406,6 +407,7 @@ fn synchronizer<'m>(
             pcm: pcm(&st.pcm),
             inverted: st.inverted,
             invert_bits: st.invert_bits,
+            invert_start: st.invert_start,
         };
         macro_rules! make {
             ($b:expr, $y:expr) => {
@@ -427,6 +429,7 @@ fn synchronizer<'m>(
             pcm: pcm(&st.pcm),
             inverted: st.inverted,
             invert_bits: st.invert_bits,
+            invert_start: st.invert_start,
         };
         macro_rules! make {
             ($b:expr, $y:expr) => {

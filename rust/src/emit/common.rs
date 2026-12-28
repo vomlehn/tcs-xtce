@@ -1478,6 +1478,28 @@ pub fn stream_fn(kind: &str, st: &Stream) -> String {
     format!("{}_{kind}", snake(last))
 }
 
+/// Says what a stream's InvertAlgorithm gives, for the comments of the
+/// generated code: under `--resolve-open invert-target:decoded-bits`, a
+/// decoded bit in place of its complement; under `levels`, a level of the
+/// line in place of its inversion, before the levels are decoded.
+///
+/// # Arguments
+///
+/// * `st` - The stream.
+///
+/// # Returns
+///
+/// The words, from "what", with no full stop.
+pub fn invert_gives(st: &Stream) -> &'static str {
+    if st.invert_bits {
+        "what a decoded bit is once AutoInvert has inverted the stream, in \
+         place of its complement"
+    } else {
+        "what a level of the line is once AutoInvert has inverted the \
+         stream, in place of its inversion, before the levels are decoded"
+    }
+}
+
 /// Gives the Constants a stream's function is given: its
 /// DecodingAlgorithm's or its InvertAlgorithm's.
 ///

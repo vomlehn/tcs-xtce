@@ -82,7 +82,8 @@ fn only(m: &Mission) -> &Stream {
 #[test]
 fn a_fixed_frame_stream() {
     // An inverted NRZ-S stream with an AutoInvert reaches undefined 29's
-    // invert-target, which tcs-xtce 0 took no reading of.
+    // invert-target, which tcs-xtce 0 took no reading of, and under its
+    // levels undefined 184's start-level.
     let m = compile_with(
         &[&stream_mission(&fixed(
             concat!(
@@ -93,7 +94,7 @@ fn a_fixed_frame_stream() {
             r#"syncApertureInBits="2" pcmType="NRZS" inverted="true""#,
             64,
         ))],
-        &Options::resolving("invert-target:levels"),
+        &Options::resolving("invert-target:levels,start-level:after-inversion"),
     );
     let st = only(&m);
     assert_eq!(

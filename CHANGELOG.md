@@ -256,6 +256,26 @@ fail; each says how to get the old behaviour back where there is a way.
   `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
   `invert_bits` for the reading.
   ([#337](https://github.com/vomlehn/tcs-xtce/pull/337))
+- An NRZ-M or NRZ-S stream whose levels are inverted, by `inverted` or
+  by `AutoInvert` under `--resolve-open invert-target:levels`, is refused
+  by default under the new `--resolve-open start-level` (undefined 184),
+  as XTCE doesn't say whether the starting level its first bit is
+  decoded against, 0, is inverted with the other levels: give
+  `after-inversion` for 0 after the inversion, as 0.8.1 read `inverted`,
+  which changes the stream's first bit, or `before-inversion` for 0 as
+  the line gives it, which changes no bit; `all:tcsxtce-0` gives
+  `after-inversion`. The runtimes' stream specs, `FrameSpec` and
+  `FlagSpec` in Rust, `xtce_pk_frame_spec`, `xtce_pk_flag_spec` and
+  `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
+  `invert_start` for the reading, and `Line::new`, `Line::of` and
+  `level_inverted_bit` in Rust take it.
+- A `VariableFrameStream` with an `AutoInvert`, which tcs-xtce ignored,
+  is refused as not implemented: leave out the `AutoInvert`. An
+  `InvertAlgorithm` in one was refused as invalid; it is now refused with
+  its `AutoInvert`, as not implemented.
+- A `CustomStream` whose `pcmType` isn't `NRZL`, or whose `inverted` is
+  `true`, which tcs-xtce ignored, is refused as not implemented: decode
+  the line code and any inversion in its `DecodingAlgorithm`.
 - The run-time codec's store keeps, of a parameter a packet holds more
   than once, the value instance 0 is (contradictory 28, in
   [the issues document][issues]), an entry an `IndirectParameterRefEntry`

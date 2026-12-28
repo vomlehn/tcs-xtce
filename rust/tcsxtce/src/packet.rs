@@ -8787,6 +8787,11 @@ pub struct FrameSpec<'a> {
     /// true (`decoded-bits`), the levels before decoding when false
     /// (`levels`).
     pub invert_bits: bool,
+    /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
+    /// starting level, 0, with the rest, as `--resolve-open
+    /// start-level:before-inversion` reads it (undefined 184), rather than
+    /// leaving it 0 after every inversion (`after-inversion`).
+    pub invert_start: bool,
 }
 
 impl FrameSpec<'_> {
@@ -9024,8 +9029,10 @@ where
     Ok(out)
 }
 
-/// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
-/// stream, in place of the bit's complement.
+/// An InvertAlgorithm: once AutoInvert has inverted the stream, what a
+/// decoded bit is, in place of its complement, under `--resolve-open
+/// invert-target:decoded-bits`, or what a level of the line is, in place
+/// of its inversion, before the levels are decoded, under `levels`.
 pub type BitInvert = fn(u8) -> u8;
 
 /// A CustomStream's DecodingAlgorithm: gives `out` the decoded bytes of
@@ -9041,7 +9048,8 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     ///
     /// # Returns
     ///
-    /// The synchronizer, complementing bits when AutoInvert inverts.
+    /// The synchronizer, complementing bits or inverting levels, as the
+    /// spec's `invert_bits` says, when AutoInvert inverts.
     pub fn new(spec: FrameSpec<'a>) -> Self {
         Self::with_storage(spec, [0; BITS], [0; BYTES])
     }
@@ -9052,7 +9060,8 @@ where
     B: AsRef<[u8]> + AsMut<[u8]>,
     F: AsRef<[u8]> + AsMut<[u8]>,
 {
-    /// The synchronizer, inverting bits with `f` rather than complementing
+    /// The synchronizer, giving bits or levels, as the spec's
+    /// `invert_bits` says, to `f` rather than complementing or inverting
     /// them once AutoInvert inverts the stream.
     pub fn with_invert(mut self, f: BitInvert) -> Self {
         self.invert = Some(f);
@@ -9071,7 +9080,8 @@ where
     ///
     /// # Returns
     ///
-    /// The synchronizer, complementing bits when AutoInvert inverts.
+    /// The synchronizer, complementing bits or inverting levels, as the
+    /// spec's `invert_bits` says, when AutoInvert inverts.
     pub fn with_storage(spec: FrameSpec<'a>, bits: B, frame: F) -> Self {
         Self {
             spec,
@@ -9079,6 +9089,7 @@ where
                 spec.pcm,
                 spec.inverted,
                 spec.invert_bits,
+                spec.invert_start,
             )),
             bits,
             invert: None,
@@ -9118,8 +9129,9 @@ where
     /// # Arguments
     ///
     /// * `data`   - The next bytes, most significant bit first.
-    /// * `invert` - What a bit is once AutoInvert inverts the stream, or
-    ///              `None` to complement it.
+    /// * `invert` - What a bit or a level is once AutoInvert inverts the
+    ///              stream, as [`BitInvert`] says, or `None` to complement
+    ///              or invert it.
     /// * `f`      - Called with each frame.
     pub fn push_inverting<I: Fn(u8) -> u8>(
         &mut self,
@@ -9150,6 +9162,11 @@ pub struct FlagSpec {
     /// (`--resolve-open invert-target:decoded-bits`), not the levels
     /// before decoding (`levels`).
     pub invert_bits: bool,
+    /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
+    /// starting level, 0, too (`--resolve-open
+    /// start-level:before-inversion`), not leaves it 0 after the
+    /// inversion (`after-inversion`).
+    pub invert_start: bool,
 }
 
 impl FlagSpec {
@@ -9246,6 +9263,7 @@ where
                 spec.pcm,
                 spec.inverted,
                 spec.invert_bits,
+                spec.invert_start,
             )),
             bits,
             frame,
@@ -11680,6 +11698,7 @@ mod tests {
             pcm: Pcm::Nrzl,
             inverted: false,
             invert_bits: false,
+            invert_start: false,
         };
         let data = [0x00, 0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03];
         let mut fixed = FrameSync::<128, 2>::new(spec);
