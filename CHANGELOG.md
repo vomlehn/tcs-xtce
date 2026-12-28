@@ -232,6 +232,15 @@ fail; each says how to get the old behaviour back where there is a way.
   `IncludeCondition` now says why: `fit` lets entries follow one located
   from the end, but not one with an `IncludeCondition`.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- Under `--resolve-open container-segment-bits:first-bits` and
+  `last-bits`, the short `ContainerSegmentRefEntry` segment may now be
+  cut to no bits, holding none of its container and taking none of the
+  packet, as a `RepeatEntry` read under `repeat-count:count-extra` can
+  make one copy more than the container needs; segments with more bits
+  over than the short segment has are still refused. A segment entry
+  located from its container's end is measured by the bits its segments
+  hold, not by its `sizeInBits`.
+  (PR_LINK)
 - An `IndirectParameterRefEntry` that chooses a parameter whose
   `ParameterProperties` give `dataSource` `derived`, `local` or `ground`
   follows `--resolve-open packet-data-source` too (undefined 170, in

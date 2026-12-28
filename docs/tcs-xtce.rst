@@ -5321,7 +5321,11 @@ Segments
    default (``--resolve-open container-segment-bits:reject``), as XTCE
    doesn't say which of them is left short; ``first-bits`` leaves the
    last short and ``last-bits`` the first, and the short segment takes
-   only the bits of the container it holds (see `reading-ambiguous-20`_).
+   only the bits of the container it holds, down to none: cut to no
+   bits, it holds none of the container and takes no bits of the packet.
+   Segments with more bits over than the short segment has, so that
+   another would be short too, are refused as unsupported under either
+   reading (see `reading-ambiguous-20`_).
 
    XTCE's segments may also be spread over several packets, which a
    packet codec can't put together. So a segment of a parameter that the

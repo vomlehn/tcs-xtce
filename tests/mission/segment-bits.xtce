@@ -14,7 +14,19 @@
      of it around X; Ordered holds the same with order="2" first, so that
      the second segment in the packet is Abn's first part. Wa holds W, of
      16 bits, and A; Split holds a 12-bit and a 20-bit segment of it
-     around X, W split between them. -->
+     around X, W split between them.
+
+     Ab holds A and B, a byte each. Zero holds three 8-bit segments of
+     it, with X before the last: one segment more than Ab's 16 bits, so
+     that the short segment is cut to no bits, holding none of Ab and
+     taking none of the packet (the user's decision, 2026-12-28).
+     Repeated holds X, then an 8-bit segment of Ab whose RepeatEntry
+     Count of 2 gives three copies under repeat-count:count-extra
+     (contradictory 15), located from the packet's end
+     (repeat-back-location:last-copy): the third copy, or the first, is
+     cut to no bits, and the copies end where Ab's 16 bits do. The
+     Makefile gives those two readings too, and unused-bits:must-be-zero
+     (undefined 6), as a location may leave a gap. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Bits">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -38,6 +50,12 @@
           <ParameterRefEntry parameterRef="A"/>
           <ParameterRefEntry parameterRef="B"/>
           <ParameterRefEntry parameterRef="N"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Ab">
+        <EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
         </EntryList>
       </SequenceContainer>
       <SequenceContainer name="Wa">
@@ -67,6 +85,29 @@
           <ContainerSegmentRefEntry containerRef="Wa" sizeInBits="12"/>
           <ParameterRefEntry parameterRef="X"/>
           <ContainerSegmentRefEntry containerRef="Wa" sizeInBits="20"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Zero">
+        <EntryList>
+          <ContainerSegmentRefEntry containerRef="Ab" sizeInBits="8"/>
+          <ContainerSegmentRefEntry containerRef="Ab" sizeInBits="8"/>
+          <ParameterRefEntry parameterRef="X"/>
+          <ContainerSegmentRefEntry containerRef="Ab" sizeInBits="8"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Repeated">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ContainerSegmentRefEntry containerRef="Ab" sizeInBits="8">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>0</FixedValue>
+            </LocationInContainerInBits>
+            <RepeatEntry>
+              <Count>
+                <FixedValue>2</FixedValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerSegmentRefEntry>
         </EntryList>
       </SequenceContainer>
     </ContainerSet>
