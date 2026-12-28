@@ -1224,8 +1224,9 @@ on, read XTCE 1.2 documents as well as XTCE 1.3 ones. A document is
 taken to be of the version its root element's namespace names. An XTCE
 1.2 document is:</p>
 <ol class="arabic simple">
-<li>checked against the XTCE 1.2 schema, and refused, each problem named
-by its line, if it isn't valid;</li>
+<li>checked against the XTCE 1.2 schema with libxml2, as an XTCE 1.3
+document is checked against its schema, and refused, each problem
+named by its line, if it isn't valid;</li>
 <li>converted to XTCE 1.3 in memory, by the same rules <tt class="docutils literal"><span class="pre">tcs-xtcee</span>
 convert</tt> uses (see <a class="reference external" href="tcs-xtcee.html#converting-between-versions">converting between versions</a> in the tcs-xtcee
 manual);</li>
@@ -1245,8 +1246,8 @@ stops, naming the file, where to download it from and where to put it.
 from 1.3's and nothing says which a 1.2 document means, the point is a
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> issue of its own, its default, <tt class="docutils literal">reject</tt>, refusing
 the document and naming the readings that allow it (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
-issues: --resolve-open</a>, the issues whose names start <tt class="docutils literal">v12-</tt>,
-<tt class="docutils literal"><span class="pre">container-order</span></tt> and <tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt>). Each difference
+issues: --resolve-open</a>, the issues whose names start <tt class="docutils literal">v12-</tt> or end
+<tt class="docutils literal"><span class="pre">-12</span></tt>, <tt class="docutils literal"><span class="pre">container-order</span></tt> and <tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt>). Each difference
 between the versions, and how it is read, is listed in <a class="reference external" href="xtce-version-differences.html">the differences
 between XTCE versions</a>. A refusal also
 names <tt class="docutils literal"><span class="pre">tcs-xtcee</span> convert FILE <span class="pre">--to</span> 1.3</tt>, which converts the document
@@ -1266,9 +1267,12 @@ operational library, and its C and Python bridges, <tt class="docutils literal">
 and <tt class="docutils literal">tcsxtce_parse</tt>, read XTCE 1.3 alone. Given an XTCE 1.2 document,
 they refuse it, naming <tt class="docutils literal"><span class="pre">tcs-xtce</span></tt>, which reads it, and <tt class="docutils literal"><span class="pre">tcs-xtcee</span>
 convert FILE <span class="pre">--to</span> 1.3</tt>, which converts it.</p>
-<p><strong>Validation.</strong> The check against the XTCE 1.2 schema is made, for now,
-by tcs-xtce-schema's own validator; libxml2 validation, being built
-separately, is to replace it.</p>
+<p><strong>Validation.</strong> The check against the XTCE 1.2 schema is libxml2's,
+which reads <tt class="docutils literal">xsi:type</tt>: XTCE 1.2 can give a <tt class="docutils literal">ParameterToSet</tt>'s
+<tt class="docutils literal">Derivation</tt> only through it, as a <tt class="docutils literal">TriggeredMathOperationType</tt>
+(<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>). tcs-xtcee still checks a document with its own
+validator, which doesn't read <tt class="docutils literal">xsi:type</tt> and so refuses such a
+<tt class="docutils literal">Derivation</tt>.</p>
 </div>
 <div class="section" id="issues-in-the-documents">
 <h2><a class="toc-backref" href="#toc-entry-17">Issues in the documents</a></h2>
@@ -8575,6 +8579,23 @@ it at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s defau
 1.3 one has XTCE 1.3's default, 1.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="180">
+<li><p id="reading-undefined-180"><strong>Whether an XTCE 1.2 string type's characterWidth limits its
+characters</strong> (<a class="reference external" href="xtce-issues.html#undefined-180">undefined 180</a>). By default tcs-xtce refuses as
+unsupported an XTCE 1.2 string type with a <tt class="docutils literal">characterWidth</tt> whose
+encoding can code a character beyond it, or that has no
+<tt class="docutils literal">StringDataEncoding</tt> of its own (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">character-width-12:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>).
+<tt class="docutils literal"><span class="pre">character-width-12:hint</span></tt> takes the width as a hint, limiting no
+character, as XTCE 1.3 does. <tt class="docutils literal"><span class="pre">character-width-12:limit</span></tt>, which
+would allow only the characters whose code points fit in the width,
+a character beyond U+FFFF never fitting a width of 16, isn't built
+yet: XTCE 1.3, into which tcs-xtce converts the document, can't say
+it, and the run-time codec and the generated code would have to
+refuse such a value. A type whose encoding codes no character
+beyond its width reads alike under every reading.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="containers-and-streams">
 <h3>Containers and streams</h3>
@@ -9800,6 +9821,16 @@ attribute's service and drops the text, which the conversion reports
 as left out.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="182">
+<li><p id="reading-undefined-182"><strong>An XTCE 1.2 RepeatEntry that gives no Offset</strong> (<a class="reference external" href="xtce-issues.html#undefined-182">undefined 182</a>).
+By default tcs-xtce refuses as unsupported an XTCE 1.2
+<tt class="docutils literal">RepeatEntry</tt>, of a telemetry or a command entry, without an
+<tt class="docutils literal">Offset</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-offset-12:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading
+XTCE 1.2</a>). <tt class="docutils literal"><span class="pre">repeat-offset-12:contiguous</span></tt> lays its copies out with
+no gap between them, XTCE 1.3's default of 0. An XTCE 1.3 one has
+XTCE 1.3's default, 0.</p>
+</li>
+</ol>
 </div>
 <div class="section" id="commands">
 <h3>Commands</h3>
@@ -10248,6 +10279,32 @@ in an <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-argument-path:reject</span></tt>, its only resolution;
 see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>): arguments aren't a <tt class="docutils literal">SpaceSystem</tt>'s
 members, so no reading says what the path names.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="181">
+<li><p id="reading-undefined-181"><strong>The initialValue of a member of an XTCE 1.2 argument's aggregate
+type</strong> (<a class="reference external" href="xtce-issues.html#undefined-181">undefined 181</a>). By default tcs-xtce refuses as unsupported
+an XTCE 1.2 document with an <tt class="docutils literal">initialValue</tt> on a member of an
+argument's aggregate type (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">member-initial-argument-12:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>).
+<tt class="docutils literal"><span class="pre">member-initial-argument-12:applied</span></tt> makes it the initial value of
+the argument's member, as for a parameter, as XTCE 1.3 says. An
+XTCE 1.3 one is read as XTCE 1.3 says.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="183">
+<li><p id="reading-undefined-183"><strong>An XTCE 1.2 ParameterToSet's Derivation</strong> (<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>). By
+default tcs-xtce refuses as unsupported an XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt>
+with a <tt class="docutils literal">Derivation</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-derivation-12:reject</span></tt>;
+see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>). <tt class="docutils literal"><span class="pre">set-derivation-12:ignore-trigger</span></tt> takes
+the <tt class="docutils literal">Derivation</tt>'s <tt class="docutils literal">TriggerSet</tt> and <tt class="docutils literal">outputParameterRef</tt> as
+meaning nothing there and leaves them out: the expression is
+evaluated when the <tt class="docutils literal">ParameterToSet</tt> is made, and its value set into
+its own <tt class="docutils literal">parameterRef</tt> alone, as XTCE 1.3 has it. A
+<tt class="docutils literal">ThisParameterOperand</tt> in it, which XTCE 1.2 calls the calibrator's
+value, takes the reading of <tt class="docutils literal"><span class="pre">calibrator-this</span></tt> (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>):
+refused by default, and the parameter's raw value under
+<tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>. An XTCE 1.3 <tt class="docutils literal">Derivation</tt> has neither part.</p>
 </li>
 </ol>
 </div>
@@ -15457,6 +15514,26 @@ has none; it is recorded, but not counted. Source: tcs-xtce's own.</td>
 <td>A sample between those judged has the level last reported; it is
 recorded, but not counted. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">character-width-12</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 string type with a <tt class="docutils literal">characterWidth</tt> is refused as
+unsupported where its encoding can code a character whose code point
+needs more bits than the width, or where it has no
+<tt class="docutils literal">StringDataEncoding</tt> of its own, as XTCE 1.2 doesn't say whether
+the width limits the characters a value holds (<a class="reference external" href="xtce-issues.html#undefined-180">undefined 180</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">hint</tt></td>
+<td>The width is a hint about the size of the engineering value, limiting
+no character, as XTCE 1.3 says.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">limit</tt></td>
+<td>Not built yet: only the characters whose code points fit in the
+width would be allowed, a value holding another refused, and a
+character beyond U+FFFF would never fit a width of 16. Giving it is
+an error that says so. Source: the Element Description, 4.3.2.4.2.5.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">charset-byte-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A character set such as <tt class="docutils literal"><span class="pre">UTF-16LE</span></tt> whose byte order contradicts
@@ -16923,6 +17000,17 @@ packing a telemetry value from its engineering value does, fails
 with <tt class="docutils literal">NotInvertible</tt> at run time; no document is refused
 (<a class="reference external" href="xtce-issues.html#undefined-151">undefined 151</a>). The only resolution so far.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">member-initial-argument-12</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">initialValue</tt> on a member of an XTCE 1.2 argument's aggregate
+type is refused as unsupported, as XTCE 1.2 says a member's
+<tt class="docutils literal">initialValue</tt> gives parameters' initial values (<a class="reference external" href="xtce-issues.html#undefined-181">undefined 181</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">applied</tt></td>
+<td>It is the initial value of the argument's member, as for a parameter,
+as XTCE 1.3 says.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">message-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A message whose container has a <tt class="docutils literal">BaseContainer</tt> that lays out
@@ -17891,6 +17979,16 @@ with those of its values; where another value gives the count, as
 many as <tt class="docutils literal"><span class="pre">initial-array-count</span></tt> says (see
 <a class="reference internal" href="#reading-undefined-64">reading-undefined-64</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-offset-12</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">RepeatEntry</tt> with no <tt class="docutils literal">Offset</tt> is refused as
+unsupported, as XTCE 1.2 gives the <tt class="docutils literal">Offset</tt> no default
+(<a class="reference external" href="xtce-issues.html#undefined-182">undefined 182</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">contiguous</tt></td>
+<td>Its copies lie with no gap between them, XTCE 1.3's default of 0.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeated-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An <tt class="docutils literal">ErrorDetectCorrect</tt> check in a repeated container, of it, a
@@ -18053,6 +18151,21 @@ the Element Description's Table 4-20 (4.4.5.2.3.4, p. 4-164).</td>
 base's first, then its own. Source: the schema's
 <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394; 1.2, line
 2320; 1.1, line 1013).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">set-derivation-12</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt> with a <tt class="docutils literal">Derivation</tt> is refused as
+unsupported, as XTCE 1.2 gives one only as a
+<tt class="docutils literal">TriggeredMathOperationType</tt>, whose required <tt class="docutils literal">TriggerSet</tt> and
+<tt class="docutils literal">outputParameterRef</tt> mean nothing there (<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">ignore-trigger</span></tt></td>
+<td>The <tt class="docutils literal">TriggerSet</tt> and <tt class="docutils literal">outputParameterRef</tt> are left out: the
+expression is evaluated when the <tt class="docutils literal">ParameterToSet</tt> is made, and its
+value set into the <tt class="docutils literal">ParameterToSet</tt>'s own parameter alone, as XTCE
+1.3 has it. A <tt class="docutils literal">ThisParameterOperand</tt> in it takes
+<tt class="docutils literal"><span class="pre">calibrator-this</span></tt>'s reading.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">set-on-failed</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
