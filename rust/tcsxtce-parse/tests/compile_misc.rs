@@ -1393,9 +1393,10 @@ fn time_text_and_bytes() {
 // --- ContainerFeatureTests ----------------------------------------------
 
 /// Compiles the demo mission, `tests/mission/demo.xtce`, with tcs-xtce
-/// 0's readings and `check-field:raw-bits`, which its checksum fields
-/// not of whole bytes, Par and SendCheck, need, as
-/// `tests/mission/demo-resolve-open.txt` gives it.
+/// 0's readings, `check-field:raw-bits`, which its checksum fields not
+/// of whole bytes, Par and SendCheck, need, and `invert-target:levels`,
+/// which its inverted Beacon needs, as
+/// `tests/mission/demo-resolve-open.txt` gives them.
 ///
 /// # Returns
 ///
@@ -1405,7 +1406,7 @@ fn demo() -> Mission {
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/mission/demo.xtce");
     let text = std::fs::read_to_string(path).expect("the demo mission");
     let opts = Options {
-        resolve: vec!["check-field:raw-bits"],
+        resolve: vec!["check-field:raw-bits,invert-target:levels"],
         ..Options::default()
     };
     try_compile_with(&[&text], &opts)
