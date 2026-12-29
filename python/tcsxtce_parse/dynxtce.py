@@ -134,7 +134,9 @@ several threads at once, one call at a time:
 - ``time_from``: ``f(data) -> (bytes_taken, seconds) | None``
 - ``time_to``: ``f(seconds) -> encoded | None``
 - ``stream_decode``: ``f(data) -> bytes | list[bytes] | None``
-- ``bit_invert``: ``f(bit) -> int``
+- ``bit_invert``: ``f(bit) -> int``, given a decoded bit under
+  ``--resolve-open invert-target:decoded-bits``, or a level of the line,
+  before the levels are decoded, under ``levels``
 
 where ``data`` is bytes, and each input is given as a keyword argument:
 its name in snake case, as the code tcs-xtce generates names it

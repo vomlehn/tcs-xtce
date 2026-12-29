@@ -8,8 +8,8 @@ Undefined 29: What a stream's settings mean
 bits are inverted is open, for each of them (they differ for NRZ-M, NRZ-S,
 Bi-phase-M and Bi-phase-S, whose bits inverting the levels leaves as they
 were, but for NRZ-M's and NRZ-S's first), as is the starting level of an
-NRZ-M or NRZ-S stream, and whether it is taken before or after the levels
-are inverted. A variable stream's flag is a series of ones or zeros made
+NRZ-M or NRZ-S stream; whether that level is taken before or after the
+levels are inverted is `undefined 184`_. A variable stream's flag is a series of ones or zeros made
 illegal elsewhere by bit insertion, with no pattern given, nor which bits
 are inserted, nor what a flag of one bit, which ``flagSizeInBits`` allows,
 would be. A sync mask is truncated from the left, without saying whether a

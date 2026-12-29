@@ -3856,7 +3856,7 @@ pub type xtce_dyn_stream_decode_in_fn = extern "C" fn(
     n: usize,
 );
 
-/// An InvertAlgorithm: the bit a bit stands for, as
+/// An InvertAlgorithm: the bit a bit or the level a level stands for, as
 /// `xtce_dyn_bit_invert_fn`, whose algorithm has inputs, given them after
 /// `ctx`.
 pub type xtce_dyn_bit_invert_in_fn = extern "C" fn(

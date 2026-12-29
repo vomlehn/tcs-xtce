@@ -31,11 +31,11 @@ use super::common::{
     bound_check, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
     field_comment, field_range, fixed_array, flt, format_fields, header_lines,
-    hook_doc, ident, ignores_trailing, inputs, int_role, invertible,
-    items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth, lsb_bytes,
-    mark, mask_hex, member_sources, monitor_summary, notes, num_str, outward,
-    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, refuses_excluded,
+    hook_doc, ident, ignores_trailing, inputs, int_role, invert_gives,
+    invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
+    outward, patched_at, pattern_name, pick_words, post_place, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refuses_excluded,
     refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
     seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
     skipped_by, starts_full, stream_doc, stream_fn, stream_inputs, string_spec,
@@ -2592,9 +2592,10 @@ impl<'m> PythonEmitter<'m> {
                     } else {
                         format!(
                             "The InvertAlgorithm ``{}`` of stream ``{}``: \
-                             what a bit is once AutoInvert has inverted the \
-                             stream.",
-                            x.inverter, x.key
+                             {}.",
+                            x.inverter,
+                            x.key,
+                            invert_gives(x)
                         )
                     };
                     (stream_fn(k, x), text)
@@ -2634,7 +2635,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "super().__init__({}, 0x{:x}, 0x{:x}, {}, {}, {}, {}, {}, \
-                     {}, {}, {}, {}, {}, {}, {})",
+                     {}, {}, {}, {}, {}, {}, {}, {})",
                     st.frame_bits,
                     st.pattern,
                     st.mask,
@@ -2649,20 +2650,22 @@ impl<'m> PythonEmitter<'m> {
                     pb(st.inverted),
                     st.invert_fails,
                     pb(st.invert_revert),
-                    pb(st.invert_bits)
+                    pb(st.invert_bits),
+                    pb(st.invert_start)
                 ),
                 2,
             );
         } else {
             self.line(
                 &format!(
-                    "super().__init__({}, {}, {}, {}, {}, {})",
+                    "super().__init__({}, {}, {}, {}, {}, {}, {})",
                     st.flag_bits,
                     pb(st.flag_ones),
                     st.max_bits,
                     pstr(&st.pcm),
                     pb(st.inverted),
-                    pb(st.invert_bits)
+                    pb(st.invert_bits),
+                    pb(st.invert_start)
                 ),
                 2,
             );

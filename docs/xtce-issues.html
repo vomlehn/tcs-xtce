@@ -1342,6 +1342,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-183">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-184">184</a></td>
+<td>Whether inverting a stream inverts its starting level</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-184">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4329,8 +4334,8 @@ container whose <tt class="docutils literal">SizeInBits</tt> is fixed at 100.</l
 bits are inverted is open, for each of them (they differ for NRZ-M, NRZ-S,
 Bi-phase-M and Bi-phase-S, whose bits inverting the levels leaves as they
 were, but for NRZ-M's and NRZ-S's first), as is the starting level of an
-NRZ-M or NRZ-S stream, and whether it is taken before or after the levels
-are inverted. A variable stream's flag is a series of ones or zeros made
+NRZ-M or NRZ-S stream; whether that level is taken before or after the
+levels are inverted is <a class="reference internal" href="#undefined-184">undefined 184</a>. A variable stream's flag is a series of ones or zeros made
 illegal elsewhere by bit insertion, with no pattern given, nor which bits
 are inserted, nor what a flag of one bit, which <tt class="docutils literal">flagSizeInBits</tt> allows,
 would be. A sync mask is truncated from the left, without saying whether a
@@ -4369,6 +4374,53 @@ with <tt class="docutils literal"><span class="pre">pcmType=&quot;NRZM&quot;</sp
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-29">undefined 29 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-184-whether-inverting-a-stream-inverts-its-starting-level">
+<span id="undefined-184"></span><h3>Undefined 184: Whether inverting a stream inverts its starting level</h3>
+<p>An NRZ-M or NRZ-S stream decodes each bit from a change of level, or
+none, since the level before it, so its first bit is decoded against a
+level from before the stream starts: a starting level, which XTCE doesn't
+give (<a class="reference internal" href="#undefined-29">undefined 29</a>). Where the stream's levels are inverted, by its
+<tt class="docutils literal">inverted</tt> or its <tt class="docutils literal">AutoInvert</tt>, nothing says whether that starting
+level is a level of the line as it comes, which the inversion inverts
+with the others, or the level the decoding starts from once the levels
+are inverted, which the inversion leaves as it is. The two give the
+stream's first bit differently: inverting every level, the starting level
+among them, changes no change of level, so no bit; inverting every level
+but the starting level changes the first bit and no other.</p>
+<p>The point arises only where an inversion inverts the levels before they
+are decoded, which is itself open (<a class="reference internal" href="#undefined-29">undefined 29</a>); where it complements
+the decoded bits instead, the starting level is the line's and nothing
+inverts it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10,
+only names the kinds of stream.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">PCMStreamType</tt> (line 3032), its <tt class="docutils literal">pcmType</tt> (line
+3039) and <tt class="docutils literal">inverted</tt> (line 3040), neither with an annotation;
+<tt class="docutils literal">PCMType</tt> (line 3044), its <tt class="docutils literal">NRZM</tt> (line 3047) and <tt class="docutils literal">NRZS</tt> (line
+3048), with no annotation; <tt class="docutils literal">AutoInvertType</tt> (line 2932), whose
+annotation (line 2934) says only that &quot;the incoming data&quot; is inverted;
+a <tt class="docutils literal">SyncStrategy</tt>'s <tt class="docutils literal">AutoInvert</tt> (line 3079).</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">PCMStreamType</tt> (line 2889; <tt class="docutils literal">pcmType</tt>,
+line 2896; <tt class="docutils literal">inverted</tt>, line 2897), <tt class="docutils literal">PCMType</tt> (line 2901; <tt class="docutils literal">NRZM</tt>,
+line 2904; <tt class="docutils literal">NRZS</tt>, line 2905), <tt class="docutils literal">AutoInvertType</tt> (line 2789, its
+annotation line 2791) and <tt class="docutils literal">AutoInvert</tt> (line 2936).</li>
+<li>XTCE 1.1 specification: 7.1.2.5, &quot;StreamSet&quot;, p. 12, only names the
+kinds of stream.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">PCMStreamType</tt> (line 1796), its
+<tt class="docutils literal">pcmType</tt> (line 1803; <tt class="docutils literal">NRZM</tt>, line 1807; <tt class="docutils literal">NRZS</tt>, line 1808) and
+<tt class="docutils literal">inverted</tt> (line 1815), and <tt class="docutils literal">AutoInvert</tt> (line 1844), with the same
+annotation.</li>
+<li>660.1-G-2: not addressed; 4.3.6, &quot;StreamSet&quot;, p. 4-156, has an example
+with <tt class="docutils literal"><span class="pre">pcmType=&quot;NRZM&quot;</span></tt>, with no starting level and no inversion.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#undefined-29">undefined 29</a>, what a stream's settings mean, whose
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">invert-target</span></tt> decides whether an inversion inverts
+the levels.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-184">undefined 184 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-30-transforms-on-data-that-isn-t-whole-bytes">
 <span id="undefined-30"></span><h3>Undefined 30: Transforms on data that isn't whole bytes</h3>
