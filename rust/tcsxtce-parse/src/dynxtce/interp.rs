@@ -1847,6 +1847,36 @@ pub struct Rules {
     pub skip_raw_range: bool,
 }
 
+impl Rules {
+    /// Gives the rules a mission's `--resolve-open` readings ask for; the
+    /// store's own setting, `skip_raw_range`, is false.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The readings.
+    ///
+    /// # Returns
+    ///
+    /// The rules.
+    pub(crate) fn of(r: &crate::resolve::Resolutions) -> Self {
+        Rules {
+            round_all: crate::resolve::round_all(r.get("calibrated-rounding")),
+            accept_out_of_range: r.is("valid-range", "accept"),
+            accept_unlisted: r.is("unlisted-enum", "accept"),
+            correctly_rounded: r
+                .is("calibration-precision", "correctly-rounded"),
+            absent_false: r.is("absent-compare", "false"),
+            most_severe_contexts: r.is("context-alarms", "most-severe"),
+            fall_through_contexts: r.is("context-alarms", "fall-through"),
+            held_contexts: r.is("context-held-alarm", "alarm-state"),
+            ieee_overflow: r.is("float-overflow", "ieee-overflow"),
+            float_result: r.is("undefined-arithmetic", "float-result"),
+            // A store's setting, not the mission's: packing copies it.
+            skip_raw_range: false,
+        }
+    }
+}
+
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
 /// and the text of a boolean encoded as a string.
 #[derive(Debug, Clone, Default)]
@@ -7421,9 +7451,94 @@ pub(crate) fn float_held(e: &crate::model::FloatEnc, y: f64) -> Option<f64> {
     float_bits(e, y).and_then(|b| float_value(e, b)).ok()
 }
 
-/// Gives the value a packet holds for a float of a type without a
-/// calibrator in an integer encoding: the float rounded to an integer as
-/// encoding rounds it, as decoding gives that integer back.
+/// No values at all, as a calibrator is evaluated on a value alone, with
+/// the rules of the mission's readings.
+struct Bare {
+    /// The rules.
+    rules: Rules,
+    /// No functions: none is evaluated.
+    hooks: HookTable,
+}
+
+impl Look for Bare {
+    fn val(&self, _id: i64) -> Option<&Val> {
+        None
+    }
+
+    fn raw(&self, _id: i64) -> Option<&Val> {
+        None
+    }
+
+    fn hooks(&self) -> &HookTable {
+        &self.hooks
+    }
+
+    fn rules(&self) -> Rules {
+        self.rules
+    }
+}
+
+/// Gives the engineering value a packet holds for a value of a calibrated
+/// float or integer type: the value taken back through the type's
+/// calibrator to its raw value, the raw value rounded to what the type's
+/// encoding holds, as encoding rounds it, and the result calibrated
+/// again, as decoding calibrates it, and, for an integer type, rounded to
+/// an integer its type holds, as decoding rounds it (the user, 2026-12-26
+/// and 2026-12-28). The calibrator
+/// is inverted as `--resolve-open calibrator-inverse:invert` inverts it
+/// (undefined 158), whatever that point's reading: the caller decides
+/// whether the reading lets it be.
+///
+/// # Arguments
+///
+/// * `vt`    - The type, a float or integer type with a calibrator, and
+///             a float or integer encoding.
+/// * `y`     - The engineering value.
+/// * `rules` - The rules of the mission's readings: how a raw value is
+///             rounded to an integer, and how a polynomial is computed.
+///
+/// # Returns
+///
+/// The engineering value held, or `None` if the type's encoding can't
+/// hold the raw value.
+///
+/// # Errors
+///
+/// NotInvertible, if the calibrator can't be inverted: a polynomial of a
+/// degree other than 1, a spline whose calibrated values don't steadily
+/// rise or fall, or a math operation; the runtime's, if a spline doesn't
+/// cover the value or the raw value; Missing, if a calibrator reads a
+/// value of the packet; OutOfRange, if an integer type's calibrated value,
+/// rounded, is outside what the type holds.
+pub(crate) fn calibrated_held(
+    vt: &VType,
+    y: f64,
+    rules: Rules,
+) -> pk::Result<Option<f64>> {
+    let vals = Bare {
+        rules,
+        hooks: HookTable::default(),
+    };
+    let x = invert(vt.calibrator.as_ref(), y, &vals, false)?;
+    let held = match &vt.enc {
+        Encoding::Float(e) => float_held(e, x),
+        Encoding::Int(_) => int_held(vt, x, round_mode(vt, &vals)),
+        _ => Some(x),
+    };
+    let Some(h) = held else {
+        return Ok(None);
+    };
+    let y = apply(vt.calibrator.as_ref(), h, &vals)?;
+    if vt.kind != "int" {
+        return Ok(Some(y));
+    }
+    let (lo, lim) = rounding_bounds(vt);
+    pk::round_to_int(y, lo, lim, F, round_mode(vt, &vals)).map(Some)
+}
+
+/// Gives the value a packet holds for a float in an integer encoding,
+/// as its raw value: the float rounded to an integer as encoding rounds
+/// it, as decoding gives that integer back.
 ///
 /// # Arguments
 ///

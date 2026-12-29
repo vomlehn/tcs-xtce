@@ -5369,7 +5369,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, if a spline has fewer than two points, or a math operation
-    /// is invalid; unsupported, under `polynomial-terms:reject`, if two of
+    /// is invalid; Cycle, under `calibrator-this:calibrated`, if a math
+    /// operation uses a ThisParameterOperand, the value it computes;
+    /// unsupported, under `polynomial-terms:reject`, if two of
     /// a polynomial's terms have one exponent, under
     /// `calibrator-this:reject`, if a math
     /// operation uses a ThisParameterOperand, under `spline-order:reject`,
@@ -5501,9 +5503,24 @@ impl Compiler<'_> {
             }
             x::CalibratorChoice::MathOperationCalibrator(m) => {
                 let items = calibrator_items(m);
-                if items.iter().any(|i| matches!(i, MItem::This))
-                    && self.resolve.is("calibrator-this", "reject")
-                {
+                let this = items.iter().any(|i| matches!(i, MItem::This));
+                if this && self.resolve.is("calibrator-this", "calibrated") {
+                    return Err(crate::model::Error::Cycle(
+                        format!(
+                            "{where_}: a loop: a MathOperationCalibrator \
+                             uses a ThisParameterOperand, which \
+                             \u{2}--resolve-open calibrator-this:calibrated \
+                             reads as the calibrated value, and that is the \
+                             value the calibrator computes, so it would \
+                             depend on itself (ambiguous 5): give \
+                             \u{1}--resolve-open calibrator-this:raw to read \
+                             the operand as the raw value being calibrated, \
+                             or change the document"
+                        )
+                        .into(),
+                    ));
+                }
+                if this && self.resolve.is("calibrator-this", "reject") {
                     return rejected(
                         "calibrator-this",
                         where_,

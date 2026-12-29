@@ -4687,7 +4687,8 @@ nearer end point's. With <tt class="docutils literal">extrapolate</tt> false, de
 flat, then linear, then quadratic.</p>
 <p>A <tt class="docutils literal">MathOperationCalibrator</tt> is its postfix expression, compiled into
 ordinary code in each language: <tt class="docutils literal">ThisParameterOperand</tt> is the raw
-value, <tt class="docutils literal">ValueOperand</tt> a constant, and <tt class="docutils literal">ParameterInstanceRefOperand</tt>
+value under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrator-this:raw</span></tt>, and is refused
+otherwise (<a class="reference internal" href="#reading-ambiguous-5">reading-ambiguous-5</a>), <tt class="docutils literal">ValueOperand</tt> a constant, and <tt class="docutils literal">ParameterInstanceRefOperand</tt>
 another value of the packet decoded before this one (a number, an
 enumeration's value or a boolean as 1 or 0), as for a criterion; an
 absolute time only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">time-operand:type-epoch</span></tt>,
@@ -8537,14 +8538,23 @@ what it does where none does.</p>
 value back through a calibrator the document gives its type:
 packing such a value from its engineering value fails at run time
 with <tt class="docutils literal">NotInvertible</tt>, naming the value, and its raw value, which
-packing writes as it is, must be set instead. No document is
-refused, as only packing meets the point, and packing fails only
+packing writes as it is, must be set instead. Packing fails only
 where an inversion is needed: a value of a type without a
 calibrator, a value set as its raw value, and a value of a type
 with a <tt class="docutils literal">ContextCalibratorList</tt> and no <tt class="docutils literal">DefaultCalibrator</tt> for
-which none of its contexts holds are packed as before.
+which none of its contexts holds are packed as before. A document
+is refused in one case: where <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">constant-changed:runtime-error</span></tt> compares a constant's float or
+integer <tt class="docutils literal">initialValue</tt> of a calibrated telemetry type with each
+packet's
+value, which needs the value a packet holds for it, found by
+inverting the calibrator (<a class="reference internal" href="#reading-undefined-176">reading-undefined-176</a>; the user,
+2026-12-28). The message names the two readings that read it,
+<tt class="docutils literal"><span class="pre">calibrator-inverse:invert</span></tt> and <tt class="docutils literal"><span class="pre">constant-changed:update</span></tt>, which
+compares nothing.
 <tt class="docutils literal"><span class="pre">calibrator-inverse:invert</span></tt> inverts the calibrator, as tcs-xtce
-did before the option: a <tt class="docutils literal">PolynomialCalibrator</tt> of degree 1, a
+did before the option, in packing and in comparing a constant's
+<tt class="docutils literal">initialValue</tt>: a <tt class="docutils literal">PolynomialCalibrator</tt> of degree 1, a
 <tt class="docutils literal">SplineCalibrator</tt> of order 1 whose calibrated values steadily
 rise or fall, and never a <tt class="docutils literal">MathOperationCalibrator</tt>
 (<a class="reference internal" href="#reading-undefined-151">reading-undefined-151</a>). Both readings hold alike in the run-time
@@ -9909,13 +9919,36 @@ value of it unchecked, as tcs-xtce 0 did
 <tt class="docutils literal"><span class="pre">first-packet</span></tt>, which would make the first packet's value the
 current one and check each later packet's against it, is planned
 for once tcs-xtce keeps a table of current values.</p>
+<p>A float or integer <tt class="docutils literal">initialValue</tt> of a calibrated type, whose
+encoding holds the raw value, is compared as the value a packet
+holds for it: it is taken back through the calibrator to its raw
+value, which is rounded to what the encoding holds, as encoding it
+would round it, and calibrated again, as decoding calibrates it; an
+integer type's calibrated value is then rounded to an integer as
+decoding rounds it (<tt class="docutils literal"><span class="pre">calibrated-rounding</span></tt>, <a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>), and
+refused where the type can't hold the result. Taking a telemetry
+type's calibrator back is what <tt class="docutils literal"><span class="pre">calibrator-inverse</span></tt> reads
+(<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>): under <tt class="docutils literal"><span class="pre">calibrator-inverse:reject</span></tt>, the default,
+a document that places such a constant is refused, and the message
+names the two readings that read it, <tt class="docutils literal"><span class="pre">calibrator-inverse:invert</span></tt>,
+which takes the calibrator back, and <tt class="docutils literal"><span class="pre">constant-changed:update</span></tt>,
+which compares nothing. Under <tt class="docutils literal">invert</tt> a calibrator is taken back
+as packing takes it back: a <tt class="docutils literal">PolynomialCalibrator</tt> of degree 1 or a
+<tt class="docutils literal">SplineCalibrator</tt> of order 1 whose calibrated values steadily rise
+or fall, in a float encoding of any format or an integer encoding,
+whose raw value is rounded as <tt class="docutils literal"><span class="pre">calibrated-rounding</span></tt> says
+(<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>). Any other calibrator, such as a
+<tt class="docutils literal">MathOperationCalibrator</tt>, is refused, as is a
+<tt class="docutils literal">ContextCalibratorList</tt>, whose calibrator the packet's values
+choose, an <tt class="docutils literal">initialValue</tt> outside the calibrated values of a
+spline that doesn't extrapolate, and one whose raw value the
+encoding can't hold. A command's type, whose calibrator
+<tt class="docutils literal"><span class="pre">command-calibrator</span></tt> reads, is taken back under either reading of
+<tt class="docutils literal"><span class="pre">calibrator-inverse</span></tt>, as encoding takes it back.</p>
 <p>Under the default, these are refused as not supported yet: an
 <tt class="docutils literal">initialValue</tt> that leaves a member of an array's element without
-a value; a float <tt class="docutils literal">initialValue</tt> outside what its encoding holds,
-which no packet can hold; and, of a calibrated float type, whose
-encoding holds the raw value, an encoding other than IEEE 754 of 32
-or 64 bits, or an <tt class="docutils literal">initialValue</tt> its 32-bit IEEE 754 encoding
-can't hold exactly. A packet that leaves the parameter out, as an
+a value; and a float <tt class="docutils literal">initialValue</tt> outside what its encoding
+holds, which no packet can hold. A packet that leaves the parameter out, as an
 entry whose <tt class="docutils literal">IncludeCondition</tt> doesn't hold, isn't checked.
 Encoding isn't checked yet either: a constant's value is written as
 the program gives it; a check when encoding is planned.</p>
@@ -10451,8 +10484,10 @@ evaluated when the <tt class="docutils literal">ParameterToSet</tt> is made, and
 its own <tt class="docutils literal">parameterRef</tt> alone, as XTCE 1.3 has it. A
 <tt class="docutils literal">ThisParameterOperand</tt> in it, which XTCE 1.2 calls the calibrator's
 value, takes the reading of <tt class="docutils literal"><span class="pre">calibrator-this</span></tt> (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>):
-refused by default, and the parameter's raw value under
-<tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>. An XTCE 1.3 <tt class="docutils literal">Derivation</tt> has neither part.</p>
+refused by default, the parameter's raw value under
+<tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>, and its calibrated value, as XTCE 1.3
+reads the operand there, under <tt class="docutils literal"><span class="pre">calibrator-this:calibrated</span></tt>. An
+XTCE 1.3 <tt class="docutils literal">Derivation</tt> has neither part.</p>
 </li>
 </ol>
 </div>
@@ -12381,6 +12416,19 @@ calibrator's value only&quot; and says the raw value needs a
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrator-this:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>, which <tt class="docutils literal"><span class="pre">calibrator-this:tcsxtce-0</span></tt>
 and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p><tt class="docutils literal"><span class="pre">calibrator-this:calibrated</span></tt> reads the operand as the calibrated
+value (the user, 2026-12-28). In a <tt class="docutils literal">MathOperationCalibrator</tt> that is
+the value the calibrator computes, which would depend on itself, so
+a calibrator that uses the operand is refused as a loop, as
+<tt class="docutils literal"><span class="pre">calibrated-self:circular</span></tt> refuses an operand naming the calibrated
+value of the parameter calibrated (<a class="reference internal" href="#reading-ambiguous-23">reading-ambiguous-23</a>); the
+value the calibrator computed for the packet before, which might be
+meant, isn't offered, as it would need the calibrated value kept from
+one packet to the next. The reading has a meaning outside a
+calibrator: in an XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>, where
+1.2 calls the operand the calibrator's value, it keeps the operand,
+which XTCE 1.3 reads there as the target parameter's calibrated
+value (<a class="reference internal" href="#reading-undefined-183">reading-undefined-183</a>).</p>
 </li>
 <li><p id="reading-ambiguous-6"><strong>Spline orders above 1</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>). tcs-xtce interpolates each
 segment with the polynomial through its first point and those after it,
@@ -15607,14 +15655,19 @@ import without it.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Packing a telemetry value from its engineering value fails with
 <tt class="docutils literal">NotInvertible</tt> at run time where a calibrator the document gives
-its type would be inverted to find the raw value; no document is
-refused. XTCE doesn't say whether encoding inverts a telemetry
-type's calibrator (<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>).</td>
+its type would be inverted to find the raw value. A document is
+refused where <tt class="docutils literal"><span class="pre">constant-changed:runtime-error</span></tt> would need the
+calibrator inverted to compare a constant's float or integer
+<tt class="docutils literal">initialValue</tt>
+with a packet's value (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). XTCE doesn't say whether
+encoding inverts a telemetry type's calibrator (<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">invert</tt></td>
-<td>The calibrator is inverted, as tcs-xtce did before the option. It
-was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>The calibrator is inverted, as tcs-xtce did before the option, in
+packing and in finding the value a packet holds for a constant's
+calibrated <tt class="docutils literal">initialValue</tt>. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">calibrator-this</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -15623,11 +15676,24 @@ is refused as unsupported (<a class="reference external" href="xtce-issues.html#
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">raw</tt></td>
-<td>The operand is the raw value, the calibrator's input, the only
-reasonable reading: the calibrated value would be circular, as the
+<td>The operand is the raw value, the calibrator's input: in a
+calibrator, the calibrated value would be circular, as the
 calibrator computes it. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own, as the schema's
-&quot;the calibrator's value only&quot; names neither value.</td>
+&quot;the calibrator's value only&quot; names neither value. In an XTCE 1.2
+<tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt> the operand becomes the target
+parameter's raw value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">calibrated</tt></td>
+<td>The operand is the calibrated value. In a calibrator that is the
+value the calibrator computes, so a <tt class="docutils literal">MathOperationCalibrator</tt> that
+uses the operand is refused as a loop. In an XTCE 1.2
+<tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">Derivation</tt>, where 1.2 calls the operand the
+calibrator's value, it is the target parameter's calibrated value,
+as XTCE 1.3 says (<a class="reference external" href="xtce-version-differences.html#v1213-105">1213-105</a>). Source: the XTCE 1.3
+schema, <tt class="docutils literal">ArgumentMathOperationType</tt>'s <tt class="docutils literal">ThisParameterOperand</tt>
+(line 5292), &quot;the calibrated/engineering value only&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-inside-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16226,7 +16292,11 @@ tcs-xtce's own.</td>
 <tt class="docutils literal">initialValue</tt> until tcs-xtce keeps a table of current values,
 fails with <tt class="docutils literal">Changed</tt>, as XTCE doesn't say what such a packet means
 (<a class="reference external" href="xtce-issues.html#undefined-176">undefined 176</a>). A float <tt class="docutils literal">initialValue</tt> is compared as its
-encoding holds it, and an aggregate's that gives only some members
+encoding holds it; a float or integer one of a calibrated type is
+taken back through
+the calibrator to its raw value and calibrated again, which
+<tt class="docutils literal"><span class="pre">calibrator-inverse:reject</span></tt> refuses (<a class="reference external" href="xtce-issues.html#undefined-158">undefined 158</a>); and an
+aggregate's that gives only some members
 has those members checked. A constant with no <tt class="docutils literal">initialValue</tt> is
 read as <tt class="docutils literal"><span class="pre">constant-no-initial</span></tt> says.</td>
 </tr>

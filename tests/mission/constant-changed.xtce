@@ -23,7 +23,18 @@
      B a byte, whose initialValue gives A.Lo, 1, and B, 4, and not A.Hi.
      Flt32 holds KG, a 32-bit IEEE 754 float whose initialValue, 0.1, it
      can't hold exactly, and Mil32 KM, a 32-bit MILSTD_1750A float with the
-     same initialValue: each is compared rounded to its encoding. NoInit
+     same initialValue: each is compared rounded to its encoding. Cal32
+     holds KH, of C32, a 32-bit IEEE 754 float calibrated by 1 + 2x, whose
+     initialValue is 0.1, and CalMil KO, of CM32, the same in a 32-bit
+     MILSTD_1750A float: each is compared as the value a packet holds for
+     it, 0.1 taken back through the calibrator to its raw value, rounded
+     to the encoding and calibrated again, which needs
+     calibrator-inverse:invert (undefined 158), given in the readings the
+     Makefile and the tests give. CalInt holds KZ, of CI, an integer type
+     in a byte calibrated by the spline through (0, 0) and (10, 25), whose
+     initialValue, 7, is 2.8 raw, held as 3, which calibrates to 7.5 and
+     so is held as 8, rounding half up (calibrated-rounding:half-up,
+     undefined 14, given there too). NoInit
      holds KN, a byte with no initialValue, which constant-no-initial,
      unchecked in the readings the Makefile and the tests give, leaves
      unchecked. -->
@@ -77,6 +88,36 @@
       <FloatParameterType name="M32" sizeInBits="32">
         <FloatDataEncoding sizeInBits="32" encoding="MILSTD_1750A"/>
       </FloatParameterType>
+      <FloatParameterType name="C32" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="32">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="CM32" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="32" encoding="MILSTD_1750A">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </FloatParameterType>
+      <IntegerParameterType name="CI" signed="false">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <SplineCalibrator order="1">
+              <SplinePoint raw="0" calibrated="0"/>
+              <SplinePoint raw="10" calibrated="25"/>
+            </SplineCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
       <AggregateParameterType name="LoHi">
         <MemberList>
           <Member name="Lo" typeRef="U8"/>
@@ -149,6 +190,15 @@
         <ParameterProperties dataSource="constant"/>
       </Parameter>
       <Parameter name="KM" parameterTypeRef="M32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KH" parameterTypeRef="C32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KO" parameterTypeRef="CM32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KZ" parameterTypeRef="CI" initialValue="7">
         <ParameterProperties dataSource="constant"/>
       </Parameter>
       <Parameter name="KN" parameterTypeRef="U8">
@@ -248,6 +298,24 @@
         <EntryList>
           <ParameterRefEntry parameterRef="T"/>
           <ParameterRefEntry parameterRef="KM"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Cal32">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KH"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CalMil">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KO"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CalInt">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KZ"/>
         </EntryList>
       </SequenceContainer>
       <SequenceContainer name="NoInit">

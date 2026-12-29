@@ -4386,7 +4386,8 @@ Calibrators
 
    A ``MathOperationCalibrator`` is its postfix expression, compiled into
    ordinary code in each language: ``ThisParameterOperand`` is the raw
-   value, ``ValueOperand`` a constant, and ``ParameterInstanceRefOperand``
+   value under ``--resolve-open calibrator-this:raw``, and is refused
+   otherwise (`reading-ambiguous-5`_), ``ValueOperand`` a constant, and ``ParameterInstanceRefOperand``
    another value of the packet decoded before this one (a number, an
    enumeration's value or a boolean as 1 or 0), as for a criterion; an
    absolute time only under ``--resolve-open time-operand:type-epoch``,

@@ -1025,6 +1025,23 @@ fn a_1_2_set_derivations_own_operand_takes_calibrator_this() {
     same(&text, &set_derivation(NS13, raw), &opts);
 }
 
+#[test]
+fn a_1_2_set_derivations_own_operand_is_calibrated_under_calibrated() {
+    // calibrator-this:calibrated keeps the operand, which XTCE 1.3 reads
+    // as the target's calibrated value (1213-105; the user, 2026-12-28).
+    let this = "<ThisParameterOperand/>";
+    let opts = [
+        "--dump-model",
+        "--resolve-open",
+        "set-derivation-12:ignore-trigger,calibrator-this:calibrated",
+    ];
+    same(
+        &set_derivation(NS12, this),
+        &set_derivation(NS13, this),
+        &opts,
+    );
+}
+
 /// A packet of one string of 4 bytes, with a characterWidth.
 ///
 /// # Arguments

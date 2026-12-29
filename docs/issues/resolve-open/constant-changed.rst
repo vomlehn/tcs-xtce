@@ -5,7 +5,11 @@
     ``initialValue`` until tcs-xtce keeps a table of current values,
     fails with ``Changed``, as XTCE doesn't say what such a packet means
     (`undefined 176`_). A float ``initialValue`` is compared as its
-    encoding holds it, and an aggregate's that gives only some members
+    encoding holds it; a float or integer one of a calibrated type is
+    taken back through
+    the calibrator to its raw value and calibrated again, which
+    ``calibrator-inverse:reject`` refuses (`undefined 158`_); and an
+    aggregate's that gives only some members
     has those members checked. A constant with no ``initialValue`` is
     read as ``constant-no-initial`` says.
 * -

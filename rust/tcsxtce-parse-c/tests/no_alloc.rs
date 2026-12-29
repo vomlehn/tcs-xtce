@@ -1721,7 +1721,8 @@ fn a_changed_constant_says_another_value_through_the_c_bridge() {
         &doc,
         c"string-fixed-padding:keep-padding,boolean-value:boolean,\
           unlisted-enum:runtime-error,absent-initial:absent,\
-          constant-no-initial:unchecked",
+          constant-no-initial:unchecked,calibrator-inverse:invert,\
+          calibrated-rounding:half-up",
     );
     let m = &*mission;
     let r = unpack_as(m, c"/Kc/Int", &[1, 5]);

@@ -2957,26 +2957,7 @@ impl Mission {
         plan.ignore_trailing = c.resolve.is("trailing-data", "ignore-trailing");
         plan.pick =
             crate::model::DerivedPick::of(c.resolve.get("derived-match"));
-        plan.rules = interp::Rules {
-            round_all: crate::resolve::round_all(
-                c.resolve.get("calibrated-rounding"),
-            ),
-            accept_out_of_range: c.resolve.is("valid-range", "accept"),
-            accept_unlisted: c.resolve.is("unlisted-enum", "accept"),
-            correctly_rounded: c
-                .resolve
-                .is("calibration-precision", "correctly-rounded"),
-            absent_false: c.resolve.is("absent-compare", "false"),
-            most_severe_contexts: c.resolve.is("context-alarms", "most-severe"),
-            fall_through_contexts: c
-                .resolve
-                .is("context-alarms", "fall-through"),
-            held_contexts: c.resolve.is("context-held-alarm", "alarm-state"),
-            ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
-            float_result: c.resolve.is("undefined-arithmetic", "float-result"),
-            // A store's setting, not the mission's: packing copies it.
-            skip_raw_range: false,
-        };
+        plan.rules = interp::Rules::of(&c.resolve);
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(
                 "\x02--resolve-open calibration-precision:correctly-rounded \

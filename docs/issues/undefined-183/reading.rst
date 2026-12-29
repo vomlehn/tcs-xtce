@@ -10,5 +10,7 @@
      its own ``parameterRef`` alone, as XTCE 1.3 has it. A
      ``ThisParameterOperand`` in it, which XTCE 1.2 calls the calibrator's
      value, takes the reading of ``calibrator-this`` (`ambiguous 5`_):
-     refused by default, and the parameter's raw value under
-     ``calibrator-this:raw``. An XTCE 1.3 ``Derivation`` has neither part.
+     refused by default, the parameter's raw value under
+     ``calibrator-this:raw``, and its calibrated value, as XTCE 1.3
+     reads the operand there, under ``calibrator-this:calibrated``. An
+     XTCE 1.3 ``Derivation`` has neither part.

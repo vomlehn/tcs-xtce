@@ -37,13 +37,37 @@
      current one and check each later packet's against it, is planned
      for once tcs-xtce keeps a table of current values.
 
+     A float or integer ``initialValue`` of a calibrated type, whose
+     encoding holds the raw value, is compared as the value a packet
+     holds for it: it is taken back through the calibrator to its raw
+     value, which is rounded to what the encoding holds, as encoding it
+     would round it, and calibrated again, as decoding calibrates it; an
+     integer type's calibrated value is then rounded to an integer as
+     decoding rounds it (``calibrated-rounding``, `undefined 14`_), and
+     refused where the type can't hold the result. Taking a telemetry
+     type's calibrator back is what ``calibrator-inverse`` reads
+     (`undefined 158`_): under ``calibrator-inverse:reject``, the default,
+     a document that places such a constant is refused, and the message
+     names the two readings that read it, ``calibrator-inverse:invert``,
+     which takes the calibrator back, and ``constant-changed:update``,
+     which compares nothing. Under ``invert`` a calibrator is taken back
+     as packing takes it back: a ``PolynomialCalibrator`` of degree 1 or a
+     ``SplineCalibrator`` of order 1 whose calibrated values steadily rise
+     or fall, in a float encoding of any format or an integer encoding,
+     whose raw value is rounded as ``calibrated-rounding`` says
+     (`undefined 14`_). Any other calibrator, such as a
+     ``MathOperationCalibrator``, is refused, as is a
+     ``ContextCalibratorList``, whose calibrator the packet's values
+     choose, an ``initialValue`` outside the calibrated values of a
+     spline that doesn't extrapolate, and one whose raw value the
+     encoding can't hold. A command's type, whose calibrator
+     ``command-calibrator`` reads, is taken back under either reading of
+     ``calibrator-inverse``, as encoding takes it back.
+
      Under the default, these are refused as not supported yet: an
      ``initialValue`` that leaves a member of an array's element without
-     a value; a float ``initialValue`` outside what its encoding holds,
-     which no packet can hold; and, of a calibrated float type, whose
-     encoding holds the raw value, an encoding other than IEEE 754 of 32
-     or 64 bits, or an ``initialValue`` its 32-bit IEEE 754 encoding
-     can't hold exactly. A packet that leaves the parameter out, as an
+     a value; and a float ``initialValue`` outside what its encoding
+     holds, which no packet can hold. A packet that leaves the parameter out, as an
      entry whose ``IncludeCondition`` doesn't hold, isn't checked.
      Encoding isn't checked yet either: a constant's value is written as
      the program gives it; a check when encoding is planned.
