@@ -4498,13 +4498,18 @@ impl Compiler<'_> {
     /// recorded value (660.1-G-2, 3.4.4, p. 3-18; 5.8.3 and 5.8.4, p.
     /// 5-29; undefined 168). It is recorded as a [`TableRead`] of the
     /// packet being compiled, which the run-time codec binds to the
-    /// parameter's slot when the mission is read. What the table can't
-    /// give yet is refused as not yet supported, naming the point of
-    /// `docs/cvt-design.rst` still to be built that will decide it: an
-    /// earlier instance (history), a raw value (O5), a value an algorithm
-    /// gives (O6), a value its ValidityCondition may withhold (O3), and a
-    /// parameter with no initialValue, which may have no value yet
-    /// (undefined 129; O2 for the conditions read as a packet is decoded).
+    /// parameter's slot when the mission is read. What XTCE leaves open
+    /// about it is refused unless `--resolve-open` reads it: a raw value
+    /// a value no packet gave has none of (`raw-of-unencoded`, incomplete
+    /// 35; O5), an algorithm's output that an alarm or ValidityCondition
+    /// reads (`derivation-order`, undefined 185; O6), a value its
+    /// ValidityCondition may withhold (`withheld-across-packets`,
+    /// undefined 119; O3), and a value the table may have none of yet
+    /// (undefined 129; O2 for the conditions read as a packet is
+    /// decoded). An earlier instance further back than
+    /// `Options::history_depth` is refused, naming it; what the table
+    /// can't give yet, such as a whole array or aggregate, is refused as
+    /// not yet supported.
     ///
     /// [`TableRead`]: crate::model::TableRead
     ///
@@ -4525,8 +4530,10 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, for what the table can't give yet, a whole array or
-    /// aggregate among them; Invalid or Unsupported, as resolving the
-    /// parameter, its type or its members refuses them.
+    /// aggregate among them, for an earlier instance past the history
+    /// depth, and for a point whose reading refuses it; Invalid or
+    /// Unsupported, as resolving the parameter, its type or its members
+    /// refuses them.
     fn table_ref(
         &mut self,
         of: &CondOf,
@@ -4565,15 +4572,40 @@ impl Compiler<'_> {
                 r.instance
             )));
         }
-        if r.calibrated == Some(false) {
-            return unsupported(what(
-                "reading its raw value (useCalibratedValue false) from the \
-                 table is not yet supported, as a value no packet gave, such \
-                 as its initialValue or one the program set, has none: \
-                 compare its calibrated value",
-            ));
+        // Each earlier value is kept in a ring made with the table, so
+        // how far back the mission may reach is a limit of its setup.
+        if back > self.history_depth {
+            return unsupported(what(&format!(
+                "instance {} reads the {}, and the table keeps at most {} \
+                 earlier value{} of a parameter, each in room made when the \
+                 table is made: read a later instance, or raise \
+                 \u{1}--history-depth to {back} or more",
+                r.instance,
+                values_back(back),
+                self.history_depth,
+                if self.history_depth == 1 { "" } else { "s" }
+            )));
         }
+        // An alarm or ValidityCondition judges a packet's values, which
+        // an algorithm may compute outputs from before or after it.
+        let judged = matches!(
+            of.ctx(),
+            NoValueCtx::Alarm | NoValueCtx::Context | NoValueCtx::Validity
+        );
         if self.is_algorithm_output(&key) {
+            if judged {
+                return crate::resolve::rejected_only(
+                    "derivation-order",
+                    where_,
+                    &format!(
+                        "{head}; an algorithm computes it, and XTCE doesn't \
+                         say whether an alarm or ValidityCondition of a \
+                         packet reads the output computed from that packet \
+                         or the one before (undefined 185): compare a \
+                         parameter a packet holds"
+                    ),
+                );
+            }
             return unsupported(what(
                 "an algorithm gives it values, which the run-time codec \
                  doesn't record in the table, as it runs no algorithms: \
@@ -4583,18 +4615,13 @@ impl Compiler<'_> {
         let withhold = ["withhold", "withhold-calibration"]
             .into_iter()
             .find(|r| self.resolve.is("validity-effect", r));
-        if let (Some(reading), Some(_)) =
-            (withhold, self.validity_condition(&pkey))
-        {
-            return unsupported(what(&format!(
-                "it has a ValidityCondition, and under \u{2}--resolve-open \
-                 validity-effect:{reading} a value whose condition doesn't \
-                 hold is withheld (undefined 119); what a reader in another \
-                 packet finds then is not yet supported: give \
-                 \u{1}--resolve-open validity-effect:mark-only or \
-                 \u{1}--resolve-open validity-effect:no-alarm"
-            )));
-        }
+        let withheld = match (withhold, self.validity_condition(&pkey)) {
+            (Some(reading), Some(_)) => {
+                self.withheld_across(where_, &head, reading)?;
+                true
+            }
+            _ => false,
+        };
         let (vt, initial) = self.param_value_parts(&key)?;
         let (member, mvt) = walk_members(
             &vt,
@@ -4608,11 +4635,17 @@ impl Compiler<'_> {
                 mvt.kind
             )));
         }
+        let raw = r.calibrated == Some(false)
+            && self.table_raw(&vt, &mvt, &pkey, where_, &head)?;
         let starts = initial_at(&vt, initial.as_ref(), &member);
         if starts && back > 0 {
             self.initial_in_history(where_, &head, back)?;
         }
-        let unset = if starts && back == 0 {
+        // A value the table always has, as an initialValue gives it one,
+        // reads as no value where it is withheld, or has no raw value: one
+        // no packet gave, of a type whose raw value is kept apart.
+        let rawless = raw && crate::dynxtce::interp::keeps_raw(&mvt);
+        let unset = if starts && back == 0 && !withheld && !rawless {
             Unset::Absent
         } else {
             self.unset_reading(of.ctx(), where_, &head, back)?
@@ -4622,10 +4655,136 @@ impl Compiler<'_> {
             path: member,
             unset,
             back,
+            withheld,
+            raw,
         });
         self.table_reads
             .push(crate::model::TableRead { local, node });
         Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
+    }
+
+    /// Checks that `--resolve-open withheld-across-packets` says what a
+    /// condition reading a parameter from the current value table finds
+    /// where the parameter's ValidityCondition may withhold its value
+    /// (undefined 119; `docs/cvt-design.rst`, O3): under `no-value`, the
+    /// only reading built, a value judged invalid reads as no value.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_`  - What the condition is in, for the refusal.
+    /// * `head`    - Words the refusal begins with, saying what the
+    ///               condition reads and why from the table.
+    /// * `reading` - The withhold reading of `validity-effect` in force.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, the default, naming the reading that
+    /// relaxes it and those of `validity-effect` that withhold nothing.
+    fn withheld_across(
+        &self,
+        where_: &str,
+        head: &str,
+        reading: &str,
+    ) -> Result<()> {
+        if self.resolve.is("withheld-across-packets", "no-value") {
+            return Ok(());
+        }
+        crate::resolve::rejected_offering(
+            "withheld-across-packets",
+            where_,
+            &format!(
+                "{head}; it has a ValidityCondition, and under \
+                 \u{2}--resolve-open validity-effect:{reading} a value \
+                 whose condition doesn't hold is absent to its readers as \
+                 though the packet didn't hold it, but XTCE doesn't say \
+                 what a reader in another packet finds then (undefined \
+                 119): no-value reads it as no value yet, as the \
+                 condition's no-value-yet- point decides. \
+                 \u{1}--resolve-open validity-effect:mark-only and \
+                 \u{1}--resolve-open validity-effect:no-alarm withhold \
+                 nothing"
+            ),
+            &["no-value"],
+        )
+    }
+
+    /// Says whether a condition that compares a parameter's raw value
+    /// (useCalibratedValue false), read from the current value table,
+    /// reads a raw value apart from the value, and checks that
+    /// `--resolve-open` reads what XTCE leaves open about it: for a value
+    /// no packet gave, which has no raw value until something encodes it,
+    /// `raw-of-unencoded` (incomplete 35; `docs/cvt-design.rst`, O5);
+    /// for a parameter whose type has no data encoding, `raw-no-encoding`
+    /// (incomplete 31). A raw value that is the value itself, as an
+    /// uncalibrated integer's is, needs neither.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The parameter's type.
+    /// * `mvt`    - The type of the member or element compared, or the
+    ///              parameter's.
+    /// * `pkey`   - The parameter's name, for messages.
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why from the table.
+    ///
+    /// # Returns
+    ///
+    /// Whether it reads a raw value kept apart from the value.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under either point's `reject`, the default, naming
+    /// the reading that relaxes it; as [`raw_form`]'s.
+    fn table_raw(
+        &self,
+        vt: &VType,
+        mvt: &VType,
+        pkey: &str,
+        where_: &str,
+        head: &str,
+    ) -> Result<bool> {
+        if self.unencoded_value(vt) {
+            if self.resolve.is("raw-no-encoding", "calibrated-as-raw") {
+                return Ok(false);
+            }
+            return crate::resolve::rejected_offering(
+                "raw-no-encoding",
+                where_,
+                &format!(
+                    "{head}; it compares its raw value (useCalibratedValue \
+                     false), and its type has no data encoding, so XTCE \
+                     doesn't say what its raw value is (incomplete 31)"
+                ),
+                &["calibrated-as-raw"],
+            );
+        }
+        if raw_is_value(mvt, &self.resolve)
+            || !matches!(raw_form(mvt, pkey, where_)?, RawForm::Kept(_))
+        {
+            return Ok(false);
+        }
+        // A raw value worked out from the value, as a boolean's on an
+        // integer encoding is, every value has.
+        if !crate::dynxtce::interp::keeps_raw(mvt)
+            || self.resolve.is("raw-of-unencoded", "no-value")
+        {
+            return Ok(true);
+        }
+        crate::resolve::rejected_offering(
+            "raw-of-unencoded",
+            where_,
+            &format!(
+                "{head}; it compares its raw value (useCalibratedValue \
+                 false), which differs from its value, and a value no \
+                 packet gave, such as its initialValue or one the program \
+                 set, has none until something encodes it, and XTCE \
+                 doesn't say what a reader finds then (incomplete 35): \
+                 no-value reads it as no value yet, as the condition's \
+                 no-value-yet- point decides"
+            ),
+            &["no-value"],
+        )
     }
 
     /// Checks that `--resolve-open initial-in-history` says whether a

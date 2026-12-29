@@ -13706,6 +13706,15 @@ typedef struct xtce_dyn_result {
 /* The buffer given for an entry's bytes is shorter than the `n` bytes its
  * value and raw value take. */
 #define XTCE_DYN_ERROR_CVT_ENTRY_ROOM 83
+/* The save is of a table of the mission read with other --resolve-open
+ * readings: `n` is the place of the first point whose reading differs,
+ * from 0, in the list of points --resolve-open takes, which is
+ * alphabetical.  The `why` of xtce_dyn_cvt_restored names the point and
+ * both readings. */
+#define XTCE_DYN_ERROR_CVT_READINGS 84
+/* Two rooms given to xtce_dyn_mission_read_table name the same parameter:
+ * `n` is the second's place among them, from 0. */
+#define XTCE_DYN_ERROR_ROOM_TWICE 85
 
 /* What is wrong in bytes given as a save, in the `packet` of a result of
  * XTCE_DYN_ERROR_CVT_FORMAT. */
@@ -13725,6 +13734,9 @@ typedef struct xtce_dyn_result {
 #define XTCE_DYN_SAVE_TEXT 6
 /* Bytes after the last entry the save counts. */
 #define XTCE_DYN_SAVE_TRAILING 7
+/* A --resolve-open point or reading this library doesn't have, or a point
+ * given a second time: a save another tcs-xtce made. */
+#define XTCE_DYN_SAVE_POINT 8
 
 /* Whether a table's slot holds a value, and of which kind: an
  * xtce_dyn_table_entry's `state`. */
@@ -13783,6 +13795,11 @@ typedef struct xtce_dyn_result {
  * type holding an array with no largest count may be decoded alone.
  * Without it, nothing allocates once the mission is read. */
 #define XTCE_DYN_DYNAMIC_ALLOCATIONS 1u
+
+/* The history depth xtce_dyn_mission_read_schema and the functions before
+ * it read a mission with: the most values before the latest a condition
+ * may read from a current value table by a negative `instance`. */
+#define XTCE_DYN_HISTORY_DEPTH 1024u
 
 /* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
  * set, but slot `n`, of an earlier copy with nothing set, isn't. */
@@ -14117,6 +14134,92 @@ xtce_dyn_result xtce_dyn_mission_read_schema(xtce_dyn_documents docs,
 		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
 		(resolve), (matched), (allowed), (flags), (leap),           \
 		(schema_dir), (out), (err))
+
+/* The room, in bytes, a program states for a session variable's string or
+ * binary value: a parameter whose type has no data encoding, which no
+ * packet holds, and whose value nothing else bounds. */
+typedef struct xtce_dyn_session_room {
+	/* The parameter's path, such as "/S/Name", as UTF-8. */
+	const char* path;
+	/* The room, in bytes; a string's in bytes of UTF-8. */
+	size_t bytes;
+} xtce_dyn_session_room;
+
+/* Rooms to give: `len` of them at `ptr`, or none where `ptr` is NULL. */
+typedef struct xtce_dyn_session_rooms {
+	/* The first room, or NULL for none. */
+	const xtce_dyn_session_room* ptr;
+	/* How many rooms there are. */
+	size_t len;
+} xtce_dyn_session_rooms;
+
+/** Reads and resolves a mission from documents in memory, as
+ * xtce_dyn_mission_read_schema does, with the room of each session
+ * variable's string or binary value that nothing else bounds, and how
+ * many values before the latest a current value table keeps; called as
+ * (docs, n, resolve, matched, allowed, flags, leap, schema_dir, rooms,
+ * n_rooms, history_depth, out, err), where `rooms` is an array of
+ * `n_rooms` xtce_dyn_session_room, or NULL for none.
+ *
+ * @param docs           The documents, with their names, in the order
+ *                       they build on one another.
+ * @param resolve        A --resolve-open value, or NULL for the defaults.
+ * @param matched        A --match-implementation value, or NULL for none.
+ * @param allowed        An --allow-behaviour value, or NULL for none.
+ * @param flags          XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param leap           The text of a leap-seconds.list, or NULL for the
+ *                       table built in.
+ * @param schema_dir     The directory to look for the schema in first,
+ *                       or NULL, as xtce_dyn_mission_read_schema takes
+ *                       it.
+ * @param rooms          The room of each session variable's string or
+ *                       binary value that its type doesn't bound, by its
+ *                       parameter's path.  Such a value takes its room,
+ *                       in order, from its type's SizeRangeInCharacters
+ *                       maxInclusive under --resolve-open
+ *                       size-range:characters, four bytes a character;
+ *                       from the room given here; or, with
+ *                       XTCE_DYN_DYNAMIC_ALLOCATIONS, from nothing,
+ *                       starting empty and growing.  Without any, the
+ *                       mission is refused, naming each such parameter;
+ *                       a path that names no parameter, or one whose
+ *                       value takes its room from elsewhere, is refused
+ *                       too.
+ * @param history_depth  The most values before the latest a condition may
+ *                       read from a current value table by a negative
+ *                       `instance`; XTCE_DYN_HISTORY_DEPTH is the default
+ *                       the other read functions use.  A document that
+ *                       reaches further is refused.
+ * @param out            Where the mission goes, to free with
+ *                       xtce_dyn_mission_free; NULL on failure.
+ * @param err            Where why it couldn't be read goes on failure, to
+ *                       free with xtce_dyn_read_error_free, or NULL; NULL
+ *                       on success.
+ * @return               As xtce_dyn_mission_read_schema's, and
+ *                       XTCE_DYN_STATUS_ARGUMENT for a room's path that
+ *                       isn't UTF-8 (XTCE_DYN_ERROR_NOT_UTF8) or that an
+ *                       earlier room names (XTCE_DYN_ERROR_ROOM_TWICE). */
+xtce_dyn_result xtce_dyn_mission_read_table(xtce_dyn_documents docs,
+					    const char* resolve,
+					    const char* matched,
+					    const char* allowed,
+					    uint32_t flags,
+					    const char* leap,
+					    const char* schema_dir,
+					    xtce_dyn_session_rooms rooms,
+					    uint32_t history_depth,
+					    xtce_dyn_mission** out,
+					    xtce_dyn_read_error** err);
+#define xtce_dyn_mission_read_table(docs, n, resolve, matched, allowed,     \
+				    flags, leap, schema_dir, rooms,         \
+				    n_rooms, history_depth, out, err)       \
+	xtce_dyn_mission_read_table(                                        \
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
+		(resolve), (matched), (allowed), (flags), (leap),           \
+		(schema_dir),                                               \
+		XTCE_LIT_(xtce_dyn_session_rooms, (rooms),                  \
+			  (size_t)(n_rooms)),                               \
+		(history_depth), (out), (err))
 
 /** Gives the number of issues a read error holds.
  *
@@ -17748,13 +17851,6 @@ xtce_dyn_datum xtce_dyn_bytes_datum(xtce_dyn_kind kind, xtce_bytes_ref bytes);
 
 /* --- current value tables --- */
 
-/* What a program states, when a table is made, that the mission can't say
- * about the table's room: nothing yet. */
-typedef struct xtce_dyn_cvt_limits {
-	/* Room for what a later version adds; 0. */
-	uint64_t reserved[4];
-} xtce_dyn_cvt_limits;
-
 /* One slot's entry, copied out of a table: its value, raw value and
  * record.  Its bytes are in the buffer the caller gave. */
 typedef struct xtce_dyn_table_entry {
@@ -17801,15 +17897,12 @@ typedef struct xtce_dyn_table_entry {
  * earlier values the mission's references read, so that nothing the table
  * does afterwards allocates.
  *
- * @param m       The mission.
- * @param limits  What the program states about the table's room, or NULL
- *                for nothing.
- * @param out     Where the table goes, to free with xtce_dyn_cvt_free;
- *                NULL on failure.
- * @return        Success, XTCE_DYN_STATUS_TABLE, or
- *                XTCE_DYN_STATUS_INTERNAL. */
+ * @param m    The mission.
+ * @param out  Where the table goes, to free with xtce_dyn_cvt_free; NULL
+ *             on failure.
+ * @return     Success, XTCE_DYN_STATUS_TABLE, or
+ *             XTCE_DYN_STATUS_INTERNAL. */
 xtce_dyn_result xtce_dyn_cvt_new(const xtce_dyn_mission* m,
-				 const xtce_dyn_cvt_limits* limits,
 				 xtce_dyn_cvt** out);
 
 /** Frees a current value table.
@@ -17924,30 +18017,29 @@ xtce_dyn_result xtce_dyn_cvt_save(const xtce_dyn_cvt* t, xtce_bytes_mut buf,
 /** Makes a current value table from a save of one, as xtce_dyn_cvt_save
  * wrote it: each saved entry with its value, raw value and record, of
  * origin XTCE_DYN_ORIGIN_RESTORE; every other entry as xtce_dyn_cvt_new
- * makes it; called as (m, limits, bytes, n, out, why, why_cap, why_len).
+ * makes it; called as (m, bytes, n, out, why, why_cap, why_len).
  *
- * @param m        The mission, whose documents must be those the save was
- *                 made with.
- * @param limits   As xtce_dyn_cvt_new's.
+ * @param m        The mission, whose documents and --resolve-open
+ *                 readings must be those the save was made with.
  * @param bytes    The save.
  * @param out      Where the table goes, to free with xtce_dyn_cvt_free;
  *                 NULL on failure.
  * @param why      Where the whole message goes on failure, as snprintf
  *                 writes it, naming both digests of a save of another
- *                 mission.
+ *                 mission, or the point and both readings of one made
+ *                 under other readings.
  * @param why_len  Where the bytes the whole message takes go, without its
  *                 NUL, or NULL.
  * @return         Success; XTCE_DYN_STATUS_TABLE for bytes that aren't a
- *                 save, a save of another version of the format, or of
- *                 another mission; XTCE_DYN_STATUS_SET for a saved value
- *                 its slot refuses. */
+ *                 save, a save of another version of the format, of
+ *                 another mission, or of the mission read with other
+ *                 --resolve-open readings; XTCE_DYN_STATUS_SET for a
+ *                 saved value its slot refuses. */
 xtce_dyn_result xtce_dyn_cvt_restored(const xtce_dyn_mission* m,
-				      const xtce_dyn_cvt_limits* limits,
 				      xtce_bytes_ref bytes, xtce_dyn_cvt** out,
 				      xtce_bytes_mut why, size_t* why_len);
-#define xtce_dyn_cvt_restored(m, limits, bytes, n, out, why, why_cap,    \
-			      why_len)                                   \
-	xtce_dyn_cvt_restored((m), (limits), XTCE_REF0(bytes, n), (out), \
+#define xtce_dyn_cvt_restored(m, bytes, n, out, why, why_cap, why_len) \
+	xtce_dyn_cvt_restored((m), XTCE_REF0(bytes, n), (out),        \
 			      XTCE_MUTN_(why, why_cap), (why_len))
 
 /** Unpacks a packet as xtce_dyn_unpack does, reading each value a
@@ -19002,6 +19094,12 @@ public:
 	 *                 first, as --schema-dir names one, or nullptr to
 	 *                 look only in the user's data directory and a
 	 *                 checkout's references/.
+	 * @param rooms    The room, in bytes, of each session variable's
+	 *                 string or binary value that its type doesn't
+	 *                 bound, by its parameter's path, as
+	 *                 xtce_dyn_mission_read_table takes them.
+	 * @param depth    The most values before the latest a condition may
+	 *                 read from a current value table.
 	 * @return         The mission, or why it couldn't be read, with
 	 *                 each issue and where it is. */
 	static Result<Mission>
@@ -19011,7 +19109,9 @@ public:
 	     const char* matched = nullptr,
 	     std::span<const char* const> names = {},
 	     const char* allowed = nullptr,
-	     const char* schemas = nullptr) {
+	     const char* schemas = nullptr,
+	     std::span<const xtce_dyn_session_room> rooms = {},
+	     std::uint32_t depth = XTCE_DYN_HISTORY_DEPTH) {
 		std::vector<xtce_dyn_document> d;
 		for (std::size_t i = 0; i < docs.size(); i++)
 			d.push_back(XTCE_DYN_DOC(
@@ -19026,9 +19126,11 @@ public:
 			dynamic == DynamicAllocations::On
 				? XTCE_DYN_DYNAMIC_ALLOCATIONS
 				: 0;
-		xtce_dyn_result r = xtce_dyn_mission_read_schema(
+		xtce_dyn_result r = xtce_dyn_mission_read_table(
 			d.empty() ? &none : d.data(), d.size(), resolve,
-			matched, allowed, flags, nullptr, schemas, &m, &e);
+			matched, allowed, flags, nullptr, schemas,
+			rooms.empty() ? nullptr : rooms.data(), rooms.size(),
+			depth, &m, &e);
 		if (r.status != XTCE_DYN_STATUS_OK) {
 			Error err(r, e);
 			xtce_dyn_read_error_free(e);
@@ -21497,7 +21599,7 @@ public:
 	 * @return   The table, or why it couldn't be made. */
 	static Result<Cvt> make(const Mission& m) {
 		xtce_dyn_cvt* t = nullptr;
-		xtce_dyn_result r = xtce_dyn_cvt_new(m.get(), nullptr, &t);
+		xtce_dyn_result r = xtce_dyn_cvt_new(m.get(), &t);
 		if (r.status != XTCE_DYN_STATUS_OK)
 			return std::unexpected(Error(r));
 		return Cvt(t);
@@ -21505,20 +21607,21 @@ public:
 
 	/** Makes a table from a save of one, as save() wrote it.
 	 *
-	 * @param m      The mission, whose documents must be those the save
-	 *               was made with.
+	 * @param m      The mission, whose documents and --resolve-open
+	 *               readings must be those the save was made with.
 	 * @param bytes  The save.
 	 * @return       The table, or why it couldn't be made, with the whole
 	 *               message, which names both digests of a save of
-	 *               another mission. */
+	 *               another mission, or the point and both readings of
+	 *               one made under other readings. */
 	static Result<Cvt> restored(const Mission& m,
 				    std::span<const std::uint8_t> bytes) {
 		auto t = look<xtce_dyn_cvt*>([&](xtce_dyn_cvt** out, char* b,
 						 std::size_t n,
 						 std::size_t* len) {
-			return xtce_dyn_cvt_restored(m.get(), nullptr,
-						     bytes.data(), bytes.size(),
-						     out, b, n, len);
+			return xtce_dyn_cvt_restored(m.get(), bytes.data(),
+						     bytes.size(), out, b, n,
+						     len);
 		});
 		if (!t) return std::unexpected(std::move(t.error()));
 		return Cvt(*t);

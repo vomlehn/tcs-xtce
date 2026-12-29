@@ -379,9 +379,14 @@ a table from a save, rather than the sketch's <tt class="docutils literal"><span
 the C, C++ and Python interfaces (<a class="reference internal" href="#the-interface">The interface</a>; the C entry is
 <tt class="docutils literal">xtce_dyn_table_entry</tt>, as <tt class="docutils literal">xtce_dyn_entry</tt> names a container's
 entry already, and the C table keeps its mission, so its functions
-take no mission but the <tt class="docutils literal">_with</tt> ones and <tt class="docutils literal">xtce_dyn_cvt_restored</tt>); what
-O3, O5 and O6 decide is still refused, as the manual's reading of
-undefined 168 lists. The
+take no mission but the <tt class="docutils literal">_with</tt> ones and <tt class="docutils literal">xtce_dyn_cvt_restored</tt>);
+and, after the user's decisions of 2026-12-28, the points O3, O5 and O6
+as <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> options (undefined 119, incomplete 35 and
+undefined 185), with <tt class="docutils literal"><span class="pre">withheld-across-packets:no-value</span></tt> and
+<tt class="docutils literal"><span class="pre">raw-of-unencoded:no-value</span></tt> built and the other readings refused as
+not implemented, the room of session variables as <a class="reference internal" href="#d5">D5</a> now says, a
+bound on how far back the rings reach (<a class="reference internal" href="#instances-and-history">Instances and history</a>), and
+saves bound to the <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> readings too (<a class="reference internal" href="#d8">D8</a>). The
 user approved writing it on 2026-12-26 and, the same day, decided its
 design choices (<a class="reference internal" href="#design-decisions">Design decisions</a>, D1-D9) and its UAC points
 (<a class="reference internal" href="#points-decided">Points decided</a>, O1-O7: where XTCE is undefined, incomplete,
@@ -716,10 +721,10 @@ as now. A string or binary <em>session variable</em> has no encoding to
 give one; today its room is zero, so it can hold nothing. Room for
 it comes from, in order: its type's <tt class="docutils literal">SizeRangeInCharacters</tt>
 maximum, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt> only (four
-bytes a character in UTF-8); else a size the program states in the
-table's limits for that parameter; else dynamic allocations. Without
-any of them, a condition or set that reaches such a value is refused
-when the table is made, naming the parameter and the three ways
+bytes a character in UTF-8); else a size in bytes the program states
+for that parameter when the mission is read (<tt class="docutils literal"><span class="pre">Options::session_room</span></tt>);
+else dynamic allocations. Without any of them, the mission is refused
+when it is read, naming every such parameter and the three ways
 (<a class="reference internal" href="#d5">D5</a>). A value longer than its room is refused when it is
 recorded, as <tt class="docutils literal"><span class="pre">Store::set</span></tt> refuses one now, and never cut short.</li>
 <li><strong>Arrays with no largest size</strong> have no slots and are kept whole, as
@@ -873,6 +878,12 @@ parameter, found when the mission is read; <tt class="docutils literal">Paramete
 values). A ring holds values, raw values where kept, times and
 validity, each in room made with the table; a string or binary value
 has its slot's room in every place of the ring.</p>
+<p>How deep a ring may be is bounded when the mission is read, as the
+user decided on 2026-12-28 (Q-342-2): <tt class="docutils literal"><span class="pre">Options::history_depth</span></tt>, 1024
+by default (<tt class="docutils literal">HISTORY_DEPTH</tt>), so that a ring of the largest field the
+codec lays out, 64 KiB, stays within 64 MiB, and a slip such as
+<tt class="docutils literal"><span class="pre">instance=&quot;-1000000&quot;</span></tt> is refused, naming the option that raises the
+bound, rather than made.</p>
 <p>A negative instance read before that many values have come has no
 value yet (<a class="reference internal" href="#no-value-yet-and-initial-values">No value yet, and initial values</a>); whether an
 <tt class="docutils literal">initialValue</tt> is one of those values is <tt class="docutils literal"><span class="pre">initial-in-history</span></tt>'s
@@ -993,17 +1004,11 @@ the values of the parameters flagged to persist in the same way.</p>
 <p>A sketch, not final; names follow <tt class="docutils literal">dynxtce</tt>'s and <a class="reference internal" href="#d1">D1</a>'s.</p>
 <p>Rust:</p>
 <pre class="literal-block">
-/// What the mission can't say about the table's room.
-pub struct CvtLimits {
-    /// Room for session strings and binary values (see D5),
-    /// given at setup.
-    pub session_room: Vec&lt;(SlotId, usize)&gt;,
-    ...
-}
-
 impl Mission {
-    /// Makes a table with every entry and ring it will need.
-    pub fn cvt(&amp;self, limits: &amp;CvtLimits) -&gt; Result&lt;Cvt, CvtError&gt;;
+    /// Makes a table with every entry and ring it will need, the
+    /// room of session strings and binary values (see D5) given
+    /// when the mission was read.
+    pub fn cvt(&amp;self) -&gt; Result&lt;Cvt, CvtError&gt;;
     /// Decodes as unpack does, reading the table where the
     /// packet doesn't hold a parameter.
     pub fn unpack_with(&amp;self, node: NodeId, bytes: &amp;[u8],
@@ -1054,7 +1059,7 @@ gives back the lock it needs (<a class="reference internal" href="#thread-safety
 out, a string's or binary value's bytes into the caller's buffer:</p>
 <pre class="literal-block">
 xtce_dyn_result xtce_dyn_cvt_new(const xtce_dyn_mission *m,
-        const xtce_dyn_cvt_limits *limits, xtce_dyn_cvt **out);
+        xtce_dyn_cvt **out);
 xtce_dyn_result xtce_dyn_unpack_with(const xtce_dyn_mission *m,
         xtce_dyn_node n, const uint8_t *data, size_t len,
         const xtce_dyn_cvt *t, xtce_dyn_scratch *s,
@@ -1209,7 +1214,7 @@ beside it the Green Book's &quot;conceptual value table&quot; and COSMOS's
 ground systems learns what the three letters stand for. The options
 were (1) <tt class="docutils literal">ValueTable</tt>; (2) <tt class="docutils literal">CurrentValues</tt>; (3) <tt class="docutils literal">Cvt</tt>; (4)
 <tt class="docutils literal">LastValues</tt>, after Yamcs. The types around it take the name too:
-<tt class="docutils literal">CvtLimits</tt>, <tt class="docutils literal">CvtError</tt>, <tt class="docutils literal">CvtRead</tt>, <tt class="docutils literal">CvtSnapshot</tt>, and
+<tt class="docutils literal">CvtError</tt>, <tt class="docutils literal">CvtRead</tt>, <tt class="docutils literal">CvtSnapshot</tt>, and
 <tt class="docutils literal">xtce_dyn_cvt</tt> in C.</dd>
 </dl>
 <dl class="docutils" id="d2">
@@ -1239,11 +1244,23 @@ none, or an allocation per swap.</dd>
 <dl class="docutils" id="d5">
 <dt>D5. <strong>Room for session strings and binary values.</strong> Decided 2026-12-26,</dt>
 <dd>as recommended: from <tt class="docutils literal">SizeRangeInCharacters</tt> under
-<tt class="docutils literal"><span class="pre">size-range:characters</span></tt>, else a size in <tt class="docutils literal">CvtLimits</tt>, else
-dynamic allocations, else refused when the table is made, the
-refusal naming all three. The alternative, room for the longest
-literal the document gives the parameter, would let a later set
-fail at run time.</dd>
+<tt class="docutils literal"><span class="pre">size-range:characters</span></tt>, else a size the program states, else
+dynamic allocations, else refused, the refusal naming all three.
+The alternative, room for the longest literal the document gives the
+parameter, would let a later set fail at run time. Where the stated
+size lives was decided on 2026-12-28 (Q-D5-room, option 2), and is
+built: in the read-time <tt class="docutils literal"><span class="pre">Options::session_room</span></tt>, by the
+parameter's path, in bytes (of UTF-8 for a string), not in a
+<tt class="docutils literal">CvtLimits</tt> given when the table is made. The scratch stores,
+which are made when the mission is read, need the room too, and so
+a size given only to the table would have left them to allocate as
+a value arrived. Every unbounded session variable without a room is
+refused when the mission is read, whether or not anything reads or
+sets it, as the table gives it an entry either way; a room for a
+path that names no parameter, or for one that takes its room from
+elsewhere, is refused too. <tt class="docutils literal">CvtLimits</tt>, left with nothing to say,
+is gone, and <tt class="docutils literal"><span class="pre">Mission::cvt</span></tt> and <tt class="docutils literal"><span class="pre">Mission::cvt_restored</span></tt> take no
+limits.</dd>
 </dl>
 <dl class="docutils" id="d6">
 <dt>D6. <strong>Archived data.</strong> Decided 2026-12-26: (1), no flag; a program</dt>
@@ -1260,7 +1277,12 @@ settled when it is built.</dd>
 <dl class="docutils" id="d8">
 <dt>D8. <strong>Persistence.</strong> Decided 2026-12-26: (1), save and restore as</dt>
 <dd><a class="reference internal" href="#persistence">Persistence</a> describes, bound to the mission's digest, built in a
-phase after the table. The other options were (2) the same, built
+phase after the table. On 2026-12-28 the user decided (Q-343-2) that
+a save is bound to the <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> readings the mission was
+read with as well: the save's header names each point's reading,
+and whether a <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt> pin chose it, and a restore under
+any other reading is refused (<tt class="docutils literal"><span class="pre">CvtError::Readings</span></tt>), as a reading
+can change what a saved value means. Format version 2 carries them. The other options were (2) the same, built
 with the table, and (3) none, the documentation saying tcs-xtce
 keeps nothing across a restart. Keying saved entries by name, so
 that a save survives an edited document, is possible later; it
@@ -1292,8 +1314,10 @@ restrictive one, <tt class="docutils literal">reject</tt>: it refuses a document
 the point, naming the option that relaxes it.</li>
 </ul>
 <p>The user decided all seven on 2026-12-26. Each below gives the point,
-its readings with the default first, and its sources. Points marked
-new get an issue number when they are built. What Yamcs does is from
+its readings with the default first, and its sources. The issue each
+new point belongs to was decided on 2026-12-28 (Q-340-1): O3 a point
+of undefined 119, O4 one of undefined 37, O5 the new incomplete 35,
+and O6 the new undefined 185. What Yamcs does is from
 the sources of Yamcs 5.14.2 (tag <tt class="docutils literal"><span class="pre">yamcs-5.14.2</span></tt>, <a class="reference internal" href="#references">References</a>),
 named by file and method, in this document's words; it is given as
 another implementation's behaviour, which tcs-xtce follows only where a

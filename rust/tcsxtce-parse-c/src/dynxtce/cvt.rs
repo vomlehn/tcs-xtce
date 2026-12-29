@@ -14,9 +14,10 @@ use std::sync::Arc;
 
 use safer_ffi::prelude::*;
 use tcsxtce_parse::dynxtce::{
-    Cvt, CvtError, CvtLimits, CvtLook, Datum, Entry, Measured, Mission, Origin,
-    RawValue, SaveFormatError, State, Time, Validity, WIDE_BYTES,
+    Cvt, CvtError, CvtLook, Datum, Entry, Measured, Mission, Origin, RawValue,
+    SaveFormatError, State, Time, Validity, WIDE_BYTES,
 };
+use tcsxtce_parse::resolve::ISSUES;
 use tcsxtce_parse::setting::Spelling;
 
 use super::{
@@ -65,6 +66,12 @@ pub const XTCE_DYN_ERROR_CVT_POISONED: i32 = 82;
 /// The buffer given for an entry's bytes is shorter than the `n` bytes
 /// its value and raw value take.
 pub const XTCE_DYN_ERROR_CVT_ENTRY_ROOM: i32 = 83;
+/// The save is of a table of the mission read with other
+/// `--resolve-open` readings: `n` is the place of the first point whose
+/// reading differs, from 0, in the list of points `--resolve-open` takes,
+/// which is alphabetical. The `why` of `xtce_dyn_cvt_restored` names the
+/// point and both readings.
+pub const XTCE_DYN_ERROR_CVT_READINGS: i32 = 84;
 
 /// The bytes don't start with a save's mark.
 pub const XTCE_DYN_SAVE_MARK: i32 = 0;
@@ -82,6 +89,9 @@ pub const XTCE_DYN_SAVE_TAG: i32 = 5;
 pub const XTCE_DYN_SAVE_TEXT: i32 = 6;
 /// Bytes after the last entry the save counts.
 pub const XTCE_DYN_SAVE_TRAILING: i32 = 7;
+/// A `--resolve-open` point or reading this library doesn't have, or a
+/// point given a second time: a save another tcs-xtce made.
+pub const XTCE_DYN_SAVE_POINT: i32 = 8;
 
 /// Nothing has given the slot a value, and it has no initialValue.
 pub const XTCE_DYN_STATE_UNSET: i32 = 0;
@@ -111,16 +121,6 @@ pub const XTCE_DYN_VALIDITY_UNJUDGED: i32 = 0;
 pub const XTCE_DYN_VALIDITY_VALID: i32 = 1;
 /// The ValidityCondition didn't hold.
 pub const XTCE_DYN_VALIDITY_INVALID: i32 = 2;
-
-/// What a program states, when a table is made, that the mission can't
-/// say about the table's room: nothing yet, as Rust's `CvtLimits`.
-#[derive_ReprC]
-#[repr(C)]
-#[derive(Debug, Clone, Copy, Default)]
-pub struct xtce_dyn_cvt_limits {
-    /// Room for what a later version adds; 0.
-    pub reserved: [u64; 4],
-}
 
 /// A current value table: the latest value of every slot of a mission,
 /// with what recorded it and when. Any number of threads may use it at
@@ -183,12 +183,12 @@ pub struct xtce_dyn_table_entry<'a> {
 ///
 /// Whether it is.
 pub(super) fn is_cvt_error(e: i32) -> bool {
-    (XTCE_DYN_ERROR_CVT_NO_PACKET..=XTCE_DYN_ERROR_CVT_ENTRY_ROOM).contains(&e)
+    (XTCE_DYN_ERROR_CVT_NO_PACKET..=XTCE_DYN_ERROR_CVT_READINGS).contains(&e)
 }
 
 /// Each kind of save format error, in the order of the `XTCE_DYN_SAVE_`
 /// codes.
-const SAVE_ERRORS: [SaveFormatError; 8] = [
+const SAVE_ERRORS: [SaveFormatError; 9] = [
     SaveFormatError::Mark,
     SaveFormatError::Short,
     SaveFormatError::Slot,
@@ -197,6 +197,7 @@ const SAVE_ERRORS: [SaveFormatError; 8] = [
     SaveFormatError::Tag,
     SaveFormatError::Text,
     SaveFormatError::Trailing,
+    SaveFormatError::Point,
 ];
 
 /// Gives the `XTCE_DYN_ORIGIN_` code of an origin.
@@ -308,6 +309,14 @@ fn cvt_result(m: &Mission, e: &CvtError) -> xtce_dyn_result {
             mission,
             ..fail(XTCE_DYN_STATUS_TABLE, XTCE_DYN_ERROR_CVT_DIGEST)
         },
+        CvtError::Readings { point, .. } => xtce_dyn_result {
+            mission,
+            n: ISSUES
+                .iter()
+                .position(|i| i.tag == *point)
+                .unwrap_or(usize::MAX),
+            ..fail(XTCE_DYN_STATUS_TABLE, XTCE_DYN_ERROR_CVT_READINGS)
+        },
         CvtError::Format { at, why } => xtce_dyn_result {
             n: *at,
             packet: SAVE_ERRORS
@@ -410,6 +419,20 @@ pub(super) fn describe_cvt(
             f.write_str(
                 "; restore it with the documents it was saved with \
                  (xtce_dyn_cvt_restored's why names both digests)",
+            )
+        }
+        XTCE_DYN_ERROR_CVT_READINGS => {
+            f.write_str(
+                "the save is of a table of the mission read with other \
+                 --resolve-open readings than it is read with now",
+            )?;
+            if let Some(i) = ISSUES.get(r.n) {
+                write!(f, ": the first that differs is {}'s", i.tag)?;
+            }
+            f.write_str(
+                "; restore it into the mission read with the readings it \
+                 was saved with (xtce_dyn_cvt_restored's why names both \
+                 readings)",
             )
         }
         XTCE_DYN_ERROR_CVT_ORIGIN => write!(
@@ -583,11 +606,9 @@ fn empty_entry() -> xtce_dyn_table_entry<'static> {
 ///
 /// # Arguments
 ///
-/// * `m`      - The mission.
-/// * `limits` - What the program states about the table's room, or NULL
-///              for nothing.
-/// * `out`    - Where the table goes, to free with `xtce_dyn_cvt_free`;
-///              NULL on failure.
+/// * `m`   - The mission.
+/// * `out` - Where the table goes, to free with `xtce_dyn_cvt_free`; NULL
+///           on failure.
 ///
 /// # Returns
 ///
@@ -595,25 +616,21 @@ fn empty_entry() -> xtce_dyn_table_entry<'static> {
 #[ffi_export]
 pub fn xtce_dyn_cvt_new(
     m: &xtce_dyn_mission,
-    limits: Option<&xtce_dyn_cvt_limits>,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_cvt>>>,
 ) -> xtce_dyn_result {
     let out = out.write(None);
-    super::guard(move || {
-        let _ = limits;
-        match m.m.cvt(&CvtLimits::default()) {
-            Ok(t) => {
-                *out = Some(
-                    Box::new(xtce_dyn_cvt {
-                        t,
-                        m: Arc::clone(&m.m),
-                    })
-                    .into(),
-                );
-                OK
-            }
-            Err(e) => cvt_result(&m.m, &e),
+    super::guard(move || match m.m.cvt() {
+        Ok(t) => {
+            *out = Some(
+                Box::new(xtce_dyn_cvt {
+                    t,
+                    m: Arc::clone(&m.m),
+                })
+                .into(),
+            );
+            OK
         }
+        Err(e) => cvt_result(&m.m, &e),
     })
 }
 
@@ -886,25 +903,25 @@ pub fn xtce_dyn_cvt_save(
 ///
 /// # Arguments
 ///
-/// * `m`       - The mission, whose documents must be those the save was
-///               made with.
-/// * `limits`  - As `xtce_dyn_cvt_new`'s.
+/// * `m`       - The mission, whose documents and `--resolve-open`
+///               readings must be those the save was made with.
 /// * `bytes`   - The save.
 /// * `out`     - Where the table goes, to free with `xtce_dyn_cvt_free`;
 ///               NULL on failure.
 /// * `why`     - Where the whole message goes on failure, naming both
-///               digests of a save of another mission.
+///               digests of a save of another mission, or the point and
+///               both readings of one made under other readings.
 /// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
 ///
 /// Success; `XTCE_DYN_STATUS_TABLE` for bytes that aren't a save, a save
-/// of another version of the format, or of another mission;
+/// of another version of the format, of another mission, or of the
+/// mission read with other `--resolve-open` readings;
 /// `XTCE_DYN_STATUS_SET` for a saved value its slot refuses.
 #[ffi_export]
 pub fn xtce_dyn_cvt_restored(
     m: &xtce_dyn_mission,
-    limits: Option<&xtce_dyn_cvt_limits>,
     bytes: c_slice::Ref<'_, u8>,
     out: Out<'_, Option<repr_c::Box<xtce_dyn_cvt>>>,
     why: c_slice::Mut<'_, u8>,
@@ -912,24 +929,21 @@ pub fn xtce_dyn_cvt_restored(
 ) -> xtce_dyn_result {
     let out = out.write(None);
     let told = Told::new(why, why_len);
-    super::guard(move || {
-        let _ = limits;
-        match m.m.cvt_restored(&CvtLimits::default(), bytes.as_slice()) {
-            Ok(t) => {
-                *out = Some(
-                    Box::new(xtce_dyn_cvt {
-                        t,
-                        m: Arc::clone(&m.m),
-                    })
-                    .into(),
-                );
-                tell(told, &"");
-                OK
-            }
-            Err(e) => {
-                tell(told, &Said { m: &m.m, e: &e });
-                cvt_result(&m.m, &e)
-            }
+    super::guard(move || match m.m.cvt_restored(bytes.as_slice()) {
+        Ok(t) => {
+            *out = Some(
+                Box::new(xtce_dyn_cvt {
+                    t,
+                    m: Arc::clone(&m.m),
+                })
+                .into(),
+            );
+            tell(told, &"");
+            OK
+        }
+        Err(e) => {
+            tell(told, &Said { m: &m.m, e: &e });
+            cvt_result(&m.m, &e)
         }
     })
 }

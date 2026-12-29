@@ -1730,6 +1730,37 @@ string or binary value needs, when the table is made; nothing the table
 does afterwards allocates, its errors included:
 <tt class="docutils literal"><span class="pre">Mission::describe_cvt_into</span></tt> writes an error's message, naming the
 slot by its path, into the caller's buffer.</p>
+<p><strong>Session variables.</strong> A parameter whose type has no data encoding is
+one no packet holds, a session variable (660.1-G-2, 5.10, p. 5-30), and the
+table gives it an entry like any other. Its value's room is known from
+its type, but for a string or binary value nothing in the type may
+bound: a string type without a <tt class="docutils literal">SizeRangeInCharacters</tt> <tt class="docutils literal">maxInclusive</tt>
+(or one read without <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt>), and any
+binary type. Such a value takes its room, in order, from its type's
+<tt class="docutils literal">SizeRangeInCharacters</tt> <tt class="docutils literal">maxInclusive</tt> under <tt class="docutils literal"><span class="pre">size-range:characters</span></tt>,
+four bytes of UTF-8 a character; from <tt class="docutils literal"><span class="pre">Options::session_room</span></tt>, the room
+in bytes the program states for the parameter by its path, such as
+<tt class="docutils literal">/S/Name</tt> (a string's in bytes of UTF-8, not characters); or, with
+<tt class="docutils literal"><span class="pre">Options::dynamic_allocations</span></tt>, from nothing, starting empty and
+growing as it is set. A mission with such a value that has none of them
+is refused when it is read, naming every such parameter and the three
+ways to give it room, so that nothing allocates once the mission runs
+unless the program said it may; a stated room for a path that names no
+parameter, or for one whose value takes its room from elsewhere, is
+refused too, as a sign of a mistyped path. A value longer than its room
+is refused when it is set (<tt class="docutils literal"><span class="pre">CvtError::Set</span></tt>). C gives the rooms to
+<tt class="docutils literal">xtce_dyn_mission_read_table</tt> as an array of
+<tt class="docutils literal">xtce_dyn_session_room</tt>, and Python to <tt class="docutils literal">Mission</tt> as
+<tt class="docutils literal">session_room</tt>, a <tt class="docutils literal">dict</tt>.</p>
+<p><strong>How far back.</strong> <tt class="docutils literal"><span class="pre">Options::history_depth</span></tt> bounds how many values
+before the latest a condition may read from the table by a negative
+<tt class="docutils literal">instance</tt>, each kept in room made with the table: 1024 by default
+(<tt class="docutils literal">HISTORY_DEPTH</tt>), so that a ring of a 64 KiB field, the largest the
+codec lays out, takes at most 64 MiB, and a typing slip such as
+<tt class="docutils literal"><span class="pre">instance=&quot;-1000000&quot;</span></tt> is refused rather than allocated. A document
+that reaches further is refused when it is read, naming the option,
+which can raise or lower it (C: <tt class="docutils literal">xtce_dyn_mission_read_table</tt>'s
+<tt class="docutils literal">history_depth</tt>; Python: <tt class="docutils literal">Mission</tt>'s <tt class="docutils literal">history_depth</tt>).</p>
 <p><strong>A parameter with no value yet.</strong> A parameter with no
 <tt class="docutils literal">initialValue</tt> has no value in the table until a packet holds it or
 the program sets it. A condition that reads one is refused when the
@@ -1752,7 +1783,10 @@ to the program as an <tt class="docutils literal">Entry</tt>, in state <tt class
 have come, or <tt class="docutils literal"><span class="pre">CvtError::NotKept</span></tt> for more values back than the table
 keeps. A value further back than those that have come has none, which
 the context's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> reading decides, as above, even for a
-parameter with an <tt class="docutils literal">initialValue</tt>; whether the <tt class="docutils literal">initialValue</tt> is one
+parameter with an <tt class="docutils literal">initialValue</tt>, and a value its
+<tt class="docutils literal">ValidityCondition</tt> withheld or one with no raw value reads as none
+under the <tt class="docutils literal"><span class="pre">no-value</span></tt> readings of <tt class="docutils literal"><span class="pre">withheld-across-packets</span></tt> and
+<tt class="docutils literal"><span class="pre">raw-of-unencoded</span></tt>; whether the <tt class="docutils literal">initialValue</tt> is one
 of the earlier values is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-in-history</span></tt>'s
 (<a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>), refused by default. Under
 <tt class="docutils literal"><span class="pre">instance-zero:last</span></tt> a packet that holds such a parameter twice puts
@@ -1765,24 +1799,33 @@ implementation can or defines (XTCE 1.3 schema; CCSDS 660.1-G-2,
 the read lock and allocating nothing, the latest value of each slot of
 such a parameter that something recorded, with its raw value where it
 has one apart from it, its time, validity and sequence, after a header
-naming the format's version and the mission's digest, as
-<tt class="docutils literal"><span class="pre">xtce-digest</span></tt> computes it. <tt class="docutils literal"><span class="pre">Cvt::save_size</span></tt> gives the most bytes a
+naming the format's version, the mission's digest, as <tt class="docutils literal"><span class="pre">xtce-digest</span></tt>
+computes it, and the <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading of every point the
+mission was read with. <tt class="docutils literal"><span class="pre">Cvt::save_size</span></tt> gives the most bytes a
 save takes, known when the table is made, so that the buffer can be
 made at setup; a buffer too small is refused with
-<tt class="docutils literal"><span class="pre">CvtError::TooSmall</span></tt>, naming the size. <tt class="docutils literal"><span class="pre">Mission::cvt_restored(&amp;limits,</span>
-&amp;bytes)</tt> makes a table at setup, as <tt class="docutils literal"><span class="pre">Mission::cvt</span></tt> does, and gives it
+<tt class="docutils literal"><span class="pre">CvtError::TooSmall</span></tt>, naming the size. <tt class="docutils literal"><span class="pre">Mission::cvt_restored(&amp;bytes)</span></tt>
+makes a table at setup, as <tt class="docutils literal"><span class="pre">Mission::cvt</span></tt> does, and gives it
 the saved values, each checked as <tt class="docutils literal"><span class="pre">Cvt::set</span></tt> checks one, with the
 origin <tt class="docutils literal"><span class="pre">Origin::Restore</span></tt> and the saved time, validity and sequence;
 every other slot starts with its <tt class="docutils literal">initialValue</tt>, or no value, and the
 earlier values a negative instance reads start empty. It refuses, and
 makes no table from, a save of another mission (<tt class="docutils literal"><span class="pre">CvtError::Digest</span></tt>,
-naming both digests), of another version of the format
+naming both digests), of the mission read with other <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+readings (<tt class="docutils literal"><span class="pre">CvtError::Readings</span></tt>, naming the first point that differs
+and both readings), of another version of the format
 (<tt class="docutils literal"><span class="pre">CvtError::Version</span></tt>), bytes that aren't exactly a save
 (<tt class="docutils literal"><span class="pre">CvtError::Format</span></tt>, saying at which byte and what is wrong there),
 and a value the slot refuses (<tt class="docutils literal"><span class="pre">CvtError::Set</span></tt>). The format is
 described in <tt class="docutils literal"><span class="pre">tcsxtce-parse</span></tt>'s <tt class="docutils literal">dynxtce/persist.rs</tt>. A save is
-bound to the documents, not to the <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> readings: restore
-it into the mission read with the readings it was saved under.</p>
+bound to the readings as well as to the documents, as the user decided
+on 2026-12-28: a reading can change what a saved value means, or the
+type of the slot that holds it, so a save restored under other readings
+could give values that are silently wrong. A reading a
+<tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt> pin chose counts as differing from the same reading
+given by name, as a pin may read other points too. The
+<tt class="docutils literal"><span class="pre">--match-implementation</span></tt> departures the mission was read with aren't
+part of the save.</p>
 <p><strong>From C, C++ and Python.</strong> The C interface in <tt class="docutils literal">tcsxtce.h</tt> gives
 the table as an <tt class="docutils literal">xtce_dyn_cvt</tt>, made by <tt class="docutils literal">xtce_dyn_cvt_new</tt> or
 <tt class="docutils literal">xtce_dyn_cvt_restored</tt> and freed by <tt class="docutils literal">xtce_dyn_cvt_free</tt>; any
@@ -1802,8 +1845,9 @@ for the call. <tt class="docutils literal">xtce_dyn_cvt_commit</tt>, <tt class="
 status <tt class="docutils literal">XTCE_DYN_STATUS_TABLE</tt> with an <tt class="docutils literal">XTCE_DYN_ERROR_CVT_</tt> code,
 or <tt class="docutils literal">XTCE_DYN_STATUS_SET</tt> for a value a slot can't hold, and
 <tt class="docutils literal">xtce_dyn_describe</tt> gives its message; a result can't hold a save's
-digest, so <tt class="docutils literal">xtce_dyn_cvt_restored</tt>'s <tt class="docutils literal">why</tt> gives the message naming
-both digests. C++ wraps the table as <tt class="docutils literal"><span class="pre">tcsxtce::Cvt</span></tt>, whose calls give
+digest or readings, so <tt class="docutils literal">xtce_dyn_cvt_restored</tt>'s <tt class="docutils literal">why</tt> gives the
+message naming both digests, or the point and both readings
+(<tt class="docutils literal">XTCE_DYN_ERROR_CVT_READINGS</tt>). C++ wraps the table as <tt class="docutils literal"><span class="pre">tcsxtce::Cvt</span></tt>, whose calls give
 <tt class="docutils literal"><span class="pre">std::expected</span></tt> and never throw, with <tt class="docutils literal"><span class="pre">tcsxtce::unpack_with</span></tt> and
 the rest beside <tt class="docutils literal">unpack</tt>. Python's <tt class="docutils literal">Mission.cvt()</tt> gives a <tt class="docutils literal">Cvt</tt>,
 whose <tt class="docutils literal">entry</tt> and <tt class="docutils literal">earlier</tt> give an <tt class="docutils literal">Entry</tt> of Python values, and
@@ -1811,11 +1855,11 @@ whose <tt class="docutils literal">entry</tt> and <tt class="docutils literal">e
 <tt class="docutils literal">SetError</tt> for a value a set can't give, <tt class="docutils literal">PacketError</tt> (or
 <tt class="docutils literal">UnsupportedError</tt>) for a packet a commit refuses, and <tt class="docutils literal">ValueError</tt>
 otherwise.</p>
-<p><strong>What isn't built yet.</strong> The readings of the design's points O3, O5
-and O6: a withheld value, a raw value of one no packet gave, and an
-algorithm's output, each refused for now, as <a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>
-says. Snapshots and the room of string and binary session variables
-beyond their SizeRangeInCharacters are planned, as the design says.</p>
+<p><strong>What isn't built yet.</strong> <tt class="docutils literal"><span class="pre">withheld-across-packets:last-valid</span></tt> and
+<tt class="docutils literal"><span class="pre">raw-of-unencoded:encode</span></tt> (<a class="reference internal" href="#reading-undefined-119">reading-undefined-119</a>,
+<a class="reference internal" href="#reading-incomplete-35">reading-incomplete-35</a>), and the readings of <tt class="docutils literal"><span class="pre">derivation-order</span></tt>
+other than <tt class="docutils literal">reject</tt>, which wait for a processor that runs algorithms
+(<a class="reference internal" href="#reading-undefined-185">reading-undefined-185</a>); snapshots, as the design says.</p>
 </div>
 <div class="section" id="showing-values-as-text-numberformat">
 <h2><a class="toc-backref" href="#toc-entry-20">Showing values as text: NumberFormat</a></h2>
@@ -9660,16 +9704,21 @@ Value Table design</a> lists:</p>
 other readings tcs-xtce doesn't implement yet, refuses one an
 <tt class="docutils literal">AlarmConditions</tt> reads;</li>
 <li>a positive instance, a value yet to come;</li>
-<li>its raw value (<tt class="docutils literal">useCalibratedValue</tt> false), which a value no
-packet gave doesn't have;</li>
 <li>a parameter an algorithm gives values to, which the codec, running
-no algorithms, never records;</li>
-<li>a parameter with a <tt class="docutils literal">ValidityCondition</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">validity-effect:withhold</span></tt> or <tt class="docutils literal"><span class="pre">withhold-calibration</span></tt>
-(<a class="reference external" href="xtce-issues.html#undefined-119">undefined 119</a>), where what a reader in another packet finds is
-not yet decided;</li>
+no algorithms, never records; for an alarm or a
+<tt class="docutils literal">ValidityCondition</tt> this is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">derivation-order</span></tt>'s point (<a class="reference internal" href="#reading-undefined-185">reading-undefined-185</a>);</li>
 <li>a whole array or aggregate, as against one member or element.</li>
 </ul>
+<p>Two more conditions are refused by default, each read as its own
+point says: the raw value (<tt class="docutils literal">useCalibratedValue</tt> false) of a
+parameter whose raw value is kept apart from its value, which a
+value no packet gave doesn't have (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">raw-of-unencoded</span></tt>, <a class="reference internal" href="#reading-incomplete-35">reading-incomplete-35</a>); and a parameter with
+a <tt class="docutils literal">ValidityCondition</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-effect:withhold</span></tt> or <tt class="docutils literal"><span class="pre">withhold-calibration</span></tt>, where what a
+reader in another packet finds is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">withheld-across-packets</span></tt>'s point (<a class="reference internal" href="#reading-undefined-119">reading-undefined-119</a>).</p>
 <p>Which copy the table records of such a parameter that a packet
 holds more than once is <a class="reference external" href="xtce-issues.html#contradictory-28">contradictory 28</a>'s point,
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">instance-zero</span></tt>: <tt class="docutils literal"><span class="pre">Cvt::commit</span></tt> refuses such a
@@ -9687,7 +9736,11 @@ recorded, whatever recorded it, as the user ruled on 2026-12-22
 (3.4.4 settles it outside the container; <a class="reference internal" href="#reading-undefined-90">reading-undefined-90</a>
 covers a reference inside it). The table keeps each such
 parameter's earlier values in a ring, as deep as the furthest
-reference reaches, made with the table. Until that many values have
+reference reaches, made with the table. How far back a reference
+may reach is bounded when the document is read: 1024 values by
+default, <tt class="docutils literal"><span class="pre">Options::history_depth</span></tt> (<tt class="docutils literal">history_depth</tt> in C and
+Python) raising or lowering it; a document that reaches further is
+refused, naming the option. Until that many values have
 come there is no value, which the context's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt>
 reading decides, whether or not the parameter has an
 <tt class="docutils literal">initialValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>); whether its <tt class="docutils literal">initialValue</tt>
@@ -11127,6 +11180,23 @@ repeat count. The layout of a packet would then depend on a
 validity that may be decided only by values later in the same
 packet, and the result on an order of evaluation that XTCE doesn't
 define; this is not a reasonable reading.</p>
+<p>What a condition of another packet reads from the run-time codec's
+current value table (<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>) where a withhold
+reading may have withheld the value is a third point,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">withheld-across-packets</span></tt>. Under
+<tt class="docutils literal"><span class="pre">withheld-across-packets:reject</span></tt>, the default, such a condition
+is refused as unsupported when the mission is read, naming the
+parameter. Under <tt class="docutils literal"><span class="pre">withheld-across-packets:no-value</span></tt> a value whose
+<tt class="docutils literal">ValidityCondition</tt> was found not to hold reads as no value yet,
+which the condition's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point decides
+(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>); a value recorded unjudged, as a value
+the program sets is, is read as it is.
+<tt class="docutils literal"><span class="pre">withheld-across-packets:last-valid</span></tt>, the latest value that was
+valid, which the table would keep beside the latest, is not
+implemented yet: giving it is an error until two questions of its
+own are settled, whether a value recorded unjudged counts as valid,
+and what an earlier instance reads. <tt class="docutils literal"><span class="pre">withheld-across-packets:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">reject</tt>.</p>
 <p>The withhold readings refuse, as unsupported, what they don't read
 yet: a value with a <tt class="docutils literal">ValidityCondition</tt> given to another
 parameter's <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">CustomAlarm</tt>, or to a custom
@@ -11143,6 +11213,31 @@ that read one another in a loop are a fatal error under both,
 naming each parameter of the loop. All the readings are tcs-xtce's
 own, applied alike in the generated Rust, C and Python and in the
 run-time codec.</p>
+</li>
+</ol>
+<ol class="arabic" start="185">
+<li><p id="reading-undefined-185"><strong>A packet's alarms and validity, and outputs derived from it</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-185">undefined 185</a>). An alarm (its <tt class="docutils literal">AlarmConditions</tt> or
+<tt class="docutils literal">ContextMatch</tt>) or a <tt class="docutils literal">ValidityCondition</tt> that reads, from the
+run-time codec's current value table, a parameter an algorithm
+computes is refused as unsupported when the mission is read
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derivation-order:reject</span></tt>), naming the
+parameter. <tt class="docutils literal"><span class="pre">derivation-order:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
+give <tt class="docutils literal">reject</tt> too.</p>
+<p>The other readings wait for a processor that runs a mission's
+algorithms, which the run-time codec doesn't: giving either is an
+error. Under <tt class="docutils literal"><span class="pre">derivation-order:after-derivation</span></tt> the algorithms a
+packet triggers would run first, their outputs placed over the
+table with the packet's values, and the alarms and validity would
+be judged after. Under <tt class="docutils literal"><span class="pre">derivation-order:before-derivation</span></tt> the
+alarms and validity would be judged first, with the outputs the
+table holds from earlier packets, and the algorithms would run
+after the packet is recorded, as Yamcs orders them.</p>
+<p>A condition read as a packet is decoded or encoded (an
+<tt class="docutils literal">IncludeCondition</tt>, a <tt class="docutils literal">RestrictionCriteria</tt>, a context
+calibrator's match) can't read an algorithm's output from the
+table either: the run-time codec records no outputs, and refuses
+such a condition, saying so.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="127">
@@ -11377,6 +11472,31 @@ This reading is tcs-xtce's own, as no XTCE document says what the
 raw value of such a parameter is; it is not the default, since a
 document that asks for a raw value where there is none may mean
 something else.</p>
+</li>
+</ol>
+<ol class="arabic" start="35">
+<li><p id="reading-incomplete-35"><strong>The raw value of a value no packet gave</strong> (<a class="reference external" href="xtce-issues.html#incomplete-35">incomplete 35</a>). Only
+the run-time codec reads a parameter from its current value table
+(<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>), and so only it meets the point: a
+condition that compares, from the table, the raw value
+(<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>) of a parameter whose raw value is
+kept apart from its value, one with a calibrator or a time. By
+default, <tt class="docutils literal"><span class="pre">raw-of-unencoded:reject</span></tt>, such a condition is refused as
+unsupported when the mission is read, naming the parameter.
+<tt class="docutils literal"><span class="pre">raw-of-unencoded:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give <tt class="docutils literal">reject</tt>
+too: tcs-xtce 0 read no value from a table.</p>
+<p>Under <tt class="docutils literal"><span class="pre">raw-of-unencoded:no-value</span></tt>, a value no packet gave, the
+parameter's <tt class="docutils literal">initialValue</tt> or one the program set, reads as no
+value yet, which the condition's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point decides
+(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>); a value a packet gave is compared by the
+raw value the packet held. <tt class="docutils literal"><span class="pre">raw-of-unencoded:encode</span></tt>, working the
+raw value out through the inverse of the type's calibrator and its
+encoding, and refusing a value that doesn't come back exactly, is
+not implemented yet: giving it is an error.</p>
+<p>A raw value that is the value itself, as an uncalibrated integer's
+is, needs no reading, and is read from the table under every
+reading. For a parameter whose type has no data encoding,
+<tt class="docutils literal"><span class="pre">raw-no-encoding</span></tt> decides (<a class="reference internal" href="#reading-incomplete-31">reading-incomplete-31</a>).</p>
 </li>
 </ol>
 <ol class="arabic" start="4">
@@ -16337,6 +16457,30 @@ still reads it.</td>
 <td>All the bits the CRC covers are one word, rounded up to whole
 bytes.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">derivation-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm (its <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt>) or a
+<tt class="docutils literal">ValidityCondition</tt> that reads, from the current value table, a
+parameter an algorithm computes is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#undefined-185">undefined 185</a>): XTCE doesn't say whether it reads the output
+computed from the packet being judged or the one before.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">after-derivation</span></tt></td>
+<td>The algorithms a packet triggers run first, their outputs placed
+over the table with the packet's values, and the alarms and
+<tt class="docutils literal">ValidityCondition</tt>s are judged after. Source: tcs-xtce's own.
+Not implemented: it needs a processor that runs algorithms, which
+the run-time codec doesn't.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">before-derivation</span></tt></td>
+<td>The alarms and <tt class="docutils literal">ValidityCondition</tt>s are judged first, with the
+outputs the table holds from earlier packets, and the algorithms
+run after the packet's values are recorded, as Yamcs orders them
+(<tt class="docutils literal">ParameterProcessorManager</tt>, Yamcs 5.14.2). Not implemented, as
+<tt class="docutils literal"><span class="pre">after-derivation</span></tt>.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">derived-check-span</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>The <tt class="docutils literal">ErrorDetectCorrect</tt> of a derived container without transform
@@ -17926,6 +18070,30 @@ the calibrated value, and its value is read as a calibrated
 comparison's is. Source: tcs-xtce's own, as no document says what
 the raw value of such a parameter is.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">raw-of-unencoded</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A condition that reads, from the current value table, the raw
+value (<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>) of a parameter whose raw
+value is kept apart from its value, a calibrated one or a time, is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#incomplete-35">incomplete 35</a>): a value no packet gave,
+its <tt class="docutils literal">initialValue</tt> or one the program set, has no raw value until
+something encodes it, and XTCE doesn't say what the condition reads
+then.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">encode</tt></td>
+<td>The raw value is worked out as packing would, through the inverse
+of the type's calibrator and its encoding, and a value that doesn't
+come back exactly is refused. Source: tcs-xtce's own. Not
+implemented yet: giving it is an error until the run-time codec can
+work a raw value out as the table is read.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-value</span></tt></td>
+<td>A value with no raw value reads as no value yet, which the
+condition's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point decides (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>), as
+Yamcs comes out (<tt class="docutils literal">MatchCriteriaEvaluatorFactory</tt>, Yamcs 5.14.2).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">raw-text</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A comparison of the raw value of a number held as text is refused as
@@ -19227,6 +19395,29 @@ can't hold all its values (<a class="reference external" href="xtce-issues.html#
 <td>It is calibrated in 64-bit floating point all the same, and the
 result rounded as <tt class="docutils literal"><span class="pre">calibrated-rounding</span></tt> says; decoding and encoding
 refuse a value outside the type's range with <tt class="docutils literal">OutOfRange</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">withheld-across-packets</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">validity-effect:withhold</span></tt> or <tt class="docutils literal"><span class="pre">withhold-calibration</span></tt>, a
+condition that reads, from the current value table, a parameter
+with a <tt class="docutils literal">ValidityCondition</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-119">undefined
+119</a>): a value whose condition doesn't hold is absent to its
+readers &quot;as though the packet didn't hold it&quot;, and XTCE doesn't say
+what a reader in another packet finds then.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-value</span></tt></td>
+<td>A value its <tt class="docutils literal">ValidityCondition</tt> found invalid reads as no value
+yet, which the condition's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point decides
+(<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>). Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">last-valid</span></tt></td>
+<td>The reader gets the latest value that was valid, which the table
+keeps beside the latest. Source: tcs-xtce's own. Not implemented
+yet: giving it is an error until two questions of its own are
+settled, whether a value recorded unjudged, as a setter's is,
+counts as valid, and what an earlier instance reads.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">withheld-input</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

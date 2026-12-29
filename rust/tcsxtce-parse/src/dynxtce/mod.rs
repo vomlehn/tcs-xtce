@@ -52,7 +52,7 @@ pub use api::{
     Scratch, SetError, Shown, Source, Store, Unsupported,
 };
 pub use cvt::{
-    Cvt, CvtError, CvtLimits, CvtLook, CvtRead, Entry, Origin, SaveFormatError,
+    Cvt, CvtError, CvtLook, CvtRead, Entry, Origin, Reading, SaveFormatError,
     State, Time, Validity,
 };
 pub use funcs::{
@@ -189,8 +189,20 @@ const BOOL_TEXT: &str = "it holds a boolean whose value is the text of its \
      boolean-value:string), which a value decoded or encoded alone doesn't \
      give yet: decode it in a packet, or give boolean-value:boolean";
 
+/// The most values before the latest that a condition may read from the
+/// current value table by default, `Options::history_depth`'s default.
+/// Each value a negative instance may reach is kept, from the table's
+/// making, in a ring that deep, with a string's or binary value's whole
+/// room in every place, so a document's `instance="-1000000"` alone would
+/// make a table of a million copies of the parameter. 1024 is far deeper
+/// than a condition comparing a value with its recent ones needs, and
+/// small enough that a ring of 1024 values of the largest field tcs-xtce
+/// lays out, 64 KiB, stays within 64 MiB; a document that reaches further
+/// is refused, naming the option that raises the limit.
+pub const HISTORY_DEPTH: u32 = 1024;
+
 /// How a mission is read: the designations made when it is set up.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     /// How to resolve what XTCE leaves undefined, ambiguous or
     /// contradictory, as `--resolve-open` does.
@@ -213,6 +225,43 @@ pub struct Options {
     /// reads without evaluating them, as `--allow-behaviour` gives them,
     /// instead of refusing the documents: none by default.
     pub allow_behaviour: crate::behaviour::Allowed,
+    /// The room, in bytes, of each session variable's string or binary
+    /// value, by its parameter's path, such as `/S/Name`: a parameter
+    /// whose type has no data encoding, which no packet holds, and whose
+    /// string or binary value nothing else bounds. Such a value takes its
+    /// room, in order, from its type's SizeRangeInCharacters
+    /// `maxInclusive` under `--resolve-open size-range:characters`, four
+    /// bytes a character; from the room given here; or, with
+    /// [`Options::dynamic_allocations`], from nothing, starting empty and
+    /// growing. A mission with such a value that has none of them is
+    /// refused when it is read, naming each parameter
+    /// (`docs/cvt-design.rst`, D5); a path that names no parameter, or one
+    /// whose value takes its room from elsewhere, is refused too. A
+    /// string's room is UTF-8 bytes, not characters. Empty by default.
+    pub session_room: std::collections::BTreeMap<String, usize>,
+    /// The most values before the latest that a condition may read from
+    /// the current value table, by a negative `instance`: each is kept,
+    /// from the table's making, in a ring that deep. A document that
+    /// reaches further is refused when it is read, naming this option.
+    /// [`HISTORY_DEPTH`] by default.
+    pub history_depth: u32,
+}
+
+impl Default for Options {
+    /// The defaults: no `--resolve-open` readings but the defaults, no
+    /// dynamic allocations, the leap seconds built in, no kinds of
+    /// behaviour allowed, no session room stated, and a history depth of
+    /// [`HISTORY_DEPTH`].
+    fn default() -> Self {
+        Options {
+            resolve: Resolutions::default(),
+            dynamic_allocations: false,
+            leap_seconds: crate::leap::LeapTable::default(),
+            allow_behaviour: crate::behaviour::Allowed::default(),
+            session_room: std::collections::BTreeMap::new(),
+            history_depth: HISTORY_DEPTH,
+        }
+    }
 }
 
 impl From<ModelError> for Error {
@@ -689,6 +738,28 @@ pub(crate) struct TableSlot {
     /// The number among the plan's names of the slot's path, which an
     /// error about a value the table has none of names.
     pub(crate) name: u32,
+    /// Whether a value its ValidityCondition found invalid is copied in
+    /// as no value (`--resolve-open withheld-across-packets:no-value`).
+    pub(crate) withheld: bool,
+    /// Whether its raw value is copied in too, the value being copied in
+    /// as no value where it has none (`--resolve-open
+    /// raw-of-unencoded:no-value`).
+    pub(crate) raw: bool,
+}
+
+/// A value a condition reads from the current value table, bound to the
+/// slot it is read from, as [`bind_table_reads`] gives it.
+struct BoundRead {
+    /// The number of its Local.
+    id: i64,
+    /// The slot.
+    slot: usize,
+    /// How many values before the slot's latest it reads.
+    back: u32,
+    /// Whether a value judged invalid reads as no value.
+    withheld: bool,
+    /// Whether it reads the raw value.
+    raw: bool,
 }
 
 /// Binds each value a condition reads from the current value table (CVT)
@@ -713,17 +784,19 @@ fn bind_table_reads(
     reads: &[crate::model::TableRead],
     params: &[Owner],
     c: &Compiler<'_>,
-) -> Result<Vec<(i64, usize, u32)>, Error> {
+) -> Result<Vec<BoundRead>, Error> {
     let by_key: std::collections::HashMap<&str, &Owner> =
         params.iter().map(|o| (o.key.as_str(), o)).collect();
-    let mut out: Vec<(i64, usize, u32)> = Vec::new();
+    let mut out: Vec<BoundRead> = Vec::new();
     for tr in reads {
         let l = tr.local.get(&c.recs);
-        if out.iter().any(|&(id, ..)| id == l.id) {
+        if out.iter().any(|b| b.id == l.id) {
             continue;
         }
         let path = l.table.as_ref().map_or(&[][..], |t| &t.path);
         let back = l.table.as_ref().map_or(0, |t| t.back);
+        let withheld = l.table.as_ref().is_some_and(|t| t.withheld);
+        let raw = l.table.as_ref().is_some_and(|t| t.raw);
         let owner = by_key.get(l.key.as_str());
         let slot = match owner.map(|o| (&o.slots, &o.vt)) {
             Some((Ok(slots), Some(vt))) => {
@@ -756,9 +829,94 @@ fn bind_table_reads(
                 .into(),
             ));
         };
-        out.push((l.id, slot, back));
+        out.push(BoundRead {
+            id: l.id,
+            slot,
+            back,
+            withheld,
+            raw,
+        });
     }
     Ok(out)
+}
+
+/// Checks the room stated for session variables' string and binary
+/// values against the parameters that need it (`docs/cvt-design.rst`,
+/// D5): every such value must have room from some source, as nothing
+/// allocates after setup without dynamic allocations, and every room
+/// stated must be taken, as a room that changes nothing names the wrong
+/// parameter, or one that no longer needs it.
+///
+/// # Arguments
+///
+/// * `rooms`    - The rooms stated, by parameter path.
+/// * `params`   - The mission's parameters.
+/// * `roomed`   - The parameters whose values took the room stated.
+/// * `roomless` - The parameters with a string or binary value that no
+///                source gives room, in the order read.
+///
+/// # Errors
+///
+/// Unsupported, naming every parameter without room and the three ways
+/// to give it; or naming a path given room that is no parameter's, or a
+/// parameter whose values take no room stated.
+fn session_rooms(
+    rooms: &std::collections::BTreeMap<String, usize>,
+    params: &[Owner],
+    roomed: &std::collections::HashSet<String>,
+    roomless: &[String],
+) -> Result<(), Error> {
+    for path in rooms.keys() {
+        if !params.iter().any(|o| o.key == *path) {
+            return Err(Error::Unsupported(
+                format!(
+                    "\u{2}--session-room names {path}, which is no \
+                     parameter of the mission: give each parameter's \
+                     path as the mission names it, such as /S/Name"
+                )
+                .into(),
+            ));
+        }
+        if !roomed.contains(path) {
+            return Err(Error::Unsupported(
+                format!(
+                    "\u{2}--session-room gives room to parameter {path}, \
+                     whose values take none from it: only a parameter whose \
+                     type has no data encoding, holding a string or binary \
+                     value that nothing in its type bounds, takes it, and a \
+                     string whose type's SizeRangeInCharacters gives a \
+                     maxInclusive takes its room from that. Leave {path} \
+                     out"
+                )
+                .into(),
+            ));
+        }
+    }
+    if roomless.is_empty() {
+        return Ok(());
+    }
+    let names = roomless.join(", ");
+    let (them, have) = if roomless.len() == 1 {
+        ("parameter", "has")
+    } else {
+        ("parameters", "have")
+    };
+    Err(Error::Unsupported(
+        format!(
+            "{them} {names} {have} no data encoding, so no packet holds \
+             them, and a string or binary value that nothing bounds: the \
+             run-time codec makes every value's room when the mission is \
+             read, and allocates nothing afterwards unless told to, so it \
+             needs the most each may hold. Give a string's type a \
+             SizeRangeInCharacters with a maxInclusive, read under \
+             \u{1}--resolve-open size-range:characters (four bytes a \
+             character); state each parameter's room in bytes in \
+             \u{1}--session-room; or read the mission with \
+             \u{1}--dynamic-allocations, under which such values start \
+             empty and grow"
+        )
+        .into(),
+    ))
 }
 
 /// Marks the containers and meta-commands whose packets read values from
@@ -1679,6 +1837,9 @@ pub struct Mission {
     /// reads it. Under `reject` no reference that reads a ring reaches a
     /// slot with an initialValue, so either serves.
     history_initial: bool,
+    /// The `--resolve-open` readings the mission was read with, as given,
+    /// which a save of its current value table is bound to.
+    read_with: Arc<Resolutions>,
     /// For each container and meta-command, by its place in `nodes`, the
     /// first slot of a parameter that conditions read from the current
     /// value table and that a packet of it holds in a way a table's
@@ -2505,6 +2666,15 @@ impl Mission {
         // A condition's parameter its packet doesn't carry is read from
         // the current value table (undefined 168).
         c.table = true;
+        // Where a session variable's string or binary value takes its
+        // room from (D5), and how far back the table's rings may reach.
+        c.session_room = opts
+            .session_room
+            .iter()
+            .map(|(k, v)| (k.clone(), *v))
+            .collect();
+        c.value_dynamic = opts.dynamic_allocations;
+        c.history_depth = opts.history_depth;
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
@@ -2520,9 +2690,20 @@ impl Mission {
         let mut read_only = Vec::new();
         // The slots of the parameters whose values persist.
         let mut persistent = Vec::new();
+        // The session variables whose string or binary values have no
+        // room from any source, refused once all are known (D5); and
+        // those a room is stated for that their values take.
+        let mut roomless = Vec::new();
+        let mut roomed = std::collections::HashSet::new();
         for key in c.params.keys().to_vec() {
             let (ppath, p) = c.params.get(&key).unwrap().clone();
             let pkey = qname(&key);
+            let room = opts.session_room.get(&pkey).copied();
+            c.unbounded_value = false;
+            c.room_used = false;
+            // A type without a data encoding is a session variable's,
+            // which no packet lays out: compiled for a value only read or
+            // set, as the table holds it (D5).
             let got = c
                 .resolve_type(
                     &p.parameter_type_ref,
@@ -2530,7 +2711,14 @@ impl Mission {
                     TypeTable::Param,
                     "parameter type",
                 )
-                .and_then(|t| c.vtype(&t, TypeTable::Param))
+                .and_then(|t| c.value_vtype(&t, TypeTable::Param, room));
+            if std::mem::take(&mut c.unbounded_value) {
+                roomless.push(pkey.clone());
+            }
+            if std::mem::take(&mut c.room_used) {
+                roomed.insert(pkey.clone());
+            }
+            let got = got
                 .and_then(|vt| {
                     let init = starting(
                         &vt,
@@ -2585,6 +2773,7 @@ impl Mission {
                 fixed: Vec::new(),
             });
         }
+        session_rooms(&opts.session_room, &params, &roomed, &roomless)?;
         // Every ParameterType and every ArgumentType, those no parameter
         // or argument has too, which a program can name for values of its
         // own or ask the properties of.
@@ -2912,14 +3101,24 @@ impl Mission {
         // An error about a value the table has none of names its slot.
         let table_slots: Vec<TableSlot> = table_slots
             .into_iter()
-            .map(|(id, slot, back)| {
-                let like = plan.template(&slot_types[slot]);
-                plan.read_from_table(id, &like);
+            .map(|b| {
+                let like = plan.template(&slot_types[b.slot]);
+                // Its raw value, where it reads one, has the room of the
+                // slot's raw value.
+                let raw_like = b.raw.then(|| {
+                    (
+                        slot_raw_types[b.slot].clone(),
+                        plan.template(&slot_raw_types[b.slot]),
+                    )
+                });
+                plan.read_from_table(b.id, &like, raw_like);
                 TableSlot {
-                    id,
-                    slot,
-                    back,
-                    name: plan.register(&slots[slot].path),
+                    id: b.id,
+                    slot: b.slot,
+                    back: b.back,
+                    name: plan.register(&slots[b.slot].path),
+                    withheld: b.withheld,
+                    raw: b.raw,
                 }
             })
             .collect();
@@ -3072,6 +3271,7 @@ impl Mission {
             table_slots,
             ring_depth: Arc::new(ring_depth),
             history_initial: opts.resolve.is("initial-in-history", "counts"),
+            read_with: Arc::new(opts.resolve.clone()),
             held_twice: Arc::new(Vec::new()),
             last_copies: Vec::new(),
             entries,

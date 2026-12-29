@@ -104,17 +104,6 @@ pub enum Validity {
     Invalid,
 }
 
-/// What the program states, when the table is made, that the mission
-/// can't say about the table's room. Nothing yet: room for a string or
-/// binary session variable, a parameter whose type has no encoding,
-/// comes from its type's SizeRangeInCharacters under `--resolve-open
-/// size-range:characters`, and the mission is refused without it. A
-/// room stated here is the design's second source (`docs/cvt-design.rst`,
-/// D5), still to be built.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct CvtLimits {}
-
 /// Why the table refused a call.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -193,6 +182,18 @@ pub enum CvtError {
         /// The mission's.
         mission: [u8; crate::digest::DIGEST_SIZE],
     },
+    /// A save of a table of the mission read with other `--resolve-open`
+    /// readings than it is read with now: the first point, in the order
+    /// of [`ISSUES`](crate::resolve::ISSUES), whose reading differs.
+    Readings {
+        /// The point's tag.
+        point: &'static str,
+        /// The reading the save names, or `None` where it names none, as
+        /// a save made by a tcs-xtce without the point does.
+        saved: Option<Reading>,
+        /// The reading the mission is read with.
+        mission: Reading,
+    },
     /// Bytes that aren't a save in the format, at the byte given.
     Format {
         /// Where in the bytes, counted from 0.
@@ -204,6 +205,20 @@ pub enum CvtError {
     /// leave an entry half written; the table can't be read or written
     /// again.
     Poisoned,
+}
+
+/// A `--resolve-open` point's reading, as a save of a current value table
+/// names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Reading {
+    /// The reading, one of the point's in
+    /// [`ISSUES`](crate::resolve::ISSUES).
+    pub reading: &'static str,
+    /// The tcs-xtce major version whose `tcsxtce-<major>` pin chose it,
+    /// if a pin did: a pin can read a point otherwise than its reading
+    /// alone does.
+    pub pinned: Option<u32>,
 }
 
 /// What is wrong in bytes given to [`Mission::cvt_restored`] as a save.
@@ -227,6 +242,10 @@ pub enum SaveFormatError {
     Text,
     /// Bytes after the last entry the save counts.
     Trailing,
+    /// A `--resolve-open` point, or a reading of one, that this tcs-xtce
+    /// doesn't have, or a point named a second time: a save made by
+    /// another tcs-xtce.
+    Point,
 }
 
 impl fmt::Display for CvtError {
@@ -343,6 +362,39 @@ fn write_bare(
                  documents it was saved with",
             )
         }
+        CvtError::Readings {
+            point,
+            saved,
+            mission,
+        } => {
+            let mut out = Rendering { out: f, spelling };
+            match saved {
+                Some(s) => {
+                    out.write_str(
+                        "the save is of a table of the mission read with ",
+                    )?;
+                    write_reading(&mut out, point, s)?;
+                    if s.pinned.is_some() {
+                        write!(out, ", which reads it as {},", s.reading)?;
+                    }
+                }
+                None => write!(
+                    out,
+                    "the save was made by a tcs-xtce without the \
+                     --resolve-open point {point},"
+                )?,
+            }
+            out.write_str(" and the mission is read with ")?;
+            write_reading(&mut out, point, mission)?;
+            if mission.pinned.is_some() {
+                write!(out, ", which reads it as {}", mission.reading)?;
+            }
+            out.write_str(
+                "; a save is bound to the readings it was made under, as \
+                 they may change what its values mean: restore it into the \
+                 mission read with the readings it was saved with",
+            )
+        }
         CvtError::Format { at, why } => {
             let what = match why {
                 SaveFormatError::Mark => {
@@ -365,6 +417,11 @@ fn write_bare(
                 SaveFormatError::Trailing => {
                     "bytes after the last entry the save counts"
                 }
+                SaveFormatError::Point => {
+                    "a --resolve-open point or reading this tcs-xtce \
+                     doesn't have, or a point named twice, so another \
+                     tcs-xtce made the save"
+                }
             };
             write!(
                 f,
@@ -379,6 +436,52 @@ fn write_bare(
              again: make a new table",
         ),
     }
+}
+
+/// A reading as `--resolve-open` names it: the reading, or the
+/// `tcsxtce-<major>` pin that chose it.
+struct PinOrReading<'a>(&'a Reading);
+
+impl fmt::Display for PinOrReading<'_> {
+    /// Writes the reading, or the pin.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0.pinned {
+            Some(v) => write!(f, "tcsxtce-{v}"),
+            None => f.write_str(self.0.reading),
+        }
+    }
+}
+
+/// Writes a point's reading as the `--resolve-open` setting in force,
+/// whole, so that the front end's terms name it with its value, without
+/// allocating.
+///
+/// # Arguments
+///
+/// * `out`   - Where the text goes, in the front end's terms.
+/// * `point` - The point's tag.
+/// * `r`     - Its reading.
+///
+/// # Returns
+///
+/// Ok.
+///
+/// # Errors
+///
+/// What writing to `out` gives.
+fn write_reading(
+    out: &mut dyn fmt::Write,
+    point: &str,
+    r: &Reading,
+) -> fmt::Result {
+    // A point's tag and a reading are a few dozen bytes at most.
+    let mut buf = [0u8; 160];
+    let mut t = Text::unterminated(&mut buf);
+    // Writing to a Text never fails.
+    let _ = write!(t, "\u{2}--resolve-open {point}:{}", PinOrReading(r));
+    let (kept, _) = t.finish();
+    // Only whole characters were kept.
+    out.write_str(std::str::from_utf8(kept).unwrap_or(""))
 }
 
 /// Writes bytes in lowercase hexadecimal.
@@ -647,6 +750,9 @@ pub struct Cvt {
     pub(super) mission: u64,
     /// The digest of the mission's documents, which a save names.
     pub(super) digest: [u8; crate::digest::DIGEST_SIZE],
+    /// The `--resolve-open` readings the mission was read with, which a
+    /// save names too.
+    pub(super) read_with: Arc<crate::resolve::Resolutions>,
     /// Whether each slot's value persists, which a save writes.
     pub(super) persistent: Arc<Vec<bool>>,
     /// The most bytes a save of the table takes.
@@ -764,11 +870,9 @@ impl Mission {
     /// every slot, each holding its initialValue (state `Initial`) where
     /// it has one, as [`Mission::store`] starts a store, and `Unset`
     /// otherwise. Everything the table will need is made here, so that
-    /// nothing it does afterwards allocates.
-    ///
-    /// # Arguments
-    ///
-    /// * `limits` - What the program states about the table's room.
+    /// nothing it does afterwards allocates: every room it needs is known
+    /// once the mission is read, a session variable's string or binary
+    /// value's included (`Options::session_room`).
     ///
     /// # Returns
     ///
@@ -776,9 +880,9 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// None yet; a room the table can't make will be refused here.
-    pub fn cvt(&self, limits: &CvtLimits) -> Result<Cvt, CvtError> {
-        let CvtLimits {} = limits;
+    /// None yet: kept, so that a table the mission can't make can be
+    /// refused here without changing the function.
+    pub fn cvt(&self) -> Result<Cvt, CvtError> {
         let store = self.store();
         let n = self.slots.len();
         let rings = Rings::new(
@@ -789,6 +893,7 @@ impl Mission {
         Ok(Cvt {
             mission: self.id,
             digest: self.digest,
+            read_with: Arc::clone(&self.read_with),
             persistent: Arc::clone(&self.slot_persistent),
             save_size: self.save_size(),
             read_only: Arc::clone(&self.slot_read_only),
@@ -1190,7 +1295,7 @@ mod tests {
     fn a_poisoned_table_is_reported_not_panicked() {
         let m = Mission::read_from(crate::model::numbered([DOC.as_bytes()]))
             .unwrap();
-        let cvt = Arc::new(m.cvt(&CvtLimits::default()).unwrap());
+        let cvt = Arc::new(m.cvt().unwrap());
         let other = Arc::clone(&cvt);
         let poisoned = std::thread::spawn(move || other.poison()).join();
         assert!(poisoned.is_err(), "the thread panicked");

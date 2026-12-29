@@ -21,6 +21,12 @@ reasonable: the layout would then depend on a validity that may be
 settled only by values later in the same packet, so the result would
 depend on an order of evaluation that XTCE never defines.
 
+A third arises where a value is read from the conceptual value table, as
+a condition reads a parameter its own packet doesn't carry (`undefined
+168`_): a value withheld "as though the packet didn't hold it" leaves
+open what a reader in another packet finds, no value, or the latest
+value that was valid.
+
 Locations:
 
 * XTCE 1.3 specification: not addressed.

@@ -348,8 +348,11 @@ fn py_setting(m: Mention<'_>) -> (&'static str, &'static str, Option<String>) {
         Setting::AllowBehaviour { kind } => {
             ("allow_behaviour", kind.map(|k| k.name().to_string()))
         }
+        Setting::DynamicAllocations => ("dynamic_allocations", None),
+        Setting::HistoryDepth => ("history_depth", None),
         Setting::LeapSeconds => ("leap_seconds", None),
         Setting::SchemaDir => ("schema_dir", None),
+        Setting::SessionRoom => ("session_room", None),
         Setting::MatchImplementation {
             departure,
             implementation,
@@ -1527,6 +1530,24 @@ impl Mission {
     ///                            look only in the user's data directory
     ///                            and a checkout's `references/`;
     ///                            keyword-only.
+    /// * `session_room`         - The room, in bytes, of each session
+    ///                            variable's string or binary value that
+    ///                            its type doesn't bound, a `dict` by its
+    ///                            parameter's path, such as `/S/Name`, or
+    ///                            `None` for none: such a value takes its
+    ///                            room, in order, from its type's
+    ///                            SizeRangeInCharacters `maxInclusive`
+    ///                            under `--resolve-open
+    ///                            size-range:characters`, four bytes a
+    ///                            character; from the room given here; or,
+    ///                            with `dynamic_allocations`, from nothing.
+    ///                            Without any, the mission is refused,
+    ///                            naming each such parameter; keyword-only.
+    /// * `history_depth`        - The most values before the latest a
+    ///                            condition may read from a current value
+    ///                            table by a negative `instance`, 1024 by
+    ///                            default; a document that reaches
+    ///                            further is refused; keyword-only.
     ///
     /// # Returns
     ///
@@ -1544,7 +1565,9 @@ impl Mission {
                         match_implementation = None,
                         allow_behaviour = None,
                         dynamic_allocations = false, leap_seconds = None,
-                        names = None, schema_dir = None))]
+                        names = None, schema_dir = None,
+                        session_room = None,
+                        history_depth = xd::HISTORY_DEPTH))]
     // Python's keyword arguments, flat: each is part of the Python API.
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -1557,6 +1580,8 @@ impl Mission {
         leap_seconds: Option<String>,
         names: Option<Vec<String>>,
         schema_dir: Option<std::path::PathBuf>,
+        session_room: Option<std::collections::BTreeMap<String, usize>>,
+        history_depth: u32,
     ) -> PyResult<Self> {
         let mut resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
@@ -1598,6 +1623,8 @@ impl Mission {
             // evaluates every kind whatever is allowed; the kinds are
             // kept for a build without it.
             allow_behaviour,
+            session_room: session_room.unwrap_or_default(),
+            history_depth,
         };
         let names: Vec<xd::DocumentName> = match names {
             None => (0..texts.len()).map(xd::DocumentName::numbered).collect(),
@@ -3316,10 +3343,7 @@ impl Mission {
     ///
     /// `ValueError` for a table the mission can't make.
     fn cvt(&self) -> PyResult<cvt::Cvt> {
-        let t = self
-            .m
-            .cvt(&xd::CvtLimits::default())
-            .map_err(|e| cvt::cvt_error(&self.m, &e))?;
+        let t = self.m.cvt().map_err(|e| cvt::cvt_error(&self.m, &e))?;
         Ok(cvt::Cvt {
             t,
             m: Arc::clone(&self.m),
@@ -3341,12 +3365,14 @@ impl Mission {
     /// # Errors
     ///
     /// `ValueError` for bytes that aren't a save, a save of another
-    /// version of the format, or of another mission, naming both digests;
-    /// `SetError` for a saved value its slot refuses.
+    /// version of the format, of another mission, naming both digests,
+    /// or of the mission read with other `--resolve-open` readings,
+    /// naming the point and both readings; `SetError` for a saved value
+    /// its slot refuses.
     fn cvt_restored(&self, save: &[u8]) -> PyResult<cvt::Cvt> {
         let t = self
             .m
-            .cvt_restored(&xd::CvtLimits::default(), save)
+            .cvt_restored(save)
             .map_err(|e| cvt::cvt_error(&self.m, &e))?;
         Ok(cvt::Cvt {
             t,

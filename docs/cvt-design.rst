@@ -18,9 +18,14 @@ a table from a save, rather than the sketch's ``Cvt::restore``, with
 the C, C++ and Python interfaces (`The interface`_; the C entry is
 ``xtce_dyn_table_entry``, as ``xtce_dyn_entry`` names a container's
 entry already, and the C table keeps its mission, so its functions
-take no mission but the ``_with`` ones and ``xtce_dyn_cvt_restored``); what
-O3, O5 and O6 decide is still refused, as the manual's reading of
-undefined 168 lists. The
+take no mission but the ``_with`` ones and ``xtce_dyn_cvt_restored``);
+and, after the user's decisions of 2026-12-28, the points O3, O5 and O6
+as ``--resolve-open`` options (undefined 119, incomplete 35 and
+undefined 185), with ``withheld-across-packets:no-value`` and
+``raw-of-unencoded:no-value`` built and the other readings refused as
+not implemented, the room of session variables as `D5`_ now says, a
+bound on how far back the rings reach (`Instances and history`_), and
+saves bound to the ``--resolve-open`` readings too (`D8`_). The
 user approved writing it on 2026-12-26 and, the same day, decided its
 design choices (`Design decisions`_, D1-D9) and its UAC points
 (`Points decided`_, O1-O7: where XTCE is undefined, incomplete,
@@ -331,10 +336,10 @@ designation made at setup allows it. The table follows the store:
   give one; today its room is zero, so it can hold nothing. Room for
   it comes from, in order: its type's ``SizeRangeInCharacters``
   maximum, under ``--resolve-open size-range:characters`` only (four
-  bytes a character in UTF-8); else a size the program states in the
-  table's limits for that parameter; else dynamic allocations. Without
-  any of them, a condition or set that reaches such a value is refused
-  when the table is made, naming the parameter and the three ways
+  bytes a character in UTF-8); else a size in bytes the program states
+  for that parameter when the mission is read (``Options::session_room``);
+  else dynamic allocations. Without any of them, the mission is refused
+  when it is read, naming every such parameter and the three ways
   (`D5`_). A value longer than its room is refused when it is
   recorded, as ``Store::set`` refuses one now, and never cut short.
 - **Arrays with no largest size** have no slots and are kept whole, as
@@ -498,6 +503,13 @@ values). A ring holds values, raw values where kept, times and
 validity, each in room made with the table; a string or binary value
 has its slot's room in every place of the ring.
 
+How deep a ring may be is bounded when the mission is read, as the
+user decided on 2026-12-28 (Q-342-2): ``Options::history_depth``, 1024
+by default (``HISTORY_DEPTH``), so that a ring of the largest field the
+codec lays out, 64 KiB, stays within 64 MiB, and a slip such as
+``instance="-1000000"`` is refused, naming the option that raises the
+bound, rather than made.
+
 A negative instance read before that many values have come has no
 value yet (`No value yet, and initial values`_); whether an
 ``initialValue`` is one of those values is ``initial-in-history``'s
@@ -626,17 +638,11 @@ A sketch, not final; names follow ``dynxtce``'s and `D1`_'s.
 
 Rust::
 
-    /// What the mission can't say about the table's room.
-    pub struct CvtLimits {
-        /// Room for session strings and binary values (see D5),
-        /// given at setup.
-        pub session_room: Vec<(SlotId, usize)>,
-        ...
-    }
-
     impl Mission {
-        /// Makes a table with every entry and ring it will need.
-        pub fn cvt(&self, limits: &CvtLimits) -> Result<Cvt, CvtError>;
+        /// Makes a table with every entry and ring it will need, the
+        /// room of session strings and binary values (see D5) given
+        /// when the mission was read.
+        pub fn cvt(&self) -> Result<Cvt, CvtError>;
         /// Decodes as unpack does, reading the table where the
         /// packet doesn't hold a parameter.
         pub fn unpack_with(&self, node: NodeId, bytes: &[u8],
@@ -688,7 +694,7 @@ gives back the lock it needs (`Thread safety`_); an entry is copied
 out, a string's or binary value's bytes into the caller's buffer::
 
     xtce_dyn_result xtce_dyn_cvt_new(const xtce_dyn_mission *m,
-            const xtce_dyn_cvt_limits *limits, xtce_dyn_cvt **out);
+            xtce_dyn_cvt **out);
     xtce_dyn_result xtce_dyn_unpack_with(const xtce_dyn_mission *m,
             xtce_dyn_node n, const uint8_t *data, size_t len,
             const xtce_dyn_cvt *t, xtce_dyn_scratch *s,
@@ -832,7 +838,7 @@ D1. **The name.** Decided 2026-12-26: ``Cvt`` (option 3). The
     ground systems learns what the three letters stand for. The options
     were (1) ``ValueTable``; (2) ``CurrentValues``; (3) ``Cvt``; (4)
     ``LastValues``, after Yamcs. The types around it take the name too:
-    ``CvtLimits``, ``CvtError``, ``CvtRead``, ``CvtSnapshot``, and
+    ``CvtError``, ``CvtRead``, ``CvtSnapshot``, and
     ``xtce_dyn_cvt`` in C.
 
 .. _D2:
@@ -866,11 +872,23 @@ D4. **Sharing between threads.** Decided 2026-12-26: (2), a
 
 D5. **Room for session strings and binary values.** Decided 2026-12-26,
     as recommended: from ``SizeRangeInCharacters`` under
-    ``size-range:characters``, else a size in ``CvtLimits``, else
-    dynamic allocations, else refused when the table is made, the
-    refusal naming all three. The alternative, room for the longest
-    literal the document gives the parameter, would let a later set
-    fail at run time.
+    ``size-range:characters``, else a size the program states, else
+    dynamic allocations, else refused, the refusal naming all three.
+    The alternative, room for the longest literal the document gives the
+    parameter, would let a later set fail at run time. Where the stated
+    size lives was decided on 2026-12-28 (Q-D5-room, option 2), and is
+    built: in the read-time ``Options::session_room``, by the
+    parameter's path, in bytes (of UTF-8 for a string), not in a
+    ``CvtLimits`` given when the table is made. The scratch stores,
+    which are made when the mission is read, need the room too, and so
+    a size given only to the table would have left them to allocate as
+    a value arrived. Every unbounded session variable without a room is
+    refused when the mission is read, whether or not anything reads or
+    sets it, as the table gives it an entry either way; a room for a
+    path that names no parameter, or for one that takes its room from
+    elsewhere, is refused too. ``CvtLimits``, left with nothing to say,
+    is gone, and ``Mission::cvt`` and ``Mission::cvt_restored`` take no
+    limits.
 
 .. _D6:
 
@@ -890,7 +908,12 @@ D7. **Time.** Decided 2026-12-26, as recommended: #241's ``Time``,
 
 D8. **Persistence.** Decided 2026-12-26: (1), save and restore as
     `Persistence`_ describes, bound to the mission's digest, built in a
-    phase after the table. The other options were (2) the same, built
+    phase after the table. On 2026-12-28 the user decided (Q-343-2) that
+    a save is bound to the ``--resolve-open`` readings the mission was
+    read with as well: the save's header names each point's reading,
+    and whether a ``tcsxtce-<major>`` pin chose it, and a restore under
+    any other reading is refused (``CvtError::Readings``), as a reading
+    can change what a saved value means. Format version 2 carries them. The other options were (2) the same, built
     with the table, and (3) none, the documentation saying tcs-xtce
     keeps nothing across a restart. Keying saved entries by name, so
     that a save survives an edited document, is possible later; it
@@ -923,8 +946,10 @@ here as tcs-xtce's manual uses them:
   the point, naming the option that relaxes it.
 
 The user decided all seven on 2026-12-26. Each below gives the point,
-its readings with the default first, and its sources. Points marked
-new get an issue number when they are built. What Yamcs does is from
+its readings with the default first, and its sources. The issue each
+new point belongs to was decided on 2026-12-28 (Q-340-1): O3 a point
+of undefined 119, O4 one of undefined 37, O5 the new incomplete 35,
+and O6 the new undefined 185. What Yamcs does is from
 the sources of Yamcs 5.14.2 (tag ``yamcs-5.14.2``, `References`_),
 named by file and method, in this document's words; it is given as
 another implementation's behaviour, which tcs-xtce follows only where a

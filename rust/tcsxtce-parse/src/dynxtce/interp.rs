@@ -4717,10 +4717,21 @@ impl Plan {
     ///
     /// * `id`   - The number of its Local.
     /// * `like` - The slot's storage, as it starts.
-    pub(crate) fn read_from_table(&mut self, id: i64, like: &Val) {
+    /// * `raw`  - Where a condition reads its raw value, the type of the
+    ///            slot's raw value and its storage, as it starts.
+    pub(crate) fn read_from_table(
+        &mut self,
+        id: i64,
+        like: &Val,
+        raw: Option<(Arc<VType>, Val)>,
+    ) {
         let i = id as usize;
         self.templates[i] = fresh(like);
         self.table[i] = true;
+        if let Some((rt, raw_like)) = raw {
+            self.raw_templates[i] = raw_like;
+            self.raw_types[i] = Some(rt);
+        }
     }
 
     /// Numbers a name an error can be about, once.

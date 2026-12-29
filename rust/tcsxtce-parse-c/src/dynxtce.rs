@@ -677,6 +677,16 @@ pub const XTCE_DYN_RANGE_PACKED_BCD: i32 = 7;
 /// alone. Without it, nothing allocates once the mission is read.
 pub const XTCE_DYN_DYNAMIC_ALLOCATIONS: u32 = 1;
 
+/// The history depth `xtce_dyn_mission_read_schema` and the functions
+/// before it read a mission with: the most values before the latest a
+/// condition may read from a current value table by a negative
+/// `instance`, as Rust's `HISTORY_DEPTH` gives it.
+pub const XTCE_DYN_HISTORY_DEPTH: u32 = tcsxtce_parse::dynxtce::HISTORY_DEPTH;
+
+/// Two rooms given to `xtce_dyn_mission_read_table` name the same
+/// parameter: `n` is the second's place among them, from 0.
+pub const XTCE_DYN_ERROR_ROOM_TWICE: i32 = 85;
+
 /// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
 /// set, but slot `n`, of an earlier copy with nothing set, isn't.
 pub const XTCE_DYN_COPIES_GAP: i32 = 1;
@@ -700,7 +710,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 48] = [
+const MESSAGES: [(i32, &str); 49] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -755,6 +765,11 @@ const MESSAGES: [(i32, &str); 48] = [
     (
         XTCE_DYN_ERROR_ALLOW,
         "an --allow-behaviour value that isn't a kind of behaviour",
+    ),
+    (
+        XTCE_DYN_ERROR_ROOM_TWICE,
+        "a room for a parameter that an earlier room names too: give \
+         each parameter's room once",
     ),
     (
         XTCE_DYN_ERROR_INPUT_DEPTH,
@@ -2196,8 +2211,132 @@ pub fn xtce_dyn_mission_read_schema(
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
+    xtce_dyn_mission_read_table(
+        docs,
+        resolve,
+        matched,
+        allowed,
+        flags,
+        leap,
+        schema_dir,
+        None,
+        XTCE_DYN_HISTORY_DEPTH,
+        out,
+        err,
+    )
+}
+
+/// The room, in bytes, a program states for a session variable's string
+/// or binary value: a parameter whose type has no data encoding, which
+/// no packet holds, and whose value nothing else bounds.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_session_room<'a> {
+    /// The parameter's path, such as `/S/Name`, as UTF-8.
+    pub path: char_p::Ref<'a>,
+    /// The room, in bytes; a string's in bytes of UTF-8.
+    pub bytes: usize,
+}
+
+/// Reads and resolves a mission from documents in memory, as
+/// `xtce_dyn_mission_read_schema` does, with the room of each session
+/// variable's string or binary value that nothing else bounds, and how
+/// many values before the latest a current value table keeps.
+///
+/// # Arguments
+///
+/// * `docs`          - The documents, with their names, in the order
+///                     they build on one another.
+/// * `resolve`       - A `--resolve-open` value: a comma-separated list
+///                     of `issue:resolution`, or NULL for the defaults;
+///                     an empty value or item is refused.
+/// * `matched`       - A `--match-implementation` value: a
+///                     comma-separated list of
+///                     `departure:implementation`, or NULL for none.
+/// * `allowed`       - An `--allow-behaviour` value: a comma-separated
+///                     list of kinds of behaviour, or `all`, or NULL for
+///                     none; an empty value or item is refused.
+/// * `flags`         - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
+/// * `leap`          - The text of a leap-seconds.list, as the IERS,
+///                     NIST and IANA publish it, or NULL for the table
+///                     built in.
+/// * `schema_dir`    - The directory to look for the schema in first, as
+///                     `xtce_dyn_mission_read_schema` takes it, or NULL.
+/// * `rooms`         - The room of each session variable's string or
+///                     binary value that its type doesn't bound, by its
+///                     parameter's path, or NULL for none. Such a
+///                     value takes its room, in order, from its type's
+///                     SizeRangeInCharacters `maxInclusive` under
+///                     `--resolve-open size-range:characters`, four
+///                     bytes a character;
+///                     from the room given here; or, with
+///                     `XTCE_DYN_DYNAMIC_ALLOCATIONS`, from nothing,
+///                     starting empty and growing. Without any, the
+///                     mission is refused, naming each such parameter; a
+///                     path that names no parameter, or one whose value
+///                     takes its room from elsewhere, is refused too.
+/// * `history_depth` - The most values before the latest a condition may
+///                     read from a current value table by a negative
+///                     `instance`; `XTCE_DYN_HISTORY_DEPTH` is the
+///                     default the other read functions use. A document
+///                     that reaches further is refused.
+/// * `out`           - Where the mission goes, to free with
+///                     `xtce_dyn_mission_free`; NULL on failure.
+/// * `err`           - Where why it couldn't be read goes on failure, to
+///                     free with `xtce_dyn_read_error_free`, or NULL;
+///                     NULL on success.
+///
+/// # Returns
+///
+/// As `xtce_dyn_mission_read_schema`'s, and `XTCE_DYN_STATUS_ARGUMENT`
+/// for a room's path that isn't UTF-8 (`XTCE_DYN_ERROR_NOT_UTF8`) or that
+/// an earlier room names (`XTCE_DYN_ERROR_ROOM_TWICE`).
+#[ffi_export]
+pub fn xtce_dyn_mission_read_table(
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
+    resolve: Option<char_p::Ref<'_>>,
+    matched: Option<char_p::Ref<'_>>,
+    allowed: Option<char_p::Ref<'_>>,
+    flags: u32,
+    leap: Option<char_p::Ref<'_>>,
+    schema_dir: Option<char_p::Ref<'_>>,
+    rooms: Option<c_slice::Ref<'_, xtce_dyn_session_room<'_>>>,
+    history_depth: u32,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
+) -> xtce_dyn_result {
     guard(move || {
         let err = cleared(err);
+        let mut session_room = std::collections::BTreeMap::new();
+        let rooms = rooms.as_ref().map_or(&[][..], |r| r.as_slice());
+        for (i, r) in rooms.iter().enumerate() {
+            let Ok(path) = std::str::from_utf8(r.path.to_bytes()) else {
+                out.write(None);
+                explain(
+                    err,
+                    argument(&format!(
+                        "the path of room {i} (counted from 0) isn't UTF-8"
+                    )),
+                );
+                return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
+            };
+            if session_room.insert(path.to_string(), r.bytes).is_some() {
+                out.write(None);
+                explain(
+                    err,
+                    argument(&format!(
+                        "room {i} (counted from 0) names parameter {path}, \
+                         which an earlier room names too: give each \
+                         parameter's room once"
+                    )),
+                );
+                return xtce_dyn_result {
+                    n: i,
+                    ..fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_ROOM_TWICE)
+                };
+            }
+        }
         if flags & !XTCE_DYN_DYNAMIC_ALLOCATIONS != 0 {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
@@ -2263,6 +2402,8 @@ pub fn xtce_dyn_mission_read_schema(
             // evaluates every kind whatever is allowed; the kinds are
             // kept for a build without it.
             allow_behaviour,
+            session_room,
+            history_depth,
         };
         read(docs, &opts, out, err)
     })

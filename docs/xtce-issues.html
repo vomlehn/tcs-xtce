@@ -1342,6 +1342,11 @@ number leads to the issue itself.</p>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-183">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-185">185</a></td>
+<td>A packet's alarms and validity, and outputs derived from it</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-185">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1515,6 +1520,11 @@ number leads to the issue itself.</p>
 clear it</td>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-34">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-35">35</a></td>
+<td>The raw value of a value no packet gave</td>
+<td>Types and encodings</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-35">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -7633,6 +7643,11 @@ withholds the value from what shapes decoding (<tt class="docutils literal">Incl
 reasonable: the layout would then depend on a validity that may be
 settled only by values later in the same packet, so the result would
 depend on an order of evaluation that XTCE never defines.</p>
+<p>A third arises where a value is read from the conceptual value table, as
+a condition reads a parameter its own packet doesn't carry (<a class="reference internal" href="#undefined-168">undefined
+168</a>): a value withheld &quot;as though the packet didn't hold it&quot; leaves
+open what a reader in another packet finds, no value, or the latest
+value that was valid.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -7652,6 +7667,50 @@ nothing on what follows.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-119">undefined 119 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-185-a-packet-s-alarms-and-validity-and-outputs-derived-from-it">
+<span id="undefined-185"></span><h3>Undefined 185: A packet's alarms and validity, and outputs derived from it</h3>
+<p>An algorithm whose trigger is the update of a packet's parameter
+computes an output parameter from that packet. An alarm of another of
+the packet's parameters (its <tt class="docutils literal">AlarmConditions</tt> or a <tt class="docutils literal">ContextMatch</tt>),
+or that parameter's <tt class="docutils literal">ValidityCondition</tt>, may read the output. XTCE
+doesn't say in which order a packet's values are judged and its
+algorithms run: whether the alarm or condition reads the output
+computed from this packet, the algorithms having run first, or the one
+computed from an earlier packet, still the parameter's last recorded
+value, the algorithms running after. The two give different levels and
+validities whenever the output changes.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.6.5, &quot;InputOutputTriggerAlgorithm&quot;,
+p. 11: triggers &quot;fire&quot; the algorithm, on a period or on a new
+parameter or container instance; nothing on when, against the judging
+of the packet, it runs.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterPropertiesType</tt>'s <tt class="docutils literal">ValidityCondition</tt>
+(line 1054); <tt class="docutils literal">AlarmType</tt> (line 5799); <tt class="docutils literal">ContextMatch</tt> (line 2180);
+<tt class="docutils literal">InputOutputTriggerAlgorithmType</tt> (line 2615) and <tt class="docutils literal">TriggerSetType</tt>
+(line 2757), annotation (line 2759), which say what starts an
+algorithm, not when, against the judging of the packet, it runs.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.6.5, p. 11.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ValidityCondition</tt> (line 1017),
+<tt class="docutils literal">AlarmType</tt> (line 5419), <tt class="docutils literal">InputOutputTriggerAlgorithmType</tt> (line
+2480), <tt class="docutils literal">TriggerSetType</tt> (line 2614).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.6.5, p. 13.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ValidityCondition</tt> (line 604), <tt class="docutils literal">AlarmType</tt> (line
+3010), <tt class="docutils literal">InputOutputTriggerAlgorithmType</tt> (line 1552),
+<tt class="docutils literal">TriggerSetType</tt> (line 1632).</li>
+<li>660.1-G-2: not addressed; its examples give a <tt class="docutils literal">TriggerSet</tt> but no
+order of processing.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Yamcs 5.14.2's
+<tt class="docutils literal">ParameterProcessorManager.process</tt> checks the alarms of a packet's
+values before it gives them to the parameter processors, the algorithms
+among them, and adds everything to its last-value cache at the end: the
+judging comes before the derivation.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-185">undefined 185 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">derivation-order</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
+<tt class="docutils literal"><span class="pre">after-derivation</span></tt> and <tt class="docutils literal"><span class="pre">before-derivation</span></tt>.</p>
 </div>
 <div class="section" id="undefined-127-a-customalgorithm-without-a-triggerset">
 <span id="undefined-127"></span><h3>Undefined 127: A <tt class="docutils literal">CustomAlgorithm</tt> without a <tt class="docutils literal">TriggerSet</tt></h3>
@@ -8021,6 +8080,53 @@ or the raw value taken to be the calibrated value
 (<tt class="docutils literal"><span class="pre">raw-no-encoding:calibrated-as-raw</span></tt>), since with no encoding nothing
 converts between them. No XTCE document gives such a parameter a raw
 value, so the second reading is tcs-xtce's own.</p>
+</div>
+<div class="section" id="incomplete-35-the-raw-value-of-a-value-no-packet-gave">
+<span id="incomplete-35"></span><h3>Incomplete 35: The raw value of a value no packet gave</h3>
+<p>A reference to a parameter with <tt class="docutils literal">useCalibratedValue</tt> false reads the
+parameter's raw value: the value as its data encoding holds it, before
+any calibrator. A value that a packet gave has one. A value that no
+packet gave has none until something encodes it: the parameter's
+<tt class="docutils literal">initialValue</tt>, which the schema says is calibrated, or a value the
+program, a <tt class="docutils literal">ParameterToSet</tt> or an algorithm set. Where such a
+reference reads a parameter's last recorded value, as one reads a
+parameter the packet doesn't carry from the conceptual value table
+(<a class="reference internal" href="#undefined-168">undefined 168</a>), the value it finds may be one of these. XTCE says
+which value the reference uses, the raw or the calibrated, but not what
+it reads where the raw value doesn't exist: one worked out from the
+value by the inverse of the calibrator and the encoding, or no value.
+It matters only for a type whose raw value differs from its value, one
+with a calibrator or a time; a type without a data encoding has no raw
+value at all, which is <a class="reference internal" href="#incomplete-31">incomplete 31</a>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterInstanceRefType</tt> (line 1033), its
+<tt class="docutils literal">useCalibratedValue</tt> (line 1040), which says only which value is
+read; <tt class="docutils literal">initialValue</tt> of a <tt class="docutils literal">Parameter</tt> (line 1104), annotation
+(line 1106): &quot;Values are calibrated unless there is an option to
+override it.&quot;</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ParameterInstanceRefType</tt> (line 996),
+<tt class="docutils literal">useCalibratedValue</tt> (line 1003), <tt class="docutils literal">initialValue</tt> (line 1067).</li>
+<li>XTCE 1.1 specification: not addressed; its reprint of the schema,
+p. 33, gives the attribute and nothing more.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ParameterInstanceRefType</tt> (line 674),
+<tt class="docutils literal">useCalibratedValue</tt> (line 681).</li>
+<li>660.1-G-2: 3.4.3.2.4, &quot;useCalibratedValue Attribute&quot;, p. 3-8, and
+3.4.4, p. 3-18: the attribute chooses the raw or the calibrated value,
+and 3.4.4 reads a value from the conceptual value table; nothing on a
+value with no raw value.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Yamcs 5.14.2's
+<tt class="docutils literal">MatchCriteriaEvaluatorFactory.resolveParameter</tt> takes the raw value
+for such a reference, and where the value has none the comparison is
+undefined (<tt class="docutils literal">AbstractComparisonEvaluator.evaluate</tt>), which comes out as
+no value.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-35">incomplete 35 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">raw-of-unencoded</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
+<tt class="docutils literal"><span class="pre">no-value</span></tt> and <tt class="docutils literal">encode</tt>.</p>
 </div>
 <div class="section" id="incomplete-4-how-long-a-day-a-month-and-a-year-are">
 <span id="incomplete-4"></span><h3>Incomplete 4: How long a day, a month and a year are</h3>

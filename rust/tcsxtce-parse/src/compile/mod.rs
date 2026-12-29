@@ -1131,10 +1131,47 @@ pub struct Compiler<'a> {
     /// The types without a data encoding compiled so far for values only
     /// read or set, never laid out (see `value_vtype`), kept apart from
     /// `vtypes`, whose types packets lay out.
-    pub(crate) unencoded: HashMap<(TypeTable, Key), Arc<VType>>,
+    /// The room given to each string or binary value in it is part of
+    /// the key: a parameter's stated room (see `session_room`) makes a
+    /// type of its own.
+    pub(crate) unencoded: HashMap<(TypeTable, Key, Option<usize>), Arc<VType>>,
     /// Whether the type being compiled is for a value only read or set,
     /// never laid out, which needs no data encoding (see `value_vtype`).
     pub(crate) value_only: bool,
+    /// While a type without a data encoding is compiled for a value only
+    /// read or set, the room in bytes stated for the parameter it is
+    /// compiled for (see `session_room`), given to each string or binary
+    /// value in it that nothing else bounds; `None` where none is stated.
+    pub(crate) value_room: Option<usize>,
+    /// For the run-time codec, the room in bytes the program states for
+    /// each parameter, by its qualified name, whose type has no data
+    /// encoding and holds a string or binary value that nothing else
+    /// bounds: a session variable's (`docs/cvt-design.rst`, D5). Empty
+    /// for the generators.
+    pub session_room: HashMap<String, usize>,
+    /// Whether the run-time codec's mission is read with dynamic
+    /// allocations, under which a string or binary value that nothing
+    /// bounds starts empty and grows: the last source of room for a
+    /// session variable's (D5). False for the generators.
+    pub value_dynamic: bool,
+    /// Set when a type without a data encoding is refused for a value
+    /// only read or set because a string or binary value in it has no
+    /// room from any source, for the run-time codec to refuse the
+    /// parameter when the mission is read; cleared by whoever reads it.
+    pub(crate) unbounded_value: bool,
+    /// Set when a type compiled for a value only read or set took a
+    /// string's or binary value's room from `value_room`, for the
+    /// run-time codec to refuse a room stated for a parameter that
+    /// doesn't need it; cleared by whoever reads it.
+    pub(crate) room_used: bool,
+    /// The types without a data encoding in `unencoded` whose compiling
+    /// set `room_used`, so that one found there sets it again.
+    pub(crate) room_types: HashSet<(TypeTable, Key, Option<usize>)>,
+    /// The most values before the latest that a condition may read from
+    /// the current value table (a negative `instance`), as the run-time
+    /// codec's `Options::history_depth` states it: each such value is
+    /// kept, from the table's making, in a ring that deep.
+    pub history_depth: u32,
     /// The last number given to a Local.
     pub(crate) ids: i64,
     /// The aggregates being compiled, to find cycles.
@@ -1435,6 +1472,13 @@ impl<'a> Compiler<'a> {
             vtypes: HashMap::new(),
             unencoded: HashMap::new(),
             value_only: false,
+            value_room: None,
+            session_room: HashMap::new(),
+            value_dynamic: false,
+            unbounded_value: false,
+            room_used: false,
+            room_types: HashSet::new(),
+            history_depth: u32::MAX,
             ids: 0,
             aggregating: HashSet::new(),
             checking: false,

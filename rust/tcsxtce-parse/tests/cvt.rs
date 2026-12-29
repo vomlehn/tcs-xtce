@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Barrier};
 
 use tcsxtce_parse::dynxtce::{
-    Cvt, CvtError, CvtLimits, CvtLook, Datum, Mission, Origin, SaveFormatError,
+    Cvt, CvtError, CvtLook, Datum, Mission, Origin, Reading, SaveFormatError,
     State, Time, Validity,
 };
 use xtce::{mission, runtime};
@@ -26,6 +26,21 @@ use xtce::{mission, runtime};
 ///
 /// The mission.
 fn read() -> Mission {
+    read_with("")
+}
+
+/// Builds the mission `read` builds, read with `--resolve-open` readings
+/// besides those of the tcsxtce-0 pin.
+///
+/// # Arguments
+///
+/// * `flags` - The readings, as `--resolve-open` takes them, or "" for
+///             none.
+///
+/// # Returns
+///
+/// The mission.
+fn read_with(flags: &str) -> Mission {
     let text = mission(
         r#"
         <ParameterTypeSet>
@@ -61,7 +76,7 @@ fn read() -> Mission {
         </ContainerSet>"#,
         "",
     );
-    runtime(&text, "")
+    runtime(&text, flags)
 }
 
 /// Makes a table for a mission.
@@ -74,7 +89,7 @@ fn read() -> Mission {
 ///
 /// The table.
 fn table(m: &Mission) -> Cvt {
-    m.cvt(&CvtLimits::default()).unwrap()
+    m.cvt().unwrap()
 }
 
 /// Unpacks a packet of a container, judges its validity and commits it.
@@ -412,7 +427,7 @@ fn saved() -> (Mission, Cvt, Vec<u8>) {
 #[test]
 fn a_restored_table_holds_the_saved_values_and_records() {
     let (m, _, bytes) = saved();
-    let cvt = m.cvt_restored(&CvtLimits::default(), &bytes).unwrap();
+    let cvt = m.cvt_restored(&bytes).unwrap();
     let g = cvt.read().unwrap();
     let at = |name: &str| m.parameter(m.top(), &format!("/Sat/{name}"));
     let p = g.entry(at("P").unwrap()).unwrap();
@@ -438,12 +453,12 @@ fn a_restored_table_holds_the_saved_values_and_records() {
 #[test]
 fn a_restored_table_saves_the_same_values_again() {
     let (m, _, bytes) = saved();
-    let cvt = m.cvt_restored(&CvtLimits::default(), &bytes).unwrap();
+    let cvt = m.cvt_restored(&bytes).unwrap();
     let mut again = vec![0u8; cvt.save_size()];
     let n = cvt.save_into(&mut again).unwrap();
     // The same but for each entry's origin, now a restore.
     assert_eq!(n, bytes.len());
-    let restored = m.cvt_restored(&CvtLimits::default(), &again[..n]);
+    let restored = m.cvt_restored(&again[..n]);
     assert!(restored.is_ok(), "{restored:?}");
 }
 
@@ -488,15 +503,51 @@ fn a_restore_origin_is_refused_to_a_setter() {
 ///
 /// The error.
 fn refused(m: &Mission, bytes: &[u8]) -> CvtError {
-    match m.cvt_restored(&CvtLimits::default(), bytes) {
+    match m.cvt_restored(bytes) {
         Ok(_) => panic!("restored, but should be refused"),
         Err(e) => e,
     }
 }
 
-/// Where the first entry of a save starts: after the mark (8 bytes),
-/// the version (2), the digest (32) and the count (4).
-const FIRST: usize = 46;
+/// Where the readings of a save start: after the mark (8 bytes), the
+/// version (2) and the digest (32).
+const READINGS: usize = 42;
+
+/// Gives where a save's count of entries starts: after its readings,
+/// a count of 2 bytes and, for each point, its tag and reading, each
+/// after its length's byte, and a byte for the pin.
+///
+/// # Arguments
+///
+/// * `bytes` - The save.
+///
+/// # Returns
+///
+/// The count's offset.
+fn count_at(bytes: &[u8]) -> usize {
+    let n = u16::from_le_bytes([bytes[READINGS], bytes[READINGS + 1]]);
+    let mut at = READINGS + 2;
+    for _ in 0..n {
+        at += 1 + usize::from(bytes[at]);
+        at += 1 + usize::from(bytes[at]);
+        at += 1;
+    }
+    at
+}
+
+/// Gives where the first entry of a save starts: after its count of
+/// entries (4 bytes).
+///
+/// # Arguments
+///
+/// * `bytes` - The save.
+///
+/// # Returns
+///
+/// The entry's offset.
+fn first(bytes: &[u8]) -> usize {
+    count_at(bytes) + 4
+}
 
 #[test]
 fn a_restore_refuses_bytes_without_the_mark() {
@@ -513,13 +564,13 @@ fn a_restore_refuses_bytes_without_the_mark() {
 #[test]
 fn a_restore_refuses_another_version() {
     let (m, _, mut bytes) = saved();
-    bytes[8] = 2;
+    bytes[8] = 1;
     let got = refused(&m, &bytes);
     assert_eq!(
         got,
         CvtError::Version {
-            saved: 2,
-            supported: 1
+            saved: 1,
+            supported: 2
         }
     );
 }
@@ -570,14 +621,13 @@ fn a_restore_refuses_a_save_cut_short_or_with_bytes_after() {
 #[test]
 fn a_restore_refuses_a_slot_it_has_not_or_that_does_not_persist() {
     let (m, _, bytes) = saved();
+    let f = first(&bytes);
     let mut whys = Vec::new();
     for slot in 0..64u32 {
         let mut b = bytes.clone();
-        b[FIRST..FIRST + 4].copy_from_slice(&slot.to_le_bytes());
-        if let Err(CvtError::Format { at, why }) =
-            m.cvt_restored(&CvtLimits::default(), &b)
-        {
-            if at == FIRST {
+        b[f..f + 4].copy_from_slice(&slot.to_le_bytes());
+        if let Err(CvtError::Format { at, why }) = m.cvt_restored(&b) {
+            if at == f {
                 whys.push(why);
             }
         }
@@ -599,9 +649,10 @@ fn a_restore_refuses_a_slot_it_has_not_or_that_does_not_persist() {
 ///
 /// The entry's bytes.
 fn first_entry(bytes: &[u8]) -> &[u8] {
-    let raw = FIRST + 26 + 17;
+    let f = first(bytes);
+    let raw = f + 26 + 17;
     let end = if bytes[raw] == 0 { raw + 1 } else { raw + 17 };
-    &bytes[FIRST..end]
+    &bytes[f..end]
 }
 
 #[test]
@@ -609,8 +660,9 @@ fn a_restore_refuses_a_slot_given_twice() {
     let (m, _, bytes) = saved();
     let entry = first_entry(&bytes).to_vec();
     let mut b = bytes.clone();
-    let count = u32::from_le_bytes(b[42..46].try_into().unwrap()) + 1;
-    b[42..46].copy_from_slice(&count.to_le_bytes());
+    let c = count_at(&bytes);
+    let count = u32::from_le_bytes(b[c..c + 4].try_into().unwrap()) + 1;
+    b[c..c + 4].copy_from_slice(&count.to_le_bytes());
     b.extend_from_slice(&entry);
     let got = refused(&m, &b);
     assert_eq!(
@@ -626,7 +678,8 @@ fn a_restore_refuses_a_slot_given_twice() {
 fn a_restore_refuses_an_undefined_validity_origin_or_kind() {
     let (m, _, bytes) = saved();
     // The validity, the origin and the value's kind.
-    for at in [FIRST + 12, FIRST + 21, FIRST + 26] {
+    let f = first(&bytes);
+    for at in [f + 12, f + 21, f + 26] {
         let mut b = bytes.clone();
         b[at] = 77;
         let got = refused(&m, &b);
@@ -646,9 +699,10 @@ fn a_restore_refuses_a_value_the_slot_refuses() {
     // P's value as a boolean: the kind's byte and one byte, the rest of
     // the integer's 16 dropped.
     let (m, _, bytes) = saved();
-    let mut b = bytes[..FIRST + 26].to_vec();
+    let f = first(&bytes);
+    let mut b = bytes[..f + 26].to_vec();
     b.extend_from_slice(&[6, 1]);
-    b.extend_from_slice(&bytes[FIRST + 26 + 17..]);
+    b.extend_from_slice(&bytes[f + 26 + 17..]);
     let got = refused(&m, &b);
     assert!(matches!(got, CvtError::Set { .. }), "{got:?}");
 }
@@ -668,4 +722,118 @@ fn a_restore_refuses_a_string_that_is_not_utf8() {
             why: SaveFormatError::Text
         }
     );
+}
+
+#[test]
+fn a_restore_refuses_a_save_made_under_other_readings_naming_both() {
+    let (_, _, bytes) = saved();
+    let m = read_with("withheld-across-packets:no-value");
+    let got = refused(&m, &bytes);
+    let CvtError::Readings {
+        point,
+        saved,
+        mission,
+    } = got
+    else {
+        panic!("a refusal for the readings, not {got:?}");
+    };
+    assert_eq!(point, "withheld-across-packets");
+    let saved: Reading = saved.unwrap();
+    assert_eq!((saved.reading, saved.pinned), ("reject", Some(0)));
+    assert_eq!((mission.reading, mission.pinned), ("no-value", None));
+    let mut buf = [0u8; 1024];
+    let (text, _) = m.describe_cvt_into(&got, &mut buf);
+    for want in [
+        "withheld-across-packets:tcsxtce-0",
+        "which reads it as reject",
+        "withheld-across-packets:no-value",
+    ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+}
+
+#[test]
+fn a_restore_under_the_same_readings_is_taken() {
+    let m = read_with("withheld-across-packets:no-value");
+    let cvt = table(&m);
+    let mut buf = vec![0u8; cvt.save_size()];
+    let n = cvt.save_into(&mut buf).unwrap();
+    assert!(m.cvt_restored(&buf[..n]).is_ok());
+    let other = read();
+    let got = refused(&other, &buf[..n]);
+    assert!(matches!(got, CvtError::Readings { .. }), "{got:?}");
+}
+
+#[test]
+fn a_restore_refuses_a_point_this_tcs_xtce_has_not() {
+    let (m, _, bytes) = saved();
+    // The first point's tag follows the count (2 bytes) and its length.
+    let at = READINGS + 2;
+    let mut b = bytes.clone();
+    b[at + 1] = b'#';
+    assert_eq!(
+        refused(&m, &b),
+        CvtError::Format {
+            at,
+            why: SaveFormatError::Point
+        }
+    );
+}
+
+#[test]
+fn a_restore_refuses_a_reading_this_tcs_xtce_has_not() {
+    let (m, _, bytes) = saved();
+    let at = READINGS + 2;
+    let reading = at + 1 + usize::from(bytes[at]);
+    let mut b = bytes.clone();
+    b[reading + 1] = b'#';
+    assert_eq!(
+        refused(&m, &b),
+        CvtError::Format {
+            at,
+            why: SaveFormatError::Point
+        }
+    );
+}
+
+#[test]
+fn a_restore_refuses_a_point_named_twice() {
+    let (m, _, bytes) = saved();
+    // The first point's bytes, given again after it and counted.
+    let at = READINGS + 2;
+    let mut end = at + 1 + usize::from(bytes[at]);
+    end += 1 + usize::from(bytes[end]) + 1;
+    let mut b = bytes[..end].to_vec();
+    b.extend_from_slice(&bytes[at..end]);
+    b.extend_from_slice(&bytes[end..]);
+    let n = u16::from_le_bytes([b[READINGS], b[READINGS + 1]]) + 1;
+    b[READINGS..READINGS + 2].copy_from_slice(&n.to_le_bytes());
+    assert_eq!(
+        refused(&m, &b),
+        CvtError::Format {
+            at: end,
+            why: SaveFormatError::Point
+        }
+    );
+}
+
+#[test]
+fn a_restore_refuses_a_save_that_leaves_a_point_out() {
+    let (m, _, bytes) = saved();
+    // The first point's bytes left out, and the count one less.
+    let at = READINGS + 2;
+    let mut end = at + 1 + usize::from(bytes[at]);
+    end += 1 + usize::from(bytes[end]) + 1;
+    let mut b = bytes[..at].to_vec();
+    b.extend_from_slice(&bytes[end..]);
+    let n = u16::from_le_bytes([b[READINGS], b[READINGS + 1]]) - 1;
+    b[READINGS..READINGS + 2].copy_from_slice(&n.to_le_bytes());
+    let got = refused(&m, &b);
+    let CvtError::Readings { point, saved, .. } = got else {
+        panic!("a refusal for the readings, not {got:?}");
+    };
+    assert_eq!((point, saved), ("absent-compare", None));
+    let mut buf = [0u8; 1024];
+    let (text, _) = m.describe_cvt_into(&got, &mut buf);
+    assert!(text.contains("without the --resolve-open point"), "{text}");
 }

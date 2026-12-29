@@ -183,6 +183,49 @@ class CvtTest(unittest.TestCase):
                                     "its digest is .* and the mission's"):
             other.cvt_restored(bytes(save))
 
+    def test_restore_refuses_a_save_under_other_readings(self):
+        save = self.t.save()
+        other = Mission([TEXT], resolve_open=READINGS
+                        + ["withheld-across-packets:no-value"])
+        with self.assertRaisesRegex(
+                ValueError,
+                "withheld-across-packets:reject.*"
+                "withheld-across-packets:no-value"):
+            other.cvt_restored(save)
+
+    def test_history_depth_bounds_an_earlier_instance(self):
+        # cvt.xtce reads the value of N one before the latest.
+        Mission([TEXT], resolve_open=READINGS, history_depth=1)
+        with self.assertRaisesRegex(ValueError, "history_depth"):
+            Mission([TEXT], resolve_open=READINGS, history_depth=0)
+
+    def test_a_room_for_no_parameter_is_refused(self):
+        with self.assertRaisesRegex(ValueError,
+                                    "session_room names /Cvt/Nope"):
+            Mission([TEXT], resolve_open=READINGS,
+                    session_room={"/Cvt/Nope": 4})
+
+
+    def test_a_stated_room_bounds_a_session_string(self):
+        # Name has no data encoding and nothing in its type bounds it.
+        doc = (b'<?xml version="1.0" encoding="UTF-8"?>'
+               b'<SpaceSystem name="S" '
+               b'xmlns="http://www.omg.org/spec/XTCE/20250214">'
+               b'<TelemetryMetaData><ParameterTypeSet>'
+               b'<StringParameterType name="T"/></ParameterTypeSet>'
+               b'<ParameterSet><Parameter name="Name" parameterTypeRef="T">'
+               b'<ParameterProperties dataSource="local"/></Parameter>'
+               b'</ParameterSet></TelemetryMetaData></SpaceSystem>')
+        with self.assertRaisesRegex(ValueError, "session_room"):
+            Mission([doc])
+        m = Mission([doc], session_room={"/S/Name": 4})
+        t = m.cvt()
+        name = m.parameter(m.top, "/S/Name")
+        t.set(name, "abcd", 1)
+        self.assertEqual(t.entry(name).value, "abcd")
+        with self.assertRaises(SetError):
+            t.set(name, "abcde", 2)
+
 
 if __name__ == "__main__":
     unittest.main()

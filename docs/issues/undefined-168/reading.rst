@@ -44,15 +44,21 @@
        other readings tcs-xtce doesn't implement yet, refuses one an
        ``AlarmConditions`` reads;
      * a positive instance, a value yet to come;
-     * its raw value (``useCalibratedValue`` false), which a value no
-       packet gave doesn't have;
      * a parameter an algorithm gives values to, which the codec, running
-       no algorithms, never records;
-     * a parameter with a ``ValidityCondition`` under ``--resolve-open
-       validity-effect:withhold`` or ``withhold-calibration``
-       (`undefined 119`_), where what a reader in another packet finds is
-       not yet decided;
+       no algorithms, never records; for an alarm or a
+       ``ValidityCondition`` this is ``--resolve-open
+       derivation-order``'s point (`reading-undefined-185`_);
      * a whole array or aggregate, as against one member or element.
+
+     Two more conditions are refused by default, each read as its own
+     point says: the raw value (``useCalibratedValue`` false) of a
+     parameter whose raw value is kept apart from its value, which a
+     value no packet gave doesn't have (``--resolve-open
+     raw-of-unencoded``, `reading-incomplete-35`_); and a parameter with
+     a ``ValidityCondition`` under ``--resolve-open
+     validity-effect:withhold`` or ``withhold-calibration``, where what a
+     reader in another packet finds is ``--resolve-open
+     withheld-across-packets``'s point (`reading-undefined-119`_).
 
      Which copy the table records of such a parameter that a packet
      holds more than once is `contradictory 28`_'s point,
@@ -72,7 +78,11 @@
      (3.4.4 settles it outside the container; `reading-undefined-90`_
      covers a reference inside it). The table keeps each such
      parameter's earlier values in a ring, as deep as the furthest
-     reference reaches, made with the table. Until that many values have
+     reference reaches, made with the table. How far back a reference
+     may reach is bounded when the document is read: 1024 values by
+     default, ``Options::history_depth`` (``history_depth`` in C and
+     Python) raising or lowering it; a document that reaches further is
+     refused, naming the option. Until that many values have
      come there is no value, which the context's ``no-value-yet-``
      reading decides, whether or not the parameter has an
      ``initialValue`` (`undefined 129`_); whether its ``initialValue``
