@@ -376,7 +376,7 @@ fail; each says how to get the old behaviour back where there is a way.
   other than `reject` wait for a processor that runs algorithms.
   `withheld-across-packets:last-valid` and `raw-of-unencoded:encode`
   are not implemented yet.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#350](https://github.com/vomlehn/tcs-xtce/pull/350))
 - The room of a session variable's string or binary value that its type
   doesn't bound is stated when the mission is read, in bytes by the
   parameter's path: `Options::session_room` in Rust,
@@ -392,13 +392,13 @@ fail; each says how to get the old behaviour back where there is a way.
   do `xtce_dyn_cvt_new` and `xtce_dyn_cvt_restored`
   (`xtce_dyn_cvt_limits` is gone too). A session variable's string with
   no size of its own could hold no character; it now holds its room.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#350](https://github.com/vomlehn/tcs-xtce/pull/350))
 - How many values before the latest a condition may read from the
   current value table is bounded when the mission is read:
   `Options::history_depth`, 1024 by default (`HISTORY_DEPTH`,
   `XTCE_DYN_HISTORY_DEPTH`), `history_depth` in C, C++ and Python; a
   document that reaches further is refused, naming it.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#350](https://github.com/vomlehn/tcs-xtce/pull/350))
 - A save of the current value table is bound to the `--resolve-open`
   readings the mission was read with as well as to its digest: version
   2 of the format names them, and a restore under other readings is
@@ -407,7 +407,7 @@ fail; each says how to get the old behaviour back where there is a way.
   Python); a save naming a point or reading this tcs-xtce doesn't have
   is `SaveFormatError::Point` (`XTCE_DYN_SAVE_POINT`). A save of version
   1 is refused as of another version.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#350](https://github.com/vomlehn/tcs-xtce/pull/350))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:

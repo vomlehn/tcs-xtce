@@ -626,7 +626,7 @@ packet or the one before, whose readings other than <code>reject</code>
 wait for a processor that runs algorithms.
 <code>withheld-across-packets:last-valid</code> and
 <code>raw-of-unencoded:encode</code> are not implemented yet. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</p></li>
+href="https://github.com/vomlehn/tcs-xtce/pull/350">#350</a>)</p></li>
 <li><p>The room of a session variable’s string or binary value that its
 type doesn’t bound is stated when the mission is read, in bytes by the
 parameter’s path: <code>Options::session_room</code> in Rust,
@@ -645,14 +645,14 @@ table. <code>CvtLimits</code> is gone: <code>Mission::cvt</code> and
 (<code>xtce_dyn_cvt_limits</code> is gone too). A session variable’s
 string with no size of its own could hold no character; it now holds its
 room. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</p></li>
+href="https://github.com/vomlehn/tcs-xtce/pull/350">#350</a>)</p></li>
 <li><p>How many values before the latest a condition may read from the
 current value table is bounded when the mission is read:
 <code>Options::history_depth</code>, 1024 by default
 (<code>HISTORY_DEPTH</code>, <code>XTCE_DYN_HISTORY_DEPTH</code>),
 <code>history_depth</code> in C, C++ and Python; a document that reaches
 further is refused, naming it. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</p></li>
+href="https://github.com/vomlehn/tcs-xtce/pull/350">#350</a>)</p></li>
 <li><p>A save of the current value table is bound to the
 <code>--resolve-open</code> readings the mission was read with as well
 as to its digest: version 2 of the format names them, and a restore
@@ -663,7 +663,7 @@ in Python); a save naming a point or reading this tcs-xtce doesn’t have
 is <code>SaveFormatError::Point</code>
 (<code>XTCE_DYN_SAVE_POINT</code>). A save of version 1 is refused as of
 another version. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/PRNUM">#PRNUM</a>)</p></li>
+href="https://github.com/vomlehn/tcs-xtce/pull/350">#350</a>)</p></li>
 <li><p>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
 19, each with its readings and a refusal by default, covering, by
 area:</p>
