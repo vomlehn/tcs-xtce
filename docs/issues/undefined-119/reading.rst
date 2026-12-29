@@ -47,6 +47,24 @@
      packet, and the result on an order of evaluation that XTCE doesn't
      define; this is not a reasonable reading.
 
+     What a condition of another packet reads from the run-time codec's
+     current value table (`reading-undefined-168`_) where a withhold
+     reading may have withheld the value is a third point,
+     ``--resolve-open withheld-across-packets``. Under
+     ``withheld-across-packets:reject``, the default, such a condition
+     is refused as unsupported when the mission is read, naming the
+     parameter. Under ``withheld-across-packets:no-value`` a value whose
+     ``ValidityCondition`` was found not to hold reads as no value yet,
+     which the condition's ``no-value-yet-`` point decides
+     (`reading-undefined-129`_); a value recorded unjudged, as a value
+     the program sets is, is read as it is.
+     ``withheld-across-packets:last-valid``, the latest value that was
+     valid, which the table would keep beside the latest, is not
+     implemented yet: giving it is an error until two questions of its
+     own are settled, whether a value recorded unjudged counts as valid,
+     and what an earlier instance reads. ``withheld-across-packets:tcsxtce-0``
+     and ``all:tcsxtce-0`` give ``reject``.
+
      The withhold readings refuse, as unsupported, what they don't read
      yet: a value with a ``ValidityCondition`` given to another
      parameter's ``AlarmConditions`` or ``CustomAlarm``, or to a custom

@@ -3942,6 +3942,18 @@ pub struct TableRef {
     /// table's entry, or more for an earlier one, from the slot's ring of
     /// earlier values (a negative `instance`).
     pub back: u32,
+    /// Whether a value its ValidityCondition found invalid reads as no
+    /// value, which `unset` decides: under `--resolve-open
+    /// validity-effect:withhold` or `withhold-calibration` with
+    /// `withheld-across-packets:no-value` (undefined 119;
+    /// `docs/cvt-design.rst`, O3).
+    pub withheld: bool,
+    /// Whether the condition reads the value's raw value, one kept apart
+    /// from the value (useCalibratedValue false), so that a value with no
+    /// raw value, one no packet gave, reads as no value, which `unset`
+    /// decides: `--resolve-open raw-of-unencoded:no-value` (incomplete
+    /// 35; `docs/cvt-design.rst`, O5).
+    pub raw: bool,
 }
 
 /// What a comparison of a value read from the current value table gives

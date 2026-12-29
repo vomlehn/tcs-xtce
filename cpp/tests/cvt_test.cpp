@@ -183,6 +183,31 @@ void saves(const tcsxtce::Mission& m, const tcsxtce::Mission& other) {
 		== XTCE_DYN_ERROR_CVT_TOO_SMALL);
 }
 
+/** The rooms and the history depth reach the library: a room for a path
+ * that names no parameter is refused, and so is an earlier instance past
+ * the depth (cvt.xtce reads the value of N one before the latest).
+ *
+ * @param docs  The mission's documents. */
+void read_options(std::span<const std::string_view> docs) {
+	using tcsxtce::DynamicAllocations;
+	std::array<xtce_dyn_session_room, 1> rooms{
+		xtce_dyn_session_room{"/Cvt/Nope", 4}};
+	auto roomed = tcsxtce::Mission::make(
+		docs, READINGS, DynamicAllocations::Off, nullptr, {}, nullptr,
+		nullptr, rooms);
+	CHECK(!roomed && roomed.error().message().find(
+		"the rooms argument names /Cvt/Nope") != std::string::npos);
+	auto shallow = tcsxtce::Mission::make(
+		docs, READINGS, DynamicAllocations::Off, nullptr, {}, nullptr,
+		nullptr, {}, 0);
+	CHECK(!shallow && shallow.error().message().find("history_depth")
+		!= std::string::npos);
+	auto deep = tcsxtce::Mission::make(
+		docs, READINGS, DynamicAllocations::Off, nullptr, {}, nullptr,
+		nullptr, {}, 1);
+	CHECK(deep.has_value());
+}
+
 }  // namespace
 
 /** Runs every test.
@@ -217,6 +242,7 @@ int main(int argc, char** argv) {
 	entries_and_sets(*m);
 	reading_the_table(*m);
 	saves(*m, *other);
+	read_options(docs);
 	if (failures != 0) {
 		std::cerr << "cvt_wrapper_test: " << failures
 			  << " checks failed\n";

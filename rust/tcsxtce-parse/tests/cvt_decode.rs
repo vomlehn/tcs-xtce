@@ -24,9 +24,10 @@ mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{
-    numbered, AlarmLevel, Cvt, CvtError, CvtLimits, CvtLook, Datum, Mission,
+    numbered, AlarmLevel, Cvt, CvtError, CvtLook, Datum, Mission, Options,
     Origin, Resolutions, RunError, State, Time, Validity,
 };
+use tcsxtce_parse::setting::Spelling;
 use xtce::{command, mission};
 
 /// The parameter types and parameters every document here has: A, B and
@@ -162,7 +163,7 @@ fn refused(text: &str, flags: &[&str]) -> String {
 ///
 /// The table.
 fn table(m: &Mission) -> Cvt {
-    m.cvt(&CvtLimits::default()).unwrap()
+    m.cvt().unwrap()
 }
 
 /// Records a packet of container Other, giving Z a value.
@@ -768,12 +769,96 @@ fn an_initial_value_in_the_ring_is_marked_initial() {
 }
 
 #[test]
-fn a_raw_value_is_refused() {
+fn a_raw_value_that_is_the_value_reads_the_tables_value() {
+    // An uncalibrated integer's raw value is its value, which every
+    // value has: raw-of-unencoded doesn't apply.
     let cond = r#"<Comparison parameterRef="Z" value="1"
         useCalibratedValue="false"/>"#;
     let text = doc(PLAIN_A, PLAIN_C, &p_with(cond), "");
-    let got = refused(&text, &[]);
+    let m = read(&text, &[]);
+    let cvt = table(&m);
+    assert!(!has_b(&m, &cvt));
+    set_z(&m, &cvt, 1);
+    assert!(has_b(&m, &cvt));
+}
+
+/// Z's parameter as a calibrated float: its value is twice its raw
+/// value, an unsigned byte, and its initialValue is 0.
+const CALIBRATED_Z: &str = r#"<Parameter name="Z" parameterTypeRef="Twice"
+    initialValue="0"/>"#;
+
+/// The type of [`CALIBRATED_Z`].
+const TWICE: &str = r#"<FloatParameterType name="Twice">
+    <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+      <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
+      </PolynomialCalibrator></DefaultCalibrator></IntegerDataEncoding>
+    </FloatParameterType>"#;
+
+/// A document whose P holds B where Z's raw value is 3, Z being
+/// [`CALIBRATED_Z`].
+///
+/// # Returns
+///
+/// The document.
+fn raw_of_calibrated() -> String {
+    let cond = r#"<Comparison parameterRef="Z" value="3"
+        useCalibratedValue="false"/>"#;
+    doc(PLAIN_A, PLAIN_C, &p_with(cond), "")
+        .replace(
+            r#"<Parameter name="Z" parameterTypeRef="U8" initialValue="0"/>"#,
+            CALIBRATED_Z,
+        )
+        .replace(
+            "</ParameterTypeSet>",
+            &format!("{TWICE}</ParameterTypeSet>"),
+        )
+}
+
+#[test]
+fn a_raw_value_kept_apart_is_refused_by_default() {
+    // raw-of-unencoded:reject, the default (incomplete 35, O5).
+    let got = refused(
+        &raw_of_calibrated(),
+        &["calibrated-rounding:half-up", "no-value-yet-decode:false"],
+    );
     assert!(got.contains("useCalibratedValue false"), "{got}");
+    assert!(got.contains("raw-of-unencoded:reject"), "{got}");
+    assert!(got.contains("incomplete 35"), "{got}");
+}
+
+#[test]
+fn raw_of_unencoded_encode_is_not_built() {
+    let r = Resolutions::parse(["raw-of-unencoded:encode"]);
+    let got = r
+        .map(|_| ())
+        .expect_err("encode should be refused")
+        .to_string();
+    assert!(got.contains("raw-of-unencoded"), "{got}");
+}
+
+#[test]
+fn raw_of_unencoded_no_value_reads_a_value_no_packet_gave_as_none() {
+    let m = read(
+        &raw_of_calibrated(),
+        &[
+            "calibrated-rounding:half-up",
+            "raw-of-unencoded:no-value",
+            "no-value-yet-decode:false",
+        ],
+    );
+    let cvt = table(&m);
+    // The initialValue has no raw value: no value yet, so false.
+    assert!(!has_b(&m, &cvt));
+    set_z(&m, &cvt, 3);
+    assert!(has_b(&m, &cvt), "a packet's raw value 3");
+    set_z(&m, &cvt, 4);
+    assert!(!has_b(&m, &cvt), "a packet's raw value 4");
+    set_z(&m, &cvt, 3);
+    // A value the operator set has no raw value either.
+    let z = m.parameter(m.top(), "/Sat/Z").unwrap();
+    cvt.set(z, Datum::Float(6.0), Time(9), Origin::Operator)
+        .unwrap();
+    assert!(!has_b(&m, &cvt), "a set value's raw value is none");
 }
 
 #[test]
@@ -793,6 +878,36 @@ fn an_algorithms_output_is_refused() {
 }
 
 #[test]
+fn an_alarm_reading_an_algorithms_output_is_refused_naming_its_order() {
+    // derivation-order:reject, the only reading built (undefined 185, O6).
+    let text = doc(&alarmed(ONE), PLAIN_C, A_ONLY, "").replace(
+        "</ContainerSet>",
+        r#"</ContainerSet><AlgorithmSet><MathAlgorithm name="Twice">
+             <MathOperation outputParameterRef="Z">
+               <ParameterInstanceRefOperand parameterRef="A"/>
+               <ValueOperand>2</ValueOperand><Operator>*</Operator>
+               <TriggerSet><OnParameterUpdateTrigger parameterRef="A"/>
+               </TriggerSet></MathOperation></MathAlgorithm>
+           </AlgorithmSet>"#,
+    );
+    let got = refused(
+        &text,
+        &["alarm-reevaluation:own-update", "algorithm-output:double"],
+    );
+    assert!(got.contains("derivation-order:reject"), "{got}");
+    assert!(got.contains("undefined 185"), "{got}");
+}
+
+#[test]
+fn derivation_order_readings_are_not_implemented() {
+    for r in ["after-derivation", "before-derivation"] {
+        let flag = format!("derivation-order:{r}");
+        let got = Resolutions::parse([flag.as_str()]);
+        assert!(got.is_err(), "{flag} should be refused");
+    }
+}
+
+#[test]
 fn a_value_its_validity_condition_may_withhold_is_refused() {
     let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "").replace(
         r#"<Parameter name="Z" parameterTypeRef="U8" initialValue="0"/>"#,
@@ -805,8 +920,53 @@ fn a_value_its_validity_condition_may_withhold_is_refused() {
     let got = refused(&text, &["validity-effect:withhold"]);
     assert!(got.contains("validity-effect:withhold"), "{got}");
     assert!(got.contains("has a ValidityCondition"), "{got}");
+    // withheld-across-packets:reject, the default (undefined 119, O3).
+    assert!(got.contains("withheld-across-packets:reject"), "{got}");
+    assert!(got.contains("undefined 119"), "{got}");
     // Under mark-only nothing is withheld, and it is read.
     read(&text, &["validity-effect:mark-only"]);
+}
+
+#[test]
+fn withheld_across_packets_no_value_reads_an_invalid_value_as_none() {
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(ONE), "").replace(
+        r#"<Parameter name="Z" parameterTypeRef="U8" initialValue="0"/>"#,
+        r#"<Parameter name="Z" parameterTypeRef="U8" initialValue="0">
+             <ParameterProperties><ValidityCondition>
+               <Comparison parameterRef="A" value="9"
+                 comparisonOperator="!="/></ValidityCondition>
+             </ParameterProperties></Parameter>"#,
+    );
+    let text = text.replace(
+        r#"<SequenceContainer name="Other"><EntryList>"#,
+        r#"<SequenceContainer name="Other"><EntryList>
+             <ParameterRefEntry parameterRef="A"/>"#,
+    );
+    let m = read(
+        &text,
+        &[
+            "validity-effect:withhold",
+            "withheld-across-packets:no-value",
+            "no-value-yet-decode:false",
+        ],
+    );
+    let cvt = table(&m);
+    let other = |a: u8, z: u8| {
+        let c = m.container(m.top(), "/Sat/Other").unwrap();
+        let mut s = m.scratch();
+        {
+            let g = cvt.read().unwrap();
+            m.unpack_with(c, &[a, z], &g, &mut s).unwrap();
+        }
+        m.judge(&mut s).unwrap();
+        cvt.commit(&s, Time(i64::from(z))).unwrap();
+    };
+    // A is 0: Z's condition holds, and Z is 1.
+    other(0, 1);
+    assert!(has_b(&m, &cvt), "a valid 1");
+    // A is 9: Z's condition doesn't hold, so its 1 is withheld.
+    other(9, 1);
+    assert!(!has_b(&m, &cvt), "an invalid 1 reads as no value");
 }
 
 #[test]
@@ -1510,4 +1670,64 @@ fn an_earlier_instance_is_refused_by_the_generators() {
     };
     let got = e.to_string();
     assert!(got.contains("/Sat/N"), "{got}");
+}
+
+/// Reads P's document whose B is there where N, `back` values before the
+/// latest, is 1, with the history depth given.
+///
+/// # Arguments
+///
+/// * `back`  - How many values before the latest the condition reads.
+/// * `depth` - `Options::history_depth`, or `None` for its default.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// The text of why it was refused.
+fn read_back(back: u32, depth: Option<u32>) -> Result<Mission, String> {
+    let cond = format!(
+        r#"<Comparison parameterRef="N" instance="-{back}" value="1"/>"#
+    );
+    let text = doc(PLAIN_A, PLAIN_C, &p_with(&cond), "");
+    let mut opts = Options {
+        resolve: Resolutions::parse(["no-value-yet-decode:false"]).unwrap(),
+        ..Options::default()
+    };
+    if let Some(d) = depth {
+        opts.history_depth = d;
+    }
+    Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
+        .map_err(|e| e.render(Spelling::CommandLine))
+}
+
+#[test]
+fn the_history_depth_is_1024_by_default() {
+    assert_eq!(Options::default().history_depth, 1024);
+    read_back(1024, None).unwrap();
+    let got = read_back(1025, None)
+        .map(|_| ())
+        .expect_err("1025 should be refused");
+    assert!(got.contains("at most 1024 earlier values"), "{got}");
+    assert!(got.contains("history_depth"), "{got}");
+}
+
+#[test]
+fn a_history_depth_raised_takes_a_deeper_instance() {
+    let m = read_back(1025, Some(2000)).unwrap();
+    let cvt = table(&m);
+    let n = m.parameter(m.top(), "/Sat/N").unwrap();
+    assert!(cvt.read().unwrap().earlier(n, 1025).is_ok());
+}
+
+#[test]
+fn a_history_depth_lowered_refuses_a_shallower_instance() {
+    read_back(1, Some(1)).unwrap();
+    let got = read_back(2, Some(1))
+        .map(|_| ())
+        .expect_err("2 should be refused");
+    assert!(got.contains("instance -2"), "{got}");
+    assert!(got.contains("at most 1 earlier value of"), "{got}");
 }

@@ -1312,6 +1312,39 @@ does afterwards allocates, its errors included:
 ``Mission::describe_cvt_into`` writes an error's message, naming the
 slot by its path, into the caller's buffer.
 
+**Session variables.** A parameter whose type has no data encoding is
+one no packet holds, a session variable (660.1-G-2, 5.10, p. 5-30), and the
+table gives it an entry like any other. Its value's room is known from
+its type, but for a string or binary value nothing in the type may
+bound: a string type without a ``SizeRangeInCharacters`` ``maxInclusive``
+(or one read without ``--resolve-open size-range:characters``), and any
+binary type. Such a value takes its room, in order, from its type's
+``SizeRangeInCharacters`` ``maxInclusive`` under ``size-range:characters``,
+four bytes of UTF-8 a character; from ``Options::session_room``, the room
+in bytes the program states for the parameter by its path, such as
+``/S/Name`` (a string's in bytes of UTF-8, not characters); or, with
+``Options::dynamic_allocations``, from nothing, starting empty and
+growing as it is set. A mission with such a value that has none of them
+is refused when it is read, naming every such parameter and the three
+ways to give it room, so that nothing allocates once the mission runs
+unless the program said it may; a stated room for a path that names no
+parameter, or for one whose value takes its room from elsewhere, is
+refused too, as a sign of a mistyped path. A value longer than its room
+is refused when it is set (``CvtError::Set``). C gives the rooms to
+``xtce_dyn_mission_read_table`` as an array of
+``xtce_dyn_session_room``, and Python to ``Mission`` as
+``session_room``, a ``dict``.
+
+**How far back.** ``Options::history_depth`` bounds how many values
+before the latest a condition may read from the table by a negative
+``instance``, each kept in room made with the table: 1024 by default
+(``HISTORY_DEPTH``), so that a ring of a 64 KiB field, the largest the
+codec lays out, takes at most 64 MiB, and a typing slip such as
+``instance="-1000000"`` is refused rather than allocated. A document
+that reaches further is refused when it is read, naming the option,
+which can raise or lower it (C: ``xtce_dyn_mission_read_table``'s
+``history_depth``; Python: ``Mission``'s ``history_depth``).
+
 **A parameter with no value yet.** A parameter with no
 ``initialValue`` has no value in the table until a packet holds it or
 the program sets it. A condition that reads one is refused when the
@@ -1335,7 +1368,10 @@ to the program as an ``Entry``, in state ``Unset`` while fewer values
 have come, or ``CvtError::NotKept`` for more values back than the table
 keeps. A value further back than those that have come has none, which
 the context's ``no-value-yet-`` reading decides, as above, even for a
-parameter with an ``initialValue``; whether the ``initialValue`` is one
+parameter with an ``initialValue``, and a value its
+``ValidityCondition`` withheld or one with no raw value reads as none
+under the ``no-value`` readings of ``withheld-across-packets`` and
+``raw-of-unencoded``; whether the ``initialValue`` is one
 of the earlier values is ``--resolve-open initial-in-history``'s
 (`reading-undefined-37`_), refused by default. Under
 ``instance-zero:last`` a packet that holds such a parameter twice puts
@@ -1349,24 +1385,33 @@ implementation can or defines (XTCE 1.3 schema; CCSDS 660.1-G-2,
 the read lock and allocating nothing, the latest value of each slot of
 such a parameter that something recorded, with its raw value where it
 has one apart from it, its time, validity and sequence, after a header
-naming the format's version and the mission's digest, as
-``xtce-digest`` computes it. ``Cvt::save_size`` gives the most bytes a
+naming the format's version, the mission's digest, as ``xtce-digest``
+computes it, and the ``--resolve-open`` reading of every point the
+mission was read with. ``Cvt::save_size`` gives the most bytes a
 save takes, known when the table is made, so that the buffer can be
 made at setup; a buffer too small is refused with
-``CvtError::TooSmall``, naming the size. ``Mission::cvt_restored(&limits,
-&bytes)`` makes a table at setup, as ``Mission::cvt`` does, and gives it
+``CvtError::TooSmall``, naming the size. ``Mission::cvt_restored(&bytes)``
+makes a table at setup, as ``Mission::cvt`` does, and gives it
 the saved values, each checked as ``Cvt::set`` checks one, with the
 origin ``Origin::Restore`` and the saved time, validity and sequence;
 every other slot starts with its ``initialValue``, or no value, and the
 earlier values a negative instance reads start empty. It refuses, and
 makes no table from, a save of another mission (``CvtError::Digest``,
-naming both digests), of another version of the format
+naming both digests), of the mission read with other ``--resolve-open``
+readings (``CvtError::Readings``, naming the first point that differs
+and both readings), of another version of the format
 (``CvtError::Version``), bytes that aren't exactly a save
 (``CvtError::Format``, saying at which byte and what is wrong there),
 and a value the slot refuses (``CvtError::Set``). The format is
 described in ``tcsxtce-parse``'s ``dynxtce/persist.rs``. A save is
-bound to the documents, not to the ``--resolve-open`` readings: restore
-it into the mission read with the readings it was saved under.
+bound to the readings as well as to the documents, as the user decided
+on 2026-12-28: a reading can change what a saved value means, or the
+type of the slot that holds it, so a save restored under other readings
+could give values that are silently wrong. A reading a
+``tcsxtce-<major>`` pin chose counts as differing from the same reading
+given by name, as a pin may read other points too. The
+``--match-implementation`` departures the mission was read with aren't
+part of the save.
 
 **From C, C++ and Python.** The C interface in ``tcsxtce.h`` gives
 the table as an ``xtce_dyn_cvt``, made by ``xtce_dyn_cvt_new`` or
@@ -1387,8 +1432,9 @@ for the call. ``xtce_dyn_cvt_commit``, ``xtce_dyn_cvt_set`` (with an
 status ``XTCE_DYN_STATUS_TABLE`` with an ``XTCE_DYN_ERROR_CVT_`` code,
 or ``XTCE_DYN_STATUS_SET`` for a value a slot can't hold, and
 ``xtce_dyn_describe`` gives its message; a result can't hold a save's
-digest, so ``xtce_dyn_cvt_restored``'s ``why`` gives the message naming
-both digests. C++ wraps the table as ``tcsxtce::Cvt``, whose calls give
+digest or readings, so ``xtce_dyn_cvt_restored``'s ``why`` gives the
+message naming both digests, or the point and both readings
+(``XTCE_DYN_ERROR_CVT_READINGS``). C++ wraps the table as ``tcsxtce::Cvt``, whose calls give
 ``std::expected`` and never throw, with ``tcsxtce::unpack_with`` and
 the rest beside ``unpack``. Python's ``Mission.cvt()`` gives a ``Cvt``,
 whose ``entry`` and ``earlier`` give an ``Entry`` of Python values, and
@@ -1397,11 +1443,11 @@ whose ``entry`` and ``earlier`` give an ``Entry`` of Python values, and
 ``UnsupportedError``) for a packet a commit refuses, and ``ValueError``
 otherwise.
 
-**What isn't built yet.** The readings of the design's points O3, O5
-and O6: a withheld value, a raw value of one no packet gave, and an
-algorithm's output, each refused for now, as `reading-undefined-168`_
-says. Snapshots and the room of string and binary session variables
-beyond their SizeRangeInCharacters are planned, as the design says.
+**What isn't built yet.** ``withheld-across-packets:last-valid`` and
+``raw-of-unencoded:encode`` (`reading-undefined-119`_,
+`reading-incomplete-35`_), and the readings of ``derivation-order``
+other than ``reject``, which wait for a processor that runs algorithms
+(`reading-undefined-185`_); snapshots, as the design says.
 
 
 Showing values as text: NumberFormat

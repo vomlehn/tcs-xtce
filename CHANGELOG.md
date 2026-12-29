@@ -408,6 +408,51 @@ fail; each says how to get the old behaviour back where there is a way.
   `Mission::write_cvt_error_as` words a table's error in a front end's
   terms.
   ([#344](https://github.com/vomlehn/tcs-xtce/pull/344))
+- The current value table's open points as `--resolve-open` options,
+  each refusing by default: `withheld-across-packets` (undefined 119),
+  what a condition reads from the table where `validity-effect:withhold`
+  or `withhold-calibration` may have withheld the value, `no-value` read
+  as no value yet; `raw-of-unencoded` (the new incomplete 35), the raw
+  value of a value no packet gave, `no-value` likewise, and raw values
+  that are the value itself, as an uncalibrated integer's, read from the
+  table under every reading; and `derivation-order` (the new undefined
+  185), whether a packet's alarms and `ValidityCondition` read an
+  algorithm's output from that packet or the one before, whose readings
+  other than `reject` wait for a processor that runs algorithms.
+  `withheld-across-packets:last-valid` and `raw-of-unencoded:encode`
+  are not implemented yet.
+  ([#350](https://github.com/vomlehn/tcs-xtce/pull/350))
+- The room of a session variable's string or binary value that its type
+  doesn't bound is stated when the mission is read, in bytes by the
+  parameter's path: `Options::session_room` in Rust,
+  `xtce_dyn_mission_read_table`'s array of `xtce_dyn_session_room` in C,
+  the `rooms` argument of C++'s `Mission::make`, and `Mission`'s
+  `session_room` in Python. A mission with such a value and no room for
+  it from its type's `SizeRangeInCharacters` (under `--resolve-open
+  size-range:characters`), the option or dynamic allocations is refused,
+  naming every such parameter; a room for a path that names no
+  parameter, or for one that takes no room, is refused too. Such a
+  parameter now has an entry in the current value table. `CvtLimits` is
+  gone: `Mission::cvt` and `Mission::cvt_restored` take no limits, nor
+  do `xtce_dyn_cvt_new` and `xtce_dyn_cvt_restored`
+  (`xtce_dyn_cvt_limits` is gone too). A session variable's string with
+  no size of its own could hold no character; it now holds its room.
+  ([#350](https://github.com/vomlehn/tcs-xtce/pull/350))
+- How many values before the latest a condition may read from the
+  current value table is bounded when the mission is read:
+  `Options::history_depth`, 1024 by default (`HISTORY_DEPTH`,
+  `XTCE_DYN_HISTORY_DEPTH`), `history_depth` in C, C++ and Python; a
+  document that reaches further is refused, naming it.
+  ([#350](https://github.com/vomlehn/tcs-xtce/pull/350))
+- A save of the current value table is bound to the `--resolve-open`
+  readings the mission was read with as well as to its digest: version
+  2 of the format names them, and a restore under other readings is
+  refused with `CvtError::Readings`, naming the first point that differs
+  and both readings (`XTCE_DYN_ERROR_CVT_READINGS` in C, `ValueError` in
+  Python); a save naming a point or reading this tcs-xtce doesn't have
+  is `SaveFormatError::Point` (`XTCE_DYN_SAVE_POINT`). A save of version
+  1 is refused as of another version.
+  ([#350](https://github.com/vomlehn/tcs-xtce/pull/350))
 
 - About 250 new `--resolve-open` issues, where 0.8.1 had 19, each with
   its readings and a refusal by default, covering, by area:

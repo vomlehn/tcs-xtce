@@ -3809,17 +3809,27 @@ impl Mission {
         }
         for t in &self.table_slots {
             let id = t.id;
+            let slot = SlotId {
+                mission: self.id,
+                index: t.slot,
+            };
             if t.back > 0 {
-                // An earlier value, from the slot's ring.
-                let slot = SlotId {
-                    mission: self.id,
-                    index: t.slot,
-                };
-                // A table of this mission keeps every ring its references
-                // reach, so only another mission's refuses.
+                // An earlier value, from the slot's ring. A table of this
+                // mission keeps every ring its references reach, so only
+                // another mission's refuses.
                 let entry =
                     cvt.earlier(slot, t.back).map_err(|_| RunError::Foreign)?;
-                match entry.value {
+                let value = match entry.value {
+                    // Withheld, under withheld-across-packets:no-value.
+                    Some(_)
+                        if t.withheld
+                            && entry.validity == Validity::Invalid =>
+                    {
+                        None
+                    }
+                    v => v,
+                };
+                match value {
                     Some(d) => {
                         let mut v = ws.vals.take(id);
                         let vt = &self.slot_types[t.slot];
@@ -3833,22 +3843,72 @@ impl Mission {
                             return Err(RunError::Foreign);
                         }
                         ws.vals.put(id, v);
+                        if t.raw && !self.feed_raw(t, entry.raw, ws)? {
+                            ws.vals.absent(id);
+                        }
                     }
                     None => ws.vals.absent(id),
                 }
                 continue;
             }
+            let withheld = t.withheld
+                && cvt.entry(slot).map_err(|_| RunError::Foreign)?.validity
+                    == Validity::Invalid;
             match store.values.val(t.slot as i64) {
-                Some(x) => {
+                Some(x) if !withheld => {
                     let mut v = ws.vals.take(id);
                     assign(&mut v, x);
                     ws.vals.put(id, v);
+                    if t.raw && !self.feed_raw(t, store.get_raw(slot), ws)? {
+                        ws.vals.absent(id);
+                    }
                 }
-                None => ws.vals.absent(id),
+                _ => ws.vals.absent(id),
             }
         }
         ws.fed = true;
         Ok(())
+    }
+
+    /// Copies the raw value of a value read from the current value table
+    /// in beside it, for a condition that compares the raw value.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`   - The value read, and the slot it is read from.
+    /// * `raw` - The raw value the table holds of it.
+    /// * `ws`  - The workspace, holding the value already.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has one: a value no packet gave has none until
+    /// something encodes it, which `--resolve-open
+    /// raw-of-unencoded:no-value` reads as no value (incomplete 35).
+    ///
+    /// # Errors
+    ///
+    /// Foreign, for a raw value the slot's raw type can't hold, which only
+    /// another mission's table gives.
+    fn feed_raw(
+        &self,
+        t: &crate::dynxtce::TableSlot,
+        raw: RawValue<'_>,
+        ws: &mut Workspace,
+    ) -> Result<bool, RunError> {
+        let RawValue::Value(d) = raw else {
+            return Ok(false);
+        };
+        let rt = &self.slot_raw_types[t.slot];
+        let cap = match rt.kind.as_str() {
+            "string" => interp::str_cap(rt),
+            "binary" => interp::bytes_cap(rt),
+            _ => 0,
+        };
+        let mut k = ws.vals.take_kept(t.id);
+        let got = put_datum(rt, cap, &mut k, d);
+        ws.vals.put_kept(t.id, k);
+        got.map_err(|_| RunError::Foreign)?;
+        Ok(true)
     }
 
     /// Unpacks a packet into a scratch, for [`Mission::unpack`],

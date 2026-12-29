@@ -242,8 +242,10 @@ pub fn wire_cap(vt: &VType) -> i64 {
     if e.dyn_.is_some() {
         fixed = Some(mx);
     }
+    // A size tag bounds the content by the most it can count; with no
+    // tag, as a session variable's string has, only the bits do.
     let tag_cap = |bits: i64| {
-        let most = if tag >= 63 {
+        let most = if tag == 0 || tag >= 63 {
             i64::MAX
         } else {
             (1i64 << tag) - 1

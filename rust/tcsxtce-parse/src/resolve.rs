@@ -78,6 +78,13 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
          document bounds, so the alarm monitor would allocate as it runs",
     ),
     (
+        "derivation-order",
+        "*",
+        "the run-time codec runs no algorithms, so neither order of the \
+         algorithms and the alarms and ValidityConditions that read their \
+         outputs can be followed: both wait for a processor of the data",
+    ),
+    (
         "no-value-yet-alarm",
         "*",
         "tcs-xtce doesn't yet evaluate an alarm on a value withheld under \
@@ -164,6 +171,15 @@ const NOT_BUILT: &[(&str, &str, &str)] = &[
          yet, counts (undefined 89)",
     ),
     (
+        "raw-of-unencoded",
+        "encode",
+        "it needs the run-time codec to work out, as the current value \
+         table is read, the raw value of a value no packet gave, through \
+         the inverse of its type's calibrator and its encoding, refusing \
+         one that doesn't come back exactly, and that path isn't built \
+         (incomplete 35)",
+    ),
+    (
         "restricted-stage-empty",
         "*",
         "it needs a field in the report of a meta-command's Interlock and \
@@ -171,6 +187,14 @@ const NOT_BUILT: &[(&str, &str, &str)] = &[
          saying how a wait for a stage ends when every verifier of it \
          leaves out the values sent, and that field isn't designed yet \
          (undefined 157)",
+    ),
+    (
+        "withheld-across-packets",
+        "last-valid",
+        "it needs a second value kept beside each such parameter's latest, \
+         and two questions of its own settled first: whether a value \
+         recorded unjudged, as a setter's is, counts as valid, and what an \
+         earlier instance reads (undefined 119)",
     ),
 ];
 
@@ -1020,6 +1044,17 @@ pub const ISSUES: &[Issue] = &[
     // order (incomplete 23): refused, the CRC's width, or the whole of
     // the data covered.
     issue("data-reflect-word", &["reject", "crc-width", "whole-data"]),
+    // An alarm or ValidityCondition of a packet's parameter that reads,
+    // from the current value table, a parameter an algorithm computes
+    // (undefined 185; docs/cvt-design.rst, O6): refused; the algorithms
+    // run first and their outputs judged with the packet's values; or
+    // judged with the outputs earlier packets gave, the algorithms run
+    // after, as Yamcs orders it. Only reject is implemented: the others
+    // need a processor that runs algorithms.
+    issue(
+        "derivation-order",
+        &["reject", "after-derivation", "before-derivation"],
+    ),
     // What a derived container's own ErrorDetectCorrect covers where the
     // container has no transform algorithms of its own and inherits at
     // least one entry (undefined 159; the user, 2026-12-25): refused, or
@@ -1670,6 +1705,13 @@ pub const ISSUES: &[Issue] = &[
     // encoding (incomplete 31): refused, or its calibrated value compared
     // as its raw value, since without an encoding nothing converts it.
     issue("raw-no-encoding", &["reject", "calibrated-as-raw"]),
+    // A comparison that reads, from the current value table, the raw
+    // value of a parameter whose raw value differs from its value, which
+    // a value no packet gave has none of until something encodes it
+    // (incomplete 35; docs/cvt-design.rst, O5): refused; worked out as
+    // packing would; or read as no value yet, which the condition's
+    // no-value-yet- point decides, as Yamcs comes out.
+    issue("raw-of-unencoded", &["reject", "encode", "no-value"]),
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),
@@ -2234,6 +2276,16 @@ pub const ISSUES: &[Issue] = &[
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
     issue("wide-calibration", &["reject", "double"]),
+    // A condition that reads, from the current value table, a parameter
+    // whose ValidityCondition withholds its value under --resolve-open
+    // validity-effect:withhold or withhold-calibration (undefined 119;
+    // docs/cvt-design.rst, O3): refused; read as no value, which the
+    // condition's no-value-yet- point decides; or the latest value that
+    // was valid.
+    issue(
+        "withheld-across-packets",
+        &["reject", "no-value", "last-valid"],
+    ),
     // What an algorithm does with an input withheld under
     // --resolve-open validity-effect:withhold or withhold-calibration
     // (undefined 119): refused where one may be; run without it, as when
