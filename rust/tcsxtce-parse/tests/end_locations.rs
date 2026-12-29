@@ -662,3 +662,123 @@ fn fit_says_an_entry_under_a_condition_must_still_be_last() {
     assert!(why.contains("is not its last"), "{why}");
     assert!(!why.contains("end-not-last:fit"), "{why}");
 }
+
+/// Gives a mission whose packet P holds G, Sel, an 8-bit enumeration whose
+/// labels A and W name parameters of 8 bits, then an
+/// IndirectParameterRefEntry that Sel names the parameter of, ending 16
+/// bits before the packet's end, then `after`.
+///
+/// # Arguments
+///
+/// * `cond`  - Whether the indirect entry has an IncludeCondition: that G
+///             is 1.
+/// * `after` - The XML of the entries after it.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn indirect_end_doc(cond: bool, after: &str) -> String {
+    let cond = if cond {
+        r#"<IncludeCondition><Comparison parameterRef="G" value="1"/>
+        </IncludeCondition>"#
+    } else {
+        ""
+    };
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <EnumeratedParameterType name="Names"><IntegerDataEncoding
+            sizeInBits="8"/><EnumerationList>
+            <Enumeration value="0" label="A"/>
+            <Enumeration value="1" label="W"/></EnumerationList>
+          </EnumeratedParameterType>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="G" parameterTypeRef="U8"/>
+          <Parameter name="Sel" parameterTypeRef="Names"/>
+          <Parameter name="A" parameterTypeRef="U8"/>
+          <Parameter name="W" parameterTypeRef="U8"/>
+          <Parameter name="Z" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>
+            <ParameterRefEntry parameterRef="G"/>
+            <ParameterRefEntry parameterRef="Sel"/>
+            <IndirectParameterRefEntry>
+              <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>16</FixedValue></LocationInContainerInBits>
+              {cond}
+              <ParameterInstance parameterRef="Sel"/>
+            </IndirectParameterRefEntry>
+            {after}
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn entries_after_an_indirect_one_from_the_end_fit_before_it() {
+    // Under end-not-last:fit, Z fits in the 16 bits after whichever
+    // parameter Sel names, and 8 are padding. tcs-xtce once panicked,
+    // looking for the end of the parameter within its choice.
+    let text = indirect_end_doc(
+        false,
+        r#"<ParameterRefEntry
+        parameterRef="Z"/>"#,
+    );
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains("is not its last"), "{why}");
+    let m = read(&text, "end-not-last:fit").unwrap();
+    for (data, name) in
+        [([1, 0, 0x11, 0x22, 0], "A"), ([1, 1, 0x11, 0x22, 0], "W")]
+    {
+        let (got, packed) = round_trip(&m, &data, name).unwrap();
+        assert_eq!(got.as_deref(), Some("Int(17)"), "{name}");
+        assert_eq!(packed, data, "{name}");
+        let (got, _) = round_trip(&m, &data, "Z").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(34)"), "{name}");
+    }
+    // As the last entry, it ends 16 bits before the packet's end.
+    let m = read(&indirect_end_doc(false, ""), "end-not-last:fit").unwrap();
+    let data = [1, 1, 0x11, 0, 0];
+    let (got, packed) = round_trip(&m, &data, "W").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, data);
+}
+
+#[test]
+fn fit_says_an_indirect_entry_under_a_condition_must_still_be_last() {
+    // The conformance suite's row 2 of the area containers: an indirect
+    // entry from the end under an IncludeCondition, with Z after it, is
+    // refused under end-not-last:fit, as it would be were it a
+    // ParameterRefEntry. tcs-xtce once panicked here.
+    let text = indirect_end_doc(
+        true,
+        r#"<ParameterRefEntry
+        parameterRef="Z"/>"#,
+    );
+    let why = read(&text, "end-not-last:fit").unwrap_err();
+    assert!(
+        why.contains(
+            "is not its last; --resolve-open end-not-last:fit lets entries \
+             follow one located from the end, but not one with an \
+             IncludeCondition"
+        ),
+        "{why}"
+    );
+    // As the last entry it is read, there or not.
+    let m = read(&indirect_end_doc(true, ""), "end-not-last:fit").unwrap();
+    let data = [1, 0, 0x11, 0, 0];
+    let (got, packed) = round_trip(&m, &data, "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, data);
+    let data = [0, 0];
+    let (got, packed) = round_trip(&m, &data, "A").unwrap();
+    assert_eq!(got, None);
+    assert_eq!(packed, data);
+}

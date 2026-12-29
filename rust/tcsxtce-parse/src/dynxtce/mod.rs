@@ -14,11 +14,13 @@
 
 mod alarms;
 pub mod api;
+mod cvt;
 mod funcs;
 mod inputs;
 pub mod interp;
 mod metadata;
 mod node_meta;
+mod persist;
 mod streams;
 mod text;
 mod values;
@@ -48,6 +50,10 @@ pub use alarms::Monitor;
 pub use api::{
     CopyFault, Datum, Measured, Place, RangeOf, RawValue, ReasonText, RunError,
     Scratch, SetError, Shown, Source, Store, Unsupported,
+};
+pub use cvt::{
+    Cvt, CvtError, CvtLimits, CvtLook, CvtRead, Entry, Origin, SaveFormatError,
+    State, Time, Validity,
 };
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
@@ -658,6 +664,152 @@ struct NodeEntry {
     /// the bases it derives from that aren't abstract, nearest first;
     /// empty otherwise (ambiguous 24).
     also: Vec<usize>,
+    /// Where decoding or encoding a packet of it reads a value from the
+    /// current value table (CVT) -- a condition of it or of a base reads
+    /// a parameter the packet doesn't carry (undefined 168) -- the number
+    /// of the text saying so, which the codec's functions that take no
+    /// table give; `None` where it reads none.
+    table: Option<u32>,
+    /// The same, for a packet classified from it, where a container
+    /// derived from it may read one too.
+    table_below: Option<u32>,
+}
+
+/// A value that conditions read from the current value table (CVT): where
+/// the codec's workspace holds it, and where the table holds it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TableSlot {
+    /// The number of its Local, which the workspace holds it under.
+    pub(crate) id: i64,
+    /// The slot it is copied from.
+    pub(crate) slot: usize,
+    /// How many values before the slot's latest it reads: 0 for the
+    /// latest, more for one from the slot's ring of earlier values.
+    pub(crate) back: u32,
+    /// The number among the plan's names of the slot's path, which an
+    /// error about a value the table has none of names.
+    pub(crate) name: u32,
+}
+
+/// Binds each value a condition reads from the current value table (CVT)
+/// to the slot of the parameter it reads, as the table holds it.
+///
+/// # Arguments
+///
+/// * `reads`  - The values read from the table, as compiling found them.
+/// * `params` - The mission's parameters, with their slots.
+/// * `c`      - The parser, whose records hold the values.
+///
+/// # Returns
+///
+/// Each value's Local's number, its slot, and how many values before the
+/// latest it reads, once each.
+///
+/// # Errors
+///
+/// Unsupported, for a value whose parameter has no slot the table holds,
+/// such as a string or binary value with no room, naming why.
+fn bind_table_reads(
+    reads: &[crate::model::TableRead],
+    params: &[Owner],
+    c: &Compiler<'_>,
+) -> Result<Vec<(i64, usize, u32)>, Error> {
+    let by_key: std::collections::HashMap<&str, &Owner> =
+        params.iter().map(|o| (o.key.as_str(), o)).collect();
+    let mut out: Vec<(i64, usize, u32)> = Vec::new();
+    for tr in reads {
+        let l = tr.local.get(&c.recs);
+        if out.iter().any(|&(id, ..)| id == l.id) {
+            continue;
+        }
+        let path = l.table.as_ref().map_or(&[][..], |t| &t.path);
+        let back = l.table.as_ref().map_or(0, |t| t.back);
+        let owner = by_key.get(l.key.as_str());
+        let slot = match owner.map(|o| (&o.slots, &o.vt)) {
+            Some((Ok(slots), Some(vt))) => {
+                api::slot_offset(vt, path).and_then(|i| slots.get(i).copied())
+            }
+            Some((Err(why), _)) => {
+                return Err(Error::Unsupported(
+                    format!(
+                        "{}: a condition reads parameter {} from the current \
+                         value table (CVT), which holds no value of it: {why}",
+                        tr.node.get(&c.recs).key,
+                        l.key
+                    )
+                    .into(),
+                ));
+            }
+            _ => None,
+        };
+        let Some(slot) = slot else {
+            return Err(Error::Unsupported(
+                format!(
+                    "{}: a condition reads {}, a member or element of \
+                     parameter {}, from the current value table (CVT), \
+                     where no slot holds it alone: compare a value whose \
+                     place in the parameter is fixed",
+                    tr.node.get(&c.recs).key,
+                    l.name,
+                    l.key
+                )
+                .into(),
+            ));
+        };
+        out.push((l.id, slot, back));
+    }
+    Ok(out)
+}
+
+/// Marks the containers and meta-commands whose packets read values from
+/// the current value table (CVT), so that the codec's functions that take
+/// no table refuse them, naming those that do: a packet reads the table
+/// where a condition of it or of a base reads one, and a packet
+/// classified from a container may where one derived from it does.
+///
+/// # Arguments
+///
+/// * `nodes` - The mission's containers and meta-commands.
+/// * `reads` - The values read from the table, each with its packet.
+/// * `recs`  - The records of the model.
+/// * `plan`  - The plan, which numbers the texts.
+fn mark_table_nodes(
+    nodes: &mut [NodeEntry],
+    reads: &[crate::model::TableRead],
+    recs: &Records,
+    plan: &mut interp::Plan,
+) {
+    let readers: std::collections::HashSet<usize> =
+        reads.iter().map(|r| r.node.index()).collect();
+    if readers.is_empty() {
+        return;
+    }
+    for e in nodes {
+        let reads = |n: &Shared<Node>| readers.contains(&n.index());
+        let here = e.node.chain(recs).iter().any(reads);
+        let below = here || e.node.descendants(recs).iter().any(reads);
+        if !below {
+            continue;
+        }
+        let what = if e.command {
+            "meta-command"
+        } else {
+            "container"
+        };
+        let id = plan.register(&format!(
+            "{what} {}: a condition that decoding or encoding a packet of it \
+             reads, an IncludeCondition, a RestrictionCriteria, a context \
+             calibrator, a DiscreteLookup, an alarm or a ValidityCondition, \
+             reads a parameter that the packet doesn't carry, which is read \
+             from the current value table (CVT), the parameter's last \
+             recorded value, as the Green Book reads it (undefined 168); \
+             give the table to the function of the same name ending in \
+             _with: unpack_with, classify_with, measure_with or pack_with",
+            e.path
+        ));
+        e.table = here.then_some(id);
+        e.table_below = Some(id);
+    }
 }
 
 /// Lists, for each container, the bases it derives from that aren't
@@ -1457,6 +1609,14 @@ pub struct Mission {
     /// but not its pin `tcsxtce-0`, each scalar slot of an argument,
     /// outside an array, that has no initialValue (undefined 37).
     slot_zeros: Vec<usize>,
+    /// Whether each slot is of a parameter whose ParameterProperties
+    /// mark it `readOnly`, which a current value table lets only its data
+    /// source set.
+    slot_read_only: std::sync::Arc<Vec<bool>>,
+    /// Whether each slot is of a parameter whose `persistence` is true,
+    /// as it is where left out: the slots a current value table's save
+    /// writes (`docs/cvt-design.rst`, Persistence).
+    slot_persistent: std::sync::Arc<Vec<bool>>,
     /// Each slot's raw type.
     slot_raw_types: std::sync::Arc<Vec<Arc<VType>>>,
     /// Each slot's raw storage, as it starts.
@@ -1505,6 +1665,33 @@ pub struct Mission {
     /// The first slot of each parameter and argument, and how many it
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
+    /// Each value that conditions read from the current value table
+    /// (CVT), and where it is copied from.
+    table_slots: Vec<TableSlot>,
+    /// For each slot, how many values before its latest the table keeps
+    /// of it, in a ring: the most that any reference reading it from the
+    /// table reaches back (a negative instance), 0 for none.
+    ring_depth: Arc<Vec<u32>>,
+    /// Whether a slot's initialValue is the first value its ring of
+    /// earlier values holds, as `--resolve-open initial-in-history:counts`
+    /// reads it (undefined 37; `docs/cvt-design.rst`, O4), rather than
+    /// only values recorded after the table is made, as `not-counted`
+    /// reads it. Under `reject` no reference that reads a ring reaches a
+    /// slot with an initialValue, so either serves.
+    history_initial: bool,
+    /// For each container and meta-command, by its place in `nodes`, the
+    /// first slot of a parameter that conditions read from the current
+    /// value table and that a packet of it holds in a way a table's
+    /// commit refuses (see [`Cvt::commit`]), and whether that is because
+    /// recording it is not yet supported, rather than `--resolve-open
+    /// instance-zero:reject`; `None` for one whose commit is accepted.
+    held_twice: Arc<Vec<Option<(usize, bool)>>>,
+    /// For each container and meta-command, by its place in `nodes`,
+    /// under `--resolve-open instance-zero:last`: each parameter that
+    /// conditions read from the current value table and that a packet of
+    /// it holds more than once, the last copy of which a table's commit
+    /// records.
+    last_copies: Vec<Vec<api::LastCopies>>,
     /// The entries whose values are of another shape than their
     /// parameter's or argument's -- a repeated entry, or a parameter's
     /// array entry that holds only some of the array's elements -- each
@@ -2315,6 +2502,9 @@ impl Mission {
         c.resolve = resolve.clone();
         c.leap = opts.leap_seconds.clone();
         c.allow_behaviour = opts.allow_behaviour;
+        // A condition's parameter its packet doesn't carry is read from
+        // the current value table (undefined 168).
+        c.table = true;
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
@@ -2326,6 +2516,10 @@ impl Mission {
         let widest = widest_bound(&model.nodes, &c.recs);
         let pad = c.resolve.is(crate::compile::fit::SHORT_ISSUE, "pad");
         let mut params = Vec::new();
+        // The slots of parameters marked readOnly.
+        let mut read_only = Vec::new();
+        // The slots of the parameters whose values persist.
+        let mut persistent = Vec::new();
         for key in c.params.keys().to_vec() {
             let (ppath, p) = c.params.get(&key).unwrap().clone();
             let pkey = qname(&key);
@@ -2367,6 +2561,23 @@ impl Mission {
                     expand(&pkey, &[], vt, init.as_ref(), false, &mut slots)?;
                     Ok((vt.clone(), (first..slots.len()).collect()))
                 });
+            let ro = p
+                .parameter_properties
+                .as_ref()
+                .is_some_and(|pp| pp.read_only == Some(true));
+            if let (true, Ok((_, s))) = (ro, &got) {
+                let s: &Vec<usize> = s;
+                read_only.extend_from_slice(s);
+            }
+            // persistence is true where it is left out (XTCE 1.3 schema).
+            let keep = p
+                .parameter_properties
+                .as_ref()
+                .is_none_or(|pp| pp.persistence != Some(false));
+            if let (true, Ok((_, s))) = (keep, &got) {
+                let s: &Vec<usize> = s;
+                persistent.extend_from_slice(s);
+            }
             params.push(Owner {
                 key: pkey,
                 vt: got.as_ref().ok().map(|g| g.0.clone()),
@@ -2513,6 +2724,8 @@ impl Mission {
                 message: false,
                 args: names,
                 also: Vec::new(),
+                table: None,
+                table_below: None,
             });
         }
         // Messages, which packets are classified as.
@@ -2531,11 +2744,16 @@ impl Mission {
                 message: true,
                 args: Vec::new(),
                 also: Vec::new(),
+                table: None,
+                table_below: None,
             });
         }
         if c.resolve.is("non-abstract-base", "both") {
             set_also(&mut nodes, &c.recs);
         }
+        // Each value a condition reads from the current value table, bound
+        // to its parameter's slot.
+        let table_slots = bind_table_reads(&model.table_reads, &params, &c)?;
         let all: Vec<_> = c.nodes.iter().map(|(_, n)| *n).collect();
         let mut plan = interp::Plan::new(
             all.iter(),
@@ -2625,6 +2843,14 @@ impl Mission {
         );
         let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
+        let mut slot_read_only = vec![false; slots.len()];
+        for i in read_only {
+            slot_read_only[i] = true;
+        }
+        let mut slot_persistent = vec![false; slots.len()];
+        for i in persistent {
+            slot_persistent[i] = true;
+        }
         let slot_initials: Vec<Option<Lit>> =
             slots.iter().map(|s| s.initial.clone()).collect();
         // The pin tcsxtce-0 reads the issue as zero, but tcs-xtce 0's
@@ -2662,6 +2888,27 @@ impl Mission {
             .collect();
         let slot_templates =
             slot_types.iter().map(|t| plan.template(t)).collect();
+        // A value read from the table has the room of the slot it is
+        // copied from.
+        // An error about a value the table has none of names its slot.
+        let table_slots: Vec<TableSlot> = table_slots
+            .into_iter()
+            .map(|(id, slot, back)| {
+                let like = plan.template(&slot_types[slot]);
+                plan.read_from_table(id, &like);
+                TableSlot {
+                    id,
+                    slot,
+                    back,
+                    name: plan.register(&slots[slot].path),
+                }
+            })
+            .collect();
+        let mut ring_depth = vec![0u32; slots.len()];
+        for t in &table_slots {
+            ring_depth[t.slot] = ring_depth[t.slot].max(t.back);
+        }
+        mark_table_nodes(&mut nodes, &model.table_reads, &c.recs, &mut plan);
         let slot_raw_templates =
             slot_raw_types.iter().map(|t| plan.template(t)).collect();
         let slot_caps = slot_types
@@ -2791,6 +3038,8 @@ impl Mission {
             slot_templates,
             slot_initials,
             slot_zeros,
+            slot_read_only: Arc::new(slot_read_only),
+            slot_persistent: Arc::new(slot_persistent),
             slot_raw_types: Arc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Arc::new(slot_types),
@@ -2801,6 +3050,11 @@ impl Mission {
             atypes,
             slot_caps: Arc::new(slot_caps),
             owner_slots,
+            table_slots,
+            ring_depth: Arc::new(ring_depth),
+            history_initial: opts.resolve.is("initial-in-history", "counts"),
+            held_twice: Arc::new(Vec::new()),
+            last_copies: Vec::new(),
             entries,
             entry_by_id,
             views,
@@ -2832,6 +3086,7 @@ impl Mission {
         // compile/types.rs), so no packet's storage grows.
         debug_assert!(m.growing().is_none(), "{:?}", m.growing());
         m.find_wholes();
+        m.find_held_twice();
         m.find_required();
         m.find_checks(&c);
         m.find_included();
@@ -4590,7 +4845,7 @@ impl Mission {
                 .map_err(|error| fail(BlockFault::Value { argument, error }))?;
             }
             let bytes = self
-                .pack_waiving(node, &store, &mut out, &waived)
+                .pack_waiving(node, &store, None, &mut out, &waived)
                 .map_err(|e| fail(BlockFault::Run(e)))?;
             packets.push(bytes.to_vec());
         }

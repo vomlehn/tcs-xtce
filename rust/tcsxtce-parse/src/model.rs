@@ -3917,6 +3917,50 @@ pub struct Local {
     /// Not part of the model the parsers compare: the readings in force
     /// give it.
     pub constant: Vec<ConstantCheck>,
+    /// For a value that a condition reads from the current value table
+    /// (CVT) rather than from its packet -- a parameter that no entry of
+    /// the packet holds before the condition, which the Green Book reads
+    /// as the parameter's last recorded value (undefined 168) -- where it
+    /// is in the parameter and what a comparison of it gives while the
+    /// table has no value of it. `None` for every other value, which a
+    /// packet decodes or a program gives. Only a mission read for the
+    /// run-time codec has such values ([`TableRead`]). Not part of the
+    /// model the parsers compare.
+    pub table: Option<TableRef>,
+}
+
+/// How a condition reads a value from the current value table (see
+/// [`Local::table`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableRef {
+    /// The path from the parameter to the scalar read, empty for the
+    /// parameter itself.
+    pub path: Vec<PathStep>,
+    /// What a comparison of the value gives while the table has none.
+    pub unset: Unset,
+    /// How many values before the latest it reads: 0 for the latest, the
+    /// table's entry, or more for an earlier one, from the slot's ring of
+    /// earlier values (a negative `instance`).
+    pub back: u32,
+}
+
+/// What a comparison of a value read from the current value table gives
+/// while the table has no value of it (undefined 129), as the
+/// `--resolve-open` point of the condition's context reads it:
+/// `no-value-yet-decode`, `no-value-yet-context` or
+/// `no-value-yet-validity`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unset {
+    /// The value is absent, as a value its packet left out is: the
+    /// condition that reads it is not evaluated (`not-evaluated`). Also
+    /// for a value the table always has, one with an initialValue.
+    Absent,
+    /// The comparison doesn't hold (`false`).
+    False,
+    /// The comparison holds (`true`).
+    True,
+    /// The packet fails, naming the parameter (`packet-error`).
+    Error,
 }
 
 /// A check decoding makes of a parameter whose ParameterProperties give
@@ -7007,6 +7051,11 @@ pub struct Mission {
     /// the key a MetaCommandRef has in its SpaceSystem, and that of the
     /// meta-command it imports, which is compiled only where defined.
     pub command_refs: Vec<(Vec<String>, Vec<String>)>,
+    /// The values that conditions read from the current value table (CVT),
+    /// each with the packet whose decoding, encoding or alarms read it;
+    /// empty unless the mission was read for the run-time codec. Not part
+    /// of the model the parsers compare.
+    pub table_reads: Vec<TableRead>,
 }
 value_record!(
     Mission,
@@ -7016,6 +7065,23 @@ value_record!(
         warnings, monitored, streams, hooks
     ]
 );
+
+/// A value that a condition reads from the current value table (CVT):
+/// a parameter its packet doesn't hold before the condition (undefined
+/// 168). The run-time codec binds it to the parameter's slot when the
+/// mission is read and copies the table's value into it before the packet
+/// is decoded or encoded.
+#[derive(Debug, Clone)]
+pub struct TableRead {
+    /// The value the condition reads: its key is the parameter's, its
+    /// type the scalar's, and its [`Local::table`] the path to the scalar.
+    pub local: Shared<Local>,
+    /// The packet being compiled when the condition was: the container or
+    /// meta-command whose entries, criteria or alarms hold it. Decoding
+    /// or encoding the packet, or a packet derived from it, reads the
+    /// table.
+    pub node: Shared<Node>,
+}
 
 /// Every shared record of a model, each kind in a table of its own, which
 /// the records' handles ([`Shared`] and [`Mut`]) are indices into. The

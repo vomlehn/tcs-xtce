@@ -494,11 +494,13 @@ impl<'a> Compiler<'a> {
         let mut out: Vec<Vec<Item>> = vec![Vec::new(); ranges.len()];
         for f in fields {
             let end = f.at + f.bits;
-            // The segments holding its bits, in packet order.
+            // The segments holding its bits, in packet order: never one
+            // cut to no bits, which holds none of the container.
             let holding: Vec<usize> = (0..ranges.len())
                 .filter(|&s| {
                     let (a, b) = ranges[s];
-                    (a < end && b > f.at) || (f.bits == 0 && a == f.at)
+                    a < b
+                        && ((a < end && b > f.at) || (f.bits == 0 && a == f.at))
                 })
                 .collect();
             if let [s] = holding[..] {
@@ -507,9 +509,10 @@ impl<'a> Compiler<'a> {
             }
             let Some(&last) = holding.last() else {
                 // Nothing holds a field of no bits at the container's
-                // end: the segment that ends there does.
+                // end: the segment that ends there does, the first in
+                // packet order that holds any bits.
                 let s = (0..ranges.len())
-                    .find(|&s| ranges[s].1 == f.at)
+                    .find(|&s| ranges[s].1 == f.at && ranges[s].0 < f.at)
                     .expect("a segment at the container's end");
                 out[s].push(f.item.clone());
                 continue;
@@ -696,9 +699,9 @@ impl<'a> Compiler<'a> {
 /// attributes give, or else in the order they come, one after another
 /// from the container's start. Where they add up to more than it, one
 /// segment, the first or the last in that order, holds that many bits
-/// fewer than its sizeInBits, and takes only the bits it holds of the
-/// packet: the user's decision, from 660.1-G-2 4.3.4.8.6, which has a
-/// segment's size reduced from the end of the container.
+/// fewer than its sizeInBits, down to none, and takes only the bits it
+/// holds of the packet: the user's decision, from 660.1-G-2 4.3.4.8.6,
+/// which has a segment's size reduced from the end of the container.
 ///
 /// # Arguments
 ///
@@ -716,8 +719,9 @@ impl<'a> Compiler<'a> {
 /// # Errors
 ///
 /// Invalid, if some have an order and others don't, or two have the same;
-/// Unsupported, if the segment left short would hold no bits at all, so
-/// that another one is short too.
+/// Unsupported, if the excess is more than the bits of the segment left
+/// short, so that another one would be short too. Cut to no bits, the
+/// segment holds none of the container and takes no bits of the packet.
 fn segment_ranges(
     pieces: &[Piece],
     excess: i64,
@@ -743,19 +747,22 @@ fn segment_ranges(
         Short::First => order[0],
         Short::Last => order[order.len() - 1],
     };
-    if excess > 0 && pieces[cut].bits <= excess {
+    // The short segment may be cut to no bits, holding none of the
+    // container (the user's decision, 2026-12-28), but no further.
+    if pieces[cut].bits < excess {
         let which = match short {
             Short::First => "first",
             Short::Last => "last",
         };
         return unsupported(format!(
             "{where_}: the segments of container {r} have {excess} bits \
-             more than it, as many as or more than its {which} segment \
-             has, {}, so that segment would hold none of the container's \
-             bits, and another would hold fewer than its sizeInBits too; \
-             tcs-xtce reads segments that add up to more than their \
-             container only when one of them is left short: give its \
-             segments sizeInBits that add up to the container's size",
+             more than it, more than its {which} segment has, {}, so that \
+             cutting that segment to no bits still leaves them too many, \
+             and another segment would hold fewer bits than its \
+             sizeInBits too; tcs-xtce reads segments that add up to more \
+             than their container only when one of them alone is left \
+             short, or holds none of it: give its segments sizeInBits \
+             that add up to the container's size",
             pieces[cut].bits
         ));
     }

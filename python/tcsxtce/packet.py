@@ -121,7 +121,8 @@ class PacketError(ValueError):
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
     ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``,
-    ``Trailing``, ``PartWord``, ``OneWay``, ``Changed`` or ``ShortArray``.
+    ``Trailing``, ``PartWord``, ``OneWay``, ``Changed``, ``ShortArray``
+    or ``NoValueYet`` (the run-time codec's only).
     The messages are the Rust runtime's, with ``{0}`` to ``{3}`` for the
     names and numbers in ``what``.
 

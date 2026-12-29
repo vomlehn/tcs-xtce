@@ -449,6 +449,29 @@ entry with an <code>IncludeCondition</code> now says why:
 <code>fit</code> lets entries follow one located from the end, but not
 one with an <code>IncludeCondition</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
+<li>Under <code>--resolve-open container-segment-bits:first-bits</code>
+and <code>last-bits</code>, the short
+<code>ContainerSegmentRefEntry</code> segment may now be cut to no bits,
+holding none of its container and taking none of the packet, as a
+<code>RepeatEntry</code> read under
+<code>repeat-count:count-extra</code> can make one copy more than the
+container needs; segments with more bits over than the short segment has
+are still refused. A segment entry located from its container’s end is
+measured by the bits its segments hold, not by its
+<code>sizeInBits</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/347">#347</a>)</li>
+<li>A condition that reads a parameter an entry before it holds, where
+the packet may leave that entry out, such as one whose
+<code>IncludeCondition</code> doesn’t hold, is refused by default
+(<code>--resolve-open left-out-read:reject</code>, undefined 37); 0.8.1
+read the value as absent. Give
+<code>--resolve-open left-out-read:absent</code>, which
+<code>left-out-read:tcsxtce-0</code> and <code>all:tcsxtce-0</code> give
+too, to read it as before, or <code>left-out-read:last-value</code> to
+read the value from the last packet that held it, from the current value
+table, in the run-time codec. A custom algorithm’s input is given such a
+value absent, as before. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/341">#341</a>)</li>
 <li>An <code>IndirectParameterRefEntry</code> that chooses a parameter
 whose <code>ParameterProperties</code> give <code>dataSource</code>
 <code>derived</code>, <code>local</code> or <code>ground</code> follows
@@ -515,6 +538,105 @@ href="https://github.com/vomlehn/tcs-xtce/pull/348">#348</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
+<li><p>The current value table (CVT) of the run-time codec, the first
+part of <code>docs/cvt-design.rst</code>: <code>Mission::cvt</code>
+makes a <code>Cvt</code>, an entry for every slot holding its value, raw
+value, state (<code>Unset</code>, <code>Initial</code>,
+<code>Recorded</code>), origin, the <code>Time</code> the program gave,
+validity and a sequence count, sized when it is made so that nothing
+after allocates. It holds a <code>std::sync::RwLock</code> of its own:
+<code>Cvt::read</code> gives a <code>CvtRead</code> guard, through which
+<code>CvtLook::entry</code> reads entries, and <code>Cvt::commit</code>
+and <code>Cvt::set</code> take the write lock for the write only; a
+poisoned lock is <code>CvtError::Poisoned</code>, never a panic.
+<code>Mission::judge</code> records each field’s ValidityCondition in
+the scratch for the commit, and <code>Mission::describe_cvt_into</code>
+writes an error’s message into the caller’s buffer. Only the program’s
+own origins, <code>Origin::DataSource</code> and
+<code>Origin::Operator</code>, may set a value, and of a
+<code>readOnly</code> parameter only the first. The C, C++ and Python
+bridges come later. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/332">#332</a>)</p></li>
+<li><p>The run-time codec reads a condition’s parameter that the packet
+doesn’t carry from the current value table, the parameter’s last
+recorded value, as the Green Book reads it (undefined 168): a telemetry
+or command entry’s <code>IncludeCondition</code>, a
+<code>RestrictionCriteria</code>, a context calibrator’s
+<code>ContextMatch</code>, a <code>DiscreteLookup</code>’s criteria, an
+alarm’s <code>AlarmConditions</code> and <code>ContextMatch</code>, and
+a <code>ValidityCondition</code>. <code>Mission::unpack_with</code>,
+<code>classify_with</code>, <code>measure_with</code> and
+<code>pack_with</code> take a <code>CvtLook</code>, such as a
+<code>CvtRead</code> guard; <code>unpack</code>, <code>classify</code>,
+<code>measure</code> and <code>pack</code> refuse such a packet with
+<code>RunError::Unsupported</code>, naming them. What the table can’t
+give yet is still refused when the mission is read: a parameter with no
+<code>initialValue</code>, an earlier instance, a raw value, an
+algorithm’s output, and a value
+<code>--resolve-open validity-effect:withhold</code> or
+<code>withhold-calibration</code> may withhold. <code>Cvt::commit</code>
+refuses, with <code>CvtError::HeldTwice</code>, a packet that holds such
+a parameter more than once. The generated codecs keep refusing these
+conditions. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/332">#332</a>)</p></li>
+<li><p><code>--resolve-open no-value-yet-decode</code>,
+<code>no-value-yet-context</code> and <code>no-value-yet-validity</code>
+(undefined 129): what a condition gives that reads from the current
+value table a parameter with no <code>initialValue</code> that has no
+value yet, in a condition read as a packet is decoded or encoded
+(<code>false</code>, <code>true</code>, or <code>packet-error</code>,
+failing with the new <code>PacketError::NoValueYet</code>,
+<code>XTCE_PK_NO_VALUE_YET</code> in C), an alarm’s
+<code>ContextMatch</code>, or a <code>ValidityCondition</code>
+(<code>not-evaluated</code>, <code>false</code>, <code>true</code>).
+<code>reject</code>, the default, refuses such a condition as before.
+<code>--resolve-open instance-zero</code> now also decides which copy
+the table records of such a parameter that a packet holds more than
+once: <code>reject</code> refuses the commit
+(<code>CvtError::HeldTwice</code>), <code>first-in-packet</code> records
+the first, <code>last</code> each in order. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/340">#340</a>)</p></li>
+<li><p>Earlier values in the current value table: a condition that reads
+a negative <code>instance</code> of a parameter from the table reads the
+value recorded that many values before the latest, from a ring the table
+makes for each such parameter, as deep as the furthest reference
+reaches; <code>CvtLook::earlier</code> gives one to the program, and
+<code>CvtError::NotKept</code> refuses more than the table keeps. Every
+value recorded counts, a packet’s or a setter’s. Whether a parameter’s
+initialValue is one of them is the new
+<code>--resolve-open initial-in-history</code> (undefined 37), refused
+by default, with readings <code>counts</code> and
+<code>not-counted</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/342">#342</a>)</p></li>
+<li><p>Saving and restoring the current value table, for parameters
+whose <code>persistence</code> is true: <code>Cvt::save_into</code>
+writes the recorded values with their records into a buffer the caller
+gives, of at most <code>Cvt::save_size</code> bytes, allocating nothing;
+<code>Mission::cvt_restored</code> makes a table from a save, the
+values’ origin <code>Origin::Restore</code>. A save is bound to the
+mission’s digest; another mission’s, another version’s or malformed
+bytes are refused (<code>CvtError::Digest</code>, <code>Version</code>,
+<code>Format</code> with <code>SaveFormatError</code>), and so is a
+buffer too small (<code>CvtError::TooSmall</code>). (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/343">#343</a>)</p></li>
+<li><p>The current value table from C, C++ and Python. C:
+<code>xtce_dyn_cvt_new</code>, <code>xtce_dyn_cvt_entry</code> and
+<code>xtce_dyn_cvt_earlier</code>, which copy an entry into an
+<code>xtce_dyn_table_entry</code> and its bytes into the caller’s
+buffer, <code>xtce_dyn_cvt_commit</code>, <code>xtce_dyn_cvt_set</code>,
+<code>xtce_dyn_cvt_save_size</code>, <code>xtce_dyn_cvt_save</code>,
+<code>xtce_dyn_cvt_restored</code>, and
+<code>xtce_dyn_unpack_with</code>, <code>classify_with</code>,
+<code>measure_with</code> and <code>pack_with</code>, with the status
+<code>XTCE_DYN_STATUS_TABLE</code> and the errors
+<code>XTCE_DYN_ERROR_CVT_</code>; C++: <code>tcsxtce::Cvt</code> and
+<code>tcsxtce::unpack_with</code> and the rest, each giving
+<code>std::expected</code>; Python: <code>Mission.cvt</code>,
+<code>Mission.cvt_restored</code>, the <code>_with</code> methods, and
+the classes <code>Cvt</code> and <code>Entry</code>.
+<code>Mission::write_cvt_error_as</code> words a table’s error in a
+front end’s terms. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/344">#344</a>)</p></li>
 <li><p>About 250 new <code>--resolve-open</code> issues, where 0.8.1 had
 19, each with its readings and a refusal by default, covering, by
 area:</p>

@@ -1215,6 +1215,12 @@ pub const ISSUES: &[Issue] = &[
     // 1): refused, or fitted to the size that value has when the initial
     // values are set, or kept whole where encoding computes the size.
     issue("initial-binary-size", &["reject", "current"]),
+    // Whether a parameter's initialValue is one of the values a negative
+    // instance read from the current value table counts back over
+    // (undefined 37; docs/cvt-design.rst, O4): refused; the first value
+    // recorded, as Yamcs reads it; or not counted, only values recorded
+    // after the table is made counting.
+    issue("initial-in-history", &["reject", "counts", "not-counted"]),
     // A ParameterInstanceRef's negative instance (undefined 90), an
     // earlier value of the parameter in the same packet: refused where the
     // readings pick different values; counted back from the latest value
@@ -1260,6 +1266,17 @@ pub const ISSUES: &[Issue] = &[
     // lastEntryForThisArrayInstance="true" on a command's array entry
     // (undefined 68), which the schema gives no meaning: refused.
     issue("last-array-entry", &["reject"]),
+    // A condition on a parameter that an entry before it holds, which
+    // the packet leaves out, such as an entry whose IncludeCondition
+    // doesn't hold (undefined 37; docs/cvt-design.rst, O7): refused; the
+    // packet's value absent, which absent-compare reads, as tcs-xtce 0
+    // read it; or the current value table's, the value from the last
+    // packet that held it, as Yamcs reads it.
+    was(
+        "left-out-read",
+        &["reject", "absent", "last-value"],
+        &["absent"],
+    ),
     // A value taken through a MathOperationCalibrator the other way, from
     // its engineering value to its raw value, as encoding a telemetry
     // value does (undefined 151): refused at run time, the only reading
@@ -1391,9 +1408,33 @@ pub const ISSUES: &[Issue] = &[
         "no-value-yet-constraint",
         &["reject", "not-evaluated", "false", "true", "wait"],
     ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by an alarm's ContextMatch that reads it from the
+    // current value table (undefined 168; docs/cvt-design.rst, O2): a
+    // parameter with no initialValue that no packet has given yet.
+    // Refused; no alarm context judged, so the sample has no alarm level;
+    // the ContextMatch not holding; or holding. A wait doesn't fit, as
+    // the sample's level can't wait for a later packet.
+    issue(
+        "no-value-yet-context",
+        &["reject", "not-evaluated", "false", "true"],
+    ),
     issue(
         "no-value-yet-criterion",
         &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by a condition read as a packet is decoded or
+    // encoded -- an entry's IncludeCondition, a RestrictionCriteria, a
+    // context calibrator's ContextMatch or a DiscreteLookup's criteria --
+    // that reads it from the current value table (undefined 168;
+    // docs/cvt-design.rst, O2). Refused; the comparison not holding, as
+    // Yamcs reads it; holding; or the packet failing, naming the
+    // parameter. A wait doesn't fit: decoding can't wait for a later
+    // packet.
+    issue(
+        "no-value-yet-decode",
+        &["reject", "false", "true", "packet-error"],
     ),
     issue(
         "no-value-yet-input",
@@ -1406,6 +1447,15 @@ pub const ISSUES: &[Issue] = &[
     issue(
         "no-value-yet-time",
         &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by a parameter's ValidityCondition that reads it
+    // from the current value table (undefined 168): refused; the
+    // validity left unjudged; the condition not holding, so the value is
+    // invalid; or holding, so it is valid.
+    issue(
+        "no-value-yet-validity",
+        &["reject", "not-evaluated", "false", "true"],
     ),
     // A container that isn't abstract and that another derives from,
     // whose criteria may match a packet too (ambiguous 24): refused; the
@@ -3885,6 +3935,7 @@ mod tests {
         ("instance-zero", "last"),
         ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
+        ("left-out-read", "absent"),
         ("message-container", "with-base"),
         ("message-match-layout", "each-candidate"),
         ("meta-command-ref", "alias"),

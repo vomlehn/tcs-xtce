@@ -19,7 +19,7 @@ use crate::model::{
     Check, Choice, Cond, ConstantCheck, CopyBody, CopyField, Count, Criterion,
     DerivedPick, DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local,
     Member, Mission, Node, Num, Order, PathStep, RawInput, Records, Require,
-    Spec, Term, Transform, TrialError, VType, TRIAL_ERROR,
+    Spec, Term, Transform, TrialError, Unset, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -2683,6 +2683,19 @@ pub trait Look {
         let _ = f;
     }
 
+    /// Notes the first value read from the current value table that the
+    /// table had no value of, where a comparison of it fails the packet
+    /// (`--resolve-open no-value-yet-decode:packet-error`), so that the
+    /// error can name its parameter; values that keep no such note
+    /// forget it.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    fn note_unset(&self, id: i64) {
+        let _ = id;
+    }
+
     /// Says whether packing waives a criterion: an ArgumentAssignment's,
     /// whose argument a block's step gives a value of its own under
     /// `--resolve-open block-step-override:step` (undefined 60). A waived
@@ -2766,6 +2779,11 @@ pub struct Values {
     /// notes it; set once, from a shared reference, and so a OnceLock,
     /// which can be shared between threads.
     refused: std::sync::OnceLock<RawFault>,
+    /// The number of the Local of the first value read from the current
+    /// value table that the table had no value of, where a comparison
+    /// of it fails the packet, as [`Look::note_unset`] notes it; set
+    /// once, from a shared reference, and so a OnceLock.
+    unset: std::sync::OnceLock<i64>,
     /// The criteria packing waives, as [`Look::waived`] says: empty but
     /// while a block's step is packed.
     waived: Vec<Waiver>,
@@ -2987,6 +3005,7 @@ impl Values {
             hooks: HookTable::default(),
             rules: Rules::default(),
             refused: std::sync::OnceLock::new(),
+            unset: std::sync::OnceLock::new(),
             waived: Vec::new(),
         }
     }
@@ -3005,6 +3024,7 @@ impl Values {
         self.hooks.copy(h);
         self.rules = rules;
         self.refused.take();
+        self.unset.take();
     }
 
     /// Sets the criteria packing waives (see [`Look::waived`]), replacing
@@ -3040,6 +3060,17 @@ impl Values {
     /// What was refused, or `None` if nothing was.
     pub(crate) fn refused(&self) -> Option<&RawFault> {
         self.refused.get()
+    }
+
+    /// Gives the first value read from the current value table that the
+    /// table had no value of, where a comparison of it failed the packet,
+    /// since the values were last readied.
+    ///
+    /// # Returns
+    ///
+    /// The number of its Local, or `None` if there was none.
+    pub(crate) fn unset_read(&self) -> Option<i64> {
+        self.unset.get().copied()
     }
 
     /// Takes a value's storage out, to fill it in place.
@@ -3092,6 +3123,22 @@ impl Values {
     pub fn clear(&mut self) {
         self.here.fill(false);
         self.has_raw.fill(false);
+    }
+
+    /// Makes every value absent but some, keeping their storage.
+    ///
+    /// # Arguments
+    ///
+    /// * `keep` - Whether each value, by the number of its Local, is
+    ///            kept as it is.
+    pub fn clear_but(&mut self, keep: &[bool]) {
+        for ((h, r), k) in self.here.iter_mut().zip(&mut self.has_raw).zip(keep)
+        {
+            if !k {
+                *h = false;
+                *r = false;
+            }
+        }
     }
 
     /// Keeps a value's raw value beside it, for a comparison with
@@ -3227,6 +3274,11 @@ impl Look for Values {
         let _ = self.refused.set(f);
     }
 
+    fn note_unset(&self, id: i64) {
+        // Only the first is kept: it stopped the packet.
+        let _ = self.unset.set(id);
+    }
+
     fn waived(&self, criterion: usize) -> bool {
         self.waived.iter().any(|w| w.criterion == criterion)
     }
@@ -3272,6 +3324,10 @@ impl Look for With<'_> {
 
     fn refuse(&self, f: RawFault) {
         self.base.refuse(f)
+    }
+
+    fn note_unset(&self, id: i64) {
+        self.base.note_unset(id)
     }
 
     fn waived(&self, criterion: usize) -> bool {
@@ -3783,6 +3839,27 @@ fn criterion(
         }
     };
     let (v, vt) = side(l, c.raw, &c.target);
+    // A value read from the current value table, which has none of it
+    // yet: what the condition's no-value-yet point reads it as.
+    let unset = |l: &Local, v: Option<&Val>| match (&l.table, v) {
+        (Some(t), None) => Some((l.id, t.unset)),
+        _ => None,
+    };
+    let first = unset(l, v).or_else(|| {
+        o.and_then(|o| unset(o, side(o, c.other_raw, &c.other_target).0))
+    });
+    match first {
+        Some((_, Unset::False)) => return Ok(false),
+        Some((_, Unset::True)) => return Ok(true),
+        Some((id, Unset::Error)) => {
+            vals.note_unset(id);
+            return Err(PacketError::NoValueYet {
+                field: F,
+                parameter: F,
+            });
+        }
+        Some((_, Unset::Absent)) | None => {}
+    }
     if let Some(o) = o {
         let (w, ovt) = side(o, c.other_raw, &c.other_target);
         let (Some(v), Some(w)) = (v, w) else {
@@ -4259,6 +4336,11 @@ pub struct Plan {
     /// group, then each value's parameter and local, in the order the
     /// alternatives are found.
     arms: Vec<(i64, Vec<(String, i64)>)>,
+    /// Whether each Local, by its number, is a value conditions read from
+    /// the current value table (CVT), which the codec copies from the
+    /// table before decoding starts and decoding keeps (see
+    /// [`Workspace::fed`]).
+    table: Vec<bool>,
 }
 
 /// What the interpreter knows of a node.
@@ -4434,6 +4516,7 @@ impl Plan {
             overlay: 0,
             twins: HashMap::new(),
             arms: Vec::new(),
+            table: vec![false; size],
         };
         for h in hooks {
             let hk = h.get(recs);
@@ -4652,6 +4735,22 @@ impl Plan {
             },
             recs,
         );
+    }
+
+    /// Makes the storage of a value that conditions read from the current
+    /// value table (CVT), like the storage of the table's slot it is
+    /// copied from, so that copying it allocates nothing; and marks it as
+    /// one that decoding keeps when the table fed it (see
+    /// [`Workspace::fed`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `id`   - The number of its Local.
+    /// * `like` - The slot's storage, as it starts.
+    pub(crate) fn read_from_table(&mut self, id: i64, like: &Val) {
+        let i = id as usize;
+        self.templates[i] = fresh(like);
+        self.table[i] = true;
     }
 
     /// Numbers a name an error can be about, once.
@@ -5212,6 +5311,12 @@ pub struct Workspace {
     /// its type's valid ranges: false, unless packing from a store that
     /// skips the check sets it (see [`Rules::skip_raw_range`]).
     pub skip_raw_range: bool,
+    /// Whether the values that conditions read from the current value
+    /// table (CVT) have been copied in from a table, so that decoding
+    /// keeps them when it starts rather than making every value absent:
+    /// the codec's `_with` functions set it for one decoding or encoding
+    /// and clear it after.
+    pub fed: bool,
     /// Buffers for strings.
     bufs: Bufs,
     /// The data of each transformed container, by the Mark it starts at.
@@ -5383,6 +5488,7 @@ impl Workspace {
             given: vec![false; p.size],
             slot: vec![usize::MAX; p.size],
             skip_raw_range: false,
+            fed: false,
             fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
@@ -6167,7 +6273,12 @@ fn start<'d, 'w, 'p>(
     plan: &'p Plan,
     ws: &'w mut Workspace,
 ) -> Dec<'d, 'w, 'p> {
-    ws.vals.clear();
+    if ws.fed {
+        // The values read from the table stay, as the table gave them.
+        ws.vals.clear_but(&plan.table);
+    } else {
+        ws.vals.clear();
+    }
     ws.raws.clear();
     ws.fault = None;
     ws.vals.prepare(&plan.hooks, plan.rules);

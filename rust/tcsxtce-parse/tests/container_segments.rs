@@ -476,24 +476,108 @@ fn a_parameter_split_by_a_short_segment_is_assembled() {
 }
 
 #[test]
-fn a_segment_left_with_no_bits_is_refused() {
-    // 40 bits for In's 24: the segment left short would hold none of
-    // In's bits, and another would be short too, under either reading.
+fn a_segment_cut_to_no_bits_holds_none_of_the_container() {
+    // In is A and B, 16 bits, in three 8-bit segments, X before the last:
+    // 8 bits too many, all of the short segment's, which is cut to no
+    // bits (the user's decision, 2026-12-28). Under first-bits the last
+    // holds none of In; under last-bits the first does.
     let text = doc(
-        &(p("A") + &p("B") + &p("N")),
-        &(seg(16, None) + &seg(8, None) + &seg(16, None)),
+        &(p("A") + &p("B")),
+        &(seg(8, None) + &seg(8, None) + &p("X") + &seg(8, None)),
     );
-    for flags in [FIRST_BITS, LAST_BITS] {
-        let got = resolved(&text, flags).unwrap_err();
-        assert!(got.contains("would hold none of the container's"), "{got}");
+    let set = [("A", 0xa1), ("B", 0xb2), ("X", 7)];
+    for (flags, data) in
+        [(FIRST_BITS, [0xa1, 0xb2, 7]), (LAST_BITS, [0xa1, 7, 0xb2])]
+    {
+        let m = runtime(&text, flags);
+        let got = unpack(&m, &data, &["A", "B", "X"]);
+        assert_eq!(got, ints(&[0xa1, 0xb2, 7]), "{flags}");
+        assert_eq!(pack(&m, &set), data, "{flags}");
+        assert_eq!(
+            round_trip(&m, "/Sat/Out", false, &data).unwrap(),
+            data,
+            "{flags}"
+        );
     }
-    // Under first-bits the last segment, 8 bits, would hold none.
+    // Under reject, segments with more bits than their container are
+    // refused, a segment cut to no bits among them.
+    assert_rejected(&text, "container-segment-bits:reject");
+}
+
+/// The readings a repeated segment located from the end needs besides
+/// container-segment-bits: three copies of a Count of 2, the last copy
+/// ending at the location, and a gap the location may leave checked.
+const REPEAT_LAST_COPY: &str = "repeat-count:count-extra,\
+                                repeat-back-location:last-copy,\
+                                unused-bits:must-be-zero";
+
+/// The same under first-bits, with the first copy ending at the location.
+const FIRST_COPY: &str = "container-segment-bits:first-bits,\
+                          repeat-count:count-extra,\
+                          repeat-back-location:first-copy,\
+                          unused-bits:must-be-zero";
+
+#[test]
+fn a_repeated_segment_cut_to_no_bits_is_located_from_the_end() {
+    // As the conformance suite's row 5 of the area containers has it: In
+    // is 16 bits, and its 8-bit segment's Count of 2 gives three copies
+    // under repeat-count:count-extra (contradictory 15), the third, or
+    // the first, cut to no bits, so that In is read as under count-all.
+    // Located from the packet's end, the copies take 16 bits there, not
+    // three sizeInBits' 24.
+    let rep = r#"<ContainerSegmentRefEntry containerRef="In" sizeInBits="8">
+        <LocationInContainerInBits referenceLocation="containerEnd">
+        <FixedValue>0</FixedValue></LocationInContainerInBits>
+        <RepeatEntry><Count><FixedValue>2</FixedValue></Count></RepeatEntry>
+        </ContainerSegmentRefEntry>"#;
+    let text = doc(&(p("A") + &p("B")), &(p("X") + rep));
+    let data = [7, 0xa1, 0xb2];
+    let set = [("A", 0xa1), ("B", 0xb2), ("X", 7)];
+    for flags in [FIRST_BITS, LAST_BITS] {
+        let flags = format!("{flags},{REPEAT_LAST_COPY}");
+        let m = runtime(&text, &flags);
+        let got = unpack(&m, &data, &["A", "B", "X"]);
+        assert_eq!(got, ints(&[0xa1, 0xb2, 7]), "{flags}");
+        assert_eq!(pack(&m, &set), data, "{flags}");
+    }
+    // Under first-copy, which measures every copy as the same size, the
+    // copy cut short is refused.
+    let got = resolved(&text, FIRST_COPY).unwrap_err();
+    assert!(
+        got.contains("one of whose copies is left short, holding fewer bits"),
+        "{got}"
+    );
+}
+
+#[test]
+fn segments_short_by_more_than_one_segment_are_refused() {
+    // 40 bits for In's 24, 16 too many. Under first-bits the last
+    // segment, 8 bits, would be cut to no bits and still leave 8 too
+    // many; under last-bits the first, 16 bits, is cut to none.
     let text = doc(
         &(p("A") + &p("B") + &p("N")),
         &(seg(16, None) + &seg(16, None) + &seg(8, None)),
     );
     let got = resolved(&text, FIRST_BITS).unwrap_err();
-    assert!(got.contains("its last segment has, 8"), "{got}");
+    assert!(
+        got.contains("16 bits more than it, more than its last segment has, 8"),
+        "{got}"
+    );
+    resolved(&text, LAST_BITS).unwrap();
+    // The other way round: under last-bits the first segment, 8 bits,
+    // would be too few; under first-bits the last, 16, is cut to none.
+    let text = doc(
+        &(p("A") + &p("B") + &p("N")),
+        &(seg(8, None) + &seg(16, None) + &seg(16, None)),
+    );
+    let got = resolved(&text, LAST_BITS).unwrap_err();
+    assert!(
+        got.contains(
+            "16 bits more than it, more than its first segment has, 8"
+        ),
+        "{got}"
+    );
+    resolved(&text, FIRST_BITS).unwrap();
 }
 
 #[test]

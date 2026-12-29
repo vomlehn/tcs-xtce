@@ -44,10 +44,14 @@
     says where instance 0 is outside a packet.
 
     The Element Description's "recorded values in the past" (3.4.4, p.
-    3-18) may also be values received in earlier packets. That reading,
-    ``instance-past:history``, is not implemented (see `Not
-    implemented`_). A positive ``instance``, a value yet to come, is
-    refused as unsupported under every reading, the only choice: no
-    reading is reasonable for a codec, as decoding a packet can't wait for
-    a value that a later packet brings, and the Element Description says
-    such an instance "is not recommended".
+    3-18) may also be values received in earlier packets. Outside the
+    container, where the run-time codec reads a parameter the packet
+    doesn't hold from its current value table, that is how a negative
+    ``instance`` is read, with no option, as the user ruled on 2026-12-22:
+    the table keeps the earlier values (`reading-undefined-168`_). Inside
+    the container, reading them so, ``instance-past:history``, is not
+    implemented (see `Not implemented`_). A positive ``instance``, a
+    value yet to come, is refused as unsupported under every reading,
+    the only choice: no reading is reasonable for a codec, as decoding a
+    packet can't wait for a value that a later packet brings, and the
+    Element Description says such an instance "is not recommended".

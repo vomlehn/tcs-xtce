@@ -31,7 +31,7 @@ use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
     Encoding, Hook, HookInput, Index, Input, Key, Lit, Local, Num, PathStep,
-    RawInput, Result, Step, Term, VType, RAW_MEMBERS,
+    RawInput, Result, Step, TableRef, Term, Unset, VType, RAW_MEMBERS,
 };
 use crate::pyfmt::repr;
 
@@ -41,6 +41,40 @@ pub(crate) type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
 /// What a criterion's or IncludeCondition's reference is, for
 /// [`Compiler::value_ref_whole`]'s messages.
 pub(crate) const CRITERION: &str = "a criterion or IncludeCondition on";
+
+/// What a reference that [`Compiler::value_ref_pick`] finds is read for,
+/// which says how a value the packet may leave out is read and what
+/// messages call the reference.
+#[derive(Clone, Copy)]
+pub(crate) enum Reader<'a> {
+    /// A condition's comparison: a criterion, an IncludeCondition or a
+    /// context's match. A value the packet left out is read as
+    /// `left-out-read` says (undefined 37), and one the packet doesn't
+    /// carry from the current value table (undefined 168).
+    Condition,
+    /// A custom algorithm's input. A value the packet left out is given
+    /// to the algorithm absent; one the packet doesn't carry is read from
+    /// the current value table, as a condition's is.
+    Input,
+    /// Any other reference, named in messages by the text given, such as
+    /// a MathOperation's operand.
+    Other(&'a str),
+}
+
+impl<'a> Reader<'a> {
+    /// Gives what messages put before the value's name.
+    ///
+    /// # Returns
+    ///
+    /// [`CRITERION`] for a condition or an algorithm's input; the text
+    /// given for any other reference.
+    fn text(self) -> &'a str {
+        match self {
+            Reader::Condition | Reader::Input => CRITERION,
+            Reader::Other(what) => what,
+        }
+    }
+}
 
 /// A reference to a value of the packet, as any of XTCE's reference
 /// elements gives it.
@@ -240,7 +274,115 @@ pub enum CondOf {
         /// What it is, as the message names it, such as `the condition`
         /// or `a context calibrator's ContextMatch`.
         what: String,
+        /// The context it is read in, for a parameter it reads with no
+        /// value yet.
+        ctx: NoValueCtx,
     },
+}
+
+impl CondOf {
+    /// Gives the context a condition is read in, for a parameter it reads
+    /// with no value yet (undefined 129).
+    ///
+    /// # Returns
+    ///
+    /// The context.
+    pub fn ctx(&self) -> NoValueCtx {
+        match self {
+            CondOf::Entry { .. } | CondOf::Restriction => NoValueCtx::Decode,
+            CondOf::Named { ctx, .. } => *ctx,
+        }
+    }
+}
+
+/// The context a condition reads a parameter in, which says which of
+/// undefined 129's points decides what a parameter with no value yet
+/// gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoValueCtx {
+    /// As a packet is decoded or encoded: an IncludeCondition, a
+    /// RestrictionCriteria, a context calibrator's ContextMatch or a
+    /// DiscreteLookup's criteria, for which `docs/cvt-design.rst` plans
+    /// `no-value-yet-decode` (O2).
+    Decode,
+    /// Another parameter's AlarmConditions: `no-value-yet-alarm`.
+    Alarm,
+    /// An alarm's ContextMatch, for which the design plans
+    /// `no-value-yet-context`.
+    Context,
+    /// A ValidityCondition, for which the design plans
+    /// `no-value-yet-validity`.
+    Validity,
+}
+
+/// Names the value a negative instance reads, for messages.
+///
+/// # Arguments
+///
+/// * `back` - How many values before the latest, at least 1.
+///
+/// # Returns
+///
+/// `value before the latest` for 1; `value 3 values before the latest`
+/// for 3.
+fn values_back(back: u32) -> String {
+    match back {
+        1 => "value before the latest".to_string(),
+        n => format!("value {n} values before the latest"),
+    }
+}
+
+/// Says whether the scalar a path reaches in a parameter's initialValue
+/// has a value there, so that the current value table always has one of
+/// it.
+///
+/// # Arguments
+///
+/// * `vt`      - The parameter's type.
+/// * `initial` - Its initialValue, or its type's, if it has one.
+/// * `path`    - The member and index steps to the scalar.
+///
+/// # Returns
+///
+/// Whether it has one; false where the path can't be followed in the
+/// value, such as an index whose place another value gives.
+fn initial_at(vt: &VType, initial: Option<&Lit>, path: &[PathStep]) -> bool {
+    let Some(mut lit) = initial else {
+        return false;
+    };
+    let mut vt = vt;
+    for step in path {
+        match (step, &vt.enc, lit) {
+            (
+                PathStep::Field(f),
+                Encoding::Aggregate(e),
+                Lit::Aggregate(ms),
+            ) => {
+                let Some(i) = e.members.iter().position(|m| &m.ident == f)
+                else {
+                    return false;
+                };
+                let Some(Some(m)) = ms.get(i) else {
+                    return false;
+                };
+                lit = m;
+                vt = &e.members[i].vtype;
+            }
+            (PathStep::Index(ix), Encoding::Array(e), Lit::Array(es))
+                if ix.stride == 0 =>
+            {
+                let Some(x) =
+                    usize::try_from(ix.i).ok().and_then(|i| es.get(i))
+                else {
+                    return false;
+                };
+                lit = x;
+                vt = &e.elem;
+            }
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// Names a parameter as a reference writes it, with its qualified name
@@ -318,7 +460,7 @@ pub fn outside_packet<T>(
              this packet doesn't carry: {nowhere}. That is not yet \
              supported, though {GREEN_BOOK_READING}. Change the document"
         )),
-        CondOf::Named { what } => unsupported(format!(
+        CondOf::Named { what, .. } => unsupported(format!(
             "{where_}: {what} tests parameter {name}, which is not decoded \
              before it in this packet. Where no entry of the packet holds \
              it, that is not yet supported, though {GREEN_BOOK_READING}. \
@@ -3214,6 +3356,18 @@ type Copies = Vec<(Shared<Local>, Vec<PathStep>)>;
 /// name, and the member and element steps the reference takes into it.
 type Named = (Shared<Local>, Vec<Shared<Local>>, String, Vec<Step>);
 
+/// Where a reference's value is found, as [`Compiler::value_ref_found`]
+/// finds it.
+enum Lookup {
+    /// In the packet, before the reference: what the reference names,
+    /// before its path into the value is walked.
+    Packet(Named),
+    /// In the current value table, for a condition on a parameter the
+    /// packet doesn't carry before it (undefined 168): the value read
+    /// there, its path already walked.
+    Table(Found),
+}
+
 /// The copy of a repeated entry a comparison reads: the path into the
 /// value found, the type there, and the values read in its place at a
 /// path of their own.
@@ -3878,7 +4032,7 @@ impl Compiler<'_> {
     /// Unsupported, if it isn't decoded before, or is an array or
     /// aggregate.
     pub fn value_ref(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
@@ -3918,7 +4072,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it isn't decoded before.
     pub(crate) fn value_ref_whole(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
@@ -3926,8 +4080,13 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         what: &str,
     ) -> Result<Found> {
+        let reader = if what == CRITERION {
+            Reader::Condition
+        } else {
+            Reader::Other(what)
+        };
         let (found, rest) =
-            self.value_ref_pick(r, path, scope, where_, arg_key, what)?;
+            self.value_ref_pick(r, path, scope, where_, arg_key, reader)?;
         if !rest.is_empty() {
             return not_yet_picked(where_, &found.3, found.0.get(&self.recs));
         }
@@ -3946,8 +4105,9 @@ impl Compiler<'_> {
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its name;
     ///               `None` elsewhere.
-    /// * `what`    - What the reference is, put before the value's name in
-    ///               a message, such as [`CRITERION`].
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
     ///
     /// # Returns
     ///
@@ -3959,17 +4119,23 @@ impl Compiler<'_> {
     /// Unsupported, if it isn't decoded before, or the values read in its
     /// place are of another shape than it.
     pub(crate) fn value_ref_pick(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
-        what: &str,
+        reader: Reader<'_>,
     ) -> Result<(Found, Vec<Shared<Local>>)> {
-        let (local, rest, pkey, members) =
-            self.value_ref_found(r, path, scope, where_, arg_key, what)?;
-        self.value_ref_shaped(local, rest, &pkey, &members, where_)
+        let mut named = match self
+            .value_ref_found(r, path, scope, where_, arg_key, reader)?
+        {
+            Lookup::Packet(named) => named,
+            Lookup::Table(found) => return Ok((found, Vec::new())),
+        };
+        let found = self.value_ref_shaped(&named, where_)?;
+        self.read_left_out(r, path, reader, &mut named, where_)?;
+        Ok((found, named.1))
     }
 
     /// Finds the value a comparison's reference names, as
@@ -3986,6 +4152,9 @@ impl Compiler<'_> {
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its
     ///               name; `None` elsewhere.
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
     ///
     /// # Returns
     ///
@@ -3996,26 +4165,77 @@ impl Compiler<'_> {
     ///
     /// As [`Compiler::value_ref_pick`]'s, and as [`Compiler::one_copy`]'s.
     fn value_ref_copy(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
+        reader: Reader<'_>,
     ) -> Result<(Found, Vec<Shared<Local>>, Copies)> {
-        let (local, rest, pkey, members) =
-            self.value_ref_found(r, path, scope, where_, arg_key, CRITERION)?;
-        if members.is_empty() {
+        let mut named = match self
+            .value_ref_found(r, path, scope, where_, arg_key, reader)?
+        {
+            Lookup::Packet(named) => named,
+            Lookup::Table(found) => return Ok((found, Vec::new(), Vec::new())),
+        };
+        if named.3.is_empty() {
+            // The value read from the table where the packet leaves the
+            // copies out is one value, read at a path of its own, so it
+            // is gathered before the copy is chosen.
+            self.read_left_out(r, path, reader, &mut named, where_)?;
+            let (local, rest, pkey, members) = &named;
             if let Some((member, vt, copies)) =
-                self.one_copy(r, &pkey, &local, &rest, where_)?
+                self.one_copy(r, pkey, local, rest, where_)?
             {
-                let pkey = ref_text(&pkey, &members);
-                return Ok(((local, member, vt, pkey), rest, copies));
+                let pkey = ref_text(pkey, members);
+                return Ok(((*local, member, vt, pkey), named.1, copies));
+            }
+            let found = self.value_ref_shaped(&named, where_)?;
+            return Ok((found, named.1, Vec::new()));
+        }
+        let found = self.value_ref_shaped(&named, where_)?;
+        self.read_left_out(r, path, reader, &mut named, where_)?;
+        Ok((found, named.1, Vec::new()))
+    }
+
+    /// Adds to the values read in a value's place the one a condition
+    /// reads where the packet leaves out the entry that holds it, as
+    /// [`Compiler::left_out`] gives it (undefined 37;
+    /// `docs/cvt-design.rst`, O7): for a condition's reference to a
+    /// parameter whose last value found the packet may leave out, and
+    /// only under `left-out-read:last-value`.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The reference.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `reader` - What the reference is read for.
+    /// * `named`  - What [`Compiler::value_ref_found`] found, whose values
+    ///              read in its place gain the one read from the table.
+    /// * `where_` - What the reference is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::left_out`]'s.
+    fn read_left_out(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        reader: Reader<'_>,
+        named: &mut Named,
+        where_: &str,
+    ) -> Result<()> {
+        let (local, rest, pkey, members) = &*named;
+        let last = rest.last().unwrap_or(local);
+        let cond = matches!(reader, Reader::Condition);
+        if cond && !r.arg && last.get(&self.recs).optional {
+            let (pkey, members) = (pkey.clone(), members.clone());
+            if let Some(t) = self.left_out(r, path, &members, &pkey, where_)? {
+                named.1.push(t);
             }
         }
-        let (found, rest) =
-            self.value_ref_shaped(local, rest, &pkey, &members, where_)?;
-        Ok((found, rest, Vec::new()))
+        Ok(())
     }
 
     /// Finds the value a reference names among those decoded before it,
@@ -4030,27 +4250,32 @@ impl Compiler<'_> {
     /// * `where_`  - What it is in, for error messages.
     /// * `arg_key` - In a command, gives the key of an argument from its
     ///               name; `None` elsewhere.
-    /// * `what`    - What the reference is, put before the value's name in
-    ///               a message, such as [`CRITERION`].
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
     ///
     /// # Returns
     ///
-    /// The value's Local, the values read in its place, in order, its
-    /// qualified name, and the member and element steps the reference
-    /// takes into it.
+    /// Where the packet holds the value: its Local, the values read in
+    /// its place, in order, its qualified name, and the member and
+    /// element steps the reference takes into it. Where a condition reads
+    /// it from the current value table: the value found there, as
+    /// [`Compiler::value_ref_pick`] gives it.
     ///
     /// # Errors
     ///
     /// As [`Compiler::value_ref_pick`]'s, but for those of shape.
     fn value_ref_found(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
-        what: &str,
-    ) -> Result<Named> {
+        reader: Reader<'_>,
+    ) -> Result<Lookup> {
+        let what = reader.text();
+        let crit = !matches!(reader, Reader::Other(_));
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
         let (found, rest) = match found {
@@ -4103,16 +4328,20 @@ impl Compiler<'_> {
             }
             // A condition's comparison on a parameter the packet doesn't
             // carry before it (undefined 168).
-            if let Some(of) = self
-                .condition
-                .as_ref()
-                .filter(|_| !r.arg && what == CRITERION)
+            if let Some(of) = self.condition.clone().filter(|_| !r.arg && crit)
             {
-                return outside_packet(of, where_, &r.name, &pkey);
+                // Read from the current value table, for the run-time
+                // codec; refused otherwise.
+                if let (true, Some(node)) = (self.table, self.table_node) {
+                    let found =
+                        self.table_ref(&of, node, r, path, &members, where_)?;
+                    return Ok(Lookup::Table(found));
+                }
+                return outside_packet(&of, where_, &r.name, &pkey);
             }
             return not_decoded(where_, &pkey);
         };
-        Ok((local, rest, pkey, members))
+        Ok(Lookup::Packet((local, rest, pkey, members)))
     }
 
     /// Gives the path into a value a reference names and the type there,
@@ -4121,28 +4350,23 @@ impl Compiler<'_> {
     ///
     /// # Arguments
     ///
-    /// * `local`   - The value.
-    /// * `rest`    - The values read in its place, in order.
-    /// * `pkey`    - Its qualified name.
-    /// * `members` - The member and element steps the reference takes.
-    /// * `where_`  - What the reference is in, for error messages.
+    /// * `named`  - The value, the values read in its place, in order, its
+    ///              qualified name and the member and element steps the
+    ///              reference takes, as [`Compiler::value_ref_found`]
+    ///              gives them.
+    /// * `where_` - What the reference is in, for error messages.
     ///
     /// # Returns
     ///
-    /// As [`Compiler::value_ref_pick`]'s.
+    /// The value's Local, the path to it there, its type and its name.
     ///
     /// # Errors
     ///
     /// Unsupported, where a step isn't in the value, or the values read
     /// in its place are of another shape than it.
-    fn value_ref_shaped(
-        &self,
-        local: Shared<Local>,
-        rest: Vec<Shared<Local>>,
-        pkey: &str,
-        members: &[Step],
-        where_: &str,
-    ) -> Result<(Found, Vec<Shared<Local>>)> {
+    fn value_ref_shaped(&self, named: &Named, where_: &str) -> Result<Found> {
+        let (local, rest, pkey, members) = named;
+        let local = *local;
         let lvt = local.get(&self.recs).vt().clone();
         let (member, vt) = walk_members(
             &lvt,
@@ -4152,7 +4376,7 @@ impl Compiler<'_> {
         // A value read in its place is read at the same path, as the
         // same type: one of another shape, such as an entry's copies
         // where it isn't repeated, can't be.
-        for l in &rest {
+        for l in rest {
             let other = l.get(&self.recs);
             let same = walk_members(other.vt(), members, where_)
                 .is_ok_and(|(m, t)| m == member && t.kind == vt.kind)
@@ -4173,7 +4397,371 @@ impl Compiler<'_> {
             }
         }
         let pkey = ref_text(pkey, members);
-        Ok(((local, member, vt, pkey), rest))
+        Ok((local, member, vt, pkey))
+    }
+
+    /// Reads a parameter that a condition names, which an entry before
+    /// the condition holds but which the packet may leave out, such as
+    /// one whose IncludeCondition doesn't hold, as `--resolve-open
+    /// left-out-read` says where the packet leaves it out (undefined 37;
+    /// `docs/cvt-design.rst`, O7): `absent`, the packet's value absent,
+    /// which `absent-compare` then reads; or `last-value`, the current
+    /// value table's, the value from the last packet that held it, as
+    /// Yamcs reads it, which only the run-time codec keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `members` - The member and index steps after the parameter's name.
+    /// * `pkey`    - The parameter's key.
+    /// * `where_`  - What the condition is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value read from the table in the packet's place, under
+    /// `last-value`; `None` under `absent`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, naming the readings that relax it;
+    /// under `last-value`, where no table is kept (the generated codecs),
+    /// for a member or element of the parameter, or as reading the
+    /// table refuses it (see `table_ref`).
+    fn left_out(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        members: &[Step],
+        pkey: &str,
+        where_: &str,
+    ) -> Result<Option<Shared<Local>>> {
+        let what = format!(
+            "it reads parameter {pkey}, which an entry before it holds, but \
+             the packet may leave that entry out, as an IncludeCondition \
+             that doesn't hold does, and XTCE doesn't say what the condition \
+             reads then (undefined 37): absent reads the packet's value as \
+             absent, which absent-compare then reads, and last-value reads \
+             the value from the last packet that held it, from the current \
+             value table"
+        );
+        match self.resolve.get("left-out-read") {
+            "absent" => Ok(None),
+            "last-value" => {
+                let (true, Some(node), Some(of)) =
+                    (self.table, self.table_node, self.condition.clone())
+                else {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reads the current value \
+                         table, which only the run-time codec keeps \
+                         (Mission::unpack_with): the generated codecs keep \
+                         none, so give \u{1}--resolve-open \
+                         left-out-read:absent for them"
+                    ));
+                };
+                if r.instance != 0 {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reading instance {} of \
+                         it, an earlier value, from the table in the \
+                         packet's place is not yet supported: compare \
+                         instance 0",
+                        r.instance
+                    ));
+                }
+                if !members.is_empty() {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reading a member or \
+                         element of a parameter from the table, in the \
+                         packet's place, is not yet supported: compare a \
+                         parameter of its own"
+                    ));
+                }
+                let (l, ..) =
+                    self.table_ref(&of, node, r, path, members, where_)?;
+                Ok(Some(l))
+            }
+            _ => crate::resolve::rejected_offering(
+                "left-out-read",
+                where_,
+                &what,
+                &["absent", "last-value"],
+            ),
+        }
+    }
+
+    /// Makes the value a condition reads from the current value table
+    /// (CVT): a parameter that no entry of the packet holds before the
+    /// condition, which the Green Book reads as the parameter's last
+    /// recorded value (660.1-G-2, 3.4.4, p. 3-18; 5.8.3 and 5.8.4, p.
+    /// 5-29; undefined 168). It is recorded as a [`TableRead`] of the
+    /// packet being compiled, which the run-time codec binds to the
+    /// parameter's slot when the mission is read. What the table can't
+    /// give yet is refused as not yet supported, naming the point of
+    /// `docs/cvt-design.rst` still to be built that will decide it: an
+    /// earlier instance (history), a raw value (O5), a value an algorithm
+    /// gives (O6), a value its ValidityCondition may withhold (O3), and a
+    /// parameter with no initialValue, which may have no value yet
+    /// (undefined 129; O2 for the conditions read as a packet is decoded).
+    ///
+    /// [`TableRead`]: crate::model::TableRead
+    ///
+    /// # Arguments
+    ///
+    /// * `of`      - What the condition is.
+    /// * `node`    - The packet being compiled.
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `members` - The member and index steps after the parameter's name.
+    /// * `where_`  - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value: the scalar the reference names, with no path into it,
+    /// its type and its name as the reference writes it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for what the table can't give yet, a whole array or
+    /// aggregate among them; Invalid or Unsupported, as resolving the
+    /// parameter, its type or its members refuses them.
+    fn table_ref(
+        &mut self,
+        of: &CondOf,
+        node: Shared<crate::model::Node>,
+        r: &XRef,
+        path: &Key,
+        members: &[Step],
+        where_: &str,
+    ) -> Result<Found> {
+        let (key, _) = self.param_ref(&r.name, path)?;
+        let pkey = qname(&key);
+        let name = as_written(&r.name, &pkey);
+        let head = format!(
+            "it reads parameter {name}, which this packet doesn't carry \
+             before it, so it is read from the current value table (CVT), \
+             the parameter's last recorded value, as the Green Book reads \
+             it (CCSDS 660.1-G-2, 3.4.4, p. 3-18; undefined 168)"
+        );
+        let what = |why: &str| format!("{where_}: {head}; {why}");
+        // A negative instance is a value recorded before the latest, which
+        // the table keeps in a ring as deep as the references reach (the
+        // user's ruling of 2026-12-22, Q151 and Q206: outside the
+        // container, 3.4.4 settles it).
+        let Ok(back) = u32::try_from(r.instance.unsigned_abs()) else {
+            return unsupported(what(&format!(
+                "instance {} is more values before the latest than the \
+                 table can keep, at most {}: read a later instance",
+                r.instance,
+                u32::MAX
+            )));
+        };
+        if r.instance > 0 {
+            return unsupported(what(&format!(
+                "instance {} is a value yet to come, which a condition can't \
+                 wait for: read instance 0 or an earlier one",
+                r.instance
+            )));
+        }
+        if r.calibrated == Some(false) {
+            return unsupported(what(
+                "reading its raw value (useCalibratedValue false) from the \
+                 table is not yet supported, as a value no packet gave, such \
+                 as its initialValue or one the program set, has none: \
+                 compare its calibrated value",
+            ));
+        }
+        if self.is_algorithm_output(&key) {
+            return unsupported(what(
+                "an algorithm gives it values, which the run-time codec \
+                 doesn't record in the table, as it runs no algorithms: \
+                 compare a parameter a packet holds",
+            ));
+        }
+        let withhold = ["withhold", "withhold-calibration"]
+            .into_iter()
+            .find(|r| self.resolve.is("validity-effect", r));
+        if let (Some(reading), Some(_)) =
+            (withhold, self.validity_condition(&pkey))
+        {
+            return unsupported(what(&format!(
+                "it has a ValidityCondition, and under \u{2}--resolve-open \
+                 validity-effect:{reading} a value whose condition doesn't \
+                 hold is withheld (undefined 119); what a reader in another \
+                 packet finds then is not yet supported: give \
+                 \u{1}--resolve-open validity-effect:mark-only or \
+                 \u{1}--resolve-open validity-effect:no-alarm"
+            )));
+        }
+        let (vt, initial) = self.param_value_parts(&key)?;
+        let (member, mvt) = walk_members(
+            &vt,
+            members,
+            &format!("{where_}: criterion on {pkey}"),
+        )?;
+        if matches!(mvt.kind.as_str(), "array" | "aggregate") {
+            return unsupported(what(&format!(
+                "reading a whole {} from the table is not yet supported: \
+                 compare one of its members or elements",
+                mvt.kind
+            )));
+        }
+        let starts = initial_at(&vt, initial.as_ref(), &member);
+        if starts && back > 0 {
+            self.initial_in_history(where_, &head, back)?;
+        }
+        let unset = if starts && back == 0 {
+            Unset::Absent
+        } else {
+            self.unset_reading(of.ctx(), where_, &head, back)?
+        };
+        let local = self.local(&r.name, &pkey, mvt.clone());
+        local.get_mut(&mut self.recs).table = Some(TableRef {
+            path: member,
+            unset,
+            back,
+        });
+        self.table_reads
+            .push(crate::model::TableRead { local, node });
+        Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
+    }
+
+    /// Checks that `--resolve-open initial-in-history` says whether a
+    /// parameter's initialValue is one of the values a negative instance
+    /// read from the current value table counts back over (undefined 37;
+    /// `docs/cvt-design.rst`, O4): `counts`, the initialValue the first
+    /// value recorded, as Yamcs reads it; or `not-counted`, only values
+    /// recorded after the table is made counting.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why from the table.
+    /// * `back`   - How many values before the latest it reads.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, the default, naming the readings that
+    /// relax it.
+    fn initial_in_history(
+        &self,
+        where_: &str,
+        head: &str,
+        back: u32,
+    ) -> Result<()> {
+        match self.resolve.get("initial-in-history") {
+            "counts" | "not-counted" => Ok(()),
+            _ => crate::resolve::rejected_offering(
+                "initial-in-history",
+                where_,
+                &format!(
+                    "{head}; it reads the {}, and the parameter has an \
+                     initialValue, the \
+                     value it starts with, but XTCE doesn't say whether \
+                     that is one of the values recorded before the latest \
+                     (undefined 37): counts makes it the first value \
+                     recorded, and not-counted counts only the values \
+                     recorded after it",
+                    values_back(back)
+                ),
+                &["counts", "not-counted"],
+            ),
+        }
+    }
+
+    /// Gives what a comparison of a parameter read from the current value
+    /// table gives while the table has no value of it: one with no
+    /// initialValue that no packet has given yet (undefined 129), as the
+    /// `--resolve-open` point of the condition's context reads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx`    - The condition's context.
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why from the table.
+    /// * `back`   - How many values before the latest the condition
+    ///              reads: 0 for the latest, which an initialValue would
+    ///              give the table from the start, or more for an earlier
+    ///              one, which the table has no value of until that many
+    ///              more have come, whatever the parameter starts with.
+    ///
+    /// # Returns
+    ///
+    /// The reading.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under the point's `reject`, naming the readings that
+    /// relax it; for an alarm's AlarmConditions, whose point's other
+    /// readings tcs-xtce doesn't implement yet, always.
+    fn unset_reading(
+        &self,
+        ctx: NoValueCtx,
+        where_: &str,
+        head: &str,
+        back: u32,
+    ) -> Result<Unset> {
+        let why = if back == 0 {
+            "it has no initialValue, so the table may have no value of it \
+             yet, and XTCE doesn't say what a condition reading such a \
+             parameter gives (undefined 129)"
+                .to_string()
+        } else {
+            format!(
+                "the table has no {} until that many values have come, and \
+                 XTCE doesn't say what a condition reading such a value \
+                 gives (undefined 129)",
+                values_back(back)
+            )
+        };
+        // An initialValue relaxes the refusal of the latest value only.
+        let cure = if back == 0 {
+            ". Giving the parameter an initialValue relaxes it too"
+        } else {
+            ""
+        };
+        let (point, offered): (&str, &[&str]) = match ctx {
+            NoValueCtx::Alarm => {
+                let cure = if back == 0 {
+                    ". Give the parameter an initialValue"
+                } else {
+                    ""
+                };
+                return unsupported(format!(
+                    "{where_}: {head}; {why}: \u{2}--resolve-open \
+                     no-value-yet-alarm:reject, the default, rejects it, \
+                     and tcs-xtce doesn't implement its other readings \
+                     yet{cure}"
+                ));
+            }
+            NoValueCtx::Decode => {
+                ("no-value-yet-decode", &["false", "true", "packet-error"])
+            }
+            NoValueCtx::Context => {
+                ("no-value-yet-context", &["not-evaluated", "false", "true"])
+            }
+            NoValueCtx::Validity => {
+                ("no-value-yet-validity", &["not-evaluated", "false", "true"])
+            }
+        };
+        Ok(match self.resolve.get(point) {
+            "false" => Unset::False,
+            "true" => Unset::True,
+            "packet-error" => Unset::Error,
+            "not-evaluated" => Unset::Absent,
+            _ => {
+                return crate::resolve::rejected_offering(
+                    point,
+                    where_,
+                    &format!("{head}; {why}{cure}"),
+                    offered,
+                )
+            }
+        })
     }
 
     /// Chooses, for a comparison on a parameter that a RepeatEntry lays
@@ -5052,12 +5640,20 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         whole: bool,
     ) -> Result<Side> {
+        // A condition reads a value the packet left out as left-out-read
+        // says; an algorithm's input, the only side that may be whole, is
+        // given it absent.
+        let reader = if whole {
+            Reader::Input
+        } else {
+            Reader::Condition
+        };
         let mut copy_paths = Vec::new();
         let ((local, member, vt, name), fallback) = if whole {
-            self.value_ref_pick(r, path, scope, where_, arg_key, CRITERION)?
+            self.value_ref_pick(r, path, scope, where_, arg_key, reader)?
         } else {
             let (found, rest, copies) =
-                self.value_ref_copy(r, path, scope, where_, arg_key)?;
+                self.value_ref_copy(r, path, scope, where_, arg_key, reader)?;
             copy_paths = copies;
             // Nothing says how a whole array or aggregate is compared
             // (undefined 77): refused, or with == and != only, as a JSON

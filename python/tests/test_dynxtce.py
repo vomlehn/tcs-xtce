@@ -251,6 +251,15 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             Mission([doc], None, True)
 
+    def test_a_str_for_an_integer_is_the_wrong_kind(self):
+        # A str given for an integer slot was once taken for an int too
+        # wide for 128 bits, and raised AttributeError (no bit_length).
+        doc = (MISSION / "demo.xtce").read_bytes()
+        m = Mission([doc], resolve_open=DEMO_READINGS)
+        seq = m.parameter(m.top, "/Demo/SeqCount")
+        with self.assertRaisesRegex(TypeError, " value$"):
+            m.store().set(seq, "x")
+
     def test_utf16_reads_as_utf8(self):
         # Bytes in UTF-16, and a str whose declaration names UTF-16, read
         # as the same mission as the UTF-8 bytes.
