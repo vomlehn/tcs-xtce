@@ -621,7 +621,8 @@ class FrameSync:
                  aperture: int, verify: int, check: int, invert_after: int,
                  pcm: str = "NRZL", inverted: bool = False,
                  invert_fails: int = 0, invert_revert: bool = False,
-                 invert_bits: bool = False, invert_start: bool = False) -> None:
+                 invert_bits: bool = False, invert_start: bool = False,
+                 start_one: bool = False) -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
@@ -652,12 +653,16 @@ class FrameSync:
                            or NRZ-S stream's starting level too
                            (``--resolve-open
                            start-level:before-inversion``), not leaves it
-                           0 after the inversion (``after-inversion``).
+                           as it is after the inversion
+                           (``after-inversion``).
+            start_one:     Whether an NRZ-M or NRZ-S stream's starting
+                           level is 1 (``--resolve-open
+                           start-level-value:one``), not 0 (``zero``).
         """
-        self._sync = _FrameSync(frame_bits, pattern, mask, pattern_bits,
-                                location, max_errors, aperture, verify, check,
-                                invert_after, pcm, inverted, invert_fails,
-                                invert_revert, invert_bits, invert_start)
+        self._sync = _FrameSync(
+            frame_bits, pattern, mask, pattern_bits, location, max_errors,
+            aperture, verify, check, invert_after, pcm, inverted, invert_fails,
+            invert_revert, invert_bits, invert_start, start_one)
         self.invert = None
 
     def push(self, data) -> list:
@@ -692,7 +697,8 @@ class FlagSync:
 
     def __init__(self, flag_bits: int, flag_ones: bool, max_bits: int,
                  pcm: str = "NRZL", inverted: bool = False,
-                 invert_bits: bool = False, invert_start: bool = False) -> None:
+                 invert_bits: bool = False, invert_start: bool = False,
+                 start_one: bool = False) -> None:
         """Makes a synchronizer hunting for a flag.
 
         Args:
@@ -708,11 +714,15 @@ class FlagSync:
             invert_start: Whether inverting the levels inverts an NRZ-M or
                           NRZ-S stream's starting level too
                           (``--resolve-open
-                          start-level:before-inversion``), not leaves it 0
-                          after the inversion (``after-inversion``).
+                          start-level:before-inversion``), not leaves it
+                          as it is after the inversion
+                          (``after-inversion``).
+            start_one:    Whether an NRZ-M or NRZ-S stream's starting
+                          level is 1 (``--resolve-open
+                          start-level-value:one``), not 0 (``zero``).
         """
         self._sync = _FlagSync(flag_bits, flag_ones, max_bits, pcm, inverted,
-                               invert_bits, invert_start)
+                               invert_bits, invert_start, start_one)
 
     def push(self, data) -> list:
         """Finds the frames that the next bytes of the stream complete.

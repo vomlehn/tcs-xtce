@@ -1347,6 +1347,16 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-184">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-186">186</a></td>
+<td>An <tt class="docutils literal">AutoInvert</tt> in a <tt class="docutils literal">VariableFrameStream</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-186">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-187">187</a></td>
+<td>A <tt class="docutils literal">CustomStream</tt>'s line code and inversion</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-187">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4373,6 +4383,8 @@ line 1815), <tt class="docutils literal">VariableFrameStreamType</tt> (lines 173
 with <tt class="docutils literal"><span class="pre">pcmType=&quot;NRZM&quot;</span></tt> and no starting level.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Related: <a class="reference internal" href="#undefined-186">undefined 186</a>, an <tt class="docutils literal">AutoInvert</tt> in a variable stream, and
+<a class="reference internal" href="#undefined-187">undefined 187</a>, a <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">pcmType</tt> and <tt class="docutils literal">inverted</tt>.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-29">undefined 29 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-184-whether-inverting-a-stream-inverts-its-starting-level">
@@ -4421,6 +4433,105 @@ with <tt class="docutils literal"><span class="pre">pcmType=&quot;NRZM&quot;</sp
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">invert-target</span></tt> decides whether an inversion inverts
 the levels.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-184">undefined 184 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-186-an-autoinvert-in-a-variableframestream">
+<span id="undefined-186"></span><h3>Undefined 186: An <tt class="docutils literal">AutoInvert</tt> in a <tt class="docutils literal">VariableFrameStream</tt></h3>
+<p>Every <tt class="docutils literal">SyncStrategyType</tt> may hold an <tt class="docutils literal">AutoInvert</tt>, and a
+<tt class="docutils literal">VariableFrameStream</tt>'s <tt class="docutils literal">SyncStrategy</tt>, a
+<tt class="docutils literal">VariableFrameSyncStrategyType</tt>, inherits it. <tt class="docutils literal">AutoInvertType</tt>'s
+annotation says what it does only in terms of a fixed frame stream:
+after searching &quot;for the frame sync marker for some number of bits&quot;,
+the incoming data may be inverted, &quot;and then look for frame sync&quot;, and
+its <tt class="docutils literal">badFramesToAutoInvert</tt> counts frames. A variable stream has no
+sync marker, only flags; no frame length to turn a count of frames into
+a number of bits; and, though it inherits <tt class="docutils literal">verifyToLockGoodFrames</tt> and
+<tt class="docutils literal">checkToLockGoodFrames</tt>, no Verify or Check state whose failures could
+be counted, as its frames are found between flags as they come. So what
+an <tt class="docutils literal">AutoInvert</tt> in one does, when it inverts the stream and what it
+counts to decide, is undefined. What a fixed stream's count is, is
+itself open (<a class="reference internal" href="#ambiguous-114">ambiguous 114</a>).
+Yamcs 5.14.2 reads no <tt class="docutils literal">StreamSet</tt>, so offers no reading of it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10,
+only names the kinds of stream.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">AutoInvertType</tt> (line 2932), its annotation (line
+2934): &quot;After searching for the frame sync marker for some number of
+bits, it may be desirable to invert the incoming data, and then look
+for frame sync&quot;, and its <tt class="docutils literal">badFramesToAutoInvert</tt> (line 2939), with no
+annotation; <tt class="docutils literal">SyncStrategyType</tt> (line 3074), whose <tt class="docutils literal">AutoInvert</tt>
+(line 3079) every strategy has, and whose annotation (line 3076)
+describes a state machine of Search, Verify, Lock and Check by sync
+markers; <tt class="docutils literal">VariableFrameSyncStrategyType</tt> (line 3123), which extends
+it with a <tt class="docutils literal">Flag</tt> and nothing about <tt class="docutils literal">AutoInvert</tt>.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">AutoInvertType</tt> (line 2789, its
+annotation line 2791, <tt class="docutils literal">badFramesToAutoInvert</tt> line 2796),
+<tt class="docutils literal">SyncStrategyType</tt> (line 2931, its annotation line 2933,
+<tt class="docutils literal">AutoInvert</tt> line 2936) and <tt class="docutils literal">VariableFrameSyncStrategyType</tt> (line
+2980).</li>
+<li>XTCE 1.1 specification: 7.1.2.5, &quot;StreamSet&quot;, p. 12, only names the
+kinds of stream.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">SyncStrategyType</tt> (line 1839), its
+<tt class="docutils literal">AutoInvert</tt> (line 1844, with the same annotation, and
+<tt class="docutils literal">badFramesToAutoInvert</tt>, line 1852), which a
+<tt class="docutils literal">VariableFrameStreamType</tt>'s <tt class="docutils literal">SyncStrategy</tt> (line 1746) extends.</li>
+<li>660.1-G-2: not addressed; 4.3.6, &quot;StreamSet&quot;, p. 4-156, has an
+example of a <tt class="docutils literal">FixedFrameStream</tt> only, with no <tt class="docutils literal">AutoInvert</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#undefined-29">undefined 29</a>, what a stream's settings mean, whose
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">invert-target</span></tt> decides what a fixed stream's
+<tt class="docutils literal">AutoInvert</tt> inverts; <a class="reference internal" href="#ambiguous-114">ambiguous 114</a>, what a fixed stream's
+<tt class="docutils literal">badFramesToAutoInvert</tt> counts.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-186">undefined 186 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-187-a-customstream-s-line-code-and-inversion">
+<span id="undefined-187"></span><h3>Undefined 187: A <tt class="docutils literal">CustomStream</tt>'s line code and inversion</h3>
+<p>A <tt class="docutils literal">CustomStreamType</tt> extends <tt class="docutils literal">PCMStreamType</tt>, so a <tt class="docutils literal">CustomStream</tt>
+has a <tt class="docutils literal">pcmType</tt> (<tt class="docutils literal">NRZL</tt> by default) and an <tt class="docutils literal">inverted</tt> (<tt class="docutils literal">false</tt>
+by default), as a frame stream does. It also has an
+<tt class="docutils literal">EncodingAlgorithm</tt> and a <tt class="docutils literal">DecodingAlgorithm</tt>, external algorithms
+for &quot;some level of custom processing (e.g. convolutional, encryption,
+compression)&quot;, between its <tt class="docutils literal">encodedStreamRef</tt> and its
+<tt class="docutils literal">decodedStreamRef</tt>. Nothing says whether the line code and the
+inversion describe the encoded stream, decoded from the levels and
+inverted before the <tt class="docutils literal">DecodingAlgorithm</tt> is given it, or the decoded
+stream, which the <tt class="docutils literal">DecodingAlgorithm</tt> gives and which is decoded from
+levels after it, nor whether either applies at all where the stream
+the <tt class="docutils literal">CustomStream</tt> feeds has a <tt class="docutils literal">pcmType</tt> and <tt class="docutils literal">inverted</tt> of its
+own. The defaults pass the bits on as they are, so the point arises
+only for another <tt class="docutils literal">pcmType</tt> or <tt class="docutils literal"><span class="pre">inverted=&quot;true&quot;</span></tt>.
+Yamcs 5.14.2 reads no <tt class="docutils literal">StreamSet</tt>, so offers no reading of it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10,
+only names the kinds of stream.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CustomStreamType</tt> (line 2941), its annotation
+(line 2943): &quot;A stream type where some level of custom processing
+(e.g. convolutional, encryption, compression) is performed&quot;, its
+<tt class="docutils literal">EncodingAlgorithm</tt> (line 2949) and <tt class="docutils literal">DecodingAlgorithm</tt> (line
+2950); <tt class="docutils literal">PCMStreamType</tt> (line 3032), which it extends, its
+<tt class="docutils literal">pcmType</tt> (line 3039) and <tt class="docutils literal">inverted</tt> (line 3040), neither with an
+annotation.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CustomStreamType</tt> (line 2798, its
+annotation line 2800, <tt class="docutils literal">EncodingAlgorithm</tt> line 2806,
+<tt class="docutils literal">DecodingAlgorithm</tt> line 2807) and <tt class="docutils literal">PCMStreamType</tt> (line 2889;
+<tt class="docutils literal">pcmType</tt>, line 2896; <tt class="docutils literal">inverted</tt>, line 2897).</li>
+<li>XTCE 1.1 specification: 7.1.2.5, &quot;StreamSet&quot;, p. 12, only names the
+kinds of stream.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">CustomStreamType</tt> (line 1776, its
+<tt class="docutils literal">EncodingAlgorithm</tt> line 1784 and <tt class="docutils literal">DecodingAlgorithm</tt> line 1785)
+and <tt class="docutils literal">PCMStreamType</tt> (line 1796; <tt class="docutils literal">pcmType</tt>, line 1803;
+<tt class="docutils literal">inverted</tt>, line 1815).</li>
+<li>660.1-G-2: not addressed; 4.3.6, &quot;StreamSet&quot;, p. 4-156, has no
+<tt class="docutils literal">CustomStream</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#undefined-29">undefined 29</a>, what a stream's settings mean, among them
+what <tt class="docutils literal">inverted</tt> inverts in a frame stream.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-187">undefined 187 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-30-transforms-on-data-that-isn-t-whole-bytes">
 <span id="undefined-30"></span><h3>Undefined 30: Transforms on data that isn't whole bytes</h3>

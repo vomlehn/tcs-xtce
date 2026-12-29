@@ -6770,11 +6770,15 @@ pub struct Stream {
     /// (`levels`).
     pub invert_bits: bool,
     /// Whether inverting the levels of an NRZ-M or NRZ-S stream inverts
-    /// its starting level, 0, too, under `--resolve-open
+    /// its starting level too, under `--resolve-open
     /// start-level:before-inversion` (undefined 184); false under
-    /// `after-inversion`, where 0 is the level after the inversion, and
+    /// `after-inversion`, where it is the level after the inversion, and
     /// where no level is inverted.
     pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1, under
+    /// `--resolve-open start-level-value:one` (undefined 29); false under
+    /// `zero`, and for another line code.
+    pub start_one: bool,
     /// A variable stream's flag length.
     pub flag_bits: i64,
     /// Whether its flags are ones.
@@ -6857,6 +6861,7 @@ value_record!(
         invert_revert,
         invert_bits,
         invert_start,
+        start_one,
         flag_bits,
         flag_ones,
         max_bits,

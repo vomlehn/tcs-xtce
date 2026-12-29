@@ -6617,9 +6617,12 @@ level is the bit), <tt class="docutils literal">NRZM</tt> (a one is a change of 
 high), <tt class="docutils literal">BiPhaseM</tt> (every bit starts with a change of level, and a
 one has another in mid bit) or <tt class="docutils literal">BiPhaseS</tt> (a zero has). A bi-phase
 stream must start on the first half of a bit. An NRZ-M or NRZ-S
-stream's first bit is decoded against a starting level of 0; where
-its levels are inverted, by <tt class="docutils literal">inverted</tt> or <tt class="docutils literal">AutoInvert</tt> under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">invert-target:levels</span></tt>, whether that 0 is the line's,
+stream's first bit is decoded against a starting level, which XTCE
+doesn't give: by default such a stream is refused, and under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">start-level-value:zero</span></tt> the level is 0, under
+<tt class="docutils literal">one</tt> 1 (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>). Where its levels are
+inverted, by <tt class="docutils literal">inverted</tt> or <tt class="docutils literal">AutoInvert</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">invert-target:levels</span></tt>, whether the starting level is the line's,
 inverted with the other levels, or the level after the inversion is
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">start-level</span></tt>'s: by default such a stream is refused,
 under <tt class="docutils literal"><span class="pre">start-level:before-inversion</span></tt> inverting the levels changes no
@@ -6629,9 +6632,15 @@ bit, and under <tt class="docutils literal"><span class="pre">after-inversion</s
 (<tt class="docutils literal">patternLengthInBits</tt> of <tt class="docutils literal">pattern</tt>, and of <tt class="docutils literal">mask</tt> when given,
 both truncated from the left, a pattern that holds more than its
 length only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-pattern-length:truncate-left</span></tt>
-(see <a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>); bits of the pattern that a shorter
-mask doesn't reach are compared), at <tt class="docutils literal">bitLocationFromStartOfContainer</tt>
-in each <tt class="docutils literal">frameLengthInBits</tt> frame, with up to
+(see <a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>); a 1 in the mask compares the
+pattern's bit there under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-mask-ones:compare</span></tt>
+and ignores it under <tt class="docutils literal">ignore</tt>, a stream with a mask being refused
+by default, and bits of the pattern that a shorter mask doesn't reach
+are compared under both), at <tt class="docutils literal">bitLocationFromStartOfContainer</tt> in
+each <tt class="docutils literal">frameLengthInBits</tt> frame (a Bi-phase stream's counted in bits
+under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frame-length-units:bits</span></tt> and in half-bit
+levels under <tt class="docutils literal"><span class="pre">half-bits</span></tt>, such a stream being refused by default;
+see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>), with up to
 <tt class="docutils literal">maxBitErrorsInSyncPattern</tt> bits wrong. The pattern may have any
 length. It works as the schema
 says: in Search it looks for the pattern at every bit; in Verify it
@@ -6691,15 +6700,19 @@ Python, where <tt class="docutils literal">depth</tt> 0 is the stream itself, 1 
 comes from, and so on. None of them allocates, but for the object
 Python returns. A variable stream or a <tt class="docutils literal">CustomStream</tt> has no sync
 states, and tells none.</p>
-<p>A variable stream's frames lie between flags of <tt class="docutils literal">flagSizeInBits</tt>
-ones (or zeros), with a bit of the other kind on either side, as
-HDLC's are with six ones: the bit of the other kind stuffed after
-<tt class="docutils literal">flagSizeInBits - 1</tt> in a row in a frame is removed, and more in a
-row abort the frame, as does a frame larger than the container's
-largest packet; frames are found again from the next flag. A
-variable stream has no sync states, so its <tt class="docutils literal">SyncStrategy</tt>'s other
-settings don't apply, and an <tt class="docutils literal">AutoInvert</tt> in it is refused as not
-implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>). The demo's <tt class="docutils literal">Uplink</tt> carries CCSDS packets
+<p>A variable stream is refused by default, as XTCE doesn't give its
+flag's whole pattern (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>). Under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">flag-pattern:hdlc</span></tt> its frames lie between flags of
+<tt class="docutils literal">flagSizeInBits</tt> ones (or zeros), with a bit of the other kind on
+either side, as HDLC's are with six ones: the bit of the other kind
+stuffed after <tt class="docutils literal">flagSizeInBits - 1</tt> in a row in a frame is removed,
+and more in a row abort the frame, as does a frame larger than the
+container's largest packet; frames are found again from the next
+flag. A variable stream has no sync states, so its
+<tt class="docutils literal">SyncStrategy</tt>'s other settings don't apply, and an <tt class="docutils literal">AutoInvert</tt>
+in it is refused under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">variable-stream-auto-invert:reject</span></tt>, its only resolution (see
+<a class="reference internal" href="#reading-undefined-186">reading-undefined-186</a>). The demo's <tt class="docutils literal">Uplink</tt> carries CCSDS packets
 between flags, NRZ-M coded, and <tt class="docutils literal">Relay</tt> Bi-phase-M coded. A flag of
 fewer than 2 bits is refused (<a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>).</p>
 <p>A <tt class="docutils literal">CustomStream</tt> is processing XTCE leaves to the application, such
@@ -6719,10 +6732,11 @@ loop in order, such as <tt class="docutils literal">/Sat/C &lt;- /Sat/T &lt;- /S
 a custom stream decodes into and another stream feeds is refused as
 unsupported, in whatever order they are written (see <a class="reference internal" href="#known-limitations">Known
 limitations</a>, which says how to work around it). A <tt class="docutils literal">CustomStream</tt>'s
-bytes are given to its <tt class="docutils literal">DecodingAlgorithm</tt> as they come, so one
+bytes are given to its <tt class="docutils literal">DecodingAlgorithm</tt> as they come, and one
 whose <tt class="docutils literal">pcmType</tt> isn't <tt class="docutils literal">NRZL</tt>, or whose <tt class="docutils literal">inverted</tt> is <tt class="docutils literal">true</tt>, is
-refused as not implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>): decode the line
-code and any inversion in the <tt class="docutils literal">DecodingAlgorithm</tt> instead.</p>
+refused under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">custom-stream-line-code:reject</span></tt>, its
+only resolution (see <a class="reference internal" href="#reading-undefined-187">reading-undefined-187</a>): decode the line code
+and any inversion in the <tt class="docutils literal">DecodingAlgorithm</tt> instead.</p>
 <p>An <tt class="docutils literal">InvertAlgorithm</tt> under <tt class="docutils literal">AutoInvert</tt> replaces the inversion once
 the stream is inverted: the application's function is given what the
 inversion would have inverted, and gives what stands for it. Under
@@ -7164,24 +7178,25 @@ than <tt class="docutils literal"><span class="pre">parse=&quot;xml&quot;</span>
 document given as bytes. Each is refused, naming the
 <tt class="docutils literal">xi:include</tt>. Evidence: none (two documents declare the XInclude
 namespace without using it); not core; cost: small to medium.</li>
-<li>An <tt class="docutils literal">AutoInvert</tt> in a <tt class="docutils literal">VariableFrameStream</tt>'s <tt class="docutils literal">SyncStrategy</tt>,
-which the schema allows, as every <tt class="docutils literal">SyncStrategyType</tt> has one: it
-is refused as unsupported, naming the stream. XTCE says only that
-<tt class="docutils literal">AutoInvert</tt> inverts &quot;the incoming data&quot; after searching &quot;for the
-frame sync marker for some number of bits&quot;, counted in
-<tt class="docutils literal">badFramesToAutoInvert</tt>, and a variable stream has neither a frame
-length to turn frames into bits nor a Verify state whose failures to
-count (what a fixed stream's count is, is <a class="reference external" href="xtce-issues.html#ambiguous-114">ambiguous 114</a>), so it
-needs a reading first. Evidence: none; not core; cost: small.</li>
-<li>A <tt class="docutils literal">CustomStream</tt> whose <tt class="docutils literal">pcmType</tt> isn't <tt class="docutils literal">NRZL</tt>, or whose
-<tt class="docutils literal">inverted</tt> is <tt class="docutils literal">true</tt>, which the schema allows, as a
-<tt class="docutils literal">CustomStream</tt> is a <tt class="docutils literal">PCMStreamType</tt>: it is refused as
-unsupported, naming the stream. tcs-xtce gives a <tt class="docutils literal">CustomStream</tt>'s
-<tt class="docutils literal">DecodingAlgorithm</tt> the bytes of its input as they come, and XTCE
-doesn't say whether the line code and the inversion apply to the
-stream's input, before the <tt class="docutils literal">DecodingAlgorithm</tt>, or to its output,
-so it needs a reading first. Decode the line code and any inversion
-in the <tt class="docutils literal">DecodingAlgorithm</tt>. Evidence: none; not core; cost: small.</li>
+<li>A reading of an <tt class="docutils literal">AutoInvert</tt> in a <tt class="docutils literal">VariableFrameStream</tt>'s
+<tt class="docutils literal">SyncStrategy</tt> (<a class="reference external" href="xtce-issues.html#undefined-186">undefined 186</a>), which the schema allows, as
+every <tt class="docutils literal">SyncStrategyType</tt> has one, but which XTCE describes only by
+frames and the frame sync marker, which a variable stream lacks.
+Until one is found reasonable, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">variable-stream-auto-invert:reject</span></tt>, its only resolution, refuses
+such a stream as unsupported, naming it (see
+<a class="reference internal" href="#reading-undefined-186">reading-undefined-186</a>). Evidence: none; not core; cost: small,
+once a reading is chosen.</li>
+<li>A reading of a <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">pcmType</tt> other than <tt class="docutils literal">NRZL</tt>,
+or its <tt class="docutils literal"><span class="pre">inverted=&quot;true&quot;</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-187">undefined 187</a>), which the schema
+allows, as a <tt class="docutils literal">CustomStream</tt> is a <tt class="docutils literal">PCMStreamType</tt>, but which XTCE
+doesn't place before or after the stream's <tt class="docutils literal">DecodingAlgorithm</tt>.
+Until one is found reasonable, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">custom-stream-line-code:reject</span></tt>, its only resolution, refuses such
+a stream as unsupported, naming it (see <a class="reference internal" href="#reading-undefined-187">reading-undefined-187</a>).
+Decode the line code and any inversion in the <tt class="docutils literal">DecodingAlgorithm</tt>
+instead. Evidence: none; not core; cost: small, once a reading is
+chosen.</li>
 </ul>
 </dd>
 </dl>
@@ -8960,17 +8975,50 @@ neither reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce
 <tt class="docutils literal">xtce_pk_frame_spec</tt> and <tt class="docutils literal">xtce_pk_flag_spec</tt> of C and the
 <tt class="docutils literal">FrameSync</tt> and <tt class="docutils literal">FlagSync</tt> of Python carry the reading as
 <tt class="docutils literal">invert_bits</tt>, true for <tt class="docutils literal"><span class="pre">decoded-bits</span></tt>.</p>
-<p>Of the stream's other settings, tcs-xtce starts NRZ-M and NRZ-S at
-level 0, which, where the levels are inverted, is the line's level or
-the level after the inversion as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">start-level</span></tt> reads
-it (<a class="reference external" href="xtce-issues.html#undefined-184">undefined 184</a>), takes a flag as
-<tt class="docutils literal">flagSizeInBits</tt> ones with a zero on each side (HDLC's, for 6) and
-removes the bit stuffed after <tt class="docutils literal">flagSizeInBits - 1</tt> ones, takes a 1
-in the mask as &quot;compare&quot;, and counts a frame in bits. A flag of 1 bit
-is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>, its only
-resolution): no reasonable reading exists, as a bit stuffed after no
-ones would follow every bit, and XTCE gives no other pattern for the
-flag.</p>
+<p>Of the stream's other settings, each has a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+point of its own, refusing by default, as unsupported, a stream that
+relies on it, and each giving as a reading what tcs-xtce 0 did,
+which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give:</p>
+<ul class="simple">
+<li><tt class="docutils literal"><span class="pre">start-level-value</span></tt>, the level an <tt class="docutils literal">NRZM</tt> or <tt class="docutils literal">NRZS</tt> stream's
+first bit is decoded against, which XTCE doesn't give: <tt class="docutils literal">reject</tt>
+refuses every such stream; <tt class="docutils literal">zero</tt> takes 0, as tcs-xtce 0 did, and
+<tt class="docutils literal">one</tt> takes 1. The two give the first bit differently. Where the
+levels are inverted, whether the starting level is inverted with
+them is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">start-level</span></tt>'s (<a class="reference external" href="xtce-issues.html#undefined-184">undefined 184</a>). The
+runtimes' stream specs carry the reading as <tt class="docutils literal">start_one</tt>, true for
+<tt class="docutils literal">one</tt>.</li>
+<li><tt class="docutils literal"><span class="pre">sync-mask-ones</span></tt>, what a 1 in a <tt class="docutils literal">SyncPattern</tt>'s <tt class="docutils literal">mask</tt>
+means: <tt class="docutils literal">reject</tt> refuses a sync pattern with a mask; <tt class="docutils literal">compare</tt>
+compares the pattern's bit there, as tcs-xtce 0 did, and
+<tt class="docutils literal">ignore</tt> leaves it out of the comparison. Under both, the mask
+is truncated from the left as the schema says, and bits of the
+pattern that a shorter <tt class="docutils literal">maskLengthInBits</tt> doesn't reach are
+compared.</li>
+<li><tt class="docutils literal"><span class="pre">frame-length-units</span></tt>, what a <tt class="docutils literal">FixedFrameStream</tt>'s
+<tt class="docutils literal">frameLengthInBits</tt> counts when its <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">BiPhaseL</tt>,
+<tt class="docutils literal">BiPhaseM</tt> or <tt class="docutils literal">BiPhaseS</tt>, whose bits each take two levels of
+the line: <tt class="docutils literal">reject</tt> refuses such a stream; <tt class="docutils literal">bits</tt> counts the
+frame's data bits, as tcs-xtce 0 did, and <tt class="docutils literal"><span class="pre">half-bits</span></tt> its
+half-bit levels, two to a bit, refusing an odd length, which would
+end the frame in the middle of a bit. Every other length in the
+stream, of the sync pattern and its place, is in data bits under
+both.</li>
+<li><tt class="docutils literal"><span class="pre">flag-pattern</span></tt>, a <tt class="docutils literal">VariableFrameStream</tt>'s flag, of which XTCE
+says only that it is a series of ones or zeros kept out of the
+frames by bit insertion: <tt class="docutils literal">reject</tt> refuses every variable stream;
+<tt class="docutils literal">hdlc</tt> takes the flag as <tt class="docutils literal">flagSizeInBits</tt> ones (or zeros) with
+a bit of the other kind on each side, as HDLC's is for 6, and
+removes the bit of the other kind stuffed after
+<tt class="docutils literal">flagSizeInBits - 1</tt> in a row, as tcs-xtce 0 did. It is the only
+reading besides <tt class="docutils literal">reject</tt>, as no other has been found reasonable:
+XTCE names no other pattern, and the bit-insertion rule it speaks
+of is HDLC's.</li>
+</ul>
+<p>A flag of 1 bit is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>,
+its only resolution), before <tt class="docutils literal"><span class="pre">flag-pattern</span></tt> is read: no reasonable
+reading exists, as a bit stuffed after no ones would follow every
+bit, and XTCE gives no other pattern for the flag.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="184">
@@ -8995,6 +9043,36 @@ doesn't arise. The <tt class="docutils literal">FrameSpec</tt> and <tt class="do
 <tt class="docutils literal">xtce_pk_frame_spec</tt> and <tt class="docutils literal">xtce_pk_flag_spec</tt> of C and the
 <tt class="docutils literal">FrameSync</tt> and <tt class="docutils literal">FlagSync</tt> of Python carry the reading as
 <tt class="docutils literal">invert_start</tt>, true for <tt class="docutils literal"><span class="pre">before-inversion</span></tt>.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="186">
+<li><p id="reading-undefined-186"><strong>An AutoInvert in a VariableFrameStream</strong> (<a class="reference external" href="xtce-issues.html#undefined-186">undefined 186</a>).
+tcs-xtce refuses, as unsupported, a <tt class="docutils literal">VariableFrameStream</tt> whose
+<tt class="docutils literal">SyncStrategy</tt> has an <tt class="docutils literal">AutoInvert</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">variable-stream-auto-invert:reject</span></tt>, its only resolution), naming
+the stream: no reasonable reading has yet been found, as XTCE
+describes <tt class="docutils literal">AutoInvert</tt> only by a sync marker missed for some
+number of frames, and a variable stream has no sync marker, no frame
+length and no Verify state, so nothing gives what it would count or
+when it would invert the stream. tcs-xtce 0 ignored the
+<tt class="docutils literal">AutoInvert</tt>, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse it too. Leave out the <tt class="docutils literal">AutoInvert</tt>, and
+give the stream <tt class="docutils literal"><span class="pre">inverted=&quot;true&quot;</span></tt> if its levels are known to be
+inverted.</p>
+</li>
+<li><p id="reading-undefined-187"><strong>A CustomStream's line code and inversion</strong> (<a class="reference external" href="xtce-issues.html#undefined-187">undefined 187</a>).
+tcs-xtce gives a <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">DecodingAlgorithm</tt> the bytes
+of its input as they come, and refuses, as unsupported, one whose
+<tt class="docutils literal">pcmType</tt> isn't <tt class="docutils literal">NRZL</tt> or whose <tt class="docutils literal">inverted</tt> is <tt class="docutils literal">true</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">custom-stream-line-code:reject</span></tt>, its only
+resolution), naming the stream: no reasonable reading has yet been
+found, as nothing in XTCE places the line code and the inversion
+before the <tt class="docutils literal">DecodingAlgorithm</tt> or after it, and either could hold
+of an algorithm XTCE leaves to the application. The defaults, written
+or not, pass the bytes on unchanged and are read. tcs-xtce 0 ignored
+them, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse them too. Decode the line code and any
+inversion in the <tt class="docutils literal">DecodingAlgorithm</tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="30">
@@ -16413,6 +16491,16 @@ a boolean and no level is given for <tt class="docutils literal">true</tt> (<a c
 5 (severe). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">custom-stream-line-code</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">CustomStream</tt> whose <tt class="docutils literal">pcmType</tt> isn't <tt class="docutils literal">NRZL</tt>, or whose
+<tt class="docutils literal">inverted</tt> is <tt class="docutils literal">true</tt>, is refused as unsupported, as XTCE doesn't
+say whether they apply before or after its <tt class="docutils literal">DecodingAlgorithm</tt>
+(<a class="reference external" href="xtce-issues.html#undefined-187">undefined 187</a>). It is the only resolution, as no reasonable
+reading has yet been found (see <a class="reference internal" href="#reading-undefined-187">reading-undefined-187</a>). tcs-xtce
+0 ignored them, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+<tt class="docutils literal">reject</tt> too.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">data-reflect</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A CRC with <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is refused as unsupported, as
@@ -16793,6 +16881,25 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <tt class="docutils literal">sizeInBits</tt> gets leading zeros (<a class="reference external" href="xtce-issues.html#ambiguous-3">ambiguous 3</a>). It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">flag-pattern</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">VariableFrameStream</tt> is refused as unsupported, as XTCE gives
+its flag only as a series of ones or zeros kept out of the frames by
+bit insertion, without the flag's whole pattern or which bits are
+inserted (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce 0 read it as <tt class="docutils literal">hdlc</tt> does, so
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">hdlc</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">hdlc</tt></td>
+<td>The flag is <tt class="docutils literal">flagSizeInBits</tt> ones (or zeros) with a bit of the
+other kind on each side, and a bit of the other kind stuffed after
+<tt class="docutils literal">flagSizeInBits - 1</tt> in a row in a frame is removed. It is the
+only reading besides <tt class="docutils literal">reject</tt>, as no other has been found
+reasonable (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>). Source: HDLC's flag and
+bit stuffing (ISO/IEC 13239, &quot;High-level data link control (HDLC)
+procedures&quot;), which XTCE's six-bit default and its &quot;zero or one bit
+insertion&quot; follow, and tcs-xtce 0, which read it so.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">float-compare</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A float compared as its field holds it, with a value that field's float
@@ -16910,6 +17017,27 @@ is built, the value the program gives that argument; decoding such a command fai
 <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>). Telemetry's conditions and criteria
 are read as under <tt class="docutils literal">reject</tt>. Source: the Green Book's example in
 5.8.4 (p. 5-29), whose condition compares a value that comes later.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">frame-length-units</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">FixedFrameStream</tt> whose <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">BiPhaseL</tt>,
+<tt class="docutils literal">BiPhaseM</tt> or <tt class="docutils literal">BiPhaseS</tt> is refused as unsupported, as XTCE
+doesn't say whether its <tt class="docutils literal">frameLengthInBits</tt> counts data bits or
+half-bit levels of the line (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce 0 counted
+data bits, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">bits</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">bits</tt></td>
+<td><tt class="docutils literal">frameLengthInBits</tt> counts the frame's data bits. Source: tcs-xtce
+0, which read it so, and the other lengths of a stream, which count
+data bits.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">half-bits</span></tt></td>
+<td><tt class="docutils literal">frameLengthInBits</tt> counts the frame's half-bit levels, two to
+each data bit; an odd length is refused, as the frame would end in
+the middle of a bit. Source: the bits on the line, which for a
+bi-phase code are its half bits.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18706,6 +18834,22 @@ bit. Source: the starting level as the level of the line before the
 stream's first, which the line's inversion inverts as it does every
 level.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">start-level-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A stream whose <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">NRZM</tt> or <tt class="docutils literal">NRZS</tt> is refused as
+unsupported, as XTCE doesn't give the level its first bit is
+decoded against (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce 0 took 0, so
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">zero</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">zero</tt></td>
+<td>The starting level is 0. Source: tcs-xtce 0, which read it so.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">one</tt></td>
+<td>The starting level is 1. Source: the other level a line can start
+at, as XTCE names neither.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">starting-index</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An array type with a dimension whose <tt class="docutils literal">StartingIndex</tt> isn't a
@@ -18842,6 +18986,27 @@ above 0 (4 by default), is refused as unsupported
 found counting toward Verify's; a miss in either goes back to
 Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: tcs-xtce's own, after the attributes' names.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">sync-mask-ones</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">SyncPattern</tt> with a <tt class="docutils literal">mask</tt> is refused as unsupported, as
+XTCE doesn't say whether a 1 in the mask compares the pattern's bit
+there or ignores it (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce 0 compared it, so
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">compare</tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">compare</tt></td>
+<td>A 1 in the mask compares the pattern's bit there, and a 0 ignores
+it; bits that a shorter <tt class="docutils literal">maskLengthInBits</tt> doesn't reach are
+compared. Source: tcs-xtce 0, which read it so, and the mask's
+attribute name, <tt class="docutils literal">mask</tt>, as a mask of the bits that count.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">ignore</tt></td>
+<td>A 1 in the mask leaves the pattern's bit there out of the
+comparison, and a 0 compares it; bits that a shorter
+<tt class="docutils literal">maskLengthInBits</tt> doesn't reach are compared. Source: a mask
+read as marking the bits to leave out.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -19352,6 +19517,16 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal"><span class="pre">withhold-calibration</span></tt></td>
 <td>As <tt class="docutils literal">withhold</tt>, and absent to context calibrators' matches too.
 Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">variable-stream-auto-invert</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">VariableFrameStream</tt> whose <tt class="docutils literal">SyncStrategy</tt> has an
+<tt class="docutils literal">AutoInvert</tt> is refused as unsupported, as XTCE describes
+<tt class="docutils literal">AutoInvert</tt> only by frames and the frame sync marker, which a
+variable stream lacks (<a class="reference external" href="xtce-issues.html#undefined-186">undefined 186</a>). It is the only resolution,
+as no reasonable reading has yet been found (see
+<a class="reference internal" href="#reading-undefined-186">reading-undefined-186</a>). tcs-xtce 0 ignored the <tt class="docutils literal">AutoInvert</tt>,
+which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt> too.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">verifier-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

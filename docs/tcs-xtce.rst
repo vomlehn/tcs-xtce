@@ -6359,9 +6359,12 @@ Streams
    high), ``BiPhaseM`` (every bit starts with a change of level, and a
    one has another in mid bit) or ``BiPhaseS`` (a zero has). A bi-phase
    stream must start on the first half of a bit. An NRZ-M or NRZ-S
-   stream's first bit is decoded against a starting level of 0; where
-   its levels are inverted, by ``inverted`` or ``AutoInvert`` under
-   ``--resolve-open invert-target:levels``, whether that 0 is the line's,
+   stream's first bit is decoded against a starting level, which XTCE
+   doesn't give: by default such a stream is refused, and under
+   ``--resolve-open start-level-value:zero`` the level is 0, under
+   ``one`` 1 (see `reading-undefined-29`_). Where its levels are
+   inverted, by ``inverted`` or ``AutoInvert`` under ``--resolve-open
+   invert-target:levels``, whether the starting level is the line's,
    inverted with the other levels, or the level after the inversion is
    ``--resolve-open start-level``'s: by default such a stream is refused,
    under ``start-level:before-inversion`` inverting the levels changes no
@@ -6372,9 +6375,15 @@ Streams
    (``patternLengthInBits`` of ``pattern``, and of ``mask`` when given,
    both truncated from the left, a pattern that holds more than its
    length only under ``--resolve-open sync-pattern-length:truncate-left``
-   (see `reading-contradictory-43`_); bits of the pattern that a shorter
-   mask doesn't reach are compared), at ``bitLocationFromStartOfContainer``
-   in each ``frameLengthInBits`` frame, with up to
+   (see `reading-contradictory-43`_); a 1 in the mask compares the
+   pattern's bit there under ``--resolve-open sync-mask-ones:compare``
+   and ignores it under ``ignore``, a stream with a mask being refused
+   by default, and bits of the pattern that a shorter mask doesn't reach
+   are compared under both), at ``bitLocationFromStartOfContainer`` in
+   each ``frameLengthInBits`` frame (a Bi-phase stream's counted in bits
+   under ``--resolve-open frame-length-units:bits`` and in half-bit
+   levels under ``half-bits``, such a stream being refused by default;
+   see `reading-undefined-29`_), with up to
    ``maxBitErrorsInSyncPattern`` bits wrong. The pattern may have any
    length. It works as the schema
    says: in Search it looks for the pattern at every bit; in Verify it
@@ -6436,15 +6445,19 @@ Streams
    Python returns. A variable stream or a ``CustomStream`` has no sync
    states, and tells none.
 
-   A variable stream's frames lie between flags of ``flagSizeInBits``
-   ones (or zeros), with a bit of the other kind on either side, as
-   HDLC's are with six ones: the bit of the other kind stuffed after
-   ``flagSizeInBits - 1`` in a row in a frame is removed, and more in a
-   row abort the frame, as does a frame larger than the container's
-   largest packet; frames are found again from the next flag. A
-   variable stream has no sync states, so its ``SyncStrategy``'s other
-   settings don't apply, and an ``AutoInvert`` in it is refused as not
-   implemented (see `Not implemented`_). The demo's ``Uplink`` carries CCSDS packets
+   A variable stream is refused by default, as XTCE doesn't give its
+   flag's whole pattern (see `reading-undefined-29`_). Under
+   ``--resolve-open flag-pattern:hdlc`` its frames lie between flags of
+   ``flagSizeInBits`` ones (or zeros), with a bit of the other kind on
+   either side, as HDLC's are with six ones: the bit of the other kind
+   stuffed after ``flagSizeInBits - 1`` in a row in a frame is removed,
+   and more in a row abort the frame, as does a frame larger than the
+   container's largest packet; frames are found again from the next
+   flag. A variable stream has no sync states, so its
+   ``SyncStrategy``'s other settings don't apply, and an ``AutoInvert``
+   in it is refused under ``--resolve-open
+   variable-stream-auto-invert:reject``, its only resolution (see
+   `reading-undefined-186`_). The demo's ``Uplink`` carries CCSDS packets
    between flags, NRZ-M coded, and ``Relay`` Bi-phase-M coded. A flag of
    fewer than 2 bits is refused (`reading-undefined-29`_).
 
@@ -6465,10 +6478,11 @@ Streams
    a custom stream decodes into and another stream feeds is refused as
    unsupported, in whatever order they are written (see `Known
    limitations`_, which says how to work around it). A ``CustomStream``'s
-   bytes are given to its ``DecodingAlgorithm`` as they come, so one
+   bytes are given to its ``DecodingAlgorithm`` as they come, and one
    whose ``pcmType`` isn't ``NRZL``, or whose ``inverted`` is ``true``, is
-   refused as not implemented (see `Not implemented`_): decode the line
-   code and any inversion in the ``DecodingAlgorithm`` instead.
+   refused under ``--resolve-open custom-stream-line-code:reject``, its
+   only resolution (see `reading-undefined-187`_): decode the line code
+   and any inversion in the ``DecodingAlgorithm`` instead.
 
    An ``InvertAlgorithm`` under ``AutoInvert`` replaces the inversion once
    the stream is inverted: the application's function is given what the
@@ -6916,24 +6930,25 @@ Low priority
      document given as bytes. Each is refused, naming the
      ``xi:include``. Evidence: none (two documents declare the XInclude
      namespace without using it); not core; cost: small to medium.
-   * An ``AutoInvert`` in a ``VariableFrameStream``'s ``SyncStrategy``,
-     which the schema allows, as every ``SyncStrategyType`` has one: it
-     is refused as unsupported, naming the stream. XTCE says only that
-     ``AutoInvert`` inverts "the incoming data" after searching "for the
-     frame sync marker for some number of bits", counted in
-     ``badFramesToAutoInvert``, and a variable stream has neither a frame
-     length to turn frames into bits nor a Verify state whose failures to
-     count (what a fixed stream's count is, is `ambiguous 114`_), so it
-     needs a reading first. Evidence: none; not core; cost: small.
-   * A ``CustomStream`` whose ``pcmType`` isn't ``NRZL``, or whose
-     ``inverted`` is ``true``, which the schema allows, as a
-     ``CustomStream`` is a ``PCMStreamType``: it is refused as
-     unsupported, naming the stream. tcs-xtce gives a ``CustomStream``'s
-     ``DecodingAlgorithm`` the bytes of its input as they come, and XTCE
-     doesn't say whether the line code and the inversion apply to the
-     stream's input, before the ``DecodingAlgorithm``, or to its output,
-     so it needs a reading first. Decode the line code and any inversion
-     in the ``DecodingAlgorithm``. Evidence: none; not core; cost: small.
+   * A reading of an ``AutoInvert`` in a ``VariableFrameStream``'s
+     ``SyncStrategy`` (`undefined 186`_), which the schema allows, as
+     every ``SyncStrategyType`` has one, but which XTCE describes only by
+     frames and the frame sync marker, which a variable stream lacks.
+     Until one is found reasonable, ``--resolve-open
+     variable-stream-auto-invert:reject``, its only resolution, refuses
+     such a stream as unsupported, naming it (see
+     `reading-undefined-186`_). Evidence: none; not core; cost: small,
+     once a reading is chosen.
+   * A reading of a ``CustomStream``'s ``pcmType`` other than ``NRZL``,
+     or its ``inverted="true"`` (`undefined 187`_), which the schema
+     allows, as a ``CustomStream`` is a ``PCMStreamType``, but which XTCE
+     doesn't place before or after the stream's ``DecodingAlgorithm``.
+     Until one is found reasonable, ``--resolve-open
+     custom-stream-line-code:reject``, its only resolution, refuses such
+     a stream as unsupported, naming it (see `reading-undefined-187`_).
+     Decode the line code and any inversion in the ``DecodingAlgorithm``
+     instead. Evidence: none; not core; cost: small, once a reading is
+     chosen.
 
 Not planned
 ~~~~~~~~~~~

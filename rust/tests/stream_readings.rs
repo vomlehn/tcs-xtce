@@ -1,8 +1,9 @@
-//! Tests of `--resolve-open invert-target` (undefined 29), what a
-//! stream's `inverted` and its AutoInvert invert: its `reject`, which
-//! refuses a stream whose line code decodes a bit from a change of level
-//! when it is inverted or has an AutoInvert; `levels`, which inverts the
-//! levels before decoding; and `decoded-bits`, which complements the bits
+//! Tests of the `--resolve-open` readings of streams. First
+//! `--resolve-open invert-target` (undefined 29), what a stream's
+//! `inverted` and its AutoInvert invert: its `reject`, which refuses a
+//! stream whose line code decodes a bit from a change of level when it is
+//! inverted or has an AutoInvert; `levels`, which inverts the levels
+//! before decoding; and `decoded-bits`, which complements the bits
 //! decoded. Each reading is tried in the run-time codec and in the
 //! generated C and Python, on an inverted NRZ-M stream and on a Bi-phase-M
 //! stream with an AutoInvert, and the generated Rust is checked to give
@@ -13,9 +14,19 @@
 //! an NRZ-M or NRZ-S stream's levels inverts its starting level too: its
 //! `reject`, `after-inversion` and `before-inversion`, the same way.
 //!
-//! Last, the streams tcs-xtce refuses as not implemented, each in a test
-//! of its own: an AutoInvert on a VariableFrameStream, and a CustomStream
-//! with a line code or an inversion.
+//! Then the streams refused under points whose only resolution is
+//! `reject`, each in a test of its own: an AutoInvert on a
+//! VariableFrameStream (`variable-stream-auto-invert`, undefined 186),
+//! and a CustomStream with a line code or an inversion
+//! (`custom-stream-line-code`, undefined 187).
+//!
+//! Last, undefined 29's other points: `start-level-value`, the level an
+//! NRZ-M or NRZ-S stream starts from; `sync-mask-ones`, what a 1 in a
+//! sync mask means; `frame-length-units`, what a Bi-phase stream's
+//! `frameLengthInBits` counts; and `flag-pattern`, a variable stream's
+//! flag. Each's `reject` is tried on one construct that reaches it, with
+//! every other point read, and each reading that changes what is found
+//! in the run-time codec and in the generated C and Python.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -31,9 +42,44 @@ use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings of the sync strategy and the AutoInvert the documents are
-/// read with, besides `invert-target`'s.
+/// read with, besides `invert-target`'s, and of undefined 29's other
+/// points, which tcs-xtce 0 took.
 const SYNC: &str = "sync-check:consecutive,auto-invert-count:bits-searched,\
-                    auto-invert-lock-loss:keep";
+                    auto-invert-lock-loss:keep,start-level-value:zero,\
+                    frame-length-units:bits,flag-pattern:hdlc,\
+                    sync-mask-ones:compare";
+
+/// Gives [`SYNC`] without one point's reading, so that the point is left
+/// at its default, `reject`.
+///
+/// # Arguments
+///
+/// * `tag` - The point.
+///
+/// # Returns
+///
+/// The `--resolve-open` value, never freed, as the test options need.
+fn sync_without(tag: &str) -> &'static str {
+    let lead = format!("{tag}:");
+    let kept: Vec<&str> =
+        SYNC.split(',').filter(|i| !i.starts_with(&lead)).collect();
+    assert_ne!(kept.len(), SYNC.split(',').count(), "{tag}");
+    leak(kept.join(","))
+}
+
+/// Gives [`SYNC`] with one point's reading changed.
+///
+/// # Arguments
+///
+/// * `tag`     - The point.
+/// * `reading` - Its reading.
+///
+/// # Returns
+///
+/// The `--resolve-open` value, never freed, as the test options need.
+fn sync_with(tag: &str, reading: &str) -> &'static str {
+    leak(format!("{},{tag}:{reading}", sync_without(tag)))
+}
 
 /// The frames the streams carry: each two bytes, the sync pattern A5 and a
 /// byte of data.
@@ -90,14 +136,34 @@ fn doc_with(stream: &str) -> String {
 ///
 /// The document.
 fn doc(attrs: &str, extra: &str) -> String {
+    fixed(
+        &format!(r#"frameLengthInBits="16" {attrs}"#),
+        extra,
+        r#"pattern="A5" patternLengthInBits="8""#,
+    )
+}
+
+/// Gives a document with one fixed frame stream, Inv, which two good
+/// patterns in a row lock.
+///
+/// # Arguments
+///
+/// * `attrs` - The stream's attributes, `frameLengthInBits` among them.
+/// * `extra` - What goes in its SyncStrategy before the SyncPattern.
+/// * `sync`  - The SyncPattern's attributes.
+///
+/// # Returns
+///
+/// The document.
+fn fixed(attrs: &str, extra: &str, sync: &str) -> String {
     doc_with(&format!(
         r#"
-      <FixedFrameStream name="Inv" frameLengthInBits="16" {attrs}>
+      <FixedFrameStream name="Inv" {attrs}>
         <ContainerRef containerRef="Frame"/>
         <SyncStrategy verifyToLockGoodFrames="2"
                       checkToLockGoodFrames="1">
           {extra}
-          <SyncPattern pattern="A5" patternLengthInBits="8"/>
+          <SyncPattern {sync}/>
         </SyncStrategy>
       </FixedFrameStream>"#
     ))
@@ -902,13 +968,14 @@ fn the_generated_python_starts_as_its_readings_say() {
 ///
 /// # Arguments
 ///
-/// * `text` - The document.
+/// * `text`  - The document.
+/// * `flags` - The `--resolve-open` readings.
 ///
 /// # Returns
 ///
 /// The refusal's text.
-fn runtime_refusal(text: &str) -> String {
-    let r = Resolutions::parse(SYNC.split(',')).unwrap();
+fn runtime_refusal(text: &str, flags: &str) -> String {
+    let r = Resolutions::parse(flags.split(',')).unwrap();
     match dynxtce::Mission::read_from_with([("inv.xtce", text.as_bytes())], &r)
     {
         Err(e) => e.to_string(),
@@ -916,26 +983,50 @@ fn runtime_refusal(text: &str) -> String {
     }
 }
 
-#[test]
-fn an_auto_invert_on_a_variable_stream_is_not_implemented() {
-    let d = variable("", r#"<AutoInvert badFramesToAutoInvert="3"/>"#);
-    for got in [refusal(&d, SYNC), runtime_refusal(&d)] {
-        assert!(got.contains("/Inv/V"), "{got}");
-        assert!(got.contains("has an AutoInvert"), "{got}");
-        assert!(got.contains("VariableFrameStream"), "{got}");
-        assert!(got.contains("Not implemented"), "{got}");
-        assert!(got.contains("leave out the AutoInvert"), "{got}");
-    }
+/// Checks the refusal of a point whose only resolution is `reject`: it
+/// names the point and the issue, says tcs-xtce has no reading, and
+/// offers no other resolution, nor the pin.
+///
+/// # Arguments
+///
+/// * `got`   - The refusal.
+/// * `tag`   - The point.
+/// * `issue` - The issue, such as `undefined 186`.
+fn check_only_reject(got: &str, tag: &str, issue: &str) {
+    assert!(got.contains(&format!("({issue})")), "{got}");
+    assert!(got.contains("tcs-xtce has no reading of it"), "{got}");
+    assert!(got.contains(&format!("{tag}:reject")), "{got}");
+    assert!(!got.contains("tcsxtce-0"), "{got}");
+    assert!(!got.contains("other resolution"), "{got}");
 }
 
 #[test]
-fn an_invert_algorithm_on_a_variable_stream_is_not_implemented() {
+fn an_auto_invert_on_a_variable_stream_is_refused() {
+    let d = variable("", r#"<AutoInvert badFramesToAutoInvert="3"/>"#);
+    for got in [refusal(&d, SYNC), runtime_refusal(&d, SYNC)] {
+        assert!(got.contains("/Inv/V"), "{got}");
+        assert!(got.contains("has an AutoInvert"), "{got}");
+        assert!(got.contains("VariableFrameStream"), "{got}");
+        assert!(got.contains("leave out the AutoInvert"), "{got}");
+        check_only_reject(&got, "variable-stream-auto-invert", "undefined 186");
+    }
+    // tcs-xtce 0 ignored it, which no reading gives: its pin refuses too.
+    let r = Resolutions::parse(["variable-stream-auto-invert:tcsxtce-0"]);
+    assert_eq!(r.unwrap().get("variable-stream-auto-invert"), "reject");
+    let pinned = leak(format!("all:tcsxtce-0,{SYNC}"));
+    let got = refusal(&d, pinned);
+    assert!(got.contains("(undefined 186)"), "{got}");
+}
+
+#[test]
+fn an_invert_algorithm_on_a_variable_stream_is_refused() {
     let d = variable(
         "",
         r#"<AutoInvert><InvertAlgorithm name="One"/></AutoInvert>"#,
     );
     let got = refusal(&d, SYNC);
     assert!(got.contains("has an AutoInvert"), "{got}");
+    check_only_reject(&got, "variable-stream-auto-invert", "undefined 186");
 }
 
 /// Gives a document with a CustomStream C, which decodes into the fixed
@@ -967,27 +1058,34 @@ fn custom(attrs: &str) -> String {
 }
 
 #[test]
-fn a_custom_stream_with_a_line_code_is_not_implemented() {
+fn a_custom_stream_with_a_line_code_is_refused() {
     let d = custom(r#"pcmType="NRZM""#);
-    for got in [refusal(&d, SYNC), runtime_refusal(&d)] {
+    for got in [refusal(&d, SYNC), runtime_refusal(&d, SYNC)] {
         assert!(got.contains("/Inv/C"), "{got}");
         assert!(
             got.contains("a CustomStream with pcmType=\"NRZM\","),
             "{got}"
         );
-        assert!(got.contains("Not implemented"), "{got}");
         assert!(got.contains("leave out pcmType and inverted"), "{got}");
+        check_only_reject(&got, "custom-stream-line-code", "undefined 187");
     }
+    // tcs-xtce 0 ignored it, which no reading gives: its pin refuses too.
+    let r = Resolutions::parse(["custom-stream-line-code:tcsxtce-0"]);
+    assert_eq!(r.unwrap().get("custom-stream-line-code"), "reject");
+    let pinned = leak(format!("all:tcsxtce-0,{SYNC}"));
+    let got = refusal(&d, pinned);
+    assert!(got.contains("(undefined 187)"), "{got}");
 }
 
 #[test]
-fn an_inverted_custom_stream_is_not_implemented() {
+fn an_inverted_custom_stream_is_refused() {
     let d = custom(r#"inverted="true""#);
-    for got in [refusal(&d, SYNC), runtime_refusal(&d)] {
+    for got in [refusal(&d, SYNC), runtime_refusal(&d, SYNC)] {
         assert!(
             got.contains("a CustomStream with inverted=\"true\","),
             "{got}"
         );
+        check_only_reject(&got, "custom-stream-line-code", "undefined 187");
     }
 }
 
@@ -998,4 +1096,393 @@ fn a_custom_stream_with_the_default_line_is_read() {
     for attrs in ["", r#"pcmType="NRZL" inverted="false""#] {
         compile_with(&[&custom(attrs)], &Options::current(SYNC));
     }
+}
+
+/// Checks the refusal of one of undefined 29's points under `reject`: it
+/// names the stream, the point, the issue and the readings that relax it,
+/// and the pin that takes tcs-xtce 0's.
+///
+/// # Arguments
+///
+/// * `got`    - The refusal.
+/// * `tag`    - The point.
+/// * `others` - Its readings besides `reject`, as the refusal lists them.
+fn check_point_refusal(got: &str, tag: &str, others: &str) {
+    assert!(got.contains("/Inv/"), "{got}");
+    assert!(got.contains("(undefined 29)"), "{got}");
+    assert!(got.contains(&format!("{tag}:reject")), "{got}");
+    assert!(got.contains(others), "{got}");
+    assert!(got.contains(&format!("{tag}:tcsxtce-0")), "{got}");
+}
+
+/// Checks that tcs-xtce 0's pin of a point gives the reading tcs-xtce 0
+/// took.
+///
+/// # Arguments
+///
+/// * `tag`  - The point.
+/// * `want` - The reading.
+fn check_pin(tag: &str, want: &str) {
+    let r = Resolutions::parse([leak(format!("{tag}:tcsxtce-0"))]).unwrap();
+    assert_eq!(r.get(tag), want, "{tag}");
+}
+
+#[test]
+fn start_level_value_reject_refuses_an_nrz_m_or_nrz_s_stream() {
+    let flags = sync_without("start-level-value");
+    for pcm in ["NRZM", "NRZS"] {
+        let d = doc(&format!(r#"pcmType="{pcm}""#), "");
+        for got in [refusal(&d, flags), runtime_refusal(&d, flags)] {
+            let what = format!("pcmType=\"{pcm}\", which decodes each bit");
+            assert!(got.contains(&what), "{got}");
+            check_point_refusal(&got, "start-level-value", "zero, one");
+        }
+    }
+    // A variable stream has a starting level too.
+    let v = variable(r#"pcmType="NRZS""#, "");
+    let got = refusal(&v, flags);
+    check_point_refusal(&got, "start-level-value", "zero, one");
+}
+
+#[test]
+fn start_level_value_is_not_reached_without_a_starting_level() {
+    let flags = sync_without("start-level-value");
+    for pcm in ["NRZL", "BiPhaseL", "BiPhaseM", "BiPhaseS"] {
+        let d = doc(&format!(r#"pcmType="{pcm}""#), "");
+        let m = compile_with(&[&d], &Options::current(flags));
+        assert!(!m.streams[0].get(&m.recs).start_one, "{pcm}");
+    }
+}
+
+/// An NRZ-M stream, not inverted, which reaches `start-level-value`.
+///
+/// # Returns
+///
+/// Its document.
+fn nrzm_doc() -> String {
+    doc(r#"pcmType="NRZM""#, "")
+}
+
+#[test]
+fn the_start_level_value_readings_set_the_starting_level() {
+    for (value, one) in [("zero", false), ("one", true)] {
+        let flags = sync_with("start-level-value", value);
+        let m = compile_with(&[&nrzm_doc()], &Options::current(flags));
+        assert_eq!(m.streams[0].get(&m.recs).start_one, one, "{value}");
+        // The generated Rust gives the runtime the reading.
+        let code = rust::emit(&m, "inv.xtce", false);
+        assert!(code.contains(&format!("start_one: {one},")), "{value}");
+    }
+    check_pin("start-level-value", "zero");
+}
+
+/// The bytes the start-level-value tests push: [`START_FRAMES`] coded as
+/// NRZ-M from level 0. `zero` decodes them as they were coded, and finds
+/// the first three frames; `one` decodes the first bit against 1, which
+/// complements it, so the first pattern, 25, isn't found, and nor is the
+/// first frame.
+///
+/// # Returns
+///
+/// The stream of bytes, and the frames each reading finds, as
+/// hexadecimal text: `zero`'s, then `one`'s.
+fn level_case() -> (Vec<Vec<u8>>, String, String) {
+    let data = vec![nrzm(&bits_of(&START_FRAMES))];
+    (data, hex(&START_FRAMES[..6]), hex(&START_FRAMES[2..6]))
+}
+
+#[test]
+fn the_run_time_codec_starts_at_the_level_its_readings_say() {
+    let (data, zero, one) = level_case();
+    for (value, want) in [("zero", zero), ("one", one)] {
+        let flags = sync_with("start-level-value", value);
+        let got = runtime_frames(&nrzm_doc(), flags, &data, None);
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_c_starts_at_the_level_its_readings_say() {
+    let (data, zero, one) = level_case();
+    for (value, want) in [("zero", zero), ("one", one)] {
+        let flags = sync_with("start-level-value", value);
+        let Some(got) = c_frames(&nrzm_doc(), flags, &data, None) else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_python_starts_at_the_level_its_readings_say() {
+    let (data, zero, one) = level_case();
+    for (value, want) in [("zero", zero), ("one", one)] {
+        let flags = sync_with("start-level-value", value);
+        let Some(got) = python_frames(&nrzm_doc(), flags, &data, None) else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+/// A stream whose sync pattern, A5, has the mask FF: every bit of the
+/// pattern compared under `sync-mask-ones:compare`, and none under
+/// `ignore`.
+///
+/// # Returns
+///
+/// Its document.
+fn masked_doc() -> String {
+    fixed(
+        r#"frameLengthInBits="16""#,
+        "",
+        r#"pattern="A5" mask="FF" patternLengthInBits="8""#,
+    )
+}
+
+/// The bytes the sync-mask-ones tests push: frames with no A5 in them, nor
+/// any eight bits in a row that are A5. `compare` finds no pattern, so no
+/// frame; `ignore` compares no bit, so finds a pattern at the first bit,
+/// and the first three frames.
+///
+/// # Returns
+///
+/// The stream of bytes, and the frames each reading finds, as
+/// hexadecimal text: `compare`'s, then `ignore`'s.
+fn mask_case() -> (Vec<Vec<u8>>, String, String) {
+    let frames = [0x00, 0x11, 0x00, 0x22, 0x00, 0x33, 0x00, 0x44];
+    (vec![frames.to_vec()], String::new(), hex(&frames[..6]))
+}
+
+#[test]
+fn sync_mask_ones_reject_refuses_a_mask() {
+    let flags = sync_without("sync-mask-ones");
+    let d = masked_doc();
+    for got in [refusal(&d, flags), runtime_refusal(&d, flags)] {
+        assert!(got.contains("a SyncPattern with a mask"), "{got}");
+        check_point_refusal(&got, "sync-mask-ones", "compare, ignore");
+    }
+    // A pattern without a mask doesn't reach it.
+    compile_with(&[&doc("", "")], &Options::current(flags));
+    check_pin("sync-mask-ones", "compare");
+}
+
+#[test]
+fn the_sync_mask_ones_readings_set_the_mask() {
+    for (value, mask) in [("compare", 0xff), ("ignore", 0)] {
+        let flags = sync_with("sync-mask-ones", value);
+        let m = compile_with(&[&masked_doc()], &Options::current(flags));
+        assert_eq!(m.streams[0].get(&m.recs).mask, mask.into(), "{value}");
+    }
+    // Bits of the pattern a shorter mask doesn't reach are compared under
+    // both: the mask 3 of 2 bits leaves the high six bits compared.
+    let short = fixed(
+        r#"frameLengthInBits="16""#,
+        "",
+        r#"pattern="A5" mask="03" maskLengthInBits="2"
+           patternLengthInBits="8""#,
+    );
+    for (value, mask) in [("compare", 0xff), ("ignore", 0xfc)] {
+        let flags = sync_with("sync-mask-ones", value);
+        let m = compile_with(&[&short], &Options::current(flags));
+        assert_eq!(m.streams[0].get(&m.recs).mask, mask.into(), "{value}");
+    }
+}
+
+#[test]
+fn the_run_time_codec_masks_as_its_readings_say() {
+    let (data, compare, ignore) = mask_case();
+    for (value, want) in [("compare", compare), ("ignore", ignore)] {
+        let flags = sync_with("sync-mask-ones", value);
+        let got = runtime_frames(&masked_doc(), flags, &data, None);
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_c_masks_as_its_readings_say() {
+    let (data, compare, ignore) = mask_case();
+    for (value, want) in [("compare", compare), ("ignore", ignore)] {
+        let flags = sync_with("sync-mask-ones", value);
+        let Some(got) = c_frames(&masked_doc(), flags, &data, None) else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_python_masks_as_its_readings_say() {
+    let (data, compare, ignore) = mask_case();
+    for (value, want) in [("compare", compare), ("ignore", ignore)] {
+        let flags = sync_with("sync-mask-ones", value);
+        let Some(got) = python_frames(&masked_doc(), flags, &data, None) else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+/// A Bi-phase-M stream whose `frameLengthInBits` is some length.
+///
+/// # Arguments
+///
+/// * `length` - The length.
+///
+/// # Returns
+///
+/// Its document.
+fn biphase_doc(length: u32) -> String {
+    doc_length(length, r#"pcmType="BiPhaseM""#)
+}
+
+/// A stream whose `frameLengthInBits` is some length, of the frames of
+/// [`doc`].
+///
+/// # Arguments
+///
+/// * `length` - The length.
+/// * `attrs`  - Its other attributes.
+///
+/// # Returns
+///
+/// Its document.
+fn doc_length(length: u32, attrs: &str) -> String {
+    fixed(
+        &format!(r#"frameLengthInBits="{length}" {attrs}"#),
+        "",
+        r#"pattern="A5" patternLengthInBits="8""#,
+    )
+}
+
+#[test]
+fn frame_length_units_reject_refuses_a_biphase_stream() {
+    let flags = sync_without("frame-length-units");
+    for pcm in ["BiPhaseL", "BiPhaseM", "BiPhaseS"] {
+        let d = doc_length(16, &format!(r#"pcmType="{pcm}""#));
+        for got in [refusal(&d, flags), runtime_refusal(&d, flags)] {
+            let what = format!("pcmType=\"{pcm}\", whose bits each take");
+            assert!(got.contains(&what), "{got}");
+            check_point_refusal(&got, "frame-length-units", "bits, half-bits");
+        }
+    }
+    check_pin("frame-length-units", "bits");
+}
+
+#[test]
+fn frame_length_units_is_not_reached_by_a_level_a_bit() {
+    let flags = sync_without("frame-length-units");
+    let flags = leak(format!("{flags},frame-length-units:half-bits"));
+    for pcm in ["NRZL", "NRZM", "NRZS"] {
+        let d = doc_length(16, &format!(r#"pcmType="{pcm}""#));
+        let m = compile_with(&[&d], &Options::current(flags));
+        assert_eq!(m.streams[0].get(&m.recs).frame_bits, 16, "{pcm}");
+    }
+}
+
+#[test]
+fn the_frame_length_units_readings_set_the_frame_length() {
+    for (value, bits) in [("bits", 32), ("half-bits", 16)] {
+        let flags = sync_with("frame-length-units", value);
+        let m = compile_with(&[&biphase_doc(32)], &Options::current(flags));
+        assert_eq!(m.streams[0].get(&m.recs).frame_bits, bits, "{value}");
+    }
+}
+
+#[test]
+fn an_odd_length_in_half_bits_is_refused() {
+    let flags = sync_with("frame-length-units", "half-bits");
+    let d = biphase_doc(33);
+    for got in [refusal(&d, flags), runtime_refusal(&d, flags)] {
+        assert!(got.contains("frameLengthInBits=\"33\""), "{got}");
+        assert!(got.contains("in the middle of a bit"), "{got}");
+        assert!(got.contains("frame-length-units:bits"), "{got}");
+    }
+}
+
+/// A document, and the `--resolve-open` readings it is read with.
+type ReadDoc = (String, &'static str);
+
+/// The streams the frame-length-units tests read the same bytes with:
+/// a Bi-phase-M stream of 16 under `bits`, and of 32 under `half-bits`,
+/// each a 16-bit frame.
+///
+/// # Returns
+///
+/// Each document and its readings, and the bytes and the frames both
+/// find, as hexadecimal text.
+fn length_case() -> ([ReadDoc; 2], Vec<Vec<u8>>, String) {
+    let docs = [
+        (biphase_doc(16), sync_with("frame-length-units", "bits")),
+        (
+            biphase_doc(32),
+            sync_with("frame-length-units", "half-bits"),
+        ),
+    ];
+    (docs, vec![biphase_m(&bits_of(&FRAMES))], hex(&FRAMES[..6]))
+}
+
+#[test]
+fn the_run_time_codec_counts_frames_as_its_readings_say() {
+    let (docs, data, want) = length_case();
+    for (d, flags) in docs {
+        let got = runtime_frames(&d, flags, &data, None);
+        assert_eq!(got, std::slice::from_ref(&want), "{flags}");
+    }
+}
+
+#[test]
+fn the_generated_c_counts_frames_as_its_readings_say() {
+    let (docs, data, want) = length_case();
+    for (d, flags) in docs {
+        let Some(got) = c_frames(&d, flags, &data, None) else {
+            return;
+        };
+        assert_eq!(got, std::slice::from_ref(&want), "{flags}");
+    }
+}
+
+#[test]
+fn the_generated_python_counts_frames_as_its_readings_say() {
+    let (docs, data, want) = length_case();
+    for (d, flags) in docs {
+        let Some(got) = python_frames(&d, flags, &data, None) else {
+            return;
+        };
+        assert_eq!(got, std::slice::from_ref(&want), "{flags}");
+    }
+}
+
+#[test]
+fn flag_pattern_reject_refuses_a_variable_stream() {
+    let flags = sync_without("flag-pattern");
+    for (kind, run) in [("ones", "6 ones with a zero"), ("zeros", "6 zeros")] {
+        let d = doc_with(&format!(
+            r#"
+      <VariableFrameStream name="V">
+        <ContainerRef containerRef="Frame"/>
+        <SyncStrategy><Flag flagBitType="{kind}"/></SyncStrategy>
+      </VariableFrameStream>"#
+        ));
+        for got in [refusal(&d, flags), runtime_refusal(&d, flags)] {
+            assert!(got.contains("/Inv/V"), "{got}");
+            assert!(got.contains(run), "{got}");
+            check_point_refusal(
+                &got,
+                "flag-pattern",
+                "its other resolution, hdlc",
+            );
+        }
+    }
+    check_pin("flag-pattern", "hdlc");
+}
+
+#[test]
+fn flag_pattern_hdlc_reads_a_variable_stream() {
+    let m = compile_with(&[&variable("", "")], &Options::current(SYNC));
+    let st = m.streams[0].get(&m.recs);
+    assert_eq!((st.flag_bits, st.flag_ones), (6, true));
+    // A fixed stream doesn't reach it.
+    let flags = sync_without("flag-pattern");
+    compile_with(&[&doc("", "")], &Options::current(flags));
 }

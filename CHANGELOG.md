@@ -291,14 +291,39 @@ fail; each says how to get the old behaviour back where there is a way.
   `level_inverted_bit` in Rust take it.
   ([#349](https://github.com/vomlehn/tcs-xtce/pull/349))
 - A `VariableFrameStream` with an `AutoInvert`, which tcs-xtce ignored,
-  is refused as not implemented: leave out the `AutoInvert`. An
-  `InvertAlgorithm` in one was refused as invalid; it is now refused with
-  its `AutoInvert`, as not implemented.
-  ([#349](https://github.com/vomlehn/tcs-xtce/pull/349))
+  is refused under the new `--resolve-open variable-stream-auto-invert`
+  (undefined 186), whose only resolution is `reject`, as XTCE describes
+  `AutoInvert` only by frames and a sync marker, which a variable stream
+  lacks: leave out the `AutoInvert`. An `InvertAlgorithm` in one was
+  refused as invalid; it is now refused with its `AutoInvert`.
+  `all:tcsxtce-0` refuses it too.
+  ([#349](https://github.com/vomlehn/tcs-xtce/pull/349),
+  [#351](https://github.com/vomlehn/tcs-xtce/pull/351))
 - A `CustomStream` whose `pcmType` isn't `NRZL`, or whose `inverted` is
-  `true`, which tcs-xtce ignored, is refused as not implemented: decode
-  the line code and any inversion in its `DecodingAlgorithm`.
-  ([#349](https://github.com/vomlehn/tcs-xtce/pull/349))
+  `true`, which tcs-xtce ignored, is refused under the new
+  `--resolve-open custom-stream-line-code` (undefined 187), whose only
+  resolution is `reject`, as XTCE doesn't say whether they apply before
+  or after its `DecodingAlgorithm`: decode the line code and any
+  inversion in the `DecodingAlgorithm`. `all:tcsxtce-0` refuses it too.
+  ([#349](https://github.com/vomlehn/tcs-xtce/pull/349),
+  [#351](https://github.com/vomlehn/tcs-xtce/pull/351))
+- Streams that rely on a setting XTCE leaves open (undefined 29) are
+  refused by default, each under a new `--resolve-open` point whose
+  other readings include what 0.8.1 did, which `all:tcsxtce-0` gives:
+  an NRZ-M or NRZ-S stream under `start-level-value`, the level its
+  first bit is decoded against (`zero`, as 0.8.1 read it, or `one`); a
+  `SyncPattern` with a `mask` under `sync-mask-ones` (`compare`, as
+  0.8.1 read a 1 in the mask, or `ignore`); a Bi-phase
+  `FixedFrameStream` under `frame-length-units`, what its
+  `frameLengthInBits` counts (`bits`, as 0.8.1 read it, or `half-bits`,
+  refusing an odd length); and every `VariableFrameStream` under
+  `flag-pattern` (`hdlc`, as 0.8.1 read its flag, the only reading
+  found reasonable). The runtimes' stream specs, `FrameSpec` and
+  `FlagSpec` in Rust, `xtce_pk_frame_spec`, `xtce_pk_flag_spec` and
+  `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
+  `start_one` for `start-level-value:one`, and `Line::new`, `Line::of`
+  and `level_inverted_bit` in Rust take it.
+  ([#351](https://github.com/vomlehn/tcs-xtce/pull/351))
 - The run-time codec's store keeps, of a parameter a packet holds more
   than once, the value instance 0 is (contradictory 28, in
   [the issues document][issues]), an entry an `IndirectParameterRefEntry`

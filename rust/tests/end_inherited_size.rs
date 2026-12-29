@@ -19,7 +19,8 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with this version's defaults.
+/// The mission's Rust, generated with this version's defaults but for
+/// `--resolve-open flag-pattern:hdlc`, which the stream Video needs.
 #[path = "mission/end_inherited_size.rs"]
 mod gen;
 
@@ -36,10 +37,12 @@ const TAIL: [u8; 4] = [1, 7, 0xaa, 0x21];
 /// A Seg packet: Kind 2, Ver 7, Video's segment 0xbb, Ck 0x21.
 const SEG: [u8; 4] = [2, 7, 0xbb, 0x21];
 
-/// The readings tried: this version's defaults, and `end-not-last:fit`,
-/// which lets entries follow one located from the end of a packet whose
-/// size varies, and must change nothing where the size is fixed.
-const READINGS: [&str; 2] = ["", "end-not-last:fit"];
+/// The readings tried, each with `flag-pattern:hdlc`, which the stream
+/// Video needs: this version's defaults, and `end-not-last:fit`, which
+/// lets entries follow one located from the end of a packet whose size
+/// varies, and must change nothing where the size is fixed.
+const READINGS: [&str; 2] =
+    ["flag-pattern:hdlc", "flag-pattern:hdlc,end-not-last:fit"];
 
 /// Reads the mission.
 ///
@@ -54,9 +57,7 @@ fn doc() -> String {
 #[test]
 fn the_document_is_read_under_each_reading() {
     for flags in READINGS {
-        let r =
-            Resolutions::parse([flags].into_iter().filter(|f| !f.is_empty()))
-                .unwrap();
+        let r = Resolutions::parse(flags.split(',')).unwrap();
         if let Err(e) = dynxtce::Mission::read_from_with(
             [("end-inherited-size.xtce", doc().as_bytes())],
             &r,
@@ -198,9 +199,7 @@ fn round_trip(
 #[test]
 fn the_run_time_codec_places_the_entries_from_the_end() {
     for flags in READINGS {
-        let r =
-            Resolutions::parse([flags].into_iter().filter(|f| !f.is_empty()))
-                .unwrap();
+        let r = Resolutions::parse(flags.split(',')).unwrap();
         let m = dynxtce::Mission::read_from_with(
             [("end-inherited-size.xtce", doc().as_bytes())],
             &r,
