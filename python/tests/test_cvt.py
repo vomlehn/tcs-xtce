@@ -185,7 +185,8 @@ class CvtTest(unittest.TestCase):
 
     def test_restore_refuses_a_save_under_other_readings(self):
         save = self.t.save()
-        other = Mission([TEXT], resolve_open=READINGS
+        other = Mission([TEXT],
+                        resolve_open=READINGS
                         + ["withheld-across-packets:no-value"])
         with self.assertRaisesRegex(
                 ValueError,
@@ -200,8 +201,7 @@ class CvtTest(unittest.TestCase):
             Mission([TEXT], resolve_open=READINGS, history_depth=0)
 
     def test_a_room_for_no_parameter_is_refused(self):
-        with self.assertRaisesRegex(ValueError,
-                                    "session_room names /Cvt/Nope"):
+        with self.assertRaisesRegex(ValueError, "session_room names /Cvt/Nope"):
             Mission([TEXT], resolve_open=READINGS,
                     session_room={"/Cvt/Nope": 4})
 
@@ -211,11 +211,11 @@ class CvtTest(unittest.TestCase):
         doc = (b'<?xml version="1.0" encoding="UTF-8"?>'
                b'<SpaceSystem name="S" '
                b'xmlns="http://www.omg.org/spec/XTCE/20250214">'
-               b'<TelemetryMetaData><ParameterTypeSet>'
+               b"<TelemetryMetaData><ParameterTypeSet>"
                b'<StringParameterType name="T"/></ParameterTypeSet>'
                b'<ParameterSet><Parameter name="Name" parameterTypeRef="T">'
                b'<ParameterProperties dataSource="local"/></Parameter>'
-               b'</ParameterSet></TelemetryMetaData></SpaceSystem>')
+               b"</ParameterSet></TelemetryMetaData></SpaceSystem>")
         with self.assertRaisesRegex(ValueError, "session_room"):
             Mission([doc])
         m = Mission([doc], session_room={"/S/Name": 4})
