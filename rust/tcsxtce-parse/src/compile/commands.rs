@@ -19,7 +19,7 @@ use super::containers::{
     EndSized, Indirect, SegRef, Segs,
 };
 use super::criteria::{
-    entry_text, literal, ArgKey, CondOf, CritRef, ValueRules,
+    entry_text, literal, ArgKey, CondOf, CritRef, NoValueCtx, ValueRules,
 };
 use super::layout::check_aligned;
 use super::types::{dyn_units, hex_bytes, IntValue, IntValueRef};
@@ -1691,6 +1691,8 @@ impl<'a> Compiler<'a> {
         self.nodes.insert(mkey, node);
         self.set_node_place(&node, key, m.at);
         let where_ = format!("message {}", node.get(&self.recs).key);
+        // A value its MatchCriteria read from the table is its.
+        let outer_node = self.table_node.replace(node);
         let built: Result<()> = (|| {
             super::refuse_own_ancillary(
                 &|w| m.write_xml(w, "Message"),
@@ -1724,6 +1726,7 @@ impl<'a> Compiler<'a> {
             base.get_mut(&mut self.recs).children.push(node);
             Ok(())
         })();
+        self.table_node = outer_node;
         match built {
             Ok(()) => {}
             Err(e) => {
@@ -1981,7 +1984,10 @@ impl<'a> Compiler<'a> {
         // its conditions compare (undefined 171), kept while this one is.
         let outer_unplaced = std::mem::take(&mut self.unplaced);
         let outer_placed = std::mem::take(&mut self.args_placed);
+        // A value its conditions read from the table is its.
+        let outer_node = self.table_node.replace(node);
         let built = self.tc_build(&node, key, &path, mc);
+        self.table_node = outer_node;
         self.unplaced = outer_unplaced;
         self.args_placed = outer_placed;
         match built {
@@ -3592,6 +3598,7 @@ impl<'a> Compiler<'a> {
                             // (undefined 168).
                             let outer = self.condition.replace(CondOf::Named {
                                 what: format!("{text}: its IncludeCondition"),
+                                ctx: NoValueCtx::Decode,
                             });
                             let got =
                                 self.match_(c, path, values, where_, arg_key);
@@ -3653,7 +3660,9 @@ impl<'a> Compiler<'a> {
                     )?;
                     let mut after = Vec::new();
                     if let Some(es) = es {
-                        let bits = self.segment_bits(seg, path, where_)?;
+                        let bits = self.segment_bits(
+                            seg, path, where_, &segs, &got, &es,
+                        )?;
                         let (s, a) = self.end_seek(
                             &es,
                             be,

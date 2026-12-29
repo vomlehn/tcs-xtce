@@ -2,7 +2,25 @@
 tcs-xtce Design: The Current Value Table
 ===========================================
 
-Status: a design for review, 2026-12-26. Nothing here is built. The
+Status: a design, 2026-12-26; building began 2026-12-27. Built so far,
+part of phase 1 (`Phases`_): the table, its entries, its lock,
+``commit``, ``set``, reading entries, ``Time`` and ``Mission::judge``,
+which the manual's `The current value table (CVT)
+<tcs-xtce.html#the-current-value-table-cvt>`__ describes, and decoding
+and encoding reading it through ``Mission::unpack_with``,
+``classify_with``, ``measure_with`` and ``pack_with`` (undefined 168),
+with the readings of O1, O2, O4 and O7 (and of
+``no-value-yet-context`` and ``no-value-yet-validity``, which the
+conformance suite names), of phase 3 the rings of earlier values
+that a negative instance outside the container reads, and of phase 4
+saving and restoring (`D8`_), as ``Mission::cvt_restored``, which makes
+a table from a save, rather than the sketch's ``Cvt::restore``, with
+the C, C++ and Python interfaces (`The interface`_; the C entry is
+``xtce_dyn_table_entry``, as ``xtce_dyn_entry`` names a container's
+entry already, and the C table keeps its mission, so its functions
+take no mission but the ``_with`` ones and ``xtce_dyn_cvt_restored``); what
+O3, O5 and O6 decide is still refused, as the manual's reading of
+undefined 168 lists. The
 user approved writing it on 2026-12-26 and, the same day, decided its
 design choices (`Design decisions`_, D1-D9) and its UAC points
 (`Points decided`_, O1-O7: where XTCE is undefined, incomplete,

@@ -611,9 +611,11 @@ fn the_version_0_pin_refuses_a_comparison_of_two_values_as_it_did() {
     // tcs-xtce 0 read a comparison with a constant as absent-lowest does, but
     // refused a value that may be absent compared with another value. The
     // fixed-size string type C1, which these packets don't use, is read
-    // as tcs-xtce 0 read it, as unused types are checked too.
+    // as tcs-xtce 0 read it, as unused types are checked too; B, which
+    // the packet may leave out, is read as absent, as tcs-xtce 0 read it.
     for pin in [
-        "absent-compare:tcsxtce-0,string-fixed-padding:keep-padding",
+        "absent-compare:tcsxtce-0,string-fixed-padding:keep-padding,\
+         left-out-read:tcsxtce-0",
         "all:tcsxtce-0",
     ] {
         let got =

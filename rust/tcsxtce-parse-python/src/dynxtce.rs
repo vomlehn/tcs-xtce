@@ -20,6 +20,7 @@ use tcsxtce_parse::setting::{render, Mention, Role, Setting, Spelling};
 use xd::{Algorithm, Datum};
 
 mod commanding;
+mod cvt;
 mod metadata;
 mod node_meta;
 
@@ -551,6 +552,46 @@ pub struct Mission {
 }
 
 impl Mission {
+    /// Unpacks or classifies a packet, reading a current value table.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`     - The container or meta-command.
+    /// * `data`     - The packet.
+    /// * `cvt`      - The table.
+    /// * `scratch`  - Where its values go.
+    /// * `classify` - Whether to classify rather than unpack.
+    ///
+    /// # Returns
+    ///
+    /// The concrete node it is.
+    ///
+    /// # Errors
+    ///
+    /// As `unpack_with`'s and `classify_with`'s.
+    fn decode_with(
+        &self,
+        node: &Node,
+        data: &[u8],
+        cvt: &cvt::Cvt,
+        scratch: &mut Scratch,
+        classify: bool,
+    ) -> PyResult<Node> {
+        let n = self.node(node)?;
+        let read = cvt.t.read().map_err(|e| cvt::cvt_error(&cvt.m, &e))?;
+        let got = if classify {
+            self.m.classify_with(n, data, &read, &mut scratch.s)
+        } else {
+            self.m.unpack_with(n, data, &read, &mut scratch.s)
+        };
+        let got = got.map_err(|e| {
+            let from = xd::Source::Scratch(&scratch.s);
+            run_error_in(&self.m, e, Some(from))
+        })?;
+        raise_kept()?;
+        Ok(py_node(got))
+    }
+
     /// Gives the Rust handle of a SpaceSystem.
     ///
     /// # Arguments
@@ -3267,6 +3308,188 @@ impl Mission {
         Ok(b)
     }
 
+    /// Makes a current value table (CVT) for the mission, with an entry
+    /// for every slot, each holding its initialValue where it has one.
+    ///
+    /// # Returns
+    ///
+    /// The table.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for a table the mission can't make.
+    fn cvt(&self) -> PyResult<cvt::Cvt> {
+        let t = self
+            .m
+            .cvt(&xd::CvtLimits::default())
+            .map_err(|e| cvt::cvt_error(&self.m, &e))?;
+        Ok(cvt::Cvt {
+            t,
+            m: Arc::clone(&self.m),
+        })
+    }
+
+    /// Makes a current value table from a save of one, as `Cvt.save`
+    /// gave it: each saved entry with its value, raw value and record, of
+    /// origin `"restore"`; every other entry as `cvt` makes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `save` - The save.
+    ///
+    /// # Returns
+    ///
+    /// The table.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for bytes that aren't a save, a save of another
+    /// version of the format, or of another mission, naming both digests;
+    /// `SetError` for a saved value its slot refuses.
+    fn cvt_restored(&self, save: &[u8]) -> PyResult<cvt::Cvt> {
+        let t = self
+            .m
+            .cvt_restored(&xd::CvtLimits::default(), save)
+            .map_err(|e| cvt::cvt_error(&self.m, &e))?;
+        Ok(cvt::Cvt {
+            t,
+            m: Arc::clone(&self.m),
+        })
+    }
+
+    /// Unpacks a packet as `unpack` does, reading each value a condition
+    /// of it reads that the packet doesn't hold from a current value
+    /// table, as one state of the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `data`    - The packet.
+    /// * `cvt`     - The table.
+    /// * `scratch` - Where its values go.
+    ///
+    /// # Returns
+    ///
+    /// The concrete node it is.
+    ///
+    /// # Errors
+    ///
+    /// As `unpack`'s; `RuntimeError` for a poisoned table.
+    fn unpack_with(
+        &self,
+        node: &Node,
+        data: &[u8],
+        cvt: &cvt::Cvt,
+        scratch: &mut Scratch,
+    ) -> PyResult<Node> {
+        self.decode_with(node, data, cvt, scratch, false)
+    }
+
+    /// Recognises and unpacks a packet as `classify` does, reading each
+    /// value a condition of it reads that the packet doesn't hold from a
+    /// current value table, as one state of the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command to start from.
+    /// * `data`    - The packet.
+    /// * `cvt`     - The table.
+    /// * `scratch` - Where its values go.
+    ///
+    /// # Returns
+    ///
+    /// The concrete node it is.
+    ///
+    /// # Errors
+    ///
+    /// As `classify`'s; `RuntimeError` for a poisoned table.
+    fn classify_with(
+        &self,
+        node: &Node,
+        data: &[u8],
+        cvt: &cvt::Cvt,
+        scratch: &mut Scratch,
+    ) -> PyResult<Node> {
+        self.decode_with(node, data, cvt, scratch, true)
+    }
+
+    /// Measures a packet as `measure` does, reading each value a condition
+    /// of it reads that the packet doesn't hold from a current value
+    /// table, as one state of the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `data`    - The bytes so far.
+    /// * `cvt`     - The table.
+    /// * `scratch` - Storage for decoding; what it held is cleared.
+    ///
+    /// # Returns
+    ///
+    /// As `measure` gives it.
+    ///
+    /// # Errors
+    ///
+    /// As `measure`'s; `RuntimeError` for a poisoned table.
+    fn measure_with(
+        &self,
+        node: &Node,
+        data: &[u8],
+        cvt: &cvt::Cvt,
+        scratch: &mut Scratch,
+    ) -> PyResult<(&'static str, usize)> {
+        let n = self.node(node)?;
+        let read = cvt.t.read().map_err(|e| cvt::cvt_error(&cvt.m, &e))?;
+        let got = self
+            .m
+            .measure_with(n, data, &read, &mut scratch.s)
+            .map_err(|e| run_error(&self.m, e))?;
+        Ok(match got {
+            xd::Measured::Need(k) => ("need", k),
+            xd::Measured::Length(k) => ("length", k),
+            // A measure newer than this interface: none it can give.
+            xd::Measured::Not | _ => ("not", 0),
+        })
+    }
+
+    /// Packs a packet as `pack` does, reading each value a condition of
+    /// it reads that the packet doesn't carry from a current value table,
+    /// as one state of the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `node`  - The container or meta-command.
+    /// * `store` - The current values.
+    /// * `cvt`   - The table.
+    ///
+    /// # Returns
+    ///
+    /// The packet.
+    ///
+    /// # Errors
+    ///
+    /// As `pack`'s; `RuntimeError` for a poisoned table.
+    fn pack_with<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+        store: &mut Store,
+        cvt: &cvt::Cvt,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let n = self.node(node)?;
+        let read = cvt.t.read().map_err(|e| cvt::cvt_error(&cvt.m, &e))?;
+        let b = self
+            .m
+            .pack_with(n, &store.s, &read, &mut store.out)
+            .map_err(|e| {
+                run_error_in(&self.m, e, Some(xd::Source::Store(&store.s)))
+            })?;
+        let b = PyBytes::new(py, b);
+        raise_kept()?;
+        Ok(b)
+    }
+
     /// Gives the alarm level of each value with an alarm of the packet
     /// last unpacked into a scratch, on that packet alone: one for each
     /// such value in no array, and one for each element decoded of an
@@ -3569,6 +3792,11 @@ fn datum<'a>(
         if let Ok(i) = v.extract::<i128>() {
             return Ok(Ok(i));
         }
+        // Anything but an int, such as a str, is the wrong kind, not an
+        // int too wide for an i128.
+        if !v.is_instance_of::<pyo3::types::PyInt>() {
+            return Err(PyTypeError::new_err(format!("a {want} value")));
+        }
         let bits: usize = v.call_method0("bit_length")?.extract()?;
         let n = bits / 8 + 1;
         // `signed` is keyword-only.
@@ -3854,6 +4082,8 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     let m = PyModule::new(py, "dynxtce")?;
     m.add_class::<Mission>()?;
     m.add_class::<Store>()?;
+    m.add_class::<cvt::Cvt>()?;
+    m.add_class::<cvt::Entry>()?;
     m.add_class::<Scratch>()?;
     m.add_class::<Monitor>()?;
     m.add_class::<Deframer>()?;
