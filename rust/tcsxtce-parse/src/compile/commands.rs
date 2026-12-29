@@ -3660,7 +3660,9 @@ impl<'a> Compiler<'a> {
                     )?;
                     let mut after = Vec::new();
                     if let Some(es) = es {
-                        let bits = self.segment_bits(seg, path, where_)?;
+                        let bits = self.segment_bits(
+                            seg, path, where_, &segs, &got, &es,
+                        )?;
                         let (s, a) = self.end_seek(
                             &es,
                             be,

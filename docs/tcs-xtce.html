@@ -5874,7 +5874,11 @@ their container, but less than two copies of it, are refused by
 default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">container-segment-bits:reject</span></tt>), as XTCE
 doesn't say which of them is left short; <tt class="docutils literal"><span class="pre">first-bits</span></tt> leaves the
 last short and <tt class="docutils literal"><span class="pre">last-bits</span></tt> the first, and the short segment takes
-only the bits of the container it holds (see <a class="reference internal" href="#reading-ambiguous-20">reading-ambiguous-20</a>).</p>
+only the bits of the container it holds, down to none: cut to no
+bits, it holds none of the container and takes no bits of the packet.
+Segments with more bits over than the short segment has, so that
+another would be short too, are refused as unsupported under either
+reading (see <a class="reference internal" href="#reading-ambiguous-20">reading-ambiguous-20</a>).</p>
 <p>XTCE's segments may also be spread over several packets, which a
 packet codec can't put together. So a segment of a parameter that the
 entry list doesn't complete (or that varies in size, or has more than
@@ -12598,9 +12602,22 @@ only the bits of the container it holds, not its <tt class="docutils literal">si
 the next entry follows right after them. 660.1-G-2 (4.3.4.8.6)
 describes a segment's size as cut back at the container's end, which
 leaves no bits over for the segment to hold. Where the segments have
-so many bits more than the container that the one left short would
-hold none of them, so that another would be short too, tcs-xtce
-refuses them as unsupported under either reading. Segments that add
+exactly as many bits more than the container as the short segment
+has, it is cut to no bits (the user's decision, 2026-12-28): it holds
+none of the container and takes no bits of the packet, and the
+other segments hold the whole container. This happens, for example,
+when a <tt class="docutils literal">RepeatEntry</tt>'s <tt class="docutils literal">Count</tt> read as the number of repeats
+after the first (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count:count-extra</span></tt>,
+<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>) gives one copy of a segment more than the
+container needs. A segment entry located from the container's end
+is measured by the bits its segments hold, so that one cut short, or
+to no bits, takes only those. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">repeat-back-location:first-copy</span></tt>, which measures every copy of a
+repeated entry as the same size, a repeated segment entry one of
+whose copies is cut short is refused as unsupported. Where the
+segments have more bits over than the short segment has, so that
+another would be short too, tcs-xtce refuses them as unsupported
+under either reading. Segments that add
 up to less than their container hold only part of it, the rest being
 in other packets, and are fields of their own whichever reading is
 taken. A segment with more bits than its container is refused as an
@@ -16217,14 +16234,17 @@ fewer bits than its <tt class="docutils literal">sizeInBits</tt> (<a class="refe
 <td>The segments are laid from the container's start, in the order
 of their <tt class="docutils literal">order</tt> attributes or else the order they come, and the
 last is short. It takes only the bits of the container it holds,
-as the user decided. Source: 660.1-G-2 4.3.4.8.6, which cuts a
+as the user decided, down to none: where the segments have exactly
+its bits too many it is cut to no bits, holding none of the
+container. More bits too many than it has are refused as
+unsupported. Source: 660.1-G-2 4.3.4.8.6, which cuts a
 segment's size back at the container's end.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">last-bits</span></tt></td>
 <td>The segments are counted back from the container's end, and the
-first is short, taking only the bits of the container it holds.
-Source: 660.1-G-2 4.3.4.8.6, which cuts a segment's size back at
+first is short, taking only the bits of the container it holds,
+down to none, as under <tt class="docutils literal"><span class="pre">first-bits</span></tt>. Source: 660.1-G-2 4.3.4.8.6, which cuts a segment's size back at
 the container's end.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">context-alarms</span></tt></td>

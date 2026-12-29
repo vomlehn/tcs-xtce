@@ -232,6 +232,15 @@ fail; each says how to get the old behaviour back where there is a way.
   `IncludeCondition` now says why: `fit` lets entries follow one located
   from the end, but not one with an `IncludeCondition`.
   ([#328](https://github.com/vomlehn/tcs-xtce/pull/328))
+- Under `--resolve-open container-segment-bits:first-bits` and
+  `last-bits`, the short `ContainerSegmentRefEntry` segment may now be
+  cut to no bits, holding none of its container and taking none of the
+  packet, as a `RepeatEntry` read under `repeat-count:count-extra` can
+  make one copy more than the container needs; segments with more bits
+  over than the short segment has are still refused. A segment entry
+  located from its container's end is measured by the bits its segments
+  hold, not by its `sizeInBits`.
+  ([#347](https://github.com/vomlehn/tcs-xtce/pull/347))
 - A condition that reads a parameter an entry before it holds, where the
   packet may leave that entry out, such as one whose `IncludeCondition`
   doesn't hold, is refused by default (`--resolve-open

@@ -1613,7 +1613,9 @@ impl<'a> Compiler<'a> {
                     )?;
                     let mut after = Vec::new();
                     if let Some(es) = es {
-                        let bits = self.segment_bits(seg, path, &where_)?;
+                        let bits = self.segment_bits(
+                            seg, path, &where_, &segs, &got, &es,
+                        )?;
                         let (s, a) = self.end_seek(
                             &es,
                             be,
@@ -2672,12 +2674,19 @@ impl<'a> Compiler<'a> {
 
     /// Measures the bits that a segment entry takes, its repeats and the
     /// gaps between them too, for a location from the container's end.
+    /// A segment of a container put back together from its segments
+    /// takes the bits of the container it holds, fewer than its
+    /// sizeInBits where `--resolve-open container-segment-bits` leaves it
+    /// short, and none where it is cut to no bits.
     ///
     /// # Arguments
     ///
     /// * `e`      - The entry.
     /// * `path`   - The key of the SpaceSystem it is in.
     /// * `where_` - What it is in, for error messages.
+    /// * `segs`   - The entry list's segments, with the plans.
+    /// * `got`    - The entry's items.
+    /// * `es`     - The entry's EndSeek.
     ///
     /// # Returns
     ///
@@ -2685,22 +2694,51 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its count or offset is out of range.
+    /// Unsupported, if its count or offset is out of range, or one of its
+    /// copies is left short under `--resolve-open
+    /// repeat-back-location:first-copy`, which measures each copy as the
+    /// same size.
+    #[allow(clippy::too_many_arguments)] // an entry and the packet's context
     pub(crate) fn segment_bits(
         &mut self,
         e: SegRef<'_>,
         path: &Key,
         where_: &str,
+        segs: &Segs,
+        got: &[Item],
+        es: &EndSeek,
     ) -> Result<Option<i64>> {
-        let Some(rp) = e.repeat() else {
-            return Ok(Some(e.size_in_bits()));
+        let bits = match e.repeat() {
+            None => Some(e.size_in_bits()),
+            Some(rp) => match self.repeat_values(rp, path, where_)? {
+                (IntValue::Int(c), IntValue::Int(g)) => {
+                    Some(c * e.size_in_bits() + (c - 1) * g)
+                }
+                _ => None,
+            },
         };
-        let (IntValue::Int(c), IntValue::Int(g)) =
-            self.repeat_values(rp, path, where_)?
-        else {
-            return Ok(None);
+        let planned = matches!(e, SegRef::Container(_))
+            && segs.planned.contains_key(&self.segment_ref(e, path)?);
+        if !planned {
+            return Ok(bits);
+        }
+        let Some((held, _)) = static_end(got, 0, &self.recs) else {
+            return Ok(bits);
         };
-        Ok(Some(c * e.size_in_bits() + (c - 1) * g))
+        if Some(held) != bits && es.first_copy.is_some() {
+            return unsupported(format!(
+                "{where_}: a ContainerSegmentRefEntry with a RepeatEntry, \
+                 located from its container's end, one of whose copies is \
+                 left short, holding fewer bits than its sizeInBits \
+                 (ambiguous 20), so that its copies differ in size, \
+                 which tcs-xtce doesn't support yet under \x02--resolve-open \
+                 repeat-back-location:first-copy (undefined 177): give \
+                 \x01--resolve-open repeat-back-location:last-copy, or \
+                 give the segments sizeInBits that add up to the \
+                 container's size"
+            ));
+        }
+        Ok(Some(held))
     }
 
     /// Finds what a segment entry is a segment of.
@@ -3770,7 +3808,12 @@ impl<'a> Compiler<'a> {
 
     /// Places each parameter an indirect entry can select from the end of
     /// its container, when the location before it, the last of `out`,
-    /// says so: each has its own size.
+    /// says so: each has its own size. Under `--resolve-open
+    /// end-not-last:fit`, where the entries after it are fitted before
+    /// the packet's end, the Mark that ends it, and from which the Fill
+    /// at the end of the entry list counts, comes once after its choices,
+    /// as it must be seen from there: each choice ends at the same place,
+    /// so one Mark serves them all.
     ///
     /// # Arguments
     ///
@@ -3786,7 +3829,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// As [`Compiler::end_seek`]'s.
+    /// As [`Compiler::end_seek`]'s; and Unsupported, under
+    /// `end-not-last:fit` with `repeat-back-location:first-copy`, if the
+    /// parameters it can select end at different distances from the
+    /// packet's end.
     #[allow(clippy::too_many_arguments)] // an entry and the packet's context
     pub(crate) fn end_indirect(
         &mut self,
@@ -3804,6 +3850,8 @@ impl<'a> Compiler<'a> {
         };
         let es = es.clone();
         out.pop();
+        let first = out.len();
+        let fills = self.tail_fills.len();
         for it in got {
             let Item::Cond(mut c) = it else {
                 out.push(it);
@@ -3825,6 +3873,74 @@ impl<'a> Compiler<'a> {
             }
             out.push(Item::Cond(c));
         }
+        self.hoist_tail_mark(out, first, fills, where_)
+    }
+
+    /// Moves the Marks that end the choices of an indirect entry located
+    /// from the end of its packet, under `--resolve-open
+    /// end-not-last:fit`, out of the choices to one Mark after them,
+    /// with one Fill counting from it in place of each choice's: a Fill
+    /// after the choices must see the Mark it counts from, and the
+    /// choice taken ends where any of them would.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The items, ending with the choices.
+    /// * `first`  - Where the choices start in `out`.
+    /// * `fills`  - How many Fills there were before the choices made
+    ///              theirs.
+    /// * `where_` - What the container is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the choices end at different distances from the
+    /// packet's end, as copies of different sizes do under
+    /// `--resolve-open repeat-back-location:first-copy`.
+    fn hoist_tail_mark(
+        &mut self,
+        out: &mut Vec<Item>,
+        first: usize,
+        fills: usize,
+        where_: &str,
+    ) -> Result<()> {
+        let made: Vec<Fill> = self.tail_fills.drain(fills..).collect();
+        let Some(one) = made.first() else {
+            return Ok(());
+        };
+        // The Fills all count the entry's distance from the end, but under
+        // first-copy, which gives each its own number of bits.
+        let same = made.iter().all(|f| match (&f.size, &one.size) {
+            (Count::Int(a), Count::Int(b)) => a == b,
+            _ => true,
+        });
+        if !same {
+            return unsupported(format!(
+                "{where_}: an IndirectParameterRefEntry with a RepeatEntry, \
+                 located from the end of a packet whose size varies and \
+                 followed by other entries, whose parameters' copies differ \
+                 in size, so that under \x02--resolve-open \
+                 repeat-back-location:first-copy each would end at a \
+                 different distance from the packet's end, before the \
+                 entries that follow; tcs-xtce doesn't support that yet: \
+                 give the parameters it can select the same size, make it \
+                 the last entry, or give \x01--resolve-open \
+                 repeat-back-location:last-copy"
+            ));
+        }
+        let marks: HashSet<i64> = made.iter().map(|f| f.start).collect();
+        for it in &mut out[first..] {
+            if let Item::Cond(c) = it {
+                c.items.retain(
+                    |i| !matches!(i, Item::Mark(m) if marks.contains(&m.id)),
+                );
+            }
+        }
+        let id = self.next_id();
+        out.push(Item::Mark(Mark { id }));
+        self.tail_fills.push(Fill {
+            start: id,
+            ..one.clone()
+        });
         Ok(())
     }
 
@@ -5880,6 +5996,9 @@ pub(crate) fn check_tail(
     /// * `what`   - What they make up, for error messages.
     /// * `where_` - What the packet is, for error messages.
     /// * `fit`    - Whether `end-not-last:fit` is in effect.
+    /// * `choice` - Whether the items are a choice of an indirect entry,
+    ///              whose Mark and Fill under `end-not-last:fit` come
+    ///              after the choices.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
@@ -5891,6 +6010,7 @@ pub(crate) fn check_tail(
         what: &str,
         where_: &str,
         fit: bool,
+        choice: bool,
         recs: &Records,
     ) -> Result<()> {
         let tailed = |it: &Item| match it {
@@ -5941,18 +6061,24 @@ pub(crate) fn check_tail(
                     placed = Some(0);
                     // The entry is everything up to its TailPad; or, under
                     // end-not-last:fit, up to the Fill from the Mark after
-                    // it, the entries between fitted before the Fill.
-                    let end = (i + 1..items.len())
-                        .find(|&k| {
-                            match &items[k] {
-                            Item::TailPad(_) => true,
-                            Item::Fill(f) => items[i..k].iter().any(|m| {
-                                matches!(m, Item::Mark(m) if m.id == f.start)
-                            }),
-                            _ => false,
+                    // it, the entries between fitted before the Fill. In
+                    // a choice of an indirect entry under fit, the Mark
+                    // and the Fill come after the choices, where the list
+                    // that holds them is checked.
+                    let end = (i + 1..items.len()).find(|&k| match &items[k] {
+                        Item::TailPad(_) => true,
+                        Item::Fill(f) => items[i..k].iter().any(
+                            |m| matches!(m, Item::Mark(m) if m.id == f.start),
+                        ),
+                        _ => false,
+                    });
+                    let end = match end {
+                        Some(end) => end,
+                        None if choice && fit => items.len(),
+                        None => {
+                            unreachable!("a TailPad or Fill after a TailSeek")
                         }
-                        })
-                        .expect("a TailPad or Fill after a TailSeek");
+                    };
                     if items[i + 1..end].iter().any(tailed) {
                         return not_last(conditional);
                     }
@@ -5964,8 +6090,22 @@ pub(crate) fn check_tail(
                     }
                     placed = Some(c.group);
                     conditional = matches!(c.alt, Alt::Entry);
-                    last(&c.items, what, where_, fit, recs)?;
+                    let choice = matches!(c.alt, Alt::Parameter { .. });
+                    last(&c.items, what, where_, fit, choice, recs)?;
                     i += 1;
+                }
+                // Under end-not-last:fit, the Mark after the choices of
+                // an indirect entry placed from the end, and the entries
+                // fitted before the Fill from it.
+                Item::Mark(m) if placed.is_some_and(|g| g != 0) => {
+                    let fill = (i + 1..items.len()).find(|&k| {
+                        matches!(&items[k], Item::Fill(f) if f.start == m.id)
+                    });
+                    let end = fill.unwrap_or(i);
+                    if items[i + 1..end].iter().any(tailed) {
+                        return not_last(conditional);
+                    }
+                    i = end + 1;
                 }
                 Item::Cond(c) if checks(&c.items) => i += 1,
                 it if checks(std::slice::from_ref(it)) => i += 1,
@@ -6001,6 +6141,7 @@ pub(crate) fn check_tail(
                     "transformed container",
                     where_,
                     fit,
+                    false,
                     recs,
                 )?;
             }
@@ -6012,6 +6153,7 @@ pub(crate) fn check_tail(
         "packet whose size varies",
         where_,
         fit,
+        false,
         recs,
     )
 }

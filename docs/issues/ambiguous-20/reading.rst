@@ -26,9 +26,22 @@
     the next entry follows right after them. 660.1-G-2 (4.3.4.8.6)
     describes a segment's size as cut back at the container's end, which
     leaves no bits over for the segment to hold. Where the segments have
-    so many bits more than the container that the one left short would
-    hold none of them, so that another would be short too, tcs-xtce
-    refuses them as unsupported under either reading. Segments that add
+    exactly as many bits more than the container as the short segment
+    has, it is cut to no bits (the user's decision, 2026-12-28): it holds
+    none of the container and takes no bits of the packet, and the
+    other segments hold the whole container. This happens, for example,
+    when a ``RepeatEntry``'s ``Count`` read as the number of repeats
+    after the first (``--resolve-open repeat-count:count-extra``,
+    `contradictory 15`_) gives one copy of a segment more than the
+    container needs. A segment entry located from the container's end
+    is measured by the bits its segments hold, so that one cut short, or
+    to no bits, takes only those. Under ``--resolve-open
+    repeat-back-location:first-copy``, which measures every copy of a
+    repeated entry as the same size, a repeated segment entry one of
+    whose copies is cut short is refused as unsupported. Where the
+    segments have more bits over than the short segment has, so that
+    another would be short too, tcs-xtce refuses them as unsupported
+    under either reading. Segments that add
     up to less than their container hold only part of it, the rest being
     in other packets, and are fields of their own whichever reading is
     taken. A segment with more bits than its container is refused as an
