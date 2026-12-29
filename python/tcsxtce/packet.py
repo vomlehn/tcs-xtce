@@ -621,8 +621,7 @@ class FrameSync:
                  aperture: int, verify: int, check: int, invert_after: int,
                  pcm: str = "NRZL", inverted: bool = False,
                  invert_fails: int = 0, invert_revert: bool = False,
-                 invert_bits: bool = False,
-                 invert_start: bool = False) -> None:
+                 invert_bits: bool = False, invert_start: bool = False) -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
@@ -693,8 +692,7 @@ class FlagSync:
 
     def __init__(self, flag_bits: int, flag_ones: bool, max_bits: int,
                  pcm: str = "NRZL", inverted: bool = False,
-                 invert_bits: bool = False,
-                 invert_start: bool = False) -> None:
+                 invert_bits: bool = False, invert_start: bool = False) -> None:
         """Makes a synchronizer hunting for a flag.
 
         Args:
