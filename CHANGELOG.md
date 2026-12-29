@@ -298,7 +298,7 @@ fail; each says how to get the old behaviour back where there is a way.
   refused as invalid; it is now refused with its `AutoInvert`.
   `all:tcsxtce-0` refuses it too.
   ([#349](https://github.com/vomlehn/tcs-xtce/pull/349),
-  [#351](https://github.com/vomlehn/tcs-xtce/pull/351))
+  [#352](https://github.com/vomlehn/tcs-xtce/pull/352))
 - A `CustomStream` whose `pcmType` isn't `NRZL`, or whose `inverted` is
   `true`, which tcs-xtce ignored, is refused under the new
   `--resolve-open custom-stream-line-code` (undefined 187), whose only
@@ -306,7 +306,7 @@ fail; each says how to get the old behaviour back where there is a way.
   or after its `DecodingAlgorithm`: decode the line code and any
   inversion in the `DecodingAlgorithm`. `all:tcsxtce-0` refuses it too.
   ([#349](https://github.com/vomlehn/tcs-xtce/pull/349),
-  [#351](https://github.com/vomlehn/tcs-xtce/pull/351))
+  [#352](https://github.com/vomlehn/tcs-xtce/pull/352))
 - Streams that rely on a setting XTCE leaves open (undefined 29) are
   refused by default, each under a new `--resolve-open` point whose
   other readings include what 0.8.1 did, which `all:tcsxtce-0` gives:
@@ -323,7 +323,7 @@ fail; each says how to get the old behaviour back where there is a way.
   `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
   `start_one` for `start-level-value:one`, and `Line::new`, `Line::of`
   and `level_inverted_bit` in Rust take it.
-  ([#351](https://github.com/vomlehn/tcs-xtce/pull/351))
+  ([#352](https://github.com/vomlehn/tcs-xtce/pull/352))
 - The run-time codec's store keeps, of a parameter a packet holds more
   than once, the value instance 0 is (contradictory 28, in
   [the issues document][issues]), an entry an `IndirectParameterRefEntry`

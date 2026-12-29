@@ -530,7 +530,7 @@ variable stream lacks: leave out the <code>AutoInvert</code>. An
 refused with its <code>AutoInvert</code>. <code>all:tcsxtce-0</code>
 refuses it too. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/351">#351</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
 <li>A <code>CustomStream</code> whose <code>pcmType</code> isn’t
 <code>NRZL</code>, or whose <code>inverted</code> is <code>true</code>,
 which tcs-xtce ignored, is refused under the new
@@ -540,7 +540,7 @@ whether they apply before or after its <code>DecodingAlgorithm</code>:
 decode the line code and any inversion in the
 <code>DecodingAlgorithm</code>. <code>all:tcsxtce-0</code> refuses it
 too. (<a href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>,
-<a href="https://github.com/vomlehn/tcs-xtce/pull/351">#351</a>)</li>
+<a href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
 <li>Streams that rely on a setting XTCE leaves open (undefined 29) are
 refused by default, each under a new <code>--resolve-open</code> point
 whose other readings include what 0.8.1 did, which
@@ -562,7 +562,7 @@ reasonable). The runtimes’ stream specs, <code>FrameSpec</code> and
 <code>start_one</code> for <code>start-level-value:one</code>, and
 <code>Line::new</code>, <code>Line::of</code> and
 <code>level_inverted_bit</code> in Rust take it. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/351">#351</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
 <li>The run-time codec’s store keeps, of a parameter a packet holds more
 than once, the value instance 0 is (contradictory 28, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
