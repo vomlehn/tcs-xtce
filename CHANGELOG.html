@@ -502,6 +502,35 @@ and <code>xtce_pk_line</code> in C and <code>FrameSync</code> and
 <code>FlagSync</code> in Python, gain <code>invert_bits</code> for the
 reading. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/337">#337</a>)</li>
+<li>An NRZ-M or NRZ-S stream whose levels are inverted, by
+<code>inverted</code> or by <code>AutoInvert</code> under
+<code>--resolve-open invert-target:levels</code>, is refused by default
+under the new <code>--resolve-open start-level</code> (undefined 184),
+as XTCE doesn’t say whether the starting level its first bit is decoded
+against, 0, is inverted with the other levels: give
+<code>after-inversion</code> for 0 after the inversion, as 0.8.1 read
+<code>inverted</code>, which changes the stream’s first bit, or
+<code>before-inversion</code> for 0 as the line gives it, which changes
+no bit; <code>all:tcsxtce-0</code> gives <code>after-inversion</code>.
+The runtimes’ stream specs, <code>FrameSpec</code> and
+<code>FlagSpec</code> in Rust, <code>xtce_pk_frame_spec</code>,
+<code>xtce_pk_flag_spec</code> and <code>xtce_pk_line</code> in C and
+<code>FrameSync</code> and <code>FlagSync</code> in Python, gain
+<code>invert_start</code> for the reading, and <code>Line::new</code>,
+<code>Line::of</code> and <code>level_inverted_bit</code> in Rust take
+it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>)</li>
+<li>A <code>VariableFrameStream</code> with an <code>AutoInvert</code>,
+which tcs-xtce ignored, is refused as not implemented: leave out the
+<code>AutoInvert</code>. An <code>InvertAlgorithm</code> in one was
+refused as invalid; it is now refused with its <code>AutoInvert</code>,
+as not implemented. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>)</li>
+<li>A <code>CustomStream</code> whose <code>pcmType</code> isn’t
+<code>NRZL</code>, or whose <code>inverted</code> is <code>true</code>,
+which tcs-xtce ignored, is refused as not implemented: decode the line
+code and any inversion in its <code>DecodingAlgorithm</code>. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>)</li>
 <li>The run-time codec’s store keeps, of a parameter a packet holds more
 than once, the value instance 0 is (contradictory 28, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the

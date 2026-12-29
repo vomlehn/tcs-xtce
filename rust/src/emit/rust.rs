@@ -35,19 +35,20 @@ use super::common::{
     eng_bounds, field_comment, field_range, fixed_array, flt, format_fields,
     has_inputs, header_lines, hex_items, hook_doc, ident, ignores_trailing,
     inputs, inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
-    inverter_inputs, invertible, items_hooks, late_requires, lit_f64, lit_int,
-    lit_truth, lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
-    monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
-    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
-    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
-    seek_call, single, site_alarm_summary, site_level_summary, site_state,
-    size_args, skipped_by, starts_full, str_cap, stream_algorithm, stream_doc,
-    stream_fn, stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
-    unscaled_time, used_checked_name, validity_inputs, validity_of,
-    wire_region, withholds, Doc, FormatValue, IntRole, IntWidth, Lang, Place,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    MONITOR_FAILS, MONITOR_PARAMS,
+    invert_gives, inverter_inputs, invertible, items_hooks, late_requires,
+    lit_f64, lit_int, lit_truth, lsb_bytes, mark, mask_hex, math_op,
+    math_value, member_sources, monitor_summary, notes, num_lit, num_str,
+    ordering, outward, past_type, patched_at, pattern_name, pick_words,
+    post_place, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, single, site_alarm_summary,
+    site_level_summary, site_state, size_args, skipped_by, starts_full,
+    str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
+    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
+    used_checked_name, validity_inputs, validity_of, wire_region, withholds,
+    Doc, FormatValue, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
+    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, MONITOR_FAILS,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -3973,6 +3974,7 @@ impl<'m> RustEmitter<'m> {
                     ("pcm", format!("pk::Pcm::{pcm}")),
                     ("inverted", tf(st.inverted).into()),
                     ("invert_bits", tf(st.invert_bits).into()),
+                    ("invert_start", tf(st.invert_start).into()),
                 ]
             } else {
                 self.line("pub const SPEC: pk::FlagSpec = pk::FlagSpec {", 1);
@@ -3983,6 +3985,7 @@ impl<'m> RustEmitter<'m> {
                     ("pcm", format!("pk::Pcm::{pcm}")),
                     ("inverted", tf(st.inverted).into()),
                     ("invert_bits", tf(st.invert_bits).into()),
+                    ("invert_start", tf(st.invert_start).into()),
                 ]
             };
             for (name, v) in fields {
@@ -4029,10 +4032,10 @@ impl<'m> RustEmitter<'m> {
                     )
                 } else {
                     format!(
-                        "The InvertAlgorithm `{}` of stream `{}`: what a bit \
-                         is \
-                         once AutoInvert has inverted the stream.",
-                        x.inverter, x.key
+                        "The InvertAlgorithm `{}` of stream `{}`: {}.",
+                        x.inverter,
+                        x.key,
+                        invert_gives(x)
                     )
                 };
                 (stream_fn(k, x), text)

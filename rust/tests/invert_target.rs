@@ -6,7 +6,16 @@
 //! decoded. Each reading is tried in the run-time codec and in the
 //! generated C and Python, on an inverted NRZ-M stream and on a Bi-phase-M
 //! stream with an AutoInvert, and the generated Rust is checked to give
-//! the runtime the reading, which the runtime's own tests try.
+//! the runtime the reading, which the runtime's own tests try. So is what
+//! an InvertAlgorithm is given under each: a level or a decoded bit.
+//!
+//! Then `--resolve-open start-level` (undefined 184), whether inverting
+//! an NRZ-M or NRZ-S stream's levels inverts its starting level too: its
+//! `reject`, `after-inversion` and `before-inversion`, the same way.
+//!
+//! Last, the streams tcs-xtce refuses as not implemented, each in a test
+//! of its own: an AutoInvert on a VariableFrameStream, and a CustomStream
+//! with a line code or an inversion.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -16,7 +25,7 @@ mod support;
 use std::sync::Arc;
 use support::run_c;
 use tcs_xtce::emit::{c, python, rust};
-use tcsxtce_parse::dynxtce::{self, Resolutions};
+use tcsxtce_parse::dynxtce::{self, Algorithm, Resolutions};
 use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
@@ -94,22 +103,22 @@ fn doc(attrs: &str, extra: &str) -> String {
     ))
 }
 
-/// Gives a document with one variable frame stream, V, with an
-/// AutoInvert, which inverts nothing on a variable stream.
+/// Gives a document with one variable frame stream, V.
 ///
 /// # Arguments
 ///
 /// * `attrs` - The stream's `pcmType` and `inverted`, as attributes.
+/// * `extra` - What goes in its SyncStrategy before the Flag.
 ///
 /// # Returns
 ///
 /// The document.
-fn variable(attrs: &str) -> String {
+fn variable(attrs: &str, extra: &str) -> String {
     doc_with(&format!(
         r#"
       <VariableFrameStream name="V" {attrs}>
         <ContainerRef containerRef="Frame"/>
-        <SyncStrategy><AutoInvert/><Flag/></SyncStrategy>
+        <SyncStrategy>{extra}<Flag/></SyncStrategy>
       </VariableFrameStream>"#
     ))
 }
@@ -278,7 +287,9 @@ fn cases(auto: bool) -> Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     }
 }
 
-/// Gives the flags of a reading.
+/// Gives the flags of a reading of invert-target, with
+/// `start-level:after-inversion`, which the streams of [`cases`] read as
+/// `before-inversion` does, as their first bit is in no frame.
 ///
 /// # Arguments
 ///
@@ -288,7 +299,162 @@ fn cases(auto: bool) -> Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> {
 ///
 /// The `--resolve-open` value, never freed, as the test options need.
 fn flags(target: &str) -> &'static str {
-    Box::leak(format!("{SYNC},invert-target:{target}").into_boxed_str())
+    leak(format!(
+        "{SYNC},invert-target:{target},start-level:after-inversion"
+    ))
+}
+
+/// Keeps a string for the rest of the run, as the test options need.
+///
+/// # Arguments
+///
+/// * `s` - The string.
+///
+/// # Returns
+///
+/// The string, never freed.
+fn leak(s: String) -> &'static str {
+    Box::leak(s.into_boxed_str())
+}
+
+/// Gives bytes as hexadecimal text, two digits each.
+///
+/// # Arguments
+///
+/// * `bytes` - The bytes.
+///
+/// # Returns
+///
+/// The text.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Pushes each of several streams of bytes through a new stream `/Inv/Inv`
+/// of the run-time codec.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - The `--resolve-open` readings.
+/// * `data`   - Each stream of bytes.
+/// * `invert` - The function of the InvertAlgorithm One, if the stream
+///              has one.
+///
+/// # Returns
+///
+/// The frames each stream of bytes gives, as hexadecimal text.
+fn runtime_frames(
+    text: &str,
+    flags: &str,
+    data: &[Vec<u8>],
+    invert: Option<fn(u8) -> u8>,
+) -> Vec<String> {
+    let r = Resolutions::parse(flags.split(',')).unwrap();
+    let mut m =
+        dynxtce::Mission::read_from_with([("inv.xtce", text.as_bytes())], &r)
+            .unwrap_or_else(|e| panic!("{flags}: {e}"));
+    if let Some(f) = invert {
+        m.set_algorithm("One", Algorithm::bit_invert(f)).unwrap();
+    }
+    let m = Arc::new(m);
+    data.iter()
+        .map(|d| {
+            let mut s = m.stream("/Inv/Inv").unwrap();
+            let mut got = Vec::new();
+            s.push(d, |frame| got.extend_from_slice(frame));
+            hex(&got)
+        })
+        .collect()
+}
+
+/// Pushes each of several streams of bytes through a new stream `/Inv/Inv`
+/// of the generated C.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - The `--resolve-open` readings.
+/// * `data`   - Each stream of bytes.
+/// * `invert` - The body of the C function of the InvertAlgorithm One,
+///              given `b`, if the stream has one.
+///
+/// # Returns
+///
+/// The frames each stream of bytes gives, as hexadecimal text; `None` if
+/// there is no C compiler.
+fn c_frames(
+    text: &str,
+    flags: &'static str,
+    data: &[Vec<u8>],
+    invert: Option<&str>,
+) -> Option<Vec<String>> {
+    let m = compile_with(&[text], &Options::current(flags));
+    let code = c::emit(&m, "inv.xtce", Some("sat_")).unwrap();
+    let mut main = String::from(
+        "static void show(void* ctx, const uint8_t* f, size_t n) {\n\
+         \t(void)ctx;\n\tfor (size_t i = 0; i < n; i++)\n\
+         \t\tprintf(\"%02x\", f[i]);\n}\n\n",
+    );
+    let init = match invert {
+        Some(body) => {
+            main.push_str(&format!(
+                "static uint8_t one(uint8_t b) {{\n\t(void)b;\n\t{body}\n}}\n\n"
+            ));
+            "sat_InvStream_init(&s, one)"
+        }
+        None => "sat_InvStream_init(&s)",
+    };
+    main.push_str("int main(void) {\n");
+    for d in data {
+        let bytes: Vec<String> =
+            d.iter().map(|b| format!("{b:#04x}")).collect();
+        main.push_str(&format!(
+            "\t{{\n\t\tstatic const uint8_t d[] = {{{}}};\n\
+             \t\tsat_InvStream s;\n\t\t{init};\n\
+             \t\tsat_InvStream_push(&s, d, sizeof d, show, NULL);\n\
+             \t\tprintf(\"\\n\");\n\t}}\n",
+            bytes.join(", ")
+        ));
+    }
+    main.push_str("\treturn 0;\n}\n");
+    let got = run_c(&code, &main)?;
+    Some(got.lines().map(str::to_owned).collect())
+}
+
+/// Pushes each of several streams of bytes through a new stream `/Inv/Inv`
+/// of the generated Python.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `flags`  - The `--resolve-open` readings.
+/// * `data`   - Each stream of bytes.
+/// * `invert` - The Python expression of the function of the
+///              InvertAlgorithm One, if the stream has one.
+///
+/// # Returns
+///
+/// The frames each stream of bytes gives, as hexadecimal text; `None` if
+/// there is no Python.
+fn python_frames(
+    text: &str,
+    flags: &'static str,
+    data: &[Vec<u8>],
+    invert: Option<&str>,
+) -> Option<Vec<String>> {
+    let mut script = String::from("import sat\n");
+    for d in data {
+        script.push_str(&format!(
+            "s = sat.InvStream({})\n\
+             print(b''.join(s.push(bytes({d:?}))).hex())\n",
+            invert.unwrap_or("")
+        ));
+    }
+    let m = compile_with(&[text], &Options::current(flags));
+    let code = python::emit(&m, "inv.xtce").unwrap();
+    let out = support::run_python(&code, &script)?;
+    Some(out.lines().map(str::to_owned).collect())
 }
 
 /// Reads a document with readings, and gives the refusal.
@@ -374,10 +540,11 @@ fn reject_takes_what_the_readings_agree_on() {
         let m = compile_with(&[&d], &Options::current(SYNC));
         assert!(!m.streams[0].get(&m.recs).invert_bits);
     }
-    // A variable stream's AutoInvert inverts nothing, but its inverted
-    // does.
-    compile_with(&[&variable(r#"pcmType="NRZM""#)], &Options::current(SYNC));
-    let got = refusal(&variable(r#"pcmType="NRZM" inverted="true""#), SYNC);
+    // A variable stream's inverted inverts it.
+    let plain = variable(r#"pcmType="NRZM""#, "");
+    compile_with(&[&plain], &Options::current(SYNC));
+    let inverted = variable(r#"pcmType="NRZM" inverted="true""#, "");
+    let got = refusal(&inverted, SYNC);
     assert!(
         got.contains("pcmType=\"NRZM\" with inverted=\"true\","),
         "{got}"
@@ -401,26 +568,45 @@ fn the_readings_set_what_the_runtime_inverts() {
     }
 }
 
+/// Gives what each of [`cases`] gives under a reading of invert-target.
+///
+/// # Arguments
+///
+/// * `auto`   - Whether the document is [`biphase_m_auto`].
+/// * `target` - The reading.
+///
+/// # Returns
+///
+/// The frames of each case, as hexadecimal text.
+fn wanted(auto: bool, target: &str) -> Vec<String> {
+    cases(auto)
+        .into_iter()
+        .map(|(_, levels, bits)| {
+            hex(if target == "levels" { &levels } else { &bits })
+        })
+        .collect()
+}
+
+/// The streams of bytes of [`cases`].
+///
+/// # Arguments
+///
+/// * `auto` - Whether the document is [`biphase_m_auto`].
+///
+/// # Returns
+///
+/// Each stream of bytes.
+fn data_of(auto: bool) -> Vec<Vec<u8>> {
+    cases(auto).into_iter().map(|(d, _, _)| d).collect()
+}
+
 #[test]
 fn the_run_time_codec_inverts_as_its_readings_say() {
     for target in ["levels", "decoded-bits"] {
         let f = flags(target);
-        let r = Resolutions::parse(f.split(',')).unwrap();
         for (d, auto, name) in docs() {
-            let m = Arc::new(
-                dynxtce::Mission::read_from_with(
-                    [("inv.xtce", d.as_bytes())],
-                    &r,
-                )
-                .unwrap_or_else(|e| panic!("{f}: {e}")),
-            );
-            for (data, levels, bits) in cases(auto) {
-                let mut s = m.stream("/Inv/Inv").unwrap();
-                let mut got = Vec::new();
-                s.push(&data, |frame| got.extend_from_slice(frame));
-                let want = if target == "levels" { levels } else { bits };
-                assert_eq!(got, want, "{name}, {target}");
-            }
+            let got = runtime_frames(&d, f, &data_of(auto), None);
+            assert_eq!(got, wanted(auto, target), "{name}, {target}");
         }
     }
 }
@@ -430,36 +616,10 @@ fn the_generated_c_inverts_as_its_readings_say() {
     for target in ["levels", "decoded-bits"] {
         let f = flags(target);
         for (d, auto, name) in docs() {
-            let m = compile_with(&[&d], &Options::current(f));
-            let code = c::emit(&m, "inv.xtce", Some("sat_")).unwrap();
-            let mut main = String::from(
-                "static void show(void* ctx, const uint8_t* f, size_t n) {\n\
-                 \t(void)ctx;\n\tfor (size_t i = 0; i < n; i++)\n\
-                 \t\tprintf(\"%02x\", f[i]);\n}\n\nint main(void) {\n",
-            );
-            for (data, _, _) in cases(auto) {
-                let bytes: Vec<String> =
-                    data.iter().map(|b| format!("{b:#04x}")).collect();
-                main.push_str(&format!(
-                    "\t{{\n\t\tstatic const uint8_t d[] = {{{}}};\n\
-                     \t\tsat_InvStream s;\n\t\tsat_InvStream_init(&s);\n\
-                     \t\tsat_InvStream_push(&s, d, sizeof d, show, NULL);\n\
-                     \t\tprintf(\"\\n\");\n\t}}\n",
-                    bytes.join(", ")
-                ));
-            }
-            main.push_str("\treturn 0;\n}\n");
-            let Some(got) = run_c(&code, &main) else {
+            let Some(got) = c_frames(&d, f, &data_of(auto), None) else {
                 return;
             };
-            let want: Vec<String> = cases(auto)
-                .into_iter()
-                .map(|(_, levels, bits)| {
-                    let w = if target == "levels" { levels } else { bits };
-                    w.iter().map(|b| format!("{b:02x}")).collect()
-                })
-                .collect();
-            assert_eq!(got.lines().collect::<Vec<_>>(), want, "{name}, {f}");
+            assert_eq!(got, wanted(auto, target), "{name}, {f}");
         }
     }
 }
@@ -469,26 +629,373 @@ fn the_generated_python_inverts_as_its_readings_say() {
     for target in ["levels", "decoded-bits"] {
         let f = flags(target);
         for (d, auto, name) in docs() {
-            let mut script = String::from("import sat\n");
-            for (data, _, _) in cases(auto) {
-                script.push_str(&format!(
-                    "s = sat.InvStream()\n\
-                     print(b''.join(s.push(bytes({data:?}))).hex())\n"
-                ));
-            }
-            let m = compile_with(&[&d], &Options::current(f));
-            let code = python::emit(&m, "inv.xtce").unwrap();
-            let Some(out) = support::run_python(&code, &script) else {
+            let Some(got) = python_frames(&d, f, &data_of(auto), None) else {
                 return;
             };
-            let want: Vec<String> = cases(auto)
-                .into_iter()
-                .map(|(_, levels, bits)| {
-                    let w = if target == "levels" { levels } else { bits };
-                    w.iter().map(|b| format!("{b:02x}")).collect()
-                })
-                .collect();
-            assert_eq!(out.lines().collect::<Vec<_>>(), want, "{name}, {f}");
+            assert_eq!(got, wanted(auto, target), "{name}, {f}");
         }
+    }
+}
+
+/// A Bi-phase-M stream whose AutoInvert has the InvertAlgorithm One,
+/// looking for the pattern 00, and bytes that hold no run of eight zeros
+/// once decoded, so that the stream is inverted after 48 bits searched.
+/// One gives 1 for whatever it is given: under invert-target:levels each
+/// level of the line, which makes every level 1, so no change of level
+/// and every bit 0, and the pattern is found; under decoded-bits each
+/// bit, which makes every bit 1, and it isn't.
+///
+/// # Returns
+///
+/// The document, and the stream of bytes.
+fn invert_algorithm_case() -> (String, Vec<Vec<u8>>) {
+    let d = doc_with(
+        r#"
+      <FixedFrameStream name="Inv" frameLengthInBits="16"
+                        pcmType="BiPhaseM">
+        <ContainerRef containerRef="Frame"/>
+        <SyncStrategy verifyToLockGoodFrames="2"
+                      checkToLockGoodFrames="1">
+          <AutoInvert badFramesToAutoInvert="3">
+            <InvertAlgorithm name="One"/>
+          </AutoInvert>
+          <SyncPattern pattern="00" patternLengthInBits="8"/>
+        </SyncStrategy>
+      </FixedFrameStream>"#,
+    );
+    (d, vec![biphase_m(&bits_of(&[0xaa; 16]))])
+}
+
+/// Checks what an InvertAlgorithm given levels, under invert-target:levels,
+/// and given decoded bits, under decoded-bits, makes of the stream of
+/// [`invert_algorithm_case`]: frames of zeros, and none.
+///
+/// # Arguments
+///
+/// * `target` - The reading.
+/// * `got`    - The frames the stream gave, as hexadecimal text.
+fn check_invert_algorithm(target: &str, got: &[String]) {
+    assert_eq!(got.len(), 1, "{target}");
+    if target == "levels" {
+        assert!(!got[0].is_empty(), "levels: no frames");
+        assert!(got[0].bytes().all(|c| c == b'0'), "levels: {}", got[0]);
+    } else {
+        assert_eq!(got[0], "", "{target}");
+    }
+}
+
+#[test]
+fn the_run_time_codec_gives_an_invert_algorithm_levels_or_bits() {
+    let (d, data) = invert_algorithm_case();
+    for target in ["levels", "decoded-bits"] {
+        let got = runtime_frames(&d, flags(target), &data, Some(|_| 1));
+        check_invert_algorithm(target, &got);
+    }
+}
+
+#[test]
+fn the_generated_c_gives_an_invert_algorithm_levels_or_bits() {
+    let (d, data) = invert_algorithm_case();
+    for target in ["levels", "decoded-bits"] {
+        let one = Some("return 1;");
+        let Some(got) = c_frames(&d, flags(target), &data, one) else {
+            return;
+        };
+        check_invert_algorithm(target, &got);
+    }
+}
+
+#[test]
+fn the_generated_python_gives_an_invert_algorithm_levels_or_bits() {
+    let (d, data) = invert_algorithm_case();
+    for target in ["levels", "decoded-bits"] {
+        let one = Some("lambda b: 1");
+        let Some(got) = python_frames(&d, flags(target), &data, one) else {
+            return;
+        };
+        check_invert_algorithm(target, &got);
+    }
+}
+
+/// The frames of the start-level tests: each two bytes, the sync pattern
+/// A5 and a byte of data, the first pattern at the stream's first bit.
+const START_FRAMES: [u8; 8] = [0xa5, 0x11, 0xa5, 0x22, 0xa5, 0x33, 0xa5, 0x44];
+
+/// Codes bits as NRZ-M levels, a one a change of level, from level 0.
+///
+/// # Arguments
+///
+/// * `bits` - The bits.
+///
+/// # Returns
+///
+/// The levels, packed into bytes.
+fn nrzm(bits: &[u8]) -> Vec<u8> {
+    let mut level = 0;
+    let levels: Vec<u8> = bits
+        .iter()
+        .map(|b| {
+            level ^= b;
+            level
+        })
+        .collect();
+    pack(&levels)
+}
+
+/// Gives the flags of a reading of start-level, with
+/// `invert-target:levels`, under which it is reached.
+///
+/// # Arguments
+///
+/// * `start` - The start-level reading.
+///
+/// # Returns
+///
+/// The `--resolve-open` value, never freed, as the test options need.
+fn start_flags(start: &str) -> &'static str {
+    leak(format!("{SYNC},invert-target:levels,start-level:{start}"))
+}
+
+/// The bytes the start-level tests push: [`START_FRAMES`] coded as NRZ-M
+/// from level 0, put on the line uninverted. Read as an inverted stream,
+/// `before-inversion` inverts the starting level with the line's, which
+/// leaves every bit as it was, and finds the first three frames;
+/// `after-inversion` decodes the first bit against 0 after the
+/// inversion, which complements it, so the first pattern, 25, isn't
+/// found, and nor is the first frame.
+///
+/// # Returns
+///
+/// The stream of bytes, and the frames each reading finds, as
+/// hexadecimal text: `before-inversion`'s, then `after-inversion`'s.
+fn start_case() -> (Vec<Vec<u8>>, String, String) {
+    let data = vec![nrzm(&bits_of(&START_FRAMES))];
+    (data, hex(&START_FRAMES[..6]), hex(&START_FRAMES[2..6]))
+}
+
+/// The inverted NRZ-M stream of the start-level tests, which locks on two
+/// patterns in a row.
+///
+/// # Returns
+///
+/// Its document.
+fn start_doc() -> String {
+    doc(r#"pcmType="NRZM" inverted="true""#, "")
+}
+
+#[test]
+fn start_level_reject_refuses_where_the_readings_differ() {
+    let flags = leak(format!("{SYNC},invert-target:levels"));
+    let got = refusal(&start_doc(), flags);
+    assert!(got.contains("/Inv/Inv"), "{got}");
+    assert!(
+        got.contains("pcmType=\"NRZM\" with inverted=\"true\""),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 184)"), "{got}");
+    assert!(got.contains("start-level:reject rejects it"), "{got}");
+    assert!(got.contains("after-inversion, before-inversion"), "{got}");
+    // An AutoInvert inverts the levels too, and NRZ-S has a starting
+    // level as NRZ-M does.
+    let auto = doc(
+        r#"pcmType="NRZS""#,
+        r#"<AutoInvert badFramesToAutoInvert="3"/>"#,
+    );
+    let got = refusal(&auto, flags);
+    assert!(
+        got.contains("pcmType=\"NRZS\" with an AutoInvert,"),
+        "{got}"
+    );
+    // A variable stream has a starting level too.
+    let v = variable(r#"pcmType="NRZS" inverted="true""#, "");
+    let got = refusal(&v, flags);
+    assert!(got.contains("(undefined 184)"), "{got}");
+    // tcs-xtce 0 left the starting level 0 after the inversion.
+    let r = Resolutions::parse(["start-level:tcsxtce-0"]).unwrap();
+    assert_eq!(r.get("start-level"), "after-inversion");
+    let pinned = leak(format!("all:tcsxtce-0,{SYNC},invert-target:levels"));
+    let m = compile_with(&[&start_doc()], &Options::current(pinned));
+    assert!(!m.streams[0].get(&m.recs).invert_start);
+}
+
+#[test]
+fn start_level_reject_takes_what_the_readings_agree_on() {
+    let flags = leak(format!("{SYNC},invert-target:levels"));
+    let auto = r#"<AutoInvert badFramesToAutoInvert="3"/>"#;
+    let fine = [
+        // No starting level.
+        doc(r#"pcmType="NRZL" inverted="true""#, auto),
+        doc(r#"pcmType="BiPhaseM" inverted="true""#, auto),
+        // Nothing is inverted.
+        doc(r#"pcmType="NRZM""#, ""),
+        doc(r#"pcmType="NRZS" inverted="false""#, ""),
+    ];
+    for d in &fine {
+        let m = compile_with(&[d], &Options::current(flags));
+        assert!(!m.streams[0].get(&m.recs).invert_start);
+    }
+    // Under decoded-bits no level is inverted.
+    let bits = leak(format!("{SYNC},invert-target:decoded-bits"));
+    let m = compile_with(&[&start_doc()], &Options::current(bits));
+    assert!(!m.streams[0].get(&m.recs).invert_start);
+}
+
+#[test]
+fn the_start_level_readings_set_what_the_runtime_inverts() {
+    for (start, invert) in
+        [("before-inversion", true), ("after-inversion", false)]
+    {
+        let m = compile_with(
+            &[&start_doc()],
+            &Options::current(start_flags(start)),
+        );
+        assert_eq!(m.streams[0].get(&m.recs).invert_start, invert, "{start}");
+        // The generated Rust gives the runtime the reading.
+        let code = rust::emit(&m, "inv.xtce", false);
+        assert!(
+            code.contains(&format!("invert_start: {invert},")),
+            "{start}"
+        );
+    }
+}
+
+#[test]
+fn the_run_time_codec_starts_as_its_readings_say() {
+    let (data, before, after) = start_case();
+    for (start, want) in
+        [("before-inversion", before), ("after-inversion", after)]
+    {
+        let got = runtime_frames(&start_doc(), start_flags(start), &data, None);
+        assert_eq!(got, [want], "{start}");
+    }
+}
+
+#[test]
+fn the_generated_c_starts_as_its_readings_say() {
+    let (data, before, after) = start_case();
+    for (start, want) in
+        [("before-inversion", before), ("after-inversion", after)]
+    {
+        let Some(got) = c_frames(&start_doc(), start_flags(start), &data, None)
+        else {
+            return;
+        };
+        assert_eq!(got, [want], "{start}");
+    }
+}
+
+#[test]
+fn the_generated_python_starts_as_its_readings_say() {
+    let (data, before, after) = start_case();
+    for (start, want) in
+        [("before-inversion", before), ("after-inversion", after)]
+    {
+        let f = start_flags(start);
+        let Some(got) = python_frames(&start_doc(), f, &data, None) else {
+            return;
+        };
+        assert_eq!(got, [want], "{start}");
+    }
+}
+
+/// Reads a document in the run-time codec, and gives the refusal.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The refusal's text.
+fn runtime_refusal(text: &str) -> String {
+    let r = Resolutions::parse(SYNC.split(',')).unwrap();
+    match dynxtce::Mission::read_from_with([("inv.xtce", text.as_bytes())], &r)
+    {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("read"),
+    }
+}
+
+#[test]
+fn an_auto_invert_on_a_variable_stream_is_not_implemented() {
+    let d = variable("", r#"<AutoInvert badFramesToAutoInvert="3"/>"#);
+    for got in [refusal(&d, SYNC), runtime_refusal(&d)] {
+        assert!(got.contains("/Inv/V"), "{got}");
+        assert!(got.contains("has an AutoInvert"), "{got}");
+        assert!(got.contains("VariableFrameStream"), "{got}");
+        assert!(got.contains("Not implemented"), "{got}");
+        assert!(got.contains("leave out the AutoInvert"), "{got}");
+    }
+}
+
+#[test]
+fn an_invert_algorithm_on_a_variable_stream_is_not_implemented() {
+    let d = variable(
+        "",
+        r#"<AutoInvert><InvertAlgorithm name="One"/></AutoInvert>"#,
+    );
+    let got = refusal(&d, SYNC);
+    assert!(got.contains("has an AutoInvert"), "{got}");
+}
+
+/// Gives a document with a CustomStream C, which decodes into the fixed
+/// stream Inv.
+///
+/// # Arguments
+///
+/// * `attrs` - The CustomStream's `pcmType` and `inverted`, as
+///             attributes.
+///
+/// # Returns
+///
+/// The document.
+fn custom(attrs: &str) -> String {
+    doc_with(&format!(
+        r#"
+      <CustomStream name="C" encodedStreamRef="C" decodedStreamRef="Inv"
+                    {attrs}>
+        <EncodingAlgorithm name="E"/>
+        <DecodingAlgorithm name="D"/>
+      </CustomStream>
+      <FixedFrameStream name="Inv" frameLengthInBits="16">
+        <ContainerRef containerRef="Frame"/>
+        <SyncStrategy>
+          <SyncPattern pattern="A5" patternLengthInBits="8"/>
+        </SyncStrategy>
+      </FixedFrameStream>"#
+    ))
+}
+
+#[test]
+fn a_custom_stream_with_a_line_code_is_not_implemented() {
+    let d = custom(r#"pcmType="NRZM""#);
+    for got in [refusal(&d, SYNC), runtime_refusal(&d)] {
+        assert!(got.contains("/Inv/C"), "{got}");
+        assert!(
+            got.contains("a CustomStream with pcmType=\"NRZM\","),
+            "{got}"
+        );
+        assert!(got.contains("Not implemented"), "{got}");
+        assert!(got.contains("leave out pcmType and inverted"), "{got}");
+    }
+}
+
+#[test]
+fn an_inverted_custom_stream_is_not_implemented() {
+    let d = custom(r#"inverted="true""#);
+    for got in [refusal(&d, SYNC), runtime_refusal(&d)] {
+        assert!(
+            got.contains("a CustomStream with inverted=\"true\","),
+            "{got}"
+        );
+    }
+}
+
+#[test]
+fn a_custom_stream_with_the_default_line_is_read() {
+    // NRZ-L, not inverted, passes the bytes on as they are, as tcs-xtce
+    // does, whether written or not.
+    for attrs in ["", r#"pcmType="NRZL" inverted="false""#] {
+        compile_with(&[&custom(attrs)], &Options::current(SYNC));
     }
 }

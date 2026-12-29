@@ -1183,11 +1183,14 @@ fn stream_decode(
 ///
 /// * `f`   - The function.
 /// * `x`   - Its algorithm's Constants, or `None` for one without.
-/// * `bit` - The bit.
+/// * `bit` - The decoded bit, under `--resolve-open
+///           invert-target:decoded-bits`, or the level of the line, under
+///           `levels`.
 ///
 /// # Returns
 ///
-/// The bit it stands for; its complement if the function raised.
+/// The bit, or the level, it stands for; its complement if the function
+/// raised.
 fn bit_invert(f: &Py<PyAny>, x: Option<&xd::Inputs<'_>>, bit: u8) -> u8 {
     attach(f, |g| call_with(g, x, (bit,))?.extract()).unwrap_or(bit ^ 1)
 }

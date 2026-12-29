@@ -4674,6 +4674,11 @@ typedef struct xtce_pk_line {
 	 * invert-target reads it: the decoded bits when true (decoded-bits),
 	 * the levels before decoding when false (levels). */
 	bool invert_bits;
+	/* Whether inverting the levels inverts an NRZM or NRZS stream's
+	 * starting level, 0, too, as --resolve-open
+	 * start-level:before-inversion reads it, not leaves it 0 after the
+	 * inversion (after-inversion). */
+	bool invert_start;
 	/* The level before, for NRZM and NRZS, after any inversion of the
 	 * levels. */
 	uint8_t prev;
@@ -4730,6 +4735,11 @@ typedef struct xtce_pk_frame_spec {
 	 * invert-target reads it: the decoded bits when true (decoded-bits),
 	 * the levels before decoding when false (levels). */
 	bool invert_bits;
+	/* Whether inverting the levels inverts an NRZM or NRZS stream's
+	 * starting level, 0, too (--resolve-open
+	 * start-level:before-inversion), not leaves it 0 after the inversion
+	 * (after-inversion). */
+	bool invert_start;
 } xtce_pk_frame_spec;
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
@@ -4954,6 +4964,11 @@ typedef struct xtce_pk_flag_spec {
 	 * invert-target:decoded-bits), not inverts the levels before
 	 * decoding (levels). */
 	bool invert_bits;
+	/* Whether inverting the levels inverts an NRZM or NRZS stream's
+	 * starting level, 0, too (--resolve-open
+	 * start-level:before-inversion), not leaves it 0 after the inversion
+	 * (after-inversion). */
+	bool invert_start;
 } xtce_pk_flag_spec;
 
 /* Finds the frames of a VariableFrameStream in a stream of bytes: frames lie
@@ -15035,8 +15050,8 @@ typedef void (*xtce_dyn_stream_decode_in_fn)(void* ctx,
  *
  * @param ctx     The context.
  * @param inputs  The inputs, valid during the call.
- * @param bit     A bit.
- * @return        The bit it stands for. */
+ * @param bit     A bit, or a level, as for xtce_dyn_bit_invert_fn.
+ * @return        The bit, or the level, it stands for. */
 typedef uint8_t (*xtce_dyn_bit_invert_in_fn)(void* ctx,
 					     const xtce_dyn_inputs* inputs,
 					     uint8_t bit);

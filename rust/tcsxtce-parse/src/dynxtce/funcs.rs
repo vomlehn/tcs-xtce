@@ -41,8 +41,10 @@ pub type TimeToFn = dyn Fn(f64, &mut [u8]) -> Option<usize> + Send + Sync;
 /// A CustomStream's DecodingAlgorithm: gives the function given the bytes
 /// it decodes from those it is given.
 pub type StreamDecodeFn = dyn Fn(&[u8], &mut dyn FnMut(&[u8])) + Send + Sync;
-/// A stream's InvertAlgorithm: what a bit is once AutoInvert has inverted
-/// the stream.
+/// A stream's InvertAlgorithm: once AutoInvert has inverted the stream,
+/// what a decoded bit is under `--resolve-open invert-target:decoded-bits`,
+/// or what a level of the line is, before the levels are decoded, under
+/// `levels`.
 pub type BitInvertFn = dyn Fn(u8) -> u8 + Send + Sync;
 /// A [`ChecksumFn`] whose algorithm has inputs, given them first.
 pub type ChecksumInFn =
@@ -262,7 +264,8 @@ impl Algorithm {
     ///
     /// # Arguments
     ///
-    /// * `f` - What a bit is once AutoInvert has inverted the stream.
+    /// * `f` - What a bit or a level is once AutoInvert has inverted the
+    ///         stream, as [`BitInvertFn`] says.
     ///
     /// # Returns
     ///
@@ -385,8 +388,8 @@ impl Algorithm {
     ///
     /// # Arguments
     ///
-    /// * `f` - What a bit is once AutoInvert has inverted the stream,
-    ///         given the Constants first.
+    /// * `f` - What a bit or a level is once AutoInvert has inverted the
+    ///         stream, as [`BitInvertFn`] says, given the Constants first.
     ///
     /// # Returns
     ///

@@ -231,6 +231,11 @@ impl FrameSync {
     ///                     the decoded bits (`--resolve-open
     ///                     invert-target:decoded-bits`), not invert the
     ///                     levels before decoding (`levels`).
+    /// * `invert_start`  - Whether inverting the levels inverts an NRZ-M
+    ///                     or NRZ-S stream's starting level too
+    ///                     (`--resolve-open
+    ///                     start-level:before-inversion`), not leaves it 0
+    ///                     after the inversion (`after-inversion`).
     ///
     /// # Returns
     ///
@@ -244,7 +249,8 @@ impl FrameSync {
     #[pyo3(signature = (frame_bits, pattern, mask, pattern_bits, location,
                         max_errors, aperture, verify, check, invert_after,
                         pcm = "NRZL", inverted = false, invert_fails = 0,
-                        invert_revert = false, invert_bits = false))]
+                        invert_revert = false, invert_bits = false,
+                        invert_start = false))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         frame_bits: usize,
@@ -262,6 +268,7 @@ impl FrameSync {
         invert_fails: u32,
         invert_revert: bool,
         invert_bits: bool,
+        invert_start: bool,
     ) -> PyResult<Self> {
         let spec = pk::FrameSpec {
             frame_bits,
@@ -279,6 +286,7 @@ impl FrameSync {
             pcm: pcm_of(pcm)?,
             inverted,
             invert_bits,
+            invert_start,
         };
         let bits = vec![0u8; spec.kept_bits()];
         let frame = vec![0u8; frame_bits.div_ceil(8)];
@@ -344,15 +352,20 @@ impl FlagSync {
     ///
     /// # Arguments
     ///
-    /// * `flag_bits`   - The flag's run of bits.
-    /// * `flag_ones`   - Whether the run is of ones, else zeros.
-    /// * `max_bits`    - The most bits a frame may have.
-    /// * `pcm`         - The stream's PCM type.
-    /// * `inverted`    - Whether the stream is inverted.
-    /// * `invert_bits` - Whether `inverted` complements the decoded bits
-    ///                   (`--resolve-open invert-target:decoded-bits`),
-    ///                   not inverts the levels before decoding
-    ///                   (`levels`).
+    /// * `flag_bits`    - The flag's run of bits.
+    /// * `flag_ones`    - Whether the run is of ones, else zeros.
+    /// * `max_bits`     - The most bits a frame may have.
+    /// * `pcm`          - The stream's PCM type.
+    /// * `inverted`     - Whether the stream is inverted.
+    /// * `invert_bits`  - Whether `inverted` complements the decoded bits
+    ///                    (`--resolve-open invert-target:decoded-bits`),
+    ///                    not inverts the levels before decoding
+    ///                    (`levels`).
+    /// * `invert_start` - Whether inverting the levels inverts an NRZ-M or
+    ///                    NRZ-S stream's starting level too
+    ///                    (`--resolve-open start-level:before-inversion`),
+    ///                    not leaves it 0 after the inversion
+    ///                    (`after-inversion`).
     ///
     /// # Returns
     ///
@@ -364,7 +377,8 @@ impl FlagSync {
     /// than 2 bits.
     #[new]
     #[pyo3(signature = (flag_bits, flag_ones, max_bits, pcm = "NRZL",
-                        inverted = false, invert_bits = false))]
+                        inverted = false, invert_bits = false,
+                        invert_start = false))]
     fn new(
         flag_bits: u32,
         flag_ones: bool,
@@ -372,6 +386,7 @@ impl FlagSync {
         pcm: &str,
         inverted: bool,
         invert_bits: bool,
+        invert_start: bool,
     ) -> PyResult<Self> {
         if flag_bits < 2 {
             return Err(PyValueError::new_err("a flag of fewer than 2 bits"));
@@ -383,6 +398,7 @@ impl FlagSync {
             pcm: pcm_of(pcm)?,
             inverted,
             invert_bits,
+            invert_start,
         };
         let bits = vec![0u8; spec.kept_bits()];
         let frame = vec![0u8; (max_bits + 8) / 8];

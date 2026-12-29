@@ -177,8 +177,15 @@ pub struct Line {
     /// true (`decoded-bits`), the levels before decoding when false
     /// (`levels`).
     pub invert_bits: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level, 0, is a level
+    /// of the line as it comes, which inverting the levels inverts with
+    /// the rest, as `--resolve-open start-level:before-inversion` reads it
+    /// (undefined 184); else it is the level after any inversion
+    /// (`after-inversion`).
+    pub invert_start: bool,
     /// The level before, for NRZ-M and NRZ-S, after any inversion of the
-    /// levels: 0 at the start of the stream.
+    /// levels: at the start of the stream, 0, or 1 when the stream's
+    /// levels are inverted and `invert_start` is set.
     pub prev: u8,
     /// A bi-phase bit's first half, or [`NO_BIT`].
     pub half: u8,
@@ -189,20 +196,28 @@ impl Line {
     ///
     /// # Arguments
     ///
-    /// * `pcm`         - The line code, [`NRZL`] to [`BIPHASE_S`].
-    /// * `inverted`    - Whether the stream is inverted.
-    /// * `invert_bits` - Whether `inverted` and AutoInvert complement the
-    ///                   decoded bits, not invert the levels.
+    /// * `pcm`          - The line code, [`NRZL`] to [`BIPHASE_S`].
+    /// * `inverted`     - Whether the stream is inverted.
+    /// * `invert_bits`  - Whether `inverted` and AutoInvert complement the
+    ///                    decoded bits, not invert the levels.
+    /// * `invert_start` - Whether inverting the levels inverts an NRZ-M or
+    ///                    NRZ-S stream's starting level too.
     ///
     /// # Returns
     ///
     /// The decoder.
-    pub fn new(pcm: i32, inverted: bool, invert_bits: bool) -> Self {
+    pub fn new(
+        pcm: i32,
+        inverted: bool,
+        invert_bits: bool,
+        invert_start: bool,
+    ) -> Self {
         Self {
             pcm,
             inverted,
             invert_bits,
-            prev: 0,
+            invert_start,
+            prev: u8::from(inverted && !invert_bits && invert_start),
             half: NO_BIT,
         }
     }
@@ -211,16 +226,23 @@ impl Line {
     ///
     /// # Arguments
     ///
-    /// * `pcm`         - The line code.
-    /// * `inverted`    - Whether the stream is inverted.
-    /// * `invert_bits` - Whether `inverted` and AutoInvert complement the
-    ///                   decoded bits, not invert the levels.
+    /// * `pcm`          - The line code.
+    /// * `inverted`     - Whether the stream is inverted.
+    /// * `invert_bits`  - Whether `inverted` and AutoInvert complement the
+    ///                    decoded bits, not invert the levels.
+    /// * `invert_start` - Whether inverting the levels inverts an NRZ-M or
+    ///                    NRZ-S stream's starting level too.
     ///
     /// # Returns
     ///
     /// The decoder.
-    pub fn of(pcm: Pcm, inverted: bool, invert_bits: bool) -> Self {
-        Self::new(pcm_code(pcm), inverted, invert_bits)
+    pub fn of(
+        pcm: Pcm,
+        inverted: bool,
+        invert_bits: bool,
+        invert_start: bool,
+    ) -> Self {
+        Self::new(pcm_code(pcm), inverted, invert_bits, invert_start)
     }
 
     /// Decodes one level of the stream: a bi-phase bit takes two levels,
@@ -447,7 +469,7 @@ pub fn kept_bit(
     if st.line.invert_bits {
         f(b)
     } else {
-        level_inverted_bit(st.line.pcm, i, b, f)
+        level_inverted_bit(st.line.pcm, st.line.invert_start, i, b, f)
     }
 }
 
@@ -460,32 +482,45 @@ pub fn kept_bit(
 /// first half's, so the function maps the bit as it maps a level.  NRZ-M,
 /// NRZ-S, Bi-phase-M and Bi-phase-S decode a bit from two levels, a
 /// change or none: a one-to-one function changes no change, so it leaves
-/// the bit as it is, but for NRZ-M's and NRZ-S's first bit, which is
-/// decoded against the starting level, 0, that no function changes; a
-/// constant leaves no change at all.  So inverting the levels of these
-/// four codes changes no bit but NRZ-M's and NRZ-S's first.
+/// the bit as it is; a constant leaves no change at all.  NRZ-M's and
+/// NRZ-S's first bit is decoded against the starting level: under
+/// `--resolve-open start-level:before-inversion` that is a level of the
+/// line like the others, which the function maps too, so the first bit is
+/// found as the others are; under `after-inversion` it is 0 after every
+/// inversion, which no function changes, so the first bit follows its
+/// level.  So inverting the levels of these four codes changes no bit,
+/// but NRZ-M's and NRZ-S's first under `after-inversion`.
 ///
 /// # Arguments
 ///
-/// * `pcm` - The line code, [`NRZL`] to [`BIPHASE_S`], as [`pcm_of`]
-///           takes it.
-/// * `i`   - The bit's position in the stream, 0 its first.
-/// * `b`   - The bit, decoded from the levels as they come, after any
-///           inversion `inverted` makes.
-/// * `f`   - What each level becomes.
+/// * `pcm`          - The line code, [`NRZL`] to [`BIPHASE_S`], as
+///                    [`pcm_of`] takes it.
+/// * `invert_start` - Whether the function maps the starting level too
+///                    (`start-level:before-inversion`).
+/// * `i`            - The bit's position in the stream, 0 its first.
+/// * `b`            - The bit, decoded from the levels as they come,
+///                    after any inversion `inverted` makes.
+/// * `f`            - What each level becomes.
 ///
 /// # Returns
 ///
 /// The bit.
-pub fn level_inverted_bit(pcm: i32, i: usize, b: u8, f: Invert<'_>) -> u8 {
+pub fn level_inverted_bit(
+    pcm: i32,
+    invert_start: bool,
+    i: usize,
+    b: u8,
+    f: Invert<'_>,
+) -> u8 {
     let pcm = pcm_code(pcm_of(pcm));
     let one_to_one = f(0) != f(1);
+    let first = i == 0 && !invert_start;
     if pcm == NRZL || pcm == BIPHASE_L {
         f(b)
-    } else if i == 0 && pcm == NRZM {
+    } else if first && pcm == NRZM {
         // Its level is the bit, against a starting level of 0.
         f(b)
-    } else if i == 0 && pcm == NRZS {
+    } else if first && pcm == NRZS {
         // Its level is the bit's complement, against a starting level
         // of 0.
         1 ^ f(1 ^ b)
@@ -564,8 +599,9 @@ pub struct Frames<'s, 'a> {
     pub bits: &'s mut [u8],
     /// Where a frame's bytes are built.
     pub frame: &'s mut [u8],
-    /// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
-    /// stream, in place of its complement (`None` for that).
+    /// An InvertAlgorithm, as [`Invert`] says: what a bit or a level is
+    /// once AutoInvert has inverted the stream (`None` for its complement
+    /// or its inversion).
     pub invert: Option<Invert<'s>>,
 }
 
@@ -926,7 +962,7 @@ mod tests {
     ///
     /// What each level gives, as digits.
     fn decode(pcm: i32, levels: &[u8]) -> [u8; 8] {
-        let mut l = Line::new(pcm, false, false);
+        let mut l = Line::new(pcm, false, false, false);
         let mut out = [9; 8];
         for (o, &v) in out.iter_mut().zip(levels) {
             *o = l.decode(v);
@@ -948,7 +984,7 @@ mod tests {
         assert_eq!(decode(BIPHASE_S, &levels), [b, 1, b, 0, b, 1, b, 0]);
         assert_eq!(decode(9, &levels), decode(BIPHASE_S, &levels));
         assert_eq!(pcm_of(pcm_code(Pcm::BiphaseM)), Pcm::BiphaseM);
-        let mut l = Line::new(NRZL, true, false);
+        let mut l = Line::new(NRZL, true, false, false);
         assert_eq!((l.decode(1), l.decode(0)), (0, 1));
     }
 
@@ -978,54 +1014,100 @@ mod tests {
 
     /// Under `--resolve-open invert-target:decoded-bits`, an inverted
     /// stream's bits are the complements of those it decodes when not
-    /// inverted, for every line code; under `levels`, its levels are
-    /// inverted before decoding, which changes no bit of NRZ-M, NRZ-S,
-    /// Bi-phase-M or Bi-phase-S but NRZ-M's and NRZ-S's first.
+    /// inverted, for every line code, whatever `start-level` says; under
+    /// `levels`, its levels are inverted before decoding, which changes no
+    /// bit of NRZ-M, NRZ-S, Bi-phase-M or Bi-phase-S, but NRZ-M's and
+    /// NRZ-S's first under `start-level:after-inversion`, where the
+    /// starting level is 0 after the inversion.
     #[test]
     fn inverted_bits_or_levels() {
         let levels = [1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1];
         for pcm in [NRZL, NRZM, NRZS, BIPHASE_L, BIPHASE_M, BIPHASE_S] {
-            let (plain, n) = bits_of(Line::new(pcm, false, false), &levels);
-            let (bits, m) = bits_of(Line::new(pcm, true, true), &levels);
-            assert_eq!(n, m);
-            for i in 0..n {
-                assert_eq!(bits[i], plain[i] ^ 1, "pcm {pcm}, bit {i}");
-            }
-            let (lv, _) = bits_of(Line::new(pcm, true, false), &levels);
-            for i in 0..n {
-                let differential = pcm != NRZL && pcm != BIPHASE_L;
-                let first = i == 0 && (pcm == NRZM || pcm == NRZS);
-                let same = differential && !first;
-                assert_eq!(lv[i] == plain[i], same, "pcm {pcm}, bit {i}");
+            for start in [false, true] {
+                let plain_line = Line::new(pcm, false, false, start);
+                let (plain, n) = bits_of(plain_line, &levels);
+                let line = Line::new(pcm, true, true, start);
+                let (bits, m) = bits_of(line, &levels);
+                assert_eq!(n, m);
+                for i in 0..n {
+                    assert_eq!(bits[i], plain[i] ^ 1, "pcm {pcm}, bit {i}");
+                }
+                let line = Line::new(pcm, true, false, start);
+                let (lv, _) = bits_of(line, &levels);
+                for i in 0..n {
+                    let differential = pcm != NRZL && pcm != BIPHASE_L;
+                    let first = i == 0 && (pcm == NRZM || pcm == NRZS);
+                    let same = differential && (start || !first);
+                    assert_eq!(
+                        lv[i] == plain[i],
+                        same,
+                        "pcm {pcm}, bit {i}, invert_start {start}"
+                    );
+                }
             }
         }
+    }
+
+    /// An NRZ-M or NRZ-S stream starts at level 0 as the line gives it
+    /// under `--resolve-open start-level:before-inversion`, so 1 once its
+    /// levels are inverted, and at 0 after the inversion under
+    /// `after-inversion`; a stream not inverted, or whose `inverted`
+    /// complements the decoded bits, starts at 0 under both.
+    #[test]
+    fn the_starting_level() {
+        for pcm in [NRZM, NRZS] {
+            assert_eq!(Line::new(pcm, true, false, true).prev, 1);
+            assert_eq!(Line::new(pcm, true, false, false).prev, 0);
+            assert_eq!(Line::new(pcm, false, false, true).prev, 0);
+            assert_eq!(Line::new(pcm, true, true, true).prev, 0);
+        }
+        // A first level of 1 on an inverted NRZ-M line is 0 once
+        // inverted: no change from a start of 0 after the inversion, a
+        // change from 1, the start of 0 inverted.
+        assert_eq!(Line::new(NRZM, true, false, false).decode(1), 0);
+        assert_eq!(Line::new(NRZM, true, false, true).decode(1), 1);
+        // NRZ-S's bit is the complement.
+        assert_eq!(Line::new(NRZS, true, false, false).decode(1), 1);
+        assert_eq!(Line::new(NRZS, true, false, true).decode(1), 0);
     }
 
     /// What AutoInvert makes of a kept bit under `--resolve-open
     /// invert-target:levels` is the bit the line's levels give once each
     /// goes through the inversion, or through an InvertAlgorithm, whether
-    /// it keeps, inverts or fixes every level, and whether the stream is
-    /// inverted too.
+    /// it keeps, inverts or fixes every level, whether the stream is
+    /// inverted too, and whether the starting level goes through them
+    /// (`start-level:before-inversion`) or not (`after-inversion`).
     #[test]
     fn level_inversion_matches_decoding() {
         let levels = [1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1];
         let fs: [&dyn Fn(u8) -> u8; 4] = [&|v| v, &|v| v ^ 1, &|_| 0, &|_| 1];
         for pcm in [NRZL, NRZM, NRZS, BIPHASE_L, BIPHASE_M, BIPHASE_S] {
-            for inverted in [false, true] {
-                let line = Line::new(pcm, inverted, false);
+            for (inverted, start) in
+                [(false, false), (false, true), (true, false), (true, true)]
+            {
+                let line = Line::new(pcm, inverted, false, start);
                 let (plain, n) = bits_of(line, &levels);
                 for f in fs {
                     // The levels as `inverted` leaves them, through f, then
-                    // decoded with no inversion.
+                    // decoded with no inversion, from the starting level,
+                    // 0, as the inversions leave it under before-inversion.
                     let mut mapped = levels;
                     for v in &mut mapped {
                         *v = f(*v ^ u8::from(inverted));
                     }
-                    let (want, _) =
-                        bits_of(Line::new(pcm, false, false), &mapped);
+                    let mut plain_line = Line::new(pcm, false, false, false);
+                    if start {
+                        plain_line.prev = f(u8::from(inverted));
+                    }
+                    let (want, _) = bits_of(plain_line, &mapped);
                     for i in 0..n {
-                        let got = level_inverted_bit(pcm, i, plain[i], f);
-                        assert_eq!(got, want[i], "pcm {pcm}, bit {i}");
+                        let got =
+                            level_inverted_bit(pcm, start, i, plain[i], f);
+                        assert_eq!(
+                            got, want[i],
+                            "pcm {pcm}, bit {i}, inverted {inverted}, \
+                             invert_start {start}"
+                        );
                     }
                 }
             }
@@ -1052,8 +1134,9 @@ mod tests {
             pcm: Pcm::Nrzl,
             inverted: false,
             invert_bits: false,
+            invert_start: false,
         };
-        let mut st = FrameState::new(Line::of(spec.pcm, false, false));
+        let mut st = FrameState::new(Line::of(spec.pcm, false, false, false));
         let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
         let mut got = [0u8; 8];
         let mut n = 0;
@@ -1094,8 +1177,9 @@ mod tests {
             pcm: Pcm::Nrzl,
             inverted: false,
             invert_bits: false,
+            invert_start: false,
         };
-        let mut st = FrameState::new(Line::of(spec.pcm, false, false));
+        let mut st = FrameState::new(Line::of(spec.pcm, false, false, false));
         let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
         let start = st.status();
         assert_eq!(start.state, SyncState::Search);
@@ -1147,8 +1231,9 @@ mod tests {
             pcm: Pcm::Nrzl,
             inverted: false,
             invert_bits: false,
+            invert_start: false,
         };
-        let mut st = FlagState::new(Line::of(spec.pcm, false, false));
+        let mut st = FlagState::new(Line::of(spec.pcm, false, false, false));
         let (mut bits, mut frame) = ([0u8; 72], [0u8; 9]);
         let mut got = [0u8; 2];
         let mut n = 0;

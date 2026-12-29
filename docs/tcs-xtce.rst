@@ -908,8 +908,7 @@ judged. These issues are
   rest of the packet with entries after it, an entry of a repeated
   container located from the end of the packet (under ``--resolve-open
   end-unsized-container:packet-end``), which every copy would place on
-  the same bits, an ``InvertAlgorithm`` on a
-  ``VariableFrameStream``, which can't be inverted, a sync pattern
+  the same bits, a sync pattern
   that lies outside its frame or is empty, though its
   ``patternLengthInBits`` must be positive, or an entry located from the
   next entry (``nextEntry``) with no entry after it in its entry list
@@ -6404,7 +6403,15 @@ Streams
    ``BiPhaseL`` (Manchester: a one is high then low, a zero low then
    high), ``BiPhaseM`` (every bit starts with a change of level, and a
    one has another in mid bit) or ``BiPhaseS`` (a zero has). A bi-phase
-   stream must start on the first half of a bit.
+   stream must start on the first half of a bit. An NRZ-M or NRZ-S
+   stream's first bit is decoded against a starting level of 0; where
+   its levels are inverted, by ``inverted`` or ``AutoInvert`` under
+   ``--resolve-open invert-target:levels``, whether that 0 is the line's,
+   inverted with the other levels, or the level after the inversion is
+   ``--resolve-open start-level``'s: by default such a stream is refused,
+   under ``start-level:before-inversion`` inverting the levels changes no
+   bit, and under ``after-inversion`` it changes the first (see
+   `reading-undefined-184`_).
 
    A fixed stream finds its frames by the ``SyncPattern``
    (``patternLengthInBits`` of ``pattern``, and of ``mask`` when given,
@@ -6481,7 +6488,8 @@ Streams
    row abort the frame, as does a frame larger than the container's
    largest packet; frames are found again from the next flag. A
    variable stream has no sync states, so its ``SyncStrategy``'s other
-   settings don't apply. The demo's ``Uplink`` carries CCSDS packets
+   settings don't apply, and an ``AutoInvert`` in it is refused as not
+   implemented (see `Not implemented`_). The demo's ``Uplink`` carries CCSDS packets
    between flags, NRZ-M coded, and ``Relay`` Bi-phase-M coded. A flag of
    fewer than 2 bits is refused (`reading-undefined-29`_).
 
@@ -6501,11 +6509,20 @@ Streams
    loop in order, such as ``/Sat/C <- /Sat/T <- /Sat/C``; a stream that
    a custom stream decodes into and another stream feeds is refused as
    unsupported, in whatever order they are written (see `Known
-   limitations`_, which says how to work around it).
+   limitations`_, which says how to work around it). A ``CustomStream``'s
+   bytes are given to its ``DecodingAlgorithm`` as they come, so one
+   whose ``pcmType`` isn't ``NRZL``, or whose ``inverted`` is ``true``, is
+   refused as not implemented (see `Not implemented`_): decode the line
+   code and any inversion in the ``DecodingAlgorithm`` instead.
 
-   An ``InvertAlgorithm`` under ``AutoInvert`` replaces the complement of
-   each bit once the stream is inverted: the application's function gives
-   each bit instead.
+   An ``InvertAlgorithm`` under ``AutoInvert`` replaces the inversion once
+   the stream is inverted: the application's function is given what the
+   inversion would have inverted, and gives what stands for it. Under
+   ``--resolve-open invert-target:decoded-bits`` that is each decoded bit,
+   in place of its complement; under ``invert-target:levels`` it is each
+   level of the line, before the levels are decoded, in place of its
+   inversion, and under ``start-level:before-inversion`` an NRZ-M or NRZ-S
+   stream's starting level too.
 
    A stream type whose chain needs functions takes them when it is made,
    named for their streams (``scrambled_decode``, ``clear_invert``):
@@ -6529,7 +6546,7 @@ Streams
         - ``uint8_t (*)(uint8_t bit)``
       * - Python
         - a function from ``bytes`` to the decoded ``bytes``
-        - a function from a bit to a bit
+        - a function from a bit or level to a bit or level
 
    A ``DecodingAlgorithm`` or ``InvertAlgorithm`` whose ``InputSet`` has
    ``Constant`` inputs is given them, each as its text, before its
@@ -6944,6 +6961,24 @@ Low priority
      document given as bytes. Each is refused, naming the
      ``xi:include``. Evidence: none (two documents declare the XInclude
      namespace without using it); not core; cost: small to medium.
+   * An ``AutoInvert`` in a ``VariableFrameStream``'s ``SyncStrategy``,
+     which the schema allows, as every ``SyncStrategyType`` has one: it
+     is refused as unsupported, naming the stream. XTCE says only that
+     ``AutoInvert`` inverts "the incoming data" after searching "for the
+     frame sync marker for some number of bits", counted in
+     ``badFramesToAutoInvert``, and a variable stream has neither a frame
+     length to turn frames into bits nor a Verify state whose failures to
+     count (what a fixed stream's count is, is `ambiguous 114`_), so it
+     needs a reading first. Evidence: none; not core; cost: small.
+   * A ``CustomStream`` whose ``pcmType`` isn't ``NRZL``, or whose
+     ``inverted`` is ``true``, which the schema allows, as a
+     ``CustomStream`` is a ``PCMStreamType``: it is refused as
+     unsupported, naming the stream. tcs-xtce gives a ``CustomStream``'s
+     ``DecodingAlgorithm`` the bytes of its input as they come, and XTCE
+     doesn't say whether the line code and the inversion apply to the
+     stream's input, before the ``DecodingAlgorithm``, or to its output,
+     so it needs a reading first. Decode the line code and any inversion
+     in the ``DecodingAlgorithm``. Evidence: none; not core; cost: small.
 
 Not planned
 ~~~~~~~~~~~

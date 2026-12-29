@@ -26,7 +26,9 @@
     ``invert_bits``, true for ``decoded-bits``.
 
     Of the stream's other settings, tcs-xtce starts NRZ-M and NRZ-S at
-    level 0, after any inversion of the levels, takes a flag as
+    level 0, which, where the levels are inverted, is the line's level or
+    the level after the inversion as ``--resolve-open start-level`` reads
+    it (`undefined 184`_), takes a flag as
     ``flagSizeInBits`` ones with a zero on each side (HDLC's, for 6) and
     removes the bit stuffed after ``flagSizeInBits - 1`` ones, takes a 1
     in the mask as "compare", and counts a frame in bits. A flag of 1 bit

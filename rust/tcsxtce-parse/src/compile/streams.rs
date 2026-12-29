@@ -184,9 +184,10 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its flag or sync pattern isn't supported,
-    /// a variable stream has an InvertAlgorithm, a reference doesn't
-    /// resolve, or it holds AncillaryData kept for tcs-xtce.
+    /// Unsupported, if its flag or sync pattern isn't supported, a
+    /// variable stream has an AutoInvert, a CustomStream gives a
+    /// `pcmType` or `inverted` other than the default, a reference
+    /// doesn't resolve, or it holds AncillaryData kept for tcs-xtce.
     pub(crate) fn stream(
         &mut self,
         key: &Key,
@@ -203,6 +204,7 @@ impl Compiler<'_> {
         let pcm = pcm.map_or("NRZL", |p| p.as_str()).to_string();
         let inverted = inverted.unwrap_or(false);
         if let S::CustomStream(s) = st {
+            custom_line(&pcm, inverted, &where_)?;
             // Its input is bytes of the encoded stream, which the
             // application's DecodingAlgorithm decodes; it has no frames.
             let alg = &s.decoding_algorithm;
@@ -312,18 +314,23 @@ impl Compiler<'_> {
             ),
             S::CustomStream(_) => unreachable!("a CustomStream returned"),
         };
-        let inverts = out.fixed && auto_invert.is_some();
-        self.invert_target(&mut out, inverts, &where_)?;
+        if !out.fixed && auto_invert.is_some() {
+            return unsupported(format!(
+                "{where_}: its SyncStrategy has an AutoInvert, which XTCE \
+                 allows on a VariableFrameStream, but tcs-xtce doesn't \
+                 implement for one: it inverts only a FixedFrameStream, \
+                 whose sync pattern it can miss, and finds a variable \
+                 stream's frames between flags as they come (see Not \
+                 implemented in the tcs-xtce manual); leave out the \
+                 AutoInvert, and give the stream inverted=\"true\" if its \
+                 levels are known to be inverted"
+            ));
+        }
+        self.invert_target(&mut out, auto_invert.is_some(), &where_)?;
         if let Some(alg) = auto_invert
             .as_ref()
             .and_then(|a| a.invert_algorithm.as_ref())
         {
-            if !out.fixed {
-                return invalid(format!(
-                    "{where_}: an InvertAlgorithm on a variable stream, which \
-                     doesn't invert"
-                ));
-            }
             (out.inverter_inputs, out.inverter_values) = stream_inputs(
                 alg.input_set.as_ref(),
                 "InvertAlgorithm",
@@ -525,7 +532,9 @@ impl Compiler<'_> {
     /// line code that decodes a bit from a change of level, NRZ-M,
     /// NRZ-S, Bi-phase-M and Bi-phase-S, whose bits inverting every
     /// level leaves as they are; its `reject` refuses a stream of one of
-    /// them that is inverted or has an AutoInvert.
+    /// them that is inverted or has an AutoInvert. Where the levels of an
+    /// NRZ-M or NRZ-S stream are inverted, it reads the starting level
+    /// as [`Self::start_level`] says.
     ///
     /// # Arguments
     ///
@@ -535,7 +544,8 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, under `reject`, where the readings differ.
+    /// Unsupported, under `reject`, where the readings differ, and as
+    /// [`Self::start_level`] refuses.
     fn invert_target(
         &self,
         out: &mut Stream,
@@ -576,6 +586,66 @@ impl Compiler<'_> {
                     );
                 }
                 false
+            }
+        };
+        if !out.invert_bits && (out.inverted || auto_invert) {
+            self.start_level(out, auto_invert, where_)?;
+        }
+        Ok(())
+    }
+
+    /// Reads, as `--resolve-open start-level` says (undefined 184),
+    /// whether an NRZ-M or NRZ-S stream whose levels are inverted, by its
+    /// `inverted` or its AutoInvert, inverts its starting level too,
+    /// against which its first bit is decoded: the starting level, 0, is
+    /// a level of the line as it comes, inverted with the rest
+    /// (`before-inversion`), or the level after the inversion
+    /// (`after-inversion`). The readings differ in the stream's first
+    /// bit; `reject` refuses such a stream. Another line code has no
+    /// starting level, so it is left as it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`         - The stream, its line code and `inverted` set.
+    /// * `auto_invert` - Whether it is a fixed stream with an AutoInvert.
+    /// * `where_`      - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, for an NRZ-M or NRZ-S stream.
+    fn start_level(
+        &self,
+        out: &mut Stream,
+        auto_invert: bool,
+        where_: &str,
+    ) -> Result<()> {
+        if !matches!(out.pcm.as_str(), "NRZM" | "NRZS") {
+            return Ok(());
+        }
+        out.invert_start = match self.resolve.get("start-level") {
+            "before-inversion" => true,
+            "after-inversion" => false,
+            _ => {
+                let what = match (out.inverted, auto_invert) {
+                    (true, true) => "inverted=\"true\" and an AutoInvert",
+                    (true, false) => "inverted=\"true\"",
+                    _ => "an AutoInvert",
+                };
+                return crate::resolve::rejected(
+                    "start-level",
+                    where_,
+                    &format!(
+                        "pcmType=\"{}\" with {what}, which invert the \
+                         stream's levels under invert-target:levels, and \
+                         XTCE doesn't say whether the starting level, 0, \
+                         that the first bit is decoded against is a level \
+                         of the line as it comes, which is inverted with \
+                         the others, or the level after the inversion; the \
+                         two give the stream's first bit differently \
+                         (undefined 184)",
+                        out.pcm
+                    ),
+                );
             }
         };
         Ok(())
@@ -807,6 +877,39 @@ fn two_sources<T>(
              stream has one source"
         ),
     )
+}
+
+/// Refuses a CustomStream whose `pcmType` or `inverted` asks for
+/// anything but the defaults, NRZ-L and not inverted, which pass its
+/// bytes on as they are: tcs-xtce gives a CustomStream's
+/// DecodingAlgorithm the bytes of its input as they come, and decodes no
+/// line code for it, nor inverts it.
+///
+/// # Arguments
+///
+/// * `pcm`      - Its `pcmType`, `NRZL` when it gives none.
+/// * `inverted` - Its `inverted`, false when it gives none.
+/// * `where_`   - What the stream is, for error messages.
+///
+/// # Errors
+///
+/// Unsupported, for a line code other than NRZ-L or an inverted stream.
+fn custom_line(pcm: &str, inverted: bool, where_: &str) -> Result<()> {
+    let what = match (pcm != "NRZL", inverted) {
+        (false, false) => return Ok(()),
+        (true, false) => format!("pcmType=\"{pcm}\""),
+        (false, true) => "inverted=\"true\"".to_string(),
+        (true, true) => format!("pcmType=\"{pcm}\" and inverted=\"true\""),
+    };
+    unsupported(format!(
+        "{where_}: a CustomStream with {what}, which XTCE allows, as a \
+         CustomStream is a PCM stream, but tcs-xtce doesn't implement: it \
+         gives the stream's DecodingAlgorithm the bytes of its input as \
+         they come, decoding no line code for it and inverting nothing \
+         (see Not implemented in the tcs-xtce manual); leave out \
+         pcmType and inverted, and decode the line code and any \
+         inversion in the DecodingAlgorithm"
+    ))
 }
 
 /// Gives a stream with the Python's defaults.
