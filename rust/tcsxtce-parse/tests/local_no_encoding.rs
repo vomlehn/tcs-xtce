@@ -8,7 +8,11 @@
 //! (incomplete 3); read raw, under `--resolve-open raw-no-encoding`
 //! (incomplete 31).
 
-use tcsxtce_parse::dynxtce::{numbered, Mission, Options, SetValue};
+use std::collections::BTreeMap;
+
+use tcsxtce_parse::dynxtce::{
+    numbered, CvtError, Datum, Mission, Options, Origin, SetValue, Time,
+};
 use tcsxtce_parse::model::Condition;
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::Spelling;
@@ -150,7 +154,8 @@ fn to_set(parameter: &str, value: &str) -> String {
 /// Reads a document with every open point at its default but those
 /// given, and `size-range:characters`: every type is checked, used or
 /// not, and a SizeRangeInCharacters is refused by default (contradictory
-/// 8).
+/// 8). `Free` and `Blob`, which nothing else bounds, are given 16 bytes
+/// of room each (`Options::session_room`).
 ///
 /// # Arguments
 ///
@@ -165,6 +170,46 @@ fn to_set(parameter: &str, value: &str) -> String {
 ///
 /// The error's text, if the document is refused.
 fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
+    read_opts(
+        text,
+        resolve,
+        rooms(&[("/Sat/Free", 16), ("/Sat/Blob", 16)]),
+    )
+}
+
+/// Gives session rooms by path.
+///
+/// # Arguments
+///
+/// * `given` - Each parameter's path and room in bytes.
+///
+/// # Returns
+///
+/// The rooms, as `Options::session_room` takes them.
+fn rooms(given: &[(&str, usize)]) -> BTreeMap<String, usize> {
+    given.iter().map(|(p, n)| (p.to_string(), *n)).collect()
+}
+
+/// Reads a document as [`read`] does, with the session rooms given.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `resolve` - `issue:resolution` entries, as `--resolve-open` takes.
+/// * `room`    - The session rooms.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// The error's text, if the document is refused.
+fn read_opts(
+    text: &str,
+    resolve: &[&str],
+    room: BTreeMap<String, usize>,
+) -> Result<Mission, String> {
     let opts = Options {
         resolve: Resolutions::parse(
             ["size-range:characters"]
@@ -172,6 +217,7 @@ fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
                 .chain(resolve.iter().copied()),
         )
         .unwrap(),
+        session_room: room,
         ..Options::default()
     };
     Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
@@ -405,11 +451,105 @@ fn an_unbounded_string_or_binary_without_an_encoding_is_refused() {
         ("Free", "abc", "a SizeRangeInCharacters with a maxInclusive"),
         ("Blob", "0102", "a BinaryDataEncoding with a SizeInBits"),
     ] {
-        let e = read(&doc("", &compared(parameter, value, false)), &[])
-            .unwrap_err();
+        let text = doc("", &compared(parameter, value, false));
+        let e = read_opts(&text, &[], BTreeMap::new()).unwrap_err();
         assert!(e.contains("without a data encoding, whose values"), "{e}");
         assert!(e.contains("nothing bounds"), "{e}");
         assert!(e.contains(add), "{parameter}: {e}");
+        assert!(e.contains("session_room"), "{parameter}: {e}");
+        assert!(e.contains("dynamic_allocations"), "{parameter}: {e}");
         assert!(!laid_out_refusal(&e), "{e}");
+        // A room stated for it bounds it (Q-D5-room).
+        read(&text, &[]).unwrap_or_else(|e| panic!("{parameter}: {e}"));
     }
+}
+
+#[test]
+fn every_unbounded_session_variable_is_refused_when_the_mission_is_read() {
+    // None is set or compared: each still needs its room for the table.
+    let e = read_opts(&doc("", ""), &[], BTreeMap::new()).unwrap_err();
+    assert!(e.contains("parameters /Sat/Free, /Sat/Blob have"), "{e}");
+    assert!(e.contains("--resolve-open size-range:characters"), "{e}");
+    assert!(e.contains("session_room"), "{e}");
+    assert!(e.contains("dynamic_allocations"), "{e}");
+    let e =
+        read_opts(&doc("", ""), &[], rooms(&[("/Sat/Free", 4)])).unwrap_err();
+    assert!(e.contains("parameter /Sat/Blob has"), "{e}");
+}
+
+#[test]
+fn dynamic_allocations_give_an_unbounded_session_variable_its_room() {
+    let opts = Options {
+        resolve: Resolutions::parse(["size-range:characters"]).unwrap(),
+        dynamic_allocations: true,
+        ..Options::default()
+    };
+    let text = doc("", "");
+    let m = Mission::read_from_opts(numbered([text.as_bytes()]), &opts)
+        .unwrap_or_else(|e| panic!("{}", e.render(Spelling::CommandLine)));
+    let cvt = m.cvt().unwrap();
+    let free = m.parameter(m.top(), "/Sat/Free").unwrap();
+    let long = "x".repeat(100);
+    cvt.set(free, Datum::Str(&long), Time(1), Origin::Operator)
+        .unwrap();
+}
+
+#[test]
+fn a_stated_room_bounds_a_session_string_in_bytes() {
+    let m = read_opts(
+        &doc("", ""),
+        &[],
+        rooms(&[("/Sat/Free", 4), ("/Sat/Blob", 2)]),
+    )
+    .unwrap();
+    let cvt = m.cvt().unwrap();
+    let free = m.parameter(m.top(), "/Sat/Free").unwrap();
+    // Four bytes: "ab\u{e9}" is four in UTF-8, "abcde" five.
+    cvt.set(free, Datum::Str("ab\u{e9}"), Time(1), Origin::Operator)
+        .unwrap();
+    let got = cvt.set(free, Datum::Str("abcde"), Time(2), Origin::Operator);
+    assert!(matches!(got, Err(CvtError::Set { .. })), "{got:?}");
+    let blob = m.parameter(m.top(), "/Sat/Blob").unwrap();
+    cvt.set(blob, Datum::Binary(&[1, 2]), Time(3), Origin::Operator)
+        .unwrap();
+    let got =
+        cvt.set(blob, Datum::Binary(&[1, 2, 3]), Time(4), Origin::Operator);
+    assert!(matches!(got, Err(CvtError::Set { .. })), "{got:?}");
+}
+
+#[test]
+fn size_range_in_characters_gives_four_bytes_a_character() {
+    // Name's type holds at most 8 characters: 32 bytes.
+    let m = read(&doc("", ""), &[]).unwrap();
+    let cvt = m.cvt().unwrap();
+    let name = m.parameter(m.top(), "/Sat/Name").unwrap();
+    let most = "\u{1f600}".repeat(8);
+    assert_eq!(most.len(), 32);
+    cvt.set(name, Datum::Str(&most), Time(1), Origin::Operator)
+        .unwrap();
+}
+
+#[test]
+fn a_stated_room_for_no_parameter_is_refused() {
+    let e = read_opts(
+        &doc("", ""),
+        &[],
+        rooms(&[("/Sat/Free", 4), ("/Sat/Blob", 2), ("/Sat/Nope", 4)]),
+    )
+    .unwrap_err();
+    assert!(e.contains("session_room names /Sat/Nope"), "{e}");
+    assert!(e.contains("no parameter of the mission"), "{e}");
+}
+
+#[test]
+fn a_stated_room_a_parameter_does_not_take_is_refused() {
+    // Name's room comes from its SizeRangeInCharacters.
+    let e = read_opts(
+        &doc("", ""),
+        &[],
+        rooms(&[("/Sat/Free", 4), ("/Sat/Blob", 2), ("/Sat/Name", 4)]),
+    )
+    .unwrap_err();
+    assert!(e.contains("room to parameter /Sat/Name"), "{e}");
+    assert!(e.contains("Leave /Sat/Name out"), "{e}");
 }

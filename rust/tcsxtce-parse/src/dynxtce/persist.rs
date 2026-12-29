@@ -18,6 +18,11 @@
 //! - the format's version, 16 bits, [`VERSION`];
 //! - the digest of the mission's documents, as `xtce-digest` computes it,
 //!   32 bytes;
+//! - the `--resolve-open` readings the mission was read with: how many
+//!   points follow, 16 bits, and each point of tcs-xtce's list: the
+//!   length of its tag, a byte, and the tag; the length of its reading, a
+//!   byte, and the reading; and a byte, 0 where no `tcsxtce-<major>` pin
+//!   chose the reading and the major version plus 1 where one did;
 //! - how many entries follow, 32 bits;
 //! - each entry: its slot's number, 32 bits; its time, 64 bits of
 //!   nanoseconds; its validity, a byte (0 unjudged, 1 valid, 2 invalid);
@@ -35,27 +40,67 @@
 //! A table made from a save gives each saved slot its value, checked as
 //! [`Cvt::set`] checks one, with the origin [`Origin::Restore`] and the
 //! saved time, validity and sequence. Bytes of another mission (by its
-//! digest), of another version of the format, or that aren't exactly a
-//! save, are refused, and no table is made.
+//! digest), of the mission read with other `--resolve-open` readings, of
+//! another version of the format, or that aren't exactly a save, are
+//! refused, and no table is made. A save is bound to the readings as well
+//! as the documents because a reading can change what a value means, or
+//! the type a slot holds: what the user decided on 2026-12-28 (Q-343-2).
 
 use crate::digest::DIGEST_SIZE;
 use crate::dynxtce::api::{to_datum, Datum};
 use crate::dynxtce::cvt::{
-    Cvt, CvtError, CvtLimits, Origin, SaveFormatError, State, Time, Validity,
+    Cvt, CvtError, Origin, Reading, SaveFormatError, State, Time, Validity,
 };
 use crate::dynxtce::interp::Look;
 use crate::dynxtce::wide::{self, WIDE_BYTES};
 use crate::dynxtce::{Mission, NodeId, SlotId};
+use crate::resolve::{Resolutions, ISSUES};
 
 /// The mark a save starts with.
 const MARK: &[u8; 8] = b"TCSXCVT\0";
 
-/// The version of the format this tcs-xtce writes and reads.
-pub const VERSION: u16 = 1;
+/// The version of the format this tcs-xtce writes and reads: 2, which
+/// added the readings to version 1's header.
+pub const VERSION: u16 = 2;
 
-/// The bytes before the first entry: the mark, the version, the digest
-/// and the count.
+/// The bytes before the first entry but the readings: the mark, the
+/// version, the digest and the count.
 const HEADER: usize = MARK.len() + 2 + DIGEST_SIZE + 4;
+
+/// Gives the bytes the readings of a mission take in a save.
+///
+/// # Arguments
+///
+/// * `r` - The readings.
+///
+/// # Returns
+///
+/// The bytes.
+fn readings_size(r: &Resolutions) -> usize {
+    2 + ISSUES
+        .iter()
+        .map(|i| 3 + i.tag.len() + r.get(i.tag).len())
+        .sum::<usize>()
+}
+
+/// Gives the reading of a point a mission was read with, as a save names
+/// it.
+///
+/// # Arguments
+///
+/// * `r` - The readings.
+/// * `i` - The point's place in [`ISSUES`].
+///
+/// # Returns
+///
+/// The reading.
+fn reading_of(r: &Resolutions, i: usize) -> Reading {
+    let tag = ISSUES[i].tag;
+    Reading {
+        reading: r.get(tag),
+        pinned: r.pinned(tag),
+    }
+}
 
 /// The bytes of an entry besides its value and raw value: slot, time,
 /// validity, sequence, origin's kind and its container's number.
@@ -200,6 +245,75 @@ impl<'b> In<'b> {
         Ok(self.array::<1>()?[0])
     }
 
+    /// Reads the readings a save names and checks them against those a
+    /// mission was read with.
+    ///
+    /// # Arguments
+    ///
+    /// * `mine` - The mission's readings.
+    ///
+    /// # Errors
+    ///
+    /// Format: Short, if the bytes end within them; Point, for a point or
+    /// reading this tcs-xtce doesn't have, or a point named twice.
+    /// Readings, for the first point, in the order of [`ISSUES`], whose
+    /// reading differs, or that the save doesn't name.
+    fn readings(&mut self, mine: &Resolutions) -> Result<(), CvtError> {
+        let count = u16::from_le_bytes(self.array()?);
+        // Made once, when the table is made from the save.
+        let mut seen = vec![false; ISSUES.len()];
+        let mut first: Option<(usize, Option<Reading>)> = None;
+        let mut differs = |i: usize, saved: Option<Reading>| {
+            if first.is_none_or(|(j, _)| i < j) {
+                first = Some((i, saved));
+            }
+        };
+        for _ in 0..count {
+            let at = self.at;
+            let bad = CvtError::Format {
+                at,
+                why: SaveFormatError::Point,
+            };
+            let n = usize::from(self.byte()?);
+            let tag = self.take(n)?;
+            let n = usize::from(self.byte()?);
+            let reading = self.take(n)?;
+            let pin = self.byte()?;
+            let Some(i) = ISSUES.iter().position(|is| is.tag.as_bytes() == tag)
+            else {
+                return Err(bad);
+            };
+            let Some(r) = ISSUES[i]
+                .resolutions
+                .iter()
+                .find(|r| r.as_bytes() == reading)
+            else {
+                return Err(bad);
+            };
+            if std::mem::replace(&mut seen[i], true) {
+                return Err(bad);
+            }
+            let saved = Reading {
+                reading: r,
+                pinned: pin.checked_sub(1).map(u32::from),
+            };
+            if saved != reading_of(mine, i) {
+                differs(i, Some(saved));
+            }
+        }
+        for (i, _) in seen.iter().enumerate().filter(|(_, s)| !**s) {
+            differs(i, None);
+        }
+        match first {
+            Some((i, saved)) => Err(CvtError::Readings {
+                point: ISSUES[i].tag,
+                saved,
+                mission: reading_of(mine, i),
+            }),
+            None => Ok(()),
+        }
+    }
+
     /// Reads a raw value: a 0 byte for none, or a value as
     /// [`In::datum`] reads one.
     ///
@@ -303,7 +417,7 @@ impl Mission {
     ///
     /// The bytes.
     pub(super) fn save_size(&self) -> usize {
-        let mut n = HEADER;
+        let mut n = HEADER + readings_size(&self.read_with);
         for (i, &keep) in self.slot_persistent.iter().enumerate() {
             if keep {
                 // The value and the raw value, each with its kind's byte:
@@ -324,8 +438,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
-    /// * `limits` - What the program states about the table's room.
-    /// * `bytes`  - The save, as [`Cvt::save_into`] wrote it.
+    /// * `bytes` - The save, as [`Cvt::save_into`] wrote it.
     ///
     /// # Returns
     ///
@@ -336,14 +449,12 @@ impl Mission {
     /// Format, for bytes that aren't exactly a save, saying where and
     /// what; Version, for a save of another version of the format;
     /// Digest, for a save of a table of another mission, naming both
-    /// digests; Set, for a saved value the slot refuses, as [`Cvt::set`]
-    /// refuses one; and as [`Mission::cvt`]'s. No table is made after an
-    /// error.
-    pub fn cvt_restored(
-        &self,
-        limits: &CvtLimits,
-        bytes: &[u8],
-    ) -> Result<Cvt, CvtError> {
+    /// digests; Readings, for a save of a table of the mission read with
+    /// other `--resolve-open` readings, naming the first point that
+    /// differs and both readings; Set, for a saved value the slot
+    /// refuses, as [`Cvt::set`] refuses one; and as [`Mission::cvt`]'s. No
+    /// table is made after an error.
+    pub fn cvt_restored(&self, bytes: &[u8]) -> Result<Cvt, CvtError> {
         let mut r = In { bytes, at: 0 };
         if r.take(MARK.len()).ok() != Some(&MARK[..]) {
             return Err(CvtError::Format {
@@ -365,8 +476,9 @@ impl Mission {
                 mission: self.digest,
             });
         }
+        r.readings(&self.read_with)?;
         let count = u32::from_le_bytes(r.array()?);
-        let cvt = self.cvt(limits)?;
+        let cvt = self.cvt()?;
         {
             let mut table = cvt.write()?;
             let mut seen = vec![false; self.slots.len()];
@@ -456,7 +568,8 @@ impl Cvt {
     /// lock, without allocating: the latest value of each slot of a
     /// parameter whose `persistence` is true that something recorded,
     /// with its raw value and record, after a header naming the format's
-    /// version and the mission's digest (see the module's documentation).
+    /// version, the mission's digest and the `--resolve-open` readings it
+    /// was read with (see the module's documentation).
     /// [`Mission::cvt_restored`] makes a table from the bytes.
     ///
     /// # Arguments
@@ -478,6 +591,15 @@ impl Cvt {
         w.put(MARK);
         w.put(&VERSION.to_le_bytes());
         w.put(&self.digest);
+        w.put(&(ISSUES.len() as u16).to_le_bytes());
+        for (i, is) in ISSUES.iter().enumerate() {
+            let r = reading_of(&self.read_with, i);
+            w.put(&[is.tag.len() as u8]);
+            w.put(is.tag.as_bytes());
+            w.put(&[r.reading.len() as u8]);
+            w.put(r.reading.as_bytes());
+            w.put(&[r.pinned.map_or(0, |v| (v + 1) as u8)]);
+        }
         // A recorded slot holds a value.
         let saved = |i: usize| {
             self.persistent[i] && t.record(i).state == State::Recorded

@@ -2485,7 +2485,8 @@ impl Compiler<'_> {
         let vt = if laid {
             self.vtype(&tkey, TypeTable::Param)?
         } else {
-            self.value_vtype(&tkey, TypeTable::Param)?
+            let room = self.session_room.get(&qname(pkey)).copied();
+            self.value_vtype(&tkey, TypeTable::Param, room)?
         };
         super::refuse_own_ancillary(
             &|w| p.write_xml(w, "Parameter"),

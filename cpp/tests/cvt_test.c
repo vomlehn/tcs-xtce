@@ -129,7 +129,7 @@ static xtce_dyn_cvt *table(void)
 {
 	xtce_dyn_cvt *t = NULL;
 
-	CHECK(xtce_dyn_cvt_new(m, NULL, &t).status == XTCE_DYN_STATUS_OK);
+	CHECK(xtce_dyn_cvt_new(m, &t).status == XTCE_DYN_STATUS_OK);
 	return t;
 }
 
@@ -579,7 +579,7 @@ static void save_and_restore(void)
 			       XTCE_DYN_ORIGIN_OPERATOR).status
 	      == XTCE_DYN_STATUS_OK);
 	bytes = save(t, &len);
-	CHECK(xtce_dyn_cvt_restored(m, NULL, bytes, len, &back, why,
+	CHECK(xtce_dyn_cvt_restored(m, bytes, len, &back, why,
 				    sizeof why, &why_len)
 		      .status == XTCE_DYN_STATUS_OK);
 	CHECK(back != NULL && why_len == 0);
@@ -632,7 +632,7 @@ static xtce_dyn_result refused(const uint8_t *bytes, size_t len, char *why,
 			       size_t cap)
 {
 	xtce_dyn_cvt *back = NULL;
-	xtce_dyn_result r = xtce_dyn_cvt_restored(m, NULL, bytes, len, &back,
+	xtce_dyn_result r = xtce_dyn_cvt_restored(m, bytes, len, &back,
 						  why, cap, NULL);
 
 	CHECK(r.status != XTCE_DYN_STATUS_OK && back == NULL);
@@ -664,8 +664,8 @@ static void restore_refuses_what_isnt_a_save(void)
 	bytes[8] ^= 1;
 	r = refused(bytes, len, why, sizeof why);
 	CHECK(r.error == XTCE_DYN_ERROR_CVT_VERSION);
-	CHECK(r.got_i == 1 && r.n != 1);
-	CHECK(strstr(why, "version 1") != NULL);
+	CHECK(r.got_i == 2 && r.n != 2);
+	CHECK(strstr(why, "version 2") != NULL);
 	bytes[8] ^= 1;
 	/* The digest follows the 2 bytes of the version. */
 	bytes[10] ^= 1;
@@ -680,6 +680,118 @@ static void restore_refuses_what_isnt_a_save(void)
 	CHECK(r.packet == XTCE_DYN_SAVE_SHORT);
 	free(bytes);
 	xtce_dyn_cvt_free(t);
+}
+
+/** Reads the mission as xtce_dyn_mission_read_table does, with READINGS
+ * and any more readings given.
+ *
+ * @param more     Readings after READINGS, starting with a comma, or "".
+ * @param rooms    The rooms, or NULL for none.
+ * @param n_rooms  How many.
+ * @param depth    The history depth.
+ * @param out      Where the mission goes; NULL on failure.
+ * @param msg      Where the whole message goes on failure.
+ * @param cap      Its bytes.
+ * @return         The result. */
+static xtce_dyn_result read_table(const char *more,
+				  const xtce_dyn_session_room *rooms,
+				  size_t n_rooms, uint32_t depth,
+				  xtce_dyn_mission **out, char *msg, size_t cap)
+{
+	xtce_dyn_document docs[1];
+	xtce_dyn_read_error *why = NULL;
+	xtce_dyn_result r;
+	char readings[256];
+	size_t len = 0;
+
+	snprintf(readings, sizeof readings, "%s%s", READINGS, more);
+	docs[0] = XTCE_DYN_DOC("cvt.xtce", text, text_len);
+	r = xtce_dyn_mission_read_table(docs, 1, readings, NULL, NULL, 0,
+					NULL, NULL, rooms, n_rooms, depth,
+					out, &why);
+	msg[0] = '\0';
+	if (why != NULL)
+		xtce_dyn_read_error_text(why, msg, cap, &len);
+	xtce_dyn_read_error_free(why);
+	return r;
+}
+
+/** A save made under other --resolve-open readings is refused, naming
+ * the point and both readings. */
+static void restore_refuses_a_save_under_other_readings(void)
+{
+	xtce_dyn_cvt *t = table();
+	xtce_dyn_mission *other = NULL;
+	xtce_dyn_cvt *back = NULL;
+	uint8_t *bytes;
+	size_t len;
+	xtce_dyn_result r;
+	char why[1024];
+	char msg[1024];
+
+	r = read_table(",withheld-across-packets:no-value", NULL, 0,
+		       XTCE_DYN_HISTORY_DEPTH, &other, msg, sizeof msg);
+	CHECK(r.status == XTCE_DYN_STATUS_OK);
+	bytes = save(t, &len);
+	r = xtce_dyn_cvt_restored(other, bytes, len, &back, why, sizeof why,
+				  NULL);
+	CHECK(r.status == XTCE_DYN_STATUS_TABLE && back == NULL);
+	CHECK(r.error == XTCE_DYN_ERROR_CVT_READINGS);
+	CHECK(r.n != SIZE_MAX);
+	CHECK(strstr(why, "withheld-across-packets:no-value") != NULL);
+	CHECK(strstr(why, "withheld-across-packets:reject") != NULL);
+	xtce_dyn_describe(&r, other, msg, sizeof msg);
+	CHECK(strstr(msg, "withheld-across-packets's") != NULL);
+	free(bytes);
+	xtce_dyn_cvt_free(back);
+	xtce_dyn_cvt_free(t);
+	xtce_dyn_mission_free(other);
+}
+
+/** The history depth bounds the earlier values a condition may read:
+ * cvt.xtce reads the value of N one before the latest. */
+static void history_depth_bounds_an_earlier_instance(void)
+{
+	xtce_dyn_mission *got = NULL;
+	xtce_dyn_result r;
+	char msg[2048];
+
+	r = read_table("", NULL, 0, 1, &got, msg, sizeof msg);
+	CHECK(r.status == XTCE_DYN_STATUS_OK);
+	xtce_dyn_mission_free(got);
+	got = NULL;
+	r = read_table("", NULL, 0, 0, &got, msg, sizeof msg);
+	CHECK(r.status == XTCE_DYN_STATUS_READ && got == NULL);
+	CHECK(strstr(msg, "history_depth") != NULL);
+}
+
+/** A room for a path that names no parameter, or for one whose value
+ * takes none, is refused, and so is a path given twice. */
+static void rooms_are_checked(void)
+{
+	xtce_dyn_session_room rooms[2];
+	xtce_dyn_mission *got = NULL;
+	xtce_dyn_result r;
+	char msg[2048];
+
+	rooms[0].path = "/Cvt/Nope";
+	rooms[0].bytes = 4;
+	r = read_table("", rooms, 1, XTCE_DYN_HISTORY_DEPTH, &got, msg,
+		       sizeof msg);
+	CHECK(r.status == XTCE_DYN_STATUS_READ && got == NULL);
+	CHECK(strstr(msg, "the rooms argument names /Cvt/Nope") != NULL);
+	/* T is a string with an encoding, which bounds it. */
+	rooms[0].path = "/Cvt/T";
+	r = read_table("", rooms, 1, XTCE_DYN_HISTORY_DEPTH, &got, msg,
+		       sizeof msg);
+	CHECK(r.status == XTCE_DYN_STATUS_READ && got == NULL);
+	CHECK(strstr(msg, "Leave /Cvt/T out") != NULL);
+	rooms[1] = rooms[0];
+	r = read_table("", rooms, 2, XTCE_DYN_HISTORY_DEPTH, &got, msg,
+		       sizeof msg);
+	CHECK(r.status == XTCE_DYN_STATUS_ARGUMENT && got == NULL);
+	CHECK(r.error == XTCE_DYN_ERROR_ROOM_TWICE && r.n == 1);
+	CHECK(strstr(msg, "names parameter /Cvt/T") != NULL);
 }
 
 /** Runs every test.
@@ -713,6 +825,9 @@ int main(int argc, char **argv)
 	save_and_restore();
 	save_needs_room();
 	restore_refuses_what_isnt_a_save();
+	restore_refuses_a_save_under_other_readings();
+	history_depth_bounds_an_earlier_instance();
+	rooms_are_checked();
 	xtce_dyn_mission_free(m);
 	free(text);
 	if (failures != 0) {

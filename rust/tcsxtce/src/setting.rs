@@ -53,6 +53,15 @@ pub enum Name {
     /// The kinds of behaviour a build without the `behaviour` feature
     /// reads without evaluating them: `--allow-behaviour`.
     AllowBehaviour,
+    /// Whether the run-time codec's mission is read with dynamic
+    /// allocations, its values with no largest size growing as they need:
+    /// a setting of the run-time codec alone, which the `tcs-xtce`
+    /// program has no option for, marked as `--dynamic-allocations`.
+    DynamicAllocations,
+    /// The most values before the latest that the run-time codec's
+    /// current value table keeps for a negative instance: a setting of
+    /// the run-time codec alone, marked as `--history-depth`.
+    HistoryDepth,
     /// The table of leap seconds: `--leap-seconds`.
     LeapSeconds,
     /// A departure from XTCE another implementation makes, copied on
@@ -63,16 +72,24 @@ pub enum Name {
     /// The directory OMG's XTCE schemas are looked for in first:
     /// `--schema-dir`.
     SchemaDir,
+    /// The room in bytes stated for a session variable's string or binary
+    /// value, by its parameter's path: a setting of the run-time codec
+    /// alone, marked as `--session-room`.
+    SessionRoom,
 }
 
-/// Each setting a mark may name, with its command-line option, in
-/// alphabetical order.
-const OPTIONS: [(&str, Name); 5] = [
+/// Each setting a mark may name, with its command-line option, or the
+/// word that marks it where the `tcs-xtce` program has no option for it,
+/// in alphabetical order.
+const OPTIONS: [(&str, Name); 8] = [
     ("--allow-behaviour", Name::AllowBehaviour),
+    ("--dynamic-allocations", Name::DynamicAllocations),
+    ("--history-depth", Name::HistoryDepth),
     ("--leap-seconds", Name::LeapSeconds),
     ("--match-implementation", Name::MatchImplementation),
     ("--resolve-open", Name::ResolveOpen),
     ("--schema-dir", Name::SchemaDir),
+    ("--session-room", Name::SessionRoom),
 ];
 
 /// What part a setting has in what a text says.
@@ -176,7 +193,11 @@ fn value(name: Name, tail: &str) -> Option<&str> {
     let word = word[..end].trim_end_matches(':');
     let colons = word.matches(':').count();
     let ok = match name {
-        Name::LeapSeconds | Name::SchemaDir => false,
+        Name::DynamicAllocations
+        | Name::HistoryDepth
+        | Name::LeapSeconds
+        | Name::SchemaDir
+        | Name::SessionRoom => false,
         Name::AllowBehaviour => colons == 0 && word != "all",
         Name::MatchImplementation | Name::ResolveOpen => {
             colons == 1 && !word.starts_with(':')
@@ -316,6 +337,23 @@ impl Mark<'_> {
                     "\"])",
                 ),
             },
+            // The run-time codec's own settings, which the tcs-xtce
+            // program has no options for, are named as the library names
+            // them on its command line too.
+            (Name::DynamicAllocations, S::C) => {
+                ("the XTCE_DYN_DYNAMIC_ALLOCATIONS flag", "", "")
+            }
+            (Name::DynamicAllocations, S::Python) => {
+                ("dynamic_allocations=True", "", "")
+            }
+            (Name::DynamicAllocations, _) => {
+                ("Options::dynamic_allocations = true", "", "")
+            }
+            (Name::HistoryDepth, S::C) => {
+                ("the history_depth argument", "", "")
+            }
+            (Name::HistoryDepth, S::Python) => ("history_depth", "", ""),
+            (Name::HistoryDepth, _) => ("Options::history_depth", "", ""),
             (Name::LeapSeconds, S::CommandLine) => ("--leap-seconds", "", ""),
             (Name::LeapSeconds, S::C) => ("the leap argument", "", ""),
             (Name::LeapSeconds, S::Python) => ("leap_seconds", "", ""),
@@ -340,6 +378,9 @@ impl Mark<'_> {
             (Name::SchemaDir, S::C) => ("the schema_dir argument", "", ""),
             (Name::SchemaDir, S::Python) => ("schema_dir", "", ""),
             (Name::SchemaDir, _) => ("Resolutions::set_schema_dir", "", ""),
+            (Name::SessionRoom, S::C) => ("the rooms argument", "", ""),
+            (Name::SessionRoom, S::Python) => ("session_room", "", ""),
+            (Name::SessionRoom, _) => ("Options::session_room", "", ""),
         };
         out.write_str(lead)?;
         if let Some(v) = self.value {

@@ -1553,10 +1553,16 @@ impl Compiler<'_> {
     /// A type of whose parts every one has an encoding is compiled as
     /// [`Self::vtype`] compiles it.
     ///
+    /// A string or binary value in it that nothing else bounds has the
+    /// room `room` states, for the run-time codec's session variables
+    /// (`docs/cvt-design.rst`, D5): see `value_encoding`.
+    ///
     /// # Arguments
     ///
     /// * `key`   - The type's key.
     /// * `table` - The table it is in.
+    /// * `room`  - The room in bytes stated for the parameter the value
+    ///             is of, if any.
     ///
     /// # Returns
     ///
@@ -1570,20 +1576,31 @@ impl Compiler<'_> {
         &mut self,
         key: &Key,
         table: TypeTable,
+        room: Option<usize>,
     ) -> Result<Arc<VType>> {
         if !self.unencoded_part(key, table, &mut Vec::new())? {
             return self.vtype(key, table);
         }
-        let cache = (table, key.clone());
+        let cache = (table, key.clone(), room);
         if let Some(vt) = self.unencoded.get(&cache) {
+            if self.room_types.contains(&cache) {
+                self.room_used = true;
+            }
             return Ok(vt.clone());
         }
         self.reach(super::Checked::Type(table), key);
         self.value_only = true;
+        let outer = std::mem::replace(&mut self.value_room, room);
+        let used = std::mem::take(&mut self.room_used);
         let r = self.vtype_built(key, table);
+        self.value_room = outer;
         // Cleared again, should compiling fail before it is taken.
         self.value_only = false;
         let vt = Arc::new(r?);
+        if self.room_used {
+            self.room_types.insert(cache.clone());
+        }
+        self.room_used |= used;
         self.unencoded.insert(cache, vt.clone());
         Ok(vt)
     }
@@ -1662,7 +1679,7 @@ impl Compiler<'_> {
     ///
     /// Whether it was.
     pub(crate) fn unencoded_value(&self, vt: &VType) -> bool {
-        self.unencoded.iter().any(|((table, _), u)| {
+        self.unencoded.iter().any(|((table, ..), u)| {
             *table == TypeTable::Param && u.key == vt.key
         })
     }
@@ -1691,7 +1708,7 @@ impl Compiler<'_> {
         value_only: bool,
     ) -> Result<Arc<VType>> {
         if value_only {
-            self.value_vtype(key, table)
+            self.value_vtype(key, table, self.value_room)
         } else {
             self.vtype(key, table)
         }
@@ -2434,8 +2451,19 @@ impl Compiler<'_> {
             // parameter a ParameterToSet sets, needs no encoding: its
             // type's own attributes say what values it holds.
             None if value_only => {
-                let enc = value_encoding(&t, &base, chars, &where_)?;
-                ("no encoding", enc, None)
+                let room = Room {
+                    stated: self.value_room,
+                    dynamic: self.value_dynamic,
+                    runtime: self.table,
+                };
+                let enc = value_encoding(&t, &base, chars, room, &where_);
+                if enc.is_err() && room.unbounded(&base, chars) {
+                    self.unbounded_value = true;
+                }
+                if room.takes_stated(&base, chars) {
+                    self.room_used = true;
+                }
+                ("no encoding", enc?, None)
             }
             // BaseDataType: "Encoding is only necessary when the type is
             // telemetered in some form" (XTCE 1.3 schema, line 3205), without
@@ -6286,6 +6314,12 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// bounds its size. No packet holds the encoding: the types packets lay
 /// out refuse a type without one.
 ///
+/// For the run-time codec, a string with no `maxInclusive` and a binary
+/// value take their room, in order, from the room the program states for
+/// the parameter, and else from dynamic allocations, under which they
+/// start empty and grow (`docs/cvt-design.rst`, D5); without either, they
+/// are refused.
+///
 /// # Arguments
 ///
 /// * `t`      - The type.
@@ -6293,6 +6327,7 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 ///              as `Integer`.
 /// * `chars`  - A string type's least and most characters, as its
 ///              SizeRangeInCharacters gives them, if it has one.
+/// * `room`   - The other sources of room for a string or binary value.
 /// * `where_` - What the type is, for messages.
 ///
 /// # Returns
@@ -6302,13 +6337,14 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// # Errors
 ///
 /// Unsupported, for a string type without a `maxInclusive` and for a
-/// binary type, whose values nothing but an encoding bounds, saying what
-/// to give the type; for any other kind, which [`Compiler::vtype_inner`]
-/// doesn't compile here.
+/// binary type, whose values nothing but an encoding bounds, where
+/// `room` gives no room either, saying what to give; for any other kind,
+/// which [`Compiler::vtype_inner`] doesn't compile here.
 fn value_encoding(
     t: &XType,
     base: &str,
     chars: Option<(i64, i64)>,
+    room: Room,
     where_: &str,
 ) -> Result<Encoding> {
     let int = |bits: i64, signed: bool| {
@@ -6322,14 +6358,26 @@ fn value_encoding(
     // tcs-xtce gives every value its room before it runs, and so needs
     // the most a value may hold.
     let unbounded = |what: &str, add: &str| {
+        let ways = if room.runtime {
+            format!(
+                "{add}, state the parameter's room in bytes in \
+                 \u{1}--session-room, or read the mission with \
+                 \u{1}--dynamic-allocations"
+            )
+        } else {
+            add.to_string()
+        };
         unsupported(format!(
             "{where_}: a {what} type without a data encoding, whose values \
              nothing bounds: a value that is only set or compared needs no \
              encoding, but tcs-xtce gives every value its room before it \
              runs, and so needs the most a value may hold; give the type \
-             {add}"
+             {ways}"
         ))
     };
+    // The room stated, or, with dynamic allocations, the most a field may
+    // be, which makes the value start empty and grow.
+    let other = room.bits();
     match base {
         "Integer" => {
             let (size, signed) = t.int_size();
@@ -6343,7 +6391,8 @@ fn value_encoding(
             let most = chars
                 .map(|(_, hi)| hi)
                 .filter(|&hi| hi != i64::MAX)
-                .and_then(|hi| hi.checked_mul(32));
+                .and_then(|hi| hi.checked_mul(32))
+                .or(other);
             let Some(max_bits) = most else {
                 return unbounded(
                     "string",
@@ -6365,12 +6414,86 @@ fn value_encoding(
                 always_terminated: false,
             }))
         }
-        "Binary" => unbounded(
-            "binary",
-            "a BinaryDataEncoding with a SizeInBits, as BinaryDataType \
-             has no size of its own",
-        ),
+        "Binary" => match other {
+            Some(bits) => Ok(Encoding::Binary(BinaryEnc::new(bits))),
+            None => unbounded(
+                "binary",
+                "a BinaryDataEncoding with a SizeInBits, as BinaryDataType \
+                 has no size of its own",
+            ),
+        },
         _ => unsupported(format!("{where_}: {base} is not supported")),
+    }
+}
+
+/// Where a string or binary value with no data encoding, that nothing in
+/// its type bounds, may take its room from: a session variable's, in the
+/// run-time codec (`docs/cvt-design.rst`, D5).
+#[derive(Debug, Clone, Copy)]
+struct Room {
+    /// The room in bytes the program states for its parameter, if any.
+    stated: Option<usize>,
+    /// Whether the mission is read with dynamic allocations.
+    dynamic: bool,
+    /// Whether the mission is read for the run-time codec, whose refusal
+    /// names the room and dynamic allocations as ways to give room.
+    runtime: bool,
+}
+
+impl Room {
+    /// Gives the room in bits, from the room stated, else, with dynamic
+    /// allocations, the most a field may be.
+    ///
+    /// # Returns
+    ///
+    /// The bits, or `None` where neither gives any.
+    fn bits(self) -> Option<i64> {
+        match self.stated {
+            Some(n) => i64::try_from(n).ok().and_then(|n| n.checked_mul(8)),
+            None if self.dynamic => Some(MAX_FIELD_BITS),
+            None => None,
+        }
+    }
+
+    /// Says whether a type of a kind, with what its SizeRangeInCharacters
+    /// gives, has a value that no source of room bounds.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`  - The kind, such as `String`.
+    /// * `chars` - A string type's least and most characters, if given.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has.
+    fn unbounded(self, base: &str, chars: Option<(i64, i64)>) -> bool {
+        let bounded = chars.is_some_and(|(_, hi)| hi != i64::MAX);
+        match base {
+            "String" => !bounded && self.bits().is_none(),
+            "Binary" => self.bits().is_none(),
+            _ => false,
+        }
+    }
+
+    /// Says whether a type of a kind, with what its SizeRangeInCharacters
+    /// gives, takes its room from the room stated.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`  - The kind, such as `String`.
+    /// * `chars` - A string type's least and most characters, if given.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    fn takes_stated(self, base: &str, chars: Option<(i64, i64)>) -> bool {
+        let bounded = chars.is_some_and(|(_, hi)| hi != i64::MAX);
+        self.stated.is_some()
+            && match base {
+                "String" => !bounded,
+                "Binary" => true,
+                _ => false,
+            }
     }
 }
 

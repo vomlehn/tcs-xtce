@@ -13,7 +13,7 @@ mod xtce;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use tcsxtce_parse::dynxtce::{CvtLimits, CvtLook, Datum, Origin, Time};
+use tcsxtce_parse::dynxtce::{CvtLook, Datum, Origin, Time};
 use xtce::{mission, runtime};
 
 /// Counts the allocations the test makes.
@@ -94,7 +94,7 @@ fn the_table_allocates_nothing_once_made() {
     let w = m.parameter(m.top(), "/Sat/W").unwrap();
     let p = m.parameter(m.top(), "/Sat/P").unwrap();
     let t = m.parameter(m.top(), "/Sat/T").unwrap();
-    let cvt = m.cvt(&CvtLimits::default()).unwrap();
+    let cvt = m.cvt().unwrap();
     let mut scratch = m.scratch();
     let mut message = [0u8; 256];
     let mut save = vec![0u8; cvt.save_size()];
