@@ -35,12 +35,17 @@ const READINGS: [&str; 4] = [
     "calibrated-rounding:toward-zero",
 ];
 
-/// The readings packing these values from their engineering values
-/// needs: their calibrators inverted (undefined 158), and their float
-/// types, which leave sizeInBits to its default of 32, given the values
-/// their calibrators make (ambiguous 25). The mission's Rust and C are
-/// generated with them too.
-const INVERT: &str = "calibrator-inverse:invert,float-type-size:encoding-size";
+/// The reading every use of the mission needs: its float types, which
+/// leave sizeInBits to its default of 32, given the values their
+/// calibrators make (ambiguous 25). Without it the whole document is
+/// refused, decoding and encoding alike. The mission's Rust and C are
+/// generated with it too.
+const SIZE: &str = "float-type-size:encoding-size";
+
+/// The reading packing these values from their engineering values needs,
+/// with [`SIZE`]: their calibrators inverted (undefined 158). The
+/// mission's Rust and C are generated with it too.
+const INVERT: &str = "calibrator-inverse:invert";
 
 /// Volts whose raw value, in counts of 0.01 V, rounds below 0 under every
 /// rounding: -0.3 V is raw -30 and -0.01 V raw -1. (-0.006 V, raw -0.6,
@@ -103,7 +108,7 @@ fn the_generated_python_refuses_a_raw_value_below_zero() {
     ));
     for flags in READINGS {
         let opts = Options {
-            resolve: vec![flags, INVERT],
+            resolve: vec![flags, INVERT, SIZE],
             current: true,
             ..Options::default()
         };
@@ -123,7 +128,7 @@ fn the_generated_python_refuses_a_raw_value_below_zero() {
 #[test]
 fn the_run_time_codec_refuses_a_raw_value_below_zero() {
     for flags in READINGS {
-        let r = Resolutions::parse([flags, INVERT]).unwrap();
+        let r = Resolutions::parse([flags, INVERT, SIZE]).unwrap();
         let m = dynxtce::Mission::read_from_with(
             [("negative-raw.xtce", doc().as_bytes())],
             &r,
@@ -190,7 +195,12 @@ for raw in {raws:?}:
 "#
     );
     for flags in READINGS {
-        let m = compile_with(&[&doc()], &Options::current(flags));
+        let opts = Options {
+            resolve: vec![flags, SIZE],
+            current: true,
+            ..Options::default()
+        };
+        let m = compile_with(&[&doc()], &opts);
         let code = python::emit(&m, "negative-raw.xtce").unwrap();
         let Some(out) = support::run_python(&code, &script) else {
             return;
@@ -204,7 +214,7 @@ for raw in {raws:?}:
 #[test]
 fn the_run_time_codec_refuses_a_decoded_value_below_zero() {
     for flags in READINGS {
-        let r = Resolutions::parse([flags]).unwrap();
+        let r = Resolutions::parse([flags, SIZE]).unwrap();
         let m = dynxtce::Mission::read_from_with(
             [("negative-raw.xtce", doc().as_bytes())],
             &r,
