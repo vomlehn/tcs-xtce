@@ -940,6 +940,15 @@ branch since are left out.
   next entry from its container's start or end. The test mission
   `tests/mission/repeat-back-location.xtce` loses its `NextGap` packet,
   which relied on the old reading.
+- An `IndirectParameterRefEntry` located from the next entry was refused
+  when the parameters it can name differ in size, although the value that
+  names the parameter is read before it, so that its size is known. Such
+  an entry now goes back from the next entry by the size of the parameter
+  it names, in the run-time codec and in generated Rust, C and Python, in
+  decoding and in encoding. Where that size and the distance would start
+  it before the end of the entry before it, decoding and encoding fail
+  with `BadPosition`. One that can name a parameter whose size isn't fixed
+  is still refused.
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for
   its answer for the rest of the call, and the monitor kept every value's

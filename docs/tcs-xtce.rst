@@ -3929,11 +3929,11 @@ Locations from the next entry
    place when it is located from its container's start or end; tcs-xtce
    refuses as unsupported an entry whose size IncludeConditions or
    transformed data vary (it can't work it out before reading it),
-   among them an ``IndirectParameterRefEntry`` whose parameters it can
-   name aren't all of one fixed size (each of the same fixed size, it is
-   placed whichever it holds; a string selector, which may name any
-   parameter of the mission, makes every parameter one it can name); one
-   before an entry with an ``IncludeCondition`` located from
+   among them an ``IndirectParameterRefEntry`` that can name a
+   parameter whose size isn't fixed (when each has a fixed size, it is
+   placed by the size of the one it holds; a string selector, which may
+   name any parameter of the mission, makes every parameter one it can
+   name); one before an entry with an ``IncludeCondition`` located from
    the end of a packet whose size varies (where it ends when that entry
    is absent isn't known); and one before an
    ``IndirectParameterRefEntry`` located from its container's end, which
@@ -5243,9 +5243,16 @@ Locations
    ``NpA`` and binary data that ``NpN`` sizes, a byte before ``NpB``,
    the packet's last byte; ``NextIndirect`` ends its
    ``IndirectParameterRefEntry``, ``NiA`` or ``NiB`` as ``NiSel`` names,
-   both 8 bits, a byte before ``NiZ``. An ``IndirectParameterRefEntry``
-   goes back so when every parameter it can name has the same fixed
-   size. An entry whose size only decoding it tells, such as
+   both 8 bits, a byte before ``NiZ``; and ``NextSized`` ends its
+   ``IndirectParameterRefEntry``, ``NsX``, ``NsQ``, ``NsP`` or ``NsY``
+   as ``NsSel`` names, of 8, 7, 1 and 4 bits, ``NsD`` bits before
+   ``NsZ``. An ``IndirectParameterRefEntry`` goes back by the fixed size
+   of the parameter it names, worked out once the value that names it is
+   read; where that size and the distance would start it before the end
+   of the entry before it, decoding and encoding fail with
+   ``BadPosition``, as for any start that values give (``overlap`` does
+   not cover it). One that can name a parameter whose size isn't fixed
+   is refused. An entry whose size only decoding it tells, such as
    a terminated string, has no start to go back to (`undefined 55`_),
    and is refused, unless ``--resolve-open
    next-self-sized:after-previous`` reads it after the entry before it,

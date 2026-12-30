@@ -4259,11 +4259,11 @@ limits.</dd>
 place when it is located from its container's start or end; tcs-xtce
 refuses as unsupported an entry whose size IncludeConditions or
 transformed data vary (it can't work it out before reading it),
-among them an <tt class="docutils literal">IndirectParameterRefEntry</tt> whose parameters it can
-name aren't all of one fixed size (each of the same fixed size, it is
-placed whichever it holds; a string selector, which may name any
-parameter of the mission, makes every parameter one it can name); one
-before an entry with an <tt class="docutils literal">IncludeCondition</tt> located from
+among them an <tt class="docutils literal">IndirectParameterRefEntry</tt> that can name a
+parameter whose size isn't fixed (when each has a fixed size, it is
+placed by the size of the one it holds; a string selector, which may
+name any parameter of the mission, makes every parameter one it can
+name); one before an entry with an <tt class="docutils literal">IncludeCondition</tt> located from
 the end of a packet whose size varies (where it ends when that entry
 is absent isn't known); and one before an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> located from its container's end, which
@@ -5516,9 +5516,16 @@ bits before <tt class="docutils literal">NbB</tt>, and <tt class="docutils liter
 <tt class="docutils literal">NpA</tt> and binary data that <tt class="docutils literal">NpN</tt> sizes, a byte before <tt class="docutils literal">NpB</tt>,
 the packet's last byte; <tt class="docutils literal">NextIndirect</tt> ends its
 <tt class="docutils literal">IndirectParameterRefEntry</tt>, <tt class="docutils literal">NiA</tt> or <tt class="docutils literal">NiB</tt> as <tt class="docutils literal">NiSel</tt> names,
-both 8 bits, a byte before <tt class="docutils literal">NiZ</tt>. An <tt class="docutils literal">IndirectParameterRefEntry</tt>
-goes back so when every parameter it can name has the same fixed
-size. An entry whose size only decoding it tells, such as
+both 8 bits, a byte before <tt class="docutils literal">NiZ</tt>; and <tt class="docutils literal">NextSized</tt> ends its
+<tt class="docutils literal">IndirectParameterRefEntry</tt>, <tt class="docutils literal">NsX</tt>, <tt class="docutils literal">NsQ</tt>, <tt class="docutils literal">NsP</tt> or <tt class="docutils literal">NsY</tt>
+as <tt class="docutils literal">NsSel</tt> names, of 8, 7, 1 and 4 bits, <tt class="docutils literal">NsD</tt> bits before
+<tt class="docutils literal">NsZ</tt>. An <tt class="docutils literal">IndirectParameterRefEntry</tt> goes back by the fixed size
+of the parameter it names, worked out once the value that names it is
+read; where that size and the distance would start it before the end
+of the entry before it, decoding and encoding fail with
+<tt class="docutils literal">BadPosition</tt>, as for any start that values give (<tt class="docutils literal">overlap</tt> does
+not cover it). One that can name a parameter whose size isn't fixed
+is refused. An entry whose size only decoding it tells, such as
 a terminated string, has no start to go back to (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>),
 and is refused, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">next-self-sized:after-previous</span></tt> reads it after the entry before it,

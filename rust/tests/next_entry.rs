@@ -13,7 +13,7 @@ mod support;
 #[path = "mission/next_entry.rs"]
 mod next;
 
-use next::{NextBack, NextIndirect, NextPair, NiNames};
+use next::{NextBack, NextIndirect, NextPair, NextSized, NiNames, NsNames};
 use std::process::Command;
 use tcsxtce::packet::Packet;
 
@@ -55,12 +55,15 @@ fn generate(lang: &str) -> (String, String) {
 fn each_container_using_next_entry_is_warned_of() {
     for lang in ["c", "rust", "python"] {
         let (_, err) = generate(lang);
-        let want: Vec<String> = ["NextBack", "NextPair", "NextIndirect"]
-            .iter()
-            .map(|c| {
-                format!("tcs-xtce: warning: container /Next/{c}{DEPRECATED}")
-            })
-            .collect();
+        let want: Vec<String> =
+            ["NextBack", "NextPair", "NextIndirect", "NextSized"]
+                .iter()
+                .map(|c| {
+                    format!(
+                        "tcs-xtce: warning: container /Next/{c}{DEPRECATED}"
+                    )
+                })
+                .collect();
         let got: Vec<&str> = err.lines().collect();
         assert_eq!(got, want, "{lang}");
     }
@@ -304,4 +307,165 @@ fn the_generated_rust_goes_back_over_an_indirect_entry() {
         assert_eq!(p.to_bytes().unwrap(), bytes);
         assert_eq!(NextIndirect::decode(&bytes).unwrap(), p);
     }
+}
+
+/// NextSized packets that decode: NsSel's label, NsD, the bytes, and the
+/// value of the parameter NsSel names. Each parameter ends NsD bits
+/// before NsZ, 0x5a at bit 32: NsX (8 bits) at bit 24, NsQ (7) at 25,
+/// NsP (1) at 31, and NsY (4), with NsD 4, at 24.
+const SIZED: [(&str, u8, [u8; 5], u8); 4] = [
+    ("NsX", 0, [0x00, 0x00, 0x00, 0x2a, 0x5a], 42),
+    ("NsQ", 0, [0x00, 0x40, 0x00, 0x21, 0x5a], 33),
+    ("NsP", 0, [0x00, 0x80, 0x00, 0x01, 0x5a], 1),
+    ("NsY", 4, [0x04, 0xc0, 0x00, 0xb0, 0x5a], 11),
+];
+
+/// A NextSized packet that fails: NsD 16 would put NsX, 8 bits, at bit
+/// 8, over NsSel, which ends at bit 10. Where it starts is a value's
+/// doing, so that overlap doesn't cover it: it fails with BadPosition,
+/// in decoding and in encoding (the user's decision Q-333-1,
+/// 2026-12-27).
+const SIZED_OVER: [u8; 5] = [0x10, 0x00, 0x2a, 0x00, 0x5a];
+
+#[test]
+fn the_generated_rust_goes_back_by_the_size_of_the_parameter_chosen() {
+    // tcs-xtce once refused the entry, as its choices differ in size.
+    for (label, d, bytes, v) in SIZED {
+        let mut p = NextSized {
+            ns_d: d,
+            ns_sel: NsNames::NS_X,
+            ns_x: None,
+            ns_q: None,
+            ns_p: None,
+            ns_y: None,
+            ns_z: 0x5a,
+        };
+        match label {
+            "NsX" => p.ns_x = Some(v),
+            "NsQ" => (p.ns_sel, p.ns_q) = (NsNames::NS_Q, Some(v)),
+            "NsP" => (p.ns_sel, p.ns_p) = (NsNames::NS_P, Some(v)),
+            _ => (p.ns_sel, p.ns_y) = (NsNames::NS_Y, Some(v)),
+        }
+        assert_eq!(p.to_bytes().unwrap(), bytes, "{label}");
+        assert_eq!(NextSized::decode(&bytes).unwrap(), p, "{label}");
+    }
+    let e = NextSized::decode(&SIZED_OVER).unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+    let p = NextSized {
+        ns_d: 16,
+        ns_sel: NsNames::NS_X,
+        ns_x: Some(0x2a),
+        ns_q: None,
+        ns_p: None,
+        ns_y: None,
+        ns_z: 0x5a,
+    };
+    let e = p.to_bytes().unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+}
+
+#[test]
+fn the_generated_c_goes_back_by_the_size_of_the_parameter_chosen() {
+    let (code, _) = generate("c");
+    // Decodes each packet, prints the parameter NsSel names, and encodes
+    // it again, printing whether that gives the packet back; then prints
+    // the error codes of decoding and encoding the one that fails.
+    let mut main = String::from(
+        "#include <string.h>\n\
+         #define SHOW(F, ...) do { \\\n\
+         \tstatic const uint8_t d[] = { __VA_ARGS__ }; \\\n\
+         \tuint8_t b[8]; size_t n = 0; \\\n\
+         \tnext_NextSized p; \\\n\
+         \tif (next_NextSized_decode(&p, d, sizeof d, NULL) != 0) \\\n\
+         \t\treturn 1; \\\n\
+         \tif (!p.has_##F) \\\n\
+         \t\treturn 2; \\\n\
+         \tif (next_NextSized_encode(&p, b, sizeof b, &n, NULL) != 0) \\\n\
+         \t\treturn 3; \\\n\
+         \tprintf(\"%u %d\\n\", (unsigned)p.F, \\\n\
+         \t\tn == sizeof d && memcmp(b, d, n) == 0); \\\n\
+         } while (0)\n\
+         int main(void) {\n",
+    );
+    for (label, _, bytes, _) in SIZED {
+        let field = match label {
+            "NsX" => "ns_x",
+            "NsQ" => "ns_q",
+            "NsP" => "ns_p",
+            _ => "ns_y",
+        };
+        let bytes: Vec<String> = bytes.iter().map(u8::to_string).collect();
+        main.push_str(&format!("\tSHOW({field}, {});\n", bytes.join(", ")));
+    }
+    let over: Vec<String> = SIZED_OVER.iter().map(u8::to_string).collect();
+    main.push_str(&format!(
+        "\t{{\n\
+         \t\tstatic const uint8_t d[] = {{ {} }};\n\
+         \t\tuint8_t b[8]; size_t n = 0;\n\
+         \t\tnext_NextSized p;\n\
+         \t\tnext_NextSized_init(&p);\n\
+         \t\tprintf(\"%d\\n\", next_NextSized_decode(&p, d, sizeof d, \
+         NULL) == XTCE_PK_BAD_POSITION);\n\
+         \t\tnext_NextSized_init(&p);\n\
+         \t\tp.ns_d = 16; p.has_ns_x = true; p.ns_x = 0x2a;\n\
+         \t\tp.ns_z = 0x5a;\n\
+         \t\tprintf(\"%d\\n\", next_NextSized_encode(&p, b, sizeof b, \
+         &n, NULL) == XTCE_PK_BAD_POSITION);\n\
+         \t}}\n\
+         \treturn 0;\n}}\n",
+        over.join(", ")
+    ));
+    let Some(got) = support::run_c(&code, &main) else {
+        return;
+    };
+    let got: Vec<&str> = got.lines().collect();
+    assert_eq!(got, ["42 1", "33 1", "1 1", "11 1", "1", "1"]);
+}
+
+#[test]
+fn the_generated_python_goes_back_by_the_size_of_the_parameter_chosen() {
+    let (code, _) = generate("python");
+    let mut script =
+        String::from("import sat\nfrom tcsxtce.packet import PacketError\n");
+    for (label, _, bytes, _) in SIZED {
+        let field = match label {
+            "NsX" => "ns_x",
+            "NsQ" => "ns_q",
+            "NsP" => "ns_p",
+            _ => "ns_y",
+        };
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        script.push_str(&format!(
+            "b = bytes.fromhex('{hex}')\n\
+             p = sat.NextSized.decode(b)\n\
+             print(p.{field}, p.to_bytes() == b)\n"
+        ));
+    }
+    let hex: String = SIZED_OVER.iter().map(|b| format!("{b:02x}")).collect();
+    script.push_str(&format!(
+        "try:\n\
+         \x20   sat.NextSized.decode(bytes.fromhex('{hex}'))\n\
+         except PacketError as e:\n\
+         \x20   print(e.kind)\n\
+         try:\n\
+         \x20   sat.NextSized(ns_d=16, ns_sel=sat.NsNames.NS_X, ns_x=0x2a,\n\
+         \x20                 ns_z=0x5a).to_bytes()\n\
+         except PacketError as e:\n\
+         \x20   print(e.kind)\n"
+    ));
+    let Some(out) = support::run_python(&code, &script) else {
+        return;
+    };
+    let got: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        got,
+        [
+            "42 True",
+            "33 True",
+            "1 True",
+            "11 True",
+            "BadPosition",
+            "BadPosition",
+        ]
+    );
 }
