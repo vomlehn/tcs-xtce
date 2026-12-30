@@ -59,8 +59,15 @@ static void descramble(void* ctx, const uint8_t* data, size_t len,
 	xor_pieces(0x55, data, len, out, out_ctx);
 }
 
-/* The demo's Invert: the bit's complement, as AutoInvert does without it. */
-static uint8_t invert(uint8_t bit) { return (uint8_t)(bit ^ 1); }
+/** The demo's Invert: the bit's complement, as AutoInvert does without it.
+ *
+ * @param bit  The bit.
+ * @param out  Where its complement goes.
+ * @return     True: it always answers. */
+static bool invert(uint8_t bit, uint8_t* out) {
+	*out = (uint8_t)(bit ^ 1);
+	return true;
+}
 
 /** Reads a Constant's text as a whole number.
  *
@@ -95,9 +102,12 @@ static void unveil(const demo_veiled_decode_inputs* in, void* ctx,
  *
  * @param in   The Constants: ones.
  * @param bit  The bit.
- * @return     What the bit is once inverted. */
-static uint8_t turn(const demo_unveiled_invert_inputs* in, uint8_t bit) {
-	return (uint8_t)(bit ^ constant(in->ones, in->ones_len));
+ * @param out  Where what the bit is once inverted goes.
+ * @return     True: it always answers. */
+static bool turn(const demo_unveiled_invert_inputs* in, uint8_t bit,
+		 uint8_t* out) {
+	*out = (uint8_t)(bit ^ constant(in->ones, in->ones_len));
+	return true;
 }
 
 static uint8_t input[65536];
@@ -121,8 +131,8 @@ static void take(void* ctx, const uint8_t* frame, size_t len) {
  *
  * @param argc  The number of arguments, 2.
  * @param argv  The arguments: the streams file's path.
- * @return      0; 1 if the file can't be opened or names an unknown
- *              stream; 2 for a usage error. */
+ * @return      0; 1 if the file can't be opened, names an unknown
+ *              stream, or a stream fails; 2 for a usage error. */
 int main(int argc, char** argv) {
 	static char line[1 << 18];
 	FILE* in;
@@ -148,6 +158,8 @@ int main(int argc, char** argv) {
 	while (fgets(line, sizeof line, in)) {
 		static char name[16], hex[sizeof line];
 		size_t n = 0, i;
+		xtce_pk_error err;
+		int rc;
 		char* hash = strchr(line, '#');
 		if (hash) *hash = 0;
 		if (sscanf(line, "%15s %s", name, hex) != 2) continue;
@@ -158,30 +170,43 @@ int main(int argc, char** argv) {
 		printf("%s:", name);
 		frames = 0;
 		if (strcmp(name, "downlink") == 0) {
-			demo_DownlinkStream_push(&downlink, input, n, take,
-						 NULL);
+			rc = demo_DownlinkStream_push(&downlink, input, n,
+						      take, NULL, &err);
 		} else if (strcmp(name, "uplink") == 0) {
-			demo_UplinkStream_push(&uplink, input, n, take, NULL);
+			rc = demo_UplinkStream_push(&uplink, input, n, take,
+						    NULL, &err);
 		} else if (strcmp(name, "deep") == 0) {
-			demo_DeepStream_push(&deep, input, n, take, NULL);
+			rc = demo_DeepStream_push(&deep, input, n, take, NULL,
+						  &err);
 		} else if (strcmp(name, "beacon") == 0) {
-			demo_BeaconStream_push(&beacon, input, n, take, NULL);
+			rc = demo_BeaconStream_push(&beacon, input, n, take,
+						    NULL, &err);
 		} else if (strcmp(name, "relay") == 0) {
-			demo_RelayStream_push(&relay, input, n, take, NULL);
+			rc = demo_RelayStream_push(&relay, input, n, take,
+						   NULL, &err);
 		} else if (strcmp(name, "scrambled") == 0) {
-			demo_ScrambledStream_push(&scrambled, input, n, take,
-						  NULL);
+			rc = demo_ScrambledStream_push(&scrambled, input, n,
+						       take, NULL, &err);
 		} else if (strcmp(name, "clear") == 0) {
-			demo_ClearStream_push(&clear, input, n, take, NULL);
+			rc = demo_ClearStream_push(&clear, input, n, take,
+						   NULL, &err);
 		} else if (strcmp(name, "nested") == 0) {
-			demo_NestedStream_push(&nested, input, n, take, NULL);
+			rc = demo_NestedStream_push(&nested, input, n, take,
+						    NULL, &err);
 		} else if (strcmp(name, "veiled") == 0) {
-			demo_VeiledStream_push(&veiled, input, n, take, NULL);
+			rc = demo_VeiledStream_push(&veiled, input, n, take,
+						    NULL, &err);
 		} else if (strcmp(name, "unveiled") == 0) {
-			demo_UnveiledStream_push(&unveiled, input, n, take,
-						 NULL);
+			rc = demo_UnveiledStream_push(&unveiled, input, n,
+						      take, NULL, &err);
 		} else {
 			fprintf(stderr, "unknown stream %s\n", name);
+			return 1;
+		}
+		if (rc != XTCE_PK_OK) {
+			char msg[512];
+			xtce_pk_error_message(&err, msg, sizeof msg);
+			fprintf(stderr, "%s: %s\n", name, msg);
 			return 1;
 		}
 		if (!frames) printf(" -");

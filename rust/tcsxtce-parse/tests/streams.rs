@@ -85,7 +85,7 @@ fn mission() -> Mission {
     assert!(e.to_string().contains("Descramble"), "{e}");
     // Turn has Constants, so it must be given them.
     let e = m
-        .set_algorithm("Turn", Algorithm::bit_invert(|b| b ^ 1))
+        .set_algorithm("Turn", Algorithm::bit_invert(|b| Some(b ^ 1)))
         .unwrap_err();
     assert!(e.to_string().contains("Algorithm::bit_invert_in"), "{e}");
     common::set_algorithms(&mut m);
@@ -133,7 +133,7 @@ fn streams_find_the_frames_the_generated_code_finds() {
         .iter()
         .map(|n| m.stream(&stream_path(n)).unwrap())
         .collect();
-    check_frames(|i, data, f| streams[i].push(data, f));
+    check_frames(|i, data, f| streams[i].push(data, f).unwrap());
     let dl = m.stream_container("/Demo/Downlink").unwrap().unwrap();
     assert_eq!(m.path_of_node(dl), "/Demo/DlFrame");
     assert_eq!(m.stream_container("/Demo/Scrambled").unwrap(), None);
@@ -148,7 +148,7 @@ fn owned_streams_outlive_the_missions_they_were_made_from() {
         .collect();
     assert!(m.owned_stream("/Demo/NoSuchStream").is_err());
     drop(m);
-    check_frames(|i, data, f| streams[i].push(data, f));
+    check_frames(|i, data, f| streams[i].push(data, f).unwrap());
 }
 
 /// Gives the bytes of each line of `streams.txt` for one stream.
@@ -193,7 +193,7 @@ fn a_streams_sync_status_follows_its_state_machine() {
     let lines = lines_of("downlink");
     assert_eq!(lines.len(), want.len());
     for (data, w) in lines.iter().zip(want) {
-        dl.push(data, |_| {});
+        dl.push(data, |_| {}).unwrap();
         assert_eq!(dl.sync_status(0).unwrap().state, w);
     }
     let end = dl.sync_status(0).unwrap();
@@ -203,18 +203,101 @@ fn a_streams_sync_status_follows_its_state_machine() {
     // An owned stream gives the same.
     let mut owned = m.owned_stream("/Demo/Downlink").unwrap();
     for data in &lines {
-        owned.push(data, |_| {});
+        owned.push(data, |_| {}).unwrap();
     }
     assert_eq!(owned.sync_status(0), Some(end));
     // Nested is a VariableFrameStream, fed by Clear's frames, which
     // AutoInvert finds inverted, fed by the CustomStream Scrambled.
     let mut nested = m.stream("/Demo/Nested").unwrap();
     for data in lines_of("nested") {
-        nested.push(&data, |_| {});
+        nested.push(&data, |_| {}).unwrap();
     }
     assert_eq!(nested.sync_status(0), None);
     let clear = nested.sync_status(1).unwrap();
     assert_eq!(clear.state, Lock);
     assert_eq!(nested.sync_status(2), None);
     assert_eq!(nested.sync_status(3), None);
+}
+
+/// Pushes every line of `streams.txt` for a stream through it, with an
+/// InvertAlgorithm in place of the demo's, until it fails.
+///
+/// # Arguments
+///
+/// * `path`  - The qualified name of the stream pushed to.
+/// * `lines` - Its name in `streams.txt`.
+/// * `name`  - The InvertAlgorithm's name, `Invert` or `Turn`.
+/// * `f`     - What it answers.
+///
+/// # Returns
+///
+/// The error, and its message.
+fn invert_failure(
+    path: &str,
+    lines: &str,
+    name: &str,
+    f: Algorithm,
+) -> (tcsxtce_parse::dynxtce::StreamError, String) {
+    let mut m = mission();
+    m.set_algorithm(name, f).unwrap();
+    let m = Arc::new(m);
+    let mut s = m.owned_stream(path).unwrap();
+    for data in lines_of(lines) {
+        if let Err(e) = s.push(&data, |_| {}) {
+            let text =
+                s.describe(&e, tcsxtce_parse::setting::Spelling::Library);
+            return (e, text);
+        }
+    }
+    panic!("{path} never asked {name}");
+}
+
+/// An InvertAlgorithm that can't answer, or answers neither 0 nor 1,
+/// stops its stream with an error that names the stream and the
+/// algorithm, rather than the stream going on with the bit's complement
+/// or the answer as given; in a stream fed by one, the error says how
+/// deep it is.
+#[test]
+fn an_invert_algorithm_that_fails_stops_the_stream() {
+    use tcsxtce_parse::packet::InvertError;
+    let (e, text) = invert_failure(
+        "/Demo/Clear",
+        "clear",
+        "Invert",
+        Algorithm::bit_invert(|_| None),
+    );
+    assert_eq!(e.depth, 0);
+    assert!(matches!(e.why, InvertError::Failed { .. }), "{e:?}");
+    assert!(text.contains("stream /Demo/Clear"), "{text}");
+    assert!(text.contains("InvertAlgorithm Invert"), "{text}");
+    let (e, text) = invert_failure(
+        "/Demo/Clear",
+        "clear",
+        "Invert",
+        Algorithm::bit_invert(|_| Some(2)),
+    );
+    assert!(
+        matches!(e.why, InvertError::NotABit { answer: 2, .. }),
+        "{e:?}"
+    );
+    assert!(text.contains("answered 2"), "{text}");
+    let (e, text) = invert_failure(
+        "/Demo/Nested",
+        "clear",
+        "Invert",
+        Algorithm::bit_invert(|_| None),
+    );
+    assert_eq!(e.depth, 1);
+    assert!(text.contains("stream /Demo/Clear"), "{text}");
+    let (e, text) = invert_failure(
+        "/Demo/Unveiled",
+        "unveiled",
+        "Turn",
+        Algorithm::bit_invert_in(|_, _| Some(3)),
+    );
+    assert!(
+        matches!(e.why, InvertError::NotABit { answer: 3, .. }),
+        "{e:?}"
+    );
+    assert!(text.contains("InvertAlgorithm Turn"), "{text}");
 }

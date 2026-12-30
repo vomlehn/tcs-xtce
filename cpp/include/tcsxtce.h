@@ -564,6 +564,17 @@ enum {
 	 * 129): the error's detail names the parameter. Only the run-time
 	 * codec gives it. */
 	XTCE_PK_NO_VALUE_YET = 32,
+	/* When finding a stream's frames, its InvertAlgorithm reported
+	 * that it can't say what a bit or level is once AutoInvert has
+	 * inverted the stream: the error's field names the stream, its
+	 * detail the algorithm, and its bits the bit or level it was
+	 * given. */
+	XTCE_PK_INVERT_FAILED = 33,
+	/* When finding a stream's frames, its InvertAlgorithm answered a
+	 * value that is neither 0 nor 1: the error's field names the
+	 * stream, its detail the algorithm, its bits the bit or level it
+	 * was given and its word the answer. */
+	XTCE_PK_INVERT_ANSWER = 34,
 };
 
 /* The size of an xtce_pk_error's found: the most bytes of a value's
@@ -575,22 +586,25 @@ enum {
 typedef struct xtce_pk_error {
 	/* An XTCE_PK_* code. */
 	int code;
-	/* The field or container involved, a string constant. */
+	/* The field, container or stream involved, a string constant. */
 	const char* field;
 	/* The criterion of a Mismatch, why an Excluded's field is left
 	 * out, the include condition an Undecodable can't test, why an
 	 * Unformattable's value can't be shown, the operation an
 	 * Undefined applies, the canonical text of the value a Changed's
-	 * field must have, or the parameter a NoValueYet's condition reads,
-	 * a string constant. */
+	 * field must have, the parameter a NoValueYet's condition reads,
+	 * or the InvertAlgorithm of an InvertFailed or an InvertAnswer, a
+	 * string constant. */
 	const char* detail;
 	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; for
 	 * XTCE_PK_SHORT_ARRAY, the place of the element assigned, counted
-	 * from 0; 0 for the others. */
+	 * from 0; for XTCE_PK_INVERT_FAILED and XTCE_PK_INVERT_ANSWER, the
+	 * bit or level the InvertAlgorithm was given; 0 for the others. */
 	size_t bits;
 	/* For XTCE_PK_PART_WORD, the bits in each word the CRC takes its
-	 * data in; for XTCE_PK_SHORT_ARRAY, the elements the array has; 0
-	 * for the others. */
+	 * data in; for XTCE_PK_SHORT_ARRAY, the elements the array has; for
+	 * XTCE_PK_INVERT_ANSWER, the InvertAlgorithm's answer; 0 for the
+	 * others. */
 	size_t word;
 	/* For XTCE_PK_CHANGED, the start of the canonical text of the value
 	 * the packet holds, "..." after it where it was cut, NUL-terminated;
@@ -4746,6 +4760,12 @@ typedef struct xtce_pk_frame_spec {
 	/* Whether an NRZM or NRZS stream's starting level is 1
 	 * (--resolve-open start-level-value:one), not 0 (zero). */
 	bool start_one;
+	/* The stream's qualified name, a string constant, which an error of
+	 * its InvertAlgorithm names; or NULL. */
+	const char* stream;
+	/* The name of the stream's InvertAlgorithm, a string constant, or
+	 * NULL for none. */
+	const char* inverter;
 } xtce_pk_frame_spec;
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
@@ -4761,6 +4781,13 @@ typedef struct xtce_pk_frame_spec {
  * bits in `bits` and builds frames in `frame`; the generated stream types
  * hold both.  Only `invert` is set by the application, after
  * xtce_pk_frame_sync_init; the other fields are the library's. */
+/* An InvertAlgorithm: puts into *out what a bit is once AutoInvert has
+ * inverted the stream, in place of its complement, or what a level is, in
+ * place of its inversion, when the spec's invert_bits is false, 0 or 1, and
+ * returns true, or returns false if it can't say.  False stops the
+ * synchronizer with an error, as does an answer that is neither 0 nor 1. */
+typedef bool (*xtce_pk_invert_fn)(uint8_t bit, uint8_t* out);
+
 typedef struct xtce_pk_frame_sync {
 	/* The stream's parameters. */
 	const xtce_pk_frame_spec* spec;
@@ -4802,11 +4829,9 @@ typedef struct xtce_pk_frame_sync {
 	 * XTCE_PK_SEARCH to XTCE_PK_CHECK; starting in Search isn't
 	 * counted. */
 	uint64_t entered[4];
-	/* An InvertAlgorithm: what a bit is once AutoInvert has inverted
-	 * the stream, in place of its complement, or what a level is, in
-	 * place of its inversion, when the spec's invert_bits is false
-	 * (NULL for the complement or the inversion). */
-	uint8_t (*invert)(uint8_t bit);
+	/* The stream's InvertAlgorithm, as xtce_pk_invert_fn, or NULL for
+	 * the complement or the inversion. */
+	xtce_pk_invert_fn invert;
 	/* Where a frame's bytes are built. */
 	xtce_bytes_mut frame;
 } xtce_pk_frame_sync;
@@ -4885,57 +4910,84 @@ void xtce_pk_frame_sync_init(xtce_pk_frame_sync* s,
 
 /** Gives a kept bit, inverted if AutoInvert has inverted the stream.
  *
- * @param s  The state.
- * @param i  The bit's position in the whole stream, at least the base.
- * @return   The bit. */
-uint8_t xtce_pk_frame_bit(const xtce_pk_frame_sync* s, size_t i);
+ * @param s    The state.
+ * @param i    The bit's position in the whole stream, at least the base.
+ * @param out  Where the bit goes.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *             can't be used. */
+int xtce_pk_frame_bit(const xtce_pk_frame_sync* s, size_t i, uint8_t* out,
+		      xtce_pk_error* err);
 
 /** Checks for the sync pattern, allowing the spec's `max_errors` wrong
  * bits.
  *
- * @param s   The state.
- * @param at  The bit, in the whole stream, the frame would start at.
- * @return    Whether the pattern is there, at its `location` in the
- *            frame. */
-bool xtce_pk_frame_matches(const xtce_pk_frame_sync* s, size_t at);
+ * @param s    The state.
+ * @param at   The bit, in the whole stream, the frame would start at.
+ * @param out  Where whether the pattern is there, at its `location` in
+ *             the frame, goes.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *             can't be used. */
+int xtce_pk_frame_matches(const xtce_pk_frame_sync* s, size_t at, bool* out,
+			  xtce_pk_error* err);
 
 /** Gives the frame at a position to a callback.
  *
  * @param s    The state.
  * @param at   The bit, in the whole stream, the frame starts at.
  * @param f    The callback.
- * @param ctx  What to pass `f`. */
-void xtce_pk_frame_emit(xtce_pk_frame_sync* s, size_t at, xtce_pk_frame_fn f,
-			void* ctx);
+ * @param ctx  What to pass `f`.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *             can't be used, `f` not called. */
+int xtce_pk_frame_emit(xtce_pk_frame_sync* s, size_t at, xtce_pk_frame_fn f,
+		       void* ctx, xtce_pk_error* err);
 
 /** Runs the state machine of xtce_pk_frame_sync over the bits it holds,
  * then drops the bits it no longer needs.
  *
  * @param s    The state.
  * @param f    Given each frame found.
- * @param ctx  What to pass `f`. */
-void xtce_pk_frame_run(xtce_pk_frame_sync* s, xtce_pk_frame_fn f, void* ctx);
+ * @param ctx  What to pass `f`.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *             can't be used, which stops it, keeping every bit it
+ *             holds. */
+int xtce_pk_frame_run(xtce_pk_frame_sync* s, xtce_pk_frame_fn f, void* ctx,
+		      xtce_pk_error* err);
 
 /** Takes the next bytes of a FixedFrameStream, and gives `f` each frame
- * they complete; called as (s, data, len, f, ctx).
+ * they complete; called as (s, data, len, f, ctx, err).
  *
  * @param s     The state.
  * @param data  The bytes.
  * @param f     Given each frame found.
- * @param ctx   What to pass `f`. */
-void xtce_pk_frame_sync_push(xtce_pk_frame_sync* s, xtce_bytes_ref data,
-			     xtce_pk_frame_fn f, void* ctx);
-#define xtce_pk_frame_sync_push(s, data, len, f, ctx) \
-	xtce_pk_frame_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx))
+ * @param ctx   What to pass `f`.
+ * @param err   Where an error is recorded, or NULL.
+ * @return      XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *              XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *              can't be used, which stops it: the bytes after the one
+ *              it was taking are not taken. */
+int xtce_pk_frame_sync_push(xtce_pk_frame_sync* s, xtce_bytes_ref data,
+			    xtce_pk_frame_fn f, void* ctx, xtce_pk_error* err);
+#define xtce_pk_frame_sync_push(s, data, len, f, ctx, err)               \
+	xtce_pk_frame_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx), \
+				(err))
 
 /* An InvertAlgorithm, as the synchronizer's `invert`, given first the
  * `ctx` its call was given, such as the inputs of its algorithm. */
-typedef uint8_t (*xtce_pk_invert_ctx_fn)(const void* ctx, uint8_t bit);
+typedef bool (*xtce_pk_invert_ctx_fn)(const void* ctx, uint8_t bit,
+				      uint8_t* out);
 
 /** Takes the next bytes of a FixedFrameStream, as xtce_pk_frame_sync_push
  * does, with an InvertAlgorithm given `invert_ctx` in place of the
  * synchronizer's `invert`; called as (s, data, len, f, ctx, invert,
- * invert_ctx).
+ * invert_ctx, err).
  *
  * @param s           The state.
  * @param data        The bytes.
@@ -4944,15 +4996,17 @@ typedef uint8_t (*xtce_pk_invert_ctx_fn)(const void* ctx, uint8_t bit);
  * @param invert      What a bit is once AutoInvert inverts the stream, or
  *                    NULL to complement it.
  * @param invert_ctx  What `invert` is given first, such as the inputs of
- *                    its algorithm; used only during the call. */
-void xtce_pk_frame_sync_push_ctx(xtce_pk_frame_sync* s, xtce_bytes_ref data,
-				 xtce_pk_frame_fn f, void* ctx,
-				 xtce_pk_invert_ctx_fn invert,
-				 const void* invert_ctx);
+ *                    its algorithm; used only during the call.
+ * @param err         Where an error is recorded, or NULL.
+ * @return            As xtce_pk_frame_sync_push. */
+int xtce_pk_frame_sync_push_ctx(xtce_pk_frame_sync* s, xtce_bytes_ref data,
+				xtce_pk_frame_fn f, void* ctx,
+				xtce_pk_invert_ctx_fn invert,
+				const void* invert_ctx, xtce_pk_error* err);
 #define xtce_pk_frame_sync_push_ctx(s, data, len, f, ctx, invert,      \
-				    invert_ctx)                        \
+				    invert_ctx, err)                   \
 	xtce_pk_frame_sync_push_ctx((s), XTCE_REF0((data), (len)), (f), \
-				    (ctx), (invert), (invert_ctx))
+				    (ctx), (invert), (invert_ctx), (err))
 
 /* The parameters of a VariableFrameStream; see xtce_pk_flag_sync. */
 typedef struct xtce_pk_flag_spec {
@@ -13739,6 +13793,13 @@ typedef struct xtce_dyn_result {
 /* Two rooms given to xtce_dyn_mission_read_table name the same parameter:
  * `n` is the second's place among them, from 0. */
 #define XTCE_DYN_ERROR_ROOM_TWICE 85
+/* A stream's InvertAlgorithm gave no answer, or one that is neither 0 nor
+ * 1, which stopped the stream: `packet` is XTCE_PK_INVERT_FAILED or
+ * XTCE_PK_INVERT_ANSWER, `at` which stream's (0 for the one pushed to, 1
+ * for the one its input comes from, and so on), `n` the bit or level the
+ * algorithm was given and `got_i` its answer, 0 for none; the push's
+ * `why` names the stream and the algorithm. */
+#define XTCE_DYN_ERROR_INVERT 86
 
 /* What is wrong in bytes given as a save, in the `packet` of a result of
  * XTCE_DYN_ERROR_CVT_FORMAT. */
@@ -14954,12 +15015,14 @@ typedef void (*xtce_dyn_stream_decode_fn)(void* ctx, const uint8_t* data,
 					  size_t n);
 
 /** An InvertAlgorithm: given a decoded bit under --resolve-open
- * invert-target:decoded-bits, or a level of the line under levels.
+ * invert-target:decoded-bits, or a level of the line under levels.  False,
+ * or an answer that is neither 0 nor 1, stops the stream with an error.
  *
  * @param ctx  The context.
  * @param bit  A bit, or a level.
- * @return     The bit, or the level, it stands for. */
-typedef uint8_t (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit);
+ * @param out  Where the bit, or the level, it stands for goes, 0 or 1.
+ * @return     Whether it could say. */
+typedef bool (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit, uint8_t* out);
 
 /** A custom checksum, as xtce_dyn_checksum_fn, whose algorithm has
  * inputs, given them after `ctx`.
@@ -15060,10 +15123,11 @@ typedef void (*xtce_dyn_stream_decode_in_fn)(void* ctx,
  * @param ctx     The context.
  * @param inputs  The inputs, valid during the call.
  * @param bit     A bit, or a level, as for xtce_dyn_bit_invert_fn.
- * @return        The bit, or the level, it stands for. */
-typedef uint8_t (*xtce_dyn_bit_invert_in_fn)(void* ctx,
-					     const xtce_dyn_inputs* inputs,
-					     uint8_t bit);
+ * @param out     Where the bit, or the level, it stands for goes, 0 or 1.
+ * @return        Whether it could say. */
+typedef bool (*xtce_dyn_bit_invert_in_fn)(void* ctx,
+					  const xtce_dyn_inputs* inputs,
+					  uint8_t bit, uint8_t* out);
 
 /** Gives how many algorithms the mission's packets need functions for.
  *
@@ -18373,16 +18437,30 @@ typedef void (*xtce_dyn_frame_fn)(void* ctx, const uint8_t* frame,
 				  size_t len);
 
 /** Takes a stream's next bytes, calling a function with each frame they
- * complete; called as (d, data, len, f, ctx).
+ * complete, without allocating; called as (d, data, len, f, ctx, why,
+ * why_cap, why_len).
  *
- * @param d     The stream.
- * @param data  The bytes, in the order they arrive.
- * @param f     Called with each frame.
- * @param ctx   What `f` is given first. */
-void xtce_dyn_deframer_push(xtce_dyn_deframer* d, xtce_bytes_ref data,
-			    xtce_dyn_frame_fn f, void* ctx);
-#define xtce_dyn_deframer_push(d, data, len, f, ctx) \
-	xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx))
+ * @param d        The stream.
+ * @param data     The bytes, in the order they arrive.
+ * @param f        Called with each frame.
+ * @param ctx      What `f` is given first.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the stream and its InvertAlgorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_PACKET with
+ *                 XTCE_DYN_ERROR_INVERT when the InvertAlgorithm of the
+ *                 stream, or of one its input comes from, gives no
+ *                 answer, or one that is neither 0 nor 1, which stops it:
+ *                 the rest of the bytes are not taken. */
+xtce_dyn_result xtce_dyn_deframer_push(xtce_dyn_deframer* d,
+				       xtce_bytes_ref data,
+				       xtce_dyn_frame_fn f, void* ctx,
+				       xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_deframer_push(d, data, len, f, ctx, why, why_cap,   \
+			       why_len)                              \
+	xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx), \
+			       XTCE_MUT0((why), (why_cap)), (why_len))
 
 /** Gives where the synchronizer of a stream, or of one its input comes
  * from, stands: its state, how far Verify or Check has got, whether
@@ -21479,20 +21557,31 @@ public:
 	}
 
 	/** Takes the stream's next bytes, calling a function with each
-	 * frame they complete, without allocating.
+	 * frame they complete, without allocating unless it fails.
 	 *
 	 * @param data  The bytes, in the order they arrive.
-	 * @param f     Called with each frame, a std::span of its bytes. */
+	 * @param f     Called with each frame, a std::span of its bytes.
+	 * @return      Nothing, or the error, XTCE_DYN_ERROR_INVERT with the
+	 *              message naming the stream and its InvertAlgorithm,
+	 *              when the InvertAlgorithm of the stream, or of one its
+	 *              input comes from, gives no answer, or one that is
+	 *              neither 0 nor 1, which stops it. */
 	template <class F>
-	void push(std::span<const std::uint8_t> data, F&& f) {
+	Result<void> push(std::span<const std::uint8_t> data, F&& f) {
 		using Fn = std::remove_reference_t<F>;
-		xtce_dyn_deframer_push(
-			get(), data.data(), data.size(),
-			[](void* ctx, const std::uint8_t* fr, std::size_t n) {
-				(*static_cast<Fn*>(ctx))(
-					std::span<const std::uint8_t>(fr, n));
-			},
-			const_cast<void*>(static_cast<const void*>(&f)));
+		return said([&](char* w, std::size_t room, std::size_t* l) {
+			return xtce_dyn_deframer_push(
+				get(), data.data(), data.size(),
+				[](void* ctx, const std::uint8_t* fr,
+				   std::size_t n) {
+					(*static_cast<Fn*>(ctx))(
+						std::span<const std::uint8_t>(
+							fr, n));
+				},
+				const_cast<void*>(
+					static_cast<const void*>(&f)),
+				w, room, l);
+		});
 	}
 
 	/** Gives where the synchronizer of the stream, or of one its input

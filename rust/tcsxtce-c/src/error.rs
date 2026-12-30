@@ -127,6 +127,16 @@ pub const XTCE_PK_SHORT_ARRAY: c_int = 31;
 /// `--resolve-open no-value-yet-decode:packet-error` (undefined 129):
 /// `detail` names the parameter. Only the run-time codec gives it.
 pub const XTCE_PK_NO_VALUE_YET: c_int = 32;
+/// When finding a stream's frames, its InvertAlgorithm reported that it
+/// can't say what a bit or level is once AutoInvert has inverted the
+/// stream: `field` names the stream, `detail` the algorithm, and `bits`
+/// the bit or level it was given.
+pub const XTCE_PK_INVERT_FAILED: c_int = 33;
+/// When finding a stream's frames, its InvertAlgorithm answered a value
+/// that is neither 0 nor 1: `field` names the stream, `detail` the
+/// algorithm, `bits` the bit or level it was given and `word` its
+/// answer.
+pub const XTCE_PK_INVERT_ANSWER: c_int = 34;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -142,16 +152,19 @@ pub struct xtce_pk_error {
     /// out, the include condition an Undecodable can't test, why an
     /// Unformattable's value can't be shown, the operation an Undefined
     /// applies, the canonical text of the value a Changed's field must
-    /// have, or the parameter a NoValueYet's condition reads, a string
+    /// have, the parameter a NoValueYet's condition reads, or the
+    /// InvertAlgorithm of an InvertFailed or an InvertAnswer, a string
     /// constant, or NULL.
     pub detail: Name,
     /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; for
     /// `XTCE_PK_SHORT_ARRAY`, the place of the element assigned, counted
-    /// from 0; 0 for the others.
+    /// from 0; for `XTCE_PK_INVERT_FAILED` and `XTCE_PK_INVERT_ANSWER`,
+    /// the bit or level the InvertAlgorithm was given; 0 for the others.
     pub bits: usize,
     /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
-    /// data in; for `XTCE_PK_SHORT_ARRAY`, the elements the array has; 0
-    /// for the others.
+    /// data in; for `XTCE_PK_SHORT_ARRAY`, the elements the array has;
+    /// for `XTCE_PK_INVERT_ANSWER`, the InvertAlgorithm's answer; 0 for
+    /// the others.
     pub word: usize,
     /// For `XTCE_PK_CHANGED`, the start of the canonical text of the
     /// value the packet holds, `...` after it where it was cut,
@@ -346,6 +359,12 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::NoValueYet { field, parameter } => {
             (XTCE_PK_NO_VALUE_YET, field, Some(parameter))
         }
+        PacketError::InvertFailed {
+            stream, algorithm, ..
+        } => (XTCE_PK_INVERT_FAILED, stream, Some(algorithm)),
+        PacketError::InvertAnswer {
+            stream, algorithm, ..
+        } => (XTCE_PK_INVERT_ANSWER, stream, Some(algorithm)),
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -480,6 +499,8 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_CHANGED => c!("Changed"),
         XTCE_PK_SHORT_ARRAY => c!("ShortArray"),
         XTCE_PK_NO_VALUE_YET => c!("NoValueYet"),
+        XTCE_PK_INVERT_FAILED => c!("InvertFailed"),
+        XTCE_PK_INVERT_ANSWER => c!("InvertAnswer"),
         _ => c!("Unknown"),
     }
 }
@@ -557,6 +578,19 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             field,
             parameter: e.detail.map_or("", |d| d.to_str()),
         },
+        // A C error holds the numbers as given; an InvertAlgorithm is
+        // given 0 or 1 and answers a byte.
+        XTCE_PK_INVERT_FAILED => PacketError::InvertFailed {
+            stream: field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+            given: u8::try_from(e.bits).unwrap_or(u8::MAX),
+        },
+        XTCE_PK_INVERT_ANSWER => PacketError::InvertAnswer {
+            stream: field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+            given: u8::try_from(e.bits).unwrap_or(u8::MAX),
+            answer: u8::try_from(e.word).unwrap_or(u8::MAX),
+        },
         _ => return None,
     })
 }
@@ -585,6 +619,40 @@ pub fn xtce_pk_error_message(
         None => write!(t, "unknown error {}", e.code),
     };
     t.len as c_int
+}
+
+/// Records why a stream's InvertAlgorithm's answer can't be used, if
+/// there is a C error to record it in.
+///
+/// # Arguments
+///
+/// * `err`       - The C error, or `None` to record nothing.
+/// * `e`         - Why.
+/// * `stream`    - The stream's name, a string constant, or NULL.
+/// * `algorithm` - The InvertAlgorithm's name, a string constant, or NULL.
+///
+/// # Returns
+///
+/// The error's code: `XTCE_PK_INVERT_FAILED` or
+/// `XTCE_PK_INVERT_ANSWER`.
+pub fn record_invert(
+    err: Option<&mut xtce_pk_error>,
+    e: packet::InvertError,
+    stream: Name,
+    algorithm: Name,
+) -> c_int {
+    let code = match e {
+        packet::InvertError::Failed { .. } => XTCE_PK_INVERT_FAILED,
+        _ => XTCE_PK_INVERT_ANSWER,
+    };
+    if let Some(err) = err {
+        err.code = code;
+        err.field = stream;
+        err.detail = algorithm;
+        (err.bits, err.word) = e.numbers();
+        err.found = [0; XTCE_PK_FOUND_SIZE];
+    }
+    code
 }
 
 /// Records an error and returns its code, for `return xtce_pk_fail(...)`.
@@ -685,7 +753,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 32] = [
+        const MAPPED: [&str; 34] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -718,6 +786,8 @@ mod tests {
             "Changed",
             "ShortArray",
             "NoValueYet",
+            "InvertFailed",
+            "InvertAnswer",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

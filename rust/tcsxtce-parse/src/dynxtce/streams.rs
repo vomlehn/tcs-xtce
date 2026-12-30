@@ -8,7 +8,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::packet::{
-    BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, Pcm, SyncStatus,
+    BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, InvertError, Pcm,
+    SyncStatus,
 };
 
 use crate::dynxtce::funcs::{
@@ -16,6 +17,21 @@ use crate::dynxtce::funcs::{
 };
 use crate::dynxtce::{Algorithm, Inputs};
 use crate::model::{HookInput, Input, Stream};
+use crate::setting::Spelling;
+
+/// Why a stream stopped taking bytes: the InvertAlgorithm of the stream
+/// pushed to, or of one its input comes from, gave no answer, or one
+/// that is neither 0 nor 1.  [`Deframer::describe`] gives its message,
+/// which names the stream and the algorithm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamError {
+    /// Which stream's: 0 for the one pushed to, 1 for the one its input
+    /// comes from, 2 for that one's, and so on, as
+    /// [`Deframer::sync_status`] counts them.
+    pub depth: usize,
+    /// What its InvertAlgorithm did.
+    pub why: InvertError,
+}
 
 /// What runs a stream: a synchronizer of some size.
 trait Push: fmt::Debug + Send + Sync {
@@ -25,7 +41,15 @@ trait Push: fmt::Debug + Send + Sync {
     ///
     /// * `data` - The bytes.
     /// * `f`    - Called with each frame.
-    fn push(&mut self, data: &[u8], f: &mut dyn FnMut(&[u8]));
+    ///
+    /// # Errors
+    ///
+    /// What the synchronizer's InvertAlgorithm did that stopped it.
+    fn push(
+        &mut self,
+        data: &[u8],
+        f: &mut dyn FnMut(&[u8]),
+    ) -> Result<(), InvertError>;
 
     /// Takes the stream's next bytes, as [`Push::push`] does, with an
     /// InvertAlgorithm in place of the synchronizer's own; one that
@@ -37,12 +61,16 @@ trait Push: fmt::Debug + Send + Sync {
     /// * `invert` - What a bit or a level is once AutoInvert inverts the
     ///              stream, as `BitInvertFn` says.
     /// * `f`      - Called with each frame.
+    ///
+    /// # Errors
+    ///
+    /// What `invert` did that stopped the synchronizer.
     fn push_inverting(
         &mut self,
         data: &[u8],
-        invert: &dyn Fn(u8) -> u8,
+        invert: &dyn Fn(u8) -> Option<u8>,
         f: &mut dyn FnMut(&[u8]),
-    );
+    ) -> Result<(), InvertError>;
 
     /// Gives where a synchronizer with sync states stands.
     ///
@@ -53,16 +81,20 @@ trait Push: fmt::Debug + Send + Sync {
 }
 
 impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
-    fn push(&mut self, data: &[u8], f: &mut dyn FnMut(&[u8])) {
+    fn push(
+        &mut self,
+        data: &[u8],
+        f: &mut dyn FnMut(&[u8]),
+    ) -> Result<(), InvertError> {
         FrameSync::push(self, data, f)
     }
 
     fn push_inverting(
         &mut self,
         data: &[u8],
-        invert: &dyn Fn(u8) -> u8,
+        invert: &dyn Fn(u8) -> Option<u8>,
         f: &mut dyn FnMut(&[u8]),
-    ) {
+    ) -> Result<(), InvertError> {
         FrameSync::push_inverting(self, data, Some(&invert), f)
     }
 
@@ -72,17 +104,23 @@ impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
 }
 
 impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
-    fn push(&mut self, data: &[u8], f: &mut dyn FnMut(&[u8])) {
-        FlagSync::push(self, data, f)
+    fn push(
+        &mut self,
+        data: &[u8],
+        f: &mut dyn FnMut(&[u8]),
+    ) -> Result<(), InvertError> {
+        FlagSync::push(self, data, f);
+        Ok(())
     }
 
     fn push_inverting(
         &mut self,
         data: &[u8],
-        _invert: &dyn Fn(u8) -> u8,
+        _invert: &dyn Fn(u8) -> Option<u8>,
         f: &mut dyn FnMut(&[u8]),
-    ) {
-        FlagSync::push(self, data, f)
+    ) -> Result<(), InvertError> {
+        FlagSync::push(self, data, f);
+        Ok(())
     }
 
     fn status(&self) -> Option<SyncStatus> {
@@ -162,6 +200,8 @@ impl fmt::Debug for Inner<'_> {
 /// types do. It borrows its sync pattern from the mission.
 #[derive(Debug)]
 pub struct Deframer<'m> {
+    /// The stream, whose names an error gives.
+    stream: &'m Stream,
     /// What its frames come from.
     inner: Inner<'m>,
     /// The stream its input comes from, if any.
@@ -177,8 +217,19 @@ impl Deframer<'_> {
     ///
     /// * `data` - The stream's next bytes, in the order they arrive.
     /// * `f`    - Called with the bytes of each frame.
-    pub fn push(&mut self, data: &[u8], mut f: impl FnMut(&[u8])) {
-        self.push_dyn(data, &mut f);
+    ///
+    /// # Errors
+    ///
+    /// A [`StreamError`] when the InvertAlgorithm of the stream, or of
+    /// one its input comes from, gives no answer, or one that is neither
+    /// 0 nor 1. It stops the stream where it was: the rest of the bytes
+    /// are not taken, and the frames they would complete are not given.
+    pub fn push(
+        &mut self,
+        data: &[u8],
+        mut f: impl FnMut(&[u8]),
+    ) -> Result<(), StreamError> {
+        self.push_dyn(data, &mut f)
     }
 
     /// Takes the stream's next bytes, as [`Deframer::push`] does.
@@ -187,25 +238,130 @@ impl Deframer<'_> {
     ///
     /// * `data` - The bytes.
     /// * `f`    - Called with each frame.
-    fn push_dyn(&mut self, data: &[u8], f: &mut dyn FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// As [`Deframer::push`].
+    fn push_dyn(
+        &mut self,
+        data: &[u8],
+        f: &mut dyn FnMut(&[u8]),
+    ) -> Result<(), StreamError> {
         let inner = &mut self.inner;
-        let mut own = |x: &[u8]| match inner {
-            Inner::Sync(s, Invert::None) => s.push(x, f),
-            Inner::Sync(s, Invert::Plain(i)) => {
-                let _a = crate::dynxtce::funcs::bit_invert(Some(&*i));
-                s.push(x, f)
+        // The first error this stream's synchronizer gives, after which
+        // it takes nothing more of what its feeder gives.
+        let mut failed = None;
+        let mut own = |x: &[u8]| {
+            if failed.is_some() {
+                return;
             }
-            Inner::Sync(s, Invert::Given(i, c)) => {
-                let ins = c.inputs();
-                s.push_inverting(x, &|b| i(&ins, b), f)
+            let got = match inner {
+                Inner::Sync(s, Invert::None) => s.push(x, f),
+                Inner::Sync(s, Invert::Plain(i)) => {
+                    let _a = crate::dynxtce::funcs::bit_invert(Some(&*i));
+                    s.push(x, f)
+                }
+                Inner::Sync(s, Invert::Given(i, c)) => {
+                    let ins = c.inputs();
+                    s.push_inverting(x, &|b| i(&ins, b), f)
+                }
+                Inner::Custom(d) => {
+                    d(x, f);
+                    Ok(())
+                }
+                Inner::CustomIn(d, c) => {
+                    d(&c.inputs(), x, f);
+                    Ok(())
+                }
+            };
+            if let Err(why) = got {
+                failed = Some(StreamError { depth: 0, why });
             }
-            Inner::Custom(d) => d(x, f),
-            Inner::CustomIn(d, c) => d(&c.inputs(), x, f),
         };
         match &mut self.feeder {
             None => own(data),
-            Some(fd) => fd.push_dyn(data, &mut own),
+            Some(fd) => {
+                fd.push_dyn(data, &mut own).map_err(|e| StreamError {
+                    depth: e.depth + 1,
+                    why: e.why,
+                })?
+            }
         }
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// Gives the names an error of the stream's names: those of the
+    /// stream whose InvertAlgorithm stopped it, and of the algorithm.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The error.
+    ///
+    /// # Returns
+    ///
+    /// The stream's qualified name and its InvertAlgorithm's name, or
+    /// `None` if there is no stream as deep as the error says.
+    pub fn error_names(&self, e: &StreamError) -> Option<(&str, &str)> {
+        let mut d = self;
+        for _ in 0..e.depth {
+            d = d.feeder.as_deref()?;
+        }
+        Some((&d.stream.key, &d.stream.inverter))
+    }
+
+    /// Writes the message of an error of the stream, naming the stream
+    /// and its InvertAlgorithm, any setting it names in a front end's
+    /// terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The message.
+    pub fn describe(&self, e: &StreamError, spelling: Spelling) -> String {
+        let mut out = String::new();
+        // Writing to a String can't fail.
+        let _ = self.write_error(e, spelling, &mut out);
+        out
+    }
+
+    /// Writes the message of an error of the stream, as
+    /// [`Deframer::describe`] gives it, allocating nothing.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `spelling` - The front end's terms.
+    /// * `f`        - Where the message is written.
+    ///
+    /// # Returns
+    ///
+    /// Nothing.
+    ///
+    /// # Errors
+    ///
+    /// What `f` gives when it can't be written to.
+    pub fn write_error(
+        &self,
+        e: &StreamError,
+        spelling: Spelling,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        let (stream, algorithm) = self.error_names(e).unwrap_or(("", ""));
+        let (given, answer) = e.why.numbers();
+        // The kind is always one the runtime knows.
+        crate::packet::write_error_message_as(
+            e.why.kind(),
+            stream,
+            algorithm,
+            [&given, &answer],
+            spelling,
+            f,
+        )
+        .unwrap_or(Ok(()))
     }
 
     /// Gives where the synchronizer of the stream, or of one its input
@@ -515,7 +671,11 @@ pub(crate) fn deframer<'m>(
             .then_some(crate::dynxtce::funcs::BIT_INVERT_ADAPTER);
         Inner::Sync(synchronizer(st, patterns, adapter), invert)
     };
-    Ok(Deframer { inner, feeder })
+    Ok(Deframer {
+        stream: st,
+        inner,
+        feeder,
+    })
 }
 
 self_cell::self_cell!(
@@ -542,8 +702,71 @@ impl OwnedDeframer {
     ///
     /// * `data` - The stream's next bytes, in the order they arrive.
     /// * `f`    - Called with the bytes of each frame.
-    pub fn push(&mut self, data: &[u8], f: impl FnMut(&[u8])) {
-        self.with_dependent_mut(|_, d| d.push(data, f));
+    ///
+    /// # Errors
+    ///
+    /// As [`Deframer::push`].
+    pub fn push(
+        &mut self,
+        data: &[u8],
+        f: impl FnMut(&[u8]),
+    ) -> Result<(), StreamError> {
+        self.with_dependent_mut(|_, d| d.push(data, f))
+    }
+
+    /// Gives the names an error of the stream's names, as
+    /// [`Deframer::error_names`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The error.
+    ///
+    /// # Returns
+    ///
+    /// The stream's qualified name and its InvertAlgorithm's name, or
+    /// `None` if there is no stream as deep as the error says.
+    pub fn error_names(&self, e: &StreamError) -> Option<(&str, &str)> {
+        self.borrow_dependent().error_names(e)
+    }
+
+    /// Writes the message of an error of the stream, as
+    /// [`Deframer::describe`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `spelling` - The front end's terms.
+    ///
+    /// # Returns
+    ///
+    /// The message.
+    pub fn describe(&self, e: &StreamError, spelling: Spelling) -> String {
+        self.with_dependent(|_, d| d.describe(e, spelling))
+    }
+
+    /// Writes the message of an error of the stream, as
+    /// [`Deframer::write_error`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `e`        - The error.
+    /// * `spelling` - The front end's terms.
+    /// * `f`        - Where the message is written.
+    ///
+    /// # Returns
+    ///
+    /// Nothing.
+    ///
+    /// # Errors
+    ///
+    /// What `f` gives when it can't be written to.
+    pub fn write_error(
+        &self,
+        e: &StreamError,
+        spelling: Spelling,
+        f: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        self.with_dependent(|_, d| d.write_error(e, spelling, f))
     }
 
     /// Gives where the synchronizer of the stream, or of one its input

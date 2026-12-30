@@ -2592,7 +2592,9 @@ impl<'m> PythonEmitter<'m> {
                     } else {
                         format!(
                             "The InvertAlgorithm ``{}`` of stream ``{}``: \
-                             {}.",
+                             {}, 0 or 1, or None if it can't say. None, \
+                             any other answer, or an exception it raises \
+                             stops the stream, raised from ``push``.",
                             x.inverter,
                             x.key,
                             invert_gives(x)
@@ -2635,7 +2637,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "super().__init__({}, 0x{:x}, 0x{:x}, {}, {}, {}, {}, {}, \
-                     {}, {}, {}, {}, {}, {}, {}, {}, {})",
+                     {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
                     st.frame_bits,
                     st.pattern,
                     st.mask,
@@ -2652,7 +2654,9 @@ impl<'m> PythonEmitter<'m> {
                     pb(st.invert_revert),
                     pb(st.invert_bits),
                     pb(st.invert_start),
-                    pb(st.start_one)
+                    pb(st.start_one),
+                    pstr(&st.key),
+                    pstr(&st.inverter)
                 ),
                 2,
             );

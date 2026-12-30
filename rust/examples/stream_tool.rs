@@ -41,8 +41,16 @@ fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
 }
 
 /// The demo's Invert: the bit's complement, as AutoInvert does without it.
-fn invert(bit: u8) -> u8 {
-    bit ^ 1
+///
+/// # Arguments
+///
+/// * `bit` - The bit.
+///
+/// # Returns
+///
+/// Its complement.
+fn invert(bit: u8) -> Option<u8> {
+    Some(bit ^ 1)
 }
 
 /// Implements the demo's Unveil algorithm: each byte XOR the Constant
@@ -79,8 +87,8 @@ fn unveil(
 /// # Panics
 ///
 /// If ones isn't 0 or 1.
-fn turn(i: &demo::UnveiledInvertInputs, bit: u8) -> u8 {
-    bit ^ i.ones.parse::<u8>().expect("ones is a bit")
+fn turn(i: &demo::UnveiledInvertInputs, bit: u8) -> Option<u8> {
+    Some(bit ^ i.ones.parse::<u8>().expect("ones is a bit"))
 }
 
 fn hex(b: &[u8]) -> String {
@@ -91,8 +99,8 @@ fn hex(b: &[u8]) -> String {
 ///
 /// # Panics
 ///
-/// Without a streams file, if it can't be read or holds bad hex, or if
-/// it names an unknown stream.
+/// Without a streams file, if it can't be read or holds bad hex, if it
+/// names an unknown stream, or if a stream fails.
 fn main() {
     let path = std::env::args().nth(1).expect("usage: stream_tool STREAMS");
     let text = std::fs::read_to_string(path).expect("cannot read streams");
@@ -118,7 +126,7 @@ fn main() {
             .collect();
         let mut frames = Vec::new();
         let mut take = |f: &[u8]| frames.push(hex(f));
-        match name {
+        let pushed = match name {
             "downlink" => downlink.push(&data, &mut take),
             "uplink" => uplink.push(&data, &mut take),
             "deep" => deep.push(&data, &mut take),
@@ -130,6 +138,9 @@ fn main() {
             "veiled" => veiled.push(&data, &mut take),
             "unveiled" => unveiled.push(&data, &mut take),
             _ => panic!("unknown stream {name}"),
+        };
+        if let Err(e) = pushed {
+            panic!("{name}: {e}");
         }
         if frames.is_empty() {
             println!("{name}: -");

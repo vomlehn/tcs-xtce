@@ -403,8 +403,8 @@ fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
 /// # Returns
 ///
 /// The other bit.
-fn invert(bit: u8) -> u8 {
-    bit ^ 1
+fn invert(bit: u8) -> Option<u8> {
+    Some(bit ^ 1)
 }
 
 /// XORs each byte with its Constant mask, 0x0F, the demo's Unveil.
@@ -428,8 +428,8 @@ fn unveil(x: &Inputs<'_>, data: &[u8], out: &mut dyn FnMut(&[u8])) {
 /// # Returns
 ///
 /// The bit once inverted.
-fn turn(x: &Inputs<'_>, bit: u8) -> u8 {
-    bit ^ number(x, 0) as u8
+fn turn(x: &Inputs<'_>, bit: u8) -> Option<u8> {
+    Some(bit ^ number(x, 0) as u8)
 }
 
 /// Supplies the demo mission's custom algorithms.

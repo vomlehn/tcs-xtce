@@ -121,8 +121,9 @@ class PacketError(ValueError):
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
     ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``,
-    ``Trailing``, ``PartWord``, ``OneWay``, ``Changed``, ``ShortArray``
-    or ``NoValueYet`` (the run-time codec's only).
+    ``Trailing``, ``PartWord``, ``OneWay``, ``Changed``, ``ShortArray``,
+    ``InvertFailed``, ``InvertAnswer`` or ``NoValueYet`` (the run-time
+    codec's only).
     The messages are the Rust runtime's, with ``{0}`` to ``{3}`` for the
     names and numbers in ``what``.
 
@@ -137,8 +138,10 @@ class PacketError(ValueError):
                 and the bits in each word it takes them in, a constant
                 parameter's field, the text of the value it must have
                 and the start of the text of the value the packet holds,
-                or an array, an empty name, the place of the element an
-                assignment gives a value and the elements the array has.
+                an array, an empty name, the place of the element an
+                assignment gives a value and the elements the array has,
+                or a stream, its InvertAlgorithm, the bit or level the
+                algorithm was given and its answer (0 for none).
         levels: Only on a ``PercentOfZero`` that a generated packet's
                 ``monitor`` raises: the list it would have returned,
                 every value's name and level, ``None`` for each value
@@ -613,7 +616,10 @@ class FrameSync:
         invert: An InvertAlgorithm: what a bit is once AutoInvert has
                 inverted the stream, in place of its complement, or what
                 a level is, in place of its inversion, when
-                ``invert_bits`` is False; or None.
+                ``invert_bits`` is False, 0 or 1, or None if it can't say;
+                or None.  An answer of None, or of neither 0 nor 1, stops
+                the synchronizer with a ``PacketError``, and an exception
+                it raises is raised from :meth:`push`.
     """
 
     def __init__(self, frame_bits: int, pattern: int, mask: int,
@@ -622,7 +628,8 @@ class FrameSync:
                  pcm: str = "NRZL", inverted: bool = False,
                  invert_fails: int = 0, invert_revert: bool = False,
                  invert_bits: bool = False, invert_start: bool = False,
-                 start_one: bool = False) -> None:
+                 start_one: bool = False, stream: str = "",
+                 inverter: str = "") -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
@@ -658,11 +665,15 @@ class FrameSync:
             start_one:     Whether an NRZ-M or NRZ-S stream's starting
                            level is 1 (``--resolve-open
                            start-level-value:one``), not 0 (``zero``).
+            stream:        The stream's qualified name, which its errors give.
+            inverter:      Its InvertAlgorithm's name, which its errors give,
+                           or empty for none.
         """
-        self._sync = _FrameSync(
-            frame_bits, pattern, mask, pattern_bits, location, max_errors,
-            aperture, verify, check, invert_after, pcm, inverted, invert_fails,
-            invert_revert, invert_bits, invert_start, start_one)
+        self._sync = _FrameSync(frame_bits, pattern, mask, pattern_bits,
+                                location, max_errors, aperture, verify, check,
+                                invert_after, pcm, inverted, invert_fails,
+                                invert_revert, invert_bits, invert_start,
+                                start_one, stream, inverter)
         self.invert = None
 
     def push(self, data) -> list:
@@ -673,6 +684,13 @@ class FrameSync:
 
         Returns:
             The frames, each as bytes (its bits padded with zeros).
+
+        Raises:
+            PacketError: Of kind ``InvertFailed`` or ``InvertAnswer``, naming
+                the stream and its InvertAlgorithm, when :attr:`invert`
+                returns None or answers neither 0 nor 1, which stops the
+                synchronizer: the rest of the bytes are not taken.
+            Exception: What :attr:`invert` raises.
         """
         return self._sync.push(data, self.invert)
 

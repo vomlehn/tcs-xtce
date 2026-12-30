@@ -1103,11 +1103,11 @@ fn a_generated_stream_gives_its_sync_status() {
     assert_eq!((start.state, start.entered), (SyncState::Search, [0; 4]));
     let (lock, loss) = downlink_lock_then_loss();
     let mut frames = 0;
-    dl.push(&lock, |_| frames += 1);
+    dl.push(&lock, |_| frames += 1).unwrap();
     assert_eq!(frames, 1);
     let s = dl.status();
     assert_eq!((s.state, s.entered), (SyncState::Lock, [0, 1, 1, 0]));
-    dl.push(&loss, |_| {});
+    dl.push(&loss, |_| {}).unwrap();
     let s = dl.status();
     assert_eq!((s.state, s.entered), (SyncState::Search, [1, 1, 1, 1]));
     // Searching three frames' worth of bits in vain inverts the stream
@@ -1119,10 +1119,117 @@ fn a_generated_stream_gives_its_sync_status() {
     std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(|| {
-            let nested = Box::new(NestedStream::new(|d, f| f(d), |b| b ^ 1));
+            let nested =
+                Box::new(NestedStream::new(|d, f| f(d), |b| Some(b ^ 1)));
             assert_eq!(nested.feeder().status().state, SyncState::Search);
         })
         .unwrap()
         .join()
         .unwrap();
+}
+
+/// The demo's Descramble: each byte XOR 0x55, in one piece.
+///
+/// # Arguments
+///
+/// * `data` - The scrambled bytes.
+/// * `out`  - Called with the descrambled bytes.
+fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
+    let clear: Vec<u8> = data.iter().map(|b| b ^ 0x55).collect();
+    out(&clear);
+}
+
+/// Gives the bytes `tests/mission/streams.txt` gives a stream.
+///
+/// # Arguments
+///
+/// * `name` - The stream's name there.
+///
+/// # Returns
+///
+/// The bytes of its first line.
+fn stream_bytes(name: &str) -> Vec<u8> {
+    let path = support::top().join("tests/mission/streams.txt");
+    let text = std::fs::read_to_string(path).unwrap();
+    let line = text
+        .lines()
+        .find(|l| l.split_whitespace().next() == Some(name))
+        .unwrap();
+    unhex(line.split_whitespace().nth(1).unwrap())
+}
+
+/// A generated stream whose InvertAlgorithm can't answer, or answers
+/// neither 0 nor 1, stops with an error naming the stream and the
+/// algorithm, rather than going on with the bit's complement or the
+/// answer as given; so does one fed by it, and one whose InvertAlgorithm
+/// is given Constants.
+#[test]
+fn a_failing_invert_algorithm_stops_a_generated_stream() {
+    /// An InvertAlgorithm that can't answer.
+    fn fails(_: u8) -> Option<u8> {
+        None
+    }
+    /// An InvertAlgorithm whose answer is no bit.
+    fn two(_: u8) -> Option<u8> {
+        Some(2)
+    }
+    /// An InvertAlgorithm with Constants whose answer is no bit.
+    fn three(_: &UnveiledInvertInputs, _: u8) -> Option<u8> {
+        Some(3)
+    }
+    /// The demo's Unveil: each byte XOR 0x0F, in one piece.
+    fn unveil(_: &VeiledDecodeInputs, data: &[u8], out: &mut dyn FnMut(&[u8])) {
+        let clear: Vec<u8> = data.iter().map(|b| b ^ 0x0f).collect();
+        out(&clear);
+    }
+    let data = stream_bytes("clear");
+    let mut frames = 0;
+    let got = ClearStream::new(descramble, fails).push(&data, |_| frames += 1);
+    match got {
+        Err(PacketError::InvertFailed {
+            stream: "/Demo/Clear",
+            algorithm: "Invert",
+            ..
+        }) => {}
+        e => panic!("{e:?}"),
+    }
+    assert_eq!(frames, 0);
+    let got = ClearStream::new(descramble, two).push(&data, |_| {});
+    match got {
+        Err(PacketError::InvertAnswer {
+            stream: "/Demo/Clear",
+            algorithm: "Invert",
+            answer: 2,
+            ..
+        }) => {}
+        e => panic!("{e:?}"),
+    }
+    let got = NestedStream::new(descramble, fails).push(&data, |_| {});
+    assert!(
+        matches!(
+            got,
+            Err(PacketError::InvertFailed {
+                stream: "/Demo/Clear",
+                ..
+            })
+        ),
+        "{got:?}"
+    );
+    let got = UnveiledStream::new(unveil, three)
+        .push(&stream_bytes("unveiled"), |_| {});
+    match got {
+        Err(PacketError::InvertAnswer {
+            stream: "/Demo/Unveiled",
+            algorithm: "Turn",
+            answer: 3,
+            ..
+        }) => {}
+        e => panic!("{e:?}"),
+    }
+    // The demo's own Invert finds the frames.
+    let mut frames = 0;
+    let got = ClearStream::new(descramble, |b| Some(b ^ 1))
+        .push(&data, |_| frames += 1);
+    assert_eq!(got, Ok(()));
+    assert!(frames > 0);
 }

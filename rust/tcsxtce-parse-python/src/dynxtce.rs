@@ -1189,10 +1189,30 @@ fn stream_decode(
 ///
 /// # Returns
 ///
-/// The bit, or the level, it stands for; its complement if the function
-/// raised.
-fn bit_invert(f: &Py<PyAny>, x: Option<&xd::Inputs<'_>>, bit: u8) -> u8 {
-    attach(f, |g| call_with(g, x, (bit,))?.extract()).unwrap_or(bit ^ 1)
+/// The bit, or the level, it stands for, which the stream refuses if it
+/// is neither 0 nor 1; `None` if the function returned `None`, saying it
+/// can't say, or raised, its exception kept to raise from the push. An
+/// integer too large or too small for a byte is kept as a `ValueError`.
+fn bit_invert(
+    f: &Py<PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    bit: u8,
+) -> Option<u8> {
+    attach(f, |g| {
+        let got = call_with(g, x, (bit,))?;
+        if got.is_none() {
+            return Ok(None);
+        }
+        let v: i64 = got.extract()?;
+        u8::try_from(v).map(Some).map_err(|_| {
+            PyValueError::new_err(format!(
+                "an InvertAlgorithm's function, given {bit}, answered {v}, \
+                 which is no bit or level: it must answer 0 or 1, or None \
+                 if it can't say"
+            ))
+        })
+    })
+    .flatten()
 }
 
 /// Gives a datum as a Python value.
@@ -1452,15 +1472,24 @@ impl Deframer {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised.
+    /// What a supplied function raised, or `PacketError`, naming the
+    /// stream and its InvertAlgorithm, when the InvertAlgorithm of the
+    /// stream, or of one its input comes from, returns None or answers
+    /// neither 0 nor 1, which stops it: the rest of the bytes are not
+    /// taken.
     fn push<'py>(
         &mut self,
         py: Python<'py>,
         data: &[u8],
     ) -> PyResult<Bound<'py, PyList>> {
         let mut frames = Vec::new();
-        self.d.push(data, |f| frames.push(f.to_vec()));
+        let got = self.d.push(data, |f| frames.push(f.to_vec()));
         raise_kept()?;
+        if let Err(e) = got {
+            return Err(PacketError::new_err(
+                self.d.describe(&e, Spelling::Python),
+            ));
+        }
         let list = PyList::empty(py);
         for f in frames {
             list.append(PyBytes::new(py, &f))?;

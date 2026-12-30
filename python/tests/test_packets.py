@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "mission"))
+MISSION = Path(__file__).resolve().parents[2] / "tests" / "mission"
 
 import demo  # noqa: E402
 from tcsxtce import ManagedBuffer  # noqa: E402
@@ -1080,6 +1081,46 @@ class StreamStatusTests(unittest.TestCase):
         self.assertTrue(status.inverted)
         nested = demo.NestedStream(lambda d: d, lambda b: b ^ 1)
         self.assertEqual(nested.feeder.status().state, "Search")
+
+    def test_an_invert_algorithm_that_fails_stops_the_stream(self):
+        # Clear's frames, scrambled and inverted from the start, are found
+        # once Invert turns the bits back. An exception Invert raises is
+        # raised from push, through a stream it feeds too, and an answer
+        # of None, or of neither 0 nor 1, is a PacketError naming the
+        # stream and the algorithm, never the bit's complement.
+        lines = dict(line.split("#")[0].split()
+                     for line in (MISSION
+                                  / "streams.txt").read_text().splitlines()
+                     if line.split("#")[0].strip())
+        data = bytes.fromhex(lines["clear"])
+
+        def descramble(b: bytes) -> bytes:
+            return bytes(x ^ 0x55 for x in b)
+
+        self.assertTrue(
+            demo.ClearStream(descramble, lambda b: b ^ 1).push(data))
+
+        class Refused(Exception):
+            pass
+
+        def raises(bit):
+            raise Refused(bit)
+
+        with self.assertRaises(Refused):
+            demo.ClearStream(descramble, raises).push(data)
+        with self.assertRaises(Refused):
+            demo.NestedStream(descramble, raises).push(data)
+        with self.assertRaises(PacketError) as cm:
+            demo.ClearStream(descramble, lambda b: None).push(data)
+        self.assertEqual(cm.exception.kind, "InvertFailed")
+        self.assertIn("/Demo/Clear", str(cm.exception))
+        self.assertIn("InvertAlgorithm Invert", str(cm.exception))
+        with self.assertRaises(PacketError) as cm:
+            demo.ClearStream(descramble, lambda b: 2).push(data)
+        self.assertEqual(cm.exception.kind, "InvertAnswer")
+        self.assertIn("answered 2", str(cm.exception))
+        with self.assertRaisesRegex(ValueError, "answered -1"):
+            demo.ClearStream(descramble, lambda b: -1).push(data)
 
 if __name__ == "__main__":
     unittest.main()

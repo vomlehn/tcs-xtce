@@ -478,7 +478,10 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	      "Descramble", &m);
 	expect(m.set_bit_invert(
 		      "Invert",
-		      [](void*, std::uint8_t b) { return std::uint8_t(b ^ 1); },
+		      [](void*, std::uint8_t b, std::uint8_t* out) {
+			      *out = std::uint8_t(b ^ 1);
+			      return true;
+		      },
 		      nullptr, nullptr),
 	      "Invert", &m);
 	// Unveil and Turn have Constants: the mask and ones.
@@ -492,9 +495,11 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	      "Unveil", &m);
 	expect(m.set_bit_invert(
 		      "Turn",
-		      [](void*, const xtce_dyn_inputs* in, std::uint8_t b) {
+		      [](void*, const xtce_dyn_inputs* in, std::uint8_t b,
+			 std::uint8_t* out) {
 			      auto ones = std::uint8_t(number(in, 0));
-			      return std::uint8_t(b ^ ones);
+			      *out = std::uint8_t(b ^ ones);
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Turn", &m);
@@ -512,10 +517,54 @@ void run_constants(const tcsxtce::Mission& m) {
 	auto d = tcsxtce::Deframer::make(m, "/Demo/Veiled");
 	if (!expect(d, "Veiled", &m)) return;
 	std::vector<std::uint8_t> got;
-	d->push(veiled, [&](std::span<const std::uint8_t> f) {
-		got.insert(got.end(), f.begin(), f.end());
-	});
+	expect(d->push(veiled,
+		       [&](std::span<const std::uint8_t> f) {
+			       got.insert(got.end(), f.begin(), f.end());
+		       }),
+	       "Veiled's push", &m);
 	check(got == clear, "Veiled's bytes unveiled with the mask");
+}
+
+/** Checks that an InvertAlgorithm that can't answer stops its stream:
+ * the push gives the error, naming the stream and the algorithm, and
+ * then sets the demo's own Turn back.
+ *
+ * @param m  The demo mission, its algorithms set and no stream made. */
+void run_invert_failure(tcsxtce::Mission& m) {
+	static const std::uint8_t unveiled[] = {
+		0x33, 0x55, 0x66, 0xaa, 0x24, 0xba, 0xa8, 0xcf,
+		0x33, 0x55, 0x66, 0xaa, 0xe0, 0xf0, 0x5f, 0x3f,
+		0x33, 0x55, 0x66, 0xaa, 0xac, 0x13, 0x36, 0x0f,
+		0x33, 0x55, 0x66, 0xaa, 0x43, 0x25, 0x50, 0x71,
+		0x33, 0x55, 0x66, 0xaa, 0xb8, 0xe5, 0x6b, 0xc5,
+		0x33, 0x55, 0x66, 0xaa, 0xd9, 0x02, 0x64, 0x96};
+	auto fails = [](void*, const xtce_dyn_inputs*, std::uint8_t,
+			std::uint8_t*) { return false; };
+	expect(m.set_bit_invert("Turn", +fails, nullptr, nullptr),
+	       "Turn failing", &m);
+	{
+		auto d = tcsxtce::Deframer::make(m, "/Demo/Unveiled");
+		if (!expect(d, "Unveiled", &m)) return;
+		auto r = d->push(unveiled,
+				 [](std::span<const std::uint8_t>) {});
+		check(!r && r.error().error() == XTCE_DYN_ERROR_INVERT
+		      && r.error().result().packet == XTCE_PK_INVERT_FAILED
+		      && r.error().message().find("/Demo/Unveiled")
+				 != std::string::npos
+		      && r.error().message().find("InvertAlgorithm Turn")
+				 != std::string::npos,
+		      "Turn's failure stops Unveiled");
+	}
+	expect(m.set_bit_invert(
+		      "Turn",
+		      [](void*, const xtce_dyn_inputs* in, std::uint8_t b,
+			 std::uint8_t* out) {
+			      auto ones = std::uint8_t(number(in, 0));
+			      *out = std::uint8_t(b ^ ones);
+			      return true;
+		      },
+		      nullptr, nullptr),
+	       "Turn", &m);
 }
 
 /** Checks that a raw value outside its type's ValidRange, 0 to 100, is
@@ -1849,6 +1898,7 @@ int main(int argc, char** argv) {
 		run_commanding(dir);
 		run_set_on_failed(dir);
 		run_constants(mission);
+		run_invert_failure(mission);
 		run_raw_range();
 		run_format();
 		run_command_alarm_check();

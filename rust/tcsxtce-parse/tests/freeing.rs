@@ -65,7 +65,7 @@ fn read_run_and_drop(text: &[u8]) {
     m.pack(got, &store, &mut out).unwrap();
     for name in m.streams() {
         let mut s = m.stream(&name).unwrap();
-        s.push(&[0x1a, 0xcf, 0xfc, 0x1d, 0x01], |_| {});
+        s.push(&[0x1a, 0xcf, 0xfc, 0x1d, 0x01], |_| {}).unwrap();
     }
 }
 

@@ -2068,6 +2068,52 @@ class GivenInputsTest(unittest.TestCase):
             frames = stream.push(bytes.fromhex(lines[name]))
             self.assertEqual(" ".join(f.hex() for f in frames), expected[name])
 
+    def test_an_invert_algorithm_that_fails_stops_the_stream(self):
+        # An exception Invert raises is raised from the push, and an
+        # answer of None, or of neither 0 nor 1, is a PacketError naming
+        # the stream and the algorithm, never the bit's complement.
+        lines = dict(line.split("#")[0].split()
+                     for line in (MISSION
+                                  / "streams.txt").read_text().splitlines()
+                     if line.split("#")[0].strip())
+
+        def push(path: str, name: str, algorithm: str, f) -> None:
+            """Pushes a line of streams.txt into a stream of a demo mission
+            whose algorithm is a function.
+
+            Args:
+                path:      The stream's qualified name.
+                name:      The line's stream name in streams.txt.
+                algorithm: The InvertAlgorithm's name.
+                f:         Its function.
+            """
+            m = Mission([(MISSION / "demo.xtce").read_bytes()],
+                        resolve_open=DEMO_READINGS)
+            set_algorithms(m, [])
+            m.set_algorithm(algorithm, f)
+            m.stream(path).push(bytes.fromhex(lines[name]))
+
+        class Refused(Exception):
+            pass
+
+        def raises(bit):
+            raise Refused(bit)
+
+        with self.assertRaises(Refused):
+            push("/Demo/Clear", "clear", "Invert", raises)
+        with self.assertRaises(Refused):
+            push("/Demo/Nested", "clear", "Invert", raises)
+        with self.assertRaisesRegex(PacketError,
+                                    "/Demo/Clear.*InvertAlgorithm Invert"):
+            push("/Demo/Clear", "clear", "Invert", lambda bit: None)
+        with self.assertRaisesRegex(PacketError, "answered 2"):
+            push("/Demo/Clear", "clear", "Invert", lambda bit: 2)
+        with self.assertRaisesRegex(PacketError,
+                                    "/Demo/Unveiled.*InvertAlgorithm Turn"):
+            push("/Demo/Unveiled", "unveiled", "Turn", lambda bit, ones: 3)
+        with self.assertRaisesRegex(ValueError, "answered 256"):
+            push("/Demo/Clear", "clear", "Invert", lambda bit: 256)
+
     def test_a_streams_sync_status_follows_its_state_machine(self):
         # As streams.txt's comments say: Downlink is locked by B's sync,
         # in Check where F's is missing, and locked again by G's.

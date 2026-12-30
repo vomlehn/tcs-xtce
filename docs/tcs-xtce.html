@@ -3055,6 +3055,22 @@ it, record a value of the parameter first, give it an
 <tt class="docutils literal">initialValue</tt>, or choose another reading of
 <tt class="docutils literal"><span class="pre">no-value-yet-decode</span></tt></td>
 </tr>
+<tr><td><tt class="docutils literal">InvertFailed</tt></td>
+<td>A stream's <tt class="docutils literal">InvertAlgorithm</tt>, given a bit or a level once
+<tt class="docutils literal">AutoInvert</tt> has inverted the stream, reported that it can't say
+what that bit or level stands for: its function returned <tt class="docutils literal">None</tt>
+in Rust or Python, or false in C (<tt class="docutils literal">XTCE_PK_INVERT_FAILED</tt>, 33, in
+C). The stream stops; the error names the stream and the
+algorithm, and the bit or level it was given (in <tt class="docutils literal">bits</tt> in C).
+To fix it, have the function answer 0 or 1 for each of 0 and 1</td>
+</tr>
+<tr><td><tt class="docutils literal">InvertAnswer</tt></td>
+<td>A stream's <tt class="docutils literal">InvertAlgorithm</tt> answered neither 0 nor 1, which is
+no bit or level (<tt class="docutils literal">XTCE_PK_INVERT_ANSWER</tt>, 34, in C, with the bit
+or level it was given in <tt class="docutils literal">bits</tt> and its answer in <tt class="docutils literal">word</tt>). The
+stream stops, naming the stream and the algorithm. To fix it, have
+the function answer 0 or 1</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -6650,9 +6666,11 @@ in pieces of any size, and gives each frame they complete, as bytes
 (padded with zeros to whole bytes), to decode as the stream's
 <tt class="docutils literal">ContainerRef</tt> (<tt class="docutils literal">CONTAINER</tt>), or as one of the containers of its
 <tt class="docutils literal">ServiceRef</tt>'s service (<tt class="docutils literal">CONTAINER</tt> then names the service). In
-Rust <tt class="docutils literal"><span class="pre">push(&amp;data,</span> |frame| <span class="pre">...)</span></tt>; in C <tt class="docutils literal"><span class="pre">P_DownlinkStream_init(&amp;s)</span></tt>
-then <tt class="docutils literal"><span class="pre">P_DownlinkStream_push(&amp;s,</span> data, len, fn, ctx)</tt>; in Python
-<tt class="docutils literal">s.push(data)</tt> returns the frames. Neither allocates.</p>
+Rust <tt class="docutils literal"><span class="pre">push(&amp;data,</span> |frame| <span class="pre">...)?</span></tt>; in C <tt class="docutils literal"><span class="pre">P_DownlinkStream_init(&amp;s)</span></tt>
+then <tt class="docutils literal"><span class="pre">P_DownlinkStream_push(&amp;s,</span> data, len, fn, ctx, &amp;err)</tt>, which
+returns an <tt class="docutils literal">XTCE_PK_</tt> code; in Python <tt class="docutils literal">s.push(data)</tt> returns the
+frames. Neither allocates. The push fails only when an
+<tt class="docutils literal">InvertAlgorithm</tt> does (see below).</p>
 <p>Both read the bits most significant first, invert them when
 <tt class="docutils literal">inverted</tt> says to, and decode the <tt class="docutils literal">pcmType</tt>: <tt class="docutils literal">NRZL</tt> (the
 level is the bit), <tt class="docutils literal">NRZM</tt> (a one is a change of level), <tt class="docutils literal">NRZS</tt>
@@ -6789,6 +6807,16 @@ in place of its complement; under <tt class="docutils literal"><span class="pre"
 level of the line, before the levels are decoded, in place of its
 inversion, and under <tt class="docutils literal"><span class="pre">start-level:before-inversion</span></tt> an NRZ-M or NRZ-S
 stream's starting level too.</p>
+<p>The function answers 0 or 1, or says it can't answer: it returns
+<tt class="docutils literal">None</tt> in Rust or Python, or false in C, its answer going through an
+out-parameter. Saying it can't, or answering anything but 0 or 1,
+stops the stream with an <tt class="docutils literal">InvertFailed</tt> or <tt class="docutils literal">InvertAnswer</tt> error
+(see <a class="reference internal" href="#errors">Errors</a>) naming the stream and the algorithm, never
+with a value put in its place; an exception a Python function raises
+is raised from <tt class="docutils literal">push</tt>. The push that fails takes none of the rest of
+its bytes. A stream's <tt class="docutils literal">push</tt> returns the error: <tt class="docutils literal"><span class="pre">pk::Result&lt;()&gt;</span></tt> in
+Rust, an <tt class="docutils literal">XTCE_PK_</tt> code with the error in its <tt class="docutils literal">xtce_pk_error</tt> in
+C, and the exception in Python.</p>
 <p>A stream type whose chain needs functions takes them when it is made,
 named for their streams (<tt class="docutils literal">scrambled_decode</tt>, <tt class="docutils literal">clear_invert</tt>):</p>
 <table border="1" class="docutils">
@@ -6803,29 +6831,30 @@ named for their streams (<tt class="docutils literal">scrambled_decode</tt>, <tt
 <tr><td>Rust</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> &amp;mut dyn <span class="pre">FnMut(&amp;[u8]))</span></tt>: gives the decoded bytes
 to the second argument, in pieces of any size</td>
-<td><tt class="docutils literal">fn(u8) <span class="pre">-&gt;</span> u8</tt></td>
+<td><tt class="docutils literal">fn(u8) <span class="pre">-&gt;</span> Option&lt;u8&gt;</tt></td>
 </tr>
 <tr><td>C/C++</td>
 <td><tt class="docutils literal">xtce_pk_stream_decode_fn</tt>, and a context it is called with:
 <tt class="docutils literal">void f(void* ctx, const uint8_t* data, size_t len, void
 <span class="pre">(*out)(void*</span> out_ctx, const uint8_t* bytes, size_t n), void*
 out_ctx)</tt></td>
-<td><tt class="docutils literal">uint8_t <span class="pre">(*)(uint8_t</span> bit)</tt></td>
+<td><tt class="docutils literal">xtce_pk_invert_fn</tt>: <tt class="docutils literal">bool f(uint8_t bit, uint8_t* out)</tt></td>
 </tr>
 <tr><td>Python</td>
 <td>a function from <tt class="docutils literal">bytes</tt> to the decoded <tt class="docutils literal">bytes</tt></td>
-<td>a function from a bit or level to a bit or level</td>
+<td>a function from a bit or level to a bit or level, or <tt class="docutils literal">None</tt></td>
 </tr>
 </tbody>
 </table>
 <p>A <tt class="docutils literal">DecodingAlgorithm</tt> or <tt class="docutils literal">InvertAlgorithm</tt> whose <tt class="docutils literal">InputSet</tt> has
 <tt class="docutils literal">Constant</tt> inputs is given them, each as its text, before its
 other arguments: in Rust <tt class="docutils literal"><span class="pre">fn(&amp;VeiledDecodeInputs,</span> &amp;[u8], &amp;mut dyn
-<span class="pre">FnMut(&amp;[u8]))</span></tt> and <tt class="docutils literal"><span class="pre">fn(&amp;UnveiledInvertInputs,</span> u8) <span class="pre">-&gt;</span> u8</tt>, the
+<span class="pre">FnMut(&amp;[u8]))</span></tt> and <tt class="docutils literal"><span class="pre">fn(&amp;UnveiledInvertInputs,</span> u8) <span class="pre">-&gt;</span> Option&lt;u8&gt;</tt>, the
 stream type's <tt class="docutils literal">DECODE_INPUTS</tt> and <tt class="docutils literal">INVERT_INPUTS</tt> holding them;
 in C <tt class="docutils literal">P_veiled_decode_fn</tt>, <tt class="docutils literal">void f(const P_veiled_decode_inputs*,
-void* ctx, <span class="pre">...)</span></tt>, and <tt class="docutils literal">P_unveiled_invert_fn</tt>, <tt class="docutils literal">uint8_t f(const
-P_unveiled_invert_inputs*, uint8_t bit)</tt>; in Python as keyword
+void* ctx, <span class="pre">...)</span></tt>, and <tt class="docutils literal">P_unveiled_invert_fn</tt>, <tt class="docutils literal">bool f(const
+P_unveiled_invert_inputs*, uint8_t bit, uint8_t* out)</tt>; in Python as
+keyword
 arguments after the others. A stream's algorithm given a parameter's
 value is refused, as it has none yet when the algorithm runs
 (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>).</p>

@@ -414,7 +414,7 @@ fn runtime_frames(
     text: &str,
     flags: &str,
     data: &[Vec<u8>],
-    invert: Option<fn(u8) -> u8>,
+    invert: Option<fn(u8) -> Option<u8>>,
 ) -> Vec<String> {
     let r = Resolutions::parse(flags.split(',')).unwrap();
     let mut m =
@@ -428,7 +428,7 @@ fn runtime_frames(
         .map(|d| {
             let mut s = m.stream("/Inv/Inv").unwrap();
             let mut got = Vec::new();
-            s.push(d, |frame| got.extend_from_slice(frame));
+            s.push(d, |frame| got.extend_from_slice(frame)).unwrap();
             hex(&got)
         })
         .collect()
@@ -443,7 +443,7 @@ fn runtime_frames(
 /// * `flags`  - The `--resolve-open` readings.
 /// * `data`   - Each stream of bytes.
 /// * `invert` - The body of the C function of the InvertAlgorithm One,
-///              given `b`, if the stream has one.
+///              given `b` and `out`, if the stream has one.
 ///
 /// # Returns
 ///
@@ -465,7 +465,8 @@ fn c_frames(
     let init = match invert {
         Some(body) => {
             main.push_str(&format!(
-                "static uint8_t one(uint8_t b) {{\n\t(void)b;\n\t{body}\n}}\n\n"
+                "static bool one(uint8_t b, uint8_t* out) {{\n\t(void)b;\n\t\
+                 {body}\n}}\n\n"
             ));
             "sat_InvStream_init(&s, one)"
         }
@@ -478,7 +479,7 @@ fn c_frames(
         main.push_str(&format!(
             "\t{{\n\t\tstatic const uint8_t d[] = {{{}}};\n\
              \t\tsat_InvStream s;\n\t\t{init};\n\
-             \t\tsat_InvStream_push(&s, d, sizeof d, show, NULL);\n\
+             \t\tsat_InvStream_push(&s, d, sizeof d, show, NULL, NULL);\n\
              \t\tprintf(\"\\n\");\n\t}}\n",
             bytes.join(", ")
         ));
@@ -754,7 +755,7 @@ fn check_invert_algorithm(target: &str, got: &[String]) {
 fn the_run_time_codec_gives_an_invert_algorithm_levels_or_bits() {
     let (d, data) = invert_algorithm_case();
     for target in ["levels", "decoded-bits"] {
-        let got = runtime_frames(&d, flags(target), &data, Some(|_| 1));
+        let got = runtime_frames(&d, flags(target), &data, Some(|_| Some(1)));
         check_invert_algorithm(target, &got);
     }
 }
@@ -763,7 +764,7 @@ fn the_run_time_codec_gives_an_invert_algorithm_levels_or_bits() {
 fn the_generated_c_gives_an_invert_algorithm_levels_or_bits() {
     let (d, data) = invert_algorithm_case();
     for target in ["levels", "decoded-bits"] {
-        let one = Some("return 1;");
+        let one = Some("*out = 1;\n\treturn true;");
         let Some(got) = c_frames(&d, flags(target), &data, one) else {
             return;
         };

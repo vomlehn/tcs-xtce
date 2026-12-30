@@ -9022,7 +9022,7 @@ impl<'m> CEmitter<'m> {
                 if *k == "decode" {
                     format!(", {} {n}, void* {}", fn_type(k, x), ctx(&n))
                 } else if stream_inputs(k, x).0.is_empty() {
-                    format!(", uint8_t (*{n})(uint8_t bit)")
+                    format!(", xtce_pk_invert_fn {n}")
                 } else {
                     format!(", {} {n}", fn_type(k, x))
                 }
@@ -9108,19 +9108,24 @@ impl<'m> CEmitter<'m> {
                             "The level of the line, 0 or 1."
                         },
                     ),
+                    ("out", "Where the answer goes, 0 or 1."),
                 ],
-                Some(&format!("Gives {}.", invert_gives(st))),
+                Some(&format!(
+                    "Whether it answered, putting into *out {}.",
+                    invert_gives(st)
+                )),
             );
             self.line(
                 &format!(
-                    "static inline uint8_t {p}{n}_ctx_(const void* c, \
-                     uint8_t bit) {{"
+                    "static inline bool {p}{n}_ctx_(const void* c, \
+                     uint8_t bit, uint8_t* out) {{"
                 ),
                 0,
             );
             self.line(
                 &format!(
-                    "return ((const {t}*)c)->invert(&{p}{n}_inputs_, bit);"
+                    "return ((const {t}*)c)->invert(&{p}{n}_inputs_, bit, \
+                     out);"
                 ),
                 1,
             );
@@ -9144,7 +9149,7 @@ impl<'m> CEmitter<'m> {
                 &format!(
                     "static const xtce_pk_frame_spec {t}_spec = {{{}, \
                      {t}_pattern, {t}_mask, {}, {}, {}, {}, {}, {}, \
-                     UINT64_C({}), {pcm}, {}, {}, {}, {}, {}, {}}};",
+                     UINT64_C({}), {pcm}, {}, {}, {}, {}, {}, {}, {}, {}}};",
                     st.frame_bits,
                     st.pattern_bits,
                     st.location,
@@ -9158,7 +9163,13 @@ impl<'m> CEmitter<'m> {
                     tf(st.invert_revert),
                     tf(st.invert_bits),
                     tf(st.invert_start),
-                    tf(st.start_one)
+                    tf(st.start_one),
+                    cs(&st.key),
+                    if st.inverter.is_empty() {
+                        "NULL".to_string()
+                    } else {
+                        cs(&st.inverter)
+                    }
                 ),
                 0,
             );
@@ -9199,7 +9210,10 @@ impl<'m> CEmitter<'m> {
                 fparams.push((
                     n,
                     format!(
-                        "The InvertAlgorithm {} of stream {}: {}.",
+                        "The InvertAlgorithm {} of stream {}: puts into \
+                         *out {}, 0 or 1, and returns true, or returns \
+                         false if it can't say. False, or any other answer, \
+                         stops the stream with an error.",
                         x.inverter,
                         x.key,
                         invert_gives(x)
@@ -9271,6 +9285,8 @@ impl<'m> CEmitter<'m> {
             self.line(&format!("{t}* s;"), 1);
             self.line("xtce_pk_frame_fn f;", 1);
             self.line("void* ctx;", 1);
+            self.line("xtce_pk_error* err;", 1);
+            self.line("int rc;", 1);
             self.line(&format!("}} {t}_link_;"), 0);
             self.blank();
             let c_doc = format!(
@@ -9279,8 +9295,9 @@ impl<'m> CEmitter<'m> {
             );
             self.doc(
                 &format!(
-                    "Passes what stream {} gives on to stream {}.",
-                    fd.key, st.key
+                    "Passes what stream {} gives on to stream {}, until \
+                     stream {} fails, keeping its error in the link.",
+                    fd.key, st.key, st.key
                 ),
                 &[
                     ("c", &c_doc),
@@ -9306,20 +9323,26 @@ impl<'m> CEmitter<'m> {
                     1,
                 );
             } else if inv_in {
+                self.line("if (k->rc != XTCE_PK_OK) return;", 1);
                 self.line(
                     &format!(
-                        "xtce_pk_frame_sync_push_ctx(&k->s->sync, data, len, \
-                         k->f, k->ctx, {p}{}_ctx_, k->s);",
+                        "k->rc = xtce_pk_frame_sync_push_ctx(&k->s->sync, \
+                         data, len, k->f, k->ctx, {p}{}_ctx_, k->s, k->err);",
                         stream_fn("invert", st)
                     ),
                     1,
                 );
+            } else if st.fixed {
+                self.line("if (k->rc != XTCE_PK_OK) return;", 1);
+                self.line(
+                    "k->rc = xtce_pk_frame_sync_push(&k->s->sync, data, len, \
+                     k->f, k->ctx, k->err);",
+                    1,
+                );
             } else {
                 self.line(
-                    &format!(
-                        "xtce_pk_{sync}_sync_push(&k->s->sync, data, len, \
-                         k->f, k->ctx);"
-                    ),
+                    "xtce_pk_flag_sync_push(&k->s->sync, data, len, k->f, \
+                     k->ctx);",
                     1,
                 );
             }
@@ -9354,13 +9377,22 @@ impl<'m> CEmitter<'m> {
                 ("len", "The number of bytes at `data`."),
                 ("f", &f_doc),
                 ("ctx", "What `f` is called with."),
+                ("err", "Where an error is recorded, or NULL."),
             ],
-            None,
+            Some(
+                "XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or \
+                 XTCE_PK_INVERT_ANSWER, naming the stream and its \
+                 InvertAlgorithm, when the InvertAlgorithm of this stream, \
+                 or of one its input comes from, gives no answer, or one \
+                 that is neither 0 nor 1, which stops it: the rest of the \
+                 bytes are not taken.",
+            ),
         );
         self.line(
             &format!(
-                "static inline void {t}_push({t}* s, const uint8_t* data, \
-                 size_t len, xtce_pk_frame_fn f, void* ctx) {{"
+                "static inline int {t}_push({t}* s, const uint8_t* data, \
+                 size_t len, xtce_pk_frame_fn f, void* ctx, xtce_pk_error* \
+                 err) {{"
             ),
             0,
         );
@@ -9369,14 +9401,19 @@ impl<'m> CEmitter<'m> {
             self.line("k.s = s;", 1);
             self.line("k.f = f;", 1);
             self.line("k.ctx = ctx;", 1);
+            self.line("k.err = err;", 1);
+            self.line("k.rc = XTCE_PK_OK;", 1);
             self.line(
                 &format!(
-                    "{p}{}_push(&s->feeder, data, len, {t}_feed_, &k);",
+                    "XTCE_PK_TRY({p}{}_push(&s->feeder, data, len, {t}_feed_, \
+                     &k, err));",
                     fd.ident
                 ),
                 1,
             );
+            self.line("return k.rc;", 1);
         } else if st.custom {
+            self.line("(void)err;", 1);
             self.line(
                 &format!(
                     "s->decode({}s->ctx, data, len, f, ctx);",
@@ -9384,22 +9421,29 @@ impl<'m> CEmitter<'m> {
                 ),
                 1,
             );
+            self.line("return XTCE_PK_OK;", 1);
         } else if inv_in {
             self.line(
                 &format!(
-                    "xtce_pk_frame_sync_push_ctx(&s->sync, data, len, f, ctx, \
-                     {p}{}_ctx_, s);",
+                    "return xtce_pk_frame_sync_push_ctx(&s->sync, data, len, \
+                     f, ctx, {p}{}_ctx_, s, err);",
                     stream_fn("invert", st)
                 ),
                 1,
             );
-        } else {
+        } else if st.fixed {
             self.line(
-                &format!(
-                    "xtce_pk_{sync}_sync_push(&s->sync, data, len, f, ctx);"
-                ),
+                "return xtce_pk_frame_sync_push(&s->sync, data, len, f, ctx, \
+                 err);",
                 1,
             );
+        } else {
+            self.line("(void)err;", 1);
+            self.line(
+                "xtce_pk_flag_sync_push(&s->sync, data, len, f, ctx);",
+                1,
+            );
+            self.line("return XTCE_PK_OK;", 1);
         }
         self.line("}", 0);
     }
@@ -9465,15 +9509,16 @@ impl<'m> CEmitter<'m> {
         } else {
             self.comment(
                 &format!(
-                    "Gives {}, the Constants given first.",
+                    "Puts into *out {}, 0 or 1, the Constants given first, \
+                     and returns true, or returns false if it can't say.",
                     invert_gives(st)
                 ),
                 0,
             );
             self.line(
                 &format!(
-                    "typedef uint8_t (*{p}{n}_fn)(const {t}* in, uint8_t \
-                     bit);"
+                    "typedef bool (*{p}{n}_fn)(const {t}* in, uint8_t bit, \
+                     uint8_t* out);"
                 ),
                 0,
             );

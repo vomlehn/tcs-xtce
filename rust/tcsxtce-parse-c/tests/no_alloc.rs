@@ -614,12 +614,15 @@ fn the_c_interface_deframes_without_allocating() {
         .collect();
     let before = allocs();
     for _ in 0..20 {
-        xtce_dyn_deframer_push(
+        let r = xtce_dyn_deframer_push(
             &mut d,
             c_slice::Ref::from(&frame[..]),
             count_frame,
             std::ptr::null_mut(),
+            no_room(),
+            None,
         );
+        assert_eq!(r.status, 0);
     }
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");

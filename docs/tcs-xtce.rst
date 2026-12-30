@@ -2625,6 +2625,20 @@ formats the message.
        it, record a value of the parameter first, give it an
        ``initialValue``, or choose another reading of
        ``no-value-yet-decode``
+   * - ``InvertFailed``
+     - A stream's ``InvertAlgorithm``, given a bit or a level once
+       ``AutoInvert`` has inverted the stream, reported that it can't say
+       what that bit or level stands for: its function returned ``None``
+       in Rust or Python, or false in C (``XTCE_PK_INVERT_FAILED``, 33, in
+       C). The stream stops; the error names the stream and the
+       algorithm, and the bit or level it was given (in ``bits`` in C).
+       To fix it, have the function answer 0 or 1 for each of 0 and 1
+   * - ``InvertAnswer``
+     - A stream's ``InvertAlgorithm`` answered neither 0 nor 1, which is
+       no bit or level (``XTCE_PK_INVERT_ANSWER``, 34, in C, with the bit
+       or level it was given in ``bits`` and its answer in ``word``). The
+       stream stops, naming the stream and the algorithm. To fix it, have
+       the function answer 0 or 1
 
 
 Canonical text
@@ -6393,9 +6407,11 @@ Streams
    (padded with zeros to whole bytes), to decode as the stream's
    ``ContainerRef`` (``CONTAINER``), or as one of the containers of its
    ``ServiceRef``'s service (``CONTAINER`` then names the service). In
-   Rust ``push(&data, |frame| ...)``; in C ``P_DownlinkStream_init(&s)``
-   then ``P_DownlinkStream_push(&s, data, len, fn, ctx)``; in Python
-   ``s.push(data)`` returns the frames. Neither allocates.
+   Rust ``push(&data, |frame| ...)?``; in C ``P_DownlinkStream_init(&s)``
+   then ``P_DownlinkStream_push(&s, data, len, fn, ctx, &err)``, which
+   returns an ``XTCE_PK_`` code; in Python ``s.push(data)`` returns the
+   frames. Neither allocates. The push fails only when an
+   ``InvertAlgorithm`` does (see below).
 
    Both read the bits most significant first, invert them when
    ``inverted`` says to, and decode the ``pcmType``: ``NRZL`` (the
@@ -6539,6 +6555,17 @@ Streams
    inversion, and under ``start-level:before-inversion`` an NRZ-M or NRZ-S
    stream's starting level too.
 
+   The function answers 0 or 1, or says it can't answer: it returns
+   ``None`` in Rust or Python, or false in C, its answer going through an
+   out-parameter. Saying it can't, or answering anything but 0 or 1,
+   stops the stream with an ``InvertFailed`` or ``InvertAnswer`` error
+   (see `Errors`_) naming the stream and the algorithm, never
+   with a value put in its place; an exception a Python function raises
+   is raised from ``push``. The push that fails takes none of the rest of
+   its bytes. A stream's ``push`` returns the error: ``pk::Result<()>`` in
+   Rust, an ``XTCE_PK_`` code with the error in its ``xtce_pk_error`` in
+   C, and the exception in Python.
+
    A stream type whose chain needs functions takes them when it is made,
    named for their streams (``scrambled_decode``, ``clear_invert``):
 
@@ -6552,25 +6579,26 @@ Streams
       * - Rust
         - ``fn(&[u8], &mut dyn FnMut(&[u8]))``: gives the decoded bytes
           to the second argument, in pieces of any size
-        - ``fn(u8) -> u8``
+        - ``fn(u8) -> Option<u8>``
       * - C/C++
         - ``xtce_pk_stream_decode_fn``, and a context it is called with:
           ``void f(void* ctx, const uint8_t* data, size_t len, void
           (*out)(void* out_ctx, const uint8_t* bytes, size_t n), void*
           out_ctx)``
-        - ``uint8_t (*)(uint8_t bit)``
+        - ``xtce_pk_invert_fn``: ``bool f(uint8_t bit, uint8_t* out)``
       * - Python
         - a function from ``bytes`` to the decoded ``bytes``
-        - a function from a bit or level to a bit or level
+        - a function from a bit or level to a bit or level, or ``None``
 
    A ``DecodingAlgorithm`` or ``InvertAlgorithm`` whose ``InputSet`` has
    ``Constant`` inputs is given them, each as its text, before its
    other arguments: in Rust ``fn(&VeiledDecodeInputs, &[u8], &mut dyn
-   FnMut(&[u8]))`` and ``fn(&UnveiledInvertInputs, u8) -> u8``, the
+   FnMut(&[u8]))`` and ``fn(&UnveiledInvertInputs, u8) -> Option<u8>``, the
    stream type's ``DECODE_INPUTS`` and ``INVERT_INPUTS`` holding them;
    in C ``P_veiled_decode_fn``, ``void f(const P_veiled_decode_inputs*,
-   void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``uint8_t f(const
-   P_unveiled_invert_inputs*, uint8_t bit)``; in Python as keyword
+   void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``bool f(const
+   P_unveiled_invert_inputs*, uint8_t bit, uint8_t* out)``; in Python as
+   keyword
    arguments after the others. A stream's algorithm given a parameter's
    value is refused, as it has none yet when the algorithm runs
    (`undefined 85`_).

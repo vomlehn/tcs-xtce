@@ -36,7 +36,7 @@ use std::sync::Arc;
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::text::Text;
-use tcsxtce::packet::{Derived, PacketError};
+use tcsxtce::packet::{Derived, InvertError, PacketError};
 use tcsxtce_c::error as pk;
 use tcsxtce_c::int128::xtce_i128;
 use tcsxtce_c::stream::xtce_pk_sync_status;
@@ -53,7 +53,7 @@ use tcsxtce_parse::dynxtce::{
     Issue, LookupError, Measured, Mission, Monitor, NodeId, Options,
     OwnedDeframer, Place, RangeOf, RawValue, Reason, Resolutions, RunError,
     Scratch, SetError, Shown, SlotId, Slots, Source, SpaceSystemId, Store,
-    Type, ValueSpace, WideInt, WIDE_BYTES,
+    StreamError, Type, ValueSpace, WideInt, WIDE_BYTES,
 };
 
 use crate::text::put;
@@ -686,6 +686,13 @@ pub const XTCE_DYN_HISTORY_DEPTH: u32 = tcsxtce_parse::dynxtce::HISTORY_DEPTH;
 /// Two rooms given to `xtce_dyn_mission_read_table` name the same
 /// parameter: `n` is the second's place among them, from 0.
 pub const XTCE_DYN_ERROR_ROOM_TWICE: i32 = 85;
+/// A stream's InvertAlgorithm gave no answer, or one that is neither 0
+/// nor 1, which stopped the stream: `packet` is `XTCE_PK_INVERT_FAILED`
+/// or `XTCE_PK_INVERT_ANSWER`, `at` which stream's (0 for the one pushed
+/// to, 1 for the one its input comes from, and so on), `n` the bit or
+/// level the algorithm was given and `got_i` its answer, 0 for none; the
+/// push's `why` names the stream and the algorithm.
+pub const XTCE_DYN_ERROR_INVERT: i32 = 86;
 
 /// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
 /// set, but slot `n`, of an earlier copy with nothing set, isn't.
@@ -895,7 +902,7 @@ const MESSAGES: [(i32, &str); 49] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 32] = [
+const PACKET_KINDS: [(i32, &str); 34] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -927,6 +934,8 @@ const PACKET_KINDS: [(i32, &str); 32] = [
     (pk::XTCE_PK_CHANGED, "Changed"),
     (pk::XTCE_PK_SHORT_ARRAY, "ShortArray"),
     (pk::XTCE_PK_NO_VALUE_YET, "NoValueYet"),
+    (pk::XTCE_PK_INVERT_FAILED, "InvertFailed"),
+    (pk::XTCE_PK_INVERT_ANSWER, "InvertAnswer"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1695,6 +1704,30 @@ fn describe(
              encoding holds",
             r.n
         ),
+        // The result holds which stream, but not its name, which the
+        // push's why gives.
+        XTCE_DYN_ERROR_INVERT => {
+            write!(
+                f,
+                "the InvertAlgorithm of the stream {} back from the one \
+                 pushed to (0 for that one), given {}, ",
+                r.at, r.n
+            )?;
+            if r.packet == pk::XTCE_PK_INVERT_FAILED {
+                f.write_str(
+                    "reported that it can't say what that bit or level is \
+                     once AutoInvert has inverted the stream",
+                )?;
+            } else {
+                write!(
+                    f,
+                    "answered {}, which is no bit or level: it must answer \
+                     0 or 1",
+                    r.got_i
+                )?;
+            }
+            f.write_str("; the push's why names the stream and the algorithm")
+        }
         XTCE_DYN_ERROR_NO_FORMAT => write!(f, "{}", FormatError::NoFormat),
         XTCE_DYN_ERROR_FORMAT => {
             let reason =
@@ -3921,11 +3954,13 @@ pub type xtce_dyn_time_to_fn = extern "C" fn(
 pub type xtce_dyn_stream_decode_fn =
     extern "C" fn(ctx: *mut c_void, data: *const u8, n: usize);
 
-/// An InvertAlgorithm: the bit a decoded bit stands for under
-/// `--resolve-open invert-target:decoded-bits`, or the level a level of
-/// the line stands for under `levels`.
+/// An InvertAlgorithm: puts into `*out` the bit a decoded bit stands for
+/// under `--resolve-open invert-target:decoded-bits`, or the level a level
+/// of the line stands for under `levels`, 0 or 1, and returns true, or
+/// returns false if it can't say. False, or an answer that is neither 0
+/// nor 1, stops the stream with an error.
 pub type xtce_dyn_bit_invert_fn =
-    extern "C" fn(ctx: *mut c_void, bit: u8) -> u8;
+    extern "C" fn(ctx: *mut c_void, bit: u8, out: *mut u8) -> bool;
 
 /// A custom checksum, as `xtce_dyn_checksum_fn`, whose algorithm has inputs,
 /// given them after `ctx`.
@@ -4004,7 +4039,8 @@ pub type xtce_dyn_bit_invert_in_fn = extern "C" fn(
     ctx: *mut c_void,
     inputs: *const xtce_dyn_inputs<'static>,
     bit: u8,
-) -> u8;
+    out: *mut u8,
+) -> bool;
 
 /// Sets the function of a custom algorithm's criterion.
 ///
@@ -4699,7 +4735,10 @@ pub fn xtce_dyn_set_bit_invert(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::bit_invert(move |b| f(c.ptr(), b));
+    let a = Algorithm::bit_invert(move |b| {
+        let mut out = 0u8;
+        f(c.ptr(), b, &mut out).then_some(out)
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -4963,8 +5002,10 @@ pub fn xtce_dyn_set_bit_invert_in(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a =
-        Algorithm::bit_invert_in(move |x, b| c.call_in(x, |c, i| f(c, i, b)));
+    let a = Algorithm::bit_invert_in(move |x, b| {
+        let mut out = 0u8;
+        c.call_in(x, |c, i| f(c, i, b, &mut out)).then_some(out)
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -6417,23 +6458,71 @@ pub fn xtce_dyn_deframer_free(d: Option<repr_c::Box<xtce_dyn_deframer>>) {
 pub type xtce_dyn_frame_fn =
     extern "C" fn(ctx: *mut c_void, frame: *const u8, len: usize);
 
+/// The message of an error of a stream, written as it is shown.
+struct StreamMessage<'a> {
+    /// The stream.
+    d: &'a xtce_dyn_deframer,
+    /// The error.
+    e: StreamError,
+}
+
+impl fmt::Display for StreamMessage<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.d.d.write_error(&self.e, Spelling::C, f)
+    }
+}
+
 /// Takes a stream's next bytes, calling a function with each frame they
-/// complete.
+/// complete.  It allocates nothing.
 ///
 /// # Arguments
 ///
-/// * `d`    - The stream.
-/// * `data` - The bytes, in the order they arrive.
-/// * `f`    - Called with each frame.
-/// * `ctx`  - What `f` is given first.
+/// * `d`       - The stream.
+/// * `data`    - The bytes, in the order they arrive.
+/// * `f`       - Called with each frame.
+/// * `ctx`     - What `f` is given first.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               stream and its InvertAlgorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_PACKET` with `XTCE_DYN_ERROR_INVERT`
+/// when the InvertAlgorithm of the stream, or of one its input comes
+/// from, gives no answer, or one that is neither 0 nor 1, which stops
+/// it: the rest of the bytes are not taken.
 #[ffi_export]
 pub fn xtce_dyn_deframer_push(
     d: &mut xtce_dyn_deframer,
     data: c_slice::Ref<'_, u8>,
     f: xtce_dyn_frame_fn,
     ctx: *mut c_void,
-) {
-    d.d.push(data.as_slice(), |fr| f(ctx, fr.as_ptr(), fr.len()));
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let got =
+        d.d.push(data.as_slice(), |fr| f(ctx, fr.as_ptr(), fr.len()));
+    let told = Told::new(why, why_len);
+    match got {
+        Ok(()) => {
+            tell_bytes(told, b"");
+            OK
+        }
+        Err(e) => {
+            tell(told, &StreamMessage { d, e });
+            let (given, answer) = e.why.numbers();
+            xtce_dyn_result {
+                packet: match e.why {
+                    InvertError::Failed { .. } => pk::XTCE_PK_INVERT_FAILED,
+                    _ => pk::XTCE_PK_INVERT_ANSWER,
+                },
+                at: e.depth,
+                n: given,
+                got_i: i64::try_from(answer).unwrap_or(i64::MAX),
+                ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_INVERT)
+            }
+        }
+    }
 }
 
 /// Gives where the synchronizer of a stream, or of one its input comes

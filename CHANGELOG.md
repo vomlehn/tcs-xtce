@@ -350,6 +350,30 @@ fail; each says how to get the old behaviour back where there is a way.
   exactly before: give `calibrator-inverse:invert` to compare it, or
   `constant-changed:update` to compare nothing.
   ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
+- A stream's InvertAlgorithm can now report that it can't answer, and
+  an answer that is neither 0 nor 1 is refused: either stops the stream
+  with an `InvertFailed` or `InvertAnswer` error naming the stream and the
+  algorithm (`XTCE_PK_INVERT_FAILED`, 33, and `XTCE_PK_INVERT_ANSWER`, 34,
+  in C). The hooks' signatures change, so a program that supplies one
+  must change with them; the next version is 0.9:
+  - Rust: the runtime's `BitInvert`, the run-time codec's
+    `Algorithm::bit_invert` and `bit_invert_in`, and generated streams'
+    InvertAlgorithm functions return `Option<u8>`, `None` for no answer;
+    a generated stream's `push`, `FrameSync::push` and `push_inverting`,
+    and the run-time codec's `Deframer::push` return a `Result`.
+  - C: an InvertAlgorithm is `bool f(..., uint8_t bit, uint8_t* out)`,
+    returning false for no answer (`xtce_pk_invert_fn`,
+    `xtce_pk_invert_ctx_fn`, `xtce_dyn_bit_invert_fn`,
+    `xtce_dyn_bit_invert_in_fn` and generated `P_..._invert_fn`); a
+    generated stream's `push`, `xtce_pk_frame_sync_push(_ctx)`,
+    `xtce_pk_frame_bit`, `xtce_pk_frame_matches`, `xtce_pk_frame_emit` and
+    `xtce_pk_frame_run` take an `xtce_pk_error*` and return an `XTCE_PK_`
+    code, and `xtce_dyn_deframer_push` takes a `why` buffer and returns an
+    `xtce_dyn_result` (`XTCE_DYN_ERROR_INVERT`). `xtce_pk_frame_spec`
+    gains the `stream` and `inverter` names its errors give. C++'s
+    `Deframer::push` returns a `Result<void>`.
+  - Python: a function may return `None` for no answer;
+    `tcsxtce.packet.FrameSync` takes `stream` and `inverter` names.
 
 ### Added
 
@@ -841,6 +865,16 @@ fail; each says how to get the old behaviour back where there is a way.
 
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
+
+- An exception a Python InvertAlgorithm raised was dropped, and the bit's
+  complement used in place of its answer, contrary to the documented rule
+  that an exception a function raises is raised from the call that ran
+  it; a C or Rust InvertAlgorithm had no way to report failure, and an
+  answer other than 0 or 1 was used as given. The exception is now raised
+  from the stream's `push`, in `tcsxtce_parse.dynxtce` and in generated
+  Python streams alike, and no answer, or one that is neither 0 nor 1,
+  stops the stream with an error naming the stream and the algorithm
+  (see Changed).
 
 - Converting an XTCE 1.2 document to 1.3, as tcs-xtcee's conversion and
   tcs-xtce's reading of a 1.2 document do, left an integer `Member`'s

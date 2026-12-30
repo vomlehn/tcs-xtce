@@ -776,11 +776,13 @@ static void descramble(void *ctx, const uint8_t *b, size_t n)
  *
  * @param ctx  Unused.
  * @param bit  The bit.
- * @return     The other bit. */
-static uint8_t invert(void *ctx, uint8_t bit)
+ * @param out  Where the other bit goes.
+ * @return     True: it always answers. */
+static bool invert(void *ctx, uint8_t bit, uint8_t *out)
 {
 	(void)ctx;
-	return bit ^ 1;
+	*out = bit ^ 1;
+	return true;
 }
 
 /** XORs each byte with the Constant mask it is given, 0x0F, giving the
@@ -802,11 +804,14 @@ static void unveil(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
  * @param ctx  Unused.
  * @param in   Its Constants: ones.
  * @param bit  The bit.
- * @return     The bit once inverted. */
-static uint8_t turn(void *ctx, const xtce_dyn_inputs *in, uint8_t bit)
+ * @param out  Where the bit once inverted goes.
+ * @return     True: it always answers. */
+static bool turn(void *ctx, const xtce_dyn_inputs *in, uint8_t bit,
+		 uint8_t *out)
 {
 	(void)ctx;
-	return bit ^ (uint8_t)number(in, 0);
+	*out = bit ^ (uint8_t)number(in, 0);
+	return true;
 }
 
 /** Counts the contexts freed. */
@@ -3346,8 +3351,9 @@ static void run_constants(xtce_dyn_mission *m)
 
 	if (ok(xtce_dyn_stream(m, "/Demo/Veiled", &d, NULL, 0, NULL), m,
 	       "Veiled")) {
-		xtce_dyn_deframer_push(d, veiled, sizeof veiled, keep_frame,
-				       &f);
+		ok(xtce_dyn_deframer_push(d, veiled, sizeof veiled,
+					  keep_frame, &f, NULL, 0, NULL),
+		   m, "Veiled's push");
 		check(f.count == 1 && f.first_len == sizeof clear
 		      && memcmp(f.first, clear, sizeof clear) == 0,
 		      "Veiled's bytes unveiled with the mask");
@@ -3359,7 +3365,9 @@ static void run_constants(xtce_dyn_mission *m)
 	memset(&f, 0, sizeof f);
 	if (ok(xtce_dyn_stream(m, "/Demo/Unveiled", &d, NULL, 0, NULL), m,
 	       "Unveiled")) {
-		xtce_dyn_deframer_push(d, data, n, keep_frame, &f);
+		ok(xtce_dyn_deframer_push(d, data, n, keep_frame, &f, NULL, 0,
+					  NULL),
+		   m, "Unveiled's push");
 		check(f.count == 3 && f.first_len == sizeof found
 		      && memcmp(f.first, found, sizeof found) == 0,
 		      "Unveiled's frames found once Turn inverts");
@@ -3373,6 +3381,110 @@ static void run_constants(xtce_dyn_mission *m)
 		      "no synchronizer status past Unveiled's");
 		xtce_dyn_deframer_free(d);
 	}
+}
+
+/** An InvertAlgorithm that can't say what a bit is once inverted.
+ *
+ * @param ctx  Unused.
+ * @param bit  The bit.
+ * @param out  Left alone.
+ * @return     False. */
+static bool invert_fails(void *ctx, uint8_t bit, uint8_t *out)
+{
+	(void)ctx;
+	(void)bit;
+	(void)out;
+	return false;
+}
+
+/** An InvertAlgorithm with inputs that answers 2, which is no bit.
+ *
+ * @param ctx  Unused.
+ * @param in   Unused.
+ * @param bit  The bit.
+ * @param out  Where 2 goes.
+ * @return     True. */
+static bool turn_two(void *ctx, const xtce_dyn_inputs *in, uint8_t bit,
+		     uint8_t *out)
+{
+	(void)ctx;
+	(void)in;
+	(void)bit;
+	*out = 2;
+	return true;
+}
+
+/** Pushes bytes into a stream of the mission, which must fail as an
+ * InvertAlgorithm fails.
+ *
+ * @param m       The mission.
+ * @param path    The stream.
+ * @param hex     The bytes, in hex.
+ * @param packet  The XTCE_PK_ code expected.
+ * @param depth   Which stream's algorithm fails: 0 for the one pushed to.
+ * @param named   The stream the message must name, whose algorithm fails.
+ * @param words   Text the message must hold.
+ * @param what    What is checked, to report. */
+static void push_fails(xtce_dyn_mission *m, const char *path,
+		       const char *hex, int packet, size_t depth,
+		       const char *named, const char *words, const char *what)
+{
+	uint8_t data[128];
+	size_t n = unhex(hex, data, sizeof data), len = 0;
+	char why[512] = "", msg[512] = "";
+	xtce_dyn_deframer *d = NULL;
+	struct frames f = {0};
+	xtce_dyn_result r;
+
+	if (!ok(xtce_dyn_stream(m, path, &d, NULL, 0, NULL), m, path))
+		return;
+	r = xtce_dyn_deframer_push(d, data, n, keep_frame, &f, why,
+				   sizeof why, &len);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.error == XTCE_DYN_ERROR_INVERT && r.packet == packet
+	      && r.at == depth && len == strlen(why)
+	      && strstr(why, named) != NULL && strstr(why, words) != NULL
+	      && strstr(msg, "InvertAlgorithm") != NULL,
+	      what);
+	if (packet == XTCE_PK_INVERT_ANSWER)
+		check(r.got_i == 2 && strstr(why, "answered 2") != NULL,
+		      "the answer 2 is named");
+	xtce_dyn_deframer_free(d);
+}
+
+/** Checks that an InvertAlgorithm that can't answer, or answers neither
+ * 0 nor 1, stops its stream with an error naming the stream and the
+ * algorithm, rather than the stream going on with the bit's complement,
+ * and then sets the demo's own functions back.
+ *
+ * @param m  The demo mission, its algorithms set and no stream made. */
+static void run_invert_failures(xtce_dyn_mission *m)
+{
+	static const char *clear =
+		"690f3cf07ee0f295690f3cf0baaa0565690f3cf0f6496c55"
+		"690f3cf0197f0a2b690f3cf0e2bf319f690f3cf083583ecc";
+	static const char *unveiled =
+		"335566aa24baa8cf335566aae0f05f3f335566aaac13360f"
+		"335566aa43255071335566aab8e56bc5335566aad9026496";
+
+	ok(xtce_dyn_set_bit_invert(m, "Invert", invert_fails, NULL, NULL,
+				   NULL, 0, NULL), m, "Invert failing");
+	push_fails(m, "/Demo/Clear", clear, XTCE_PK_INVERT_FAILED, 0,
+		   "/Demo/Clear", "InvertAlgorithm Invert",
+		   "Invert's false stops Clear");
+	push_fails(m, "/Demo/Nested", clear, XTCE_PK_INVERT_FAILED, 1,
+		   "/Demo/Clear", "InvertAlgorithm Invert",
+		   "Invert's false stops Nested, a stream deep");
+	ok(xtce_dyn_set_bit_invert(m, "Invert", invert, NULL, NULL,
+				   NULL, 0, NULL), m, "Invert");
+	ok(xtce_dyn_set_bit_invert_in(m, "Turn", turn_two, NULL, NULL,
+				      NULL, 0, NULL), m, "Turn answering 2");
+	push_fails(m, "/Demo/Unveiled", unveiled, XTCE_PK_INVERT_ANSWER, 0,
+		   "/Demo/Unveiled", "InvertAlgorithm Turn",
+		   "Turn's answer of 2 is refused");
+	ok(xtce_dyn_set_bit_invert_in(m, "Turn", turn, NULL, NULL,
+				      NULL, 0, NULL), m, "Turn");
 }
 
 /** Gives the first input of a custom algorithm as a byte, the key the
@@ -4348,8 +4460,9 @@ static void run_interface(xtce_dyn_mission *m)
 	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_mission_free(m);
 	for (int i = 0; i < 3; i++)
-		xtce_dyn_deframer_push(dl, frame, sizeof frame, count_frame,
-				       &frames);
+		ok(xtce_dyn_deframer_push(dl, frame, sizeof frame,
+					  count_frame, &frames, NULL, 0, NULL),
+		   NULL, "Downlink's push");
 	check(frames > 0, "frames from Downlink");
 	xtce_dyn_deframer_free(dl);
 	check(freed == 1, "IsEven's context is freed with the mission");
@@ -6315,6 +6428,7 @@ int main(int argc, char **argv)
 	run_values(m);
 	run_copies(m);
 	run_constants(m);
+	run_invert_failures(m);
 	run_given(argv[1]);
 	run_raw_u128();
 	run_raw_input_refused();

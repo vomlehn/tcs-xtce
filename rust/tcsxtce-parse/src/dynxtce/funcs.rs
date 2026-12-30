@@ -44,8 +44,11 @@ pub type StreamDecodeFn = dyn Fn(&[u8], &mut dyn FnMut(&[u8])) + Send + Sync;
 /// A stream's InvertAlgorithm: once AutoInvert has inverted the stream,
 /// what a decoded bit is under `--resolve-open invert-target:decoded-bits`,
 /// or what a level of the line is, before the levels are decoded, under
-/// `levels`.
-pub type BitInvertFn = dyn Fn(u8) -> u8 + Send + Sync;
+/// `levels`: 0 or 1, or `None` if it can't say.  `None`, or an answer
+/// that is neither 0 nor 1, stops the stream with a [`StreamError`].
+///
+/// [`StreamError`]: crate::dynxtce::StreamError
+pub type BitInvertFn = dyn Fn(u8) -> Option<u8> + Send + Sync;
 /// A [`ChecksumFn`] whose algorithm has inputs, given them first.
 pub type ChecksumInFn =
     dyn Fn(&Inputs<'_>, &[u8], usize, usize) -> u64 + Send + Sync;
@@ -68,7 +71,7 @@ pub type TimeToInFn =
 pub type StreamDecodeInFn =
     dyn Fn(&Inputs<'_>, &[u8], &mut dyn FnMut(&[u8])) + Send + Sync;
 /// A [`BitInvertFn`] whose algorithm has Constants, given them first.
-pub type BitInvertInFn = dyn Fn(&Inputs<'_>, u8) -> u8 + Send + Sync;
+pub type BitInvertInFn = dyn Fn(&Inputs<'_>, u8) -> Option<u8> + Send + Sync;
 
 /// A function the application supplies for one of a mission's
 /// algorithms, of the kind the algorithm's use needs: the same as the
@@ -270,7 +273,9 @@ impl Algorithm {
     /// # Returns
     ///
     /// The algorithm.
-    pub fn bit_invert(f: impl Fn(u8) -> u8 + Send + Sync + 'static) -> Self {
+    pub fn bit_invert(
+        f: impl Fn(u8) -> Option<u8> + Send + Sync + 'static,
+    ) -> Self {
         Algorithm::BitInvert(Arc::new(f))
     }
 
@@ -395,7 +400,7 @@ impl Algorithm {
     ///
     /// The algorithm.
     pub fn bit_invert_in(
-        f: impl Fn(&Inputs<'_>, u8) -> u8 + Send + Sync + 'static,
+        f: impl Fn(&Inputs<'_>, u8) -> Option<u8> + Send + Sync + 'static,
     ) -> Self {
         Algorithm::BitInvertIn(Arc::new(f))
     }
@@ -643,9 +648,10 @@ pub(crate) const BIT_INVERT_ADAPTER: pk::BitInvert = bit_invert_adapter;
 ///
 /// # Returns
 ///
-/// What the installed function gives, or the complement if none is.
-fn bit_invert_adapter(bit: u8) -> u8 {
-    call(&BIT_INVERT, |f| f(bit)).unwrap_or(bit ^ 1)
+/// What the installed function gives, or `None`, which stops the
+/// stream, if none is.
+fn bit_invert_adapter(bit: u8) -> Option<u8> {
+    call(&BIT_INVERT, |f| f(bit)).flatten()
 }
 
 /// A plain function for the runtime, and the closure it calls installed

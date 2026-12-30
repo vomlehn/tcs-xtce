@@ -3853,7 +3853,10 @@ impl<'m> RustEmitter<'m> {
                     ),
                     (_, true) => "pk::BitInvert".to_string(),
                     (_, false) => {
-                        format!("fn(&{}, u8) -> u8", stream_inputs_type(k, x))
+                        format!(
+                            "fn(&{}, u8) -> Option<u8>",
+                            stream_inputs_type(k, x)
+                        )
                     }
                 };
                 (*k, stream_fn(k, x), ty)
@@ -4034,7 +4037,9 @@ impl<'m> RustEmitter<'m> {
                     )
                 } else {
                     format!(
-                        "The InvertAlgorithm `{}` of stream `{}`: {}.",
+                        "The InvertAlgorithm `{}` of stream `{}`: {}, 0 or \
+                         1, or `None` if it can't say. `None`, or any other \
+                         answer, stops the stream with an error.",
                         x.inverter,
                         x.key,
                         invert_gives(x)
@@ -4120,11 +4125,19 @@ impl<'m> RustEmitter<'m> {
                     ),
                     ("f", &f_doc),
                 ],
+                errors: Some(
+                    "`InvertFailed` or `InvertAnswer`, naming the stream and \
+                     its InvertAlgorithm, when the InvertAlgorithm of this \
+                     stream, or of one its input comes from, gives no \
+                     answer, or one that is neither 0 nor 1, which stops \
+                     it: the rest of the bytes are not taken.",
+                ),
                 ..Doc::default()
             },
         );
         self.line(
-            "pub fn push(&mut self, data: &[u8], mut f: impl FnMut(&[u8])) {",
+            "pub fn push(&mut self, data: &[u8], mut f: impl FnMut(&[u8])) \
+             -> pk::Result<()> {",
             1,
         );
         // A function given Constants is given this stream's.
@@ -4145,21 +4158,45 @@ impl<'m> RustEmitter<'m> {
         } else {
             "push(x, &mut f)".to_string()
         };
+        // An error of the synchronizer names the stream and its
+        // InvertAlgorithm, which the stream may lack: then the
+        // synchronizer complements, which can't fail.
+        let at = format!(
+            ".map_err(|e| e.at({}, {}))",
+            rstr(&st.key),
+            rstr(&st.inverter)
+        );
         if st.custom && feeder.is_none() {
             self.line(&format!("(self.decode)({dec}data, &mut f);"), 2);
+            self.line("Ok(())", 2);
         } else if st.custom {
             self.line("let decode = self.decode;", 2);
             self.line(
-                &format!("self.feeder.push(data, |x| decode({dec}x, &mut f));"),
+                &format!("self.feeder.push(data, |x| decode({dec}x, &mut f))"),
                 2,
             );
-        } else if feeder.is_none() && !inv_in {
+        } else if feeder.is_none() && !st.fixed {
             self.line("self.sync.push(data, f);", 2);
+            self.line("Ok(())", 2);
+        } else if feeder.is_none() && !inv_in {
+            self.line(&format!("self.sync.push(data, f){at}"), 2);
         } else if feeder.is_none() {
-            self.line(&format!("let x = data; self.sync.{one};"), 2);
+            self.line(&format!("let x = data; self.sync.{one}{at}"), 2);
         } else {
+            // The first error this stream's synchronizer gives, after
+            // which it takes nothing more of what its feeder gives.
             self.line("let sync = &mut self.sync;", 2);
-            self.line(&format!("self.feeder.push(data, |x| sync.{one});"), 2);
+            self.line("let mut failed = Ok(());", 2);
+            let take = if st.fixed {
+                format!("if failed.is_ok() {{ failed = sync.{one}{at}; }}")
+            } else {
+                format!("sync.{one};")
+            };
+            self.line(
+                &format!("self.feeder.push(data, |x| {{ {take} }})?;"),
+                2,
+            );
+            self.line("failed", 2);
         }
         self.line("}", 1);
         if st.fixed {

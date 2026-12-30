@@ -329,18 +329,26 @@ impl Line {
 ///
 /// * `out` - Where the bytes go; it must hold `n` bits.
 /// * `n`   - How many bits there are.
-/// * `bit` - Gives bit `i`, 0 or 1.
+/// * `bit` - Gives bit `i`, 0 or 1, or why it can't.
 ///
 /// # Returns
 ///
 /// The bytes used, `n` bits rounded up.
-fn pack(out: &mut [u8], n: usize, bit: impl Fn(usize) -> u8) -> usize {
+///
+/// # Errors
+///
+/// The first error `bit` gives, which stops it.
+fn pack<E>(
+    out: &mut [u8],
+    n: usize,
+    bit: impl Fn(usize) -> Result<u8, E>,
+) -> Result<usize, E> {
     let bytes = n.div_ceil(8);
     out[..bytes].fill(0);
     for i in 0..n {
-        out[i / 8] |= bit(i) << (7 - i % 8);
+        out[i / 8] |= bit(i)? << (7 - i % 8);
     }
-    bytes
+    Ok(bytes)
 }
 
 /// The state of a FixedFrameStream's synchronizer between the bytes
@@ -450,9 +458,121 @@ impl FrameState {
 /// An InvertAlgorithm: what a value is once AutoInvert has inverted the
 /// stream, in place of its complement: a decoded bit under
 /// `--resolve-open invert-target:decoded-bits`, a level of the line under
-/// `levels`.  It is borrowed only for one call of [`Frames`], so it
-/// needn't be `Send` or `Sync`: Python's calls back into the interpreter.
-pub type Invert<'s> = &'s dyn Fn(u8) -> u8;
+/// `levels`.  It gives `None` when it can't answer, and its answer must
+/// be 0 or 1: [`invert_value`] checks it.  It is borrowed only for one
+/// call of [`Frames`], so it needn't be `Send` or `Sync`: Python's calls
+/// back into the interpreter.
+pub type Invert<'s> = &'s dyn Fn(u8) -> Option<u8>;
+
+/// Why an InvertAlgorithm's answer can't be used, which stops the
+/// synchronizer that asked: its function gave none, or gave one that is
+/// neither 0 nor 1.  It names no stream or algorithm, which the
+/// synchronizer doesn't know; [`InvertError::at`] adds them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InvertError {
+    /// The function reported that it can't answer for `given`.
+    Failed {
+        /// The bit or level it was given, 0 or 1.
+        given: u8,
+    },
+    /// The function answered `answer` for `given`, which is no bit or
+    /// level.
+    NotABit {
+        /// The bit or level it was given, 0 or 1.
+        given: u8,
+        /// What it answered, neither 0 nor 1.
+        answer: u8,
+    },
+}
+
+impl InvertError {
+    /// Gives the error as the packet runtime's, naming the stream and its
+    /// InvertAlgorithm: `InvertFailed` or `InvertAnswer`.
+    ///
+    /// # Arguments
+    ///
+    /// * `stream`    - The stream's qualified name.
+    /// * `algorithm` - The name of its InvertAlgorithm.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    pub fn at(
+        self,
+        stream: &'static str,
+        algorithm: &'static str,
+    ) -> crate::packet::PacketError {
+        use crate::packet::PacketError as E;
+        match self {
+            Self::Failed { given } => E::InvertFailed {
+                stream,
+                algorithm,
+                given,
+            },
+            Self::NotABit { given, answer } => E::InvertAnswer {
+                stream,
+                algorithm,
+                given,
+                answer,
+            },
+        }
+    }
+
+    /// Gives the kind of the packet runtime's error that
+    /// [`InvertError::at`] makes, as [`crate::packet::PacketError::kind`]
+    /// names it.
+    ///
+    /// # Returns
+    ///
+    /// `InvertFailed` or `InvertAnswer`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Failed { .. } => "InvertFailed",
+            Self::NotABit { .. } => "InvertAnswer",
+        }
+    }
+
+    /// Gives the numbers the message of the packet runtime's error holds,
+    /// as [`crate::packet::PacketError::numbers`] gives them.
+    ///
+    /// # Returns
+    ///
+    /// The bit or level given, and the answer, 0 for none.
+    pub fn numbers(&self) -> (usize, usize) {
+        match *self {
+            Self::Failed { given } => (given.into(), 0),
+            Self::NotABit { given, answer } => (given.into(), answer.into()),
+        }
+    }
+}
+
+/// Asks an InvertAlgorithm what a bit or a level is once AutoInvert has
+/// inverted the stream, refusing an answer it can't use.
+///
+/// # Arguments
+///
+/// * `f` - The InvertAlgorithm.
+/// * `v` - The bit or level, 0 or 1.
+///
+/// # Returns
+///
+/// Its answer, 0 or 1.
+///
+/// # Errors
+///
+/// [`InvertError::Failed`] if it gives none, and
+/// [`InvertError::NotABit`] if it gives one that is neither 0 nor 1.
+pub fn invert_value(f: Invert<'_>, v: u8) -> Result<u8, InvertError> {
+    match f(v) {
+        None => Err(InvertError::Failed { given: v }),
+        Some(a) if a > 1 => Err(InvertError::NotABit {
+            given: v,
+            answer: a,
+        }),
+        Some(a) => Ok(a),
+    }
+}
 
 /// Gives a bit a fixed-frame synchronizer keeps, inverted if AutoInvert
 /// has inverted the stream: the bit complemented, or given to the
@@ -472,20 +592,25 @@ pub type Invert<'s> = &'s dyn Fn(u8) -> u8;
 /// # Returns
 ///
 /// The bit.
+///
+/// # Errors
+///
+/// What [`invert_value`] gives when the InvertAlgorithm's answer can't be
+/// used.
 pub fn kept_bit(
     bits: &[u8],
     st: &FrameState,
     invert: Option<Invert<'_>>,
     i: usize,
-) -> u8 {
+) -> Result<u8, InvertError> {
     let b = bits[i - st.base];
     if st.flip == 0 {
-        return b;
+        return Ok(b);
     }
-    let complement = |v: u8| v ^ 1;
+    let complement = |v: u8| Some(v ^ 1);
     let f = invert.unwrap_or(&complement);
     if st.line.invert_bits {
-        f(b)
+        invert_value(f, b)
     } else {
         let l = &st.line;
         level_inverted_bit(l.pcm, l.invert_start, l.start_one, i, b, f)
@@ -522,11 +647,16 @@ pub fn kept_bit(
 /// * `i`            - The bit's position in the stream, 0 its first.
 /// * `b`            - The bit, decoded from the levels as they come,
 ///                    after any inversion `inverted` makes.
-/// * `f`            - What each level becomes.
+/// * `f`            - What each level becomes, as [`Invert`] says.
 ///
 /// # Returns
 ///
 /// The bit.
+///
+/// # Errors
+///
+/// What [`invert_value`] gives when `f`'s answer for a level can't be
+/// used.
 pub fn level_inverted_bit(
     pcm: i32,
     invert_start: bool,
@@ -534,22 +664,22 @@ pub fn level_inverted_bit(
     i: usize,
     b: u8,
     f: Invert<'_>,
-) -> u8 {
+) -> Result<u8, InvertError> {
     let pcm = pcm_code(pcm_of(pcm));
-    let one_to_one = f(0) != f(1);
     let first = i == 0 && !invert_start;
     let s = u8::from(start_one);
-    if pcm == NRZL || pcm == BIPHASE_L {
-        f(b)
+    Ok(if pcm == NRZL || pcm == BIPHASE_L {
+        invert_value(f, b)?
     } else if first && pcm == NRZM {
         // Its level is the bit, against the starting level s: a level
         // of b ^ s, which f maps.
-        f(b ^ s) ^ s
+        invert_value(f, b ^ s)? ^ s
     } else if first && pcm == NRZS {
         // Its level is the bit's complement, against the starting level
         // s.
-        1 ^ f(1 ^ b ^ s) ^ s
-    } else if one_to_one {
+        1 ^ invert_value(f, 1 ^ b ^ s)? ^ s
+    } else if invert_value(f, 0)? != invert_value(f, 1)? {
+        // One-to-one: no change is changed.
         b
     } else if pcm == NRZM || pcm == BIPHASE_M {
         // A one is a change, and a constant makes none.
@@ -557,7 +687,7 @@ pub fn level_inverted_bit(
     } else {
         // A zero is a change, and a constant makes none.
         1
-    }
+    })
 }
 
 /// Checks a fixed-frame synchronizer's bits for the sync pattern,
@@ -574,13 +704,17 @@ pub fn level_inverted_bit(
 /// # Returns
 ///
 /// Whether the pattern is there, at its `location` in the frame.
+///
+/// # Errors
+///
+/// What [`kept_bit`] gives.
 pub fn pattern_at(
     spec: &FrameSpec,
     bits: &[u8],
     st: &FrameState,
     invert: Option<Invert<'_>>,
     at: usize,
-) -> bool {
+) -> Result<bool, InvertError> {
     let n = spec.pattern_bits;
     let at = at + spec.location;
     let mut errors = 0u32;
@@ -590,16 +724,16 @@ pub fn pattern_at(
     for j in 0..n {
         let shift = n - 1 - j;
         if get(spec.mask, shift) == 1
-            && kept_bit(bits, st, invert, at + j as usize)
+            && kept_bit(bits, st, invert, at + j as usize)?
                 != get(spec.pattern, shift)
         {
             errors += 1;
             if errors > spec.max_errors {
-                return false;
+                return Ok(false);
             }
         }
     }
-    true
+    Ok(true)
 }
 
 /// Finds the frames of a FixedFrameStream in a stream of bytes, by the
@@ -640,7 +774,11 @@ impl Frames<'_, '_> {
     /// # Returns
     ///
     /// The bit.
-    pub fn bit(&self, i: usize) -> u8 {
+    ///
+    /// # Errors
+    ///
+    /// What [`kept_bit`] gives.
+    pub fn bit(&self, i: usize) -> Result<u8, InvertError> {
         kept_bit(self.bits, self.st, self.invert, i)
     }
 
@@ -654,7 +792,11 @@ impl Frames<'_, '_> {
     /// # Returns
     ///
     /// Whether the pattern is there, at its `location` in the frame.
-    pub fn matches(&self, at: usize) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// What [`kept_bit`] gives.
+    pub fn matches(&self, at: usize) -> Result<bool, InvertError> {
         pattern_at(self.spec, self.bits, self.st, self.invert, at)
     }
 
@@ -664,12 +806,21 @@ impl Frames<'_, '_> {
     ///
     /// * `at` - The bit, in the whole stream, the frame starts at.
     /// * `f`  - Called with the frame's bytes, padded with zeros.
-    pub fn emit(&mut self, at: usize, f: &mut impl FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// What [`kept_bit`] gives, before `f` is called.
+    pub fn emit(
+        &mut self,
+        at: usize,
+        f: &mut impl FnMut(&[u8]),
+    ) -> Result<(), InvertError> {
         let (bits, st, invert) = (&*self.bits, &*self.st, self.invert);
         let n = pack(self.frame, self.spec.frame_bits, |i| {
             kept_bit(bits, st, invert, at + i)
-        });
+        })?;
         f(&self.frame[..n]);
+        Ok(())
     }
 
     /// Runs the state machine over the bits kept, giving `f` each frame
@@ -679,7 +830,15 @@ impl Frames<'_, '_> {
     /// # Arguments
     ///
     /// * `f` - Called with each frame.
-    pub fn run(&mut self, f: &mut impl FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// What [`kept_bit`] gives, which stops it where it is, keeping
+    /// every bit it holds, so that a later call runs from there again.
+    pub fn run(
+        &mut self,
+        f: &mut impl FnMut(&[u8]),
+    ) -> Result<(), InvertError> {
         let sp = self.spec;
         let span = sp.location + sp.pattern_bits as usize;
         loop {
@@ -689,7 +848,7 @@ impl Frames<'_, '_> {
                 if s.pos + span > end {
                     break;
                 }
-                if self.matches(s.pos) {
+                if self.matches(s.pos)? {
                     let s = &mut *self.st;
                     s.first = s.pos;
                     s.last = s.pos;
@@ -723,10 +882,10 @@ impl Frames<'_, '_> {
             for d in 0..=sp.aperture {
                 // After the current frame's pattern, which a wide aperture
                 // could reach back to.
-                if d < next - cur && self.matches(next - d) {
+                if d < next - cur && self.matches(next - d)? {
                     found = Some(next - d);
                     break;
-                } else if d != 0 && self.matches(next + d) {
+                } else if d != 0 && self.matches(next + d)? {
                     found = Some(next + d);
                     break;
                 }
@@ -746,7 +905,7 @@ impl Frames<'_, '_> {
                     }
                 }
                 if self.st.state == LOCK && self.st.cur_good {
-                    self.emit(cur, f);
+                    self.emit(cur, f)?;
                 }
                 let s = &mut *self.st;
                 s.cur = at;
@@ -754,7 +913,7 @@ impl Frames<'_, '_> {
                 s.cur_good = true;
             } else if self.st.state == LOCK {
                 if self.st.cur_good {
-                    self.emit(cur, f);
+                    self.emit(cur, f)?;
                 }
                 let s = &mut *self.st;
                 s.enter(CHECK);
@@ -793,6 +952,7 @@ impl Frames<'_, '_> {
         self.bits.copy_within(drop..s.len, 0);
         s.len -= drop;
         s.base = keep;
+        Ok(())
     }
 
     /// Takes the next bytes of the stream, and gives `f` each frame they
@@ -802,7 +962,16 @@ impl Frames<'_, '_> {
     ///
     /// * `data` - The next bytes, most significant bit first.
     /// * `f`    - Called with each frame's bytes, padded with zeros.
-    pub fn push(&mut self, data: &[u8], f: &mut impl FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// What [`Frames::run`] gives, which stops it: the bytes after the
+    /// one it was taking are not taken.
+    pub fn push(
+        &mut self,
+        data: &[u8],
+        f: &mut impl FnMut(&[u8]),
+    ) -> Result<(), InvertError> {
         for &byte in data {
             for k in (0..8).rev() {
                 let b = self.st.line.decode((byte >> k) & 1);
@@ -821,8 +990,9 @@ impl Frames<'_, '_> {
                 self.bits[s.len] = b;
                 s.len += 1;
             }
-            self.run(f);
+            self.run(f)?;
         }
+        Ok(())
     }
 }
 
@@ -939,7 +1109,10 @@ impl Flags<'_> {
                 let n = n.min(self.bits.len()).min(self.frame.len() * 8);
                 if n > 0 {
                     let bits = &*self.bits;
-                    let bytes = pack(self.frame, n, |i| bits[i]);
+                    let bytes = pack(self.frame, n, |i| Ok(bits[i]))
+                        .unwrap_or_else(
+                            |e: core::convert::Infallible| match e {},
+                        );
                     f(&self.frame[..bytes]);
                 }
             }
@@ -1119,7 +1292,8 @@ mod tests {
     #[test]
     fn level_inversion_matches_decoding() {
         let levels = [1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1];
-        let fs: [&dyn Fn(u8) -> u8; 4] = [&|v| v, &|v| v ^ 1, &|_| 0, &|_| 1];
+        let fs: [&dyn Fn(u8) -> Option<u8>; 4] =
+            [&|v| Some(v), &|v| Some(v ^ 1), &|_| Some(0), &|_| Some(1)];
         for pcm in [NRZL, NRZM, NRZS, BIPHASE_L, BIPHASE_M, BIPHASE_S] {
             for k in 0..8 {
                 let (inverted, start, one) =
@@ -1132,19 +1306,21 @@ mod tests {
                     // as the inversions leave it under before-inversion.
                     let mut mapped = levels;
                     for v in &mut mapped {
-                        *v = f(*v ^ u8::from(inverted));
+                        *v = f(*v ^ u8::from(inverted)).unwrap_or(2);
                     }
                     let mut plain_line =
                         Line::new(pcm, false, false, false, one);
                     if start {
-                        plain_line.prev = f(u8::from(inverted) ^ u8::from(one));
+                        let s = u8::from(inverted) ^ u8::from(one);
+                        plain_line.prev = f(s).unwrap_or(2);
                     }
                     let (want, _) = bits_of(plain_line, &mapped);
                     for i in 0..n {
                         let got =
                             level_inverted_bit(pcm, start, one, i, plain[i], f);
                         assert_eq!(
-                            got, want[i],
+                            got,
+                            Ok(want[i]),
                             "pcm {pcm}, bit {i}, inverted {inverted}, \
                              invert_start {start}, start_one {one}"
                         );
@@ -1193,7 +1369,8 @@ mod tests {
         .push(&data, &mut |f: &[u8]| {
             got[n..n + 2].copy_from_slice(f);
             n += 2;
-        });
+        })
+        .expect("no InvertAlgorithm to fail");
         assert_eq!(&got[..n], &[0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03]);
         assert_eq!(st.state, LOCK);
     }
@@ -1236,7 +1413,8 @@ mod tests {
                 frame: &mut frame,
                 invert: None,
             }
-            .push(data, &mut |_: &[u8]| {});
+            .push(data, &mut |_: &[u8]| {})
+            .expect("no InvertAlgorithm to fail");
         };
         push(&mut st, &[0x00, 0xa5, 0x01]);
         let s = st.status();
@@ -1262,6 +1440,118 @@ mod tests {
         }
         assert_eq!(SyncState::of(4), None);
         assert_eq!(SyncState::Check.name(), "Check");
+    }
+
+    /// Runs a fixed-frame synchronizer that AutoInvert has inverted, under
+    /// `--resolve-open invert-target:decoded-bits` or `levels`, over bytes
+    /// whose pattern only the InvertAlgorithm could find.
+    ///
+    /// # Arguments
+    ///
+    /// * `invert_bits` - Whether the InvertAlgorithm is given decoded bits,
+    ///                   not levels.
+    /// * `f`           - The InvertAlgorithm.
+    ///
+    /// # Returns
+    ///
+    /// What pushing gives, and how many frames it gave.
+    fn run_inverted(
+        invert_bits: bool,
+        f: Invert<'_>,
+    ) -> (Result<(), InvertError>, usize) {
+        let spec = FrameSpec {
+            frame_bits: 16,
+            pattern: &[0xa5],
+            mask: &[0xff],
+            pattern_bits: 8,
+            location: 0,
+            max_errors: 0,
+            aperture: 0,
+            verify: 1,
+            check: 1,
+            invert_after: 0,
+            invert_fails: 0,
+            invert_revert: false,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+            invert_bits,
+            invert_start: false,
+            start_one: false,
+        };
+        let mut st = FrameState::new(Line::of(
+            spec.pcm,
+            false,
+            invert_bits,
+            false,
+            false,
+        ));
+        st.flip = 1;
+        let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
+        let mut frames = 0;
+        let got = Frames {
+            spec: &spec,
+            st: &mut st,
+            bits: &mut bits,
+            frame: &mut frame,
+            invert: Some(f),
+        }
+        .push(&[0x5a, 0x00, 0x5a, 0x00, 0x5a], &mut |_: &[u8]| frames += 1);
+        (got, frames)
+    }
+
+    /// An InvertAlgorithm that answers gives the frames it finds, and one
+    /// that reports it can't, or answers neither 0 nor 1, stops the
+    /// synchronizer with an error saying so, rather than giving the bit's
+    /// complement or an answer that is no bit.
+    #[test]
+    fn an_invert_algorithm_that_fails_stops_the_stream() {
+        for invert_bits in [true, false] {
+            let (got, frames) = run_inverted(invert_bits, &|v| Some(v ^ 1));
+            assert_eq!((got, frames), (Ok(()), 2), "{invert_bits}");
+            let (got, frames) = run_inverted(invert_bits, &|_| None);
+            assert_eq!(
+                (got, frames),
+                (Err(InvertError::Failed { given: 0 }), 0),
+                "{invert_bits}"
+            );
+            let (got, frames) = run_inverted(invert_bits, &|v| {
+                Some(if v == 0 { 2 } else { 0 })
+            });
+            assert_eq!(
+                (got, frames),
+                (
+                    Err(InvertError::NotABit {
+                        given: 0,
+                        answer: 2
+                    }),
+                    0
+                ),
+                "{invert_bits}"
+            );
+        }
+    }
+
+    /// Under `--resolve-open invert-target:levels`, an answer that can't
+    /// be used stops working out a bit of a line code whose bit is two
+    /// levels apart, too, where the answer for each level decides only
+    /// whether the InvertAlgorithm is one-to-one.
+    #[test]
+    fn a_level_answer_that_is_no_bit_is_refused() {
+        for pcm in [NRZM, NRZS, BIPHASE_M, BIPHASE_S] {
+            let got = level_inverted_bit(pcm, true, false, 3, 1, &|v| {
+                Some(if v == 1 { 7 } else { 1 })
+            });
+            assert_eq!(
+                got,
+                Err(InvertError::NotABit {
+                    given: 1,
+                    answer: 7
+                }),
+                "{pcm}"
+            );
+            let got = level_inverted_bit(pcm, true, false, 3, 1, &|_| None);
+            assert_eq!(got, Err(InvertError::Failed { given: 0 }), "{pcm}");
+        }
     }
 
     /// A flag synchronizer gives the bits between flags, without the

@@ -23,7 +23,7 @@ use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 pub use crate::flat::algorithm::{ChangeRule, Delta, PercentZero, SpanUse};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
-pub use crate::flat::stream::{SyncState, SyncStatus};
+pub use crate::flat::stream::{InvertError, SyncState, SyncStatus};
 use crate::flat::swap_bytes;
 pub use crate::numfmt::{
     format_float, format_int, format_uint, ExponentForm, FractionRounding,
@@ -220,12 +220,31 @@ pub enum PacketError {
         field: &'static str,
         parameter: &'static str,
     },
+    /// When finding the frames of `stream`, its InvertAlgorithm,
+    /// `algorithm`, given `given` (a decoded bit under `--resolve-open
+    /// invert-target:decoded-bits`, a level of the line under `levels`),
+    /// reported that it can't answer: its Rust function gave `None`, its
+    /// C function returned false, or its Python function returned None.
+    InvertFailed {
+        stream: &'static str,
+        algorithm: &'static str,
+        given: u8,
+    },
+    /// When finding the frames of `stream`, its InvertAlgorithm,
+    /// `algorithm`, given `given`, answered `answer`, which is neither 0
+    /// nor 1, and so no bit or level.
+    InvertAnswer {
+        stream: &'static str,
+        algorithm: &'static str,
+        given: u8,
+        answer: u8,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 32] = [
+    pub const KINDS: [&'static str; 34] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -258,6 +277,8 @@ impl PacketError {
         "Changed",
         "ShortArray",
         "NoValueYet",
+        "InvertFailed",
+        "InvertAnswer",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -300,6 +321,8 @@ impl PacketError {
             Self::Changed { .. } => "Changed",
             Self::ShortArray { .. } => "ShortArray",
             Self::NoValueYet { .. } => "NoValueYet",
+            Self::InvertFailed { .. } => "InvertFailed",
+            Self::InvertAnswer { .. } => "InvertAnswer",
         }
     }
 
@@ -314,14 +337,16 @@ impl PacketError {
     ///              field is left out, the include condition an
     ///              `Undecodable` can't test, why an `Unformattable`'s
     ///              value can't be shown, the operation an `Undefined`
-    ///              applies, the value a `Changed`'s field must have, or
-    ///              the parameter a `NoValueYet`'s condition reads;
-    ///              ignored by the others.
+    ///              applies, the value a `Changed`'s field must have,
+    ///              the parameter a `NoValueYet`'s condition reads, or the
+    ///              InvertAlgorithm of an `InvertFailed` or an
+    ///              `InvertAnswer`; ignored by the others.
     ///
     /// # Returns
     ///
     /// The error, or `None` if no error has that name. A `Changed` made
-    /// so holds no text of the packet's value.
+    /// so holds no text of the packet's value, and an `InvertFailed` or
+    /// an `InvertAnswer` holds 0 for its numbers.
     pub fn from_kind(
         kind: &str,
         first: &'static str,
@@ -392,6 +417,17 @@ impl PacketError {
                 field,
                 parameter: second,
             },
+            "InvertFailed" => Self::InvertFailed {
+                stream: field,
+                algorithm: second,
+                given: 0,
+            },
+            "InvertAnswer" => Self::InvertAnswer {
+                stream: field,
+                algorithm: second,
+                given: 0,
+                answer: 0,
+            },
             _ => return None,
         })
     }
@@ -403,12 +439,13 @@ impl PacketError {
     ///
     /// # Returns
     ///
-    /// The field, container or algorithm the error is about, and the
-    /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
-    /// the include condition an `Undecodable` can't test, why an
+    /// The field, container, stream or algorithm the error is about, and
+    /// the criterion of a `Mismatch`, why an `Excluded`'s field is left
+    /// out, the include condition an `Undecodable` can't test, why an
     /// `Unformattable`'s value can't be shown, the operation an
-    /// `Undefined` applies, the value a `Changed`'s field must have, or
-    /// the parameter a `NoValueYet`'s condition reads (empty for every
+    /// `Undefined` applies, the value a `Changed`'s field must have, the
+    /// parameter a `NoValueYet`'s condition reads, or the InvertAlgorithm
+    /// of an `InvertFailed` or an `InvertAnswer` (empty for every
     /// other error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
@@ -421,6 +458,12 @@ impl PacketError {
             } => (container, criterion),
             Self::Excluded { field, condition } => (field, condition),
             Self::NoValueYet { field, parameter } => (field, parameter),
+            Self::InvertFailed {
+                stream, algorithm, ..
+            }
+            | Self::InvertAnswer {
+                stream, algorithm, ..
+            } => (stream, algorithm),
             Self::Undecodable {
                 container,
                 condition,
@@ -462,11 +505,17 @@ impl PacketError {
     ///
     /// The bits a `PartWord`'s CRC covers and the bits of each of its
     /// words; the place of a `ShortArray`'s element, counted from 0, and
-    /// the elements its array has; 0 and 0 for every other error.
+    /// the elements its array has; the bit or level an `InvertFailed`'s or
+    /// an `InvertAnswer`'s InvertAlgorithm was given, and 0 or the
+    /// `InvertAnswer`'s answer; 0 and 0 for every other error.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::PartWord { bits, word, .. } => (bits, word),
             Self::ShortArray { index, size, .. } => (index, size),
+            Self::InvertFailed { given, .. } => (given.into(), 0),
+            Self::InvertAnswer { given, answer, .. } => {
+                (given.into(), answer.into())
+            }
             _ => (0, 0),
         }
     }
@@ -765,6 +814,21 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "NoAlgorithm" => {
             write!(f, "no function is registered for the custom algorithm {n}")
         }
+        "InvertFailed" => write!(
+            f,
+            "the frames of stream {n} can't be found: AutoInvert has \
+             inverted it, and its InvertAlgorithm {second}, given {bits}, \
+             reported that it can't say what that bit or level is once \
+             inverted (its function gave no answer); see that the function \
+             answers 0 or 1 for each of 0 and 1"
+        ),
+        "InvertAnswer" => write!(
+            f,
+            "the frames of stream {n} can't be found: AutoInvert has \
+             inverted it, and its InvertAlgorithm {second}, given {bits}, \
+             answered {word}, which is no bit or level; its function must \
+             answer 0 or 1"
+        ),
         _ => return None,
     })
 }
@@ -9067,8 +9131,10 @@ where
 /// An InvertAlgorithm: once AutoInvert has inverted the stream, what a
 /// decoded bit is, in place of its complement, under `--resolve-open
 /// invert-target:decoded-bits`, or what a level of the line is, in place
-/// of its inversion, before the levels are decoded, under `levels`.
-pub type BitInvert = fn(u8) -> u8;
+/// of its inversion, before the levels are decoded, under `levels`: 0 or
+/// 1, or `None` if it can't say.  An answer of `None`, or of anything but
+/// 0 or 1, stops the synchronizer with an [`InvertError`].
+pub type BitInvert = fn(u8) -> Option<u8>;
 
 /// A CustomStream's DecodingAlgorithm: gives `out` the decoded bytes of
 /// the next bytes of the encoded stream, in pieces of any size.
@@ -9140,7 +9206,15 @@ where
     ///
     /// * `data` - The next bytes, most significant bit first.
     /// * `f`    - Called with each frame.
-    pub fn push(&mut self, data: &[u8], f: impl FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// What [`FrameSyncIn::push_inverting`] gives.
+    pub fn push(
+        &mut self,
+        data: &[u8],
+        f: impl FnMut(&[u8]),
+    ) -> core::result::Result<(), InvertError> {
         match self.invert {
             Some(inv) => self.push_inverting(data, Some(&inv), f),
             None => self.push_inverting(data, None::<&BitInvert>, f),
@@ -9169,12 +9243,19 @@ where
     ///              stream, as [`BitInvert`] says, or `None` to complement
     ///              or invert it.
     /// * `f`      - Called with each frame.
-    pub fn push_inverting<I: Fn(u8) -> u8>(
+    ///
+    /// # Errors
+    ///
+    /// An [`InvertError`] when the InvertAlgorithm gives no answer, or
+    /// one that is neither 0 nor 1, which stops the synchronizer: the
+    /// bytes after the one it was taking are not taken, and the frames
+    /// they would complete are not given.
+    pub fn push_inverting<I: Fn(u8) -> Option<u8>>(
         &mut self,
         data: &[u8],
         invert: Option<&I>,
         mut f: impl FnMut(&[u8]),
-    ) {
+    ) -> core::result::Result<(), InvertError> {
         Frames {
             spec: &self.spec,
             st: &mut self.state,
@@ -9182,7 +9263,7 @@ where
             frame: self.frame.as_mut(),
             invert: invert.map(|i| i as Invert<'_>),
         }
-        .push(data, &mut f);
+        .push(data, &mut f)
     }
 }
 
@@ -11747,10 +11828,73 @@ mod tests {
         let bits = vec![0u8; spec.kept_bits()];
         let mut sized = FrameSyncIn::with_storage(spec, bits, vec![0u8; 2]);
         let (mut a, mut b) = (Vec::new(), Vec::new());
-        fixed.push(&data, |f| a.push(f.to_vec()));
-        sized.push(&data, |f| b.push(f.to_vec()));
+        assert_eq!(fixed.push(&data, |f| a.push(f.to_vec())), Ok(()));
+        assert_eq!(sized.push(&data, |f| b.push(f.to_vec())), Ok(()));
         assert_eq!(a, [vec![0xa5, 0x01], vec![0xa5, 0x02]]);
         assert_eq!(a, b);
+    }
+
+    /// A synchronizer's own InvertAlgorithm that gives no answer, or one
+    /// that is no bit, stops it with an [`InvertError`], which names the
+    /// stream and the algorithm as a [`PacketError`] of its kind, and
+    /// whose message says what it was given and what it answered.
+    #[test]
+    fn an_invert_algorithm_that_fails_is_an_error() {
+        /// An InvertAlgorithm that can't answer.
+        fn fails(_: u8) -> Option<u8> {
+            None
+        }
+        /// An InvertAlgorithm whose answer is no bit.
+        fn two(_: u8) -> Option<u8> {
+            Some(2)
+        }
+        let spec = FrameSpec {
+            frame_bits: 16,
+            pattern: &[0xa5],
+            mask: &[0xff],
+            pattern_bits: 8,
+            location: 0,
+            max_errors: 0,
+            aperture: 0,
+            verify: 1,
+            check: 1,
+            // One bit searched in vain inverts the stream.
+            invert_after: 1,
+            invert_fails: 0,
+            invert_revert: false,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+            invert_bits: true,
+            invert_start: false,
+            start_one: false,
+        };
+        let data = [0x00, 0x5a, 0xfe];
+        let mut s = FrameSync::<128, 2>::new(spec).with_invert(fails);
+        let got = s.push(&data, |_| {});
+        assert_eq!(got, Err(InvertError::Failed { given: 0 }));
+        let e = got.unwrap_err().at("/S/Clear", "Invert");
+        assert_eq!(e.kind(), "InvertFailed");
+        assert_eq!(e.names(), ("/S/Clear", "Invert"));
+        let text = e.to_string();
+        assert!(text.contains("stream /S/Clear"), "{text}");
+        assert!(text.contains("InvertAlgorithm Invert, given 0"), "{text}");
+        let mut s = FrameSync::<128, 2>::new(spec).with_invert(two);
+        let got = s.push(&data, |_| {});
+        assert_eq!(
+            got,
+            Err(InvertError::NotABit {
+                given: 0,
+                answer: 2
+            })
+        );
+        let e = got.unwrap_err().at("/S/Clear", "Invert");
+        assert_eq!(e.kind(), "InvertAnswer");
+        assert_eq!(e.numbers(), (0, 2));
+        let text = e.to_string();
+        assert!(text.contains("given 0, answered 2"), "{text}");
+        // With no InvertAlgorithm, the complement can't fail.
+        let mut s = FrameSync::<128, 2>::new(spec);
+        assert_eq!(s.push(&data, |_| {}), Ok(()));
     }
 
     /// Inputs at which libm's and CORE-MATH's asinh differ in the last
