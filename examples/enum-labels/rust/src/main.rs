@@ -74,7 +74,9 @@ fn decode(b: &[u8]) -> StatusKind {
         Ok(p) => {
             // The caller owns the list; in flight code it is made once.
             let mut a = Alarms::<{ StatusKind::ALARMS }>::new();
-            p.alarms(&mut a);
+            if let Err(e) = p.alarms(&mut a) {
+                fail(format!("judging the alarms of {}: {e}", hex(b)));
+            }
             println!("decode {} -> {p} | alarms: {a}", hex(b));
             p
         }

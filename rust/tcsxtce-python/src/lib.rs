@@ -16,6 +16,7 @@
 // Shared between threads by ownership alone.
 #![forbid(unsafe_code)]
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::sync::PyOnceLock;
@@ -131,6 +132,26 @@ impl<T> OrRaise<T> for pk::Result<T> {
 /// The error, to return.
 pub(crate) fn raise(kind: &str, field: &Bound<'_, PyAny>) -> PyErr {
     packet_error(field.py(), kind, std::slice::from_ref(field))
+}
+
+/// Takes an integer a Python function answered as the byte the runtime
+/// takes, through the runtime's own check, `pk::hook_byte`.
+///
+/// # Arguments
+///
+/// * `of`     - What the function was asked.
+/// * `answer` - What it answered.
+///
+/// # Returns
+///
+/// The byte.
+///
+/// # Errors
+///
+/// `ValueError`, with the runtime's message, for an answer below 0 or
+/// above 255.
+pub(crate) fn hook_byte(of: pk::HookAnswer, answer: i64) -> PyResult<u8> {
+    pk::hook_byte(of, answer).map_err(|w| PyValueError::new_err(w.to_string()))
 }
 
 /// Gives the bytes of a bytes-like object: `bytes` and `bytearray` as

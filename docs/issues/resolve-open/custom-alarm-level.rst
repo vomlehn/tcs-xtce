@@ -5,5 +5,6 @@
 * -
   - ``hook-level``
   - The application's hook for the alarm returns its level, 0 (normal) to
-    5 (severe). It was the default before 1.0; ``tcsxtce-0`` takes it.
+    5 (severe); a level above 5, or none, is an error. It was the default
+    before 1.0; ``tcsxtce-0`` takes it.
     Source: tcs-xtce's own.

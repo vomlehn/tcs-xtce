@@ -89,6 +89,7 @@ __pycache__/
 /rust/tests/mission/message_match_layout.rs
 /rust/tests/mission/segment_bits_*.rs
 /rust/tests/mission/validity_withhold_*.rs
+/rust/tests/mission/hook_failures*.rs
 /rust/tests/mission/math_raw_operand.rs
 /rust/tests/mission/unplaced_argument.rs
 /rust/tests/mission/constant_changed.rs
@@ -111,6 +112,7 @@ __pycache__/
 /cpp/tests/mission/number_format.h
 /cpp/tests/mission/float_type_size.h
 /cpp/tests/mission/multi_range_inside.h
+/cpp/tests/mission/hook_failures*.h
 /cpp/tests/mission/repeat_encode_*.h
 /cpp/tests/mission/nul_width.h
 /cpp/tests/mission/unlisted_alarm_*.h
@@ -120,6 +122,7 @@ __pycache__/
 /cpp/tests/mission/percent_change_baseline_*.h
 /cpp/tests/mission/undefined_arithmetic_*.h
 /python/tests/mission/demo*.py
+/python/tests/mission/hook_failures*.py
 /examples/simple-string/rust/src/simple_string.rs
 /examples/simple-string/c/simple_string.h
 /examples/simple-string/cxx/simple_string.h

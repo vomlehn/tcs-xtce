@@ -243,11 +243,11 @@ macro_rules! rows {
             .iter()
             .map(|data| {
                 let p = $m::P::decode(data).unwrap();
-                let v = p.validity();
+                let v = p.validity().unwrap();
                 let mut a = Alarms::<{ $m::P::ALARMS }>::new();
-                p.alarms(&mut a);
+                p.alarms(&mut a).unwrap();
                 let level: Option<AlarmLevel> = a.as_slice()[0].level;
-                let o = p.algorithms();
+                let o = p.algorithms().unwrap();
                 let o = o.as_slice();
                 row(
                     v.as_slice()[0].valid,
@@ -412,12 +412,13 @@ int main(void)
 		xtce_pk_alarm a[1];
 		xtce_pk_output o[2];
 		char sum[16], saw[16];
+		size_t nv = 0, na = 0, no = 0;
 
-		if (sat_P_decode(&p, packets[i], 5, NULL) != 0)
+		if (sat_P_decode(&p, packets[i], 5, NULL) != 0
+		    || sat_P_validity(&p, v, &nv, NULL) != 0 || nv != 2
+		    || sat_P_alarms(&p, a, &na, NULL) != 0 || na != 1
+		    || sat_P_algorithms(&p, o, &no, NULL) != 0 || no != 2)
 			return 1;
-		sat_P_validity(&p, v);
-		sat_P_alarms(&p, a);
-		sat_P_algorithms(&p, o);
 		number(sum, &o[0]);
 		number(saw, &o[1]);
 		printf("x=%s z=%s y=%s w=%g sum=%s saw=%s\n", valid(v[0].valid),

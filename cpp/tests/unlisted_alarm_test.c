@@ -61,7 +61,9 @@ int main(void)
 			++failures;
 			continue;
 		}
-		size_t n = unlisted_P_alarms(&p, alarms);
+		size_t n = 0;
+		if (unlisted_P_alarms(&p, alarms, &n, &err) != XTCE_PK_OK)
+			n = 0;
 		if (n != 1 || alarms[0].level != WANT[i]) {
 			fprintf(stderr, "unlisted_alarm_test: %u: level %s, "
 				"not %s\n", (unsigned)MS[i],
