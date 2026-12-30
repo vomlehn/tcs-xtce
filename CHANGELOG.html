@@ -630,7 +630,8 @@ give. C++’s <code>Deframer::push</code> returns a
 <li>Python: a function may return <code>None</code> for no answer;
 <code>tcsxtce.packet.FrameSync</code> takes <code>stream</code> and
 <code>inverter</code> names.</li>
-</ul></li>
+</ul>
+(<a href="https://github.com/vomlehn/tcs-xtce/pull/353">#353</a>)</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -1212,8 +1213,8 @@ answer other than 0 or 1 was used as given. The exception is now raised
 from the stream’s <code>push</code>, in
 <code>tcsxtce_parse.dynxtce</code> and in generated Python streams
 alike, and no answer, or one that is neither 0 nor 1, stops the stream
-with an error naming the stream and the algorithm (see
-Changed).</p></li>
+with an error naming the stream and the algorithm (see Changed). (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/353">#353</a>)</p></li>
 <li><p>Converting an XTCE 1.2 document to 1.3, as tcs-xtcee’s conversion
 and tcs-xtce’s reading of a 1.2 document do, left an integer
 <code>Member</code>‘s <code>initialValue</code> written with a

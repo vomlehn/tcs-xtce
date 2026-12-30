@@ -375,6 +375,8 @@ fail; each says how to get the old behaviour back where there is a way.
   - Python: a function may return `None` for no answer;
     `tcsxtce.packet.FrameSync` takes `stream` and `inverter` names.
 
+  ([#353](https://github.com/vomlehn/tcs-xtce/pull/353))
+
 ### Added
 
 - The current value table (CVT) of the run-time codec, the first part
@@ -875,6 +877,7 @@ branch since are left out.
   Python streams alike, and no answer, or one that is neither 0 nor 1,
   stops the stream with an error naming the stream and the algorithm
   (see Changed).
+  ([#353](https://github.com/vomlehn/tcs-xtce/pull/353))
 
 - Converting an XTCE 1.2 document to 1.3, as tcs-xtcee's conversion and
   tcs-xtce's reading of a 1.2 document do, left an integer `Member`'s
