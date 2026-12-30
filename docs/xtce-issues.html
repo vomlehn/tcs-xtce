@@ -1541,6 +1541,11 @@ clear it</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-35">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-36">36</a></td>
+<td>Entries that run past a container's <tt class="docutils literal">SizeInBits</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-36">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -8576,6 +8581,57 @@ default, <tt class="docutils literal"><span class="pre">fill-missing</span></tt>
 refuses one given that differs, as tcs-xtce 0 did) and <tt class="docutils literal"><span class="pre">must-give</span></tt> (every
 fixed value must be given, and one that differs is refused).</p>
 </div>
+<div class="section" id="incomplete-36-entries-that-run-past-a-container-s-sizeinbits">
+<span id="incomplete-36"></span><h3>Incomplete 36: Entries that run past a container's <tt class="docutils literal">SizeInBits</tt></h3>
+<p>A container's <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> gives the container's
+size, and its entries give a size of their own, the bits from its start
+to the furthest bit they reach. The Element Description says that where
+both are given &quot;the two values should match&quot;, and says no more. Where
+the entries take fewer bits than the size, the rest is padding, as
+<a class="reference internal" href="#ambiguous-9">ambiguous 9</a>'s reading and <a class="reference internal" href="#undefined-6">undefined 6</a> take it. Where they take
+more, nothing says what the packet is: an error, found when the
+container is read or only in a packet whose entries do run past the
+size; or a container as long as its entries, the size only the least it
+takes. The point arises wherever entries vary in size, or the size
+comes from a value (a <tt class="docutils literal">DynamicValue</tt>), since the two then match in
+some packets and not in others. XTCE 1.2 makes it common: its container
+<tt class="docutils literal">BinaryEncoding</tt> requires a <tt class="docutils literal">SizeInBits</tt>, and only through a
+<tt class="docutils literal">BinaryEncoding</tt> can a container have an <tt class="docutils literal">ErrorDetectCorrect</tt>
+check, so every container with a check states a size, whether or not
+its entries always fit.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (line 472);
+<tt class="docutils literal">ContainerBinaryDataEncodingType</tt> (line 3892), its optional
+<tt class="docutils literal">SizeInBits</tt> (line 3902), whose annotation says it &quot;is only needed to
+&quot;force&quot; the bit length of the container to be a fixed value&quot;; nothing
+on entries that take more.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (line 435) is
+a <tt class="docutils literal">BinaryDataEncodingType</tt> (line 3695), whose <tt class="docutils literal">SizeInBits</tt> (line
+3702) is required and is the &quot;Number of bits this value occupies on
+the stream being encoded/decoded&quot;; its <tt class="docutils literal">ErrorDetectCorrect</tt> comes
+from <tt class="docutils literal">DataEncodingType</tt> (line 3757).</li>
+<li>660.1-G-2: 4.3.4.7, &quot;BinaryEncoding Element&quot;, p. 4-137: it is &quot;used to
+explicitly set the size of the container&quot;, and its note 3 says the
+size may be easier to derive from the entries' bit lengths; 4.3.4.8.2,
+&quot;EntryList Entry Pattern&quot;, p. 4-141, item c): the size the entries
+give and <tt class="docutils literal">SizeInBits</tt> &quot;should match&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Yamcs 5.14.2 neither refuses nor fails. Its
+<tt class="docutils literal">SequenceContainerProcessor.extract</tt> leaves a packet ending at the
+furthest bit its entries reach, whatever its size; for a container that
+a <tt class="docutils literal">ContainerRefEntry</tt> includes,
+<tt class="docutils literal">SequenceEntryProcessor.extractContainerEntry</tt> puts the next entry
+the <tt class="docutils literal">SizeInBits</tt> of the root of the included container's chain after
+its start, wherever its entries ended, so entries that ran past the
+size are read and the entries after them read from bits inside them.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-36">incomplete 36 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-overrun</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt> and <tt class="docutils literal"><span class="pre">entries-win</span></tt>.</p>
+</div>
 <div class="section" id="incomplete-21-where-a-message-s-matchcriteria-find-their-values">
 <span id="incomplete-21"></span><h3>Incomplete 21: Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</h3>
 <p>A <tt class="docutils literal">Message</tt> picks out its container by its <tt class="docutils literal">MatchCriteria</tt>, which
@@ -9862,6 +9918,8 @@ if specified&quot;. Also 9.3.2.5, &quot;MetaCommand&quot;, p. 9-7: the example's
 without the header it extends.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>What a packet is whose entries take more bits than the size is
+<a class="reference internal" href="#incomplete-36">incomplete 36</a>.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-9">ambiguous 9 in the manual</a>.</p>
 </div>
 <div class="section" id="ambiguous-10-the-check-state">
