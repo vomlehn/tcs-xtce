@@ -2,18 +2,25 @@
 tcs-xtce Design: Machinery for XTCE-defined Actions
 ======================================================
 
-Status: a design under review, 2026-12-18. Nothing here is built.
-The architecture (decisions 1-10) was decided by the user on
-2026-12-18, each as recommended; the alternatives stay below as the
-record of why. Of the UAC points, U1-U6, U23-U27 and U43-U45 were
-decided on 2026-12-18, and U7, U9, U13, U21, U32, U33 and U52-U61 on 2026-12-19 (which
-also superseded parts of U1, U2, U4 and U5); the rest (decisions 11 and 12) are still open: each gives
-its readings and a recommendation, and waits for the user.
-The user
-asked for it on 2026-12-18: "tcs-xtce needs to have all the additional
-machinery required to support XTCE-defined actions. This will need to
-be designed, documented, implemented, and tested." This document is the
-design step.
+Status: a design under review, 2026-12-18, brought up to date with the
+main branch on 2026-12-30 (main at 8436a521). The processor itself is
+not built. Parts it builds on have been built since, each said where it
+is used below: the current value table (`the current value table design
+<cvt-design.html>`__, decided 2026-12-26 and partly built since
+2026-12-27), which takes over this design's *Values* and its ``Time``;
+the one alarm state shared by every runtime (`Code to merge first`_);
+durations in place of ``xs:duration`` text (#249); a fixed frame
+stream's sync state (#247); and a failure channel for the program's own
+functions (#353, #363). The architecture (decisions 1-10) was decided by
+the user on 2026-12-18, each as recommended; the alternatives stay below
+as the record of why. Of the UAC points, U1-U6, U23-U27 and U43-U45 were
+decided on 2026-12-18, and U7, U9, U13, U21, U32, U33 and U52-U61 on
+2026-12-19 (which also superseded parts of U1, U2, U4 and U5); the rest
+(decisions 11 and 12) are still open: each gives its readings and a
+recommendation, and waits for the user. The user asked for it on
+2026-12-18: "tcs-xtce needs to have all the additional machinery
+required to support XTCE-defined actions. This will need to be designed,
+documented, implemented, and tested." This document is the design step.
 
 The request reverses part of the manual's "Not planned" list (`the
 manual, Not a codec's work <tcs-xtce.html#not-planned>`__): algorithms
@@ -51,7 +58,11 @@ Batch 1: the architecture (decided)
    feature. **Decided 2026-12-18: 1**, a new crate
    ``tcsxtce-processor``, once `Code to merge first`_ has moved what
    both need out of ``dynxtce``'s private modules. It is part of
-   tcs-xtce's run-time support.
+   tcs-xtce's run-time support. The values and their history are not
+   in it: they are the current value table, ``Cvt``, in
+   ``tcsxtce-parse`` beside ``Store``, since the codec reads them while
+   decoding (the CVT design's "Where it lives", decided 2026-12-26);
+   the processor owns a ``Cvt``.
 3. **Its bridges** (`Bridges`_). C: (1) its functions in
    ``libtcsxtce-parse``, or (2) a library of its own; either way
    declared in the one header, ``tcsxtce.h``. Python: (1) a module of the
@@ -77,7 +88,10 @@ Batch 2: time, generated code, naming and order (decided)
    ``monitor_alarms`` takes today; (2) integer nanoseconds (``i64``,
    or ``i128``) from an epoch the program names. **Decided 2026-12-18:
    2**, integer nanoseconds, with ``monitor_alarms`` given a variant
-   taking it; ``i64`` or ``i128`` is settled in phase 1.
+   taking it. Built with the current value table (its D7): ``Time`` is
+   an ``i64`` in ``tcsxtce-parse`` (``dynxtce::cvt``), shared by the
+   table and the processor; ``monitor_alarms`` still takes ``f64``
+   seconds.
 7. **How events come out** (`The Rust interface`_): (1) a callback per
    call, as ``alarms`` and ``derived`` do today; (2) a fixed-size queue
    drained with ``next_event``, as h11 does. **Decided 2026-12-18: 1**,
@@ -95,7 +109,9 @@ Batch 2: time, generated code, naming and order (decided)
     phase, now. **Decided 2026-12-18:** the phases in the order given;
     the "Not planned" items move to "Not implemented" now, in a change
     of their own, ahead of the first phase (recommended was with the
-    first phase's pull request).
+    first phase's pull request). Not yet done: on the main branch the
+    manual's "Not planned" list still has "Not a codec's work"
+    (2026-12-30).
 
 Batch 3: the UAC points (30 decided, the rest open)
 ---------------------------------------------------
@@ -104,8 +120,8 @@ Batch 3: the UAC points (30 decided, the rest open)
     with readings, sources and a recommendation. Batch U-1 (U1-U6) was
     decided on 2026-12-18 as recommended, and U23-U27 and U43-U45 the
     same day with the review session's batches 4 and 5; U7, U9, U13,
-    U21, U32, U33 and U52-U61 on 2026-12-19, superseding parts of U1, U2, U4 and U5;
-    the rest are open.
+    U21, U32, U33 and U52-U61 on 2026-12-19, superseding parts of U1,
+    U2, U4 and U5; the rest are open.
 12. **Listed issues that now need a reading.** Five issues the manual
     settles today by reporting data without acting on it (contradictory
     64, 65 and 68: "no reading needed"; 63 and 67: reported as given,
@@ -225,7 +241,14 @@ R7. ``ChangeAlarmRanges`` with ``spanOfInterestInSeconds`` (schema
 
 R8. Context alarms, context calibrators and ``ValidityCondition``\s
     whose context is a value from another packet (Green Book 4.3.2.3.4,
-    4.3.3.10; manual's Alarms and Validity conditions). Gap 12.
+    4.3.3.10; manual's Alarms and Validity conditions). Gap 12. The
+    codec reads such a value from the current value table now
+    (undefined 168), each refusing by default where a reading is
+    needed (``alarm-reevaluation``, ``derivation-order`` and the
+    ``no-value-yet-`` options); what is left to the processor is
+    judging an alarm again when a value it reads is updated (`U53`_)
+    and running a packet's algorithms before its alarms are judged
+    (`The step`_).
 
 R9. The alarm state of a parameter carried across packets, as
     ``Monitor`` does today, now including values computed by algorithms
@@ -235,11 +258,18 @@ H. Values from other packets
 ----------------------------
 
 R10. Keep each parameter's latest value, with its time, from whatever
-     packet, algorithm or command gave it.
+     packet, algorithm or command gave it. This is the current value
+     table's purpose (`the current value table design
+     <cvt-design.html>`__), built in ``tcsxtce-parse``; the processor
+     records its algorithms' outputs and the parameters it sets in it.
 
 R11. Keep as many earlier values as the mission's negative
      ``instance``\s, change spans and ``ParameterValueChange``\s need
-     (contradictory 28, undefined 90).
+     (contradictory 28, undefined 90). The table keeps a ring of earlier
+     values for each parameter a negative instance reaches, bounded by
+     ``Options::history_depth``; ``ParameterValueChange`` and
+     ``ThisParameterOperand`` add their needs when the processor is
+     built.
 
 R12. A ``CustomStream``'s ``DecodingAlgorithm`` outputs, which XTCE
      says may set decoding quality parameters: write them as updates
@@ -326,21 +356,28 @@ R25. ``ParameterToSuspendAlarmsOn``: once a command reaches
 Not in scope here
 -----------------
 
-Stream synchronization and lock (group G but for R12) is being built on
-the ``dyn-streams`` branch (gap 13), durations as values rather than
-``xs:duration`` text on ``dyn-durations`` (gap 2), and the positive
-``instance`` was that agent's analysis (gap 15; now `U46`_). This uses their
-results and doesn't repeat them. A ``CustomAlgorithm`` verifier and a
+Stream synchronization and lock (group G but for R12) was built by
+#247 (gap 13), durations as values rather than ``xs:duration`` text by
+#249 (gap 2), and the positive ``instance`` was the ``dyn-streams``
+agent's analysis (gap 15; now `U46`_). This uses their results and
+doesn't repeat them. A ``CustomAlgorithm`` verifier and a
 ``CustomAlarm`` run the program's own functions, as custom algorithms
-do today; a ``CheckWindowAlgorithms`` is refused (`U59`_).
+do today; since #353 and #363 such a function (a custom criterion, a
+``CustomAlarm``, a custom checksum, a ``DecodingAlgorithm``, an
+``InvertAlgorithm``) can report that it can't answer, and the codec
+gives that as an error naming the algorithm (``CriterionFailed``,
+``AlarmFailed`` and the like), never a value made up in its place. A
+``CheckWindowAlgorithms`` is refused (`U59`_).
 
 What exists
 ===========
 
 The run-time codec (``tcsxtce_parse::dynxtce``) already reports all of
 this as data, and evaluates what one packet can. The review session's
-gap list (evidence at 281532dd; re-checked against 30a8c805 where
-cited):
+gap list (evidence at 281532dd; re-checked against 30a8c805 where cited;
+the line numbers are of those commits, and the files are in the crates
+under ``rust/``). Rows 2, 4, 12 and 13 were brought up to date on
+2026-12-30:
 
 .. list-table::
    :header-rows: 1
@@ -356,14 +393,16 @@ cited):
    * - 2
      - Windows, ``timeOut`` and ``suspenseTime`` are ``xs:duration``
        text.
-     - being built: ``dyn-durations``
+     - closed by #249: ``model::Duration``
    * - 3
      - No verification state machine.
      - --
    * - 4
      - ``ParameterValueChange`` has no baseline: ``Store`` keeps one
        value per slot.
-     - ``api.rs`` 1323, 2476-2508
+     - ``api.rs`` 1323, 2476-2508; the current value table now keeps
+       rings of earlier values for negative instances, and the
+       baseline's ring is added with the processor
    * - 5
      - A verifier's ``ContainerRef`` unresolved.
      - contradictory 68; ``model.rs`` 4146
@@ -388,10 +427,12 @@ cited):
      - ``compile/mission.rs`` 2645, 2728
    * - 12
      - Context alarms and validity from another packet unsupported.
-     - ``compile/alarms.rs`` 578
+     - ``compile/alarms.rs`` 578; closed in the codec by the current
+       value table (undefined 168); evaluation again on another
+       packet's update is `U53`_'s
    * - 13
      - Stream lock state not exposed.
-     - being built: ``dyn-streams``
+     - closed by #247
    * - 14
      - Generated code has no commanding run-time.
      - see `(d) Generated code`_
@@ -406,6 +447,12 @@ and sized then (``alarms.rs`` 169-225), and ``Mission::monitor_alarms``
 takes the packet's time in seconds (``api.rs`` 3309); ``alarms::outputs``
 runs an algorithm through ``interp::math`` and ``interp::with_inputs``
 over any ``Look`` (``alarms.rs`` 810-866). Those are the parts to reuse.
+Since then the current value table, ``Cvt`` (``dynxtce/cvt.rs``), has
+been built on ``Store``: an entry per parameter with its state
+(``Unset``, ``Initial``, ``Recorded``), its origin, its time and its
+validity, rings of earlier values, ``Time``, one lock for readers and
+writers, and the codec's ``unpack_with`` and the other ``_with``
+functions, which read it while decoding.
 
 Architecture
 ============
@@ -518,14 +565,19 @@ The user's rule: once the software runs, nothing allocates without a
 designation made at setup. The processor is made from a mission and a
 set of limits, and allocates everything then:
 
-- **A slot per parameter**, the ``Store``'s, with its time and its
-  source (packet, algorithm, command, operator).
+- **A slot per parameter**, with its time and its source (packet,
+  algorithm, command, operator): the current value table's entry, sized
+  as the CVT design's "Sizing and allocation" says, which replaces this
+  item for values.
 - **A history per parameter that needs one**, a ring of the depth the
-  mission needs: the largest of its most negative ``instance`` anywhere
-  it is read, its ``spanOfInterestInSamples``, one for a
-  ``ParameterValueChange`` baseline, one for ``ThisParameterOperand``.
-  For ``spanOfInterestInSeconds`` the depth is the samples that arrive
-  in that span, which the mission doesn't say; see `Limits`_.
+  mission needs: the table's rings, as deep as the most negative
+  ``instance`` anywhere it is read and bounded by
+  ``Options::history_depth`` (1024 by default), to which the processor
+  adds one for a ``ParameterValueChange`` baseline and one for
+  ``ThisParameterOperand``. The alarm monitor keeps its own samples for
+  ``spanOfInterestInSamples``, as it counts only the values an alarm
+  judged. For ``spanOfInterestInSeconds`` the depth is the samples that
+  arrive in that span, which the mission doesn't say; see `Limits`_.
 - **An alarm state per monitored value**, as ``Monitor`` keeps now, with
   a suspension deadline.
 - **A timer per periodic trigger**, and a rate window per
@@ -568,14 +620,17 @@ Time
 ~~~~
 
 The processor never reads a clock: every call carries the time. Today
-``monitor_alarms`` takes seconds as an ``f64`` (``api.rs`` 3309).
+``Mission::monitor_alarms`` takes seconds as an ``f64``, and the current
+value table takes ``Time``.
 Decision 6: (1) keep ``f64`` seconds, simple and already bridged, whose
 precision near a large epoch is microseconds; (2) integer nanoseconds,
 ``i64`` (about 292 years) or ``i128``, from an epoch the program names
 -- exact, so a deadline and an input at the same instant compare equal,
 which the suite's timelines need (its plan uses integer nanoseconds
 from a fixed TAI epoch). Recommended: 2, as a ``Time`` type, with a
-variant of ``monitor_alarms`` taking it. Durations are
+variant of ``monitor_alarms`` taking it. ``Time`` was built with the
+current value table, as an ``i64`` (about 292 years each side of the
+epoch). Durations are
 ``model::Duration`` values, which PR #249 (``dyn-durations``) added in
 place of ``xs:duration`` text; its calendar units, signs and empty
 windows are `U47`_-`U49`_. Decided 2026-12-18: 2, integer
@@ -617,7 +672,11 @@ the parts, each a module, each with its own tests:
 Values
     The ``Store`` with time, source and history per slot; ``Look`` over
     it with the packet being processed on top, so that a value in the
-    packet is read before the stored one (`U15`_).
+    packet is read before the stored one (`U15`_). This is the current
+    value table, ``Cvt``, designed in full and built first in
+    ``tcsxtce-parse``, because the codec needs it before the processor
+    exists; the processor owns one and decodes through the codec's
+    ``_with`` functions, and is not a module of its own here.
 
 Conditions
     A ``Comparison``, ``ComparisonList``, ``BooleanExpression`` or
@@ -633,7 +692,8 @@ Algorithms
 
 Alarms
     The merged alarm state (`Code to merge first`_) with suspension;
-    contexts read from the values.
+    contexts read from the values, as the codec reads them from the
+    table now, judged again as ``alarm-reevaluation`` says (`U53`_).
 
 Commands
     For each command in flight: the gate (significance, constraints,
@@ -645,15 +705,35 @@ Timers
     One table of deadlines, sized at setup, kept as a binary heap; the
     earliest is ``next_deadline``.
 
+The step
+--------
+
 A step: the program calls ``packet(t, ...)`` with a packet unpacked into
 a ``Scratch``. The processor first fires every timer due at or before
-``t`` (each at its own time, in time order), then commits the packet's
-values, then runs the triggered algorithms in order, writing their
-outputs, then checks alarms, then advances each command whose verifier
-reads anything updated, then reports. ``advance(t)`` does the first part
-alone. A timer due exactly at ``t`` fires before the input at ``t``,
-as the suite's plan has the adapter do; `U28`_ says what that means for
-a window's bounds.
+``t`` (each at its own time, in time order). It then judges the packet's
+validity and alarms, runs the algorithms the packet triggers, and
+commits, in the order ``--resolve-open derivation-order`` gives
+(`undefined 185 <xtce-issues.html#undefined-185>`__; the CVT design's
+O6), not in one fixed order:
+
+- ``reject``, the default: an alarm or ``ValidityCondition`` of the
+  packet's parameter that reads an output an algorithm computes from
+  the same packet is refused;
+- ``after-derivation``: the packet's algorithms run first, their outputs
+  placed over the table with the packet's values; then validity and
+  alarms are judged; then everything is committed;
+- ``before-derivation``: validity and alarms are judged with the outputs
+  the table holds from earlier packets; the packet is committed; then
+  the algorithms run and their outputs are committed, as Yamcs does.
+
+Either way validity and alarms are judged before the commit, with the
+packet's values over the table's. The processor then advances each
+command whose verifier reads anything updated, and reports.
+``advance(t)`` does the timers alone. A timer due exactly at ``t``
+fires before the input at ``t``, as the suite's plan has the adapter
+do; `U28`_ says what that means for a window's bounds. On main the
+codec has ``reject``, and refuses ``after-derivation`` and
+``before-derivation`` as needing the processor.
 
 The Rust interface
 ------------------
@@ -688,7 +768,8 @@ A sketch, not final; names follow ``dynxtce``'s::
             f: &mut dyn FnMut(&Event)) -> Result<(), StepError>;
         pub fn next_deadline(&self) -> Option<Time>;
 
-        // Reading the state
+        // Reading the state: values are the current value table's,
+        // through the `Cvt` the processor owns
         pub fn value(&self, slot: SlotId) -> Option<(Datum, Time)>;
         pub fn instance(&self, slot: SlotId, back: u32)
             -> Option<(Datum, Time)>;
@@ -714,7 +795,9 @@ pull, at the cost of a capacity that, once full, refuses the step.
 Errors: each fallible call returns ``Result`` whose error carries
 numbers and handles, never text (``StepError::Busy { limit }``,
 ``HistoryFull { slot }``, ``Foreign``, ``NotSuspendable { .. }``, the
-codec's ``RunError``); ``Mission::describe_into`` writes its message
+codec's ``RunError``, which since #363 includes a program's function
+that reported it can't answer, such as ``CriterionFailed`` and
+``AlarmFailed``); ``Mission::describe_into`` writes its message
 into the caller's buffer, as for ``RunError`` today. A refusal that a
 reading relaxes names the ``--resolve-open`` value, in the program's
 terms.
@@ -767,31 +850,28 @@ embedded. Time as an ``int`` of nanoseconds under decision 6's option 2.
 Code to merge first
 ===================
 
-The alarm state is written three times:
+The alarm state was written three times when this design was begun:
 
-- ``tcsxtce/src/flat/algorithm.rs`` line 43, ``AlarmState``: the runs,
-  the level and the ring's place, as C's ``xtce_pk_alarm_state``; its
+- ``rust/tcsxtce/src/flat/algorithm.rs``, ``AlarmState``: the runs, the
+  level and the ring's place, as C's ``xtce_pk_alarm_state``; its
   ``update``, ``change`` and ``push`` are the logic.
-- ``tcsxtce/src/packet.rs`` line 7442, ``AlarmStateIn``: the generated
-  Rust code's state, holding the ring's values and times; its
-  ``update``, ``change`` and ``push`` call ``AlarmState``'s. Not a
-  duplicate, a layer.
-- ``tcsxtce-parse/src/dynxtce/alarms.rs`` line 28, ``State``: the
-  run-time codec's, which repeats the fields and the ``update``,
-  ``change`` and ``push`` logic of the other two in full, with
-  ``Vec`` storage.
+- ``rust/tcsxtce/src/packet.rs``, ``AlarmStateIn``: the generated Rust
+  code's state, holding the ring's values and times; its ``update``,
+  ``change`` and ``push`` call ``AlarmState``'s. Not a duplicate, a
+  layer.
+- ``rust/tcsxtce-parse/src/dynxtce/alarms.rs``, ``State``: the run-time
+  codec's, which repeated the fields and the ``update``, ``change`` and
+  ``push`` logic of the other two in full, with ``Vec`` storage.
 
-``AlarmStateIn`` already takes storage sized when it is made ("for
-runtimes that know how many samples to keep only then"), which is what
-``State`` needs. Merging ``State`` into ``AlarmStateIn<Vec<f64>>``
-leaves one copy of the logic, so that suspension (`U17`_-`U21`_) is
-added once and every runtime gets it. A first pull request, before any
-of the phases, with a test that the generated codec and the run-time
-codec give the same levels on the demo's alarm vectors, as now.
+``AlarmStateIn`` takes storage sized when it is made ("for runtimes
+that know how many samples to keep only then"), which is what ``State``
+needed. That merge is done: since #210, ``State`` is
+``AlarmStateIn<Vec<f64>>``, so there is one copy of the logic, and
+suspension (`U17`_-`U21`_) is added once and every runtime gets it.
 
-The dyn-algorithms report notes another, smaller: ``codec_error`` and
-``raw_input_error`` (``api.rs`` 3456-3540) repeat the same first-slot
-logic. And binding algorithms mission-wide would repeat
+The dyn-algorithms report notes another, smaller, still there:
+``codec_error`` and ``raw_input_error`` (``dynxtce/api.rs``) repeat the
+same first-slot logic. And binding algorithms mission-wide would repeat
 ``bind_algorithms`` (``compile/mission.rs`` 2670-2778) unless it is
 factored to bind against either a packet or the whole store: that
 factoring is part of phase 2.
@@ -834,8 +914,11 @@ decision for the user (batch 3, item 12):
      - ``verificationProgressPercentage`` at other stages
    * - contradictory 68 *
      - what a ``ContainerRef`` verifier waits for
-   * - contradictory 74; undefined 54
-     - inherited significance, SpaceSystem at risk
+   * - contradictory 74 (now incomplete 27); undefined 54
+     - inherited significance, SpaceSystem at risk; incomplete 27 is
+       settled by the Green Book, with no option (a base's
+       ``DefaultSignificance`` overrides, its context significances
+       after the command's own)
    * - undefined 48, 56, 100; ambiguous 5
      - an algorithm's or ``Derivation``'s output: integer or not, raw
        or engineering, ``ThisParameterOperand``; with `U6`_
@@ -846,16 +929,61 @@ decision for the user (batch 3, item 12):
    * - ambiguous 17
      - which code a mission-wide custom algorithm is
 
-That is 27 issues, five of them (marked \*) needing a new reading.
+Listed on the main branch since this design was begun, each with its
+``--resolve-open`` option there; the processor acts on what the codec
+now only reports:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Issue
+     - What the processor needs of it
+   * - contradictory 90
+     - the order of a base meta-command's transmission constraints
+       (``sending-inheritance``; R20, `U36`_)
+   * - contradictory 91
+     - whether a significance must be confirmed before sending
+       (``significance-confirm``; R21, with contradictory 63)
+   * - incomplete 28; undefined 183
+     - a ``readOnly`` parameter in a ``ParameterToSet``
+       (``read-only-set``), and an XTCE 1.2 ``ParameterToSet``'s
+       ``Derivation`` (``set-derivation-12``); R24
+   * - undefined 144
+     - a ``CheckWindow`` without ``timeToStartChecking``
+       (``check-window-start``); `U28`_
+   * - undefined 153
+     - when the alarm of a command parameter's value is checked
+       (``command-alarm-check``)
+   * - undefined 154, 155
+     - a parameter to set at the failed stage (``set-on-failed``,
+       ``set-on-failed-unverified``); `U38`_
+   * - undefined 156, 157
+     - a verifier, or a wait for a stage, that the argument values sent
+       leave out (``verifier-restricted``); R18, `U43`_
+   * - undefined 168; incomplete 34; undefined 185
+     - a condition on a parameter its packet doesn't carry, read from
+       the current value table; a sample in limits while a context that
+       raised the alarm waits to clear it (``context-held-alarm``); the
+       order of a packet's alarms and its algorithms
+       (``derivation-order``, `The step`_)
+
+That is 40 issues, five of them (marked \*) needing a new reading.
 
 New points
 ----------
 
-61 points not in ``docs/xtce-issues.rst``. U1-U6 were decided on
+61 points that weren't in ``docs/xtce-issues.rst`` when this design was
+written. U1-U6 were decided on
 2026-12-18, as recommended, and U23-U27 and U43-U45 that day with
 reserved issue numbers, and U7, U9, U13, U21, U32, U33 and U52-U61 on 2026-12-19
-(superseding parts of U1, U2, U4 and U5); none is listed there yet; the rest are
-not classified, listed or read: per the rules, each waits for the user. Each gives the
+(superseding parts of U1, U2, U4 and U5). Of the decided points, those
+given an issue number are now listed in ``docs/xtce-issues.rst``: on the
+main branch U1, U2, U4, U5, U7, U9, U13, U23, U52-U54, U56, U57, U60
+and U61, and on this branch U21, U24, U26, U27, U32, U33, U43-U45, U55,
+U58 and U59; U25's reserved undefined 121 is not listed yet. The rest
+are not classified, listed or read: per the rules, each waits for the
+user. Each gives the
 point, its sources, the readings, and a recommendation; "reject" means
 the default refuses the document, or at run time reports the case as an
 error event, naming the setting that relaxes it. The working names in
@@ -878,8 +1006,9 @@ U1. A ``CustomAlgorithm`` with no ``TriggerSet`` (book session's T1).
     **Decided 2026-12-19**, superseding the above, which stays as history:
     reserved as undefined 127, ``--resolve-open trigger-none``:
     ``reject``, the default; ``never``; ``any-input``. The
-    ``triggerContainer`` reading is no longer offered (see `U2`_). Waits
-    for the processor.
+    ``triggerContainer`` reading is no longer offered (see `U2`_).
+    ``never`` and ``any-input`` act in today's codec within a packet;
+    across packets they wait for the processor.
 
 .. _U2:
 
@@ -925,8 +1054,8 @@ U4. Whether an algorithm's output is an update that fires other
     which stays as history: reserved as undefined 130, ``--resolve-open
     algorithm-loop``: ``reject``, the default; ``once-per-update``, each
     algorithm in a loop run at most once for each update. Acts in
-    today's codec within a packet (branch ``uac-batch8``); across
-    packets with the processor.
+    today's codec within a packet (#261); across packets with the
+    processor.
 
 .. _U5:
 
@@ -943,9 +1072,10 @@ U5. What counts as an update (book session's T3). Readings, three
     every-sample, once per packet and once per step offered.
     **Decided 2026-12-19**, superseding the above, which stays as history:
     reserved as ambiguous 104, ``--resolve-open trigger-update``:
-    ``reject``, the default; ``every-sample``; ``changed-value``. Acts
-    in today's codec within a packet (branch ``uac-batch8``); across
-    packets with the processor.
+    ``reject``, the default; ``every-sample``; ``changed-value``.
+    ``every-sample`` acts in today's codec within a packet (#261);
+    ``changed-value``, and either across packets, wait for the
+    processor.
 
 .. _U6:
 
@@ -978,9 +1108,15 @@ U7. An input with no value yet. XTCE doesn't say (related: undefined
     condition, a context alarm and the like, as `U14`_ lists them:
     ``reject``, the default; ``not-evaluated`` (named ``skip`` until a
     rename the same day); ``false``; ``true``; ``wait``,
-    until a value comes. Acts in today's codec for values absent from
-    the packet (branch ``uac-batch8``); ``wait``, and values from other
-    packets, wait for the processor.
+    until a value comes. On main (2026-12-30) none of these options'
+    readings but ``reject`` acts: each is refused as not implemented,
+    most as needing the processor. The current value table added three
+    more options for conditions it serves, with ``reject``,
+    ``not-evaluated``, ``false`` and ``true`` (``-decode``: ``false``,
+    ``true``, ``packet-error``), all acting in today's codec:
+    ``no-value-yet-context`` and ``no-value-yet-validity`` (the
+    suite's, Q179, Q316) and ``no-value-yet-decode`` (the CVT design's
+    O2).
 
 .. _U8:
 
@@ -1005,8 +1141,9 @@ U9. ``triggerRate`` (schema line 2783): a maximum rate, "The default is
     (c) by default; offer (a), (b) and the window forms.
     **Decided 2026-12-19**: reserved as undefined 128, ``--resolve-open
     trigger-rate-limit``: ``reject``, the default; ``drop``; ``defer``.
-    The window's form is not part of the ruling and stays open. Waits
-    for the processor.
+    The window's form is not part of the ruling and stays open. Listed
+    on main as planned, in the manual's "Not a codec's work"; waits for
+    the processor.
 
 .. _U10:
 
@@ -1052,13 +1189,13 @@ U13. ``spanOfInterestInSeconds``: which earlier sample a change per
      second, ``reject`` (the default), ``actual-time`` (the time between
      the two samples) or ``span``; and the earlier sample,
      ``at-or-before`` or ``nearest`` (the interpolated reading not
-     offered). Acts in today's codec for spans in samples (branch
-     ``uac-batch8``); spans in seconds wait for the processor. On main
-     the option so far has ``reject`` and ``per-second``, which is the
-     latest sample at least the span before with the divisor the time
-     between the two samples (here ``at-or-before`` and
-     ``actual-time``); the decision's other choices, ``span`` and
-     ``nearest``, are not on main yet.
+     offered). Spans in samples are `U56`_'s, which acts in today's
+     codec; spans in seconds wait for the processor. On main the option
+     has ``reject``, which acts, and ``per-second``, refused as not
+     implemented, which is the latest sample at least the span before
+     with the divisor the time between the two samples (here
+     ``at-or-before`` and ``actual-time``); the decision's other
+     choices, ``span`` and ``nearest``, are not on main yet.
 
 .. _U14:
 
@@ -1070,6 +1207,11 @@ U14. A value from another packet never received -- a context alarm's,
      Recommendation: (a) default; offer (b).
      Yamcs 5.14.2 ignores a ``ValidityCondition`` entirely
      (``XtceStaxReader.java`` line 2166), so it gives no evidence here.
+     Overtaken since (the CVT design's "Fit with the processor design",
+     item 5): undefined 129's options, with ``no-value-yet-context`` and
+     ``no-value-yet-validity`` (`U7`_) and, for conditions read while
+     decoding, ``no-value-yet-decode``, answer it per context, and act in
+     today's codec. Whether U14 is closed is for the user.
 
 .. _U15:
 
@@ -1079,6 +1221,12 @@ U15. Which value a packet reads of a parameter it also holds, before
      same within one algorithm). Readings: (a) the packet's when
      earlier, else refuse; (b) the packet's when earlier, else the
      stored one. Recommendation: (a) default; offer (b).
+     Overtaken since (the CVT design's item 6): where the packet holds
+     the value later, it is ``forward-condition`` (contradictory 79),
+     whose planned ``history`` reading reads the current value table;
+     where earlier, the Green Book's container precedence (3.4.4)
+     settles it. The CVT design proposes that U15 point to those and
+     close, which is for the user.
 
 .. _U16:
 
@@ -1088,6 +1236,11 @@ U16. What an ``instance`` counts across packets (contradictory 28 and
      one container. Readings: (a) every sample; (b) per container.
      Recommendation: reject where a parameter has more than one source;
      offer (a).
+     **Settled since** by the user's ruling under ``instance-past``
+     (Q151, Q206; the CVT design's item 7): an instance counts every
+     recorded value, from any origin, which is (a). The recommendation's
+     refusal where a parameter has more than one source no longer
+     applies.
 
 .. _U17:
 
@@ -1161,7 +1314,10 @@ U23. A stage with no verifier, where something waits for it (an
      verifier; the Green Book answers it only for a parameter to set
      (4.4.5.3.7, p. 4-178: assumed reached). Readings: ``reject``, the
      default; ``assumed``, reached when the stage before it is. No
-     "never reached" reading. Built in phase 5.
+     "never reached" reading. On main since #294, for the codec's
+     report: ``reject`` refuses such a wait, and ``assumed`` reports the
+     stage as given; #311 refuses an ``Interlock`` of a command without
+     verifiers under ``reject`` too. Acting on it is phase 5's.
 
 Batch U-5: verifier windows (U24-U29)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1260,10 +1416,13 @@ U28. A window's bounds (suite's window-bounds). Whether
      from the origin, closed; (b) stop from start; (c) half-open.
      Recommendation: reject a window with a start where (a) and (b)
      differ; offer (a) and (b); closed bounds by default.
-     The review session's pending candidates window-bounds and
-     checkwindow-start-default (a window with no
-     ``timeToStartChecking``) bear on this point, with Yamcs 5.14.2
-     evidence; not yet put to the user.
+     The review session's pending candidate window-bounds bears on this
+     point, with Yamcs 5.14.2 evidence; not yet put to the user. Its
+     other candidate, checkwindow-start-default (a window with no
+     ``timeToStartChecking``), is listed on main since as undefined
+     144, ``--resolve-open check-window-start``: ``reject``, the
+     default; ``window-origin``, checking starting at the window's
+     origin.
 
 .. _U29:
 
@@ -1303,8 +1462,8 @@ U32. ``ParameterValueChange``'s baseline (gap 4). The Green Book
      (a) and (c). **Decided 2026-12-19** with `U33`_ as undefined 161
      (reserved as 145; main gave 145 to another point, so the next free
      number was taken, 2026-12-26), ``value-change-direction``: the
-     baseline is ``at-release`` or ``at-window``; (a) consecutive samples is not offered. Waits for
-     the processor.
+     baseline is ``at-release`` or ``at-window``; (a) consecutive
+     samples is not offered. Waits for the processor.
 
 .. _U33:
 
@@ -1346,9 +1505,11 @@ U36. A transmission constraint with no ``timeOut`` (suite's
      indefinitely. Recommendation: (a) default; offer (b).
      Yamcs 5.14.2 reads a missing ``timeOut`` as 0, failing at once,
      which is (a); the review session's pending candidate
-     constraint-no-timeout is this point, and its constraint-order
-     (Yamcs checks a base's constraints first, against undefined 57's
-     order in R20) is pending too.
+     constraint-no-timeout is this point. Its constraint-order (Yamcs
+     checks a base's constraints first, against undefined 57's order in
+     R20) is listed on main since as contradictory 90,
+     ``--resolve-open sending-inheritance``: ``reject``, ``inherit`` and
+     ``base-first``.
 
 .. _U37:
 
@@ -1362,7 +1523,9 @@ U37. A ``ParameterToSet``'s ``Derivation``: which values it reads (those
 
 U38. A ``ParameterToSet`` at a stage the command never reaches:
      (a) not set; (b) set at the end anyway. Recommendation: (a); the
-     Green Book's case of no verifier is `U23`_.
+     Green Book's case of no verifier is `U23`_. A parameter to set at
+     the failed stage is listed on main as undefined 154
+     (``set-on-failed``) and undefined 155 (``set-on-failed-unverified``).
 
 .. _U39:
 
@@ -1422,7 +1585,9 @@ U43. What an ``ArgumentRestrictionList`` does. A verifier's and a
      one does. An entry naming an argument a base meta-command fixed, or
      an array or aggregate argument, is refused unless a reading covers
      it. The unused ``ArgumentRestrictionListType`` (line 1666) is noted
-     in the issue. Built in phases 4 and 5.
+     in the issue. Built in phases 4 and 5. A verifier, or a wait for a
+     stage, that the values sent leave out is listed on main as
+     undefined 156 and 157 (``verifier-restricted``).
 
 .. _U44:
 
@@ -1531,8 +1696,7 @@ U52. An ``OnContainerUpdateTrigger`` naming an abstract container:
      whether a packet of a container derived from it fires the trigger.
      **Decided:** ambiguous 105, ``--resolve-open
      trigger-abstract-container``: ``reject``; ``derived-too``;
-     ``exact``. Acts in today's codec within a packet (branch
-     ``uac-batch8``).
+     ``exact``. Acts in today's codec within a packet (#261).
 
 .. _U53:
 
@@ -1540,8 +1704,12 @@ U53. When an alarm is evaluated again: on its own parameter's update
      only, on an update of any value it names (a context, an input), or
      on any value of the same packet. **Decided:** incomplete 17,
      ``--resolve-open alarm-reevaluation``: ``reject``; ``own-update``;
-     ``any-named``; ``same-packet``. ``same-packet`` acts in today's
-     codec (branch ``uac-batch8``); the others need the processor.
+     ``any-named``; ``same-packet``. ``same-packet`` and ``own-update``
+     act in today's codec, ``own-update`` reading the current value
+     table; both cover ``ValidityCondition``\s too, and ``same-packet``
+     reads nothing from the table (#358); ``any-named``,
+     judging the alarm again on an update of a value it reads, needs the
+     processor.
 
 .. _U54:
 
@@ -1549,15 +1717,16 @@ U54. A ``MathOperation``'s stack at the end: too few operands, or more
      than one value left. **Decided:** undefined 131, ``--resolve-open
      stack-result``: an underflow is refused, with no reading; a
      leftover is ``reject`` or ``top`` (the top value taken). Acts in
-     today's codec (branch ``uac-batch8``), and so in algorithms and
-     ``Derivation``\s run by the processor.
+     today's codec (#261), and so in algorithms and ``Derivation``\s run
+     by the processor.
 
 .. _U55:
 
 U55. An enumeration alarm naming a label its type doesn't have.
      **Decided:** undefined 132, ``--resolve-open enum-alarm-label``:
-     ``reject``; ``never-matches``. Acts in today's codec (branch
-     ``uac-batch8``).
+     ``reject``; ``never-matches``. Not built: listed by this branch, and
+     planned in the manual's "Not planned" list
+     (``planned-undefined-132``); the codec doesn't act on it yet.
 
 .. _U56:
 
@@ -1567,8 +1736,8 @@ U56. A change alarm's span in samples: whether the change is the total
      (PR #210; reserved first as undefined 133, now unused),
      ``--resolve-open change-sample-span``: ``reject``; ``total``;
      ``per-sample``, the change over the span divided by its *N*
-     samples; ``decimate``. Acts in today's codec (branch
-     ``uac-batch8``).
+     samples; ``decimate``. Acts in today's codec (#210) with
+     ``total`` and ``per-sample``.
 
 .. _U57:
 
@@ -1585,20 +1754,22 @@ U57. The base of a percentage change (the suite's
      to R; what stays open is a base of 0, ``reject``,
      ``zero-base-no-alarm`` or ``zero-base-refuse-sample``, and a
      negative base, ``reject``, ``signed-base`` or ``absolute-base``.
-     Acts in today's codec (branch ``uac-batch8``). On main the readings
-     are named otherwise: for a base of 0, ``reject``, ``error``,
-     ``no-alarm`` and ``infinite``, and for a negative base, ``reject``,
-     ``absolute`` and ``signed``; the nearest are ``zero-base-refuse-sample``
-     to ``error``, ``zero-base-no-alarm`` to ``no-alarm``, ``signed-base``
-     to ``signed`` and ``absolute-base`` to ``absolute``, and ``infinite``
-     is only on main (see the manual's incomplete 22 for each).
+     Acts in today's codec. On main the readings are named otherwise:
+     for a base of 0, ``reject``, ``error``, ``no-alarm`` and
+     ``infinite``, and for a negative base, ``reject``, ``absolute`` and
+     ``signed``; the nearest are ``zero-base-refuse-sample`` to
+     ``error``, ``zero-base-no-alarm`` to ``no-alarm``, ``signed-base``
+     to ``signed`` and ``absolute-base`` to ``absolute``, and
+     ``infinite`` is only on main (see the manual's incomplete 22 for
+     each).
 
 .. _U58:
 
 U58. The units of a change per second's ranges. **Decided:**
      undefined 136, ``--resolve-open change-rate-units``: ``reject``;
      ``units-per-second``; ``seconds-per-unit``; ``dimensionless``.
-     Acts in today's codec (branch ``uac-batch8``).
+     Not built: listed by this branch and planned in the manual
+     (``planned-undefined-136``); the codec doesn't act on it yet.
 
 Batch U-10: rulings of 2026-12-19, batches 2, 3.2 and 6 (U59-U61)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1608,9 +1779,11 @@ Batch U-10: rulings of 2026-12-19, batches 2, 3.2 and 6 (U59-U61)
 U59. A verifier's ``CheckWindowAlgorithms``: its ``StartCheck`` and
      ``StopTime`` algorithms give values, but nothing says in what unit
      or from what origin they count. **Decided 2026-12-19:** undefined
-     162 (reserved as 144; main gave 144 to a check window without
-     ``timeToStartChecking``, so the next free number was taken,
-     2026-12-26), ``--resolve-open check-window-algorithms``, ``reject`` only:
+     189 (reserved as 144, then 162; main gave 144 to a check window
+     without ``timeToStartChecking`` and 162 to a path to an argument in
+     XTCE 1.2, so the next free number was taken each time, 2026-12-26
+     and 2026-12-30), ``--resolve-open check-window-algorithms``,
+     ``reject`` only:
      no reading names a unit and an origin. Refused by the processor.
 
 .. _U60:
@@ -1621,8 +1794,9 @@ U60. What ``perContainerUpdate`` in a ``RateInStream`` or
      ``--resolve-open rate-in-stream-basis``: ``reject``;
      ``stream-frame``, per update of the stream's frame container;
      ``any-in-stream``; ``parent``; a missing minimum or maximum is no
-     bound. The codec's part is being built on branch ``uac-batch2``;
-     the processor's part is the rate it reads to size a
+     bound. Listed on main and planned, all of it waiting for the
+     processor: until then a rate in stream is read and ignored, of
+     either basis. The processor's part is the rate it reads to size a
      ``spanOfInterestInSeconds`` history (`Limits`_, decision 5) and any
      report of a rate outside its bounds.
 
@@ -1630,11 +1804,13 @@ U60. What ``perContainerUpdate`` in a ``RateInStream`` or
 
 U61. What ``badFramesToAutoInvert`` counts while a stream searches for
      its sync pattern, and whether a later loss of lock undoes the
-     inversion. **Decided 2026-12-19:** undefined 139,
+     inversion. **Decided 2026-12-19:** undefined 139, which main
+     numbers ambiguous 114 (undefined 139 now unused),
      ``--resolve-open auto-invert-count``: ``reject``;
      ``bits-searched``; ``failed-verify``; and ``keep`` or ``revert``.
-     The codec's part, the count, is being built on branch
-     ``uac-batch2``; the processor's part is keeping or reverting the
+     The codec's part, the count, acts on main with ``reject``,
+     ``bits-searched`` and ``failed-verify``; ``keep`` and ``revert``
+     are not on main. The processor's part is keeping or reverting the
      inversion across a loss of lock over time, and reporting it.
 
 Testing
@@ -1707,13 +1883,15 @@ list's size; each phase a pull request or a few:
    * - 0
      - Move the manual's "Not planned" items to "Not implemented",
        each naming its phase (decided 2026-12-18, a change of its own);
-       merge the alarm state (`Code to merge first`_); the five listed
-       issues' readings.
+       the five listed issues' readings. (Merging the alarm state, first
+       planned here, was done by #210.)
      - 3 days
    * - 1
-     - The crate, ``Time``, ``Limits``, the values with history,
-       ``packet``, ``advance``, ``next_deadline``; condition evaluator;
-       bridge skeletons in C, C++ and Python.
+     - The crate, ``Limits``, ``packet``, ``advance``,
+       ``next_deadline``; condition evaluator; bridge skeletons in C,
+       C++ and Python. ``Time`` and the values with history left this
+       phase for the current value table, a phase before it (the CVT
+       design's phases), much of it built; this phase builds on it.
      - 1.5 weeks
    * - 2
      - Algorithms across packets: mission-wide binding, dependency
@@ -1722,8 +1900,12 @@ list's size; each phase a pull request or a few:
        11).
      - 2 weeks
    * - 3
-     - Values from other packets: contexts, calibrators, validity,
-       instances, ``spanOfInterestInSeconds`` (R7-R11; gap 12).
+     - Values from other packets: what the current value table leaves
+       to the processor -- alarms judged again on an update of a value
+       they read (`U53`_), ``spanOfInterestInSeconds`` (R7), the
+       processor's own records in the table (R9-R11); the contexts,
+       calibrators, validity and instances the table gives the codec
+       are built (gap 12).
      - 1.5 weeks
    * - 4
      - Command verification: stages, windows, conditions,
