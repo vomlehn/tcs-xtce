@@ -26,12 +26,12 @@
 //! it, with every other point read, and each reading that changes what is
 //! found in the run-time codec and in the generated C and Python.
 //!
-//! Then `check-zero` (undefined 193), what Check does where
+//! Then `check-zero` (incomplete 40), what Check does where
 //! `checkToLockGoodFrames` is 0: its `reject`, and `relock-at-once` and
 //! `search-at-once` in the run-time codec and in the generated C and
 //! Python.
 //!
-//! Then `frames-given` (undefined 194), which frames a fixed frame stream
+//! Then `frames-given` (undefined 188), which frames a fixed frame stream
 //! gives: its `reject`, which refuses at run time the input completing a
 //! frame found outside Lock, and `locked-only` and `from-locking-frame`,
 //! the same way.
@@ -1479,7 +1479,7 @@ fn check_zero_reject_refuses_a_check_of_zero() {
     ] {
         assert!(got.contains("/Inv/Inv"), "{got}");
         assert!(got.contains("checkToLockGoodFrames=\"0\""), "{got}");
-        assert!(got.contains("(undefined 193)"), "{got}");
+        assert!(got.contains("(incomplete 40)"), "{got}");
         assert!(got.contains("check-zero:reject"), "{got}");
         assert!(got.contains("relock-at-once"), "{got}");
         assert!(got.contains("search-at-once"), "{got}");
@@ -1612,7 +1612,7 @@ fn frames_given_reject_refuses_a_frame_found_outside_lock() {
     assert!(got.contains("frames-given:reject"), "{got}");
     assert!(got.contains("frames-given:locked-only"), "{got}");
     assert!(got.contains("frames-given:from-locking-frame"), "{got}");
-    assert!(got.contains("(undefined 194)"), "{got}");
+    assert!(got.contains("(undefined 188)"), "{got}");
     // The stream takes nothing more.
     assert!(s.push(&[0xa5, 0x99], |_| given += 1).is_err());
     assert_eq!(given, 0);

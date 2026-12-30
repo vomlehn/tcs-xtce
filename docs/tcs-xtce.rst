@@ -2642,7 +2642,7 @@ formats the message.
    * - ``FrameOutsideLock``
      - Under ``--resolve-open frames-given:reject``, the bytes pushed to a
        fixed frame stream complete a frame whose sync pattern was found in
-       Search, Verify or Check, not in Lock (`undefined 194`_;
+       Search, Verify or Check, not in Lock (`undefined 188`_;
        ``XTCE_PK_FRAME_OUTSIDE_LOCK``, 40, in C, with the bit of the
        stream the frame starts at in ``bits``). The stream stops; the
        error names the stream and the state (in ``detail`` in C). To fix
@@ -6493,7 +6493,7 @@ Streams
    back to Search (see `reading-ambiguous-10`_). A ``checkToLockGoodFrames``
    of 0 is refused unless ``--resolve-open check-zero`` sends Check back
    to Lock, or on to Search, at the time of the miss (see
-   `reading-undefined-193`_).
+   `reading-incomplete-40`_).
    Which frames it gives XTCE doesn't say, only that those in Lock are
    good: by default the input that would complete a frame whose pattern
    was found outside Lock is refused at run time with
@@ -6501,7 +6501,7 @@ Streams
    the frames found in Lock (``locked-only``), or those and the frame
    whose pattern took the stream into Lock (``from-locking-frame``), each
    once the place of the pattern after it has come (see
-   `reading-undefined-194`_).
+   `reading-undefined-188`_).
    With ``AutoInvert``, under ``--resolve-open
    auto-invert-count:bits-searched`` searching ``badFramesToAutoInvert``
    frames' worth of bits in vain inverts the bits, and under

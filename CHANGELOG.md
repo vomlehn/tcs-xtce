@@ -321,7 +321,7 @@ fail; each says how to get the old behaviour back where there is a way.
   ([#352](https://github.com/vomlehn/tcs-xtce/pull/352))
 - A fixed frame stream whose `SyncStrategy` gives
   `checkToLockGoodFrames="0"` is refused by default under the new
-  `--resolve-open check-zero` (undefined 193), as XTCE doesn't say what
+  `--resolve-open check-zero` (incomplete 40), as XTCE doesn't say what
   Check does when it needs no good marker: `relock-at-once` sends Check
   back to Lock at the time of the miss that took the stream there, so
   that the lock is never lost, and `search-at-once` on to Search then.
@@ -331,7 +331,7 @@ fail; each says how to get the old behaviour back where there is a way.
   `check_relock` for the reading; in C it follows `check`, so a spec
   written with positional initializers needs it.
 - Which frames a fixed frame stream gives follows the new
-  `--resolve-open frames-given` (undefined 194), as XTCE says only that
+  `--resolve-open frames-given` (undefined 188), as XTCE says only that
   frames in Lock are good: under `reject`, the default, pushing the input
   that would complete a frame whose sync marker was found in Search,
   Verify or Check fails with the new error `FrameOutsideLock`

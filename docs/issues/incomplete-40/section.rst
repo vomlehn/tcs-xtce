@@ -1,6 +1,6 @@
-.. _undefined 193:
+.. _incomplete 40:
 
-Undefined 193: A ``checkToLockGoodFrames`` of 0
+Incomplete 40: A ``checkToLockGoodFrames`` of 0
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A fixed frame stream that misses a sync marker while it is in Lock goes
@@ -37,5 +37,5 @@ Locations:
 
 Related: `ambiguous 10`_, how Verify and Check count good markers.
 
-tcs-xtce's reading: `undefined 193 in the manual
-<tcs-xtce.html#reading-undefined-193>`__.
+tcs-xtce's reading: `incomplete 40 in the manual
+<tcs-xtce.html#reading-incomplete-40>`__.

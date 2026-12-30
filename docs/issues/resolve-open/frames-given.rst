@@ -2,7 +2,7 @@
   - ``reject``
   - Pushing a fixed frame stream input that completes a frame whose sync
     marker was found outside Lock fails with ``FrameOutsideLock``
-    (`undefined 194`_).
+    (`undefined 188`_).
 * -
   - ``locked-only``
   - The stream gives only the frames whose markers are found in Lock.

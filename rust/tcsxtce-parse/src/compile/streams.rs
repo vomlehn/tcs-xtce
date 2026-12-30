@@ -551,7 +551,7 @@ impl Compiler<'_> {
             self.check_zero(&mut out, &where_)?;
         }
         // Which frames are given XTCE doesn't say, only that the frames
-        // in Lock are good (undefined 194); under reject the stream is
+        // in Lock are good (undefined 188); under reject the stream is
         // taken, and the runtime refuses the input that completes a frame
         // found outside Lock.
         out.frames_given = self.resolve.get("frames-given").to_string();
@@ -563,7 +563,7 @@ impl Compiler<'_> {
         Ok((Mut::new(&mut self.recs, out), refs))
     }
 
-    /// Reads, as `--resolve-open check-zero` says (undefined 193), what a
+    /// Reads, as `--resolve-open check-zero` says (incomplete 40), what a
     /// fixed frame stream's Check does where its checkToLockGoodFrames is
     /// 0, which XTCE doesn't say: go back to Lock at the time of the miss
     /// that took the stream there (`relock-at-once`), or on to Search then
@@ -589,7 +589,7 @@ impl Compiler<'_> {
                      missed marker takes a locked stream to Check, and XTCE \
                      doesn't say what Check does when it needs no good \
                      marker to lock again, go back to Lock at once or on to \
-                     Search (undefined 193)",
+                     Search (incomplete 40)",
                 );
             }
         };

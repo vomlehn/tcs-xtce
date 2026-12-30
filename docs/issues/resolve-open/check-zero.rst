@@ -2,7 +2,7 @@
   - ``reject``
   - A fixed frame stream whose ``SyncStrategy`` gives a
     ``checkToLockGoodFrames`` of 0 is refused as unsupported
-    (`undefined 193`_).
+    (`incomplete 40`_).
 * -
   - ``relock-at-once``
   - Check goes back to Lock at the time of the miss that took the

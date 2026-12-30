@@ -45,7 +45,7 @@ pub const FRAMES_LOCKED_ONLY: i32 = 1;
 pub const FRAMES_FROM_LOCKING: i32 = 2;
 
 /// Which frames a fixed frame stream gives, as `--resolve-open
-/// frames-given` reads it (undefined 194): XTCE says only that frames in
+/// frames-given` reads it (undefined 188): XTCE says only that frames in
 /// Lock are good.  A frame whose sync pattern is missed is given under
 /// none.
 #[non_exhaustive]
@@ -610,7 +610,7 @@ pub enum SyncError {
     },
     /// The frame starting at bit `start` of the stream, whose sync
     /// pattern was found in `state`, not in Lock, would be completed, and
-    /// [`FramesGiven::Reject`] refuses it (undefined 194).
+    /// [`FramesGiven::Reject`] refuses it (undefined 188).
     OutsideLock {
         /// The state its pattern was found in: Search, Verify or Check.
         state: SyncState,
@@ -1636,7 +1636,7 @@ mod tests {
 
     /// Each reading of frames-given gives the frames it says, each once
     /// the place of the pattern after it has come, or under `reject`
-    /// stops at the first frame found outside Lock (undefined 194): the
+    /// stops at the first frame found outside Lock (undefined 188): the
     /// conformance suite's stream-frames-given, whose first pattern is
     /// found in Search, second in Verify, which locks the stream, third
     /// in Lock, fourth missed, fifth in Check, which locks it again, and
@@ -1725,7 +1725,7 @@ mod tests {
         assert!(text.contains("in Search, not in Lock"), "{text}");
         assert!(text.contains("frames-given:reject"), "{text}");
         assert!(text.contains("frames-given:locked-only"), "{text}");
-        assert!(text.contains("(undefined 194)"), "{text}");
+        assert!(text.contains("(undefined 188)"), "{text}");
         for given in [
             FramesGiven::Reject,
             FramesGiven::LockedOnly,
@@ -1813,7 +1813,7 @@ mod tests {
     /// A `check` of 0 ends Check at the miss that took the stream there:
     /// back in Lock under check-zero's `relock-at-once`, on the frames'
     /// grid, or in Search under `search-at-once`, which finds a pattern
-    /// off the grid (undefined 193).
+    /// off the grid (incomplete 40).
     #[test]
     fn check_zero_ends_check_at_the_miss() {
         let data = [

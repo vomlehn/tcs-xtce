@@ -172,7 +172,7 @@ fn write_canonical(v: &Lit, vt: &VType, out: &mut String) -> std::fmt::Result {
     }
 }
 
-/// Gives the reading of `--resolve-open frames-given` (undefined 194) a
+/// Gives the reading of `--resolve-open frames-given` (undefined 188) a
 /// fixed frame stream's synchronizer takes, as each runtime names it.
 ///
 /// # Arguments

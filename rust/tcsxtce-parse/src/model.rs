@@ -6783,12 +6783,12 @@ pub struct Stream {
     pub check: i64,
     /// With a `check` of 0, whether Check goes back to Lock at the time of
     /// the miss that took the stream there, under `--resolve-open
-    /// check-zero:relock-at-once` (undefined 193); false under
+    /// check-zero:relock-at-once` (incomplete 40); false under
     /// `search-at-once`, where it goes on to Search then, and for any
     /// other `check`.
     pub check_relock: bool,
     /// Which frames are given, the reading of `--resolve-open
-    /// frames-given` (undefined 194): `reject`, `locked-only` or
+    /// frames-given` (undefined 188): `reject`, `locked-only` or
     /// `from-locking-frame`; empty where the stream has no sync states.
     pub frames_given: String,
     /// The bits searched in vain after which the bits are inverted, 0

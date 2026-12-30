@@ -1,6 +1,6 @@
-.. _undefined 194:
+.. _undefined 188:
 
-Undefined 194: Which frames a fixed frame stream gives
+Undefined 188: Which frames a fixed frame stream gives
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A fixed frame stream finds its frames by a state machine, which the
@@ -38,7 +38,7 @@ Locations:
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 Related: `ambiguous 10`_, how Verify and Check count good markers, and
-`undefined 193`_, a Check that needs no good marker.
+`incomplete 40`_, a Check that needs no good marker.
 
-tcs-xtce's reading: `undefined 194 in the manual
-<tcs-xtce.html#reading-undefined-194>`__.
+tcs-xtce's reading: `undefined 188 in the manual
+<tcs-xtce.html#reading-undefined-188>`__.

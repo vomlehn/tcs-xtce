@@ -812,7 +812,7 @@ pub const ISSUES: &[Issue] = &[
     // refused, or checking from the window's origin.
     issue("check-window-start", &["reject", "window-origin"]),
     // What a fixed frame stream's Check does where checkToLockGoodFrames
-    // is 0 (undefined 193; the user, 2026-12-22, Q189): refused; back to
+    // is 0 (incomplete 40; the user, 2026-12-22, Q189): refused; back to
     // Lock at the time of the miss that took the stream there, so that the
     // lock is never lost; or on to Search then. tcs-xtce 0 read 0 as 1,
     // which no reading gives.
@@ -1233,7 +1233,7 @@ pub const ISSUES: &[Issue] = &[
         "forward-condition",
         &["reject", "decode-then-test", "given-value"],
     ),
-    // Which frames a fixed frame stream gives (undefined 194; the user,
+    // Which frames a fixed frame stream gives (undefined 188; the user,
     // 2026-12-22, Q-185-2 and Q189), XTCE saying only that the frames in
     // Lock are good: refused at run time, at the input that would complete
     // a frame whose pattern was found outside Lock; only the frames found

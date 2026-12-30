@@ -1,6 +1,6 @@
-194. .. _reading-undefined-194:
+188. .. _reading-undefined-188:
 
-     **Which frames a fixed frame stream gives** (`undefined 194`_). By
+     **Which frames a fixed frame stream gives** (`undefined 188`_). By
      default tcs-xtce refuses, at run time, the stream input that would
      complete a frame whose sync marker was found in Search, Verify or
      Check rather than in Lock (``--resolve-open frames-given:reject``):

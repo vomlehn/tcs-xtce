@@ -559,7 +559,7 @@ reasonable). The runtimes’ stream specs, <code>FrameSpec</code> and
 href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
 <li>A fixed frame stream whose <code>SyncStrategy</code> gives
 <code>checkToLockGoodFrames="0"</code> is refused by default under the
-new <code>--resolve-open check-zero</code> (undefined 193), as XTCE
+new <code>--resolve-open check-zero</code> (incomplete 40), as XTCE
 doesn’t say what Check does when it needs no good marker:
 <code>relock-at-once</code> sends Check back to Lock at the time of the
 miss that took the stream there, so that the lock is never lost, and
@@ -571,7 +571,7 @@ Python, gain <code>check_relock</code> for the reading; in C it follows
 <code>check</code>, so a spec written with positional initializers needs
 it.</li>
 <li>Which frames a fixed frame stream gives follows the new
-<code>--resolve-open frames-given</code> (undefined 194), as XTCE says
+<code>--resolve-open frames-given</code> (undefined 188), as XTCE says
 only that frames in Lock are good: under <code>reject</code>, the
 default, pushing the input that would complete a frame whose sync marker
 was found in Search, Verify or Check fails with the new error

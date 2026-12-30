@@ -3074,7 +3074,7 @@ the function answer 0 or 1</td>
 <tr><td><tt class="docutils literal">FrameOutsideLock</tt></td>
 <td>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frames-given:reject</span></tt>, the bytes pushed to a
 fixed frame stream complete a frame whose sync pattern was found in
-Search, Verify or Check, not in Lock (<a class="reference external" href="xtce-issues.html#undefined-194">undefined 194</a>;
+Search, Verify or Check, not in Lock (<a class="reference external" href="xtce-issues.html#undefined-188">undefined 188</a>;
 <tt class="docutils literal">XTCE_PK_FRAME_OUTSIDE_LOCK</tt>, 40, in C, with the bit of the
 stream the frame starts at in <tt class="docutils literal">bits</tt>). The stream stops; the
 error names the stream and the state (in <tt class="docutils literal">detail</tt> in C). To fix
@@ -6751,7 +6751,7 @@ own patterns, after the one Search found, and sends a miss in Verify
 back to Search (see <a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). A <tt class="docutils literal">checkToLockGoodFrames</tt>
 of 0 is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-zero</span></tt> sends Check back
 to Lock, or on to Search, at the time of the miss (see
-<a class="reference internal" href="#reading-undefined-193">reading-undefined-193</a>).
+<a class="reference internal" href="#reading-incomplete-40">reading-incomplete-40</a>).
 Which frames it gives XTCE doesn't say, only that those in Lock are
 good: by default the input that would complete a frame whose pattern
 was found outside Lock is refused at run time with
@@ -6759,7 +6759,7 @@ was found outside Lock is refused at run time with
 the frames found in Lock (<tt class="docutils literal"><span class="pre">locked-only</span></tt>), or those and the frame
 whose pattern took the stream into Lock (<tt class="docutils literal"><span class="pre">from-locking-frame</span></tt>), each
 once the place of the pattern after it has come (see
-<a class="reference internal" href="#reading-undefined-194">reading-undefined-194</a>).
+<a class="reference internal" href="#reading-undefined-188">reading-undefined-188</a>).
 With <tt class="docutils literal">AutoInvert</tt>, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">auto-invert-count:bits-searched</span></tt> searching <tt class="docutils literal">badFramesToAutoInvert</tt>
 frames' worth of bits in vain inverts the bits, and under
@@ -9234,24 +9234,7 @@ them, which no reading gives, so <tt class="docutils literal"><span class="pre">
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse them too. Decode the line code and any
 inversion in the <tt class="docutils literal">DecodingAlgorithm</tt>.</p>
 </li>
-</ol>
-<ol class="arabic simple" start="193">
-<li><p id="reading-undefined-193"><strong>A</strong> <tt class="docutils literal">checkToLockGoodFrames</tt> <strong>of 0</strong> (<a class="reference external" href="xtce-issues.html#undefined-193">undefined 193</a>). By
-default tcs-xtce refuses, as unsupported, a fixed frame stream whose
-<tt class="docutils literal">SyncStrategy</tt> gives <tt class="docutils literal"><span class="pre">checkToLockGoodFrames=&quot;0&quot;</span></tt>
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-zero:reject</span></tt>). Under
-<tt class="docutils literal"><span class="pre">check-zero:relock-at-once</span></tt> a missed marker takes a locked stream
-to Check, which goes back to Lock at once, at the time of the miss,
-so that the lock is never lost; under <tt class="docutils literal"><span class="pre">search-at-once</span></tt> Check goes
-on to Search at once, which looks again from the bit after the last
-marker found. The missed marker's frame isn't given under either.
-tcs-xtce 0 read 0 as 1, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse it too. The readings are applied alike in
-the generated Rust, C and Python and in the run-time codec: the
-<tt class="docutils literal">FrameSpec</tt> of Rust, <tt class="docutils literal">xtce_pk_frame_spec</tt> of C and <tt class="docutils literal">FrameSync</tt>
-of Python carry them as <tt class="docutils literal">check_relock</tt>.</p>
-</li>
-<li><p id="reading-undefined-194"><strong>Which frames a fixed frame stream gives</strong> (<a class="reference external" href="xtce-issues.html#undefined-194">undefined 194</a>). By
+<li><p id="reading-undefined-188"><strong>Which frames a fixed frame stream gives</strong> (<a class="reference external" href="xtce-issues.html#undefined-188">undefined 188</a>). By
 default tcs-xtce refuses, at run time, the stream input that would
 complete a frame whose sync marker was found in Search, Verify or
 Check rather than in Lock (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frames-given:reject</span></tt>):
@@ -12191,6 +12174,23 @@ gives a meaning to any other bit above the width, which is refused
 under either; tcs-xtce 0 cut every such bit off, which nothing
 defines, and so <tt class="docutils literal"><span class="pre">crc-parameter-bits:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse them too.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="40">
+<li><p id="reading-incomplete-40"><strong>A</strong> <tt class="docutils literal">checkToLockGoodFrames</tt> <strong>of 0</strong> (<a class="reference external" href="xtce-issues.html#incomplete-40">incomplete 40</a>). By
+default tcs-xtce refuses, as unsupported, a fixed frame stream whose
+<tt class="docutils literal">SyncStrategy</tt> gives <tt class="docutils literal"><span class="pre">checkToLockGoodFrames=&quot;0&quot;</span></tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-zero:reject</span></tt>). Under
+<tt class="docutils literal"><span class="pre">check-zero:relock-at-once</span></tt> a missed marker takes a locked stream
+to Check, which goes back to Lock at once, at the time of the miss,
+so that the lock is never lost; under <tt class="docutils literal"><span class="pre">search-at-once</span></tt> Check goes
+on to Search at once, which looks again from the bit after the last
+marker found. The missed marker's frame isn't given under either.
+tcs-xtce 0 read 0 as 1, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse it too. The readings are applied alike in
+the generated Rust, C and Python and in the run-time codec: the
+<tt class="docutils literal">FrameSpec</tt> of Rust, <tt class="docutils literal">xtce_pk_frame_spec</tt> of C and <tt class="docutils literal">FrameSync</tt>
+of Python carry them as <tt class="docutils literal">check_relock</tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="7">
@@ -16299,7 +16299,7 @@ unsupported, as the schema gives it no default (<a class="reference external" hr
 <td><tt class="docutils literal">reject</tt></td>
 <td>A fixed frame stream whose <tt class="docutils literal">SyncStrategy</tt> gives a
 <tt class="docutils literal">checkToLockGoodFrames</tt> of 0 is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#undefined-193">undefined 193</a>).</td>
+(<a class="reference external" href="xtce-issues.html#incomplete-40">incomplete 40</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">relock-at-once</span></tt></td>
@@ -17386,7 +17386,7 @@ are read as under <tt class="docutils literal">reject</tt>. Source: the Green Bo
 <td><tt class="docutils literal">reject</tt></td>
 <td>Pushing a fixed frame stream input that completes a frame whose sync
 marker was found outside Lock fails with <tt class="docutils literal">FrameOutsideLock</tt>
-(<a class="reference external" href="xtce-issues.html#undefined-194">undefined 194</a>).</td>
+(<a class="reference external" href="xtce-issues.html#undefined-188">undefined 188</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">locked-only</span></tt></td>

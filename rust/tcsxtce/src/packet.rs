@@ -242,7 +242,7 @@ pub enum PacketError {
     /// When finding the frames of `stream`, the bytes would complete the
     /// frame starting at bit `start` of the stream, whose sync pattern
     /// was found in `state` (Search, Verify or Check), not in Lock, which
-    /// `--resolve-open frames-given:reject` refuses (undefined 194).
+    /// `--resolve-open frames-given:reject` refuses (undefined 188).
     FrameOutsideLock {
         stream: &'static str,
         state: &'static str,
@@ -847,7 +847,7 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              {bits} of the stream in {second}, not in Lock, and these bytes \
              complete that frame; XTCE says only that frames in Lock are \
              good, and \u{2}--resolve-open frames-given:reject refuses a \
-             frame found outside Lock (undefined 194), stopping the stream: \
+             frame found outside Lock (undefined 188), stopping the stream: \
              give \u{1}--resolve-open frames-given:locked-only to leave such \
              frames out, or \u{1}--resolve-open \
              frames-given:from-locking-frame to give also the frame whose \
@@ -8920,11 +8920,11 @@ pub struct FrameSpec<'a> {
     /// With a `check` of 0, whether Check goes back to Lock at the time
     /// of the miss that took the stream there, so that the lock is never
     /// lost, as `--resolve-open check-zero:relock-at-once` reads it
-    /// (undefined 193); when false, it goes on to Search then
+    /// (incomplete 40); when false, it goes on to Search then
     /// (`search-at-once`). Any other `check` ignores it.
     pub check_relock: bool,
     /// Which frames are given, as `--resolve-open frames-given` reads it
-    /// (undefined 194): under [`FramesGiven::Reject`] a frame whose
+    /// (undefined 188): under [`FramesGiven::Reject`] a frame whose
     /// pattern was found outside Lock stops the synchronizer once it is
     /// complete.
     pub frames_given: FramesGiven,
