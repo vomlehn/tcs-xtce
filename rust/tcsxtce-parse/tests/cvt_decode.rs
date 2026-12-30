@@ -614,8 +614,12 @@ fn a_validity_condition_of_a_parameter_no_packet_holds_is_refused() {
     // X itself, which has no initialValue either, isn't what is refused:
     // the condition reads X's own value only where X has one.
     read(&unheld_validity("X"), &[]);
-    // Z has an initialValue, so it always has a value.
-    read(&unheld_validity("Z"), &[]);
+    // Z has an initialValue, so it always has a value; but packet Other
+    // holds it without X, which alarm-reevaluation:reject, the default,
+    // refuses (incomplete 17).
+    let got = refused(&unheld_validity("Z"), &[]);
+    assert!(got.contains("alarm-reevaluation:reject"), "{got}");
+    read(&unheld_validity("Z"), &["alarm-reevaluation:own-update"]);
 }
 
 #[test]

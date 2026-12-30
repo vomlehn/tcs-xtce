@@ -774,6 +774,10 @@ or <code>all:tcsxtce-0</code>, for the old behaviour. Entries that take
 more than a fixed size in every packet are refused as before, now as
 unsupported rather than invalid, the message naming
 <code>size-overrun:entries-win</code>.</li>
+<li>Under <code>--resolve-open alarm-reevaluation:reject</code>, the
+default, the ValidityCondition of a parameter that no packet holds is
+refused where it reads a parameter that a packet holds, as one of a
+parameter a packet holds is; it was read.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

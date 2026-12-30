@@ -3,7 +3,8 @@
   - An alarm whose ``AlarmConditions`` or ``ContextMatch`` reads
     another parameter that comes in a packet without the alarm's own,
     or a ``ValidityCondition`` that reads one coming in a packet without
-    its parameter, is refused as unsupported, as XTCE doesn't say
+    its parameter, a parameter no packet holds included, is refused as
+    unsupported, as XTCE doesn't say
     whether such an alarm or condition is evaluated again when that
     parameter is updated (`incomplete 17`_).
 * -
