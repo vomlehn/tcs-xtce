@@ -720,8 +720,13 @@ size-report: cpp python
 # Hand-written Python in git, laid out by tcs-xtce-format's pyalign, as the
 # generated Python is.
 PYALIGN := $(call release_dir,rust)/pyalign
+# Python programs whose names have no .py.
+PY_EXTRA := examples/to-from/to-from
 PY_FILES = $$(git -C .. ls-files '*.py' | sed 's|^|../|') \
-           ../examples/to-from/to-from
+           $(addprefix ../,$(PY_EXTRA))
+# How python-layout chooses its files: --tracked for every Python file git
+# tracks; tcs-helpers' pre-commit hook gives --staged.
+PYTHON_LAYOUT ?= --tracked
 
 # The examples' Rust code includes their generated codecs, so generate them
 # first.
@@ -769,7 +774,14 @@ fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
 	    $(MAKE) -C $$d generate && \
 	        (cd $$d/rust && $(CARGO) fmt --check) || exit 1; \
 	done
-	cd python && $(abspath $(PYALIGN)) --check $(PY_FILES)
+	$(MAKE) --no-print-directory python-layout PYTHON_LAYOUT=--tracked
+
+# Checks that the hand-written Python is laid out as pyalign lays it out:
+# see bin/python-layout. fmt-check runs it on every file, and the
+# pre-commit hook on the files a commit adds or changes.
+.PHONY: python-layout
+python-layout:
+	sh bin/python-layout $(PYTHON_LAYOUT) $(abspath $(PYALIGN)) $(PY_EXTRA)
 
 # The documents as HTML: docs/ and the examples' READMEs. Committed beside
 # their sources and served by GitHub Pages, so remade before a commit that

@@ -1,0 +1,66 @@
+#!/bin/sh
+# python-layout: checks that tcs-xtce's hand-written Python is laid out as
+# tcs-xtce-format's pyalign lays it out, the layout the generated Python
+# has too.
+#
+#   bin/python-layout --tracked|--staged PYALIGN [FILE...]
+#
+# --tracked checks every Python file git tracks, as `make fmt-check` does;
+# --staged checks the Python files a commit adds or changes, as the commit
+# holds them, which is what tcs-helpers' pre-commit hook asks for. PYALIGN
+# is the pyalign program, which is built first with cargo where a file is
+# to be checked. Python files are those whose names end in .py, and each
+# FILE named, for a Python program whose name has no .py.
+#
+# Exits 0 where every file is laid out, or none is to be checked; 1 where
+# one isn't, which pyalign names; 2 where it was run wrongly.
+
+set -eu
+
+usage() {
+	echo "usage: bin/python-layout --tracked|--staged PYALIGN [FILE...]" >&2
+	exit 2
+}
+
+[ $# -ge 2 ] || usage
+mode=$1
+pyalign=$2
+shift 2
+
+top=$(git rev-parse --show-toplevel)
+cd "$top"
+
+# The files to check, one a line.
+case $mode in
+--tracked)
+	files=$(git ls-files -- '*.py' "$@")
+	;;
+--staged)
+	files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py' "$@")
+	;;
+*)
+	usage
+	;;
+esac
+[ -n "$files" ] || exit 0
+
+(cd rust && "${CARGO:-cargo}" build -q --release -p tcs-xtce-format \
+	--bin pyalign)
+
+# One file a line, so that a name with a space in it stays whole.
+nl='
+'
+if [ "$mode" = --staged ]; then
+	# The staged copies, in a directory of their own, so that what is
+	# checked is what the commit holds, not what the files hold now.
+	tmp=$(mktemp -d)
+	trap 'rm -rf "$tmp"' EXIT
+	printf '%s\n' "$files" | git checkout-index --stdin --prefix="$tmp/"
+	cd "$tmp"
+fi
+status=0
+IFS=$nl
+for f in $files; do
+	"$pyalign" --check "$f" || status=1
+done
+exit $status
