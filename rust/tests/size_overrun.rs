@@ -565,7 +565,8 @@ fn the_run_time_codec_follows_each_reading() {
 /// The document.
 fn one(entries: &str) -> String {
     format!(
-        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="One">
+        r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="One">
   <TelemetryMetaData>
     <ParameterTypeSet>
       <IntegerParameterType name="U8" signed="false">
