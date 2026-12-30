@@ -4329,11 +4329,16 @@ Bit and byte order
 Calibrators
    ``PolynomialCalibrator``, ``SplineCalibrator`` and
    ``MathOperationCalibrator``, as the ``DefaultCalibrator`` of an integer
-   or float encoding on a float type, or of an integer encoding on an
-   integer type, and a ``ContextCalibratorList``. Encoding a telemetry
-   value from its engineering value needs the calibrator inverted, which
-   XTCE doesn't say a tool does: by default it fails with
-   ``NotInvertible``, and the raw value must be set instead; under
+   or float encoding on a float or integer type, and a
+   ``ContextCalibratorList``. An integer type held in a float encoding
+   needs one: decoding calibrates the float the encoding holds and rounds
+   the result to an integer, and encoding takes the integer back through
+   the calibrator into the float, as an integer type in an integer
+   encoding with a calibrator does (see `reading-undefined-65`_).
+   Encoding a telemetry value from its engineering value needs the
+   calibrator inverted, which XTCE doesn't say a tool does: by default
+   it fails with ``NotInvertible``, and the raw value must be set
+   instead; under
    ``--resolve-open calibrator-inverse:invert`` encoding uses the
    inverse calibrator (see `reading-undefined-158`_). Inverting works for
    polynomials of degree 1 with a non-zero slope, and for linear splines
@@ -4521,8 +4526,9 @@ Calibrators
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an
    integer (`undefined 14`_), so tcs-xtce does as Yamcs's source does. A
-   value through a calibrator, decoded into an integer type or encoded
-   through the inverse calibrator into an integer encoding, is rounded
+   value through a calibrator, decoded into an integer type, whatever its
+   encoding, or encoded through the inverse calibrator into an integer
+   encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
    -2, -0.5 is 0); a time's units, ``scale`` and ``offset`` count as a
    calibrator here. tcs-xtce departs from Yamcs in one place: a value

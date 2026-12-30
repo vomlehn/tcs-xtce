@@ -544,7 +544,8 @@ fn band_ints(b: &Band) -> (Option<BigInt>, Option<BigInt>) {
 /// undefined 14 round apart (2.5 is 3 half up and half away from zero, and
 /// 2 half to even and towards zero): an integer type with a calibrator,
 /// whose calibrated value decoding rounds, and whose raw value encoding
-/// rounds through the inverse; and a float type held as an integer, with
+/// rounds through the inverse where the encoding is an integer one; and
+/// a float type held as an integer, with
 /// a calibrator or without one, whose raw value encoding rounds, a time
 /// type held as an integer among them, its value being seconds that need
 /// not be whole.
@@ -571,9 +572,13 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
             "a time held as an integer count of seconds rounds a time that \
              isn't a whole number of seconds to an integer"
         }
-        ("int", Some(_)) => {
+        ("int", Some(_)) if int_enc => {
             "an integer type with a calibrator rounds its calibrated value, \
              and the raw value its inverse gives, to integers"
+        }
+        ("int", Some(_)) => {
+            "an integer type held as a float through a calibrator rounds \
+             its calibrated value to an integer"
         }
         ("float", Some(_)) if int_enc => {
             "a float held as an integer through a calibrator rounds the raw \
@@ -761,12 +766,14 @@ pub fn int_range(e: &IntEnc) -> (BigInt, BigInt) {
 ///
 /// # Returns
 ///
-/// (smallest, largest); for a calibrator whose range isn't known, or a
-/// number held as text, those of the type's own size.
+/// (smallest, largest); for a calibrator whose range isn't known, a
+/// number held as text, or a calibrated integer held as a float, those of
+/// the type's own size.
 pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
-    if let Encoding::String(_) = &vt.enc {
-        // A number held as text (number-text:decimal-text) holds what its
-        // type's own size does.
+    if let Encoding::String(_) | Encoding::Float(_) = &vt.enc {
+        // A number held as text (number-text:decimal-text), or a
+        // calibrated integer held as a float (undefined 65), holds what
+        // its type's own size does.
         let (lo, lim) = eng_limits(vt);
         return (lo, lim - 1);
     }
@@ -2531,8 +2538,17 @@ impl Compiler<'_> {
                 if text && base == "Integer" {
                     self.number_text("integer", &where_)?;
                 }
+                // An integer type in a float encoding is read through its
+                // calibrator, which gives a float to round, as one in an
+                // integer encoding is (undefined 65; Q-65-1, the user,
+                // 2026-12-29); without one, nothing says how the float
+                // becomes the integer.
+                let float_cal = base == "Integer"
+                    && calibrated
+                    && matches!(vt.enc, Encoding::Float(_));
                 let ok = matches!(vt.enc, Encoding::Int(_))
-                    || (text && base != "Enumerated");
+                    || (text && base != "Enumerated")
+                    || float_cal;
                 if !ok {
                     let kind = if base == "Enumerated" {
                         "enumeration"
@@ -6518,7 +6534,8 @@ fn float_encoding(bits: i64) -> Encoding {
 
 /// Refuses a type held in an encoding that XTCE's BaseDataType allows it
 /// but says nothing of converting it to and from (undefined 65), such as
-/// a string held as an integer, or an enumeration held as a float.
+/// a string held as an integer, an enumeration held as a float, or an
+/// integer held as a float without a calibrator.
 ///
 /// # Arguments
 ///
@@ -6539,13 +6556,19 @@ fn unconverted<T>(kind: &str, enc_name: &str, where_: &str) -> Result<T> {
     } else {
         "a"
     };
+    // An integer type held as a float is read through a calibrator.
+    let or = if kind == "integer" && enc_name == "FloatDataEncoding" {
+        ", or give the encoding a calibrator, which converts the float"
+    } else {
+        ""
+    };
     crate::resolve::rejected(
         "encoding-kind",
         where_,
         &format!(
             "{article} {kind} type with a {enc_name}, which XTCE \
          allows but doesn't say how the value converts to and from \
-         (undefined 65); give the type an encoding of its own kind"
+         (undefined 65); give the type an encoding of its own kind{or}"
         ),
     )
 }

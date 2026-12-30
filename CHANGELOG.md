@@ -325,6 +325,18 @@ fail; each says how to get the old behaviour back where there is a way.
   exactly before: give `calibrator-inverse:invert` to compare it, or
   `constant-changed:update` to compare nothing.
   ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
+- An integer type, a parameter's or an argument's, held in a
+  `FloatDataEncoding` with a calibrator, a `DefaultCalibrator` or a
+  `ContextCalibratorList`, is now accepted, where it was refused with
+  `--resolve-open encoding-kind:reject` (undefined 65, in [the issues
+  document][issues]). It is read as an integer type in an
+  `IntegerDataEncoding` with a calibrator is, in the run-time codec and
+  the generated Rust, C, C++ and Python: the float, in any float format
+  tcs-xtce reads, is calibrated and the result rounded as
+  `calibrated-rounding` says (undefined 14), and encoding takes the
+  integer back through the calibrator as `calibrator-inverse` (undefined
+  158), or for a command's type `command-calibrator` (contradictory 57),
+  says. Without a calibrator, such a type is still refused.
 
 ### Added
 

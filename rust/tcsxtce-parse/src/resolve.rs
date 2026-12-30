@@ -1119,7 +1119,8 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 63): refused, the only reading.
     issue("encoding-check", &["reject"]),
     // A type with a data encoding of another kind, such as an integer
-    // with a FloatDataEncoding (undefined 65): refused, the only reading.
+    // with a FloatDataEncoding and no calibrator (undefined 65): refused,
+    // the only reading.
     issue("encoding-kind", &["reject"]),
     // A Parity ErrorDetectCorrect in a data encoding (contradictory
     // 14): refused, the only reading.

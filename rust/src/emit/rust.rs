@@ -10,11 +10,11 @@ use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Algorithm, Band,
-    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook,
-    HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member, MemberFill,
-    Mission, Node, Num, Order, OutForm, PathStep, RawInput, Records, Require,
-    Seek, Segment, Spec, Stream, TailSeek, Term, Transform, VType, Watched,
-    WholeArgument, NARROW_MAX_BYTES,
+    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
+    FloatEnc, Hook, HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member,
+    MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
+    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
+    VType, Watched, WholeArgument, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
@@ -2017,12 +2017,18 @@ impl<'m> Cx<'m> {
                         e.bits
                     )
                 };
-                self.apply_cal(
+                let y = self.apply_cal(
                     vt.calibrator.as_ref(),
                     &self.raw_checked(vt, &self.keep_float(x), f, false),
                     f,
                     r.place,
-                )
+                );
+                // A calibrated integer type in a float encoding (undefined
+                // 65): rounded as one in an integer encoding is.
+                if vt.kind == "int" {
+                    return self.rounded(vt, &y, f);
+                }
+                y
             }
             Encoding::Binary(e) => {
                 // A value that isn't whole bytes is read by its bits.
@@ -2195,6 +2201,71 @@ impl<'m> Cx<'m> {
         }
     }
 
+    /// Gives the statement that writes a raw value in a float encoding,
+    /// keeping the raw value its bits hold where a raw comparison reads
+    /// it.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - The encoding.
+    /// * `y` - The expression for the raw value, a double.
+    /// * `f` - The field's name, as a Rust string literal, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The statement.
+    fn float_write(&self, e: &FloatEnc, y: &str, f: &str) -> String {
+        let kept = self.kept();
+        if e.native() {
+            let mut b = format!("pk::float_to_raw({y}, {})", e.bits);
+            if let Some((k, _)) = &kept {
+                // The raw value as the bits written hold it.
+                b = format!(
+                    "{{ let b = {b}; {k} = pk::float_from_raw(b, {}); b }}",
+                    e.bits
+                );
+            }
+            return raw_write(e, &b, f);
+        }
+        let fmt = format!("pk::FloatFormat::{}", float_format(&e.fmt));
+        let mut raw = format!("pk::float_encode({fmt}, {}, {y}, {f})?", e.bits);
+        if let Some((k, _)) = &kept {
+            raw = format!(
+                "{{ let b = {raw}; {k} = pk::float_decode({fmt}, {}, b, \
+                 {f})?; b }}",
+                e.bits
+            );
+        }
+        let raw = if e.bits > 64 {
+            raw
+        } else {
+            format!("({raw} as u64)")
+        };
+        raw_write(e, &raw, f)
+    }
+
+    /// Gives the expression that rounds a calibrated integer's
+    /// engineering value to the integer its type holds, as
+    /// `--resolve-open calibrated-rounding` says (undefined 14).
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The integer's type.
+    /// * `y`  - The expression for the engineering value, a double.
+    /// * `f`  - The field's name, as a Rust string literal, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The expression, of the field's type.
+    fn rounded(&self, vt: &VType, y: &str, f: &str) -> String {
+        let (lo, lim) = eng_bounds(Lang::Rust, vt);
+        format!(
+            "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
+            self.round_mode(vt),
+            field_type(vt, self.alloc, false)
+        )
+    }
+
     /// Writes the expression reading a value with an integer encoding.
     ///
     /// # Arguments
@@ -2227,12 +2298,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(Lang::Rust, vt);
-                format!(
-                    "pk::round_to_int({y}, {lo}, {lim}, {f}, {})? as {}",
-                    self.round_mode(vt),
-                    field_type(vt, self.alloc, false)
-                )
+                self.rounded(vt, &y, f)
             }
             IntRole::Signed => format!(
                 "pk::to_signed({raw}, {}, {enc}) as i{}",
@@ -2795,17 +2861,7 @@ impl<'m> Cx<'m> {
                         );
                         let y = self.raw_checked(vt, &y, f, true);
                         let write = self.f64_int_write(vt, &y, f);
-                        // The field holds values its type doesn't, which
-                        // would be written as a raw value that decodes to
-                        // another, or fails to decode.
-                        return match past_type(vt, x) {
-                            Some(t) => format!(
-                                "if {t} {{ return \
-                                 Err(PacketError::OutOfRange {{ field: {f} \
-                                 }}); }} {write}"
-                            ),
-                            None => write,
-                        };
+                        return past_checked(vt, x, f, write);
                     }
                     IntRole::Signed => {
                         format!(
@@ -2848,9 +2904,13 @@ impl<'m> Cx<'m> {
                 if !invertible(vt) {
                     return not_inv();
                 }
+                // A calibrated integer type in a float encoding (undefined
+                // 65), whose value is taken back as a double.
+                let int = vt.kind == "int";
+                let v = if int { format!("{x} as f64") } else { x.into() };
                 let y = self.invert_cal(
                     vt.calibrator.as_ref(),
-                    x,
+                    &v,
                     f,
                     r.place,
                     vt.refuse_inverse,
@@ -2859,35 +2919,11 @@ impl<'m> Cx<'m> {
                 if refuses_overflow(self.m, e) {
                     y = format!("pk::float_fit({y}, {}, {f})?", e.bits);
                 }
-                let kept = self.kept();
-                if e.native() {
-                    let mut b = format!("pk::float_to_raw({y}, {})", e.bits);
-                    if let Some((k, _)) = &kept {
-                        // The raw value as the bits written hold it.
-                        b = format!(
-                            "{{ let b = {b}; {k} = pk::float_from_raw(b, {}); \
-                             b }}",
-                            e.bits
-                        );
-                    }
-                    return raw_write(e, &b, f);
+                let write = self.float_write(e, &y, f);
+                if int {
+                    return past_checked(vt, x, f, write);
                 }
-                let fmt = format!("pk::FloatFormat::{}", float_format(&e.fmt));
-                let mut raw =
-                    format!("pk::float_encode({fmt}, {}, {y}, {f})?", e.bits);
-                if let Some((k, _)) = &kept {
-                    raw = format!(
-                        "{{ let b = {raw}; {k} = pk::float_decode({fmt}, {}, \
-                         b, {f})?; b }}",
-                        e.bits
-                    );
-                }
-                let raw = if e.bits > 64 {
-                    raw
-                } else {
-                    format!("({raw} as u64)")
-                };
-                raw_write(e, &raw, f)
+                write
             }
             Encoding::Binary(e) if e.rest => {
                 format!("pk::write_rest(w, {data}, {}, {f})?;", e.bits / 8)
@@ -8216,6 +8252,30 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
     }
 }
 
+/// Puts before the statement that writes a calibrated integer the test
+/// that refuses a value its type doesn't hold, though its wider field
+/// does, which would be written as a raw value that decodes to another,
+/// or fails to decode.
+///
+/// # Arguments
+///
+/// * `vt`    - The integer's type.
+/// * `x`     - The expression for the value, in the field's type.
+/// * `f`     - The field's name, as a Rust string literal, for errors.
+/// * `write` - The statement.
+///
+/// # Returns
+///
+/// The statements.
+fn past_checked(vt: &VType, x: &str, f: &str, write: String) -> String {
+    match past_type(vt, x) {
+        Some(t) => format!(
+            "if {t} {{ return Err(PacketError::OutOfRange {{ field: {f} }}); \
+             }} {write}"
+        ),
+        None => write,
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::outer_names;

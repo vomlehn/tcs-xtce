@@ -2109,7 +2109,13 @@ fn read_plain(
         Encoding::Float(e) => {
             let raw = raw_read(r, e.bits, &e.order, e.lsb)?;
             let x = float_value(e, raw)?;
-            *dst = Val::Float(calibrate(vt, x, vals)?);
+            let y = calibrate(vt, x, vals)?;
+            // A calibrated integer type in a float encoding (undefined
+            // 65): rounded as one in an integer encoding is.
+            if vt.kind == "int" {
+                return put_rounded(vt, y, dst, vals);
+            }
+            *dst = Val::Float(y);
             Ok(())
         }
         Encoding::Binary(e) => {
@@ -7394,6 +7400,44 @@ fn int_bits(
     })
 }
 
+/// Gives the raw value a float encoding holds for a value: a float's,
+/// or a calibrated integer's (undefined 65), taken back through its type's
+/// calibrator, if it has one.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `e`    - Its encoding.
+/// * `v`    - The value.
+/// * `vals` - The values of the packet so far, which calibrators read.
+///
+/// # Returns
+///
+/// The raw value.
+///
+/// # Errors
+///
+/// OutOfRange, if the value isn't of its type, or the encoding can't hold
+/// the raw value; NotInvertible, if its calibrator can't be inverted.
+fn float_raw(
+    vt: &VType,
+    e: &crate::model::FloatEnc,
+    v: &Val,
+    vals: &dyn Look,
+) -> pk::Result<f64> {
+    let x = match v {
+        Val::Float(x) => *x,
+        Val::Int(x) if vt.kind == "int" => *x as f64,
+        // A calibrated integer of more than 64 bits
+        // (wide-calibration:double), through a double.
+        Val::Big(x) if vt.kind == "int" => crate::dynxtce::wide::to_f64(x),
+        _ => return Err(PacketError::OutOfRange { field: F }),
+    };
+    let y = uncalibrate(vt, x, vals)?;
+    fit(e, y, vals.rules())?;
+    Ok(y)
+}
+
 /// Gives the bits a float encoding holds for a raw value.
 ///
 /// # Arguments
@@ -7739,10 +7783,8 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
                 },
             )))
         }
-        (Encoding::Float(e), Val::Float(x)) => {
-            let y = uncalibrate(vt, *x, vals)?;
-            fit(e, y, vals.rules())?;
-            let raw = float_bits(e, y)?;
+        (Encoding::Float(e), _) => {
+            let raw = float_bits(e, float_raw(vt, e, v, vals)?)?;
             Ok(KeptRaw::Val(Val::Float(float_value(e, raw)?)))
         }
         _ => Err(PacketError::OutOfRange { field: F }),
@@ -8122,10 +8164,8 @@ fn write_plain(
             raw_write(w, e.bits, &e.order, e.lsb, raw as u128)?;
             Ok(())
         }
-        (Encoding::Float(e), Val::Float(x)) => {
-            let y = uncalibrate(vt, *x, vals)?;
-            fit(e, y, vals.rules())?;
-            let raw = float_bits(e, y)?;
+        (Encoding::Float(e), _) => {
+            let raw = float_bits(e, float_raw(vt, e, v, vals)?)?;
             raw_write(w, e.bits, &e.order, e.lsb, raw)?;
             Ok(())
         }

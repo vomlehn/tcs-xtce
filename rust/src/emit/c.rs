@@ -3453,10 +3453,17 @@ impl<'m> CEmitter<'m> {
                 self.line("{", depth);
                 let d = depth + 1;
                 self.read_raw(e, f, d, true);
+                // A calibrated integer type in a float encoding (undefined
+                // 65) is rounded as one in an integer encoding is.
+                let int = vt.kind == "int";
                 if e.native() {
                     let x = format!("xtce_pk_float_from_raw(raw, {})", e.bits);
                     self.keep_float(&x, d);
-                    self.calibrate(vt, &x, dst, f, d, r);
+                    if int {
+                        self.rounded(vt, &x, dst, f, d, r);
+                    } else {
+                        self.calibrate(vt, &x, dst, f, d, r);
+                    }
                 } else {
                     self.line("double x;", d);
                     self.line(
@@ -3469,7 +3476,11 @@ impl<'m> CEmitter<'m> {
                         d,
                     );
                     self.keep_float("x", d);
-                    self.calibrate(vt, "x", dst, f, d, r);
+                    if int {
+                        self.rounded(vt, "x", dst, f, d, r);
+                    } else {
+                        self.calibrate(vt, "x", dst, f, d, r);
+                    }
                 }
                 self.line("}", depth);
             }
@@ -4624,7 +4635,15 @@ impl<'m> CEmitter<'m> {
             Encoding::Float(e) => {
                 self.line("{", depth);
                 let d = depth + 1;
-                self.uncalibrate(vt, x, f, d, r);
+                if vt.kind == "int" {
+                    // A calibrated integer type in a float encoding
+                    // (undefined 65), taken back as a double.
+                    self.refuse_past_type(vt, x, f, d);
+                    let y = int_to_double(vt, x);
+                    self.uncalibrate(vt, &y, f, d, r);
+                } else {
+                    self.uncalibrate(vt, x, f, d, r);
+                }
                 if refuses_overflow(self.cx.m, e) {
                     self.line(
                         &format!(
