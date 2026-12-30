@@ -3271,8 +3271,10 @@ cited under contradictory 14, which gives a parity's bit positions.</li>
 <p><tt class="docutils literal">BaseDataType</tt> lets every type of a value -- integer, float,
 enumeration, boolean, string and binary -- take any of the four data
 encodings, but nothing says how a value converts to and from most of the
-pairs that aren't its own kind: an integer held as a float or as binary
-data, a float held as binary data, an enumeration held as a float, a
+pairs that aren't its own kind: an integer held as a float without a
+calibrator (the Element Description gives one with a calibrator the
+calibrator to convert it), or held as binary data, a float held as
+binary data, an enumeration held as a float, a
 string or binary data, a boolean held as a float or binary data, a string
 held as an integer or a float, and binary data held as an integer, a
 float or a string. Only the binary encoding is described as a &quot;pass
@@ -3304,7 +3306,11 @@ the same four encodings, without annotations.</li>
 <li>660.1-G-2: 4.3.2.4.4.5, &quot;IntegerDataEncoding Element&quot;, p. 4-86:
 &quot;BinaryDataEncoding is also an option. StringDataEncoding and
 FloatDataEncoding are undefined for IntegerParameterType, and their use
-would be user dependent&quot;; 4.3.2.4.2.7.1, &quot;General&quot; (of
+would be user dependent&quot;; 4.3.2.2.6.1, p. 4-39: the calibrators of a
+<tt class="docutils literal">FloatDataEncoding</tt> and an <tt class="docutils literal">IntegerDataEncoding</tt> &quot;are used for
+FloatParameterType and IntegerParameterType&quot;, which gives an integer
+type held as a float a calibrator to convert it, though not what it is
+without one; 4.3.2.4.2.7.1, &quot;General&quot; (of
 &quot;StringDataEncoding Element&quot;), p. 4-69: &quot;If the StringDataEncoding
 element cannot describe the string encoding properly,
 BinaryDataEncoding can be used. FloatDataEncoding and
