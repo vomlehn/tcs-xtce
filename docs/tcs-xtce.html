@@ -5434,12 +5434,16 @@ it after the previous entry, moved on by the fewest zero bits that
 end the packet on a byte boundary, then the offset's bits as zeros,
 so that decoding finds it there again. Bits that the decoded packet
 had before it are left out, as gaps are. In a packet too short for
-it and the entries before it, the place lies over their bits, which
-<tt class="docutils literal"><span class="pre">--resolve-open</span> overlap</tt> decides (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>): <tt class="docutils literal">reject</tt>
-refuses the document, as the packet's end, known only from the data,
-can't rule that out unless nothing is placed before the entry;
-<tt class="docutils literal">overwrite</tt> reads those bits again; <tt class="docutils literal"><span class="pre">runtime-error</span></tt> fails with
-<tt class="docutils literal">BadPosition</tt>. A gap it leaves before it, and the bits after it,
+it and the entries before it, the place lies over their bits. Where
+the distance and the entry's size are fixed, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+overlap</tt> decides (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>): <tt class="docutils literal">reject</tt> refuses the document,
+as the packet's end, known only from the data, can't rule that out
+unless nothing is placed before the entry; <tt class="docutils literal">overwrite</tt> reads those
+bits again; <tt class="docutils literal"><span class="pre">runtime-error</span></tt> fails with <tt class="docutils literal">BadPosition</tt>. Where a
+value gives the distance or the entry's size, <tt class="docutils literal">overlap</tt> doesn't
+cover the place (the user's decision, 2026-12-27): decoding fails
+with <tt class="docutils literal">BadPosition</tt> under every reading of it, and no reading
+refuses the document for it. A gap it leaves before it, and the bits after it,
 are bits no entry occupies, which <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits</span></tt>
 decides (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>). The demo's
 <tt class="docutils literal">EndGap</tt> places <tt class="docutils literal">GapMid</tt> and <tt class="docutils literal">GapLast</tt> <tt class="docutils literal">GapLen</tt> bytes before
@@ -7694,7 +7698,8 @@ packet's last; when it is absent under its <tt class="docutils literal">IncludeC
 packet ends after the entries before it. Where the entry, placed back
 from the end of a short packet, would lie over the entries before it,
 <tt class="docutils literal"><span class="pre">--resolve-open</span> overlap</tt> decides, as for any entry placed over bits
-already placed.</dd>
+already placed, if the distance and the entry's size are fixed; if a
+value gives either, decoding fails with <tt class="docutils literal">BadPosition</tt>.</dd>
 <dt>Readings of locations from an end, chosen with <tt class="docutils literal"><span class="pre">--resolve-open</span></tt></dt>
 <dd>Where XTCE gives a <tt class="docutils literal">containerEnd</tt> location no meaning
 (<a class="reference external" href="xtce-issues.html#undefined-28">undefined 28</a>), tcs-xtce refuses it by default, and offers readings
@@ -7952,7 +7957,12 @@ Decoding checks them as <tt class="docutils literal"><span class="pre">--resolve
 </li>
 <li><p id="reading-undefined-8"><strong>Overlapping entries</strong> (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>). tcs-xtce writes entries in
 order, so a later one overwrites; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">overlap:runtime-error</span></tt>
-refuses them.</p>
+refuses them. The point doesn't cover an entry that a value places,
+through the distance of a <tt class="docutils literal">containerEnd</tt> location or the entry's own
+size (the user's decision, 2026-12-27): where the value puts it before
+the end of the entry before it, decoding fails with <tt class="docutils literal">BadPosition</tt>
+under every reading, never reading those bits again, and no reading
+refuses the document for it.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> overlap:reject</tt>); the reading above is
 <tt class="docutils literal">overlap:overwrite</tt>, which <tt class="docutils literal"><span class="pre">overlap:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
@@ -9072,7 +9082,10 @@ entries after it, then zeros to the distance, so that decoding finds
 each where encoding put it. Wherever the entry is placed from the end
 of a packet whose size varies, a short packet may put it over the
 entries before it, which <tt class="docutils literal"><span class="pre">--resolve-open</span> overlap</tt> decides
-(<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>), and a long one leaves a gap, which <tt class="docutils literal"><span class="pre">unused-bits</span></tt>
+(<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>) where the distance and the entry's size are fixed;
+where a value gives either, which <tt class="docutils literal">overlap</tt> doesn't cover (the
+user's decision, 2026-12-27), decoding such a packet fails with
+<tt class="docutils literal">BadPosition</tt>. A long packet leaves a gap, which <tt class="docutils literal"><span class="pre">unused-bits</span></tt>
 decides (<a class="reference external" href="xtce-issues.html#undefined-6">undefined 6</a>). Though
 <tt class="docutils literal">nextEntry</tt> is proposed for deprecation, tcs-xtce still reads it,
 with a warning, and refuses it with no entry after it, which is an
@@ -17003,8 +17016,10 @@ places the entry that distance back from the end of the data, then
 reads the entries after it; encoding writes it after the entry
 before it, then the entries after it, then zeros to the distance,
 so that decoding finds each where encoding put it. Where a short
-packet places it over the entries before it, <tt class="docutils literal">overlap</tt> decides;
-the bits the entries after it leave, and any gap before it, are
+packet places it over the entries before it, <tt class="docutils literal">overlap</tt> decides
+if the distance and the entry's size are fixed; if a value gives
+either, decoding fails with <tt class="docutils literal">BadPosition</tt> under every reading of
+<tt class="docutils literal">overlap</tt>, which doesn't cover such a place. The bits the entries after it leave, and any gap before it, are
 unused bits, which <tt class="docutils literal"><span class="pre">unused-bits</span></tt> decides. Entries of a container
 derived from that one still may not follow it. Under an
 <tt class="docutils literal">IncludeCondition</tt> it must still be last.</td>
@@ -18178,9 +18193,13 @@ is the start of the other.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A packet in which a location may place an entry back over bits already
 placed is rejected, worked out from positions that don't depend on the
-data, and assumed where they do. An entry located from the end of a
-packet whose size varies may, unless nothing is placed before it, as a
-short packet puts it over the entries before it.</td>
+data, and assumed where they do. An entry located a fixed distance
+from the end of a packet whose size varies, itself of a fixed size,
+may, unless nothing is placed before it, as a short packet puts it
+over the entries before it. Where a value gives the distance or the
+entry's size, <tt class="docutils literal">overlap</tt> doesn't cover the place: decoding a packet
+that puts it over the entries before it fails with <tt class="docutils literal">BadPosition</tt>
+under every reading, and the document isn't refused for it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">overwrite</tt></td>

@@ -21,7 +21,10 @@
     each where encoding put it. Wherever the entry is placed from the end
     of a packet whose size varies, a short packet may put it over the
     entries before it, which ``--resolve-open overlap`` decides
-    (`undefined 8`_), and a long one leaves a gap, which ``unused-bits``
+    (`undefined 8`_) where the distance and the entry's size are fixed;
+    where a value gives either, which ``overlap`` doesn't cover (the
+    user's decision, 2026-12-27), decoding such a packet fails with
+    ``BadPosition``. A long packet leaves a gap, which ``unused-bits``
     decides (`undefined 6`_). Though
     ``nextEntry`` is proposed for deprecation, tcs-xtce still reads it,
     with a warning, and refuses it with no entry after it, which is an

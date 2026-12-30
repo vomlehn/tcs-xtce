@@ -652,24 +652,26 @@ the integer back through the calibrator as
 <code>command-calibrator</code> (contradictory 57), says. Without a
 calibrator, such a type is still refused. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/355">#355</a>)</li>
-<li>An entry located from the end of a packet whose size varies, with
-bits placed before it, is now refused under
-<code>--resolve-open overlap:reject</code>, the default, as a packet too
-short for it and the entries before it puts it over them (undefined 8,
-in <a
+<li>An entry located a fixed distance from the end of a packet whose
+size varies, itself of a fixed size, with bits placed before it, is now
+refused under <code>--resolve-open overlap:reject</code>, the default,
+as a packet too short for it and the entries before it puts it over them
+(undefined 8, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>); it was accepted, and such a packet failed with
-<code>BadPosition</code>. Under <code>overlap:overwrite</code>, which
-<code>all:tcsxtce-0</code> gives, decoding now reads those bits again,
-where it failed with <code>BadPosition</code>; under
-<code>overlap:runtime-error</code> it still fails. Give
-<code>overlap:runtime-error</code> for the old behaviour. This holds
-under <code>end-not-last:fit</code> too, whose description in the manual
-now says where decoding and encoding place the entry and the entries
-after it. Fields after such an entry that fill its distance exactly now
-end at the packet’s end, as decoding and encoding place them, where
-<code>check-span:reject</code> took up to a byte of padding to follow
-them and refused the document.</li>
+<code>BadPosition</code>. Where a value gives the distance or the
+entry’s size, undefined 8 doesn’t cover the place, and such a packet
+still fails with <code>BadPosition</code> under every reading. Under
+<code>overlap:overwrite</code>, which <code>all:tcsxtce-0</code> gives,
+decoding now reads those bits again, where it failed with
+<code>BadPosition</code>; under <code>overlap:runtime-error</code> it
+still fails. Give <code>overlap:runtime-error</code> for the old
+behaviour. This holds under <code>end-not-last:fit</code> too, whose
+description in the manual now says where decoding and encoding place the
+entry and the entries after it. Fields after such an entry that fill its
+distance exactly now end at the packet’s end, as decoding and encoding
+place them, where <code>check-span:reject</code> took up to a byte of
+padding to follow them and refused the document.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

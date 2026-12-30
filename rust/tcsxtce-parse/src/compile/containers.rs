@@ -3611,6 +3611,11 @@ impl<'a> Compiler<'a> {
                 None => None,
             }
         };
+        // Whether a place before the position fails with BadPosition: where
+        // a value gives the distance or the entry's size, which overlap
+        // doesn't cover (the user's decision Q-333-1, 2026-12-27), under
+        // overlap:runtime-error, and where the place only checks that the
+        // entry ended in time.
         let ahead = after_previous
             || span.is_some()
             || dist.is_some()
@@ -3664,13 +3669,17 @@ impl<'a> Compiler<'a> {
                 }
                 // Under overlap:overwrite, decoding may go back over
                 // bits already read, as the packet's end, which only the
-                // packet gives, says (the user, 2026-12-27);
-                // under end-self-sized:after-previous the place only
-                // checks that the entry ended in time.
+                // packet gives, says, where the distance back from it is
+                // fixed (the user, 2026-12-27). Where a value gives the
+                // distance, or the entry's size, overlap doesn't cover the
+                // place (the user's decision Q-333-1, 2026-12-27): one
+                // before the position fails with BadPosition under every
+                // reading, as a Seek's does. Under
+                // end-self-sized:after-previous the place only checks
+                // that the entry ended in time.
                 let place = Item::TailSeek(Box::new(TailSeek {
                     back: fixed + bits,
-                    ahead: after_previous
-                        || self.resolve.is("overlap", "runtime-error"),
+                    ahead,
                     spans: span.into_iter().collect(),
                     dists: dist.into_iter().collect(),
                 }));

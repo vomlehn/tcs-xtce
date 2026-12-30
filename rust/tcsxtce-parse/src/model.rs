@@ -4583,8 +4583,10 @@ pub struct TailSeek {
     pub back: i64,
     /// Whether decoding fails with `BadPosition` where the place is
     /// before the current position, rather than reading the bits there
-    /// again: under `--resolve-open overlap:runtime-error`, and where the
-    /// place is only a check that an entry already read ended in time.
+    /// again: where a value gives the distance or the entry's size, which
+    /// `--resolve-open overlap` doesn't cover (the user's decision Q-333-1,
+    /// 2026-12-27), under `overlap:runtime-error`, and where the place is
+    /// only a check that an entry already read ended in time.
     pub ahead: bool,
     /// The bits of entries before the end, when values give them.
     pub spans: Vec<Span>,

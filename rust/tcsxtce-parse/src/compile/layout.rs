@@ -1414,10 +1414,10 @@ pub(crate) enum Overlap {
     /// A location from the start of a container, the previous entry or
     /// the next may place an entry back over bits already placed.
     Location,
-    /// An entry located from the end of a packet whose size varies, with
-    /// bits placed before it, lies over them in a packet too short to
-    /// hold both: the packet's end, which places it, is known only from
-    /// the packet.
+    /// An entry located a fixed distance from the end of a packet whose
+    /// size varies, with bits placed before it, lies over them in a packet
+    /// too short to hold both: the packet's end, which places it, is known
+    /// only from the packet.
     PacketEnd,
 }
 
@@ -1540,10 +1540,12 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
                         go(st, None);
                     }
                 }
-                // An entry located from the end of a packet whose size
-                // varies lies over the bits before it in a packet too
-                // short for both, unless nothing is placed before it, or
-                // it fails at run time under every reading.
+                // An entry located a fixed distance from the end of a
+                // packet whose size varies lies over the bits before it in
+                // a packet too short for both, unless nothing is placed
+                // before it, or it fails at run time under every reading,
+                // as it does where a value gives the distance or its size
+                // (the user's decision Q-333-1, 2026-12-27).
                 Item::TailSeek(t) => {
                     if !t.ahead && st.end != Some(0) {
                         return Some(Overlap::PacketEnd);
@@ -1933,10 +1935,10 @@ impl super::Compiler<'_> {
                      already placed"
                 }
                 Some(Overlap::PacketEnd) => {
-                    "an entry in it is located from the end of the packet, \
-                     whose size varies, with bits placed before it, so \
-                     that in a packet too short to hold both it lies over \
-                     them"
+                    "an entry in it is located a fixed distance from the \
+                     end of the packet, whose size varies, with bits placed \
+                     before it, so that in a packet too short to hold both \
+                     it lies over them"
                 }
                 None => "",
             };

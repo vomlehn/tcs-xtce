@@ -888,8 +888,10 @@ unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <spa
 <tt class="docutils literal">Mark</tt> after the entry and a <tt class="docutils literal">Fill</tt> to the offset from it, at the end
 of the entry list, make the entries after it fit in the offset, and
 <tt class="docutils literal">check_tail</tt> follows the entry to its <tt class="docutils literal">Fill</tt>. A <tt class="docutils literal">TailSeek</tt> is
-<tt class="docutils literal">ahead</tt> only under <tt class="docutils literal"><span class="pre">overlap:runtime-error</span></tt>, and where it only checks
-that an entry already read ended in time; otherwise the runtimes'
+<tt class="docutils literal">ahead</tt> under <tt class="docutils literal"><span class="pre">overlap:runtime-error</span></tt>, where a value gives its
+distance or the entry's size (which <tt class="docutils literal">overlap</tt> doesn't cover: the
+user's decision, 2026-12-27), and where it only checks that an entry
+already read ended in time; otherwise the runtimes'
 <tt class="docutils literal">seek_end_back</tt> moves back over bits already read, as
 <tt class="docutils literal">overlap:overwrite</tt> reads them, and <tt class="docutils literal">may_overlap</tt> takes any such
 <tt class="docutils literal">TailSeek</tt> with bits placed before it as one that may overlap, since

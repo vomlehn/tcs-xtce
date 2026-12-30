@@ -5158,12 +5158,16 @@ Locations
    end the packet on a byte boundary, then the offset's bits as zeros,
    so that decoding finds it there again. Bits that the decoded packet
    had before it are left out, as gaps are. In a packet too short for
-   it and the entries before it, the place lies over their bits, which
-   ``--resolve-open overlap`` decides (`undefined 8`_): ``reject``
-   refuses the document, as the packet's end, known only from the data,
-   can't rule that out unless nothing is placed before the entry;
-   ``overwrite`` reads those bits again; ``runtime-error`` fails with
-   ``BadPosition``. A gap it leaves before it, and the bits after it,
+   it and the entries before it, the place lies over their bits. Where
+   the distance and the entry's size are fixed, ``--resolve-open
+   overlap`` decides (`undefined 8`_): ``reject`` refuses the document,
+   as the packet's end, known only from the data, can't rule that out
+   unless nothing is placed before the entry; ``overwrite`` reads those
+   bits again; ``runtime-error`` fails with ``BadPosition``. Where a
+   value gives the distance or the entry's size, ``overlap`` doesn't
+   cover the place (the user's decision, 2026-12-27): decoding fails
+   with ``BadPosition`` under every reading of it, and no reading
+   refuses the document for it. A gap it leaves before it, and the bits after it,
    are bits no entry occupies, which ``--resolve-open unused-bits``
    decides (`undefined 6`_). The demo's
    ``EndGap`` places ``GapMid`` and ``GapLast`` ``GapLen`` bytes before
@@ -7430,7 +7434,8 @@ Where a packet whose size varies ends, with an entry located from its end
    packet ends after the entries before it. Where the entry, placed back
    from the end of a short packet, would lie over the entries before it,
    ``--resolve-open overlap`` decides, as for any entry placed over bits
-   already placed.
+   already placed, if the distance and the entry's size are fixed; if a
+   value gives either, decoding fails with ``BadPosition``.
 
 Readings of locations from an end, chosen with ``--resolve-open``
    Where XTCE gives a ``containerEnd`` location no meaning

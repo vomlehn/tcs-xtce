@@ -393,11 +393,14 @@ fail; each says how to get the old behaviour back where there is a way.
   158), or for a command's type `command-calibrator` (contradictory 57),
   says. Without a calibrator, such a type is still refused.
   ([#355](https://github.com/vomlehn/tcs-xtce/pull/355))
-- An entry located from the end of a packet whose size varies, with bits
-  placed before it, is now refused under `--resolve-open overlap:reject`,
-  the default, as a packet too short for it and the entries before it
-  puts it over them (undefined 8, in [the issues document][issues]); it
-  was accepted, and such a packet failed with `BadPosition`. Under
+- An entry located a fixed distance from the end of a packet whose size
+  varies, itself of a fixed size, with bits placed before it, is now
+  refused under `--resolve-open overlap:reject`, the default, as a packet
+  too short for it and the entries before it puts it over them
+  (undefined 8, in [the issues document][issues]); it was accepted, and
+  such a packet failed with `BadPosition`. Where a value gives the
+  distance or the entry's size, undefined 8 doesn't cover the place, and
+  such a packet still fails with `BadPosition` under every reading. Under
   `overlap:overwrite`, which `all:tcsxtce-0` gives, decoding now reads
   those bits again, where it failed with `BadPosition`; under
   `overlap:runtime-error` it still fails. Give `overlap:runtime-error`

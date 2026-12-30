@@ -2,9 +2,13 @@
   - ``reject``
   - A packet in which a location may place an entry back over bits already
     placed is rejected, worked out from positions that don't depend on the
-    data, and assumed where they do. An entry located from the end of a
-    packet whose size varies may, unless nothing is placed before it, as a
-    short packet puts it over the entries before it.
+    data, and assumed where they do. An entry located a fixed distance
+    from the end of a packet whose size varies, itself of a fixed size,
+    may, unless nothing is placed before it, as a short packet puts it
+    over the entries before it. Where a value gives the distance or the
+    entry's size, ``overlap`` doesn't cover the place: decoding a packet
+    that puts it over the entries before it fails with ``BadPosition``
+    under every reading, and the document isn't refused for it.
 * -
   - ``overwrite``
   - An entry placed back over bits already placed overwrites them when

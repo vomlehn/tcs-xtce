@@ -288,7 +288,7 @@ VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq
 error:BadSize | -
 VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[2, 4, 6, 8], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="h"} | 0a98c02a001204ab000000020406080401cd00007702680000
 error:BadPosition | -
-error:Unterminated | -
+error:BadPosition | -
 Ordered{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=4, ord_word=13330, ord_raw_segment2=[171, 205]} | 0a99c02a0004123402abcd
 error:BadSize | -
 error:OutOfRange | -

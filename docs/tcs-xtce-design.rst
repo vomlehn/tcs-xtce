@@ -514,8 +514,10 @@ unless ``--resolve-open end-not-last:fit`` lets entries follow it: a
 ``Mark`` after the entry and a ``Fill`` to the offset from it, at the end
 of the entry list, make the entries after it fit in the offset, and
 ``check_tail`` follows the entry to its ``Fill``. A ``TailSeek`` is
-``ahead`` only under ``overlap:runtime-error``, and where it only checks
-that an entry already read ended in time; otherwise the runtimes'
+``ahead`` under ``overlap:runtime-error``, where a value gives its
+distance or the entry's size (which ``overlap`` doesn't cover: the
+user's decision, 2026-12-27), and where it only checks that an entry
+already read ended in time; otherwise the runtimes'
 ``seek_end_back`` moves back over bits already read, as
 ``overlap:overwrite`` reads them, and ``may_overlap`` takes any such
 ``TailSeek`` with bits placed before it as one that may overlap, since

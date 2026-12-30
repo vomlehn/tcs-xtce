@@ -2861,6 +2861,11 @@ impl Compiler<'_> {
                 back.spans.extend(spans);
                 back.dists.extend(dists);
                 back.dists.extend(k_dyn);
+                // A place a value moves fails with BadPosition where it
+                // is before the position, as a Seek's does: overlap
+                // doesn't cover it (the user's decision Q-333-1,
+                // 2026-12-27).
+                back.ahead = t.ahead || varies;
                 Item::TailSeek(Box::new(back))
             }
             _ => unreachable!("a place"),

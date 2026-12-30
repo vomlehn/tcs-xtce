@@ -288,7 +288,7 @@ tm 0a98c02a001202ab000000000001020401cd00007702680000  # vary end: two 4-bit seg
 tm 0a98c02a000d00ab000000000000000100cd0000  # vary end: no segments, no bytes and no text
 tm 0a98c02a001204ab000000123456780401cd00007702680000  # vary end: four segments, the most VaryBlock's 64 bits hold after VaryHead
 tm 0a98c02a000f02ab000000000001020101cd02686900  # vary end: a 1-byte VaryBox, where VaryBytes would overlap VaryBoxHead, which fails
-tm 0a98c02a000f02ab000000000001020100cd03686900  # vary end: a 3-byte VaryText in a packet too short for it, read from bits before it again under overlap:overwrite, runs past the packet's end unterminated
+tm 0a98c02a000f02ab000000000001020100cd03686900  # vary end: a 3-byte VaryText in a packet too short for it, which fails, as a place its size gives from the end is not one overlap:overwrite reads again
 tm 0a99c02a0004123402abcd  # ordered: OrdWord's parts 3 and 4, then part 1, its high byte; two raw OrdRaw segments
 tm 0a99c02a0002567800  # ordered: no OrdRaw segments
 tm 0a99c02a0008567806000000000000  # ordered: an OrdRaw segment count beyond its ValidRange

@@ -365,8 +365,9 @@ fn an_entry_from_the_packets_end_overlaps_as_overlap_says() {
     assert!(why.contains("overlap:reject rejects it"), "{why}");
     assert!(
         why.contains(
-            "container /Sat/P: an entry in it is located from the end of \
-             the packet, whose size varies, with bits placed before it"
+            "container /Sat/P: an entry in it is located a fixed distance \
+             from the end of the packet, whose size varies, with bits \
+             placed before it"
         ),
         "{why}"
     );
@@ -411,6 +412,28 @@ fn an_entry_from_the_packets_end_with_nothing_before_it_cant_overlap() {
             + &from_end("Text", 8)),
     );
     read(&text, "end-self-sized:after-previous,overlap:reject").unwrap();
+}
+
+#[test]
+fn an_entry_a_value_places_from_the_packets_end_fails_on_overlap() {
+    // B ends as many bits before the packet's end as N gives. overlap
+    // doesn't cover a place a value gives (the user's decision Q-333-1,
+    // 2026-12-27), so no reading of it refuses the document; a packet
+    // that puts B back over N fails with BadPosition under every one of
+    // them, overwrite reading nothing again.
+    let text = bytes_doc(
+        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+            + &by_n("B", "containerEnd")),
+    );
+    for overlap in ["reject", "overwrite", "runtime-error"] {
+        let m = read(&text, &format!("overlap:{overlap}")).unwrap();
+        let data = [8, 0x22, 0];
+        let (got, packed) = round_trip(&m, &data, "B").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(34)"), "{overlap}");
+        assert_eq!(packed, data, "{overlap}");
+        let e = round_trip(&m, &[8, 0x22], "B").unwrap_err();
+        assert!(format!("{e:?}").contains("BadPosition"), "{overlap}: {e:?}");
+    }
 }
 
 #[test]
@@ -597,6 +620,33 @@ fn included_entries_values_size_go_back_from_the_next_entry() {
         assert_eq!(got.as_deref(), Some("Int(17)"));
         assert_eq!(packed, data);
     }
+}
+
+#[test]
+fn an_entry_a_value_places_back_from_one_at_the_end_fails_on_overlap() {
+    // A ends N bits before B, the packet's last byte: a place from the
+    // packet's end that a value gives, which overlap doesn't cover (the
+    // user's decision Q-333-1, 2026-12-27). A packet that puts A back
+    // over N fails with BadPosition, where overwrite once read N's bits
+    // again as A.
+    let text = bytes_doc(
+        &(N.to_string() + &by_n("A", "nextEntry") + &from_end("B", 0)),
+    );
+    for overlap in ["overwrite", "runtime-error"] {
+        let m = read(&text, &format!("overlap:{overlap}")).unwrap();
+        let data = [8, 0x11, 0, 0x22];
+        let (got, packed) = round_trip(&m, &data, "A").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(17)"), "{overlap}");
+        assert_eq!(packed, data, "{overlap}");
+        let e = round_trip(&m, &[8, 0, 0x22], "A").unwrap_err();
+        assert!(format!("{e:?}").contains("BadPosition"), "{overlap}: {e:?}");
+    }
+    // reject refuses the document for the gap N gives between A and B,
+    // which a value may make negative, and not for A's place from the
+    // end.
+    let why = read(&text, "overlap:reject").unwrap_err();
+    assert!(why.contains("a location in it may place an entry"), "{why}");
+    assert!(!why.contains("from the end of the packet"), "{why}");
 }
 
 #[test]
