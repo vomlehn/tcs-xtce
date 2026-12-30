@@ -1949,15 +1949,27 @@ location is relative to the start of each copy.
 **Container sizes.** A ``BinaryEncoding`` with a fixed ``SizeInBits`` on
 a container (other than one with a ``BaseContainer``) makes it take
 exactly that many bits. The bits its entries leave are padding:
-encoding writes zeros, and decoding ignores their value but fails with
-``Truncated`` if they are missing. Its entries must fit. When their
-size varies, or the ``SizeInBits`` is a ``DynamicValue``, it is padded
-up to its size at run time, and decoding and encoding fail with
-``BadSize`` if its entries take more. A repeated container's size may
-come only from an earlier entry of the same copy, and each copy is
-padded up to its own: in the demo, each ``SizedRec`` in ``SizedRecs``
-is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever the size of
-its ``PrData``. A repeated container with transform algorithms is the
+encoding writes zeros, and decoding fails with ``Truncated`` if they
+are missing; whether it looks at their value is ``--resolve-open
+unused-bits``'s reading. When its entries' size varies, or the
+``SizeInBits`` is a ``DynamicValue``, it is padded up to its size at run
+time. Entries that may take more bits than the size are read as
+``--resolve-open size-overrun`` says (`reading-incomplete-36`_): by
+default, ``reject``, such a container is refused, a ``DynamicValue``
+size being judged by the least its value can give; under
+``runtime-error``, decoding and encoding fail with ``BadSize`` in a
+packet whose entries do take more; under ``entries-win``, the size is
+only the least the container takes, and one whose entries take more
+ends where they do. Entries that take more than a fixed size in every
+packet are refused under every reading but ``entries-win``, and under
+``entries-win`` so is a container that may take more than its size and
+has an entry located from its end (``referenceLocation="containerEnd"``),
+as the entries after it would move that end. A repeated container's
+size may come only from an earlier entry of the same copy, and each
+copy is padded up to its own: in the demo, each ``SizedRec`` in
+``SizedRecs`` is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever
+the size of its ``PrData``. The demo reads these containers under
+``size-overrun:runtime-error``. A repeated container with transform algorithms is the
 other way about: its size, on the wire, may come only from a value
 read before the copies (see Transform algorithms).
 
@@ -3922,10 +3934,7 @@ Locations from the next entry
    name aren't all of one fixed size (each of the same fixed size, it is
    placed whichever it holds; a string selector, which may name any
    parameter of the mission, makes every parameter one it can name); one
-   located from the next entry when that entry gives its own
-   ``previousEntry`` distance as well and values give one of the two
-   (tcs-xtce can't tell they agree: give the distance in one entry
-   only); one before an entry with an ``IncludeCondition`` located from
+   before an entry with an ``IncludeCondition`` located from
    the end of a packet whose size varies (where it ends when that entry
    is absent isn't known); and one before an
    ``IndirectParameterRefEntry`` located from its container's end, which
@@ -4807,8 +4816,9 @@ Containers
    refused by default, as its own packet would share the size with
    theirs (`reading-ambiguous-9`_). Under ``--resolve-open
    inherited-size:shared`` they share it: its own packet is padded to
-   it when no derived container matches, and each derived packet's
-   entries must fit it too.
+   it when no derived container matches, and each derived packet is
+   padded to it too, its entries read against it as ``--resolve-open
+   size-overrun`` says (`reading-incomplete-36`_).
 
 Error detection
    The ``ErrorDetectCorrect`` of a container's ``BinaryEncoding`` (of a
@@ -5218,12 +5228,18 @@ Locations
    this way when its condition holds; when it doesn't, the entry isn't
    there (the XTCE 1.3 schema's ``IncludeCondition``, line 687), nor is
    its distance: the entry after it is placed as though it weren't in
-   the list. Before an entry located from the entry before it,
-   the distance is the gap between them, and the next entry's own
-   ``previousEntry`` offset, if it gives one, must be the same; where
-   values give either, tcs-xtce can't tell they are, and refuses it (see
-   `Limitations`_). In ``tests/mission/next-entry.xtce``, ``NextBack``
-   ends ``NbA`` ``NbN`` bits before ``NbB``, and ``NextPair`` ends
+   the list. The next entry must have a fixed address: one placed from
+   its container's start or end, or, through a chain of entries located
+   from the next entry, the first after them placed so. One that follows
+   on from the entry before it, with no location or a ``previousEntry``
+   one, gives nothing fixed to count back from, and the document is
+   refused, as CCSDS 660.1-G-2 5.3.2.2.5 (p. 5-5) says ``nextEntry``
+   "needs to be used in conjunction with a fixed address" (the
+   specification and schema leave the point open, and the Green Book
+   settles it). tcs-xtce 0.8.1 and earlier read the distance there as the
+   gap between the two, which contradicts the Green Book. In
+   ``tests/mission/next-entry.xtce``, ``NextBack`` ends ``NbA`` ``NbN``
+   bits before ``NbB``, and ``NextPair`` ends
    ``NpBox``, of
    ``NpA`` and binary data that ``NpN`` sizes, a byte before ``NpB``,
    the packet's last byte; ``NextIndirect`` ends its

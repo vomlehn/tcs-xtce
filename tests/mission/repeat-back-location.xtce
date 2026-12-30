@@ -15,11 +15,10 @@
      2 bytes from its end. EndTail, a packet whose size varies, holds H,
      then two copies of R a byte apart, located 2 bytes from its end.
      NextBack holds H, two copies of R a byte apart, located 2 bytes
-     before T, and T in its last byte, placed from its start. NextGap holds
-     H, two copies of R a byte apart, located 3 bytes before T, which
-     follows them. CellBox, 4 bytes, holds two copies of included
-     container Cell, of C, located a byte from its end. DynBox, 6 bytes,
-     holds N, then N copies of D, located 2 bytes from its end. -->
+     before T, and T in its last byte, placed from its start. CellBox, 4
+     bytes, holds two copies of included container Cell, of C, located a
+     byte from its end. DynBox, 6 bytes, holds N, then N copies of D,
+     located 2 bytes from its end. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Back">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -84,21 +83,6 @@
               <FixedValue>56</FixedValue>
             </LocationInContainerInBits>
           </ParameterRefEntry>
-        </EntryList>
-      </SequenceContainer>
-      <SequenceContainer name="NextGap">
-        <EntryList>
-          <ParameterRefEntry parameterRef="H"/>
-          <ParameterRefEntry parameterRef="R">
-            <LocationInContainerInBits referenceLocation="nextEntry">
-              <FixedValue>24</FixedValue>
-            </LocationInContainerInBits>
-            <RepeatEntry>
-              <Count><FixedValue>2</FixedValue></Count>
-              <Offset><FixedValue>8</FixedValue></Offset>
-            </RepeatEntry>
-          </ParameterRefEntry>
-          <ParameterRefEntry parameterRef="T"/>
         </EntryList>
       </SequenceContainer>
       <SequenceContainer name="Cell">

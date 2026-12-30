@@ -873,6 +873,38 @@ pub(crate) fn dyn_units(b: &DynSize, rng: &(BigInt, BigInt), cap: i64) -> i64 {
     ((fl as i64) / b.unit).min(cap)
 }
 
+/// Finds the least size or count a DynSize gives, the counterpart of
+/// [`dyn_units`].
+///
+/// # Arguments
+///
+/// * `b`   - The DynSize.
+/// * `rng` - The range (lo, hi) of the value it adjusts.
+///
+/// # Returns
+///
+/// The least whole `(slope * x + intercept) / unit` for x in `rng`, at
+/// least 0; 0 where it subtracts another value (`minus`) or the range
+/// isn't finite, the least it can be.
+pub(crate) fn dyn_least(b: &DynSize, rng: &(BigInt, BigInt)) -> i64 {
+    if b.minus.is_some() {
+        return 0;
+    }
+    // As in dyn_units, the range's ends are far inside a double's.
+    let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);
+    let bot = (b.slope * f(&rng.0)).min(b.slope * f(&rng.1)) + b.intercept;
+    if !bot.is_finite() || bot <= 0.0 {
+        return 0;
+    }
+    // A size that isn't a whole number of units fails, so the least
+    // that succeeds is the next whole one.
+    let units = (bot / b.unit as f64).ceil();
+    if units >= 9.0e18 {
+        return i64::MAX;
+    }
+    units as i64
+}
+
 /// Finds the most bits a value of a type occupies.
 ///
 /// # Arguments

@@ -410,6 +410,15 @@ fail; each says how to get the old behaviour back where there is a way.
   fill its distance exactly now end at the packet's end, as decoding and
   encoding place them, where `check-span:reject` took up to a byte of
   padding to follow them and refused the document.
+- A container whose entries may take more bits than its
+  `BinaryEncoding`/`SizeInBits`, which 0.8.1 read, failing with `BadSize`
+  in a packet whose entries did, is refused by default under the new
+  `--resolve-open size-overrun` (incomplete 36, in
+  [the issues document][issues]); a `DynamicValue` size is judged by
+  the least its value can give. Give `size-overrun:runtime-error`, or
+  `all:tcsxtce-0`, for the old behaviour. Entries that take more than a
+  fixed size in every packet are refused as before, now as unsupported
+  rather than invalid, the message naming `size-overrun:entries-win`.
 
 ### Added
 
@@ -909,6 +918,13 @@ fail; each says how to get the old behaviour back where there is a way.
   value, and a `MathOperationCalibrator` that uses it is refused as a
   loop, as it computes that value.
   ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
+- `--resolve-open size-overrun:entries-win` (incomplete 36, in
+  [the issues document][issues]) makes a container's `SizeInBits` the
+  least it takes: one whose entries take more ends where they do, in
+  decoding and encoding alike, in the generated Rust, C and Python and
+  the run-time codec. A container with an entry located from its end
+  (`referenceLocation="containerEnd"`) whose entries may take more than
+  its size is refused under it.
 
 ### Fixed
 
@@ -943,6 +959,15 @@ branch since are left out.
   `interlock-progress-queued` (contradictory 93). Fix the document, or
   give `--skip-unsupported` to leave out what holds it.
 
+- An entry located from the next entry (`referenceLocation="nextEntry"`)
+  whose next entry has no fixed address of its own, following on from the
+  entries before it with no location or a `previousEntry` one, was placed
+  with the distance as the gap between the two. CCSDS 660.1-G-2 5.3.2.2.5
+  says a nextEntry location needs a fixed address to count back from, so
+  such a document is now refused as an issue in the document: locate the
+  next entry from its container's start or end. The test mission
+  `tests/mission/repeat-back-location.xtce` loses its `NextGap` packet,
+  which relied on the old reading.
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for
   its answer for the rest of the call, and the monitor kept every value's

@@ -101,7 +101,7 @@ fn from_end(name: &str, bits: i64) -> String {
 /// # Arguments
 ///
 /// * `name`      - The parameter.
-/// * `reference` - `containerStart` or `nextEntry`.
+/// * `reference` - `containerStart`, `nextEntry` or `previousEntry`.
 /// * `bits`      - The bits from there.
 ///
 /// # Returns
@@ -519,33 +519,35 @@ fn a_self_sized_entry_before_the_next_is_read_on_request() {
     assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
 }
 
+/// The start of the refusal of an entry located from the next entry
+/// whose next entry has no fixed address of its own, as 660.1-G-2
+/// 5.3.2.2.5 requires one (the user's decision Q215, 2026-12-22).
+const NO_FIXED: &str = "an entry located from the next entry \
+    (referenceLocation=\"nextEntry\"), where the next entry has no fixed \
+    address of its own";
+
 #[test]
-fn a_self_sized_entry_before_one_that_follows_it_is_read_alike() {
-    // B follows Text, so nothing places B but Text's end, and Text starts
-    // after N under every reading of next-self-sized (undefined 55): the
-    // 8 bits are the gap between them, whatever Text's size, and
-    // next-self-sized:reject has nothing to refuse.
+fn a_self_sized_entry_before_one_that_follows_it_is_refused() {
+    // B follows Text with no location of its own, so Text's location has
+    // nothing fixed to count back from: refused under every reading of
+    // next-self-sized (undefined 55). tcs-xtce read the 8 bits as the gap
+    // between them before.
     let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
         + &located("Text", "nextEntry", 8)
         + r#"<ParameterRefEntry parameterRef="B"/>"#));
-    let data = [1, b'h', b'i', 0, 0, 0x33];
     for reading in ["next-self-sized:reject", "next-self-sized:after-previous"]
     {
-        let m = read(&text, reading).unwrap();
-        let (got, packed) = round_trip(&m, &data, "Text").unwrap();
-        assert_eq!(got.as_deref(), Some("hi"), "{reading}");
-        assert_eq!(packed, data, "{reading}");
-        let (got, _) = round_trip(&m, &data, "B").unwrap();
-        assert_eq!(got.as_deref(), Some("Int(51)"), "{reading}");
+        let why = read(&text, reading).unwrap_err();
+        assert!(why.contains(NO_FIXED), "{reading}: {why}");
     }
 }
 
 #[test]
 fn a_next_entry_location_is_warned_of() {
     let text = doc(&(located("A", "nextEntry", 0)
-        + r#"<ParameterRefEntry parameterRef="N"/>"#
+        + &located("N", "containerStart", 8)
         + &located("B", "nextEntry", 0)
-        + r#"<ParameterRefEntry parameterRef="Text"/>"#));
+        + &located("D", "containerStart", 24)));
     let m = read(&text, "").unwrap();
     let w: Vec<_> = m
         .warnings()
@@ -563,17 +565,13 @@ const N: &str = r#"<ParameterRefEntry parameterRef="N"/>"#;
 const B: &str = r#"<ParameterRefEntry parameterRef="B"/>"#;
 
 #[test]
-fn a_distance_a_value_gives_is_left_before_the_next_entry() {
-    // Before, a distance from the next entry that a value gives was
-    // refused.
-    let m = read(&(doc(&(N.to_string() + &by_n("A", "nextEntry") + B))), "")
-        .unwrap();
-    // A ends N bits before B.
-    for data in [&[8, 0x11, 0, 0x22][..], &[0, 0x11, 0x22]] {
-        let (got, packed) = round_trip(&m, data, "B").unwrap();
-        assert_eq!(got.as_deref(), Some("Int(34)"));
-        assert_eq!(packed, data);
-    }
+fn a_distance_a_value_gives_before_an_entry_that_follows_on_is_refused() {
+    // B follows A with no location of its own: A's location, N bits
+    // before B, has nothing fixed to count back from. tcs-xtce read it as
+    // a gap of N bits before.
+    let why = read(&(doc(&(N.to_string() + &by_n("A", "nextEntry") + B))), "")
+        .unwrap_err();
+    assert!(why.contains(NO_FIXED), "{why}");
 }
 
 #[test]
@@ -681,12 +679,16 @@ fn a_chain_of_entries_goes_back_from_the_first_placed_otherwise() {
 }
 
 #[test]
-fn two_distances_where_a_value_gives_one_are_refused() {
-    let text = doc(&(N.to_string()
-        + &located("A", "nextEntry", 8)
-        + &by_n("B", "previousEntry")));
-    let why = read(&text, "").unwrap_err();
-    assert!(why.contains("give the distance in one entry only"), "{why}");
+fn an_entry_located_from_the_one_before_it_is_no_fixed_address() {
+    // B is located from A's end, and A from B's start: neither has a
+    // fixed address, so A's location is refused, whether a value gives
+    // B's distance or not. tcs-xtce once took them as one gap, when both
+    // were fixed and agreed.
+    for b in [by_n("B", "previousEntry"), located("B", "previousEntry", 8)] {
+        let text = doc(&(N.to_string() + &located("A", "nextEntry", 8) + &b));
+        let why = read(&text, "").unwrap_err();
+        assert!(why.contains(NO_FIXED), "{why}");
+    }
 }
 
 /// Gives a ParameterRefEntry located from the next entry, there only when
@@ -732,20 +734,13 @@ fn a_conditional_entry_goes_back_from_one_from_the_start() {
 }
 
 #[test]
-fn a_conditional_entrys_distance_is_left_only_when_it_is_there() {
-    // B follows A, 8 bits on, when A is there, and N when it isn't.
-    let text = doc(&(N.to_string()
-        + &located_if_n("A", 8)
-        + r#"<ParameterRefEntry parameterRef="B"/>"#));
-    let m = read(&text, "").unwrap();
-    let data = [1, 0x11, 0, 0x22];
-    let (got, packed) = round_trip(&m, &data, "A").unwrap();
-    assert_eq!(got.as_deref(), Some("Int(17)"));
-    assert_eq!(packed, data);
-    let data = [0, 0x22];
-    let (got, packed) = round_trip(&m, &data, "B").unwrap();
-    assert_eq!(got.as_deref(), Some("Int(34)"));
-    assert_eq!(packed, data);
+fn a_conditional_entry_before_one_that_follows_on_is_refused() {
+    // B follows A with no location of its own, so A's location has
+    // nothing fixed to count back from, whether A is there or not.
+    // tcs-xtce left the 8 bits only when A was there before.
+    let text = doc(&(N.to_string() + &located_if_n("A", 8) + B));
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains(NO_FIXED), "{why}");
 }
 
 #[test]

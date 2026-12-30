@@ -13,11 +13,13 @@
 # they change. RBL_RES names the readings of the other issues the mission
 # reaches: the Count is the number of copies (contradictory 15), a value
 # is given for each copy (ambiguous 107), gaps go unchecked
-# (undefined 6), and an entry placed from the packet's end over the
-# entries before it fails with BadPosition (undefined 8).
+# (undefined 6), an entry placed from the packet's end over the
+# entries before it fails with BadPosition (undefined 8), and entries
+# that run past their container's size fail with BadSize (incomplete 36).
 RBL      := tests/mission/repeat-back-location.xtce
 RBL_RES  := repeat-count:count-all,repeat-encode:each-copy,$\
-            unused-bits:unchecked,overlap:runtime-error
+            unused-bits:unchecked,overlap:runtime-error,$\
+            size-overrun:runtime-error
 RBL_ERR  := tests/mission/repeat-back-location.stderr
 RBL_GEN  := rust/tests/mission/repeat_back_last.rs \
             rust/tests/mission/repeat_back_first.rs

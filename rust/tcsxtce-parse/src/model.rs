@@ -5155,8 +5155,14 @@ pub struct Fill {
     pub size: Count,
     /// The container, for the message.
     pub container: String,
+    /// Whether entries may run past the size, which is then only the
+    /// least the container takes (`--resolve-open size-overrun:
+    /// entries-win`, incomplete 36): the container ends where they do,
+    /// with no padding. Otherwise entries that run past it fail with
+    /// BadSize.
+    pub floor: bool,
 }
-value_record!(Fill, "Fill", [start, size, container]);
+value_record!(Fill, "Fill", [start, size, container, floor]);
 
 impl Fill {
     /// Gives the most the size can be.

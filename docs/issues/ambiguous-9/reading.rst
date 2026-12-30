@@ -8,7 +8,10 @@
    inherited-size:reject``), as its own packet may take the size alone or
    share it with theirs; ``inherited-size:shared`` shares it: its own
    packet is padded to the size when no derived container matches, and
-   each derived container's packet is padded to it too, its entries
-   having to fit (see Containers under `Supported XTCE`_). A third
-   reading, ``inherited-size:own-packet``, in which the size is its own
-   packet's alone, is planned (see `Not implemented`_).
+   each derived container's packet is padded to it too (see Containers
+   under `Supported XTCE`_). A third reading,
+   ``inherited-size:own-packet``, in which the size is its own packet's
+   alone, is planned (see `Not implemented`_). Entries that take fewer
+   bits than the size are padded up to it; entries that may take more
+   are `incomplete 36`_, read as ``--resolve-open size-overrun`` says
+   (`reading-incomplete-36`_).
