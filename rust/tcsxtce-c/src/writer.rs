@@ -962,11 +962,13 @@ pub fn xtce_pk_patch_checksum_skip<'a>(
 /// * `bits`  - The checksum field's size in bits.
 /// * `le`    - Whether the checksum field is little endian.
 /// * `f`     - The checksum field, for the error.
+/// * `alg`   - The custom algorithm, for the error.
 ///
 /// # Returns
 ///
-/// 0, `XTCE_PK_NO_ALGORITHM` when `fn_` is NULL, or an error from
-/// `xtce_pk_write_be_or_le`.
+/// 0, `XTCE_PK_NO_ALGORITHM` when `fn_` is NULL,
+/// `XTCE_PK_CHECKSUM_FAILED`, naming `f` and `alg`, when it returns
+/// false, or an error from `xtce_pk_write_be_or_le`.
 #[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_patch_checksum_ctx<'a>(
@@ -979,10 +981,12 @@ pub fn xtce_pk_patch_checksum_ctx<'a>(
     bits: c_uint,
     le: bool,
     f: Name,
+    alg: Name,
 ) -> c_int {
     let mut sum = 0;
     let got = checksum::compute_ctx(fn_, ctx, &w.buf[..], start, end);
-    let code = crate::error::give(w.err.as_deref_mut(), got, f, &mut sum);
+    let code =
+        checksum::answer_ctx(got, f, alg, w.err.as_deref_mut(), &mut sum);
     if code != 0 {
         return code;
     }

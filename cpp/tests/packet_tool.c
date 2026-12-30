@@ -139,10 +139,12 @@ static char text[8192];
 
 /** The IsEven criterion: whether HkA is even.
  *
- * @param in  The inputs.
- * @return    Whether it is. */
-static bool is_even(const demo_is_even_inputs* in) {
-	return in->hk_a % 2 == 0;
+ * @param in   The inputs.
+ * @param out  Receives whether it is.
+ * @return     True: it can always say. */
+static bool is_even(const demo_is_even_inputs* in, bool* out) {
+	*out = in->hk_a % 2 == 0;
+	return true;
 }
 
 /** Reads a Constant's text as a number.
@@ -185,10 +187,12 @@ static bool min_max(const demo_min_max_inputs* in, double* out) {
 
 /** The Bands alarm: HkA's level, in bands of 50.
  *
- * @param in  The inputs.
- * @return    The level. */
-static int bands(const demo_bands_inputs* in) {
-	return in->a / 50;
+ * @param in   The inputs.
+ * @param out  Receives the level.
+ * @return     True: it can always give one. */
+static bool bands(const demo_bands_inputs* in, uint8_t* out) {
+	*out = (uint8_t)(in->a / 50);
+	return true;
 }
 
 /** The Total algorithm: the sum of its inputs, b as 1000 when it is
@@ -217,12 +221,16 @@ static bool total(const demo_total_inputs* in, double* out) {
  * @param data   The packet.
  * @param start  The first bit checked; only whole bytes count.
  * @param end    The bit after the last one checked.
- * @return       Twice the sum of the bytes from start / 8 to end / 8. */
-static uint64_t twice(const uint8_t* data, size_t start, size_t end) {
+ * @param out    Receives twice the sum of the bytes from start / 8 to
+ *               end / 8.
+ * @return       True: it can always compute it. */
+static bool twice(const uint8_t* data, size_t start, size_t end,
+		  uint64_t* out) {
 	uint64_t sum = 0;
 	size_t i;
 	for (i = start / 8; i < end / 8; ++i) sum += data[i];
-	return 2 * sum;
+	*out = 2 * sum;
+	return true;
 }
 
 /* The demo's transforms: Expand doubles every byte, Shrink takes every
@@ -503,6 +511,7 @@ static void print_hex(const uint8_t* b, size_t n) {
 		xtce_pk_error err;                                          \
 		size_t out_len;                                             \
 		size_t n_monitored = 0;                                     \
+		size_t n_alarms = 0, n_valid = 0, n_outputs = 0;            \
 		size_t before = ALLOCATIONS();                              \
 		int failed;                                                 \
 		type##_init(&packet);                                       \
@@ -537,16 +546,23 @@ static void print_hex(const uint8_t* b, size_t n) {
 		} else {                                                    \
 			print_hex(output, out_len);                         \
 		}                                                           \
-		if (type##_monitor(&packet, &mon, now, monitored,          \
+		if (type##_monitor(&packet, &mon, now, monitored,           \
 				   &n_monitored, &err)) {                   \
 			fprintf(stderr, "monitoring failed: %s\n",          \
 				xtce_pk_error_kind(err.code));              \
 			exit(1);                                            \
 		}                                                           \
-		print_alarms(alarms, type##_alarms(&packet, alarms),        \
-			     n_monitored);                                  \
-		print_validity(type##_validity(&packet, validity));         \
-		print_outputs(type##_algorithms(&packet, outputs));         \
+		if (type##_alarms(&packet, alarms, &n_alarms, &err)         \
+		    || type##_validity(&packet, validity, &n_valid, &err)   \
+		    || type##_algorithms(&packet, outputs, &n_outputs,      \
+					 &err)) {                           \
+			fprintf(stderr, "judging failed: %s\n",             \
+				xtce_pk_error_kind(err.code));              \
+			exit(1);                                            \
+		}                                                           \
+		print_alarms(alarms, n_alarms, n_monitored);                \
+		print_validity(n_valid);                                    \
+		print_outputs(n_outputs);                                   \
 		printf("\n");                                               \
 	} while (0)
 

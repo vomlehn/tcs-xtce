@@ -380,6 +380,74 @@ fail; each says how to get the old behaviour back where there is a way.
     `tcsxtce.packet.FrameSync` takes `stream` and `inverter` names.
 
   ([#353](https://github.com/vomlehn/tcs-xtce/pull/353))
+- The functions of a custom criterion, a CustomAlarm, a custom checksum
+  and a CustomStream's DecodingAlgorithm can now report that they can't
+  answer, and that is an error naming the algorithm, never a false, a
+  level or a checksum made up in its place: `CriterionFailed`,
+  `AlarmFailed` (naming the value too), `ChecksumFailed` (naming the
+  checksum field too) and `DecodeFailed` (naming the stream too). A
+  custom alarm's level above 5, which was taken as 5, is now the error
+  `AlarmLevel`; one whose function isn't set still gives 0. Decoding and
+  encoding fail where such a criterion or checksum is; `alarms()` and
+  `monitor()` judge the other values, giving the failed one no level,
+  and return the first error; `validity()` and `algorithms()` fail; a
+  stream stops, as for an InvertAlgorithm. The hooks' signatures change,
+  so a program that supplies one must change with them; the next
+  version is 0.9:
+  - Rust: generated hooks of a criterion return `Option<bool>`, of an
+    alarm `Option<u8>` and of a checksum `Option<u64>`, `None` for no
+    answer, and a DecodingAlgorithm `bool`, false when it can't decode;
+    a generated packet's `alarms()` returns `pk::Result<()>`, and its
+    `validity()` and `algorithms()` a `pk::Result` of what they gave.
+    The runtime's `Checksum::Custom` takes the algorithm's name after
+    its function, which returns `Option<u64>`, as do
+    `BitReader::checksum_by` and `Writer::checksum_by` and
+    `patch_checksum_by`, which take the field's and the algorithm's
+    names; `StreamDecode` returns `bool`. The run-time codec's
+    `Algorithm::criterion`, `alarm`, `checksum`, `checksum_in`,
+    `stream_decode` and `stream_decode_in` take functions of the same
+    returns; `Mission::alarms`, `set_alarms`, `monitor_alarms`,
+    `validity`, `judge` and `derived` return these errors, and
+    `StreamError::why` is a `StreamFault`: `Invert`, the `InvertError`
+    it was, or `Decode`.
+  - C and C++: the error codes `XTCE_PK_CRITERION_FAILED` (35) to
+    `XTCE_PK_DECODE_FAILED` (39). Generated hooks return `bool`, true
+    when they answer, their answer going through a last out-parameter:
+    a criterion's `bool* out`, an alarm's `uint8_t* out` and a
+    checksum's `uint64_t* out` (`xtce_pk_checksum_fn` and
+    `xtce_pk_checksum_ctx_fn`); `xtce_pk_stream_decode_fn` and a
+    DecodingAlgorithm's typedef return `bool` too. A generated packet's
+    `T_alarms`, `T_validity` and `T_algorithms` return an `XTCE_PK_`
+    code, taking `size_t* n` for the count they gave and an
+    `xtce_pk_error* err`, as `T_monitor` does. `xtce_pk_checksum_spec`
+    gains `custom_name`, and `xtce_pk_read_checksum_ctx` and
+    `xtce_pk_patch_checksum_ctx` the algorithm's name. The run-time
+    codec's `xtce_dyn_criterion_fn`, `xtce_dyn_alarm_fn`,
+    `xtce_dyn_checksum_fn` and `xtce_dyn_checksum_in_fn` return `bool`
+    with an out-parameter, and its stream decoders `bool`; a stream
+    stopped by its decoder gives `XTCE_DYN_ERROR_DECODE` (87), and an
+    `AlarmLevel` error's level is in the result's `got_i`.
+  - Python: a function in `HOOKS` of a generated module, or given to
+    `Mission.set_algorithm`, returns `None` for no answer (a
+    DecodingAlgorithm too); each error is a `PacketError` of that kind,
+    raised, and the one `alarms()` or `monitor()` raises, and the run-time
+    codec's `Mission.alarms`, `set_alarms` and `monitor_alarms` too,
+    holds in its attribute `levels` the list it would have returned. In
+    generated Python a criterion's `None` was taken as false and an
+    alarm level outside 0 to 5 as the nearer of them; in both, a
+    DecodingAlgorithm's `None` was taken as no bytes, and a criterion's,
+    alarm's or checksum's `None` that wasn't taken so was a `TypeError`.
+    An alarm level below 0 or above 255 is now a `ValueError`, as an
+    InvertAlgorithm's answer is. A generated packet's custom checksum is
+    given to the runtime's `checksum` as `("custom", function,
+    algorithm)`.
+  - Generated C and Python under `--resolve-open
+    validity-effect:withhold`, for a value with both its own
+    ValidityCondition and an alarm, read the value in its own alarm
+    through that condition, as withheld; they read it as it is now, as
+    the generated Rust does. In Python a condition that couldn't be
+    evaluated so stopped `alarms()` before the other values were judged.
+
 - An integer type, a parameter's or an argument's, held in a
   `FloatDataEncoding` with a calibrator, a `DefaultCalibrator` or a
   `ContextCalibratorList`, is now accepted, where it was refused with

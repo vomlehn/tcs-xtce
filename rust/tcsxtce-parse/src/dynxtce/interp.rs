@@ -257,6 +257,40 @@ fn at<'a>(
     }
 }
 
+/// Names the field of a runtime error, by its number in the plan, and,
+/// when the error is a custom algorithm's failure, the algorithm.
+///
+/// # Arguments
+///
+/// * `plan`  - The plan, which numbers the names.
+/// * `field` - The field or container.
+/// * `hook`  - The custom algorithm the call ran, or `None`.
+///
+/// # Returns
+///
+/// What makes the error.
+fn at_hook<'a>(
+    plan: &'a Plan,
+    field: &'a str,
+    hook: Option<Shared<Hook>>,
+) -> impl Fn(PacketError) -> CodecError + 'a {
+    move |error| {
+        let detail = match (&error, hook) {
+            (
+                PacketError::ChecksumFailed { .. }
+                | PacketError::CriterionFailed { .. },
+                Some(h),
+            ) => plan.hook_id(h.index()),
+            _ => NO_DETAIL,
+        };
+        CodecError {
+            error,
+            field: plan.name_id(field),
+            detail,
+        }
+    }
+}
+
 // --- what can be run ---------------------------------------------------
 
 /// Defines a function that gives the runtime's plain function for a hook
@@ -2702,6 +2736,17 @@ pub trait Look {
         let _ = id;
     }
 
+    /// Notes the first custom algorithm whose function reported that it
+    /// can't answer (a criterion's, giving a `CriterionFailed`), so that
+    /// the error can name it; values that keep no such note forget it.
+    ///
+    /// # Arguments
+    ///
+    /// * `hook` - The index of its hook among the model's hooks.
+    fn note_hook(&self, hook: usize) {
+        let _ = hook;
+    }
+
     /// Says whether packing waives a criterion: an ArgumentAssignment's,
     /// whose argument a block's step gives a value of its own under
     /// `--resolve-open block-step-override:step` (undefined 60). A waived
@@ -2790,6 +2835,10 @@ pub struct Values {
     /// of it fails the packet, as [`Look::note_unset`] notes it; set
     /// once, from a shared reference, and so a OnceLock.
     unset: std::sync::OnceLock<i64>,
+    /// The index of the hook of the first custom algorithm whose function
+    /// reported that it can't answer, as [`Look::note_hook`] notes it;
+    /// set once, from a shared reference, and so a OnceLock.
+    failed_hook: std::sync::OnceLock<usize>,
     /// The criteria packing waives, as [`Look::waived`] says: empty but
     /// while a block's step is packed.
     waived: Vec<Waiver>,
@@ -3012,6 +3061,7 @@ impl Values {
             rules: Rules::default(),
             refused: std::sync::OnceLock::new(),
             unset: std::sync::OnceLock::new(),
+            failed_hook: std::sync::OnceLock::new(),
             waived: Vec::new(),
         }
     }
@@ -3031,6 +3081,7 @@ impl Values {
         self.rules = rules;
         self.refused.take();
         self.unset.take();
+        self.failed_hook.take();
     }
 
     /// Sets the criteria packing waives (see [`Look::waived`]), replacing
@@ -3077,6 +3128,17 @@ impl Values {
     /// The number of its Local, or `None` if there was none.
     pub(crate) fn unset_read(&self) -> Option<i64> {
         self.unset.get().copied()
+    }
+
+    /// Gives the first custom algorithm whose function reported that it
+    /// can't answer since the values were last readied.
+    ///
+    /// # Returns
+    ///
+    /// The index of its hook among the model's hooks, or `None` if there
+    /// was none.
+    pub(crate) fn failed_hook(&self) -> Option<usize> {
+        self.failed_hook.get().copied()
     }
 
     /// Takes a value's storage out, to fill it in place.
@@ -3285,6 +3347,11 @@ impl Look for Values {
         let _ = self.unset.set(id);
     }
 
+    fn note_hook(&self, hook: usize) {
+        // Only the first is kept: it stopped the packet.
+        let _ = self.failed_hook.set(hook);
+    }
+
     fn waived(&self, criterion: usize) -> bool {
         self.waived.iter().any(|w| w.criterion == criterion)
     }
@@ -3334,6 +3401,10 @@ impl Look for With<'_> {
 
     fn note_unset(&self, id: i64) {
         self.base.note_unset(id)
+    }
+
+    fn note_hook(&self, hook: usize) {
+        self.base.note_hook(hook)
     }
 
     fn waived(&self, criterion: usize) -> bool {
@@ -3707,8 +3778,14 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
             let c = c.get(vals.recs());
             let f = vals.hooks().get(c.hook.get(vals.recs()))?;
             match f {
+                // One that can't say fails, naming the algorithm.
                 Algorithm::Criterion(f) => {
-                    with_inputs(&c.hook, &c.inputs, vals, |x| f(x))
+                    with_inputs(&c.hook, &c.inputs, vals, |x| f(x))?.ok_or_else(
+                        || {
+                            vals.note_hook(c.hook.index());
+                            PacketError::CriterionFailed { algorithm: F }
+                        },
+                    )
                 }
                 _ => Err(PacketError::NoAlgorithm { name: F }),
             }
@@ -4035,7 +4112,8 @@ fn checksum_spec(
             Spec::Custom(h) => match vals.hooks().get(h.get(vals.recs()))? {
                 Algorithm::Checksum(f) => {
                     let a = funcs::checksum(Some(f));
-                    return Ok((C::Custom(a.f.expect("an adapter")), Some(a)));
+                    let f = a.f.expect("an adapter");
+                    return Ok((C::Custom(f, F), Some(a)));
                 }
                 _ => return Err(PacketError::NoAlgorithm { name: F }),
             },
@@ -4045,7 +4123,7 @@ fn checksum_spec(
 }
 
 /// The plain function the runtime takes for a custom checksum.
-type CustomSum = fn(&[u8], usize, usize) -> u64;
+type CustomSum = fn(&[u8], usize, usize) -> Option<u64>;
 
 /// Gives the hook of a check's custom checksum, which [`call_hook`]
 /// calls.
@@ -4288,6 +4366,9 @@ pub struct Plan {
     /// `input NAME of the algorithm ALGORITHM`, in order, by the index of
     /// its hook among the model's hooks, for a refused input.
     input_ids: HashMap<usize, Vec<u32>>,
+    /// The number of the name of each custom algorithm, by the index of
+    /// its hook among the model's hooks, for an error naming it.
+    hook_ids: HashMap<usize, u32>,
     /// Whether decoding checks that the bits no entry occupies are zero,
     /// as `--resolve-open unused-bits:must-be-zero` asks.
     pub check_unused: bool,
@@ -4501,6 +4582,7 @@ impl Plan {
             forward_ids: HashMap::new(),
             group_ids: HashMap::new(),
             input_ids: HashMap::new(),
+            hook_ids: HashMap::new(),
             check_unused: false,
             check_fixed: false,
             check_excluded: true,
@@ -4526,7 +4608,8 @@ impl Plan {
         };
         for h in hooks {
             let hk = h.get(recs);
-            p.register(&hk.name);
+            let id = p.register(&hk.name);
+            p.hook_ids.insert(h.index(), id);
             let ids = hk
                 .inputs
                 .iter()
@@ -4576,9 +4659,13 @@ impl Plan {
             // And those it has only as the packet, such as the Require
             // that fails one that can't be checked alone (undefined 178).
             p.register_items(&m.own_items, recs);
-            // A value whose alarm a monitor can't judge is named.
+            // A value whose alarm a monitor can't judge is named, as is an
+            // output whose inputs can't be told withheld or not.
             for site in &m.alarms {
                 p.register(&site.xtce);
+            }
+            for alg in &m.algorithms {
+                p.register(alg.output_name());
             }
             p.find_arms(&m.items, recs);
             let saved = most_overlay_bytes(&m.items, recs);
@@ -4898,6 +4985,21 @@ impl Plan {
             .and_then(|v| v.get(taken))
             .copied()
             .unwrap_or(NO_DETAIL)
+    }
+
+    /// Gives the number of the name of a custom algorithm, as
+    /// [`Plan::name`] gives it.
+    ///
+    /// # Arguments
+    ///
+    /// * `hook` - The index of the algorithm's hook among the model's
+    ///            hooks.
+    ///
+    /// # Returns
+    ///
+    /// The number; 0, which names "?", for an algorithm not known.
+    pub(crate) fn hook_id(&self, hook: usize) -> u32 {
+        self.hook_ids.get(&hook).copied().unwrap_or(0)
     }
 
     /// Gives the number of the name of a custom algorithm's input, as
@@ -5581,7 +5683,7 @@ impl Dec<'_, '_, '_> {
             &self.ws.vals,
             &self.r,
             pick!(ChecksumIn),
-            |r, g, i| Ok(r.checksum_by(|d, s, e| g(i, d, s, e), start, end)),
+            |r, g, i| r.checksum_by(|d, s, e| g(i, d, s, e), start, end, F, F),
             |r| {
                 Ok(checksum_spec(&c.spec, &self.ws.vals).and_then(|k| {
                     r.checksum_skip(&k.0, start, end, skip, skip_bits, F)
@@ -5589,7 +5691,7 @@ impl Dec<'_, '_, '_> {
             },
         )
         .and_then(|x| x)
-        .map_err(at(self.plan, &l.name))?;
+        .map_err(at_hook(self.plan, &l.name, sum_hook(c)))?;
         let value = match self.ws.vals.val(l.id) {
             Some(Val::Int(v)) => Some(*v as u64),
             // A wider field holds the value with zeros above it.
@@ -8698,7 +8800,7 @@ impl Enc<'_, '_> {
             pick!(ChecksumIn),
             |w, g, i| {
                 let f = |d: &[u8], s, e| g(i, d, s, e);
-                w.patch_checksum_by(f, start, end, at_, bits, le)
+                w.patch_checksum_by(f, start, end, at_, bits, le, F, F)
             },
             |w| {
                 Ok(checksum_spec(&c.spec, vals).and_then(|k| {
@@ -8709,7 +8811,7 @@ impl Enc<'_, '_> {
             },
         )
         .and_then(|x| x)
-        .map_err(at(self.plan, &l.name))
+        .map_err(at_hook(self.plan, &l.name, sum_hook(c)))
     }
 
     /// Puts the checksum of a late check into its transformed data, which

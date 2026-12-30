@@ -7,7 +7,10 @@ use safer_ffi::prelude::*;
 use tcsxtce::flat;
 use tcsxtce::packet::{self, Checksum, PacketError, Result};
 
-use crate::error::{give, xtce_pk_error, Name, FIELD, XTCE_PK_NO_ALGORITHM};
+use crate::error::{
+    give, xtce_pk_error, Name, FIELD, XTCE_PK_CHECKSUM_FAILED,
+    XTCE_PK_NO_ALGORITHM,
+};
 
 /// A CRC, `XTCE_PK_CRC`.
 pub const XTCE_PK_CRC: c_int = 0;
@@ -64,15 +67,18 @@ pub const XTCE_PK_TAIL_PAD_BACK: c_int = 2;
 /// Bits left over taken in the order they come (`leave`).
 pub const XTCE_PK_TAIL_LEAVE: c_int = 3;
 
-/// A custom checksum: the value of the bits from `start` to `end` of the
-/// packet at `data`.
+/// A custom checksum: stores the value of the bits from `start` to `end`
+/// of the packet at `data` in `*out` and returns true, or returns false
+/// if it can't compute it, which fails the packet with
+/// `XTCE_PK_CHECKSUM_FAILED`.
 pub type xtce_pk_checksum_fn =
-    Option<extern "C" fn(*const u8, usize, usize) -> u64>;
+    Option<extern "C" fn(*const u8, usize, usize, *mut u64) -> bool>;
 
 /// A custom checksum, as `xtce_pk_checksum_fn`, given first the `ctx` its
 /// call was given, such as the algorithm's inputs.
-pub type xtce_pk_checksum_ctx_fn =
-    Option<extern "C" fn(*const c_void, *const u8, usize, usize) -> u64>;
+pub type xtce_pk_checksum_ctx_fn = Option<
+    extern "C" fn(*const c_void, *const u8, usize, usize, *mut u64) -> bool,
+>;
 
 /// An XTCE ErrorDetectCorrect algorithm and its parameters.
 #[derive_ReprC]
@@ -109,6 +115,25 @@ pub struct xtce_pk_checksum_spec {
     /// What the CRC does with bits left over from its little-endian
     /// words, an `XTCE_PK_TAIL_*`; unused with `XTCE_PK_DATA_IN_ORDER`.
     pub data_tail: c_int,
+    /// The name of the custom algorithm `custom` computes, which an
+    /// `XTCE_PK_CHECKSUM_FAILED` error gives as its `detail`, or NULL;
+    /// last, so that an initializer written before it was added leaves it
+    /// NULL.
+    pub custom_name: Name,
+}
+
+/// Calls a C custom checksum.
+///
+/// # Arguments
+///
+/// * `f` - Calls the function with where the checksum goes.
+///
+/// # Returns
+///
+/// The checksum, or `None` if the function returned false.
+fn call_sum(f: impl FnOnce(*mut u64) -> bool) -> Option<u64> {
+    let mut v = 0;
+    f(&mut v).then_some(v)
 }
 
 /// Gives how a C spec's CRC takes its data.
@@ -226,9 +251,10 @@ pub fn compute(
 ///
 /// # Errors
 ///
-/// `InvalidValue` for a Luhn, Verhoeff or Damm digit that isn't decimal,
-/// and `NoAlgorithm` for a custom checksum with no function or with a
-/// hole, or a kind no runtime has.
+/// `InvalidValue` for a Luhn, Verhoeff or Damm digit that isn't decimal;
+/// `NoAlgorithm` for a custom checksum with no function or with a hole,
+/// or a kind no runtime has; and `ChecksumFailed` when a custom
+/// checksum's function returns false.
 pub fn compute_skip(
     s: &xtce_pk_checksum_spec,
     data: &[u8],
@@ -242,12 +268,16 @@ pub fn compute_skip(
             packet::checksum_skip(&a, data, start, end, skip, skip_bits, FIELD)
         }
         (None, Some(f)) if s.kind == XTCE_PK_CUSTOM && skip_bits == 0 => {
-            Ok(flat::custom_checksum(
-                |d: &[u8], a, b| f(d.as_ptr(), a, b),
+            flat::custom_checksum(
+                |d: &[u8], a, b| call_sum(|v| f(d.as_ptr(), a, b, v)),
                 data,
                 start,
                 end,
-            ))
+            )
+            .ok_or(PacketError::ChecksumFailed {
+                field: FIELD,
+                algorithm: FIELD,
+            })
         }
         _ => Err(PacketError::NoAlgorithm { name: FIELD }),
     }
@@ -269,7 +299,8 @@ pub fn compute_skip(
 ///
 /// # Errors
 ///
-/// `NoAlgorithm` when `f` is `None`.
+/// `NoAlgorithm` when `f` is `None`, and `ChecksumFailed` when it returns
+/// false.
 pub fn compute_ctx(
     f: xtce_pk_checksum_ctx_fn,
     ctx: *const c_void,
@@ -278,12 +309,46 @@ pub fn compute_ctx(
     end: usize,
 ) -> Result<u64> {
     let f = f.ok_or(PacketError::NoAlgorithm { name: FIELD })?;
-    Ok(flat::custom_checksum(
-        |d: &[u8], a, b| f(ctx, d.as_ptr(), a, b),
+    flat::custom_checksum(
+        |d: &[u8], a, b| call_sum(|v| f(ctx, d.as_ptr(), a, b, v)),
         data,
         start,
         end,
-    ))
+    )
+    .ok_or(PacketError::ChecksumFailed {
+        field: FIELD,
+        algorithm: FIELD,
+    })
+}
+
+/// Gives C a custom checksum computed given `ctx`, recording the error,
+/// which names the algorithm as its detail.
+///
+/// # Arguments
+///
+/// * `got` - What [`compute_ctx`] gave.
+/// * `f`   - The checksum field, for the error.
+/// * `alg` - The custom algorithm, for the error.
+/// * `err` - The error to fill in, or `None`.
+/// * `out` - Filled in with the checksum.
+///
+/// # Returns
+///
+/// 0, or the error's code.
+pub fn answer_ctx(
+    got: Result<u64>,
+    f: Name,
+    alg: Name,
+    mut err: Option<&mut xtce_pk_error>,
+    out: &mut u64,
+) -> c_int {
+    let code = give(err.as_deref_mut(), got, f, out);
+    if code == XTCE_PK_CHECKSUM_FAILED {
+        if let Some(e) = err {
+            e.detail = alg;
+        }
+    }
+    code
 }
 
 /// Gives C the checksum a C spec gives, recording the error: a kind no
@@ -309,7 +374,11 @@ pub fn answer(
 ) -> c_int {
     let code = give(err.as_deref_mut(), got, f, out);
     let known = algorithm(s).is_some() || s.kind == XTCE_PK_CUSTOM;
-    if code == XTCE_PK_NO_ALGORITHM && !known {
+    if code == XTCE_PK_CHECKSUM_FAILED {
+        if let Some(e) = err {
+            e.detail = s.custom_name;
+        }
+    } else if code == XTCE_PK_NO_ALGORITHM && !known {
         if let Some(e) = err {
             // Not from the generator, which writes only the kinds above: a
             // spec built or damaged by hand.

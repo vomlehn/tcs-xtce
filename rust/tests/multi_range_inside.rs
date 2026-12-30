@@ -91,7 +91,7 @@ fn the_generated_rust_takes_the_middle_as_normal() {
         .map(|x| {
             let p = mri::P::decode(&[*x]).unwrap();
             let mut out = Alarms::<{ mri::P::ALARMS }>::new();
-            p.alarms(&mut out);
+            p.alarms(&mut out).unwrap();
             let level: Option<AlarmLevel> = out.as_slice()[0].level;
             format!("{:?}", level.unwrap())
         })

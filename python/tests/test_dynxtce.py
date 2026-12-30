@@ -2187,10 +2187,11 @@ class GivenInputsTest(unittest.TestCase):
             self.assertEqual(repr(s.status()), before, name)
             self.assertEqual(s.push(data), want, name)
 
-    def test_an_invert_algorithm_that_fails_stops_the_stream(self):
+    def test_a_stream_algorithm_that_fails_stops_the_stream(self):
         # An exception Invert raises is raised from the push, and an
         # answer of None, or of neither 0 nor 1, is a PacketError naming
-        # the stream and the algorithm, never the bit's complement.
+        # the stream and the algorithm, never the bit's complement; so is
+        # a DecodingAlgorithm's None.
         lines = dict(line.split("#")[0].split()
                      for line in (MISSION
                                   / "streams.txt").read_text().splitlines()
@@ -2203,7 +2204,8 @@ class GivenInputsTest(unittest.TestCase):
             Args:
                 path:      The stream's qualified name.
                 name:      The line's stream name in streams.txt.
-                algorithm: The InvertAlgorithm's name.
+                algorithm: The name of the algorithm of the stream, or of
+                           one its input comes from.
                 f:         Its function.
             """
             m = Mission([(MISSION / "demo.xtce").read_bytes()],
@@ -2232,6 +2234,15 @@ class GivenInputsTest(unittest.TestCase):
             push("/Demo/Unveiled", "unveiled", "Turn", lambda bit, ones: 3)
         with self.assertRaisesRegex(ValueError, "answered 256"):
             push("/Demo/Clear", "clear", "Invert", lambda bit: 256)
+        # A DecodingAlgorithm that returns None, saying it can't decode
+        # the bytes, stops the stream it decodes and those it feeds.
+        for path in ("/Demo/Scrambled", "/Demo/Clear"):
+            with self.assertRaisesRegex(PacketError,
+                                        "/Demo/Scrambled.*DecodingAlgorithm "
+                                        "Descramble"):
+                push(path, "clear", "Descramble", lambda b: None)
+        with self.assertRaises(Refused):
+            push("/Demo/Clear", "clear", "Descramble", raises)
 
     def test_a_streams_sync_status_follows_its_state_machine(self):
         # As streams.txt's comments say: Downlink is locked by B's sync,
