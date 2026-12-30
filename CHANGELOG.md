@@ -878,6 +878,7 @@ branch since are left out.
   failure, now leaves the stream and those feeding it as they were before
   the call, rather than where the failure stopped them, so the same bytes
   can be pushed again.
+  ([#354](https://github.com/vomlehn/tcs-xtce/pull/354))
 - When a Python InvertAlgorithm raised an exception, the stream went on
   for the rest of the push with the bit's complement in its place; the
   exception was raised from `push`, but the synchronizer kept the state

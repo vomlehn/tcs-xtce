@@ -1214,7 +1214,8 @@ raised. The monitor is now left as it was before the call. Likewise a
 <code>Deframer.push</code> that raises, through a Python function’s
 exception or an InvertAlgorithm’s failure, now leaves the stream and
 those feeding it as they were before the call, rather than where the
-failure stopped them, so the same bytes can be pushed again.</li>
+failure stopped them, so the same bytes can be pushed again. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/354">#354</a>)</li>
 <li>When a Python InvertAlgorithm raised an exception, the stream went
 on for the rest of the push with the bit’s complement in its place; the
 exception was raised from <code>push</code>, but the synchronizer kept
