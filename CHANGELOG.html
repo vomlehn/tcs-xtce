@@ -698,10 +698,29 @@ out-parameter, and its stream decoders <code>bool</code>; a stream
 stopped by its decoder gives <code>XTCE_DYN_ERROR_DECODE</code> (87),
 and an <code>AlarmLevel</code> error’s level is in the result’s
 <code>got_i</code>.</li>
-<li>Generated C under
-<code>--resolve-open validity-effect:withhold</code> read a value’s own
-alarm through its own ValidityCondition, as withheld, where it reads it
-as it is, as the generated Rust does now.</li>
+<li>Python: a function in <code>HOOKS</code> of a generated module, or
+given to <code>Mission.set_algorithm</code>, returns <code>None</code>
+for no answer (a DecodingAlgorithm too); each error is a
+<code>PacketError</code> of that kind, raised, and the one
+<code>alarms()</code> or <code>monitor()</code> raises, and the run-time
+codec’s <code>Mission.alarms</code>, <code>set_alarms</code> and
+<code>monitor_alarms</code> too, holds in its attribute
+<code>levels</code> the list it would have returned. In generated Python
+a criterion’s <code>None</code> was taken as false and an alarm level
+outside 0 to 5 as the nearer of them; in both, a DecodingAlgorithm’s
+<code>None</code> was taken as no bytes, and a criterion’s, alarm’s or
+checksum’s <code>None</code> that wasn’t taken so was a
+<code>TypeError</code>. An alarm level below 0 or above 255 is now a
+<code>ValueError</code>, as an InvertAlgorithm’s answer is. A generated
+packet’s custom checksum is given to the runtime’s <code>checksum</code>
+as <code>("custom", function, algorithm)</code>.</li>
+<li>Generated C and Python under
+<code>--resolve-open validity-effect:withhold</code>, for a value with
+both its own ValidityCondition and an alarm, read the value in its own
+alarm through that condition, as withheld; they read it as it is now, as
+the generated Rust does. In Python a condition that couldn’t be
+evaluated so stopped <code>alarms()</code> before the other values were
+judged.</li>
 </ul></li>
 <li>An integer type, a parameter’s or an argument’s, held in a
 <code>FloatDataEncoding</code> with a calibrator, a

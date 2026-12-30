@@ -6337,7 +6337,7 @@ Custom algorithms
       * - criterion
         - ``fn(&IsEvenInputs) -> Option<bool>``
         - ``bool f(const P_is_even_inputs*, bool* out)``
-        - ``f(**inputs) -> bool``
+        - ``f(**inputs) -> bool or None``
       * - algorithm
         - ``fn(&IsEvenInputs, &mut [f64]) -> bool``
         - ``bool f(const P_is_even_inputs*, double* out)``
@@ -6345,11 +6345,11 @@ Custom algorithms
       * - alarm
         - ``fn(&IsEvenInputs) -> Option<u8>``
         - ``bool f(const P_is_even_inputs*, uint8_t* out)``
-        - ``f(**inputs) -> int``
+        - ``f(**inputs) -> int or None``
       * - checksum
         - ``fn(&[u8], usize, usize) -> Option<u64>``
         - ``bool f(const uint8_t*, size_t, size_t, uint64_t* out)``
-        - ``f(data, start, end) -> int``
+        - ``f(data, start, end) -> int or None``
       * - from binary
         - ``fn(&[u8], &mut [u8]) -> Option<(usize, usize)>``, how many
           it took and made
@@ -6375,9 +6375,9 @@ Custom algorithms
    A checksum hook gets the packet's bytes and the range of bits, from
    ``start`` to ``end``; an algorithm hook returns false (or None) when it
    has no outputs. A criterion, alarm or checksum hook that can't answer
-   for the inputs it is given says so (in Rust by returning ``None``, in
-   C by returning false, its answer otherwise going through the
-   out-parameter ``out``), and that is an error naming the algorithm,
+   for the inputs it is given says so (in Rust and Python by returning
+   ``None``, in C by returning false, its answer otherwise going through
+   the out-parameter ``out``), and that is an error naming the algorithm,
    never a false, a level or a checksum made up for it:
 
    * a criterion's is ``CriterionFailed``: decoding or encoding fails
@@ -6401,7 +6401,14 @@ Custom algorithms
    xtce_pk_error* err)``; ``P_validity`` and ``P_algorithms`` give
    nothing (``*n`` 0) when they fail, as ``validity()`` and
    ``algorithms()`` give no list in Rust. No C function keeps an error for
-   a later call to fetch: each returns its own. Each algorithm's inputs have a type of their own
+   a later call to fetch: each returns its own. In Python each error is a
+   ``PacketError`` of that ``kind``, raised; the one ``alarms()`` or
+   ``monitor()`` raises holds in its attribute ``levels`` the list it
+   would have returned. An exception a Python hook raises is raised as it
+   is, and an alarm level below 0 or above 255, which no byte holds, is a
+   ``ValueError``.
+
+   Each algorithm's inputs have a type of their own
    (``IsEvenInputs`` in Rust, ``P_is_even_inputs`` in C), with a field
    for each input: in Rust an ``Option`` for one that may be absent, and
    a borrowed ``&str``, ``&[u8]``, slice or aggregate for text, binary
@@ -6598,7 +6605,8 @@ Streams
    refused under ``--resolve-open custom-stream-line-code:reject``, its
    only resolution (see `reading-undefined-187`_): decode the line code
    and any inversion in the ``DecodingAlgorithm`` instead. The function
-   reports bytes it can't decode (by returning false in Rust and C), which
+   reports bytes it can't decode (in Rust and C by returning ``false``,
+   in Python ``None``), which
    stops the stream with ``DecodeFailed``, naming the stream and the
    algorithm, as an ``InvertAlgorithm`` that can't answer stops it.
 
@@ -6645,7 +6653,8 @@ Streams
           true, or false when it can't decode them
         - ``xtce_pk_invert_fn``: ``bool f(uint8_t bit, uint8_t* out)``
       * - Python
-        - a function from ``bytes`` to the decoded ``bytes``
+        - a function from ``bytes`` to the decoded ``bytes``, or ``None``
+          when it can't decode them
         - a function from a bit or level to a bit or level, or ``None``
 
    A ``DecodingAlgorithm`` or ``InvertAlgorithm`` whose ``InputSet`` has

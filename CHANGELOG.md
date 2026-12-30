@@ -427,9 +427,26 @@ fail; each says how to get the old behaviour back where there is a way.
     with an out-parameter, and its stream decoders `bool`; a stream
     stopped by its decoder gives `XTCE_DYN_ERROR_DECODE` (87), and an
     `AlarmLevel` error's level is in the result's `got_i`.
-  - Generated C under `--resolve-open validity-effect:withhold` read a
-    value's own alarm through its own ValidityCondition, as withheld,
-    where it reads it as it is, as the generated Rust does now.
+  - Python: a function in `HOOKS` of a generated module, or given to
+    `Mission.set_algorithm`, returns `None` for no answer (a
+    DecodingAlgorithm too); each error is a `PacketError` of that kind,
+    raised, and the one `alarms()` or `monitor()` raises, and the run-time
+    codec's `Mission.alarms`, `set_alarms` and `monitor_alarms` too,
+    holds in its attribute `levels` the list it would have returned. In
+    generated Python a criterion's `None` was taken as false and an
+    alarm level outside 0 to 5 as the nearer of them; in both, a
+    DecodingAlgorithm's `None` was taken as no bytes, and a criterion's,
+    alarm's or checksum's `None` that wasn't taken so was a `TypeError`.
+    An alarm level below 0 or above 255 is now a `ValueError`, as an
+    InvertAlgorithm's answer is. A generated packet's custom checksum is
+    given to the runtime's `checksum` as `("custom", function,
+    algorithm)`.
+  - Generated C and Python under `--resolve-open
+    validity-effect:withhold`, for a value with both its own
+    ValidityCondition and an alarm, read the value in its own alarm
+    through that condition, as withheld; they read it as it is now, as
+    the generated Rust does. In Python a condition that couldn't be
+    evaluated so stopped `alarms()` before the other values were judged.
 
 - An integer type, a parameter's or an argument's, held in a
   `FloatDataEncoding` with a calibrator, a `DefaultCalibrator` or a

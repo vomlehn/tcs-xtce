@@ -120,6 +120,7 @@ __pycache__/
 /cpp/tests/mission/percent_change_baseline_*.h
 /cpp/tests/mission/undefined_arithmetic_*.h
 /python/tests/mission/demo*.py
+/python/tests/mission/hook_failures*.py
 /examples/simple-string/rust/src/simple_string.rs
 /examples/simple-string/c/simple_string.h
 /examples/simple-string/cxx/simple_string.h

@@ -39,3 +39,21 @@ $(HF_GEN) &: $(HF) $(TCS_XTCE)
 		--prefix hfw_ $(HF_BASE) --resolve-open validity-effect:withhold \
 		--resolve-open withheld-input:absent
 	@touch $(HF_GEN)
+
+# The same mission's Python, under each of the two readings, for
+# python/tests/test_hook_failures.py.
+HF_PY := python/tests/mission/hook_failures.py \
+         python/tests/mission/hook_failures_withhold.py
+
+GROUP_GEN += $(HF_PY)
+PY_DEPS += $(HF_PY)
+
+$(HF_PY) &: $(HF) $(TCS_XTCE)
+	$(TCS_XTCE) $(HF) --source-name $(HF) \
+		python/tests/mission/hook_failures.py --lang python \
+		$(HF_BASE) --resolve-open validity-effect:no-alarm
+	$(TCS_XTCE) $(HF) --source-name $(HF) \
+		python/tests/mission/hook_failures_withhold.py --lang python \
+		$(HF_BASE) --resolve-open validity-effect:withhold \
+		--resolve-open withheld-input:absent
+	@touch $(HF_PY)
