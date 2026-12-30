@@ -487,6 +487,17 @@ fail; each says how to get the old behaviour back where there is a way.
   `all:tcsxtce-0`, for the old behaviour. Entries that take more than a
   fixed size in every packet are refused as before, now as unsupported
   rather than invalid, the message naming `size-overrun:entries-win`.
+- A little-endian value of more than a byte that isn't whole bytes, with
+  `bitOrder` `leastSignificantBitFirst`, is laid out by `--resolve-open
+  partial-bit-order` alone, whatever `partial-byte-order` says (undefined
+  3). Under `partial-byte-order:lsb-first-fill` such a value was laid out
+  as C bit fields are while `partial-bit-order` was `reject`, and refused
+  otherwise; it is now refused under `partial-bit-order:reject` and laid
+  out by its other readings. Under `partial-byte-order:padded-bytes-reversed`
+  it was refused, naming `--match-implementation bit-order:spp`; it is now
+  laid out by `partial-bit-order` too. To keep the C bit-field layout,
+  remove the `bitOrder`, or give `--match-implementation bit-order:yamcs`,
+  which ignores every `bitOrder` as Yamcs does.
 
 ### Added
 

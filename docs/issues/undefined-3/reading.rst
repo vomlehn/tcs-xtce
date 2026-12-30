@@ -9,12 +9,18 @@
    byte order: ``whole-value`` as one string of bits, least significant
    first, and ``octet-groups`` as groups of 8 from the field's start, the last
    shorter, each least significant bit first, ordered as ``byteOrder``
-   says (see Bit order under `Supported XTCE`_).
+   says (see Bit order under `Supported XTCE`_). Such a value is
+   ``partial-bit-order``'s alone: no reading of ``partial-byte-order``
+   reaches it, whatever its byte order, as theirs are layouts of a most
+   significant bit first value; under ``partial-bit-order:reject`` it is
+   refused whatever ``partial-byte-order`` says (the user's decision of
+   2026-12-27).
    ``--resolve-open partial-byte-order:padded-bytes-reversed`` reads a most
    significant bit first, little-endian one as space_packet_parser does, of up
    to 128 bits; a least significant bit first one only with
-   ``--match-implementation bit-order:spp`` too, as space_packet_parser
-   ignores ``bitOrder``. ``--resolve-open partial-byte-order:octet-groups``
+   ``--match-implementation bit-order:spp`` too, which ignores
+   ``bitOrder`` as space_packet_parser does, so that ``partial-bit-order``
+   doesn't take it. ``--resolve-open partial-byte-order:octet-groups``
    reads a most significant bit first, little-endian one as
    ``partial-bit-order:octet-groups`` reads a least significant bit first
    one, mirrored: groups of 8 bits from the field's start, the last
@@ -38,14 +44,11 @@
    gives the order bits are sent in, and it sits uneasily with
    ``bitOrder``'s default, ``mostSignificantBitFirst``. So it reads only a
    value whose ``bitOrder`` is absent, taken as agreeing with it rather than
-   as the schema's default, or ``leastSignificantBitFirst``; one with an
-   explicit ``mostSignificantBitFirst`` is refused as unsupported, as that
+   as the schema's default; one with an explicit
+   ``mostSignificantBitFirst`` is refused as unsupported, as that
    contradicts it, unless ``--match-implementation bit-order``, which
-   ignores ``bitOrder``, is given too. A ``leastSignificantBitFirst`` one is read by
-   ``partial-bit-order`` too, which lays it out otherwise (its least
-   significant bit is sent first, at the most significant end of its octet),
-   so under ``lsb-first-fill`` it is refused as unsupported unless
-   ``partial-bit-order`` is ``reject``, naming both. Values of up to 64
+   ignores ``bitOrder``, is given too, and a ``leastSignificantBitFirst``
+   one is ``partial-bit-order``'s, as above. Values of up to 64
    bits, as for the departure; a longer one is refused as unsupported.
    Such values may share octets with each other, as C bit fields do, but
    not with anything else: another field, padding or a fixed value is
