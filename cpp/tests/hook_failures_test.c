@@ -75,9 +75,9 @@ static bool present(uint8_t c, bool* out) {
 	return c != NO_PRESENT;
 }
 
-/** Valid: whether V and A are valid.
+/** Valid: whether V and A are valid; given K, WValid, whether W is.
  *
- * @param c    C.
+ * @param c    C, or K.
  * @param out  Receives false for INVALID, and otherwise true.
  * @return     False for NO_VALID, and otherwise true. */
 static bool valid(uint8_t c, bool* out) {
@@ -124,7 +124,8 @@ static bool sum(const uint8_t* d, size_t start, size_t end, uint64_t* out) {
 }
 
 /* The functions of each generated mission's algorithms, each calling
- * the one above with C: for prefix sat_, then for prefix hfw_. */
+ * the one above with C (WValid's with K): for prefix sat_, then for
+ * prefix hfw_. */
 #define HOOKS(px)                                                           \
 	static bool px##present_hook(const px##present_inputs* in,         \
 				     bool* out) {                          \
@@ -142,12 +143,17 @@ static bool sum(const uint8_t* d, size_t start, size_t end, uint64_t* out) {
 				   uint8_t* out) {                         \
 		return level(in->c, out);                                   \
 	}                                                                   \
+	static bool px##w_valid_hook(const px##w_valid_inputs* in,         \
+				     bool* out) {                          \
+		return valid(in->c, out);                                   \
+	}                                                                   \
 	static void px##set_hooks(void) {                                   \
 		px##hook_present = px##present_hook;                        \
 		px##hook_valid = px##valid_hook;                            \
 		px##hook_context = px##context_hook;                        \
 		px##hook_level = px##level_hook;                            \
 		px##hook_sum = sum;                                         \
+		px##hook_w_valid = px##w_valid_hook;                        \
 	}
 HOOKS(sat_)
 HOOKS(hfw_)
@@ -517,6 +523,67 @@ static void must(xtce_dyn_result r, const xtce_dyn_mission* m,
  * @param dir    The directory holding hook-failures.xtce.
  * @param flags  The readings besides BASE.
  * @return       The mission, to free with xtce_dyn_mission_free. */
+/** The levels the withholding C's _alarms gave a packet of container R,
+ * whose array W has two elements. */
+typedef struct w_levels {
+	/* The levels of W[0] and W[1], in order. */
+	int level[2];
+	/* How many levels _alarms gave. */
+	size_t n;
+	/* What _alarms returned. */
+	int rc;
+} w_levels;
+
+/** Gives the levels the withholding C's _alarms gives a packet of
+ * container R: K, then W 9 and 3, a warning and normal while W is valid.
+ *
+ * @param k  K.
+ * @return   The levels and the result. */
+static w_levels withheld_w(uint8_t k) {
+	uint8_t b[hfw_R_MAX_BYTES];
+	size_t len = 0;
+	xtce_pk_alarm a[hfw_R_ALARMS];
+	xtce_pk_error err;
+	w_levels got = {{-1, -1}, 0, 0};
+	hfw_R p;
+	hfw_R_init(&p);
+	p.k = k;
+	p.w_.len = 2;
+	p.w_.data[0] = 9;
+	p.w_.data[1] = 3;
+	if (hfw_R_encode(&p, b, sizeof b, &len, &err) != XTCE_PK_OK
+	    || hfw_R_decode(&p, b, len, &err) != XTCE_PK_OK)
+		abort();
+	got.rc = hfw_R_alarms(&p, a, &got.n, &err);
+	for (size_t i = 0; i < got.n && i < 2; i++)
+		got.level[i] = a[i].level;
+	return got;
+}
+
+/** Checks that, under validity-effect:withhold, W's alarm reads W itself
+ * as it is, not as withheld: when W's condition doesn't hold, or can't
+ * be evaluated, each element is still listed, with no level. */
+static void generated_withheld_array(void) {
+	w_levels got = withheld_w(1);
+	CHECK(got.rc == XTCE_PK_OK && got.n == 2
+	      && got.level[0] == XTCE_PK_WARNING
+	      && got.level[1] == XTCE_PK_NORMAL);
+	got = withheld_w(INVALID);
+	CHECK(got.rc == XTCE_PK_OK && got.n == 2
+	      && got.level[0] == XTCE_PK_ABSENT
+	      && got.level[1] == XTCE_PK_ABSENT);
+	got = withheld_w(NO_VALID);
+	CHECK(got.rc == XTCE_PK_CRITERION_FAILED && got.n == 2
+	      && got.level[0] == XTCE_PK_ABSENT
+	      && got.level[1] == XTCE_PK_ABSENT);
+}
+
+/** Reads the mission into the run-time codec, with the functions of its
+ * algorithms but Unset set.
+ *
+ * @param dir    The directory holding hook-failures.xtce.
+ * @param flags  The readings besides BASE.
+ * @return       The mission; the program exits if it can't be read. */
 static xtce_dyn_mission* mission(const char* dir, const char* flags) {
 	static char text[8192], resolve[512];
 	char path[4096];
@@ -547,6 +614,9 @@ static xtce_dyn_mission* mission(const char* dir, const char* flags) {
 	must(xtce_dyn_set_criterion(m, "Valid", dyn_valid, NULL, NULL, NULL,
 		     0, NULL),
 		m, "Valid");
+	must(xtce_dyn_set_criterion(m, "WValid", dyn_valid, NULL, NULL,
+		     NULL, 0, NULL),
+		m, "WValid");
 	must(xtce_dyn_set_criterion(m, "Context", dyn_context, NULL, NULL,
 		     NULL, 0, NULL),
 		m, "Context");
@@ -631,7 +701,9 @@ static xtce_dyn_result dyn_levels_of(const xtce_dyn_mission* m, uint8_t c,
 }
 
 /** Checks the run-time codec with every function answering, and with
- * each failing in an alarm, as the generated C is checked. */
+ * each failing in an alarm, as the generated C is checked.
+ *
+ * @param dir  The directory holding hook-failures.xtce. */
 static void dyn_alarms(const char* dir) {
 	xtce_dyn_mission* m = mission(dir, "validity-effect:no-alarm");
 	dyn_levels l;
@@ -657,7 +729,9 @@ static void dyn_alarms(const char* dir) {
 }
 
 /** Checks that a criterion or checksum that fails stops the run-time
- * unpacking. */
+ * unpacking.
+ *
+ * @param dir  The directory holding hook-failures.xtce. */
 static void dyn_unpack(const char* dir) {
 	xtce_dyn_mission* m = mission(dir, "validity-effect:no-alarm");
 	uint8_t b[sat_P_MAX_BYTES];
@@ -708,7 +782,9 @@ static void keep_output(void* ctx, const char* name, size_t len,
 }
 
 /** Checks that a ValidityCondition's criterion that fails is an error of
- * xtce_dyn_validity, and, withheld, of xtce_dyn_derived. */
+ * xtce_dyn_validity, and, withheld, of xtce_dyn_derived.
+ *
+ * @param dir  The directory holding hook-failures.xtce. */
 static void dyn_validity(const char* dir) {
 	xtce_dyn_mission* m = mission(dir, "validity-effect:no-alarm");
 	xtce_dyn_mission* w = mission(dir,
@@ -764,6 +840,7 @@ int main(int argc, char** argv) {
 	generated_alarm();
 	generated_checksum();
 	generated_withheld();
+	generated_withheld_array();
 	dyn_alarms(argv[1]);
 	dyn_unpack(argv[1]);
 	dyn_validity(argv[1]);

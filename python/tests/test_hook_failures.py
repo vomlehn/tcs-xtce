@@ -11,7 +11,8 @@ can't answer for 0xFA, Valid for 0xFF (and says false for 0xF8), Context
 for 0xF9, Level gives no level for 0xFE and level 6, no level, for 0xFD,
 and Sum can't compute the checksum when the packet's first byte is 0xFC.
 Otherwise Present and Valid hold, Context holds for 1, and Level gives 2,
-a warning.
+a warning. WValid, which says whether container R's array W is valid, is
+given Valid's function, of R's first byte, K.
 """
 
 import unittest
@@ -58,10 +59,10 @@ def present(c: int):
 
 
 def valid(c: int):
-    """Valid: whether V and A are valid.
+    """Valid: whether V and A are valid; given K, WValid, whether W is.
 
     Args:
-        c: C.
+        c: C, or K.
 
     Returns:
         False for INVALID, None for NO_VALID, and otherwise True.
@@ -113,7 +114,7 @@ def checksum(d: bytes, start: int, end: int):
 
 # The functions of the algorithms but Unset, by the generated identifiers.
 FUNCTIONS = {"present": present, "valid": valid, "context": context,
-             "level": level, "sum": checksum}
+             "level": level, "sum": checksum, "w_valid": valid}
 
 
 def packet(c: int) -> bytes:
@@ -260,6 +261,21 @@ class GeneratedTests(unittest.TestCase):
                          [("a", None), ("l", AlarmLevel.WARNING),
                           ("u", AlarmLevel.NORMAL)])
 
+    def test_a_withheld_arrays_own_alarm_lists_each_element(self):
+        # Under validity-effect:withhold, W's alarm reads W itself as it
+        # is, not as withheld: when W's condition doesn't hold, or can't
+        # be evaluated, each element is still listed, with no level.
+        def r(k: int):
+            return withhold.R.decode(withhold.R(k=k, w_=[9, 3]).to_bytes())
+
+        self.assertEqual(r(1).alarms(),
+                         [("w_[0]", AlarmLevel.WARNING),
+                          ("w_[1]", AlarmLevel.NORMAL)])
+        self.assertEqual(r(INVALID).alarms(),
+                         [("w_[0]", None), ("w_[1]", None)])
+        e = self.failure("CriterionFailed", r(NO_VALID).alarms, "WValid")
+        self.assertEqual(e.levels, [("w_[0]", None), ("w_[1]", None)])
+
 
 def mission(*flags: str) -> dynxtce.Mission:
     """Reads the mission into the run-time codec, with the functions of
@@ -275,6 +291,7 @@ def mission(*flags: str) -> dynxtce.Mission:
                         resolve_open=BASE + list(flags))
     m.set_algorithm("Present", present)
     m.set_algorithm("Valid", valid)
+    m.set_algorithm("WValid", valid)
     m.set_algorithm("Context", context)
     m.set_algorithm("Level", level)
     m.set_algorithm("Sum", checksum)

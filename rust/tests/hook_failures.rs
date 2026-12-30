@@ -11,7 +11,9 @@
 //! Context for 0xF9, Level gives no level for 0xFE and level 6, no level,
 //! for 0xFD, and Sum can't compute the checksum when the packet's first
 //! byte is 0xFC. Otherwise Present and Valid hold, Context holds for 1,
-//! and Level gives 2, a warning.
+//! and Level gives 2, a warning. WValid, which says whether container
+//! R's array W is valid, is given Valid's function, of R's first byte,
+//! K.
 
 #[path = "mission/hook_failures.rs"]
 mod hf;
@@ -61,7 +63,7 @@ fn present(c: u8) -> Option<bool> {
     (c != NO_PRESENT).then_some(true)
 }
 
-/// Valid: whether V and A are valid.
+/// Valid: whether V and A are valid; given K, WValid, whether W is.
 ///
 /// # Arguments
 ///
@@ -161,11 +163,13 @@ fn set_hooks() {
     hf::hooks::CONTEXT.set(|i| context(i.c)).ok();
     hf::hooks::LEVEL.set(|i| level(i.c)).ok();
     hf::hooks::SUM.set(sum).ok();
+    hf::hooks::W_VALID.set(|i| valid(i.c)).ok();
     withhold::hooks::PRESENT.set(|i| present(i.c)).ok();
     withhold::hooks::VALID.set(|i| valid(i.c)).ok();
     withhold::hooks::CONTEXT.set(|i| context(i.c)).ok();
     withhold::hooks::LEVEL.set(|i| level(i.c)).ok();
     withhold::hooks::SUM.set(sum).ok();
+    withhold::hooks::W_VALID.set(|i| valid(i.c)).ok();
 }
 
 /// Gives a packet's bytes: C, Q 0, V 3, A 9, L 0, U 0 and the checksum,
@@ -388,6 +392,52 @@ fn a_withholding_criterion_that_fails_is_an_error_of_the_algorithms() {
     );
 }
 
+/// Gives the bytes of a packet of container R: K, then W 9 and 3, a
+/// warning and normal while W is valid.
+///
+/// # Arguments
+///
+/// * `k` - K.
+///
+/// # Returns
+///
+/// The bytes.
+fn r_packet(k: u8) -> Vec<u8> {
+    hf::R { k, w_: vec![9, 3] }.to_bytes().unwrap()
+}
+
+#[test]
+fn a_withheld_arrays_own_alarm_lists_each_element_in_generated_rust() {
+    // Under validity-effect:withhold, W's alarm reads W itself as it is,
+    // not as withheld: when W's condition doesn't hold, or can't be
+    // evaluated, each element is still listed, with no level.
+    set_hooks();
+    let a = |k: u8| {
+        let p = withhold::R::decode(&r_packet(k)).unwrap();
+        let mut out = Alarms::<{ withhold::R::ALARMS }>::new();
+        let got = p.alarms(&mut out);
+        let levels: Vec<_> = out.as_slice().iter().map(|a| a.level).collect();
+        (levels, got)
+    };
+    assert_eq!(
+        a(1),
+        (
+            vec![Some(AlarmLevel::Warning), Some(AlarmLevel::Normal)],
+            Ok(())
+        )
+    );
+    assert_eq!(a(INVALID), (vec![None, None], Ok(())));
+    assert_eq!(
+        a(NO_VALID),
+        (
+            vec![None, None],
+            Err(PacketError::CriterionFailed {
+                algorithm: "WValid"
+            })
+        )
+    );
+}
+
 /// Reads the mission into the run-time codec, with the functions of its
 /// algorithms but Unset set.
 ///
@@ -412,6 +462,7 @@ fn mission(flags: &str) -> dynxtce::Mission {
     let all = [
         ("Present", Algorithm::criterion(move |i| present(c(i)))),
         ("Valid", Algorithm::criterion(move |i| valid(c(i)))),
+        ("WValid", Algorithm::criterion(move |i| valid(c(i)))),
         ("Context", Algorithm::criterion(move |i| context(c(i)))),
         ("Level", Algorithm::alarm(move |i| level(c(i)))),
         ("Sum", Algorithm::checksum(sum)),
@@ -579,6 +630,32 @@ fn a_custom_checksum_that_fails_is_an_error_of_the_run_time_codec() {
     let (kind, text) = said(&m, got);
     assert_eq!(kind, "ChecksumFailed");
     assert!(text.contains("Sum"), "{text}");
+}
+
+#[test]
+fn a_withheld_arrays_own_alarm_lists_each_element_in_the_run_time_codec() {
+    // As the generated Rust's does: W[0] and W[1] are listed, with no
+    // level, when W's condition doesn't hold or can't be evaluated.
+    set_hooks();
+    let m = mission("validity-effect:withhold,withheld-input:absent");
+    let r = m.container(m.top(), "/Sat/R").unwrap();
+    let a = |k: u8| {
+        let mut scratch = m.scratch();
+        m.unpack(r, &r_packet(k), &mut scratch).unwrap();
+        let mut levels = Vec::new();
+        let got = m.alarms(&scratch, |_, _, l| levels.push(l));
+        let (kind, _) = said(&m, got);
+        (levels, kind)
+    };
+    assert_eq!(
+        a(1),
+        (
+            vec![Some(AlarmLevel::Warning), Some(AlarmLevel::Normal)],
+            "ok".into()
+        )
+    );
+    assert_eq!(a(INVALID), (vec![None, None], "ok".into()));
+    assert_eq!(a(NO_VALID), (vec![None, None], "CriterionFailed".into()));
 }
 
 #[test]
