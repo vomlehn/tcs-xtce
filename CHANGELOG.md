@@ -868,6 +868,16 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
+  an exception during `Mission.monitor_alarms`, the level 0 stood in for
+  its answer for the rest of the call, and the monitor kept every value's
+  sample from that call, minViolations and minConformance counts and
+  change-range history alike, although the call raised. The monitor is
+  now left as it was before the call. Likewise a `Deframer.push` that
+  raises, through a Python function's exception or an InvertAlgorithm's
+  failure, now leaves the stream and those feeding it as they were before
+  the call, rather than where the failure stopped them, so the same bytes
+  can be pushed again.
 - When a Python InvertAlgorithm raised an exception, the stream went on
   for the rest of the push with the bit's complement in its place; the
   exception was raised from `push`, but the synchronizer kept the state

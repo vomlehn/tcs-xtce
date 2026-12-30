@@ -148,7 +148,9 @@ time's seconds, a ``list`` for an array and a ``dict`` by member name for
 an aggregate; a Constant is its text, a ``str``; and an input that is
 absent is ``None``.  A function that returns ``None`` means the data
 doesn't decode or encode; an exception a function raises is raised from
-the call of the codec that called it.
+the call of the codec that called it, and a stream (``Deframer.push``) or
+an alarm monitor (``Mission.monitor_alarms``) that call was updating is
+left as it was before the call.
 
 ``Mission.verifiers(node)``, ``Mission.significance(node)``,
 ``Mission.default_significance(node)``,

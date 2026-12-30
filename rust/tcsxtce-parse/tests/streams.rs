@@ -301,3 +301,45 @@ fn an_invert_algorithm_that_fails_stops_the_stream() {
     );
     assert!(text.contains("InvertAlgorithm Turn"), "{text}");
 }
+
+/// A push that fails, through a function's answer or through something
+/// the front end says failed, leaves the stream as it was before the
+/// call, so that the same bytes pushed again give what a new stream
+/// gives.
+#[test]
+fn push_or_restore_leaves_a_failed_stream_as_it_was() {
+    let data = lines_of("unveiled").concat();
+    let mut m = mission();
+    m.set_algorithm(
+        "Turn",
+        Algorithm::bit_invert_in(|_, b| {
+            if FAIL.load(std::sync::atomic::Ordering::Relaxed) {
+                None
+            } else {
+                Some(b ^ 1)
+            }
+        }),
+    )
+    .unwrap();
+    let m = Arc::new(m);
+    let mut want = Vec::new();
+    let mut fresh = m.owned_stream("/Demo/Unveiled").unwrap();
+    fresh.push(&data, |f| want.push(f.to_vec())).unwrap();
+    assert!(!want.is_empty());
+    let mut s = m.owned_stream("/Demo/Unveiled").unwrap();
+    let before = format!("{:?}", s.sync_status(0));
+    FAIL.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(s.push_or_restore(&data, |_| {}, || false).is_err());
+    FAIL.store(false, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(format!("{:?}", s.sync_status(0)), before);
+    assert_eq!(s.push_or_restore(&data, |_| {}, || true), Ok(true));
+    assert_eq!(format!("{:?}", s.sync_status(0)), before);
+    let mut got = Vec::new();
+    s.push_or_restore(&data, |f| got.push(f.to_vec()), || false)
+        .unwrap();
+    assert_eq!(got, want);
+}
+
+/// Whether the test's Turn fails.
+static FAIL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
