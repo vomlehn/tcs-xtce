@@ -147,7 +147,7 @@ fn ms(s: f64) -> Option<u32> {
 /// The demo mission's custom algorithms, the same in every version of this
 /// tool.
 fn set_hooks() {
-    demo::hooks::IS_EVEN.set(|v| v.hk_a % 2 == 0).ok();
+    demo::hooks::IS_EVEN.set(|v| Some(v.hk_a % 2 == 0)).ok();
     demo::hooks::MIN_MAX
         .set(|v, out| {
             // The Constant `ten` is text, which the algorithm reads as a
@@ -159,14 +159,16 @@ fn set_hooks() {
             true
         })
         .ok();
-    demo::hooks::BANDS.set(|v| v.a / 50).ok();
+    demo::hooks::BANDS.set(|v| Some(v.a / 50)).ok();
     demo::hooks::TOTAL.set(total).ok();
     demo::hooks::TWICE
         .set(|d, start, end| {
-            2 * d[start / 8..end / 8]
-                .iter()
-                .map(|&b| u64::from(b))
-                .sum::<u64>()
+            Some(
+                2 * d[start / 8..end / 8]
+                    .iter()
+                    .map(|&b| u64::from(b))
+                    .sum::<u64>(),
+            )
         })
         .ok();
     // The demo's transforms: Expand doubles every byte, Shrink takes every
@@ -348,32 +350,44 @@ fn main() {
             "tm" => run(&data, |p: &demo::CCSDSPacketKind| {
                 let mut a = Alarms::<{ demo::CCSDSPacketKind::ALARMS }>::new();
                 let mut m = a;
-                p.alarms(&mut a);
+                p.alarms(&mut a).expect("judging the demo's alarms");
                 p.monitor(&mut mon, t, &mut m)
                     .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m)
-                    + &validity_text(&p.validity())
-                    + &derived_text(&p.algorithms())
+                    + &validity_text(
+                        &p.validity().expect("evaluating the demo's validity"),
+                    )
+                    + &derived_text(
+                        &p.algorithms().expect("running the demo's algorithms"),
+                    )
             }),
             "tc" => run(&data, |p: &demo::CCSDSCommandKind| {
                 let mut a = Alarms::<{ demo::CCSDSCommandKind::ALARMS }>::new();
                 let mut m = a;
-                p.alarms(&mut a);
+                p.alarms(&mut a).expect("judging the demo's alarms");
                 p.monitor(&mut mon, t, &mut m)
                     .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m)
-                    + &validity_text(&p.validity())
-                    + &derived_text(&p.algorithms())
+                    + &validity_text(
+                        &p.validity().expect("evaluating the demo's validity"),
+                    )
+                    + &derived_text(
+                        &p.algorithms().expect("running the demo's algorithms"),
+                    )
             }),
             "hk" => run(&data, |p: &demo::Housekeeping| {
                 let mut a = Alarms::<{ demo::Housekeeping::ALARMS }>::new();
                 let mut m = a;
-                p.alarms(&mut a);
+                p.alarms(&mut a).expect("judging the demo's alarms");
                 p.monitor(&mut mon, t, &mut m)
                     .expect("monitoring the demo's alarms");
                 alarm_text(&a, &m)
-                    + &validity_text(&p.validity())
-                    + &derived_text(&p.algorithms())
+                    + &validity_text(
+                        &p.validity().expect("evaluating the demo's validity"),
+                    )
+                    + &derived_text(
+                        &p.algorithms().expect("running the demo's algorithms"),
+                    )
             }),
             _ => panic!("unknown vector kind {kind}"),
         };

@@ -8860,7 +8860,7 @@ fn custom_alarm_level() {
     ] {
         // The hook gives level 3, Distress, for every value.
         let mut m = runtime(&doc, flags);
-        m.set_algorithm("Level", dynxtce::Algorithm::alarm(|_| 3))
+        m.set_algorithm("Level", dynxtce::Algorithm::alarm(|_| Some(3)))
             .unwrap();
         let p = m.container(m.top(), "/Sat/P").unwrap();
         let mut scratch = m.scratch();
@@ -8877,7 +8877,7 @@ fn custom_alarm_level() {
         }
         let g = generated(&doc, flags);
         let rs = rust::emit(&g, "test.xtce", true);
-        assert!(rs.contains("fn(&LevelInputs) -> u8"), "{flags}");
+        assert!(rs.contains("fn(&LevelInputs) -> Option<u8>"), "{flags}");
         let code = c::emit(&g, "test.xtce", None).unwrap();
         if have_cc() {
             assert_compiles(&code, &["c", "c++"]);

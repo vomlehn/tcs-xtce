@@ -1242,19 +1242,36 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Arguments
     ///
-    /// * `f`     - The checksum, given the bytes written and the range of
-    ///             bits it covers.
-    /// * `start` - The first bit it covers.
-    /// * `end`   - The bit after the last; one before `start` is `start`.
+    /// * `f`         - The checksum, given the bytes written and the
+    ///                 range of bits it covers, or `None` if it can't
+    ///                 compute it.
+    /// * `start`     - The first bit it covers.
+    /// * `end`       - The bit after the last; one before `start` is
+    ///                 `start`.
+    /// * `field`     - The checksum field's name, for errors.
+    /// * `algorithm` - The custom algorithm's name, for errors.
     ///
     /// # Returns
     ///
     /// What `f` gives.
-    pub fn checksum_by<F>(&self, f: F, start: usize, end: usize) -> u64
+    ///
+    /// # Errors
+    ///
+    /// `ChecksumFailed`, naming the field and the algorithm, when `f`
+    /// gives `None`.
+    pub fn checksum_by<F>(
+        &self,
+        f: F,
+        start: usize,
+        end: usize,
+        field: &'static str,
+        algorithm: &'static str,
+    ) -> Result<u64>
     where
-        F: FnOnce(&[u8], usize, usize) -> u64,
+        F: FnOnce(&[u8], usize, usize) -> Option<u64>,
     {
-        f(&self.buf[..self.len], start, end.max(start))
+        crate::flat::custom_checksum(f, &self.buf[..self.len], start, end)
+            .ok_or(PacketError::ChecksumFailed { field, algorithm })
     }
 
     /// Fills in a checksum field with the custom checksum `f` of the bits
@@ -1263,16 +1280,20 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Arguments
     ///
-    /// * `f`     - The checksum, as [`Writer::checksum_by`] takes it.
-    /// * `start` - Where the summed bits start.
-    /// * `end`   - Where they end.
-    /// * `at`    - The checksum field's position in bits.
-    /// * `bits`  - The checksum field's size in bits.
-    /// * `le`    - Whether the checksum field is little endian.
+    /// * `f`         - The checksum, as [`Writer::checksum_by`] takes it.
+    /// * `start`     - Where the summed bits start.
+    /// * `end`       - Where they end.
+    /// * `at`        - The checksum field's position in bits.
+    /// * `bits`      - The checksum field's size in bits.
+    /// * `le`        - Whether the checksum field is little endian.
+    /// * `field`     - The checksum field's name, for errors.
+    /// * `algorithm` - The custom algorithm's name, for errors.
     ///
     /// # Errors
     ///
-    /// `NoSpace` if the buffer can't hold the field.
+    /// `ChecksumFailed` when `f` gives `None`, and `NoSpace` if the
+    /// buffer can't hold the field.
+    #[allow(clippy::too_many_arguments)] // what generated code passes
     pub fn patch_checksum_by<F>(
         &mut self,
         f: F,
@@ -1281,11 +1302,13 @@ impl<S: Sink> Writer<S> {
         at: usize,
         bits: u32,
         le: bool,
+        field: &'static str,
+        algorithm: &'static str,
     ) -> Result<()>
     where
-        F: FnOnce(&[u8], usize, usize) -> u64,
+        F: FnOnce(&[u8], usize, usize) -> Option<u64>,
     {
-        let v = self.checksum_by(f, start, end);
+        let v = self.checksum_by(f, start, end, field, algorithm)?;
         self.patch(at, bits, le, v & mask(bits))
     }
 

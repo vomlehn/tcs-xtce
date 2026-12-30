@@ -1156,11 +1156,13 @@ fn a_segmented_checksum_field_is_computed_where_it_starts() {
 fn an_alarm_reads_a_checksum_field_as_received() {
     // SwA has a watch range to 5 when SwS, the sum8 of SwX, is 7; SwB's
     // level is SumLevel's of SwS: 2, a warning, when it is 7.
-    hooks::SUM_LEVEL.set(|x| if x.s == 7 { 2 } else { 0 }).ok();
+    hooks::SUM_LEVEL
+        .set(|x| Some(if x.s == 7 { 2 } else { 0 }))
+        .ok();
     let level = |bytes: &[u8], field: &str| {
         let p = SumWatch::decode(bytes).unwrap();
         let mut out = tcsxtce::packet::Alarms::<{ SumWatch::ALARMS }>::new();
-        p.alarms(&mut out);
+        p.alarms(&mut out).unwrap();
         out.as_slice()
             .iter()
             .find(|a| a.pattern == field)
@@ -1175,7 +1177,7 @@ fn an_alarm_reads_a_checksum_field_as_received() {
     // SwX is valid only when SwS is 7.
     let valid = |bytes: &[u8]| {
         let p = SumWatch::decode(bytes).unwrap();
-        p.validity().as_slice()[0].valid
+        p.validity().unwrap().as_slice()[0].valid
     };
     assert_eq!(valid(&[7, 7, 4, 0]), Some(true));
     assert_eq!(valid(&[8, 8, 4, 0]), Some(false));
@@ -1261,16 +1263,17 @@ fn clock(i: &hooks::ClockInputs<'_>, s: f64, out: &mut [u8]) -> Option<usize> {
 ///
 /// # Returns
 ///
-/// The sum.
+/// The sum, or `None`, which fails the check, when the bias isn't a
+/// number.
 fn key_sum(
     i: &hooks::KeySumInputs<'_>,
     d: &[u8],
     start: usize,
     end: usize,
-) -> u64 {
-    let bias: u64 = i.bias.parse().unwrap_or(0);
+) -> Option<u64> {
+    let bias: u64 = i.bias.parse().ok()?;
     let bytes: u64 = d[start / 8..end / 8].iter().map(|&b| u64::from(b)).sum();
-    bytes + u64::from(i.key) + bias
+    Some(bytes + u64::from(i.key) + bias)
 }
 
 /// Sets the functions of Keyed's algorithms, which are given inputs.

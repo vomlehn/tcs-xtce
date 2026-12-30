@@ -243,11 +243,11 @@ macro_rules! rows {
             .iter()
             .map(|data| {
                 let p = $m::P::decode(data).unwrap();
-                let v = p.validity();
+                let v = p.validity().unwrap();
                 let mut a = Alarms::<{ $m::P::ALARMS }>::new();
-                p.alarms(&mut a);
+                p.alarms(&mut a).unwrap();
                 let level: Option<AlarmLevel> = a.as_slice()[0].level;
-                let o = p.algorithms();
+                let o = p.algorithms().unwrap();
                 let o = o.as_slice();
                 row(
                     v.as_slice()[0].valid,

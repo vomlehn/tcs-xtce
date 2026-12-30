@@ -203,13 +203,13 @@ for x in {XS:?}:
 #[test]
 fn the_generated_rust_gives_outputs_of_their_types() {
     for (x, (t, h)) in XS.iter().zip(TRUNC.iter().zip(HALF_AWAY)) {
-        let got = trunc::P::decode(&[*x]).unwrap().algorithms();
+        let got = trunc::P::decode(&[*x]).unwrap().algorithms().unwrap();
         assert_eq!(got.to_string(), *t, "{x}, calibrated-rounding:half-up");
-        let got = half_away::P::decode(&[*x]).unwrap().algorithms();
+        let got = half_away::P::decode(&[*x]).unwrap().algorithms().unwrap();
         assert_eq!(got.to_string(), h, "{x}, calibrated-rounding:half-away");
     }
     for (x, e) in XS.iter().zip(HALF_EVEN) {
-        let got = half_even::P::decode(&[*x]).unwrap().algorithms();
+        let got = half_even::P::decode(&[*x]).unwrap().algorithms().unwrap();
         assert_eq!(got.to_string(), e, "{x}, calibrated-rounding:half-even");
     }
 }

@@ -260,6 +260,7 @@ fn the_generated_rust_gives_an_algorithm_the_raw_value() {
     assert_eq!((p.x, p.y), (10.0, 4.0));
     let got: Vec<String> = p
         .algorithms()
+        .unwrap()
         .as_slice()
         .iter()
         .map(|o| format!("{}={:?}", o.name, o.value))
@@ -276,6 +277,7 @@ fn the_generated_rust_gives_no_output_without_raw_values() {
     p.raw_values = None;
     let got: Vec<String> = p
         .algorithms()
+        .unwrap()
         .as_slice()
         .iter()
         .map(|o| format!("{}={:?}", o.name, o.value))

@@ -1237,10 +1237,10 @@ fn algorithms_are_listed_and_needed_until_supplied() {
     assert_eq!(p.kind(), "NoAlgorithm", "{e:?}");
     // Of another kind, or not of the mission.
     assert!(m
-        .set_algorithm("Unmask", Algorithm::criterion(|_| true))
+        .set_algorithm("Unmask", Algorithm::criterion(|_| Some(true)))
         .is_err());
     assert!(m
-        .set_algorithm("/Demo/Nothing", Algorithm::criterion(|_| true))
+        .set_algorithm("/Demo/Nothing", Algorithm::criterion(|_| Some(true)))
         .is_err());
     common::set_algorithms(&mut m);
     assert!(m.algorithms().iter().all(|a| a.2));
@@ -1338,7 +1338,7 @@ fn a_raw_value_of_2_127_or_more_is_given_back_whole() {
         "Peek",
         Algorithm::checksum_in(move |i, _, _, _| {
             *keep.lock().unwrap() = Some(format!("{:?}", i.named("u")));
-            7
+            Some(7)
         }),
     )
     .unwrap();
@@ -1514,7 +1514,7 @@ fn an_input_reading_a_raw_value_with_no_engineering_value_is_refused() {
         "Peek",
         Algorithm::checksum_in(move |_, _, _, _| {
             note.store(true, Ordering::SeqCst);
-            7
+            Some(7)
         }),
     )
     .unwrap();
@@ -2426,7 +2426,7 @@ fn set_keyed(m: &mut Mission) {
             Algorithm::checksum_in(|i, d, start, end| {
                 let sum: u64 =
                     d[start / 8..end / 8].iter().map(|&b| u64::from(b)).sum();
-                sum + u64::from(key_of(i, "key")) + constant_of(i, "bias")
+                Some(sum + u64::from(key_of(i, "key")) + constant_of(i, "bias"))
             }),
         ),
     ];
@@ -2446,7 +2446,7 @@ fn transforms_and_a_checksum_are_given_their_inputs() {
     // A function not given inputs is refused for an algorithm that has
     // them.
     let e = m
-        .set_algorithm("KeySum", Algorithm::checksum(|_, _, _| 0))
+        .set_algorithm("KeySum", Algorithm::checksum(|_, _, _| Some(0)))
         .unwrap_err();
     assert!(
         e.render(Spelling::CommandLine)

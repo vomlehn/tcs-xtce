@@ -1,0 +1,30 @@
+# Test group HF: its mission's variables, its generating rule, and
+# its place in the shared lists of the top-level Makefile. Kept in a file
+# of its own so that adding a group never edits a line another group
+# edits.
+
+# Custom algorithms whose functions report that they can't answer: a
+# criterion in an include condition, ValidityConditions and an alarm
+# context, two custom alarms, one never set, and a custom checksum. Its
+# Rust is generated under validity-effect:no-alarm and, for a value the
+# MathAlgorithm Plus reads as withheld, validity-effect:withhold, for
+# rust/tests/hook_failures.rs.
+HF       := tests/mission/hook-failures.xtce
+HF_BASE  := --resolve-open custom-alarm-level:hook-level \
+            --resolve-open algorithm-names:share \
+            --resolve-open trigger-update:every-sample
+HF_GEN   := rust/tests/mission/hook_failures.rs \
+            rust/tests/mission/hook_failures_withhold.rs
+
+GROUP_GEN += $(HF_GEN)
+RUST_DEPS += $(HF_GEN)
+
+$(HF_GEN) &: $(HF) $(TCS_XTCE)
+	$(TCS_XTCE) $(HF) --source-name $(HF) \
+		rust/tests/mission/hook_failures.rs --lang rust \
+		$(HF_BASE) --resolve-open validity-effect:no-alarm
+	$(TCS_XTCE) $(HF) --source-name $(HF) \
+		rust/tests/mission/hook_failures_withhold.rs --lang rust \
+		$(HF_BASE) --resolve-open validity-effect:withhold \
+		--resolve-open withheld-input:absent
+	@touch $(HF_GEN)

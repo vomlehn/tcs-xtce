@@ -380,6 +380,37 @@ fail; each says how to get the old behaviour back where there is a way.
     `tcsxtce.packet.FrameSync` takes `stream` and `inverter` names.
 
   ([#353](https://github.com/vomlehn/tcs-xtce/pull/353))
+- The functions of a custom criterion, a CustomAlarm, a custom checksum
+  and a CustomStream's DecodingAlgorithm can now report that they can't
+  answer, and that is an error naming the algorithm, never a false, a
+  level or a checksum made up in its place: `CriterionFailed`,
+  `AlarmFailed` (naming the value too), `ChecksumFailed` (naming the
+  checksum field too) and `DecodeFailed` (naming the stream too). A
+  custom alarm's level above 5, which was taken as 5, is now the error
+  `AlarmLevel`; one whose function isn't set still gives 0. Decoding and
+  encoding fail where such a criterion or checksum is; `alarms()` and
+  `monitor()` judge the other values, giving the failed one no level,
+  and return the first error; `validity()` and `algorithms()` fail; a
+  stream stops, as for an InvertAlgorithm. The hooks' signatures change,
+  so a program that supplies one must change with them; the next
+  version is 0.9:
+  - Rust: generated hooks of a criterion return `Option<bool>`, of an
+    alarm `Option<u8>` and of a checksum `Option<u64>`, `None` for no
+    answer, and a DecodingAlgorithm `bool`, false when it can't decode;
+    a generated packet's `alarms()` returns `pk::Result<()>`, and its
+    `validity()` and `algorithms()` a `pk::Result` of what they gave.
+    The runtime's `Checksum::Custom` takes the algorithm's name after
+    its function, which returns `Option<u64>`, as do
+    `BitReader::checksum_by` and `Writer::checksum_by` and
+    `patch_checksum_by`, which take the field's and the algorithm's
+    names; `StreamDecode` returns `bool`. The run-time codec's
+    `Algorithm::criterion`, `alarm`, `checksum`, `checksum_in`,
+    `stream_decode` and `stream_decode_in` take functions of the same
+    returns; `Mission::alarms`, `set_alarms`, `monitor_alarms`,
+    `validity`, `judge` and `derived` return these errors, and
+    `StreamError::why` is a `StreamFault`: `Invert`, the `InvertError`
+    it was, or `Decode`.
+
 - An integer type, a parameter's or an argument's, held in a
   `FloatDataEncoding` with a calibrator, a `DefaultCalibrator` or a
   `ContextCalibratorList`, is now accepted, where it was refused with

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Custom algorithms whose functions report that they can't answer, for
+     rust/tests/hook_failures.rs: each such failure is an error naming the
+     algorithm, never a silent false, level or checksum.
+
+     Container P holds C, then Q, there when the custom criterion Present,
+     given C, says so, then V, A, L and U, then S, the custom checksum Sum
+     of the bytes before it. V and A are valid when the custom criterion
+     Valid, given C, says so. A's alarm is a warning outside 0 to 5 when
+     the custom criterion Context, given C, holds. L's alarm is the custom
+     alarm Level, given C, and U's the custom alarm Unset, whose function
+     the tests never set. MathAlgorithm Plus gives D = V + 1. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+<TelemetryMetaData>
+  <ParameterTypeSet>
+    <IntegerParameterType name="U8" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+    <IntegerParameterType name="AType" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/>
+      <ContextAlarmList><ContextAlarm>
+        <StaticAlarmRanges rangeForm="outside">
+          <WarningRange minInclusive="0" maxInclusive="5"/>
+        </StaticAlarmRanges>
+        <ContextMatch><CustomAlgorithm name="Context"><InputSet>
+          <InputParameterInstanceRef parameterRef="C" inputName="c"/>
+        </InputSet></CustomAlgorithm></ContextMatch>
+      </ContextAlarm></ContextAlarmList>
+    </IntegerParameterType>
+    <IntegerParameterType name="LType" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/>
+      <DefaultAlarm><CustomAlarm><InputAlgorithm name="Level"><InputSet>
+        <InputParameterInstanceRef parameterRef="C" inputName="c"/>
+      </InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>
+    </IntegerParameterType>
+    <IntegerParameterType name="UType" signed="false">
+      <IntegerDataEncoding sizeInBits="8"/>
+      <DefaultAlarm><CustomAlarm><InputAlgorithm name="Unset"><InputSet>
+        <InputParameterInstanceRef parameterRef="C" inputName="c"/>
+      </InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>
+    </IntegerParameterType>
+    <FloatParameterType name="F" sizeInBits="64"/>
+  </ParameterTypeSet>
+  <ParameterSet>
+    <Parameter name="C" parameterTypeRef="U8"/>
+    <Parameter name="Q" parameterTypeRef="U8"/>
+    <Parameter name="V" parameterTypeRef="U8"><ParameterProperties>
+      <ValidityCondition><CustomAlgorithm name="Valid"><InputSet>
+        <InputParameterInstanceRef parameterRef="C" inputName="c"/>
+      </InputSet></CustomAlgorithm></ValidityCondition>
+    </ParameterProperties></Parameter>
+    <Parameter name="A" parameterTypeRef="AType"><ParameterProperties>
+      <ValidityCondition><CustomAlgorithm name="Valid"><InputSet>
+        <InputParameterInstanceRef parameterRef="C" inputName="c"/>
+      </InputSet></CustomAlgorithm></ValidityCondition>
+    </ParameterProperties></Parameter>
+    <Parameter name="L" parameterTypeRef="LType"/>
+    <Parameter name="U" parameterTypeRef="UType"/>
+    <Parameter name="S" parameterTypeRef="U8"/>
+    <Parameter name="D" parameterTypeRef="F"/>
+  </ParameterSet>
+  <ContainerSet>
+    <SequenceContainer name="P">
+      <BinaryEncoding><ErrorDetectCorrect>
+        <Checksum name="custom" parameterRef="S">
+          <InputAlgorithm name="Sum"/>
+        </Checksum>
+      </ErrorDetectCorrect></BinaryEncoding>
+      <EntryList>
+        <ParameterRefEntry parameterRef="C"/>
+        <ParameterRefEntry parameterRef="Q">
+          <IncludeCondition><CustomAlgorithm name="Present"><InputSet>
+            <InputParameterInstanceRef parameterRef="C" inputName="c"/>
+          </InputSet></CustomAlgorithm></IncludeCondition>
+        </ParameterRefEntry>
+        <ParameterRefEntry parameterRef="V"/>
+        <ParameterRefEntry parameterRef="A"/>
+        <ParameterRefEntry parameterRef="L"/>
+        <ParameterRefEntry parameterRef="U"/>
+        <ParameterRefEntry parameterRef="S"/>
+      </EntryList>
+    </SequenceContainer>
+  </ContainerSet>
+  <AlgorithmSet>
+    <MathAlgorithm name="Plus"><MathOperation outputParameterRef="D">
+      <ParameterInstanceRefOperand parameterRef="V"/>
+      <ValueOperand>1</ValueOperand><Operator>+</Operator>
+      <TriggerSet><OnParameterUpdateTrigger parameterRef="C"/></TriggerSet>
+    </MathOperation></MathAlgorithm>
+  </AlgorithmSet>
+</TelemetryMetaData>
+</SpaceSystem>

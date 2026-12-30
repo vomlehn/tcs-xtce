@@ -6292,13 +6292,14 @@ Custom algorithms
    snake case from the algorithm's name (``IsEven`` gives ``is_even``):
 
    * a criterion (a ``CustomAlgorithm`` in a ``RestrictionCriteria``,
-     ``IncludeCondition``, ``ContextMatch`` or other match criteria):
-     whether it holds for its inputs;
+     ``IncludeCondition``, ``ValidityCondition``, ``ContextMatch`` or
+     other match criteria): whether it holds for its inputs;
    * a ``CustomAlgorithm`` of an ``AlgorithmSet``: its outputs, which
      ``algorithms()`` gives as it gives a ``MathAlgorithm``'s;
    * a ``CustomAlarm``: the alarm level, 0 (normal) to 5 (severe),
      raised to at least that, under ``--resolve-open
-     custom-alarm-level:hook-level`` (see `reading-undefined-42`_);
+     custom-alarm-level:hook-level`` (see `reading-undefined-42`_); one
+     whose hook isn't set gives 0, normal;
    * a ``Checksum`` named ``custom``, by its ``InputAlgorithm``: the
      value of the bits it covers;
    * a ``FromBinaryTransformAlgorithm``: how many of the bytes given it
@@ -6331,7 +6332,7 @@ Custom algorithms
         - C/C++ (``P_hook_is_even = f``)
         - Python (``HOOKS["is_even"] = f``)
       * - criterion
-        - ``fn(&IsEvenInputs) -> bool``
+        - ``fn(&IsEvenInputs) -> Option<bool>``
         - ``bool f(const P_is_even_inputs*)``
         - ``f(**inputs) -> bool``
       * - algorithm
@@ -6339,11 +6340,11 @@ Custom algorithms
         - ``bool f(const P_is_even_inputs*, double* out)``
         - ``f(**inputs) -> outputs or None``
       * - alarm
-        - ``fn(&IsEvenInputs) -> u8``
+        - ``fn(&IsEvenInputs) -> Option<u8>``
         - ``int f(const P_is_even_inputs*)``
         - ``f(**inputs) -> int``
       * - checksum
-        - ``fn(&[u8], usize, usize) -> u64``
+        - ``fn(&[u8], usize, usize) -> Option<u64>``
         - ``uint64_t f(const uint8_t*, size_t, size_t)``
         - ``f(data, start, end) -> int``
       * - from binary
@@ -6370,7 +6371,25 @@ Custom algorithms
 
    A checksum hook gets the packet's bytes and the range of bits, from
    ``start`` to ``end``; an algorithm hook returns false (or None) when it
-   has no outputs. Each algorithm's inputs have a type of their own
+   has no outputs. A criterion, alarm or checksum hook that can't answer
+   for the inputs it is given says so (in Rust by returning ``None``),
+   and that is an error naming the algorithm, never a false, a level or
+   a checksum made up for it:
+
+   * a criterion's is ``CriterionFailed``: decoding or encoding fails
+     where the criterion decides the packet's layout, and ``validity()``,
+     ``algorithms()`` (which read a value withheld under ``--resolve-open
+     validity-effect:withhold`` as absent), ``alarms()`` and
+     ``monitor()`` fail where they evaluate it;
+   * an alarm's is ``AlarmFailed``, naming the value too, and a level it
+     gives above 5 is ``AlarmLevel``, which no level is;
+   * a checksum's is ``ChecksumFailed``, naming the checksum field too:
+     decoding or encoding the packet fails.
+
+   ``alarms()`` and ``monitor()`` still judge the other values when one
+   fails, giving that one no level, and return the first error once all
+   are judged; a value whose own ``ValidityCondition`` can't be evaluated
+   has no level either. Each algorithm's inputs have a type of their own
    (``IsEvenInputs`` in Rust, ``P_is_even_inputs`` in C), with a field
    for each input: in Rust an ``Option`` for one that may be absent, and
    a borrowed ``&str``, ``&[u8]``, slice or aggregate for text, binary
@@ -6390,7 +6409,7 @@ Custom algorithms
    inputs is given them too, as a criterion's is, before what the table
    gives it; one whose algorithm has none keeps the signature the table
    gives. In Rust the inputs struct comes first, ``fn(&KeySumInputs,
-   &[u8], usize, usize) -> u64``, and in C the inputs struct's pointer,
+   &[u8], usize, usize) -> Option<u64>``, and in C the inputs struct's pointer,
    ``uint64_t f(const P_key_sum_inputs*, const uint8_t*, size_t,
    size_t)``, the hook's type being ``P_key_sum_fn``; in Python the
    inputs are keyword arguments after the others, ``f(data, start, end,
@@ -6565,7 +6584,10 @@ Streams
    whose ``pcmType`` isn't ``NRZL``, or whose ``inverted`` is ``true``, is
    refused under ``--resolve-open custom-stream-line-code:reject``, its
    only resolution (see `reading-undefined-187`_): decode the line code
-   and any inversion in the ``DecodingAlgorithm`` instead.
+   and any inversion in the ``DecodingAlgorithm`` instead. The function
+   reports bytes it can't decode (in Rust by returning ``false``), which
+   stops the stream with ``DecodeFailed``, naming the stream and the
+   algorithm, as an ``InvertAlgorithm`` that can't answer stops it.
 
    An ``InvertAlgorithm`` under ``AutoInvert`` replaces the inversion once
    the stream is inverted: the application's function is given what the
@@ -6598,8 +6620,9 @@ Streams
         - Decoding function
         - Inverting function
       * - Rust
-        - ``fn(&[u8], &mut dyn FnMut(&[u8]))``: gives the decoded bytes
-          to the second argument, in pieces of any size
+        - ``fn(&[u8], &mut dyn FnMut(&[u8])) -> bool``: gives the
+          decoded bytes to the second argument, in pieces of any size,
+          and returns true, or false when it can't decode them
         - ``fn(u8) -> Option<u8>``
       * - C/C++
         - ``xtce_pk_stream_decode_fn``, and a context it is called with:
@@ -6614,7 +6637,7 @@ Streams
    A ``DecodingAlgorithm`` or ``InvertAlgorithm`` whose ``InputSet`` has
    ``Constant`` inputs is given them, each as its text, before its
    other arguments: in Rust ``fn(&VeiledDecodeInputs, &[u8], &mut dyn
-   FnMut(&[u8]))`` and ``fn(&UnveiledInvertInputs, u8) -> Option<u8>``, the
+   FnMut(&[u8])) -> bool`` and ``fn(&UnveiledInvertInputs, u8) -> Option<u8>``, the
    stream type's ``DECODE_INPUTS`` and ``INVERT_INPUTS`` holding them;
    in C ``P_veiled_decode_fn``, ``void f(const P_veiled_decode_inputs*,
    void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``bool f(const

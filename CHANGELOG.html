@@ -636,6 +636,46 @@ give. C++’s <code>Deframer::push</code> returns a
 <code>inverter</code> names.</li>
 </ul>
 (<a href="https://github.com/vomlehn/tcs-xtce/pull/353">#353</a>)</li>
+<li>The functions of a custom criterion, a CustomAlarm, a custom
+checksum and a CustomStream’s DecodingAlgorithm can now report that they
+can’t answer, and that is an error naming the algorithm, never a false,
+a level or a checksum made up in its place:
+<code>CriterionFailed</code>, <code>AlarmFailed</code> (naming the value
+too), <code>ChecksumFailed</code> (naming the checksum field too) and
+<code>DecodeFailed</code> (naming the stream too). A custom alarm’s
+level above 5, which was taken as 5, is now the error
+<code>AlarmLevel</code>; one whose function isn’t set still gives 0.
+Decoding and encoding fail where such a criterion or checksum is;
+<code>alarms()</code> and <code>monitor()</code> judge the other values,
+giving the failed one no level, and return the first error;
+<code>validity()</code> and <code>algorithms()</code> fail; a stream
+stops, as for an InvertAlgorithm. The hooks’ signatures change, so a
+program that supplies one must change with them; the next version is
+0.9:
+<ul>
+<li>Rust: generated hooks of a criterion return
+<code>Option&lt;bool&gt;</code>, of an alarm
+<code>Option&lt;u8&gt;</code> and of a checksum
+<code>Option&lt;u64&gt;</code>, <code>None</code> for no answer, and a
+DecodingAlgorithm <code>bool</code>, false when it can’t decode; a
+generated packet’s <code>alarms()</code> returns
+<code>pk::Result&lt;()&gt;</code>, and its <code>validity()</code> and
+<code>algorithms()</code> a <code>pk::Result</code> of what they gave.
+The runtime’s <code>Checksum::Custom</code> takes the algorithm’s name
+after its function, which returns <code>Option&lt;u64&gt;</code>, as do
+<code>BitReader::checksum_by</code> and <code>Writer::checksum_by</code>
+and <code>patch_checksum_by</code>, which take the field’s and the
+algorithm’s names; <code>StreamDecode</code> returns <code>bool</code>.
+The run-time codec’s <code>Algorithm::criterion</code>,
+<code>alarm</code>, <code>checksum</code>, <code>checksum_in</code>,
+<code>stream_decode</code> and <code>stream_decode_in</code> take
+functions of the same returns; <code>Mission::alarms</code>,
+<code>set_alarms</code>, <code>monitor_alarms</code>,
+<code>validity</code>, <code>judge</code> and <code>derived</code>
+return these errors, and <code>StreamError::why</code> is a
+<code>StreamFault</code>: <code>Invert</code>, the
+<code>InvertError</code> it was, or <code>Decode</code>.</li>
+</ul></li>
 <li>An integer type, a parameter’s or an argument’s, held in a
 <code>FloatDataEncoding</code> with a calibrator, a
 <code>DefaultCalibrator</code> or a <code>ContextCalibratorList</code>,

@@ -66,7 +66,7 @@ fn the_generated_rust_gives_the_binary_values_alarm() {
             let p = ba::P::decode(data).unwrap();
             assert_eq!(p.b, data[1..]);
             let mut out = Alarms::<{ ba::P::ALARMS }>::new();
-            p.alarms(&mut out);
+            p.alarms(&mut out).unwrap();
             level_of(&out)
         })
         .collect();
@@ -81,7 +81,7 @@ fn the_generated_fixed_rust_gives_the_binary_values_alarm() {
             let p = ba_fixed::P::decode(data).unwrap();
             assert_eq!(&*p.b, &data[1..]);
             let mut out = Alarms::<{ ba_fixed::P::ALARMS }>::new();
-            p.alarms(&mut out);
+            p.alarms(&mut out).unwrap();
             level_of(&out)
         })
         .collect();

@@ -36,8 +36,13 @@ fn xor_pieces(k: u8, data: &[u8], out: &mut dyn FnMut(&[u8])) {
 /// * `data` - The scrambled bytes.
 /// * `out`  - Called with each run of descrambled bytes, up to 64 at a
 ///            time.
-fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
+///
+/// # Returns
+///
+/// True: every byte can be descrambled.
+fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) -> bool {
     xor_pieces(0x55, data, out);
+    true
 }
 
 /// The demo's Invert: the bit's complement, as AutoInvert does without it.
@@ -62,15 +67,20 @@ fn invert(bit: u8) -> Option<u8> {
 /// * `data` - The veiled bytes.
 /// * `out`  - Called with each run of unveiled bytes, up to 64 at a time.
 ///
-/// # Panics
+/// # Returns
 ///
-/// If the mask isn't a byte's value.
+/// True, or false, which stops the stream with an error, when the mask
+/// isn't a byte's value.
 fn unveil(
     i: &demo::VeiledDecodeInputs,
     data: &[u8],
     out: &mut dyn FnMut(&[u8]),
-) {
-    xor_pieces(i.mask.parse().expect("mask is a byte"), data, out);
+) -> bool {
+    let Ok(mask) = i.mask.parse() else {
+        return false;
+    };
+    xor_pieces(mask, data, out);
+    true
 }
 
 /// The demo's Turn: the bit XOR the Constant ones it is given, 1.
