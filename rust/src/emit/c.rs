@@ -6641,7 +6641,8 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the statements padding to the end of a container with a size,
-    /// which fail with XTCE_PK_BAD_SIZE if its entries go past it.
+    /// which fail with XTCE_PK_BAD_SIZE if its entries go past it, unless
+    /// the size is only the least it takes (`size-overrun:entries-win`).
     ///
     /// # Arguments
     ///
@@ -6655,20 +6656,26 @@ impl<'m> CEmitter<'m> {
         let d = depth + 1;
         self.size(&it.size, &format!("{rw}->err"), &f, r, d);
         self.line(&format!("size_t e = (size_t){} + n;", mark(it.start)), d);
-        self.line(&format!("if ({rw}->pos > e)"), d);
-        self.line(
-            &format!(
-                "return xtce_pk_fail({rw}->err, XTCE_PK_BAD_SIZE, {f}, NULL);"
-            ),
-            d + 1,
-        );
-        if rw == "r" {
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_read_pad(r, e - r->pos, {f}));"),
-                d,
-            );
+        let step = if rw == "r" {
+            format!("XTCE_PK_TRY(xtce_pk_read_pad(r, e - r->pos, {f}));")
         } else {
-            self.line("XTCE_PK_TRY(xtce_pk_write_zeros(w, e - w->pos));", d);
+            "XTCE_PK_TRY(xtce_pk_write_zeros(w, e - w->pos));".to_string()
+        };
+        if it.floor {
+            // The size is only the least the container takes
+            // (size-overrun:entries-win): pad only up to it.
+            self.line(&format!("if ({rw}->pos < e)"), d);
+            self.line(&step, d + 1);
+        } else {
+            self.line(&format!("if ({rw}->pos > e)"), d);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail({rw}->err, XTCE_PK_BAD_SIZE, {f}, \
+                     NULL);"
+                ),
+                d + 1,
+            );
+            self.line(&step, d);
         }
         self.line("}", depth);
     }

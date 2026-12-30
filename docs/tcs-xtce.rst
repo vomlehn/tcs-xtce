@@ -1949,15 +1949,27 @@ location is relative to the start of each copy.
 **Container sizes.** A ``BinaryEncoding`` with a fixed ``SizeInBits`` on
 a container (other than one with a ``BaseContainer``) makes it take
 exactly that many bits. The bits its entries leave are padding:
-encoding writes zeros, and decoding ignores their value but fails with
-``Truncated`` if they are missing. Its entries must fit. When their
-size varies, or the ``SizeInBits`` is a ``DynamicValue``, it is padded
-up to its size at run time, and decoding and encoding fail with
-``BadSize`` if its entries take more. A repeated container's size may
-come only from an earlier entry of the same copy, and each copy is
-padded up to its own: in the demo, each ``SizedRec`` in ``SizedRecs``
-is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever the size of
-its ``PrData``. A repeated container with transform algorithms is the
+encoding writes zeros, and decoding fails with ``Truncated`` if they
+are missing; whether it looks at their value is ``--resolve-open
+unused-bits``'s reading. When its entries' size varies, or the
+``SizeInBits`` is a ``DynamicValue``, it is padded up to its size at run
+time. Entries that may take more bits than the size are read as
+``--resolve-open size-overrun`` says (`reading-incomplete-36`_): by
+default, ``reject``, such a container is refused, a ``DynamicValue``
+size being judged by the least its value can give; under
+``runtime-error``, decoding and encoding fail with ``BadSize`` in a
+packet whose entries do take more; under ``entries-win``, the size is
+only the least the container takes, and one whose entries take more
+ends where they do. Entries that take more than a fixed size in every
+packet are refused under every reading but ``entries-win``, and under
+``entries-win`` so is a container that may take more than its size and
+has an entry located from its end (``referenceLocation="containerEnd"``),
+as the entries after it would move that end. A repeated container's
+size may come only from an earlier entry of the same copy, and each
+copy is padded up to its own: in the demo, each ``SizedRec`` in
+``SizedRecs`` is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever
+the size of its ``PrData``. The demo reads these containers under
+``size-overrun:runtime-error``. A repeated container with transform algorithms is the
 other way about: its size, on the wire, may come only from a value
 read before the copies (see Transform algorithms).
 
@@ -4806,8 +4818,9 @@ Containers
    refused by default, as its own packet would share the size with
    theirs (`reading-ambiguous-9`_). Under ``--resolve-open
    inherited-size:shared`` they share it: its own packet is padded to
-   it when no derived container matches, and each derived packet's
-   entries must fit it too.
+   it when no derived container matches, and each derived packet is
+   padded to it too, its entries read against it as ``--resolve-open
+   size-overrun`` says (`reading-incomplete-36`_).
 
 Error detection
    The ``ErrorDetectCorrect`` of a container's ``BinaryEncoding`` (of a

@@ -114,7 +114,10 @@ pub(crate) fn static_end(
                 let Count::Int(size) = f.size else {
                     return None;
                 };
-                pos = marks.get(&f.start)? + size;
+                let end = marks.get(&f.start)? + size;
+                // A size that entries may run past is the least the
+                // container takes (size-overrun:entries-win).
+                pos = if f.floor { pos.max(end) } else { end };
             }
             Item::Seek(s) => {
                 if s.varies() {
@@ -310,6 +313,46 @@ pub(crate) fn measure(
     start: i64,
     recs: &Records,
 ) -> (i64, i64) {
+    walk_bounds(items, start, recs, true)
+}
+
+/// Bounds the furthest bit a list of items reaches: the most bits they
+/// may occupy, not counting what encoding uses while transforming data.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `start` - The id of the Mark they are measured from.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The furthest bit, in bits from the Mark.
+pub(crate) fn max_extent(items: &[Item], start: i64, recs: &Records) -> i64 {
+    walk_bounds(items, start, recs, false).1
+}
+
+/// Bounds where a list of items ends and the furthest bit it reaches, as
+/// [`measure`] and [`max_extent`] give them.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `start` - The id of the Mark they are measured from.
+/// * `recs`  - The records of the model.
+/// * `work`  - Whether the bits encoding uses while transforming data
+///             count as reached.
+///
+/// # Returns
+///
+/// The furthest position after them, and the furthest bit, in bits from
+/// the Mark.
+fn walk_bounds(
+    items: &[Item],
+    start: i64,
+    recs: &Records,
+    work: bool,
+) -> (i64, i64) {
     /// Where the walk is.
     struct State {
         /// The position.
@@ -318,6 +361,8 @@ pub(crate) fn measure(
         extent: i64,
         /// Where each Mark is.
         marks: HashMap<i64, i64>,
+        /// Whether the bits encoding uses while transforming data count.
+        work: bool,
     }
     /// Advances the state over items.
     ///
@@ -342,7 +387,7 @@ pub(crate) fn measure(
                 }
                 Alt::One(it) => it,
             };
-            if let Item::Transform(t) = it {
+            if let (Item::Transform(t), true) = (it, st.work) {
                 let t = t.get(recs);
                 st.extent = st.extent.max(st.pos + 8 * (t.cap + t.out_cap));
             }
@@ -363,7 +408,9 @@ pub(crate) fn measure(
                 Item::Value(v) => {
                     let vt = v.local.get(recs).vt().clone();
                     st.pos += if v.assembled != 0 { 0 } else { item_bits(&vt) };
-                    st.extent = st.extent.max(st.pos + 8 * work_bytes(&vt));
+                    if st.work {
+                        st.extent = st.extent.max(st.pos + 8 * work_bytes(&vt));
+                    }
                 }
                 other => st.pos += own_bits(other, recs),
             }
@@ -374,6 +421,7 @@ pub(crate) fn measure(
         pos: 0,
         extent: 0,
         marks: HashMap::from([(start, 0)]),
+        work,
     };
     run(&mut st, &alternatives(items), recs);
     (st.pos, st.extent)
@@ -1654,12 +1702,15 @@ fn walk_aligned(
             }
             Item::Fill(f) => {
                 let base = marks.get(&f.start).copied().flatten();
-                pos = match (base, &f.size) {
+                let end = match (base, &f.size) {
                     (Some(b), Count::Int(size)) => Some(m8(b + size)),
                     // A size in whole bytes keeps the alignment.
                     (Some(b), Count::Dyn(d)) if whole_bytes(d) => Some(m8(b)),
                     _ => None,
                 };
+                // Where entries may run past the size, the container ends
+                // at the size or after them: known only where both agree.
+                pos = if f.floor && end != pos { None } else { end };
                 mix.moved(pos);
             }
             Item::Value(v) => {

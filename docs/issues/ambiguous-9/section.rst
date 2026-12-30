@@ -44,5 +44,8 @@ Locations:
   without the header it extends.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+What a packet is whose entries take more bits than the size is
+`incomplete 36`_.
+
 tcs-xtce's reading: `ambiguous 9 in the manual
 <tcs-xtce.html#reading-ambiguous-9>`__.

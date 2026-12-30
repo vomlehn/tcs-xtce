@@ -2349,15 +2349,27 @@ location is relative to the start of each copy.</p>
 <p><strong>Container sizes.</strong> A <tt class="docutils literal">BinaryEncoding</tt> with a fixed <tt class="docutils literal">SizeInBits</tt> on
 a container (other than one with a <tt class="docutils literal">BaseContainer</tt>) makes it take
 exactly that many bits. The bits its entries leave are padding:
-encoding writes zeros, and decoding ignores their value but fails with
-<tt class="docutils literal">Truncated</tt> if they are missing. Its entries must fit. When their
-size varies, or the <tt class="docutils literal">SizeInBits</tt> is a <tt class="docutils literal">DynamicValue</tt>, it is padded
-up to its size at run time, and decoding and encoding fail with
-<tt class="docutils literal">BadSize</tt> if its entries take more. A repeated container's size may
-come only from an earlier entry of the same copy, and each copy is
-padded up to its own: in the demo, each <tt class="docutils literal">SizedRec</tt> in <tt class="docutils literal">SizedRecs</tt>
-is <tt class="docutils literal">SrSize</tt> bytes, and each <tt class="docutils literal">PadRec</tt> 6 bytes whatever the size of
-its <tt class="docutils literal">PrData</tt>. A repeated container with transform algorithms is the
+encoding writes zeros, and decoding fails with <tt class="docutils literal">Truncated</tt> if they
+are missing; whether it looks at their value is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">unused-bits</span></tt>'s reading. When its entries' size varies, or the
+<tt class="docutils literal">SizeInBits</tt> is a <tt class="docutils literal">DynamicValue</tt>, it is padded up to its size at run
+time. Entries that may take more bits than the size are read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>): by
+default, <tt class="docutils literal">reject</tt>, such a container is refused, a <tt class="docutils literal">DynamicValue</tt>
+size being judged by the least its value can give; under
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, decoding and encoding fail with <tt class="docutils literal">BadSize</tt> in a
+packet whose entries do take more; under <tt class="docutils literal"><span class="pre">entries-win</span></tt>, the size is
+only the least the container takes, and one whose entries take more
+ends where they do. Entries that take more than a fixed size in every
+packet are refused under every reading but <tt class="docutils literal"><span class="pre">entries-win</span></tt>, and under
+<tt class="docutils literal"><span class="pre">entries-win</span></tt> so is a container that may take more than its size and
+has an entry located from its end (<tt class="docutils literal"><span class="pre">referenceLocation=&quot;containerEnd&quot;</span></tt>),
+as the entries after it would move that end. A repeated container's
+size may come only from an earlier entry of the same copy, and each
+copy is padded up to its own: in the demo, each <tt class="docutils literal">SizedRec</tt> in
+<tt class="docutils literal">SizedRecs</tt> is <tt class="docutils literal">SrSize</tt> bytes, and each <tt class="docutils literal">PadRec</tt> 6 bytes whatever
+the size of its <tt class="docutils literal">PrData</tt>. The demo reads these containers under
+<tt class="docutils literal"><span class="pre">size-overrun:runtime-error</span></tt>. A repeated container with transform algorithms is the
 other way about: its size, on the wire, may come only from a value
 read before the copies (see Transform algorithms).</p>
 <p><strong>Arrays and repeated entries.</strong> An <tt class="docutils literal">ArrayParameterType</tt> or
@@ -5095,8 +5107,9 @@ concrete one with a <tt class="docutils literal">SizeInBits</tt> that others der
 refused by default, as its own packet would share the size with
 theirs (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">inherited-size:shared</span></tt> they share it: its own packet is padded to
-it when no derived container matches, and each derived packet's
-entries must fit it too.</p>
+it when no derived container matches, and each derived packet is
+padded to it too, its entries read against it as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-overrun</span></tt> says (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
 </dd>
 <dt>Error detection</dt>
 <dd><p class="first">The <tt class="docutils literal">ErrorDetectCorrect</tt> of a container's <tt class="docutils literal">BinaryEncoding</tt> (of a
@@ -11993,6 +12006,38 @@ both readings agree. The readings are tcs-xtce's own, applied alike
 in the generated Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic" start="36">
+<li><p id="reading-incomplete-36"><strong>Entries that run past a container's</strong> <tt class="docutils literal">SizeInBits</tt>
+(<a class="reference external" href="xtce-issues.html#incomplete-36">incomplete 36</a>). Entries that take fewer bits than the size are
+padded up to it, under every reading (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>), and
+<tt class="docutils literal"><span class="pre">unused-bits</span></tt> says whether decoding looks at the padding. Entries
+that may take more are read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says
+(the user's decision Q-178-1, 2026-12-30). By default,
+<tt class="docutils literal"><span class="pre">size-overrun:reject</span></tt>, a container is refused as unsupported when
+the mission is read wherever its entries may reach further than its
+size: further than a fixed size, or than the least size a
+<tt class="docutils literal">DynamicValue</tt> can give, by the range of the value it uses.</p>
+<p>Under <tt class="docutils literal"><span class="pre">size-overrun:runtime-error</span></tt>, which tcs-xtce 0 took, so
+that <tt class="docutils literal"><span class="pre">size-overrun:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it,
+decoding and encoding fail with <tt class="docutils literal">BadSize</tt> in a packet whose
+entries do run past the size. Under <tt class="docutils literal"><span class="pre">size-overrun:entries-win</span></tt>,
+the size is only the least the container takes: one whose entries
+take more ends where they do, with no padding, and one whose entries
+take fewer is padded up to the size.</p>
+<p>Encoding follows decoding under each reading. A check, such as an
+<tt class="docutils literal">ErrorDetectCorrect</tt>, that is placed from the container's end
+follows that end, and each sized container a packet includes or
+repeats is judged by its own size and entries. Two cases are refused
+under more than one reading. Entries that take more than a fixed
+size in every packet are refused under <tt class="docutils literal">reject</tt> and
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, as every packet would fail: only
+<tt class="docutils literal"><span class="pre">entries-win</span></tt> reads them. Under <tt class="docutils literal"><span class="pre">entries-win</span></tt>, a container whose
+entries may take more than its size and that has an entry located
+from its end (<tt class="docutils literal"><span class="pre">referenceLocation=&quot;containerEnd&quot;</span></tt>) is refused, as
+the entries would move the end that locates it: <tt class="docutils literal"><span class="pre">runtime-error</span></tt>
+reads it, the end then being the size.</p>
+</li>
+</ol>
 <ol class="arabic" start="23">
 <li><p id="reading-incomplete-23"><strong>The words of little-endian CRC data</strong> (<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect:little-endian</span></tt> (see
@@ -12830,10 +12875,13 @@ size that others derive from is rejected by default (<tt class="docutils literal
 <span class="pre">inherited-size:reject</span></tt>), as its own packet may take the size alone or
 share it with theirs; <tt class="docutils literal"><span class="pre">inherited-size:shared</span></tt> shares it: its own
 packet is padded to the size when no derived container matches, and
-each derived container's packet is padded to it too, its entries
-having to fit (see Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A third
-reading, <tt class="docutils literal"><span class="pre">inherited-size:own-packet</span></tt>, in which the size is its own
-packet's alone, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+each derived container's packet is padded to it too (see Containers
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A third reading,
+<tt class="docutils literal"><span class="pre">inherited-size:own-packet</span></tt>, in which the size is its own packet's
+alone, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>). Entries that take fewer
+bits than the size are padded up to it; entries that may take more
+are <a class="reference external" href="xtce-issues.html#incomplete-36">incomplete 36</a>, read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says
+(<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
 </li>
 <li><p id="reading-ambiguous-10"><strong>The Verify and Check states</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>). The schema's
 <tt class="docutils literal">SyncStrategyType</tt> has the state machine stay in Verify &quot;until a
@@ -18900,6 +18948,28 @@ value is absent (<a class="reference external" href="xtce-issues.html#undefined-
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding and encoding fail with <tt class="docutils literal">Missing</tt> when the value is
 absent.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">size-overrun</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container whose entries may take more bits than its
+<tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt>, or than the least a
+<tt class="docutils literal">DynamicValue</tt> size can give, is refused as unsupported, as XTCE
+says only that the two should match (<a class="reference external" href="xtce-issues.html#incomplete-36">incomplete 36</a>). Entries
+that take fewer bits are padded under every reading.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding and encoding fail with <tt class="docutils literal">BadSize</tt> in a packet whose
+entries run past the size; entries that run past a fixed size in
+every packet are refused. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">entries-win</span></tt></td>
+<td>The size is the least the container takes: entries that run past
+it end the container where they end. A container that has an entry
+located from its end and whose entries may run past its size is
+refused.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

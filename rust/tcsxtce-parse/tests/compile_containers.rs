@@ -472,12 +472,12 @@ fn containers_rejected() {
         (
             size(8) + &entries(&[&a, &plain("B")]),
             String::new(),
-            "entries take 12 bits, more than the container size 8",
+            "its entries take 12 bits in every packet, and its SizeInBits \
+             is 8",
         ),
     ];
     for (record, entry, why) in cases {
-        let wrong = why.starts_with("entries take");
-        assert_refused_as(&container_mission(&record, &entry), why, wrong);
+        assert_refused_as(&container_mission(&record, &entry), why, false);
     }
 }
 
