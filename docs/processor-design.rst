@@ -1260,8 +1260,10 @@ Batch U-4: alarm suspension and stages (U18-U23)
 
 U18. Counting during a suspension (suite's suspension-counts): the
      runs of ``minViolations`` and ``minConformance``, and change
-     histories. Readings: (a) counted as usual; (b) frozen; (c) reset
-     when it ends. Recommendation: (c) default; offer (a).
+     histories. Readings: (b) frozen; (c) reset when it ends.
+     Recommendation: (c) default. A reading (a), counted as usual, was
+     dropped on 2026-12-30 (`U64`_): the Green Book says alarm checking
+     itself is suspended, so nothing is there to count.
 
 .. _U19:
 
@@ -1802,6 +1804,66 @@ U61. What ``badFramesToAutoInvert`` counts while a stream searches for
      ``bits-searched`` and ``failed-verify``; ``keep`` and ``revert``
      are not on main. The processor's part is keeping or reverting the
      inversion across a loss of lock over time, and reporting it.
+
+Batch U-11: rulings of 2026-12-30 (U62-U64)
+-------------------------------------------
+
+Since #363, a program's function -- a criterion, a ``CustomAlarm``, a
+checksum, a decoding or invert algorithm -- can say it can't answer, and
+the codec reports that as an error naming it rather than making up an
+answer. These points say what the processor does when such a function
+fails over time.
+
+.. _U62:
+
+U62. A verifier's ``CustomAlgorithm`` that can't answer while its window
+     is open. XTCE defines a stage's outcome only by its test coming out
+     true in the window (schema 1.3 line 1892); nothing covers a test
+     that gives no answer: undefined 190. **Decided 2026-12-30:**
+     ``--resolve-open verifier-no-answer``: ``reject``, the default,
+     reports an error event naming the command, the stage, the algorithm
+     and the setting, and leaves the stage pending, tried again at its
+     next input; it passes on a later true and otherwise times out when
+     the window closes, as undefined 121 reads that. A
+     ``FailedVerifier`` that can't answer doesn't fail the command.
+     Yamcs 5.14.2 (``AlgorithmVerifier.algorithmRun``) also leaves the
+     stage pending, but reports nothing and stops calling the algorithm
+     after 10 failures.
+
+.. _U63:
+
+U63. An algorithm run by a trigger that can't answer.
+     **Decided 2026-12-30**, in three parts:
+
+     - The output function gains a third answer beside outputs and
+       "none": "can't answer" (``AlgorithmFailed``, naming the
+       algorithm), in Rust, C and Python; "none" keeps its meaning.
+       A design choice.
+     - The step carries on with its other work, reports an error event
+       naming the algorithm, the trigger and the time, and returns
+       ``Ok``. A design choice.
+     - What the outputs hold is undefined 191 (schema 1.3 line 2721
+       says only that they "will be updated"): ``--resolve-open
+       algorithm-no-answer``: ``reject``, the default, marks each output
+       as failed at that time in the current value table, with no new
+       value and its last good value kept in its history; whatever reads
+       it then has no value, as undefined 129's options say, and no
+       update trigger fires. Yamcs 5.14.2 keeps the last values
+       (``AlgorithmExecutionContext.process``).
+
+.. _U64:
+
+U64. A ``CustomAlarm`` while its parameter's alarms are suspended
+     (``ParameterToSuspendAlarmsOn``). The specification (6.1.3.2.6)
+     and schema (line 2290) say the alarms are suspended, not whether
+     they are checked; the Green Book settles it: "alarm checking ...
+     is suspended" (660.1-G-2, 4.4.5.3.8, p. 4-178). **Decided
+     2026-12-30:** the processor doesn't check a parameter's alarms
+     while they are suspended, so a ``CustomAlarm``'s function isn't
+     called then and can't fail; afterwards alarms are judged as `U21`_
+     reads the suspension's end, and a failure then is an ordinary
+     ``AlarmFailed``. No option is needed. It drops `U18`_'s reading
+     (a). Yamcs 5.14.2 has neither feature.
 
 Testing
 =======

@@ -1408,6 +1408,16 @@ command's verification</td>
 <td>Commands</td>
 <td><a class="reference external" href="tcs-xtce.html#planned-undefined-189">planned</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-190">190</a></td>
+<td>A verifier's custom algorithm that can't answer</td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-190">planned</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#undefined-191">191</a></td>
+<td>The outputs of an algorithm that can't answer</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#planned-undefined-191">planned</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -5929,6 +5939,33 @@ window's attributes and not what its closing does.</li>
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-on-timeout</span></tt> and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">failed-verifier-end</span></tt>.
 See <a class="reference external" href="tcs-xtce.html#planned-undefined-121">Not implemented in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-190-a-verifier-s-custom-algorithm-that-can-t-answer">
+<span id="undefined-190"></span><h3>Undefined 190: A verifier's custom algorithm that can't answer</h3>
+<p>A command's verifier may test the telemetry with a <tt class="docutils literal">CustomAlgorithm</tt>, a
+function the program supplies. A stage is reached when its test comes out true
+within its window. The function may be unable to answer for the inputs it is
+given, such as an input outside the range it was written for. Nothing says what
+becomes of the stage then: whether it fails, waits for a later answer, or ends
+with no outcome, nor whether a <tt class="docutils literal">FailedVerifier</tt> that can't answer fails the
+command.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.8, which defines a verifier as a check that
+gives positive indication of a stage, and says nothing of a check that gives
+no answer.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">CommandVerifierType</tt> (line 1890), whose annotation says
+the verification &quot;must test true to pass&quot;; its <tt class="docutils literal">CustomAlgorithm</tt> (line
+1915); <tt class="docutils literal">FailedVerifierType</tt> (line 2216).</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">CommandVerifierType</tt> (line 1831) and
+<tt class="docutils literal">FailedVerifierType</tt> (line 2152).</li>
+<li>660.1-G-2: 4.4.5.3.6.6, p. 4-176, which names <tt class="docutils literal">CustomAlgorithm</tt> as a
+verifier, and 3.4.3.5, which describes custom algorithms; neither covers one
+that gives no answer.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-no-answer</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-190">Not implemented in the manual</a>.</p>
+</div>
 <div class="section" id="undefined-146-a-suspension-whose-stage-the-command-never-reaches">
 <span id="undefined-146"></span><h3>Undefined 146: A suspension whose stage the command never reaches</h3>
 <p>A <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt> suspends a parameter's alarms for its
@@ -6945,6 +6982,27 @@ neither across kinds.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-41">undefined 41 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-191-the-outputs-of-an-algorithm-that-can-t-answer">
+<span id="undefined-191"></span><h3>Undefined 191: The outputs of an algorithm that can't answer</h3>
+<p>An algorithm in an <tt class="docutils literal">AlgorithmSet</tt> runs when a trigger fires and sets its
+output parameters. Its function, which the program supplies, may be unable to
+answer. Nothing says what the outputs hold then: their last values, which would
+look current, or no value, so that whatever reads them knows the algorithm
+failed.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.6.4 and 6.1.2.6.5, which describe outputs and
+triggers, not an algorithm that gives no result.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">OutputParameterRefType</tt> (line 2719), whose annotation (line 2721)
+says only that the parameter &quot;will be updated by this algorithm&quot;.</li>
+<li>XTCE 1.2 schema: the same type (line 2576).</li>
+<li>660.1-G-2: 4.3.7.1 and 4.3.7.2, pp. 4-156 and 4-157, and 3.4.3.5, which say
+nothing of an algorithm that gives no result.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: none yet. Planned, and not yet implemented, is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-no-answer</span></tt>. See <a class="reference external" href="tcs-xtce.html#planned-undefined-191">Not implemented in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-42-which-level-a-customalarm-raises">
 <span id="undefined-42"></span><h3>Undefined 42: Which level a <tt class="docutils literal">CustomAlarm</tt> raises</h3>

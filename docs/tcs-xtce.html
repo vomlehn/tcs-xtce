@@ -7467,6 +7467,20 @@ no reading names a unit and an origin for what its <tt class="docutils literal">
 <tt class="docutils literal">StopTime</tt> algorithms give; a verifier that has them is refused by a
 processor.</p>
 </li>
+<li><p id="planned-undefined-190"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-no-answer</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-190">undefined 190</a>, a
+verifier's <tt class="docutils literal">CustomAlgorithm</tt> that can't answer: <tt class="docutils literal">reject</tt> would report
+an error event and leave the stage pending, tried again at its next input
+and timed out when its window closes; a <tt class="docutils literal">FailedVerifier</tt> that can't
+answer would not fail the command. A verifier is given to the application
+as data, and none is run.</p>
+</li>
+<li><p id="planned-undefined-191"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">algorithm-no-answer</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-191">undefined 191</a>, the outputs
+of an algorithm run by a trigger that can't answer: <tt class="docutils literal">reject</tt> would mark
+each output as having no value at that time, its last good value kept in
+its history, so that whatever reads it is handled by <a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>'s
+readings, and would fire no update trigger. Algorithms run by triggers
+across packets need a processor.</p>
+</li>
 <li>Readings of open points that need a processor, which
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> refuses as not implemented:
 <tt class="docutils literal"><span class="pre">trigger-update:changed-value</span></tt> (<a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>),

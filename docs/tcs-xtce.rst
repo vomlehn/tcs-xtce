@@ -7230,6 +7230,22 @@ Not a codec's work
      no reading names a unit and an origin for what its ``StartCheck`` and
      ``StopTime`` algorithms give; a verifier that has them is refused by a
      processor.
+   * .. _planned-undefined-190:
+
+     ``--resolve-open verifier-no-answer``, for `undefined 190`_, a
+     verifier's ``CustomAlgorithm`` that can't answer: ``reject`` would report
+     an error event and leave the stage pending, tried again at its next input
+     and timed out when its window closes; a ``FailedVerifier`` that can't
+     answer would not fail the command. A verifier is given to the application
+     as data, and none is run.
+   * .. _planned-undefined-191:
+
+     ``--resolve-open algorithm-no-answer``, for `undefined 191`_, the outputs
+     of an algorithm run by a trigger that can't answer: ``reject`` would mark
+     each output as having no value at that time, its last good value kept in
+     its history, so that whatever reads it is handled by `undefined 129`_'s
+     readings, and would fire no update trigger. Algorithms run by triggers
+     across packets need a processor.
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
      ``trigger-update:changed-value`` (`reading-ambiguous-104`_),

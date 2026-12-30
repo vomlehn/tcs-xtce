@@ -430,14 +430,15 @@ codec, given one packet at a time, can't do.</p>
 <li><a class="reference internal" href="#uac-points" id="toc-entry-28">UAC points</a><ul>
 <li><a class="reference internal" href="#issues-already-listed" id="toc-entry-29">Issues already listed</a></li>
 <li><a class="reference internal" href="#new-points" id="toc-entry-30">New points</a></li>
+<li><a class="reference internal" href="#batch-u-11-rulings-of-2026-12-30-u62-u64" id="toc-entry-31">Batch U-11: rulings of 2026-12-30 (U62-U64)</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#testing" id="toc-entry-31">Testing</a><ul>
-<li><a class="reference internal" href="#the-conformance-suite" id="toc-entry-32">The conformance suite</a></li>
-<li><a class="reference internal" href="#tcs-xtce-s-own-tests" id="toc-entry-33">tcs-xtce's own tests</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-32">Testing</a><ul>
+<li><a class="reference internal" href="#the-conformance-suite" id="toc-entry-33">The conformance suite</a></li>
+<li><a class="reference internal" href="#tcs-xtce-s-own-tests" id="toc-entry-34">tcs-xtce's own tests</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#phases" id="toc-entry-34">Phases</a></li>
+<li><a class="reference internal" href="#phases" id="toc-entry-35">Phases</a></li>
 </ul>
 </div>
 <div class="section" id="decisions">
@@ -1654,8 +1655,10 @@ chosen.</dd>
 <dl class="docutils" id="u18">
 <dt>U18. Counting during a suspension (suite's suspension-counts): the</dt>
 <dd>runs of <tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt>, and change
-histories. Readings: (a) counted as usual; (b) frozen; (c) reset
-when it ends. Recommendation: (c) default; offer (a).</dd>
+histories. Readings: (b) frozen; (c) reset when it ends.
+Recommendation: (c) default. A reading (a), counted as usual, was
+dropped on 2026-12-30 (<a class="reference internal" href="#u64">U64</a>): the Green Book says alarm checking
+itself is suspended, so nothing is there to count.</dd>
 </dl>
 <dl class="docutils" id="u19">
 <dt>U19. Overlapping suspensions, from a second command before the first's</dt>
@@ -2154,11 +2157,69 @@ inversion across a loss of lock over time, and reporting it.</dd>
 </dl>
 </div>
 </div>
+<div class="section" id="batch-u-11-rulings-of-2026-12-30-u62-u64">
+<h2><a class="toc-backref" href="#toc-entry-31">Batch U-11: rulings of 2026-12-30 (U62-U64)</a></h2>
+<p>Since #363, a program's function -- a criterion, a <tt class="docutils literal">CustomAlarm</tt>, a
+checksum, a decoding or invert algorithm -- can say it can't answer, and
+the codec reports that as an error naming it rather than making up an
+answer. These points say what the processor does when such a function
+fails over time.</p>
+<dl class="docutils" id="u62">
+<dt>U62. A verifier's <tt class="docutils literal">CustomAlgorithm</tt> that can't answer while its window</dt>
+<dd>is open. XTCE defines a stage's outcome only by its test coming out
+true in the window (schema 1.3 line 1892); nothing covers a test
+that gives no answer: undefined 190. <strong>Decided 2026-12-30:</strong>
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-no-answer</span></tt>: <tt class="docutils literal">reject</tt>, the default,
+reports an error event naming the command, the stage, the algorithm
+and the setting, and leaves the stage pending, tried again at its
+next input; it passes on a later true and otherwise times out when
+the window closes, as undefined 121 reads that. A
+<tt class="docutils literal">FailedVerifier</tt> that can't answer doesn't fail the command.
+Yamcs 5.14.2 (<tt class="docutils literal">AlgorithmVerifier.algorithmRun</tt>) also leaves the
+stage pending, but reports nothing and stops calling the algorithm
+after 10 failures.</dd>
+</dl>
+<dl class="docutils" id="u63">
+<dt>U63. An algorithm run by a trigger that can't answer.</dt>
+<dd><p class="first"><strong>Decided 2026-12-30</strong>, in three parts:</p>
+<ul class="last simple">
+<li>The output function gains a third answer beside outputs and
+&quot;none&quot;: &quot;can't answer&quot; (<tt class="docutils literal">AlgorithmFailed</tt>, naming the
+algorithm), in Rust, C and Python; &quot;none&quot; keeps its meaning.
+A design choice.</li>
+<li>The step carries on with its other work, reports an error event
+naming the algorithm, the trigger and the time, and returns
+<tt class="docutils literal">Ok</tt>. A design choice.</li>
+<li>What the outputs hold is undefined 191 (schema 1.3 line 2721
+says only that they &quot;will be updated&quot;): <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">algorithm-no-answer</span></tt>: <tt class="docutils literal">reject</tt>, the default, marks each output
+as failed at that time in the current value table, with no new
+value and its last good value kept in its history; whatever reads
+it then has no value, as undefined 129's options say, and no
+update trigger fires. Yamcs 5.14.2 keeps the last values
+(<tt class="docutils literal">AlgorithmExecutionContext.process</tt>).</li>
+</ul>
+</dd>
+</dl>
+<dl class="docutils" id="u64">
+<dt>U64. A <tt class="docutils literal">CustomAlarm</tt> while its parameter's alarms are suspended</dt>
+<dd>(<tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>). The specification (6.1.3.2.6)
+and schema (line 2290) say the alarms are suspended, not whether
+they are checked; the Green Book settles it: &quot;alarm checking ...
+is suspended&quot; (660.1-G-2, 4.4.5.3.8, p. 4-178). <strong>Decided
+2026-12-30:</strong> the processor doesn't check a parameter's alarms
+while they are suspended, so a <tt class="docutils literal">CustomAlarm</tt>'s function isn't
+called then and can't fail; afterwards alarms are judged as <a class="reference internal" href="#u21">U21</a>
+reads the suspension's end, and a failure then is an ordinary
+<tt class="docutils literal">AlarmFailed</tt>. No option is needed. It drops <a class="reference internal" href="#u18">U18</a>'s reading
+(a). Yamcs 5.14.2 has neither feature.</dd>
+</dl>
+</div>
 </div>
 <div class="section" id="testing">
-<h1><a class="toc-backref" href="#toc-entry-31">Testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-32">Testing</a></h1>
 <div class="section" id="the-conformance-suite">
-<h2><a class="toc-backref" href="#toc-entry-32">The conformance suite</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-33">The conformance suite</a></h2>
 <p>The suite's plan for dynamic behaviour adds a <tt class="docutils literal">timeline</tt> case: events
 at times from a fixed epoch (packets, commands, operator settings, the
 clock), and observations (stage results, sends, holds, alarms, derived
@@ -2183,7 +2244,7 @@ refused as not implemented, which the suite counts as a gap, not a
 failure.</p>
 </div>
 <div class="section" id="tcs-xtce-s-own-tests">
-<h2><a class="toc-backref" href="#toc-entry-33">tcs-xtce's own tests</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-34">tcs-xtce's own tests</a></h2>
 <ul class="simple">
 <li><strong>Each evaluator alone</strong> (option (a)3): conditions, windows, algorithm
 runs, alarm state with suspension, against hand-made values.</li>
@@ -2209,7 +2270,7 @@ suspension; its timelines are the examples in the manual.</li>
 </div>
 </div>
 <div class="section" id="phases">
-<h1><a class="toc-backref" href="#toc-entry-34">Phases</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-35">Phases</a></h1>
 <p>Rough sizes, a guess from the run-time codec's history and the gap
 list's size; each phase a pull request or a few:</p>
 <table border="1" class="docutils">
