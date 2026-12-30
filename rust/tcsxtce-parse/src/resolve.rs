@@ -1224,14 +1224,6 @@ pub const ISSUES: &[Issue] = &[
         "forward-condition",
         &["reject", "decode-then-test", "given-value"],
     ),
-    // What a Bi-phase FixedFrameStream's frameLengthInBits counts
-    // (undefined 29; the user, Q-349-2): refused, its data bits, as
-    // tcs-xtce 0 read it, or its half-bit levels, two to a bit.
-    was(
-        "frame-length-units",
-        &["reject", "bits", "half-bits"],
-        &["bits"],
-    ),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm, or a MathOperationCalibrator's operand, decoded after the
     // algorithm or calibrator runs (undefined 85): refused, the only
@@ -2043,14 +2035,6 @@ pub const ISSUES: &[Issue] = &[
     // many good markers in a row, Search's counting toward Verify's, a
     // miss in Verify or Check going back to Search.
     was("sync-check", &["reject", "consecutive"], &["consecutive"]),
-    // What a 1 in a SyncPattern's mask means (undefined 29; the user,
-    // Q-349-2): refused, compare the bit, as tcs-xtce 0 read it, or
-    // ignore it.
-    was(
-        "sync-mask-ones",
-        &["reject", "compare", "ignore"],
-        &["compare"],
-    ),
     // A SyncPattern whose pattern holds more than patternLengthInBits,
     // such as the Element Description's 1ACFFC1D with a length of 8
     // (contradictory 43): refused, or truncated from the left, as the
@@ -4038,7 +4022,6 @@ mod tests {
         ("float-compare", "double"),
         ("float-overflow", "ieee-overflow"),
         ("float-type-size", "encoding-size"),
-        ("frame-length-units", "bits"),
         ("idle-pattern", "whole-container"),
         ("included-assignment", "checked"),
         ("instance-past", "from-latest"),
@@ -4093,7 +4076,6 @@ mod tests {
         ("string-size-includes", "counted-in"),
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
-        ("sync-mask-ones", "compare"),
         ("sync-pattern-length", "truncate-left"),
         ("trailing-data", "ignore-trailing"),
         ("transform-check", "before"),

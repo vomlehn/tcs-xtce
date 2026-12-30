@@ -311,19 +311,23 @@ fail; each says how to get the old behaviour back where there is a way.
   refused by default, each under a new `--resolve-open` point whose
   other readings include what 0.8.1 did, which `all:tcsxtce-0` gives:
   an NRZ-M or NRZ-S stream under `start-level-value`, the level its
-  first bit is decoded against (`zero`, as 0.8.1 read it, or `one`); a
-  `SyncPattern` with a `mask` under `sync-mask-ones` (`compare`, as
-  0.8.1 read a 1 in the mask, or `ignore`); a Bi-phase
-  `FixedFrameStream` under `frame-length-units`, what its
-  `frameLengthInBits` counts (`bits`, as 0.8.1 read it, or `half-bits`,
-  refusing an odd length); and every `VariableFrameStream` under
-  `flag-pattern` (`hdlc`, as 0.8.1 read its flag, the only reading
-  found reasonable). The runtimes' stream specs, `FrameSpec` and
+  first bit is decoded against (`zero`, as 0.8.1 read it, or `one`); and
+  every `VariableFrameStream` under `flag-pattern` (`hdlc`, as 0.8.1 read
+  its flag, the only reading found reasonable). The runtimes' stream specs, `FrameSpec` and
   `FlagSpec` in Rust, `xtce_pk_frame_spec`, `xtce_pk_flag_spec` and
   `xtce_pk_line` in C and `FrameSync` and `FlagSync` in Python, gain
   `start_one` for `start-level-value:one`, and `Line::new`, `Line::of`
   and `level_inverted_bit` in Rust take it.
   ([#352](https://github.com/vomlehn/tcs-xtce/pull/352))
+- A `SyncPattern` whose `mask` isn't as long as its pattern is refused as
+  invalid, where 0.8.1 compared the bits of the pattern a shorter mask
+  didn't reach: the mask is `maskLengthInBits` long, or without it as
+  long as its hexadecimal digits make it (`FFFF00FF` is 32 bits), and
+  must be `patternLengthInBits` long. Give the mask the pattern's length,
+  1s for the bits to compare. A 1 in the mask compares the stream's bit
+  there with the pattern's and a 0 ignores it, and a Bi-phase stream's
+  `frameLengthInBits` counts data bits, as 0.8.1 read both; neither has a
+  `--resolve-open` point.
 - The run-time codec's store keeps, of a parameter a packet holds more
   than once, the value instance 0 is (contradictory 28, in
   [the issues document][issues]), an entry an `IndirectParameterRefEntry`
