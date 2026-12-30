@@ -5,9 +5,10 @@
     specified number of successive good sync markers are found" (XTCE 1.3
     schema, line 3076), ``verifyToLockGoodFrames``, 4 by default, but
     doesn't say whether the marker Search found is one of them, or what a
-    missed marker in Verify does. The readings differ wherever Verify
-    needs a good frame: wherever ``verifyToLockGoodFrames`` is above 0.
-    With 0, every reading locks on the marker Search found.
+    missed marker in Verify does. Every reading tcs-xtce offers counts
+    the marker Search found as the first of them, and sends a miss in
+    Verify back to Search (the user, 2026-12-22, Q254), so that the
+    readings differ only in Check.
 
     The schema's ``SyncStrategyType`` has Check go back to Lock "if the
     next sync marker is where it's expected within a specified number of
@@ -24,8 +25,8 @@
     marker. One good marker within the frames isn't offered yet.
 
     By default tcs-xtce refuses as unsupported a fixed frame stream's
-    ``SyncStrategy`` with a ``checkToLockGoodFrames`` above 1, or a
-    ``verifyToLockGoodFrames`` above 0, given or by default
-    (``--resolve-open sync-check:reject``); the reading of tcs-xtce 0 is
+    ``SyncStrategy`` with a ``checkToLockGoodFrames`` above 1, where the
+    readings differ (``--resolve-open sync-check:reject``; the user,
+    2026-12-23, Q282); the reading of tcs-xtce 0 is
     ``sync-check:consecutive``, which ``sync-check:tcsxtce-0`` and
     ``all:tcsxtce-0`` give too.

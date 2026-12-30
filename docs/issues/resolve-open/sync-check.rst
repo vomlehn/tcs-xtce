@@ -1,9 +1,9 @@
 * - ``sync-check``
   - ``reject``
   - A fixed frame stream's ``SyncStrategy`` with a
-    ``checkToLockGoodFrames`` above 1, or a ``verifyToLockGoodFrames``
-    above 0 (4 by default), is refused as unsupported
-    (`ambiguous 10`_).
+    ``checkToLockGoodFrames`` above 1 is refused as unsupported
+    (`ambiguous 10`_); ``verifyToLockGoodFrames`` is refused by no
+    reading, as every reading counts Verify alike.
 * -
   - ``consecutive``
   - Verify and Check lock after ``verifyToLockGoodFrames`` and

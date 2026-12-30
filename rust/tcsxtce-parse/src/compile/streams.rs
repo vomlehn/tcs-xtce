@@ -526,6 +526,12 @@ impl Compiler<'_> {
         if let Some(c) = check {
             out.check = c;
         }
+        // XTCE doesn't say whether the marker Search found counts toward
+        // verifyToLockGoodFrames, or what a missed marker in Verify does
+        // (ambiguous 10), but every reading of sync-check counts it and
+        // goes back to Search on a miss (the user, 2026-12-22, Q254), so
+        // they differ only in Check, and only where it needs more than one
+        // good marker (the user, 2026-12-23, Q282).
         if out.check > 1 && self.resolve.is("sync-check", "reject") {
             return crate::resolve::rejected(
                 "sync-check",
@@ -537,25 +543,6 @@ impl Compiler<'_> {
                      number of frames\": {c} good markers in a row, or one \
                      within {c} frames (ambiguous 10)",
                     c = out.check
-                ),
-            );
-        }
-        // Nor does XTCE say whether the marker Search found counts toward
-        // verifyToLockGoodFrames, or what a missed marker in Verify does
-        // (ambiguous 10): the readings differ wherever Verify needs a
-        // good frame, which is wherever verifyToLockGoodFrames is above 0.
-        if out.verify > 0 && self.resolve.is("sync-check", "reject") {
-            return crate::resolve::rejected(
-                "sync-check",
-                &where_,
-                &format!(
-                    "a SyncStrategy with verifyToLockGoodFrames=\"{v}\" \
-                     (4 when not given), and XTCE's state machine stays in \
-                     Verify \"until a specified number of successive good \
-                     sync markers are found\" without saying whether the \
-                     marker Search found is one of them, or what a missed \
-                     marker in Verify does (ambiguous 10)",
-                    v = out.verify
                 ),
             );
         }

@@ -6477,10 +6477,10 @@ Streams
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
    missed one sends it back to Search. That is read so only under
-   ``--resolve-open sync-check:consecutive``, which also counts the
-   pattern Search found toward Verify's frames, and sends a miss in
-   Verify back to Search, for a ``checkToLockGoodFrames`` above 1 or a
-   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_).
+   ``--resolve-open sync-check:consecutive`` for a
+   ``checkToLockGoodFrames`` above 1; every reading counts the pattern
+   Search found toward Verify's frames, and sends a miss in Verify back
+   to Search (see `reading-ambiguous-10`_).
    With ``AutoInvert``, under ``--resolve-open
    auto-invert-count:bits-searched`` searching ``badFramesToAutoInvert``
    frames' worth of bits in vain inverts the bits, and under

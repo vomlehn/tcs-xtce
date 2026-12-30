@@ -2030,10 +2030,11 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 66): refused, or the elements at the part's indices.
     issue("subset-initial", &["reject", "indices"]),
     // How a fixed frame stream's Verify and Check states go to Lock
-    // (ambiguous 10): refused where checkToLockGoodFrames is above 1 or
-    // verifyToLockGoodFrames above 0; or, as tcs-xtce 0 read it, that
-    // many good markers in a row, Search's counting toward Verify's, a
-    // miss in Verify or Check going back to Search.
+    // (ambiguous 10): refused where checkToLockGoodFrames is above 1,
+    // the only place the readings differ (the user, 2026-12-23, Q282);
+    // or, as tcs-xtce 0 read it, that many good markers in a row,
+    // Search's counting toward Verify's, a miss in Verify or Check going
+    // back to Search.
     was("sync-check", &["reject", "consecutive"], &["consecutive"]),
     // A SyncPattern whose pattern holds more than patternLengthInBits,
     // such as the Element Description's 1ACFFC1D with a length of 8
