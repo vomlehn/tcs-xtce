@@ -218,6 +218,74 @@ for b in (bytes([1, 0x11, 0x22]), bytes([0, 0, 0x22])):
     assert_eq!(got, ["17 34 True", "None 34 True"]);
 }
 
+/// Runs tcs-xtce on a document of its own, writing the code to standard
+/// output.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `lang`    - The language: `c`, `rust` or `python`.
+/// * `resolve` - The `--resolve-open` readings.
+///
+/// # Returns
+///
+/// The code.
+///
+/// # Errors
+///
+/// What tcs-xtce wrote to standard error, if it failed.
+fn generate_doc(
+    text: &str,
+    lang: &str,
+    resolve: &str,
+) -> Result<String, String> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("doc.xtce");
+    std::fs::write(&path, text).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
+        .arg(&path)
+        .args(["-", "--lang", lang, "--resolve-open", resolve])
+        .output()
+        .unwrap();
+    if out.status.success() {
+        Ok(String::from_utf8(out.stdout).unwrap())
+    } else {
+        Err(String::from_utf8(out.stderr).unwrap())
+    }
+}
+
+#[test]
+fn an_entry_before_one_that_follows_on_is_refused_in_every_language() {
+    // X's next entry, Z, follows X with no location of its own, so X's
+    // location has no fixed address to count back from (660.1-G-2
+    // 5.3.2.2.5). tcs-xtce once read the distance as the gap between them.
+    let text = CONDITIONAL
+        .replace(
+            r#"            <IncludeCondition>
+              <Comparison parameterRef="G" value="1"/>
+            </IncludeCondition>
+"#,
+            "",
+        )
+        .replace(
+            r#"<ParameterRefEntry parameterRef="Z">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>16</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>"#,
+            r#"<ParameterRefEntry parameterRef="Z"/>"#,
+        );
+    assert!(!text.contains("IncludeCondition") && !text.contains("16"));
+    for lang in ["c", "rust", "python"] {
+        let err =
+            generate_doc(&text, lang, "unused-bits:unchecked").expect_err(lang);
+        assert!(
+            err.contains("where the next entry has no fixed address"),
+            "{lang}: {err}"
+        );
+    }
+}
+
 #[test]
 fn the_generated_rust_goes_back_over_an_indirect_entry() {
     // NiA and NiB are both 8 bits, so that whichever NiSel names ends 8

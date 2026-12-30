@@ -4266,10 +4266,7 @@ among them an <tt class="docutils literal">IndirectParameterRefEntry</tt> whose 
 name aren't all of one fixed size (each of the same fixed size, it is
 placed whichever it holds; a string selector, which may name any
 parameter of the mission, makes every parameter one it can name); one
-located from the next entry when that entry gives its own
-<tt class="docutils literal">previousEntry</tt> distance as well and values give one of the two
-(tcs-xtce can't tell they agree: give the distance in one entry
-only); one before an entry with an <tt class="docutils literal">IncludeCondition</tt> located from
+before an entry with an <tt class="docutils literal">IncludeCondition</tt> located from
 the end of a packet whose size varies (where it ends when that entry
 is absent isn't known); and one before an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> located from its container's end, which
@@ -5506,12 +5503,18 @@ located otherwise. An entry with an <tt class="docutils literal">IncludeConditio
 this way when its condition holds; when it doesn't, the entry isn't
 there (the XTCE 1.3 schema's <tt class="docutils literal">IncludeCondition</tt>, line 687), nor is
 its distance: the entry after it is placed as though it weren't in
-the list. Before an entry located from the entry before it,
-the distance is the gap between them, and the next entry's own
-<tt class="docutils literal">previousEntry</tt> offset, if it gives one, must be the same; where
-values give either, tcs-xtce can't tell they are, and refuses it (see
-<a class="reference internal" href="#limitations">Limitations</a>). In <tt class="docutils literal"><span class="pre">tests/mission/next-entry.xtce</span></tt>, <tt class="docutils literal">NextBack</tt>
-ends <tt class="docutils literal">NbA</tt> <tt class="docutils literal">NbN</tt> bits before <tt class="docutils literal">NbB</tt>, and <tt class="docutils literal">NextPair</tt> ends
+the list. The next entry must have a fixed address: one placed from
+its container's start or end, or, through a chain of entries located
+from the next entry, the first after them placed so. One that follows
+on from the entry before it, with no location or a <tt class="docutils literal">previousEntry</tt>
+one, gives nothing fixed to count back from, and the document is
+refused, as CCSDS 660.1-G-2 5.3.2.2.5 (p. 5-5) says <tt class="docutils literal">nextEntry</tt>
+&quot;needs to be used in conjunction with a fixed address&quot; (the
+specification and schema leave the point open, and the Green Book
+settles it). tcs-xtce 0.8.1 and earlier read the distance there as the
+gap between the two, which contradicts the Green Book. In
+<tt class="docutils literal"><span class="pre">tests/mission/next-entry.xtce</span></tt>, <tt class="docutils literal">NextBack</tt> ends <tt class="docutils literal">NbA</tt> <tt class="docutils literal">NbN</tt>
+bits before <tt class="docutils literal">NbB</tt>, and <tt class="docutils literal">NextPair</tt> ends
 <tt class="docutils literal">NpBox</tt>, of
 <tt class="docutils literal">NpA</tt> and binary data that <tt class="docutils literal">NpN</tt> sizes, a byte before <tt class="docutils literal">NpB</tt>,
 the packet's last byte; <tt class="docutils literal">NextIndirect</tt> ends its
@@ -9595,10 +9598,9 @@ segment as well as a value. One whose size only decoding it tells is
 refused; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-self-sized:after-previous</span></tt> reads it
 after the entry before it, and it must end by the place the location
 gives (see Locations under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Where the next entry
-is placed from the entry before it, nothing goes back: the distance
-is the gap between them, and the entry is read after the one before
-it whatever its size, so both readings read it alike and none is
-refused.</p>
+is placed from the entry before it, it has no fixed address to count
+back from, and the document is refused under both readings, as
+660.1-G-2 5.3.2.2.5 (p. 5-5) says <tt class="docutils literal">nextEntry</tt> needs one.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="177">
@@ -17908,8 +17910,8 @@ codec can't see the stream the packet is in.</td>
 tells, such as a terminated string, is refused where that next
 entry is placed from its container's start or end, as its start
 can't be found from its end (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>). Before an entry
-placed from the one before it, the distance is the gap between
-them under either reading.</td>
+placed from the one before it, the document is refused under either
+reading, as that entry has no fixed address (660.1-G-2 5.3.2.2.5).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">after-previous</span></tt></td>

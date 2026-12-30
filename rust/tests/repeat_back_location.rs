@@ -59,7 +59,7 @@ const FIRST: &str = "repeat-back-location:first-copy";
 /// `last-copy` and under `first-copy`, holding H = 0x11, R = [0xa1, 0xa2],
 /// T = 0x77, C = [0xc1, 0xc2], N = 2 and D = [0xd1, 0xd2] as each
 /// container has them.
-const PACKETS: [(&str, &[u8], &[u8]); 6] = [
+const PACKETS: [(&str, &[u8], &[u8]); 5] = [
     // R ends 2 bytes before the end of 8: its copies with the byte
     // between them at bytes 3 to 5, or its first copy at byte 5 and the
     // second at byte 7.
@@ -83,14 +83,6 @@ const PACKETS: [(&str, &[u8], &[u8]); 6] = [
         &[0x11, 0, 0xa1, 0, 0xa2, 0, 0, 0x77],
         &[0x11, 0, 0, 0, 0xa1, 0, 0xa2, 0x77],
     ),
-    // R ends 3 bytes before T, which follows it: 3 bytes after the
-    // second copy, or 3 after the first, which hold the gap and the
-    // second copy.
-    (
-        "NextGap",
-        &[0x11, 0xa1, 0, 0xa2, 0, 0, 0, 0x77],
-        &[0x11, 0xa1, 0, 0xa2, 0, 0x77],
-    ),
     // Cell's copies end a byte before the end of 4: at bytes 1 and 2, or
     // the first at byte 2.
     ("CellBox", &[0, 0xc1, 0xc2, 0], &[0, 0, 0xc1, 0xc2]),
@@ -104,10 +96,9 @@ const PACKETS: [(&str, &[u8], &[u8]); 6] = [
 ];
 
 /// The values each container's packet holds, as the tests print them.
-const VALUES: [&str; 6] = [
+const VALUES: [&str; 5] = [
     "17 161 162",
     "17 161 162",
-    "17 161 162 119",
     "17 161 162 119",
     "193 194",
     "209 210",
@@ -172,7 +163,6 @@ fn reject_refuses_each_repeated_entry_located_back() {
         ("EndBox: entry 2, a ParameterRefEntry of R", "containerEnd"),
         ("EndTail: entry 2, a ParameterRefEntry of R", "containerEnd"),
         ("NextBack: entry 2, a ParameterRefEntry of R", "nextEntry"),
-        ("NextGap: entry 2, a ParameterRefEntry of R", "nextEntry"),
         (
             "CellBox: entry 1, a ContainerRefEntry of Cell",
             "containerEnd",
@@ -271,7 +261,12 @@ fn reject_refuses_a_fixed_count_above_one_from_the_end() {
 
 #[test]
 fn reject_refuses_a_fixed_count_above_one_from_the_next_entry() {
-    let t = r#"<ParameterRefEntry parameterRef="T"/>"#;
+    // T at a fixed address, as a nextEntry location needs (660.1-G-2
+    // 5.3.2.2.5).
+    let t = r#"<ParameterRefEntry parameterRef="T">
+        <LocationInContainerInBits referenceLocation="containerStart">
+        <FixedValue>48</FixedValue></LocationInContainerInBits>
+        </ParameterRefEntry>"#;
     let bad = one(0, "nextEntry", &fixed(8), &fixed(2), t);
     let fine = one(0, "nextEntry", &fixed(8), &fixed(1), t);
     assert_rejects(&bad, &fine, "repeat-back-location:reject");
@@ -368,7 +363,7 @@ fn tcs_xtce_0_read_the_run_of_copies_back_from_the_location() {
 
 #[test]
 fn the_generated_rust_places_the_copies_as_each_reading_says() {
-    let [b, t, nb, ng, cb, db] = PACKETS.map(|p| p.1);
+    let [b, t, nb, cb, db] = PACKETS.map(|p| p.1);
     let p = last::EndBox::decode(b).unwrap();
     assert_eq!((p.h, p.r_.as_slice()), (0x11, &[0xa1, 0xa2][..]));
     assert_eq!(p.to_bytes().unwrap(), b);
@@ -378,9 +373,6 @@ fn the_generated_rust_places_the_copies_as_each_reading_says() {
     let p = last::NextBack::decode(nb).unwrap();
     assert_eq!((p.r_.as_slice(), p.t), (&[0xa1, 0xa2][..], 0x77));
     assert_eq!(p.to_bytes().unwrap(), nb);
-    let p = last::NextGap::decode(ng).unwrap();
-    assert_eq!((p.r_.as_slice(), p.t), (&[0xa1, 0xa2][..], 0x77));
-    assert_eq!(p.to_bytes().unwrap(), ng);
     let p = last::CellBox::decode(cb).unwrap();
     assert_eq!((p.cell[0].c, p.cell[1].c), (0xc1, 0xc2));
     assert_eq!(p.to_bytes().unwrap(), cb);
@@ -388,7 +380,7 @@ fn the_generated_rust_places_the_copies_as_each_reading_says() {
     assert_eq!(p.d, [0xd1, 0xd2]);
     assert_eq!(p.to_bytes().unwrap(), db);
 
-    let [b, t, nb, ng, cb, db] = PACKETS.map(|p| p.2);
+    let [b, t, nb, cb, db] = PACKETS.map(|p| p.2);
     let p = first::EndBox::decode(b).unwrap();
     assert_eq!((p.h, p.r_.as_slice()), (0x11, &[0xa1, 0xa2][..]));
     assert_eq!(p.to_bytes().unwrap(), b);
@@ -398,9 +390,6 @@ fn the_generated_rust_places_the_copies_as_each_reading_says() {
     let p = first::NextBack::decode(nb).unwrap();
     assert_eq!((p.r_.as_slice(), p.t), (&[0xa1, 0xa2][..], 0x77));
     assert_eq!(p.to_bytes().unwrap(), nb);
-    let p = first::NextGap::decode(ng).unwrap();
-    assert_eq!((p.r_.as_slice(), p.t), (&[0xa1, 0xa2][..], 0x77));
-    assert_eq!(p.to_bytes().unwrap(), ng);
     let p = first::CellBox::decode(cb).unwrap();
     assert_eq!((p.cell[0].c, p.cell[1].c), (0xc1, 0xc2));
     assert_eq!(p.to_bytes().unwrap(), cb);
@@ -424,7 +413,6 @@ fn the_generated_python_places_the_copies_as_each_reading_says() {
     let fields = [
         "[p.h] + list(p.r_)",
         "[p.h] + list(p.r_)",
-        "[p.h] + list(p.r_) + [p.t]",
         "[p.h] + list(p.r_) + [p.t]",
         "[x.c for x in p.cell]",
         "list(p.d)",
@@ -459,7 +447,6 @@ fn c_main(first: bool) -> String {
     let fields = [
         ("%u %u %u\\n", "p.h, p.r_.data[0], p.r_.data[1]"),
         ("%u %u %u\\n", "p.h, p.r_.data[0], p.r_.data[1]"),
-        ("%u %u %u %u\\n", "p.h, p.r_.data[0], p.r_.data[1], p.t"),
         ("%u %u %u %u\\n", "p.h, p.r_.data[0], p.r_.data[1], p.t"),
         ("%u %u\\n", "p.cell.data[0].c, p.cell.data[1].c"),
         ("%u %u\\n", "p.d.data[0], p.d.data[1]"),
@@ -506,10 +493,9 @@ fn the_generated_c_places_the_copies_as_each_reading_says() {
 
 /// The entries of each container that the run-time codec's test reads,
 /// as `Mission::entry` names them.
-const ENTRIES: [&[&str]; 6] = [
+const ENTRIES: [&[&str]; 5] = [
     &["H", "R[0]", "R[1]"],
     &["H", "R[0]", "R[1]"],
-    &["H", "R[0]", "R[1]", "T"],
     &["H", "R[0]", "R[1]", "T"],
     &["Cell[0].C", "Cell[1].C"],
     &["D[0]", "D[1]"],
