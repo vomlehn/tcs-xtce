@@ -616,3 +616,85 @@ fn a_utf16_document_is_checked_as_its_utf8_twin_is() {
     let read = Document::read_at(&utf16(&plain), None, &r);
     assert!(read.is_ok(), "{:?}", read.err());
 }
+
+/// XTCE 1.2's namespace, which an XTCE 1.2 document's elements are in.
+const NS_1_2: &str = "http://www.omg.org/spec/XTCE/20180204";
+
+/// Makes a prefixed document of one parameter type, in a version's
+/// namespace, its type's element at column 4 of line 6.
+///
+/// # Arguments
+///
+/// * `ns`    - The namespace its elements are in.
+/// * `attrs` - What goes after the type's `signed` attribute.
+/// * `child` - What goes in the type after its encoding.
+///
+/// # Returns
+///
+/// The document.
+fn prefixed(ns: &str, attrs: &str, child: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<xtce:SpaceSystem xmlns:xtce="{ns}"
+    name="Demo">
+ <xtce:TelemetryMetaData>
+  <xtce:ParameterTypeSet>
+   <xtce:IntegerParameterType name="U8" signed="false"{attrs}>
+    <xtce:IntegerDataEncoding sizeInBits="8"/>{child}
+   </xtce:IntegerParameterType>
+  </xtce:ParameterTypeSet>
+ </xtce:TelemetryMetaData>
+</xtce:SpaceSystem>
+"#
+    )
+}
+
+/// Checks a document that a version's schema must refuse against it.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `version` - The version whose schema it is checked against.
+///
+/// # Returns
+///
+/// The refusal, in the schema's words.
+fn refused_by(text: &str, version: Version) -> Error {
+    let doc = tcsxtce_parse::xml::decode(text.as_bytes()).unwrap();
+    match validate::check(&doc, version, &Resolutions::default(), None) {
+        Ok(()) => panic!("checked, though it breaks the schema:\n{text}"),
+        Err(validate::Refusal::Invalid(i)) => i.error(),
+        Err(
+            validate::Refusal::Unreadable(e) | validate::Refusal::Refused(e),
+        ) => e,
+    }
+}
+
+#[test]
+fn an_attribute_refused_is_placed_at_its_column_in_either_version() {
+    // libxml2 gives a schema error a line and no column: the column is
+    // found from the node it names, in an XTCE 1.2 document as in an
+    // XTCE 1.3 one (it was column 1 in XTCE 1.2's).
+    for (ns, version) in [(NS_1_2, Version::V1_2), (NS, Version::V1_3)] {
+        let text = prefixed(ns, r#" bogus="1""#, "");
+        let e = refused_by(&text, version);
+        let line = text.lines().nth(5).unwrap();
+        let column = line.find("bogus").unwrap() + 1;
+        assert_eq!((e.line, e.column), (6, column), "{e}");
+        assert!(
+            e.message
+                .contains("<xtce:IntegerParameterType> has an attribute bogus"),
+            "{e}"
+        );
+    }
+}
+
+#[test]
+fn an_element_refused_is_placed_at_its_column_in_either_version() {
+    for (ns, version) in [(NS_1_2, Version::V1_2), (NS, Version::V1_3)] {
+        let text = prefixed(ns, "", "\n    <xtce:Bogus/>");
+        let e = refused_by(&text, version);
+        assert_eq!((e.line, e.column), (8, 5), "{e}");
+        assert!(e.message.contains("<xtce:Bogus> isn't allowed"), "{e}");
+    }
+}

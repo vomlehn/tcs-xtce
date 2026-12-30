@@ -720,6 +720,9 @@ fn place(doc: &Decoded<'_>, path: &str) -> Option<Place> {
     }
     let matches = |step: &str, name: &str| step == "*" || step == name;
     let mut r = Reader::new(doc).ok()?;
+    // The document may be in any version the schema checked it against,
+    // XTCE 1.2's included: the reader only finds places in it here.
+    r.allow_earlier();
     let root = r.root().ok()?;
     let (first, _) = *steps.first()?;
     if !matches(first, root.name) {
