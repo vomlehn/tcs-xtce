@@ -26,10 +26,13 @@ pub struct xtce_pk_line {
     /// (`levels`).
     pub invert_bits: bool,
     /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
-    /// starting level, 0, too, as `--resolve-open
-    /// start-level:before-inversion` reads it, not leaves it 0 after the
-    /// inversion (`after-inversion`).
+    /// starting level too, as `--resolve-open
+    /// start-level:before-inversion` reads it, not leaves it as it is
+    /// after the inversion (`after-inversion`).
     pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1, as
+    /// `--resolve-open start-level-value:one` reads it, not 0 (`zero`).
+    pub start_one: bool,
     /// The level before, for NRZ-M and NRZ-S, after any inversion of the
     /// levels.
     pub prev: u8,
@@ -44,6 +47,7 @@ impl From<Line> for xtce_pk_line {
             inverted: l.inverted,
             invert_bits: l.invert_bits,
             invert_start: l.invert_start,
+            start_one: l.start_one,
             prev: l.prev,
             half: l.half,
         }
@@ -57,6 +61,7 @@ impl From<xtce_pk_line> for Line {
             inverted: l.inverted,
             invert_bits: l.invert_bits,
             invert_start: l.invert_start,
+            start_one: l.start_one,
             prev: l.prev,
             half: l.half,
         }
@@ -150,10 +155,13 @@ pub struct xtce_pk_frame_spec<'a> {
     /// (`levels`).
     pub invert_bits: bool,
     /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
-    /// starting level, 0, too (`--resolve-open
-    /// start-level:before-inversion`), not leaves it 0 after the
+    /// starting level too (`--resolve-open
+    /// start-level:before-inversion`), not leaves it as it is after the
     /// inversion (`after-inversion`).
     pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1
+    /// (`--resolve-open start-level-value:one`), not 0 (`zero`).
+    pub start_one: bool,
 }
 
 /// Finds the frames of a FixedFrameStream; see
@@ -237,6 +245,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
             inverted: sp.inverted,
             invert_bits: sp.invert_bits,
             invert_start: sp.invert_start,
+            start_one: sp.start_one,
         }
     }
 
@@ -418,6 +427,7 @@ pub fn xtce_pk_frame_sync_init<'a>(
         spec.inverted,
         spec.invert_bits,
         spec.invert_start,
+        spec.start_one,
     ));
     let mut sync = xtce_pk_frame_sync {
         spec,
@@ -591,10 +601,13 @@ pub struct xtce_pk_flag_spec {
     /// decoding (`levels`).
     pub invert_bits: bool,
     /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
-    /// starting level, 0, too (`--resolve-open
-    /// start-level:before-inversion`), not leaves it 0 after the
+    /// starting level too (`--resolve-open
+    /// start-level:before-inversion`), not leaves it as it is after the
     /// inversion (`after-inversion`).
     pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1
+    /// (`--resolve-open start-level-value:one`), not 0 (`zero`).
+    pub start_one: bool,
 }
 
 /// Finds the frames of a VariableFrameStream; see
@@ -636,6 +649,7 @@ impl xtce_pk_flag_sync<'_> {
             inverted: sp.inverted,
             invert_bits: sp.invert_bits,
             invert_start: sp.invert_start,
+            start_one: sp.start_one,
         };
         let mut st = FlagState {
             line: self.line.into(),
@@ -679,6 +693,7 @@ pub fn xtce_pk_flag_sync_init<'a>(
         spec.inverted,
         spec.invert_bits,
         spec.invert_start,
+        spec.start_one,
     ));
     s.write(xtce_pk_flag_sync {
         spec,

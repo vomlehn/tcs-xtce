@@ -1019,6 +1019,14 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "hook-level"],
         &["hook-level"],
     ),
+    // A CustomStream whose pcmType isn't NRZL or whose inverted is true
+    // (undefined 187; the user, Q-349-1): XTCE doesn't say whether they
+    // describe the stream's input, before its DecodingAlgorithm, or its
+    // output, and no reading has yet been found reasonable, so refused, the
+    // only resolution. tcs-xtce 0 ignored them, passing the bytes to the
+    // DecodingAlgorithm as they came, which no reading gives, so tcsxtce-0
+    // refuses too.
+    issue("custom-stream-line-code", &["reject"]),
     // What a CRC's reflectData="true" does to its data (ambiguous 11):
     // refused, the bits of each byte reflected, as the usual model of
     // CRCs and tcs-xtce 0 read it, or the data taken as little-endian
@@ -1159,6 +1167,12 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "zero-extend"],
         &["zero-extend"],
     ),
+    // A VariableFrameStream's flag (undefined 29; the user, Q-349-2):
+    // refused, or flagSizeInBits ones (or zeros) with a bit of the other
+    // kind on each side, and a bit of the other kind stuffed after
+    // flagSizeInBits - 1 in a row, as HDLC's is and as tcs-xtce 0 read it,
+    // the only reading found reasonable.
+    was("flag-pattern", &["reject", "hdlc"], &["hdlc"]),
     was(
         "float-compare",
         &["reject", "double", "encoded"],
@@ -1209,6 +1223,14 @@ pub const ISSUES: &[Issue] = &[
     issue(
         "forward-condition",
         &["reject", "decode-then-test", "given-value"],
+    ),
+    // What a Bi-phase FixedFrameStream's frameLengthInBits counts
+    // (undefined 29; the user, Q-349-2): refused, its data bits, as
+    // tcs-xtce 0 read it, or its half-bit levels, two to a bit.
+    was(
+        "frame-length-units",
+        &["reject", "bits", "half-bits"],
+        &["bits"],
     ),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm, or a MathOperationCalibrator's operand, decoded after the
@@ -1968,6 +1990,10 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "after-inversion", "before-inversion"],
         &["after-inversion"],
     ),
+    // The level an NRZ-M or NRZ-S stream's first bit is decoded against
+    // (undefined 29; the user, Q-349-2): refused, 0, as tcs-xtce 0 read
+    // it, or 1. Whether inverting the levels inverts it is start-level's.
+    was("start-level-value", &["reject", "zero", "one"], &["zero"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -2017,6 +2043,14 @@ pub const ISSUES: &[Issue] = &[
     // many good markers in a row, Search's counting toward Verify's, a
     // miss in Verify or Check going back to Search.
     was("sync-check", &["reject", "consecutive"], &["consecutive"]),
+    // What a 1 in a SyncPattern's mask means (undefined 29; the user,
+    // Q-349-2): refused, compare the bit, as tcs-xtce 0 read it, or
+    // ignore it.
+    was(
+        "sync-mask-ones",
+        &["reject", "compare", "ignore"],
+        &["compare"],
+    ),
     // A SyncPattern whose pattern holds more than patternLengthInBits,
     // such as the Element Description's 1ACFFC1D with a length of 8
     // (contradictory 43): refused, or truncated from the left, as the
@@ -2251,6 +2285,14 @@ pub const ISSUES: &[Issue] = &[
         ],
         &["no-alarm"],
     ),
+    // An AutoInvert in a VariableFrameStream's SyncStrategy (undefined
+    // 186; the user, Q-349-1): XTCE counts badFramesToAutoInvert in
+    // frames while searching for a sync marker, and a variable stream has
+    // no frame length, no sync marker and no Verify state, and no reading
+    // has yet been found reasonable, so refused, the only resolution.
+    // tcs-xtce 0 ignored it, which no reading gives, so tcsxtce-0 refuses
+    // too.
+    issue("variable-stream-auto-invert", &["reject"]),
     // How a meta-command's Complete and Execution verifiers combine with
     // its base's (contradictory 66): refused where both give some of
     // one, or as the schema, the specification or the Green Book says.
@@ -3992,9 +4034,11 @@ mod tests {
         ("enum-number", "label-first"),
         ("fixed-value-check", "ignore"),
         ("fixed-value-short", "zero-extend"),
+        ("flag-pattern", "hdlc"),
         ("float-compare", "double"),
         ("float-overflow", "ieee-overflow"),
         ("float-type-size", "encoding-size"),
+        ("frame-length-units", "bits"),
         ("idle-pattern", "whole-container"),
         ("included-assignment", "checked"),
         ("instance-past", "from-latest"),
@@ -4042,12 +4086,14 @@ mod tests {
         ("spline-point-order", "sort"),
         ("stage-without-verifier", "assumed"),
         ("start-level", "after-inversion"),
+        ("start-level-value", "zero"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
         ("string-fixed-padding", "keep-padding"),
         ("string-size-includes", "counted-in"),
         ("string-sizes", "tag-or-terminator"),
         ("sync-check", "consecutive"),
+        ("sync-mask-ones", "compare"),
         ("sync-pattern-length", "truncate-left"),
         ("trailing-data", "ignore-trailing"),
         ("transform-check", "before"),

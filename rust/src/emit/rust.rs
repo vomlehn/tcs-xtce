@@ -4011,6 +4011,7 @@ impl<'m> RustEmitter<'m> {
                     ("inverted", tf(st.inverted).into()),
                     ("invert_bits", tf(st.invert_bits).into()),
                     ("invert_start", tf(st.invert_start).into()),
+                    ("start_one", tf(st.start_one).into()),
                 ]
             } else {
                 self.line("pub const SPEC: pk::FlagSpec = pk::FlagSpec {", 1);
@@ -4022,6 +4023,7 @@ impl<'m> RustEmitter<'m> {
                     ("inverted", tf(st.inverted).into()),
                     ("invert_bits", tf(st.invert_bits).into()),
                     ("invert_start", tf(st.invert_start).into()),
+                    ("start_one", tf(st.start_one).into()),
                 ]
             };
             for (name, v) in fields {

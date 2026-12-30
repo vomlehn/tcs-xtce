@@ -8819,10 +8819,14 @@ pub struct FrameSpec<'a> {
     /// (`levels`).
     pub invert_bits: bool,
     /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
-    /// starting level, 0, with the rest, as `--resolve-open
+    /// starting level with the rest, as `--resolve-open
     /// start-level:before-inversion` reads it (undefined 184), rather than
-    /// leaving it 0 after every inversion (`after-inversion`).
+    /// leaving it as it is after every inversion (`after-inversion`).
     pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1, as
+    /// `--resolve-open start-level-value:one` reads it (undefined 29),
+    /// not 0 (`zero`).
+    pub start_one: bool,
 }
 
 impl FrameSpec<'_> {
@@ -9121,6 +9125,7 @@ where
                 spec.inverted,
                 spec.invert_bits,
                 spec.invert_start,
+                spec.start_one,
             )),
             bits,
             invert: None,
@@ -9194,10 +9199,14 @@ pub struct FlagSpec {
     /// before decoding (`levels`).
     pub invert_bits: bool,
     /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
-    /// starting level, 0, too (`--resolve-open
-    /// start-level:before-inversion`), not leaves it 0 after the
+    /// starting level too (`--resolve-open
+    /// start-level:before-inversion`), not leaves it as it is after the
     /// inversion (`after-inversion`).
     pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1, as
+    /// `--resolve-open start-level-value:one` reads it (undefined 29),
+    /// not 0 (`zero`).
+    pub start_one: bool,
 }
 
 impl FlagSpec {
@@ -9295,6 +9304,7 @@ where
                 spec.inverted,
                 spec.invert_bits,
                 spec.invert_start,
+                spec.start_one,
             )),
             bits,
             frame,
@@ -11730,6 +11740,7 @@ mod tests {
             inverted: false,
             invert_bits: false,
             invert_start: false,
+            start_one: false,
         };
         let data = [0x00, 0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03];
         let mut fixed = FrameSync::<128, 2>::new(spec);

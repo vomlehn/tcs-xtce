@@ -408,6 +408,7 @@ fn synchronizer<'m>(
             inverted: st.inverted,
             invert_bits: st.invert_bits,
             invert_start: st.invert_start,
+            start_one: st.start_one,
         };
         macro_rules! make {
             ($b:expr, $y:expr) => {
@@ -430,6 +431,7 @@ fn synchronizer<'m>(
             inverted: st.inverted,
             invert_bits: st.invert_bits,
             invert_start: st.invert_start,
+            start_one: st.start_one,
         };
         macro_rules! make {
             ($b:expr, $y:expr) => {

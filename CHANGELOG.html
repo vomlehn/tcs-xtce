@@ -521,16 +521,48 @@ The runtimes’ stream specs, <code>FrameSpec</code> and
 it. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>)</li>
 <li>A <code>VariableFrameStream</code> with an <code>AutoInvert</code>,
-which tcs-xtce ignored, is refused as not implemented: leave out the
-<code>AutoInvert</code>. An <code>InvertAlgorithm</code> in one was
-refused as invalid; it is now refused with its <code>AutoInvert</code>,
-as not implemented. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>)</li>
+which tcs-xtce ignored, is refused under the new
+<code>--resolve-open variable-stream-auto-invert</code> (undefined 186),
+whose only resolution is <code>reject</code>, as XTCE describes
+<code>AutoInvert</code> only by frames and a sync marker, which a
+variable stream lacks: leave out the <code>AutoInvert</code>. An
+<code>InvertAlgorithm</code> in one was refused as invalid; it is now
+refused with its <code>AutoInvert</code>. <code>all:tcsxtce-0</code>
+refuses it too. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>, <a
+href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
 <li>A <code>CustomStream</code> whose <code>pcmType</code> isn’t
 <code>NRZL</code>, or whose <code>inverted</code> is <code>true</code>,
-which tcs-xtce ignored, is refused as not implemented: decode the line
-code and any inversion in its <code>DecodingAlgorithm</code>. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>)</li>
+which tcs-xtce ignored, is refused under the new
+<code>--resolve-open custom-stream-line-code</code> (undefined 187),
+whose only resolution is <code>reject</code>, as XTCE doesn’t say
+whether they apply before or after its <code>DecodingAlgorithm</code>:
+decode the line code and any inversion in the
+<code>DecodingAlgorithm</code>. <code>all:tcsxtce-0</code> refuses it
+too. (<a href="https://github.com/vomlehn/tcs-xtce/pull/349">#349</a>,
+<a href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
+<li>Streams that rely on a setting XTCE leaves open (undefined 29) are
+refused by default, each under a new <code>--resolve-open</code> point
+whose other readings include what 0.8.1 did, which
+<code>all:tcsxtce-0</code> gives: an NRZ-M or NRZ-S stream under
+<code>start-level-value</code>, the level its first bit is decoded
+against (<code>zero</code>, as 0.8.1 read it, or <code>one</code>); a
+<code>SyncPattern</code> with a <code>mask</code> under
+<code>sync-mask-ones</code> (<code>compare</code>, as 0.8.1 read a 1 in
+the mask, or <code>ignore</code>); a Bi-phase
+<code>FixedFrameStream</code> under <code>frame-length-units</code>,
+what its <code>frameLengthInBits</code> counts (<code>bits</code>, as
+0.8.1 read it, or <code>half-bits</code>, refusing an odd length); and
+every <code>VariableFrameStream</code> under <code>flag-pattern</code>
+(<code>hdlc</code>, as 0.8.1 read its flag, the only reading found
+reasonable). The runtimes’ stream specs, <code>FrameSpec</code> and
+<code>FlagSpec</code> in Rust, <code>xtce_pk_frame_spec</code>,
+<code>xtce_pk_flag_spec</code> and <code>xtce_pk_line</code> in C and
+<code>FrameSync</code> and <code>FlagSync</code> in Python, gain
+<code>start_one</code> for <code>start-level-value:one</code>, and
+<code>Line::new</code>, <code>Line::of</code> and
+<code>level_inverted_bit</code> in Rust take it. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
 <li>The run-time codec’s store keeps, of a parameter a packet holds more
 than once, the value instance 0 is (contradictory 28, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the

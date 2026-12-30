@@ -156,6 +156,23 @@ static char *readings_of(const char *dir, const char *name)
 	return out;
 }
 
+/** Joins more --resolve-open readings to some, after a comma, in room
+ * sized from both: the demo's readings grow as issues are added, and
+ * outgrew the fixed buffers that once held them.
+ *
+ * @param readings  The readings.
+ * @param more      The readings to add.
+ * @return          The joined readings, to free, or NULL. */
+static char *readings_with(const char *readings, const char *more)
+{
+	size_t n = strlen(readings) + 1 + strlen(more) + 1;
+	char *out = malloc(n);
+
+	if (out != NULL)
+		snprintf(out, n, "%s,%s", readings, more);
+	return out;
+}
+
 /** Reads hexadecimal.
  *
  * @param h    The digits, ended by a space, a NUL or a newline.
@@ -879,7 +896,7 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	static const char *hex =
 		"0904c02a001c0064ff9c02102616c70686100000affec34f2800ffff"
 		"00010f0007fff9";
-	char accept[2048];
+	char *accept;
 	const char *flags[2];
 	unsigned char data[64];
 	size_t n = unhex(hex, data, sizeof data);
@@ -888,9 +905,11 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	/* The mission's alarms on enumerations whose encodings hold values
 	 * no label lists take defaultAlarmLevel, as tcs-xtce 0 read them
 	 * (undefined 46). */
-	snprintf(accept, sizeof accept,
-		"%s,unlisted-enum:accept,unlisted-enum-alarm:default-level",
-		readings);
+	accept = readings_with(readings,
+		"unlisted-enum:accept,unlisted-enum-alarm:default-level");
+	check(accept != NULL, "room for the readings that accept");
+	if (accept == NULL)
+		return;
 	flags[0] = readings;
 	flags[1] = accept;
 
@@ -921,6 +940,7 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 		xtce_dyn_scratch_free(scratch);
 		xtce_dyn_mission_free(m);
 	}
+	free(accept);
 }
 
 /** Shows values as their types' NumberFormats ask (incomplete 11): Volts,
@@ -6203,14 +6223,16 @@ int main(int argc, char **argv)
 		/* --resolve-open values, known and not; a later one for an
 		 * issue wins. */
 		xtce_dyn_mission *rm = NULL;
-		char later[2048];
+		char *later = readings_with(readings, "overlap:runtime-error");
 
-		snprintf(later, sizeof later, "%s,overlap:runtime-error",
-			 readings);
+		check(later != NULL, "room for the later readings");
+		if (later == NULL)
+			return 1;
 		check(ok(xtce_dyn_mission_read_resolved(
 				 docs, 1, later, &rm, NULL),
 			 NULL, "read resolved")
 		      && rm != NULL, "a mission");
+		free(later);
 		xtce_dyn_mission_free(rm);
 		rm = NULL;
 		r = xtce_dyn_mission_read_resolved(docs, 1, "overlap:maybe",

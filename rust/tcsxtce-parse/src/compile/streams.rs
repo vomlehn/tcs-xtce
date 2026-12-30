@@ -185,9 +185,11 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if its flag or sync pattern isn't supported, a
-    /// variable stream has an AutoInvert, a CustomStream gives a
-    /// `pcmType` or `inverted` other than the default, a reference
-    /// doesn't resolve, or it holds AncillaryData kept for tcs-xtce.
+    /// variable stream has an AutoInvert (undefined 186), a CustomStream
+    /// gives a `pcmType` or `inverted` other than the default (undefined
+    /// 187), a setting of undefined 29 that it relies on is read as
+    /// `reject`, a reference doesn't resolve, or it holds AncillaryData
+    /// kept for tcs-xtce.
     pub(crate) fn stream(
         &mut self,
         key: &Key,
@@ -315,18 +317,22 @@ impl Compiler<'_> {
             S::CustomStream(_) => unreachable!("a CustomStream returned"),
         };
         if !out.fixed && auto_invert.is_some() {
-            return unsupported(format!(
-                "{where_}: its SyncStrategy has an AutoInvert, which XTCE \
-                 allows on a VariableFrameStream, but tcs-xtce doesn't \
-                 implement for one: it inverts only a FixedFrameStream, \
-                 whose sync pattern it can miss, and finds a variable \
-                 stream's frames between flags as they come (see Not \
-                 implemented in the tcs-xtce manual); leave out the \
+            return crate::resolve::rejected_only(
+                "variable-stream-auto-invert",
+                &where_,
+                "a VariableFrameStream whose SyncStrategy has an AutoInvert, \
+                 which the schema allows, but XTCE has it invert the stream \
+                 after searching for the frame sync marker for \
+                 badFramesToAutoInvert frames, and a variable stream has no \
+                 sync marker, no frame length to count frames by and no \
+                 Verify state whose failures could be counted, so what it \
+                 would do is undefined (undefined 186); leave out the \
                  AutoInvert, and give the stream inverted=\"true\" if its \
-                 levels are known to be inverted"
-            ));
+                 levels are known to be inverted",
+            );
         }
         self.invert_target(&mut out, auto_invert.is_some(), &where_)?;
+        self.start_level_value(&mut out, &where_)?;
         if let Some(alg) = auto_invert
             .as_ref()
             .and_then(|a| a.invert_algorithm.as_ref())
@@ -367,12 +373,35 @@ impl Compiler<'_> {
                 }
                 out.flag_ones =
                     flag.flag_bit_type.is_none_or(|t| t.as_str() == "ones");
+                if self.resolve.is("flag-pattern", "reject") {
+                    let (run, other) = if out.flag_ones {
+                        ("ones", "zero")
+                    } else {
+                        ("zeros", "one")
+                    };
+                    return crate::resolve::rejected(
+                        "flag-pattern",
+                        &where_,
+                        &format!(
+                            "a VariableFrameStream, whose flag XTCE calls \
+                             only a series of {n} {run} kept out of the \
+                             frames by bit insertion, without giving the \
+                             flag's whole pattern or which bits are \
+                             inserted (undefined 29); hdlc reads it as {n} \
+                             {run} with a {other} on each side, and a \
+                             {other} inserted after {m} {run} in a row",
+                            n = out.flag_bits,
+                            m = out.flag_bits - 1
+                        ),
+                    );
+                }
                 return Ok((Mut::new(&mut self.recs, out), refs));
             }
             S::FixedFrameStream(s) => s,
             S::CustomStream(_) => unreachable!("a CustomStream returned"),
         };
-        out.frame_bits = s.frame_length_in_bits;
+        out.frame_bits =
+            self.frame_length(&out, s.frame_length_in_bits, &where_)?;
         let sp = &s.sync_strategy.sync_pattern;
         let n = sp.pattern_length_in_bits;
         if n < 1 {
@@ -401,7 +430,22 @@ impl Compiler<'_> {
             let mv =
                 hex(if mt.is_empty() { "0" } else { mt }, "mask", &where_)?;
             let ones = low(&BigInt::from(-1), ml);
-            mask = low(&mv, ml) | (&full & !ones);
+            let given = match self.resolve.get("sync-mask-ones") {
+                "compare" => low(&mv, ml),
+                "ignore" => &ones & !low(&mv, ml),
+                _ => {
+                    return crate::resolve::rejected(
+                        "sync-mask-ones",
+                        &where_,
+                        "a SyncPattern with a mask, and XTCE doesn't say \
+                         whether a 1 in the mask means that the pattern's \
+                         bit there is compared or that it is ignored \
+                         (undefined 29); bits past the mask's \
+                         maskLengthInBits are compared under both readings",
+                    );
+                }
+            };
+            mask = given | (&full & !ones);
         }
         out.mask = low(&mask, n);
         out.pattern_bits = n;
@@ -461,6 +505,102 @@ impl Compiler<'_> {
             self.auto_invert(&mut out, n, &where_)?;
         }
         Ok((Mut::new(&mut self.recs, out), refs))
+    }
+
+    /// Reads, as `--resolve-open start-level-value` says (undefined 29),
+    /// the level an NRZ-M or NRZ-S stream's first bit is decoded against,
+    /// which XTCE doesn't give: 0 (`zero`) or 1 (`one`); `reject` refuses
+    /// such a stream. Another line code has no starting level, so it is
+    /// left as it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The stream, its line code set.
+    /// * `where_` - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, for an NRZ-M or NRZ-S stream.
+    fn start_level_value(&self, out: &mut Stream, where_: &str) -> Result<()> {
+        if !matches!(out.pcm.as_str(), "NRZM" | "NRZS") {
+            return Ok(());
+        }
+        out.start_one = match self.resolve.get("start-level-value") {
+            "zero" => false,
+            "one" => true,
+            _ => {
+                return crate::resolve::rejected(
+                    "start-level-value",
+                    where_,
+                    &format!(
+                        "pcmType=\"{}\", which decodes each bit from the \
+                         level before it, and XTCE doesn't give the level \
+                         before the first bit, so the readings give the \
+                         stream's first bit differently (undefined 29)",
+                        out.pcm
+                    ),
+                );
+            }
+        };
+        Ok(())
+    }
+
+    /// Gives a fixed stream's frame length in data bits, reading a
+    /// Bi-phase stream's `frameLengthInBits` as `--resolve-open
+    /// frame-length-units` says (undefined 29): data bits (`bits`) or
+    /// half-bit levels, two to a bit (`half-bits`); `reject` refuses a
+    /// Bi-phase stream. Another line code has a level to a bit, so its
+    /// length is its bits.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The stream, its line code set.
+    /// * `length` - Its `frameLengthInBits`.
+    /// * `where_` - What the stream is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The frame's data bits.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a Bi-phase stream under `reject`, or under
+    /// `half-bits` where the length is odd, which would end the frame in
+    /// the middle of a bit.
+    fn frame_length(
+        &self,
+        out: &Stream,
+        length: i64,
+        where_: &str,
+    ) -> Result<i64> {
+        if !out.pcm.starts_with("BiPhase") {
+            return Ok(length);
+        }
+        match self.resolve.get("frame-length-units") {
+            "bits" => Ok(length),
+            "half-bits" if length % 2 == 0 => Ok(length / 2),
+            "half-bits" => unsupported(format!(
+                "{where_}: frameLengthInBits=\"{length}\", an odd number of \
+                 half bits, under --resolve-open \
+                 frame-length-units:half-bits, which counts a {} stream's \
+                 frame in half-bit levels, two to each bit, so the frame \
+                 would end in the middle of a bit; give an even length, or \
+                 --resolve-open frame-length-units:bits to count the frame \
+                 in bits",
+                out.pcm
+            )),
+            _ => crate::resolve::rejected(
+                "frame-length-units",
+                where_,
+                &format!(
+                    "pcmType=\"{}\", whose bits each take two levels of the \
+                     line, and XTCE doesn't say whether frameLengthInBits, \
+                     {length}, counts the frame's bits or its half-bit \
+                     levels (undefined 29)",
+                    out.pcm
+                ),
+            ),
+        }
     }
 
     /// Reads a fixed stream's AutoInvert as `--resolve-open
@@ -597,12 +737,12 @@ impl Compiler<'_> {
     /// Reads, as `--resolve-open start-level` says (undefined 184),
     /// whether an NRZ-M or NRZ-S stream whose levels are inverted, by its
     /// `inverted` or its AutoInvert, inverts its starting level too,
-    /// against which its first bit is decoded: the starting level, 0, is
-    /// a level of the line as it comes, inverted with the rest
-    /// (`before-inversion`), or the level after the inversion
-    /// (`after-inversion`). The readings differ in the stream's first
-    /// bit; `reject` refuses such a stream. Another line code has no
-    /// starting level, so it is left as it is.
+    /// against which its first bit is decoded: the starting level, 0 or 1
+    /// as [`Self::start_level_value`] reads it, is a level of the line as
+    /// it comes, inverted with the rest (`before-inversion`), or the level
+    /// after the inversion (`after-inversion`). The readings differ in the
+    /// stream's first bit; `reject` refuses such a stream. Another line
+    /// code has no starting level, so it is left as it is.
     ///
     /// # Arguments
     ///
@@ -637,7 +777,7 @@ impl Compiler<'_> {
                     &format!(
                         "pcmType=\"{}\" with {what}, which invert the \
                          stream's levels under invert-target:levels, and \
-                         XTCE doesn't say whether the starting level, 0, \
+                         XTCE doesn't say whether the starting level \
                          that the first bit is decoded against is a level \
                          of the line as it comes, which is inverted with \
                          the others, or the level after the inversion; the \
@@ -881,9 +1021,11 @@ fn two_sources<T>(
 
 /// Refuses a CustomStream whose `pcmType` or `inverted` asks for
 /// anything but the defaults, NRZ-L and not inverted, which pass its
-/// bytes on as they are: tcs-xtce gives a CustomStream's
-/// DecodingAlgorithm the bytes of its input as they come, and decodes no
-/// line code for it, nor inverts it.
+/// bytes on as they are, as `--resolve-open custom-stream-line-code:reject`,
+/// its only resolution, does (undefined 187): XTCE doesn't say whether
+/// they apply before or after the stream's DecodingAlgorithm, and no
+/// reading has yet been found reasonable. tcs-xtce gives the
+/// DecodingAlgorithm the bytes of its input as they come.
 ///
 /// # Arguments
 ///
@@ -901,15 +1043,18 @@ fn custom_line(pcm: &str, inverted: bool, where_: &str) -> Result<()> {
         (false, true) => "inverted=\"true\"".to_string(),
         (true, true) => format!("pcmType=\"{pcm}\" and inverted=\"true\""),
     };
-    unsupported(format!(
-        "{where_}: a CustomStream with {what}, which XTCE allows, as a \
-         CustomStream is a PCM stream, but tcs-xtce doesn't implement: it \
-         gives the stream's DecodingAlgorithm the bytes of its input as \
-         they come, decoding no line code for it and inverting nothing \
-         (see Not implemented in the tcs-xtce manual); leave out \
-         pcmType and inverted, and decode the line code and any \
-         inversion in the DecodingAlgorithm"
-    ))
+    crate::resolve::rejected_only(
+        "custom-stream-line-code",
+        where_,
+        &format!(
+            "a CustomStream with {what}, which the schema allows, as a \
+             CustomStream is a PCM stream, but XTCE doesn't say whether the \
+             line code and the inversion apply to the stream's input, \
+             before its DecodingAlgorithm, or to its output, after it \
+             (undefined 187); leave out pcmType and inverted, and decode \
+             the line code and any inversion in the DecodingAlgorithm"
+        ),
+    )
 }
 
 /// Gives a stream with the Python's defaults.

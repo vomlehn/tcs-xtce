@@ -4675,10 +4675,13 @@ typedef struct xtce_pk_line {
 	 * the levels before decoding when false (levels). */
 	bool invert_bits;
 	/* Whether inverting the levels inverts an NRZM or NRZS stream's
-	 * starting level, 0, too, as --resolve-open
-	 * start-level:before-inversion reads it, not leaves it 0 after the
-	 * inversion (after-inversion). */
+	 * starting level too, as --resolve-open
+	 * start-level:before-inversion reads it, not leaves it as it is
+	 * after the inversion (after-inversion). */
 	bool invert_start;
+	/* Whether an NRZM or NRZS stream's starting level is 1, as
+	 * --resolve-open start-level-value:one reads it, not 0 (zero). */
+	bool start_one;
 	/* The level before, for NRZM and NRZS, after any inversion of the
 	 * levels. */
 	uint8_t prev;
@@ -4736,10 +4739,13 @@ typedef struct xtce_pk_frame_spec {
 	 * the levels before decoding when false (levels). */
 	bool invert_bits;
 	/* Whether inverting the levels inverts an NRZM or NRZS stream's
-	 * starting level, 0, too (--resolve-open
-	 * start-level:before-inversion), not leaves it 0 after the inversion
-	 * (after-inversion). */
+	 * starting level too (--resolve-open
+	 * start-level:before-inversion), not leaves it as it is after the
+	 * inversion (after-inversion). */
 	bool invert_start;
+	/* Whether an NRZM or NRZS stream's starting level is 1
+	 * (--resolve-open start-level-value:one), not 0 (zero). */
+	bool start_one;
 } xtce_pk_frame_spec;
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
@@ -4965,10 +4971,13 @@ typedef struct xtce_pk_flag_spec {
 	 * decoding (levels). */
 	bool invert_bits;
 	/* Whether inverting the levels inverts an NRZM or NRZS stream's
-	 * starting level, 0, too (--resolve-open
-	 * start-level:before-inversion), not leaves it 0 after the inversion
-	 * (after-inversion). */
+	 * starting level too (--resolve-open
+	 * start-level:before-inversion), not leaves it as it is after the
+	 * inversion (after-inversion). */
 	bool invert_start;
+	/* Whether an NRZM or NRZS stream's starting level is 1
+	 * (--resolve-open start-level-value:one), not 0 (zero). */
+	bool start_one;
 } xtce_pk_flag_spec;
 
 /* Finds the frames of a VariableFrameStream in a stream of bytes: frames lie

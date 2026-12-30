@@ -234,8 +234,12 @@ impl FrameSync {
     /// * `invert_start`  - Whether inverting the levels inverts an NRZ-M
     ///                     or NRZ-S stream's starting level too
     ///                     (`--resolve-open
-    ///                     start-level:before-inversion`), not leaves it 0
-    ///                     after the inversion (`after-inversion`).
+    ///                     start-level:before-inversion`), not leaves it
+    ///                     as it is after the inversion
+    ///                     (`after-inversion`).
+    /// * `start_one`     - Whether an NRZ-M or NRZ-S stream's starting
+    ///                     level is 1 (`--resolve-open
+    ///                     start-level-value:one`), not 0 (`zero`).
     ///
     /// # Returns
     ///
@@ -250,7 +254,7 @@ impl FrameSync {
                         max_errors, aperture, verify, check, invert_after,
                         pcm = "NRZL", inverted = false, invert_fails = 0,
                         invert_revert = false, invert_bits = false,
-                        invert_start = false))]
+                        invert_start = false, start_one = false))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         frame_bits: usize,
@@ -269,6 +273,7 @@ impl FrameSync {
         invert_revert: bool,
         invert_bits: bool,
         invert_start: bool,
+        start_one: bool,
     ) -> PyResult<Self> {
         let spec = pk::FrameSpec {
             frame_bits,
@@ -287,6 +292,7 @@ impl FrameSync {
             inverted,
             invert_bits,
             invert_start,
+            start_one,
         };
         let bits = vec![0u8; spec.kept_bits()];
         let frame = vec![0u8; frame_bits.div_ceil(8)];
@@ -364,8 +370,11 @@ impl FlagSync {
     /// * `invert_start` - Whether inverting the levels inverts an NRZ-M or
     ///                    NRZ-S stream's starting level too
     ///                    (`--resolve-open start-level:before-inversion`),
-    ///                    not leaves it 0 after the inversion
+    ///                    not leaves it as it is after the inversion
     ///                    (`after-inversion`).
+    /// * `start_one`    - Whether an NRZ-M or NRZ-S stream's starting
+    ///                    level is 1 (`--resolve-open
+    ///                    start-level-value:one`), not 0 (`zero`).
     ///
     /// # Returns
     ///
@@ -378,7 +387,8 @@ impl FlagSync {
     #[new]
     #[pyo3(signature = (flag_bits, flag_ones, max_bits, pcm = "NRZL",
                         inverted = false, invert_bits = false,
-                        invert_start = false))]
+                        invert_start = false, start_one = false))]
+    #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         flag_bits: u32,
         flag_ones: bool,
@@ -387,6 +397,7 @@ impl FlagSync {
         inverted: bool,
         invert_bits: bool,
         invert_start: bool,
+        start_one: bool,
     ) -> PyResult<Self> {
         if flag_bits < 2 {
             return Err(PyValueError::new_err("a flag of fewer than 2 bits"));
@@ -399,6 +410,7 @@ impl FlagSync {
             inverted,
             invert_bits,
             invert_start,
+            start_one,
         };
         let bits = vec![0u8; spec.kept_bits()];
         let frame = vec![0u8; (max_bits + 8) / 8];

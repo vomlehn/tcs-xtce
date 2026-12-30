@@ -48,5 +48,8 @@ Locations:
   with ``pcmType="NRZM"`` and no starting level.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Related: `undefined 186`_, an ``AutoInvert`` in a variable stream, and
+`undefined 187`_, a ``CustomStream``'s ``pcmType`` and ``inverted``.
+
 tcs-xtce's reading: `undefined 29 in the manual
 <tcs-xtce.html#reading-undefined-29>`__.

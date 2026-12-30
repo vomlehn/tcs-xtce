@@ -25,14 +25,47 @@
     ``FrameSync`` and ``FlagSync`` of Python carry the reading as
     ``invert_bits``, true for ``decoded-bits``.
 
-    Of the stream's other settings, tcs-xtce starts NRZ-M and NRZ-S at
-    level 0, which, where the levels are inverted, is the line's level or
-    the level after the inversion as ``--resolve-open start-level`` reads
-    it (`undefined 184`_), takes a flag as
-    ``flagSizeInBits`` ones with a zero on each side (HDLC's, for 6) and
-    removes the bit stuffed after ``flagSizeInBits - 1`` ones, takes a 1
-    in the mask as "compare", and counts a frame in bits. A flag of 1 bit
-    is rejected (``--resolve-open short-flag:reject``, its only
-    resolution): no reasonable reading exists, as a bit stuffed after no
-    ones would follow every bit, and XTCE gives no other pattern for the
-    flag.
+    Of the stream's other settings, each has a ``--resolve-open``
+    point of its own, refusing by default, as unsupported, a stream that
+    relies on it, and each giving as a reading what tcs-xtce 0 did,
+    which ``tcsxtce-0`` and ``all:tcsxtce-0`` give:
+
+    * ``start-level-value``, the level an ``NRZM`` or ``NRZS`` stream's
+      first bit is decoded against, which XTCE doesn't give: ``reject``
+      refuses every such stream; ``zero`` takes 0, as tcs-xtce 0 did, and
+      ``one`` takes 1. The two give the first bit differently. Where the
+      levels are inverted, whether the starting level is inverted with
+      them is ``--resolve-open start-level``'s (`undefined 184`_). The
+      runtimes' stream specs carry the reading as ``start_one``, true for
+      ``one``.
+    * ``sync-mask-ones``, what a 1 in a ``SyncPattern``'s ``mask``
+      means: ``reject`` refuses a sync pattern with a mask; ``compare``
+      compares the pattern's bit there, as tcs-xtce 0 did, and
+      ``ignore`` leaves it out of the comparison. Under both, the mask
+      is truncated from the left as the schema says, and bits of the
+      pattern that a shorter ``maskLengthInBits`` doesn't reach are
+      compared.
+    * ``frame-length-units``, what a ``FixedFrameStream``'s
+      ``frameLengthInBits`` counts when its ``pcmType`` is ``BiPhaseL``,
+      ``BiPhaseM`` or ``BiPhaseS``, whose bits each take two levels of
+      the line: ``reject`` refuses such a stream; ``bits`` counts the
+      frame's data bits, as tcs-xtce 0 did, and ``half-bits`` its
+      half-bit levels, two to a bit, refusing an odd length, which would
+      end the frame in the middle of a bit. Every other length in the
+      stream, of the sync pattern and its place, is in data bits under
+      both.
+    * ``flag-pattern``, a ``VariableFrameStream``'s flag, of which XTCE
+      says only that it is a series of ones or zeros kept out of the
+      frames by bit insertion: ``reject`` refuses every variable stream;
+      ``hdlc`` takes the flag as ``flagSizeInBits`` ones (or zeros) with
+      a bit of the other kind on each side, as HDLC's is for 6, and
+      removes the bit of the other kind stuffed after
+      ``flagSizeInBits - 1`` in a row, as tcs-xtce 0 did. It is the only
+      reading besides ``reject``, as no other has been found reasonable:
+      XTCE names no other pattern, and the bit-insertion rule it speaks
+      of is HDLC's.
+
+    A flag of 1 bit is rejected (``--resolve-open short-flag:reject``,
+    its only resolution), before ``flag-pattern`` is read: no reasonable
+    reading exists, as a bit stuffed after no ones would follow every
+    bit, and XTCE gives no other pattern for the flag.
