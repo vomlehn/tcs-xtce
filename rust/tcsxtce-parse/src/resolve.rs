@@ -1430,7 +1430,7 @@ pub const ISSUES: &[Issue] = &[
     ),
     was("name-scope", &["reject", "upward", "local"], &["upward"]),
     // A negative TransmissionConstraint timeOut or
-    // ParameterToSuspendAlarmsOn suspenseTime (undefined 190), which
+    // ParameterToSuspendAlarmsOn suspenseTime (incomplete 37), which
     // xs:duration allows and nothing gives a meaning: refused, the only
     // reading (the user, 2026-12-22, suite Q160). tcs-xtce 0 took it as
     // given, which no reading gives, so tcsxtce-0 refuses it too.
@@ -1715,7 +1715,7 @@ pub const ISSUES: &[Issue] = &[
         &["error"],
     ),
     // An OnPeriodicRateTrigger whose fireRateInSeconds is 0, negative,
-    // NaN or INF (undefined 191), which xs:double allows and nothing gives
+    // NaN or INF (incomplete 38), which xs:double allows and nothing gives
     // a meaning: refused, the only reading (the user, 2026-12-22, suite
     // Q141). tcs-xtce 0 ignored periodic triggers, which no reading gives,
     // so tcsxtce-0 refuses it too.
@@ -1736,7 +1736,7 @@ pub const ISSUES: &[Issue] = &[
     was("progress-stage", &["reject", "as-given"], &["as-given"]),
     was("range-form", &["reject", "outside", "inside"], &["outside"]),
     // A container's DefaultRateInStream or RateInStream whose
-    // minimumValue is above its maximumValue (undefined 192), as the
+    // minimumValue is above its maximumValue (incomplete 39), as the
     // Element Description's own example has: refused, the only reading, as
     // every rate would be both too low and too high (the user, 2026-12-22,
     // suite Q202). tcs-xtce 0 ignored the rates, which no reading gives,

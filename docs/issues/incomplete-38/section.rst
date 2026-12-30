@@ -1,6 +1,6 @@
-.. _undefined 191:
+.. _incomplete 38:
 
-Undefined 191: A periodic trigger's rate that isn't a finite number above 0
+Incomplete 38: A periodic trigger's rate that isn't a finite number above 0
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 An ``OnPeriodicRateTrigger`` runs its algorithm every
@@ -32,5 +32,5 @@ Locations:
   Pseudo-Parameters", p. 5-31, has an ``OnParameterUpdateTrigger``.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
-tcs-xtce's reading: `undefined 191 in the manual
-<tcs-xtce.html#reading-undefined-191>`__.
+tcs-xtce's reading: `incomplete 38 in the manual
+<tcs-xtce.html#reading-incomplete-38>`__.

@@ -46,7 +46,7 @@ or the schema, in small ways:
   and 1.3 three do, ``FailedVerifier`` having a ``ReturnParmRef``.
 * 4.3.4.5's ``DefaultRateInStream`` example has ``minimumValue="1.5"
   maximumValue="0.5"``, a minimum rate above its maximum; what a document
-  with such a rate means is `undefined 192`_.
+  with such a rate means is `incomplete 39`_.
 * 3.3.1 points to Annex B "for proper 'keys' enforced by the XTCE1.1
   standard"; Annex B says its keys "properly enforce XTCE1.2's @name
   uniqueness policy" and were "updated from XTCE 1.1's version, which in

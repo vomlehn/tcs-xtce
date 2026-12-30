@@ -1,6 +1,6 @@
-.. _undefined 190:
+.. _incomplete 37:
 
-Undefined 190: A negative ``timeOut`` or ``suspenseTime``
+Incomplete 37: A negative ``timeOut`` or ``suspenseTime``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A ``TransmissionConstraint``'s ``timeOut`` says how long the constraint
@@ -42,5 +42,5 @@ Locations:
 
 Related: `contradictory 65`_, what a constraint's ``timeOut`` means.
 
-tcs-xtce's reading: `undefined 190 in the manual
-<tcs-xtce.html#reading-undefined-190>`__.
+tcs-xtce's reading: `incomplete 37 in the manual
+<tcs-xtce.html#reading-incomplete-37>`__.

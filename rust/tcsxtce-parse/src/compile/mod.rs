@@ -203,7 +203,7 @@ pub(crate) fn has_inputs(set: Option<&x::InputSetType>) -> bool {
 /// Refuses a container's expected rate whose minimumValue is above its
 /// maximumValue, in its DefaultRateInStream or any RateInStream, under
 /// `--resolve-open rate-bounds-order:reject`, its only resolution
-/// (undefined 192): every rate would be both too low and too high, so the
+/// (incomplete 39): every rate would be both too low and too high, so the
 /// bounds can't both be what was meant, and nothing says which is wrong.
 /// tcs-xtce reads the rates for nothing else.
 ///
@@ -244,7 +244,7 @@ pub(crate) fn refuse_rate_bounds(
                     "{what} has minimumValue {low} above its maximumValue \
                      {high}, so that every rate would be both too low and \
                      too high, and nothing in XTCE says which bound is \
-                     meant (undefined 192); give a minimumValue no larger \
+                     meant (incomplete 39); give a minimumValue no larger \
                      than the maximumValue"
                 ),
             );

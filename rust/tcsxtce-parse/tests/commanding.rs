@@ -1285,7 +1285,7 @@ fn a_percentage_while_queued_is_refused() {
 
 #[test]
 fn a_negative_time_out_or_suspense_time_is_refused() {
-    // Undefined 190, negative-duration, whose only resolution is reject
+    // Incomplete 37, negative-duration, whose only resolution is reject
     // (the user, 2026-12-22, suite Q160), as the suite's
     // named-negative-timeout and named-negative-suspense have it.
     let constraint = |d: &str| {
@@ -1313,7 +1313,7 @@ fn a_negative_time_out_or_suspense_time_is_refused() {
         assert!(e.contains(&format!("its {attr} ")), "{e}");
         assert!(e.contains("--resolve-open negative-duration:reject"), "{e}");
         assert!(e.contains("tcs-xtce has no reading of it"), "{e}");
-        assert!(e.contains("(undefined 190)"), "{e}");
+        assert!(e.contains("(incomplete 37)"), "{e}");
         // tcs-xtce 0 took it as given, which no reading gives.
         let pin = "negative-duration:tcsxtce-0";
         assert!(read(&doc("", &cmd), &[pin]).is_err());

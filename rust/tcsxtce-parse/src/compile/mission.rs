@@ -3817,7 +3817,7 @@ impl<'a> Compiler<'a> {
     /// Refuses an algorithm's OnPeriodicRateTrigger whose
     /// fireRateInSeconds isn't a finite number above 0, under
     /// `--resolve-open periodic-rate-value:reject`, its only resolution
-    /// (undefined 191): the schema makes it an xs:double, so that 0, a
+    /// (incomplete 38): the schema makes it an xs:double, so that 0, a
     /// negative number, NaN and INF are valid, and nothing says when such
     /// a period would run the algorithm.
     ///
@@ -3857,7 +3857,7 @@ impl<'a> Compiler<'a> {
                     "its OnPeriodicRateTrigger has fireRateInSeconds \
                      {text}, which the schema allows, as an xs:double, but \
                      nothing in XTCE says when a period that isn't a finite \
-                     number above 0 runs the algorithm (undefined 191); \
+                     number above 0 runs the algorithm (incomplete 38); \
                      give a number of seconds above 0"
                 ),
             );

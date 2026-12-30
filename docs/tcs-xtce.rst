@@ -5552,7 +5552,7 @@ Durations
    the rest are zeros, or whose hours, minutes and seconds come to 2^63
    seconds or more: such a duration is refused, never rounded. A
    negative ``timeOut`` or ``suspenseTime``, other than a negative zero,
-   is refused as unsupported (see `reading-undefined-190`_). The C
+   is refused as unsupported (see `reading-incomplete-37`_). The C
    bridge gives a duration's parts and length as an
    ``xtce_dyn_duration`` (its length as ``fixed_seconds`` and
    ``fixed_nanoseconds``, signed alike, as protobuf's ``Duration`` has
@@ -7066,7 +7066,7 @@ Not a codec's work
      or at a ``triggerRate``, is a processor's work, and isn't done. An
      ``OnPeriodicRateTrigger`` whose ``fireRateInSeconds`` isn't a
      finite number above 0 is refused, whatever a processor would do
-     (see `reading-undefined-191`_).
+     (see `reading-incomplete-38`_).
    * .. _planned-undefined-128:
 
      A firing beyond a ``triggerRate`` (`undefined 128`_): a codec has
@@ -7144,7 +7144,7 @@ Ignored, without a warning
    conditions),
    ``DefaultRateInStream``, but for one whose ``minimumValue`` is above
    its ``maximumValue``, which is refused (see
-   `reading-undefined-192`_),
+   `reading-incomplete-39`_),
    ``LongDescription`` and ``shortDescription``, a ``Header`` but for
    its ``classification``, which is reported, an integer or float
    encoding's ``changeThreshold`` (see `reading-contradictory-53`_), and

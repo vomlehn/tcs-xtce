@@ -938,8 +938,8 @@ branch since are left out.
   with `verificationToWaitFor="queued"`. Each is now refused as
   unsupported, naming it, under a new `--resolve-open` issue whose only
   resolution is `reject`, as no reasonable reading exists:
-  `periodic-rate-value` (undefined 191), `rate-bounds-order` (undefined
-  192), `negative-duration` (undefined 190) and
+  `periodic-rate-value` (incomplete 38), `rate-bounds-order` (incomplete
+  39), `negative-duration` (incomplete 37) and
   `interlock-progress-queued` (contradictory 93). Fix the document, or
   give `--skip-unsupported` to leave out what holds it.
 

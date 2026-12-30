@@ -41,7 +41,7 @@ pub(super) struct Sending {
 /// wait, a TransmissionConstraint's timeOut or a
 /// ParameterToSuspendAlarmsOn's suspenseTime, as [`duration`] does, and
 /// refuses a negative one under `--resolve-open negative-duration:reject`,
-/// its only resolution (undefined 190): `xs:duration` allows a sign, and
+/// its only resolution (incomplete 37): `xs:duration` allows a sign, and
 /// nothing says what waiting for a negative time would be. A negative
 /// zero, such as `-PT0S`, is zero, as XML Schema makes it, and is kept.
 ///
@@ -75,7 +75,7 @@ fn length(d: &str, attr: &str, where_: &str) -> Result<Duration> {
             &format!(
                 "its {attr} {} is a negative length of time, which \
                  xs:duration allows and nothing in XTCE gives a meaning \
-                 (undefined 190); give a duration of 0 or more",
+                 (incomplete 37); give a duration of 0 or more",
                 crate::pyfmt::repr(d)
             ),
         );

@@ -449,7 +449,7 @@ fn a_stack_with_values_left_over() {
 
 #[test]
 fn a_periodic_rate_that_is_no_period_is_refused() {
-    // Undefined 191, periodic-rate-value, whose only resolution is reject
+    // Incomplete 38, periodic-rate-value, whose only resolution is reject
     // (the user, 2026-12-22, suite Q141), as the suite's
     // named-periodic-rate-zero, -negative, -nan and -infinite have it: a
     // fireRateInSeconds that isn't a finite number above 0.
@@ -468,7 +468,7 @@ fn a_periodic_rate_that_is_no_period_is_refused() {
         let text = periodic(rate);
         let why = refused(&text, "");
         xtce::assert_reject_only(&why, "periodic-rate-value");
-        assert!(why.contains("(undefined 191)"), "{why}");
+        assert!(why.contains("(incomplete 38)"), "{why}");
         assert!(why.contains("MathAlgorithm /Sat/M"), "{why}");
         assert!(
             why.contains(&format!("fireRateInSeconds {shown},")),

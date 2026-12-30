@@ -1,6 +1,6 @@
-.. _undefined 192:
+.. _incomplete 39:
 
-Undefined 192: A container's rate whose ``minimumValue`` is above its ``maximumValue``
+Incomplete 39: A container's rate whose ``minimumValue`` is above its ``maximumValue``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A container's ``DefaultRateInStream``, and each ``RateInStream`` of its
@@ -43,5 +43,5 @@ Locations:
 Related: `contradictory 48`_, the Element Description's slips;
 `undefined 138`_, what a ``perContainerUpdate`` rate counts against.
 
-tcs-xtce's reading: `undefined 192 in the manual
-<tcs-xtce.html#reading-undefined-192>`__.
+tcs-xtce's reading: `incomplete 39 in the manual
+<tcs-xtce.html#reading-incomplete-39>`__.

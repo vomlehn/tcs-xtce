@@ -1091,7 +1091,7 @@ fn a_telemetry_next_container_under_direct_only() {
 
 #[test]
 fn a_rate_whose_bounds_are_out_of_order_is_refused() {
-    // Undefined 192, rate-bounds-order, whose only resolution is reject
+    // Incomplete 39, rate-bounds-order, whose only resolution is reject
     // (the user, 2026-12-22, suite Q202), as the suite's
     // named-rate-bounds-order has it, in a DefaultRateInStream or a
     // RateInStream, of a telemetry container or a command's.
@@ -1129,7 +1129,7 @@ fn a_rate_whose_bounds_are_out_of_order_is_refused() {
         let e = resolved(&text, "").unwrap_err();
         xtce::assert_reject_only(&e, "rate-bounds-order");
         assert!(e.contains(what), "{e}");
-        assert!(e.contains("(undefined 192)"), "{e}");
+        assert!(e.contains("(incomplete 39)"), "{e}");
         // tcs-xtce 0's pins refuse it too: it has no other reading.
         let pinned = try_compile_with(&[&text], &Options::default());
         assert!(pinned.is_err(), "{what}");

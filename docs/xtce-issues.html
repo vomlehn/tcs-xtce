@@ -1362,21 +1362,6 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-187">reading</a></td>
 </tr>
-<tr><td><a class="reference internal" href="#undefined-190">190</a></td>
-<td>A negative <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt></td>
-<td>Commands</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-undefined-190">reading</a></td>
-</tr>
-<tr><td><a class="reference internal" href="#undefined-191">191</a></td>
-<td>A periodic trigger's rate that isn't a finite number above 0</td>
-<td>Alarms, algorithms and names</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-undefined-191">reading</a></td>
-</tr>
-<tr><td><a class="reference internal" href="#undefined-192">192</a></td>
-<td>A container's rate whose <tt class="docutils literal">minimumValue</tt> is above its <tt class="docutils literal">maximumValue</tt></td>
-<td>Containers and streams</td>
-<td><a class="reference external" href="tcs-xtce.html#reading-undefined-192">reading</a></td>
-</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1555,6 +1540,21 @@ clear it</td>
 <td>The raw value of a value no packet gave</td>
 <td>Types and encodings</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-35">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-37">37</a></td>
+<td>A negative <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt></td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-37">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-38">38</a></td>
+<td>A periodic trigger's rate that isn't a finite number above 0</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-38">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-39">39</a></td>
+<td>A container's rate whose <tt class="docutils literal">minimumValue</tt> is above its <tt class="docutils literal">maximumValue</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-39">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -4716,48 +4716,6 @@ but the Green Book contradicts itself on it, so it is <a class="reference intern
 now. The number is kept, so that the others don't change.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-35">undefined 35 in the manual</a>.</p>
 </div>
-<div class="section" id="undefined-192-a-container-s-rate-whose-minimumvalue-is-above-its-maximumvalue">
-<span id="undefined-192"></span><h3>Undefined 192: A container's rate whose <tt class="docutils literal">minimumValue</tt> is above its <tt class="docutils literal">maximumValue</tt></h3>
-<p>A container's <tt class="docutils literal">DefaultRateInStream</tt>, and each <tt class="docutils literal">RateInStream</tt> of its
-<tt class="docutils literal">RateInStreamSet</tt>, gives the least and the most often the container is
-expected to appear, as <tt class="docutils literal">minimumValue</tt> and <tt class="docutils literal">maximumValue</tt>. The schema
-doesn't require the minimum to be no larger than the maximum, and the
-Element Description's own example gives <tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span></tt> with
-<tt class="docutils literal"><span class="pre">maximumValue=&quot;0.5&quot;</span></tt> (<a class="reference internal" href="#contradictory-48">contradictory 48</a> lists it among its slips).
-Nothing says what such a pair means: every rate would be both too low and
-too high, so the bounds can't both be what was meant, and which of them
-is wrong can't be told.</p>
-<p>Locations:</p>
-<ul class="simple">
-<li>XTCE 1.3 specification: 6.1.2.3, &quot;ContainerSet&quot;, p. 9, with nothing on
-a container's rates.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt> (line 459), its
-<tt class="docutils literal">DefaultRateInStream</tt> (line 470) and <tt class="docutils literal">RateInStreamSet</tt> (line 471);
-<tt class="docutils literal">RateInStreamType</tt> (line 794), its <tt class="docutils literal">minimumValue</tt> (line 803), &quot;The
-minimum rate for the specified basis for which this container should
-appear in the stream&quot;, and <tt class="docutils literal">maximumValue</tt> (line 808), &quot;The maximum
-rate&quot;, with no constraint between them;
-<tt class="docutils literal">RateInStreamWithStreamNameType</tt> (line 814), which extends it.</li>
-<li>XTCE 1.2 specification: the same, 6.1.2.3.</li>
-<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerType</tt> (line 422,
-<tt class="docutils literal">DefaultRateInStream</tt> line 433, <tt class="docutils literal">RateInStreamSet</tt> line 434),
-<tt class="docutils literal">RateInStreamType</tt> (line 757, <tt class="docutils literal">minimumValue</tt> line 766,
-<tt class="docutils literal">maximumValue</tt> line 771), <tt class="docutils literal">RateInStreamWithStreamNameType</tt> (line
-777).</li>
-<li>XTCE 1.1 specification: the same, 7.1.2.3, &quot;ContainerSet&quot;, p. 10.</li>
-<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ContainerType</tt> (line 285,
-<tt class="docutils literal">DefaultRateInStream</tt> line 296, <tt class="docutils literal">RateInStreamSet</tt> line 297),
-<tt class="docutils literal">RateInStreamType</tt> (line 576, <tt class="docutils literal">minimumValue</tt> line 588,
-<tt class="docutils literal">maximumValue</tt> line 589).</li>
-<li>660.1-G-2: 4.3.4.5, &quot;DefaultRateInStream Element&quot;, p. 4-135: &quot;an
-expected receive data rate for the container&quot;, whose example has
-<tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span></tt> and <tt class="docutils literal"><span class="pre">maximumValue=&quot;0.5&quot;</span></tt>.</li>
-<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
-</ul>
-<p>Related: <a class="reference internal" href="#contradictory-48">contradictory 48</a>, the Element Description's slips;
-<a class="reference internal" href="#undefined-138">undefined 138</a>, what a <tt class="docutils literal">perContainerUpdate</tt> rate counts against.</p>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-192">undefined 192 in the manual</a>.</p>
-</div>
 <div class="section" id="undefined-36-how-a-received-command-is-recognised">
 <span id="undefined-36"></span><h3>Undefined 36: How a received command is recognised</h3>
 <p>XTCE describes building commands, not telling which <tt class="docutils literal">MetaCommand</tt> a
@@ -6237,47 +6195,6 @@ says whose arguments the other container's entries are when no
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-73">undefined 73 in the manual</a>.</p>
-</div>
-<div class="section" id="undefined-190-a-negative-timeout-or-suspensetime">
-<span id="undefined-190"></span><h3>Undefined 190: A negative <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt></h3>
-<p>A <tt class="docutils literal">TransmissionConstraint</tt>'s <tt class="docutils literal">timeOut</tt> says how long the constraint
-holds a command back before it fails, and a
-<tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>'s <tt class="docutils literal">suspenseTime</tt> how long a parameter's
-alarms are suspended. Both are <tt class="docutils literal">RelativeTimeType</tt>, a restriction of
-<tt class="docutils literal">xs:duration</tt>, which allows a sign: <tt class="docutils literal"><span class="pre">-PT5S</span></tt> is valid, and the type's
-own annotation gives <tt class="docutils literal"><span class="pre">-P120D</span></tt> as an example of a relative time. Nothing
-says what a negative time out or suspension would be: how long a command
-waits, or alarms stay suspended, for a length of time below zero.
-Treating one as zero would hide a slip in typing.</p>
-<p>Locations:</p>
-<ul class="simple">
-<li>XTCE 1.3 specification: 6.1.3.2.4, &quot;TransmissionConstraintList&quot;, and
-6.1.3.2.6, &quot;ParametersToSuspendAlarmsSet&quot;, p. 15, with nothing on a
-negative time.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">TransmissionConstraintType</tt> (line 2365), its
-<tt class="docutils literal">timeOut</tt> (line 2378), annotated &quot;Pause during timeOut, fail when the
-timeout passes&quot;; <tt class="docutils literal">ParameterToSuspendAlarmsOnType</tt> (line 2288), its
-<tt class="docutils literal">suspenseTime</tt> (line 2294); <tt class="docutils literal">RelativeTimeType</tt> (line 5543), a
-restriction of <tt class="docutils literal">duration</tt>, whose annotation gives &quot;a duration of
-minus 120 days as: -P120D&quot;.</li>
-<li>XTCE 1.2 specification: the same, 6.1.3.2.4 and 6.1.3.2.6, p. 15.</li>
-<li>XTCE 1.2 schema: the same, <tt class="docutils literal">TransmissionConstraintType</tt> (line 2298,
-<tt class="docutils literal">timeOut</tt> line 2304), <tt class="docutils literal">ParameterToSuspendAlarmsOnType</tt> (line 2224,
-<tt class="docutils literal">suspenseTime</tt> line 2230), <tt class="docutils literal">RelativeTimeType</tt> (line 5188).</li>
-<li>XTCE 1.1 specification: the same, 7.1.3.2.4, &quot;TransmissionConstraintList&quot;,
-and 7.1.3.2.5, &quot;ParametersToSuspendAlarmsSet&quot;, p. 16.</li>
-<li>XTCE 1.1 schema: the same, <tt class="docutils literal">TransmissionConstraint</tt> (line 1017,
-<tt class="docutils literal">timeOut</tt> line 1024), <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt> (line 1220,
-<tt class="docutils literal">suspenseTime</tt> line 1227), <tt class="docutils literal">RelativeTimeType</tt> (line 2907).</li>
-<li>660.1-G-2: 4.4.5.3.2, &quot;TransmissionConstraintList Element&quot;, p. 4-171:
-&quot;The timeOut attribute specifies the relative time the constraint is
-valid&quot;; 4.4.5.3.8, &quot;ParametersToSuspendAlarmsOnSet Element&quot;, p. 4-178,
-whose example has <tt class="docutils literal"><span class="pre">suspenseTime=&quot;PT30S&quot;</span></tt>; neither says what a
-negative one is.</li>
-<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
-</ul>
-<p>Related: <a class="reference internal" href="#contradictory-65">contradictory 65</a>, what a constraint's <tt class="docutils literal">timeOut</tt> means.</p>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-190">undefined 190 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-80-moved-to-contradictory-80">
 <span id="undefined-80"></span><h3>Undefined 80: Moved to contradictory 80</h3>
@@ -8008,38 +7925,6 @@ Pseudo-Parameters&quot;, p. 5-31, gives a <tt class="docutils literal">MathOpera
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-127">undefined 127 in the manual</a>.</p>
 </div>
-<div class="section" id="undefined-191-a-periodic-trigger-s-rate-that-isn-t-a-finite-number-above-0">
-<span id="undefined-191"></span><h3>Undefined 191: A periodic trigger's rate that isn't a finite number above 0</h3>
-<p>An <tt class="docutils literal">OnPeriodicRateTrigger</tt> runs its algorithm every
-<tt class="docutils literal">fireRateInSeconds</tt> seconds. In XTCE 1.2 and 1.3 the attribute is an
-<tt class="docutils literal">xs:double</tt>, so that 0, a negative number, <tt class="docutils literal">NaN</tt> and <tt class="docutils literal">INF</tt> are all
-valid; in XTCE 1.1 it is an <tt class="docutils literal">xs:decimal</tt>, which allows 0 and negative
-numbers. Nothing gives any of them a meaning: a period of 0 would run
-the algorithm without end at one instant; a negative period, or
-<tt class="docutils literal">NaN</tt>, names no time at which to run it; and <tt class="docutils literal">INF</tt>, read as never
-running, would only restate an algorithm without the trigger.</p>
-<p>Locations:</p>
-<ul class="simple">
-<li>XTCE 1.3 specification: 6.1.2.6.5, &quot;InputOutputTriggerAlgorithm&quot;,
-p. 11: triggers &quot;may be either periodic, or event based&quot;, with
-nothing on the period's value.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">OnPeriodicRateTriggerType</tt> (line 2691), its
-<tt class="docutils literal">fireRateInSeconds</tt> (line 2697), a <tt class="docutils literal">double</tt>, annotated &quot;The
-periodic rate in time in which this algorithm is triggered to
-evaluate&quot;; <tt class="docutils literal">TriggerSetType</tt> (line 2757).</li>
-<li>XTCE 1.2 specification: the same, 6.1.2.6.5, p. 11.</li>
-<li>XTCE 1.2 schema: the same, <tt class="docutils literal">OnPeriodicRateTriggerType</tt> (line 2548,
-<tt class="docutils literal">fireRateInSeconds</tt> line 2554), <tt class="docutils literal">TriggerSetType</tt> (line 2614).</li>
-<li>XTCE 1.1 specification: the same, 7.1.2.6.5,
-&quot;InputOutputTriggerAlgorithm&quot;, p. 13.</li>
-<li>XTCE 1.1 schema: <tt class="docutils literal">OnPeriodicRateTrigger</tt> (line 1650), its
-<tt class="docutils literal">fireRateInSeconds</tt> (line 1652), a <tt class="docutils literal">decimal</tt>.</li>
-<li>660.1-G-2: not addressed; its only <tt class="docutils literal">TriggerSet</tt>, in 5.11, &quot;Defining
-Pseudo-Parameters&quot;, p. 5-31, has an <tt class="docutils literal">OnParameterUpdateTrigger</tt>.</li>
-<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
-</ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-191">undefined 191 in the manual</a>.</p>
-</div>
 <div class="section" id="undefined-128-what-a-triggerrate-does-to-a-firing-beyond-it">
 <span id="undefined-128"></span><h3>Undefined 128: What a <tt class="docutils literal">triggerRate</tt> does to a firing beyond it</h3>
 <p>A <tt class="docutils literal">TriggerSet</tt>'s <tt class="docutils literal">triggerRate</tt> is a maximum rate, by default once a
@@ -8903,6 +8788,48 @@ Element&quot;, p. 4-25.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-26">incomplete 26 in the manual</a>.</p>
 </div>
+<div class="section" id="incomplete-39-a-container-s-rate-whose-minimumvalue-is-above-its-maximumvalue">
+<span id="incomplete-39"></span><h3>Incomplete 39: A container's rate whose <tt class="docutils literal">minimumValue</tt> is above its <tt class="docutils literal">maximumValue</tt></h3>
+<p>A container's <tt class="docutils literal">DefaultRateInStream</tt>, and each <tt class="docutils literal">RateInStream</tt> of its
+<tt class="docutils literal">RateInStreamSet</tt>, gives the least and the most often the container is
+expected to appear, as <tt class="docutils literal">minimumValue</tt> and <tt class="docutils literal">maximumValue</tt>. The schema
+doesn't require the minimum to be no larger than the maximum, and the
+Element Description's own example gives <tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span></tt> with
+<tt class="docutils literal"><span class="pre">maximumValue=&quot;0.5&quot;</span></tt> (<a class="reference internal" href="#contradictory-48">contradictory 48</a> lists it among its slips).
+Nothing says what such a pair means: every rate would be both too low and
+too high, so the bounds can't both be what was meant, and which of them
+is wrong can't be told.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.3, &quot;ContainerSet&quot;, p. 9, with nothing on
+a container's rates.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt> (line 459), its
+<tt class="docutils literal">DefaultRateInStream</tt> (line 470) and <tt class="docutils literal">RateInStreamSet</tt> (line 471);
+<tt class="docutils literal">RateInStreamType</tt> (line 794), its <tt class="docutils literal">minimumValue</tt> (line 803), &quot;The
+minimum rate for the specified basis for which this container should
+appear in the stream&quot;, and <tt class="docutils literal">maximumValue</tt> (line 808), &quot;The maximum
+rate&quot;, with no constraint between them;
+<tt class="docutils literal">RateInStreamWithStreamNameType</tt> (line 814), which extends it.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerType</tt> (line 422,
+<tt class="docutils literal">DefaultRateInStream</tt> line 433, <tt class="docutils literal">RateInStreamSet</tt> line 434),
+<tt class="docutils literal">RateInStreamType</tt> (line 757, <tt class="docutils literal">minimumValue</tt> line 766,
+<tt class="docutils literal">maximumValue</tt> line 771), <tt class="docutils literal">RateInStreamWithStreamNameType</tt> (line
+777).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.3, &quot;ContainerSet&quot;, p. 10.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ContainerType</tt> (line 285,
+<tt class="docutils literal">DefaultRateInStream</tt> line 296, <tt class="docutils literal">RateInStreamSet</tt> line 297),
+<tt class="docutils literal">RateInStreamType</tt> (line 576, <tt class="docutils literal">minimumValue</tt> line 588,
+<tt class="docutils literal">maximumValue</tt> line 589).</li>
+<li>660.1-G-2: 4.3.4.5, &quot;DefaultRateInStream Element&quot;, p. 4-135: &quot;an
+expected receive data rate for the container&quot;, whose example has
+<tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span></tt> and <tt class="docutils literal"><span class="pre">maximumValue=&quot;0.5&quot;</span></tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#contradictory-48">contradictory 48</a>, the Element Description's slips;
+<a class="reference internal" href="#undefined-138">undefined 138</a>, what a <tt class="docutils literal">perContainerUpdate</tt> rate counts against.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-39">incomplete 39 in the manual</a>.</p>
+</div>
 <div class="section" id="incomplete-33-a-derived-container-s-or-meta-command-s-base-s-ancillarydata">
 <span id="incomplete-33"></span><h3>Incomplete 33: A derived container's or meta-command's base's AncillaryData</h3>
 <p>A container may derive from another through its <tt class="docutils literal">BaseContainer</tt>, and a
@@ -9149,6 +9076,47 @@ as the user decided (2026-12-25) that neither is reasonable: the XTCE
 1.3 schema's annotation of <tt class="docutils literal">readOnly</tt> (line 1077) makes such a
 parameter non-settable by anything that does not represent its data
 source, and a command's <tt class="docutils literal">ParameterToSet</tt> does not.</p>
+</div>
+<div class="section" id="incomplete-37-a-negative-timeout-or-suspensetime">
+<span id="incomplete-37"></span><h3>Incomplete 37: A negative <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt></h3>
+<p>A <tt class="docutils literal">TransmissionConstraint</tt>'s <tt class="docutils literal">timeOut</tt> says how long the constraint
+holds a command back before it fails, and a
+<tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>'s <tt class="docutils literal">suspenseTime</tt> how long a parameter's
+alarms are suspended. Both are <tt class="docutils literal">RelativeTimeType</tt>, a restriction of
+<tt class="docutils literal">xs:duration</tt>, which allows a sign: <tt class="docutils literal"><span class="pre">-PT5S</span></tt> is valid, and the type's
+own annotation gives <tt class="docutils literal"><span class="pre">-P120D</span></tt> as an example of a relative time. Nothing
+says what a negative time out or suspension would be: how long a command
+waits, or alarms stay suspended, for a length of time below zero.
+Treating one as zero would hide a slip in typing.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.4, &quot;TransmissionConstraintList&quot;, and
+6.1.3.2.6, &quot;ParametersToSuspendAlarmsSet&quot;, p. 15, with nothing on a
+negative time.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">TransmissionConstraintType</tt> (line 2365), its
+<tt class="docutils literal">timeOut</tt> (line 2378), annotated &quot;Pause during timeOut, fail when the
+timeout passes&quot;; <tt class="docutils literal">ParameterToSuspendAlarmsOnType</tt> (line 2288), its
+<tt class="docutils literal">suspenseTime</tt> (line 2294); <tt class="docutils literal">RelativeTimeType</tt> (line 5543), a
+restriction of <tt class="docutils literal">duration</tt>, whose annotation gives &quot;a duration of
+minus 120 days as: -P120D&quot;.</li>
+<li>XTCE 1.2 specification: the same, 6.1.3.2.4 and 6.1.3.2.6, p. 15.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">TransmissionConstraintType</tt> (line 2298,
+<tt class="docutils literal">timeOut</tt> line 2304), <tt class="docutils literal">ParameterToSuspendAlarmsOnType</tt> (line 2224,
+<tt class="docutils literal">suspenseTime</tt> line 2230), <tt class="docutils literal">RelativeTimeType</tt> (line 5188).</li>
+<li>XTCE 1.1 specification: the same, 7.1.3.2.4, &quot;TransmissionConstraintList&quot;,
+and 7.1.3.2.5, &quot;ParametersToSuspendAlarmsSet&quot;, p. 16.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">TransmissionConstraint</tt> (line 1017,
+<tt class="docutils literal">timeOut</tt> line 1024), <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt> (line 1220,
+<tt class="docutils literal">suspenseTime</tt> line 1227), <tt class="docutils literal">RelativeTimeType</tt> (line 2907).</li>
+<li>660.1-G-2: 4.4.5.3.2, &quot;TransmissionConstraintList Element&quot;, p. 4-171:
+&quot;The timeOut attribute specifies the relative time the constraint is
+valid&quot;; 4.4.5.3.8, &quot;ParametersToSuspendAlarmsOnSet Element&quot;, p. 4-178,
+whose example has <tt class="docutils literal"><span class="pre">suspenseTime=&quot;PT30S&quot;</span></tt>; neither says what a
+negative one is.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#contradictory-65">contradictory 65</a>, what a constraint's <tt class="docutils literal">timeOut</tt> means.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-37">incomplete 37 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
@@ -9410,6 +9378,38 @@ arise there.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-34">incomplete 34 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">context-held-alarm</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
 <tt class="docutils literal">sample</tt> and <tt class="docutils literal"><span class="pre">alarm-state</span></tt>.</p>
+</div>
+<div class="section" id="incomplete-38-a-periodic-trigger-s-rate-that-isn-t-a-finite-number-above-0">
+<span id="incomplete-38"></span><h3>Incomplete 38: A periodic trigger's rate that isn't a finite number above 0</h3>
+<p>An <tt class="docutils literal">OnPeriodicRateTrigger</tt> runs its algorithm every
+<tt class="docutils literal">fireRateInSeconds</tt> seconds. In XTCE 1.2 and 1.3 the attribute is an
+<tt class="docutils literal">xs:double</tt>, so that 0, a negative number, <tt class="docutils literal">NaN</tt> and <tt class="docutils literal">INF</tt> are all
+valid; in XTCE 1.1 it is an <tt class="docutils literal">xs:decimal</tt>, which allows 0 and negative
+numbers. Nothing gives any of them a meaning: a period of 0 would run
+the algorithm without end at one instant; a negative period, or
+<tt class="docutils literal">NaN</tt>, names no time at which to run it; and <tt class="docutils literal">INF</tt>, read as never
+running, would only restate an algorithm without the trigger.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.6.5, &quot;InputOutputTriggerAlgorithm&quot;,
+p. 11: triggers &quot;may be either periodic, or event based&quot;, with
+nothing on the period's value.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">OnPeriodicRateTriggerType</tt> (line 2691), its
+<tt class="docutils literal">fireRateInSeconds</tt> (line 2697), a <tt class="docutils literal">double</tt>, annotated &quot;The
+periodic rate in time in which this algorithm is triggered to
+evaluate&quot;; <tt class="docutils literal">TriggerSetType</tt> (line 2757).</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.6.5, p. 11.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">OnPeriodicRateTriggerType</tt> (line 2548,
+<tt class="docutils literal">fireRateInSeconds</tt> line 2554), <tt class="docutils literal">TriggerSetType</tt> (line 2614).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.6.5,
+&quot;InputOutputTriggerAlgorithm&quot;, p. 13.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">OnPeriodicRateTrigger</tt> (line 1650), its
+<tt class="docutils literal">fireRateInSeconds</tt> (line 1652), a <tt class="docutils literal">decimal</tt>.</li>
+<li>660.1-G-2: not addressed; its only <tt class="docutils literal">TriggerSet</tt>, in 5.11, &quot;Defining
+Pseudo-Parameters&quot;, p. 5-31, has an <tt class="docutils literal">OnParameterUpdateTrigger</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-38">incomplete 38 in the manual</a>.</p>
 </div>
 </div>
 </div>
@@ -12768,7 +12768,7 @@ but <tt class="docutils literal">StreamSegmentEntry</tt> is among them.</li>
 and 1.3 three do, <tt class="docutils literal">FailedVerifier</tt> having a <tt class="docutils literal">ReturnParmRef</tt>.</li>
 <li>4.3.4.5's <tt class="docutils literal">DefaultRateInStream</tt> example has <tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span>
 <span class="pre">maximumValue=&quot;0.5&quot;</span></tt>, a minimum rate above its maximum; what a document
-with such a rate means is <a class="reference internal" href="#undefined-192">undefined 192</a>.</li>
+with such a rate means is <a class="reference internal" href="#incomplete-39">incomplete 39</a>.</li>
 <li>3.3.1 points to Annex B &quot;for proper 'keys' enforced by the XTCE1.1
 standard&quot;; Annex B says its keys &quot;properly enforce XTCE1.2's &#64;name
 uniqueness policy&quot; and were &quot;updated from XTCE 1.1's version, which in
