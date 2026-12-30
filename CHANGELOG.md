@@ -868,17 +868,15 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
-- An exception a Python InvertAlgorithm raised was dropped, and the bit's
-  complement used in place of its answer, contrary to the documented rule
-  that an exception a function raises is raised from the call that ran
-  it; a C or Rust InvertAlgorithm had no way to report failure, and an
-  answer other than 0 or 1 was used as given. The exception is now raised
-  from the stream's `push`, in `tcsxtce_parse.dynxtce` and in generated
-  Python streams alike, and no answer, or one that is neither 0 nor 1,
-  stops the stream with an error naming the stream and the algorithm
-  (see Changed).
+- When a Python InvertAlgorithm raised an exception, the stream went on
+  for the rest of the push with the bit's complement in its place; the
+  exception was raised from `push`, but the synchronizer kept the state
+  those stand-in bits left, so later pushes went on from it. A C or Rust
+  InvertAlgorithm had no way to report failure, and an answer other than
+  0 or 1 was used as given. The stream now stops at the failure, and no
+  answer, or one that is neither 0 nor 1, stops it with an error naming
+  the stream and the algorithm (see Changed).
   ([#353](https://github.com/vomlehn/tcs-xtce/pull/353))
-
 - Converting an XTCE 1.2 document to 1.3, as tcs-xtcee's conversion and
   tcs-xtce's reading of a 1.2 document do, left an integer `Member`'s
   `initialValue` written with a `0x`, `0o` or `0b` prefix as it was, and
