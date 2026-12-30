@@ -366,7 +366,7 @@ pub struct xtce_dyn_result {
     /// it isn't on one.
     pub line: usize,
     /// The column, from 1, counted in characters; 0 where the issue
-    /// isn't on a line.
+    /// isn't on a line, or where only its line is known.
     pub column: usize,
     /// For a mission that couldn't be read, the number of issues its
     /// `xtce_dyn_read_error` holds; 0 for the others.
@@ -1910,7 +1910,7 @@ pub struct xtce_dyn_issue {
     /// The line it is on, from 1; 0 where it isn't on one.
     pub line: usize,
     /// The column, from 1, counted in characters; 0 where it isn't on a
-    /// line.
+    /// line, or where only its line is known.
     pub column: usize,
     /// Room for what a later version adds; 0.
     pub reserved: [u64; 4],

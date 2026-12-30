@@ -168,6 +168,9 @@ fail; each says how to get the old behaviour back where there is a way.
   against the C library needs `-lxml2`. The libxml2 wrapper is the new
   crate `tcsxtce-validate`.
   ([#315](https://github.com/vomlehn/tcs-xtce/pull/315))
+- A place the schema refuses whose element can't be found, as in a
+  document with a DOCTYPE, is given by libxml2's line alone (`7: ...`),
+  with column 0 (`None` in Python), not at a guessed column 1.
 - A checksum field that isn't in whole bytes, such as a parity's 1-bit
   field, is refused under `--resolve-open check-field:reject`, the
   default, and under `all:tcsxtce-0`, as the manual's reading of

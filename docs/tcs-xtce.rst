@@ -577,6 +577,13 @@ document writes them. For example::
    a space or a tab, as the XTCE 1.3 schema requires there (its pattern
    [^.\[\]:/ \t]+); correct the value
 
+libxml2 gives a place the schema refuses as a line alone, and the
+column is found from the element or attribute libxml2 names there.
+Where that element can't be found, as in a document with a DOCTYPE,
+which tcs-xtce's own reader doesn't take, the place is given as its line
+alone, ``mission.xtce:27: ...``, with no column rather than a guessed
+one.
+
 So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
 schema allows. There is one exception, which is asked for: a
@@ -1007,7 +1014,8 @@ Rust
    ``Cycle`` -- holds a ``Reason``, whose ``issues()`` (also
    ``Error::issues()``) lists each ``Issue``: its ``location``, an
    ``Option<Location>`` of ``document``, ``name`` and ``position``, an
-   ``Option<Position>`` of ``line`` and ``column``, and its
+   ``Option<Position>`` of ``line`` and ``column`` (0 where only the
+   line is known), and its
    ``message``, without where. ``Reason::heading()`` gives the heading of
    a list, such as ``issues in the XTCE documents:``, and ``None`` for
    one issue alone.
@@ -1016,7 +1024,8 @@ C
    number it) and ``text``, which ``XTCE_DYN_DOC(name, p, n)`` makes.
    The ``xtce_dyn_result`` of a mission that couldn't be read holds the
    first issue's ``document`` (``SIZE_MAX`` for none), ``line`` and
-   ``column`` (0 for none), and the number of ``issues``; the read
+   ``column`` (0 for none, or where only the line is known), and the
+   number of ``issues``; the read
    functions' last argument, an ``xtce_dyn_read_error **``, if not NULL,
    is given every issue, which ``xtce_dyn_read_error_issue`` (an
    ``xtce_dyn_issue`` of the three numbers), ``xtce_dyn_read_error_name``,

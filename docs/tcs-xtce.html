@@ -1015,6 +1015,12 @@ a name: one or more characters, none of them '.', '[', ']', ':', '/',
 a space or a tab, as the XTCE 1.3 schema requires there (its pattern
 [^.\[\]:/ \t]+); correct the value
 </pre>
+<p>libxml2 gives a place the schema refuses as a line alone, and the
+column is found from the element or attribute libxml2 names there.
+Where that element can't be found, as in a document with a DOCTYPE,
+which tcs-xtce's own reader doesn't take, the place is given as its line
+alone, <tt class="docutils literal">mission.xtce:27: ...</tt>, with no column rather than a guessed
+one.</p>
 <p>So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
 schema allows. There is one exception, which is asked for: a
@@ -1412,7 +1418,8 @@ names readers alone <tt class="docutils literal">document 1</tt> and so on.
 <tt class="docutils literal">Cycle</tt> -- holds a <tt class="docutils literal">Reason</tt>, whose <tt class="docutils literal">issues()</tt> (also
 <tt class="docutils literal"><span class="pre">Error::issues()</span></tt>) lists each <tt class="docutils literal">Issue</tt>: its <tt class="docutils literal">location</tt>, an
 <tt class="docutils literal">Option&lt;Location&gt;</tt> of <tt class="docutils literal">document</tt>, <tt class="docutils literal">name</tt> and <tt class="docutils literal">position</tt>, an
-<tt class="docutils literal">Option&lt;Position&gt;</tt> of <tt class="docutils literal">line</tt> and <tt class="docutils literal">column</tt>, and its
+<tt class="docutils literal">Option&lt;Position&gt;</tt> of <tt class="docutils literal">line</tt> and <tt class="docutils literal">column</tt> (0 where only the
+line is known), and its
 <tt class="docutils literal">message</tt>, without where. <tt class="docutils literal"><span class="pre">Reason::heading()</span></tt> gives the heading of
 a list, such as <tt class="docutils literal">issues in the XTCE documents:</tt>, and <tt class="docutils literal">None</tt> for
 one issue alone.</dd>
@@ -1421,7 +1428,8 @@ one issue alone.</dd>
 number it) and <tt class="docutils literal">text</tt>, which <tt class="docutils literal">XTCE_DYN_DOC(name, p, n)</tt> makes.
 The <tt class="docutils literal">xtce_dyn_result</tt> of a mission that couldn't be read holds the
 first issue's <tt class="docutils literal">document</tt> (<tt class="docutils literal">SIZE_MAX</tt> for none), <tt class="docutils literal">line</tt> and
-<tt class="docutils literal">column</tt> (0 for none), and the number of <tt class="docutils literal">issues</tt>; the read
+<tt class="docutils literal">column</tt> (0 for none, or where only the line is known), and the
+number of <tt class="docutils literal">issues</tt>; the read
 functions' last argument, an <tt class="docutils literal">xtce_dyn_read_error **</tt>, if not NULL,
 is given every issue, which <tt class="docutils literal">xtce_dyn_read_error_issue</tt> (an
 <tt class="docutils literal">xtce_dyn_issue</tt> of the three numbers), <tt class="docutils literal">xtce_dyn_read_error_name</tt>,

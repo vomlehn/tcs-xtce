@@ -222,20 +222,32 @@ impl Origins {
     /// # Arguments
     ///
     /// * `text` - The expanded text.
-    /// * `e`    - The error, at a line and column of the expanded text.
+    /// * `e`    - The error, at a line and column of the expanded text,
+    ///            or at a line alone (column 0).
     ///
     /// # Returns
     ///
     /// The error at the line and column of the top file, or, for one in
     /// an included file, naming that file, its line and column and the
-    /// includes that reach it.
+    /// includes that reach it; an error at a line alone stays at a line
+    /// alone in the file it is in.
     pub fn relocate(&self, text: &str, e: Error) -> Error {
         if e.line == 0 || self.files.is_empty() {
             return e;
         }
-        let offset = offset_of(text, e.line, e.column);
+        // A line alone is placed by its first character that isn't
+        // white space, so that a line an included file's root element
+        // starts on is in that file.
+        let offset = if e.column > 0 {
+            offset_of(text, e.line, e.column)
+        } else {
+            let start = offset_of(text, e.line, 1);
+            let line = &text[start..];
+            let line = &line[..line.find('\n').unwrap_or(line.len())];
+            start + (line.len() - line.trim_start().len())
+        };
         let (file, local) = self.locate(offset);
-        self.error_in(file, local, e.message)
+        self.error_in(file, local, e.message, e.column > 0)
     }
 
     /// Makes an error at a place in one of the files.
@@ -245,18 +257,26 @@ impl Origins {
     /// * `file`    - The file, by its place in the list of files.
     /// * `offset`  - The place, a byte offset into its text.
     /// * `message` - What is wrong.
+    /// * `column`  - Whether the place's column is known; where it isn't,
+    ///               the error is at its line alone (column 0).
     ///
     /// # Returns
     ///
     /// The error, as [`Origins::wrap`] gives it.
-    fn error_in(&self, file: usize, offset: usize, message: String) -> Error {
-        let (line, column) = self.files[file].lines.at(offset);
+    fn error_in(
+        &self,
+        file: usize,
+        offset: usize,
+        message: String,
+        column: bool,
+    ) -> Error {
+        let (line, at) = self.files[file].lines.at(offset);
         self.wrap(
             file,
             Error {
                 message,
                 line,
-                column,
+                column: if column { at } else { 0 },
             },
         )
     }
@@ -266,20 +286,23 @@ impl Origins {
     /// # Arguments
     ///
     /// * `file` - The file, by its place in the list of files.
-    /// * `e`    - The error, at a line and column of that file.
+    /// * `e`    - The error, at a line and column of that file, or at a
+    ///            line alone (column 0).
     ///
     /// # Returns
     ///
     /// The error as it is, for the top file; for an included one, the
     /// error at the line and column of the top file's include that
-    /// reaches it, saying the file, its line and column, and each
-    /// include on the way.
+    /// reaches it, saying the file, its line and column (its line alone
+    /// where `e` has no column), and each include on the way.
     fn wrap(&self, file: usize, e: Error) -> Error {
         let Some(mut up) = self.files[file].included_at else {
             return e;
         };
         let at = if e.line == 0 {
             String::new()
+        } else if e.column == 0 {
+            format!(" at line {}", e.line)
         } else {
             format!(" at {}:{}", e.line, e.column)
         };
@@ -983,8 +1006,9 @@ impl Builder {
                 path.parent().unwrap_or(Path::new("")).join(&inc.path)
             };
             let name = target.display().to_string();
-            let here =
-                |b: &Builder, m: String| b.origins.error_in(file, inc.start, m);
+            let here = |b: &Builder, m: String| {
+                b.origins.error_in(file, inc.start, m, true)
+            };
             let canonical = std::fs::canonicalize(&target).map_err(|e| {
                 here(
                     self,
@@ -1028,6 +1052,7 @@ impl Builder {
                          document whose root element is <SpaceSystem>",
                         inner.root_name
                     ),
+                    true,
                 ));
             }
             self.chain.last_mut().expect("the top file").2 = inc.start;

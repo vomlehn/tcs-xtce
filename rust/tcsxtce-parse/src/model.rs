@@ -175,7 +175,8 @@ pub struct Position {
     /// The line, from 1.
     pub line: usize,
     /// The column, from 1, counted in characters, as
-    /// [`crate::xml::Lines::at`] counts them.
+    /// [`crate::xml::Lines::at`] counts them; 0 where only the line is
+    /// known, as for some places refused by OMG's schema.
     pub column: usize,
 }
 
@@ -193,10 +194,14 @@ pub struct Location {
 }
 
 impl std::fmt::Display for Location {
-    /// Writes the place as messages give it: `NAME: LINE:COLUMN`, or
-    /// `NAME` alone with no line and column.
+    /// Writes the place as messages give it: `NAME: LINE:COLUMN`,
+    /// `NAME: LINE` where only the line is known, or `NAME` alone with no
+    /// line and column.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.position {
+            Some(p) if p.column == 0 => {
+                write!(f, "{}: {}", self.name, p.line)
+            }
             Some(p) => write!(f, "{}: {}:{}", self.name, p.line, p.column),
             None => write!(f, "{}", self.name),
         }

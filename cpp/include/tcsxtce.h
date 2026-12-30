@@ -5335,7 +5335,8 @@ typedef struct xtce_parse_error {
 	char message[XTCE_PARSE_MESSAGE_SIZE];
 	/* The 1-based line in the document, or 0 when not tied to one. */
 	size_t line;
-	/* The 1-based column in the document, or 0 when not tied to one. */
+	/* The 1-based column in the document, or 0 when not tied to one or
+	 * when only the line is known. */
 	size_t column;
 } xtce_parse_error;
 
@@ -13592,7 +13593,7 @@ typedef struct xtce_dyn_result {
 	 * it isn't on one. */
 	size_t line;
 	/* The column, from 1, counted in characters; 0 where the issue
-	 * isn't on a line. */
+	 * isn't on a line, or where only its line is known. */
 	size_t column;
 	/* For a mission that couldn't be read, the number of issues its
 	 * xtce_dyn_read_error holds; 0 for the others. */
@@ -14057,7 +14058,7 @@ typedef struct xtce_dyn_issue {
 	/* The line it is on, from 1; 0 where it isn't on one. */
 	size_t line;
 	/* The column, from 1, counted in characters; 0 where it isn't on a
-	 * line. */
+	 * line, or where only its line is known. */
 	size_t column;
 	/* Room for what a later version adds; 0. */
 	uint64_t reserved[4];
@@ -18843,7 +18844,7 @@ struct Issue {
 	/* The line it is on, from 1; 0 where it isn't on one. */
 	std::size_t line = 0;
 	/* The column, from 1, counted in characters; 0 where it isn't on a
-	 * line. */
+	 * line, or where only its line is known. */
 	std::size_t column = 0;
 	/* What is wrong, without where. */
 	std::string message;
@@ -18953,7 +18954,8 @@ public:
 
 	/** Gives the column of the document the failure is on.
 	 *
-	 * @return  The 1-based column, or 0 when not tied to one. */
+	 * @return  The 1-based column, or 0 when not tied to one or when
+	 *          only the line is known. */
 	std::size_t column() const noexcept { return column_; }
 
 	/** Writes the message the result's codes hold into a buffer, as
