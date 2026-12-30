@@ -1956,8 +1956,8 @@ impl<'a> Compiler<'a> {
         if dynamic {
             let mut st = stack.to_vec();
             st.push(ckey.clone());
-            let arms =
-                self.derived_arms(&ckey, &st, m, scope, where_, choice)?;
+            let arms = self
+                .derived_arms(&ckey, &st, &inner, m, scope, where_, choice)?;
             inner.extend(arms);
         }
         let (sbe, spath) = self.sized(&ckey);
@@ -2018,11 +2018,19 @@ impl<'a> Compiler<'a> {
     /// derive from in turn, is refused, as what that includes isn't yet
     /// decided.
     ///
+    /// Under `first`, a derived container is included as any container is
+    /// (5.4.3, p. 5-15), so its own BinaryEncoding's SizeInBits sizes it
+    /// from the included container's start, where its inherited entries
+    /// are: padding up to that size follows its entries when it is taken.
+    ///
     /// # Arguments
     ///
     /// * `base`   - The key of the container the others derive from.
     /// * `stack`  - The keys of the containers being compiled, `base`'s
     ///              last.
+    /// * `head`   - The items of the included container before the derived
+    ///              ones, from the Mark at its start: what a derived
+    ///              container's size covers before its own entries.
     /// * `m`      - The id of the Mark at the included container's start.
     /// * `scope`  - The values read so far; grows.
     /// * `where_` - What includes it, for error messages.
@@ -2036,14 +2044,18 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, for a derived container with a BinaryEncoding, whose
-    /// size, checks or transform algorithms aren't yet placed so, or one
-    /// that is abstract or that others derive from; Cycle, if one includes
-    /// itself; and as [`Compiler::tm_items`] and [`Compiler::match_`].
+    /// Unsupported, for a derived container with a BinaryEncoding with
+    /// checks or transform algorithms, which aren't yet placed so, one
+    /// with a SizeInBits under `overlay`, or beside one the included
+    /// container has, or one that is abstract or that others derive
+    /// from; Cycle, if one includes itself; and as [`Compiler::tm_items`],
+    /// [`Compiler::match_`] and [`Compiler::size_pad`].
+    #[allow(clippy::too_many_arguments)] // the arms and the packet's context
     fn derived_arms(
         &mut self,
         base: &Key,
         stack: &[Key],
+        head: &[Item],
         m: i64,
         scope: &mut Vec<Shared<Local>>,
         where_: &str,
@@ -2094,16 +2106,8 @@ impl<'a> Compiler<'a> {
                     }
                 ));
             }
-            if kc.binary_encoding.is_some() {
-                return unsupported(format!(
-                    "{where_}: container {}, derived from abstract container \
-                     {} that it includes, has a BinaryEncoding, whose size, \
-                     checks or transform algorithms \x02--resolve-open \
-                     dynamic-match:{reading} doesn't yet place",
-                    qname(&k),
-                    qname(base)
-                ));
-            }
+            let kbe = kc.binary_encoding.as_ref();
+            self.derived_arm_encoding(kbe, base, &k, where_, choice)?;
             let criteria = match kc
                 .base_container
                 .as_ref()
@@ -2114,7 +2118,13 @@ impl<'a> Compiler<'a> {
             };
             let mut st = stack.to_vec();
             st.push(k.clone());
-            let items = self.tm_items(kc, &kp, &st, m, scope, true)?;
+            let mut items = self.tm_items(kc, &kp, &st, m, scope, true)?;
+            // Its own size, from the included container's start.
+            let what = format!("{where_}: container {}", qname(&k));
+            let mut all = head.to_vec();
+            all.extend(items.iter().cloned());
+            let pad = self.size_pad(kbe, &all, m, where_, &what, scope, &kp)?;
+            items.extend(pad);
             for it in walk(&items, true, &self.recs) {
                 if let Item::Value(v) = it {
                     v.local.get_mut(&mut self.recs).optional = true;
@@ -2133,6 +2143,83 @@ impl<'a> Compiler<'a> {
             }));
         }
         Ok(out)
+    }
+
+    /// Refuses the BinaryEncoding of a container derived from an included
+    /// abstract one where [`Compiler::derived_arms`] doesn't yet place it:
+    /// checks or transform algorithms under either reading, a SizeInBits
+    /// under `dynamic-match:overlay`, where whether it counts in the
+    /// overlay's extent isn't decided (660.1-G-2 5.5, p. 5-15, sizes an
+    /// overlay by its largest EntryList), or a SizeInBits beside one the
+    /// included container has, which would apply only where none of
+    /// those derived from it is taken. A SizeInBits alone, under
+    /// `dynamic-match:first`, passes: it sizes the derived container as
+    /// any container's does.
+    ///
+    /// # Arguments
+    ///
+    /// * `kbe`    - The derived container's own BinaryEncoding, if any.
+    /// * `base`   - The key of the abstract container it derives from.
+    /// * `k`      - The derived container's key.
+    /// * `where_` - What includes them, for error messages.
+    /// * `choice` - How they are included: [`Choice::First`] or
+    ///              [`Choice::Overlay`].
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, as above.
+    fn derived_arm_encoding(
+        &self,
+        kbe: Bin<'_>,
+        base: &Key,
+        k: &Key,
+        where_: &str,
+        choice: Choice,
+    ) -> Result<()> {
+        let Some(be) = kbe else {
+            return Ok(());
+        };
+        let (bbe, _) = self.sized(base);
+        let (k, base) = (qname(k), qname(base));
+        let reading = match choice {
+            Choice::Overlay => "overlay",
+            _ => "first",
+        };
+        if !edc_items(kbe).is_empty() || has_transform(kbe) {
+            return unsupported(format!(
+                "{where_}: container {k}, derived from abstract container \
+                 {base} that it includes, has a BinaryEncoding with \
+                 ErrorDetectCorrect checks or transform algorithms, which \
+                 \x02--resolve-open dynamic-match:{reading} doesn't yet \
+                 place"
+            ));
+        }
+        if be.size_in_bits.is_none() {
+            return Ok(());
+        }
+        if matches!(choice, Choice::Overlay) {
+            return unsupported(format!(
+                "{where_}: container {k}, derived from abstract container \
+                 {base} that it includes, has a BinaryEncoding with a \
+                 SizeInBits, and under \x02--resolve-open \
+                 dynamic-match:overlay whether that size counts in the \
+                 extent of the containers laid over one another isn't \
+                 decided yet (660.1-G-2, 5.5, p. 5-15, gives the overlay \
+                 the size of its largest EntryList); \
+                 \x02dynamic-match:first includes it with its own size"
+            ));
+        }
+        if bbe.is_some_and(|b| b.size_in_bits.is_some()) {
+            return unsupported(format!(
+                "{where_}: container {k}, derived from abstract container \
+                 {base} that it includes, has a SizeInBits, and so does \
+                 {base} or a container it derives from: tcs-xtce doesn't \
+                 yet size the included container by {k}'s size where {k} \
+                 is taken and by {base}'s where none is; give the size to \
+                 one of them only"
+            ));
+        }
+        Ok(())
     }
 
     /// Compiles the entries of a container included once or repeated,

@@ -1387,6 +1387,15 @@ generated Rust, C and Python, in decoding and in encoding. Where that
 size and the distance would start it before the end of the entry before
 it, decoding and encoding fail with <code>BadPosition</code>. One that
 can name a parameter whose size isn’t fixed is still refused.</li>
+<li>Under <code>--resolve-open dynamic-match:first</code>, a container
+derived from an included abstract one was refused when its
+<code>BinaryEncoding</code> gave it a <code>SizeInBits</code>, although
+the derived container taken is included as any container is, its size
+its own. It now occupies that size from the included container’s start,
+padded after its entries. Such a size is still refused under
+<code>dynamic-match:overlay</code>, and beside one of the abstract
+container’s, as are a derived container’s checks and transform
+algorithms under either reading.</li>
 <li>In <code>tcsxtce_parse.dynxtce</code>, when a custom alarm’s Python
 function raised an exception during <code>Mission.monitor_alarms</code>,
 the level 0 stood in for its answer for the rest of the call, and the

@@ -180,6 +180,106 @@ fn a_size_after_entries_that_overlap() {
     );
 }
 
+/// A mission whose U holds C, then abstract container Base, holding N,
+/// then S; X, derived from Base where N is 1, holds A and is sized as
+/// `x_size` says, and Y, where N is 2, holds W.
+///
+/// # Arguments
+///
+/// * `base_size` - Base's BinaryEncoding, or nothing for none.
+/// * `x_size`    - X's BinaryEncoding, or nothing for none.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn matched_sized(base_size: &str, x_size: &str) -> String {
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Base" abstract="true">{base_size}
+              <EntryList><ParameterRefEntry parameterRef="N"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="X">{x_size}<EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+              <BaseContainer containerRef="Base"><RestrictionCriteria>
+                <Comparison parameterRef="N" value="1"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="Y"><EntryList>
+              <ParameterRefEntry parameterRef="W"/></EntryList>
+              <BaseContainer containerRef="Base"><RestrictionCriteria>
+                <Comparison parameterRef="N" value="2"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="U"><EntryList>
+              <ParameterRefEntry parameterRef="C"/>
+              <ContainerRefEntry containerRef="Base"/>
+              <ParameterRefEntry parameterRef="S"/>
+            </EntryList></SequenceContainer>"#
+        ),
+    )
+}
+
+#[test]
+fn a_matched_container_first_in_order_takes_its_own_size() {
+    // Under dynamic-match:first, X is included as any container is, its
+    // SizeInBits its own (660.1-G-2 5.4.3, p. 5-15), measured from Base's
+    // start, where X's inherited N is: N and A, then 16 bits of padding,
+    // then S. Y, without a size, and no match at all take only their
+    // entries.
+    let doc = matched_sized("", &sized(32));
+    let m = runtime(&doc, "dynamic-match:first");
+    let u = m.container(m.top(), "/Sat/U").unwrap();
+    let s = m.parameter(m.top(), "/Sat/S").unwrap();
+    for (data, want) in [
+        (vec![9, 1, 0xaa, 0, 0, 0x0c], 0x0c),
+        (vec![9, 2, 0x12, 0x34, 0x0d], 0x0d),
+        (vec![9, 3, 0x0e], 0x0e),
+    ] {
+        let mut scratch = m.scratch();
+        m.unpack(u, &data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(s), Some(Datum::Int(want)), "{data:02x?}");
+        assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+    }
+    // Too short for X's size: S would be in its padding.
+    assert!(round_trip(&m, "/Sat/U", false, &[9, 1, 0xaa, 0x0c]).is_err());
+}
+
+#[test]
+fn a_matched_container_size_varies_with_a_value() {
+    // X's size from C: padding up to it found at run time.
+    let size = "<BinaryEncoding><SizeInBits><DynamicValue>\
+        <ParameterInstanceRef parameterRef=\"C\"/></DynamicValue>\
+        </SizeInBits></BinaryEncoding>";
+    let m = runtime(&matched_sized("", size), "dynamic-match:first");
+    for data in [vec![24, 1, 0xaa, 0, 7], vec![16, 1, 0xaa, 7]] {
+        assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+    }
+}
+
+#[test]
+fn a_matched_container_size_beside_its_abstract_base_size_is_refused() {
+    // Base's size applies where nothing matches, X's where X does: not
+    // built yet, and refused as unsupported, naming both.
+    let doc = matched_sized(&sized(32), &sized(32));
+    let got = resolved(&doc, "dynamic-match:first").unwrap_err();
+    assert!(got.contains("unsupported"), "{got}");
+    assert!(got.contains("container /Sat/X"), "{got}");
+    assert!(got.contains("/Sat/Base"), "{got}");
+    assert!(got.contains("give the size to one of them only"), "{got}");
+}
+
+#[test]
+fn a_matched_container_size_laid_over_others_is_refused() {
+    // Under dynamic-match:overlay, whether X's size counts in the
+    // overlay's extent isn't decided: refused, naming the reading.
+    let doc = matched_sized("", &sized(32));
+    let got = resolved(&doc, "dynamic-match:overlay").unwrap_err();
+    assert!(got.contains("unsupported"), "{got}");
+    assert!(got.contains("dynamic-match:overlay"), "{got}");
+    assert!(got.contains("SizeInBits"), "{got}");
+}
+
 // --- L16: CommandContainers named from elsewhere -------------------------
 
 #[test]

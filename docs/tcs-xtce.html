@@ -5085,7 +5085,14 @@ concrete container derived from it whose <tt class="docutils literal">Restrictio
 or the abstract one's alone when none does, and
 <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt> those of every one whose criteria hold, laid
 over one another (see <a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>). A concrete
-container is included as itself.</p>
+container is included as itself. Under <tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt>, the
+derived container taken is included as any container is (660.1-G-2,
+5.4.3, p. 5-15): a <tt class="docutils literal">SizeInBits</tt> of its own makes it occupy that many
+bits from the included container's start, where its inherited entries
+are, as below. Such a size is refused as unsupported under
+<tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>, where XTCE doesn't say whether it counts in
+the extent of the containers laid over one another, and where the
+abstract container, or one it derives from, has a <tt class="docutils literal">SizeInBits</tt> too.</p>
 <p class="last">A <tt class="docutils literal">BinaryEncoding</tt> with a <tt class="docutils literal">SizeInBits</tt> makes a telemetry container,
 whether a packet (with its base containers' entries) or an included
 one, occupy that many bits: a <tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt>
@@ -7193,9 +7200,10 @@ needs the processor.</p>
 <li>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:first</span></tt> and
 <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>, a repeated <tt class="docutils literal">ContainerRefEntry</tt> to an
 abstract container that others derive from, and a container
-derived from it with a <tt class="docutils literal">BinaryEncoding</tt> (its size, checks or
-transform algorithms), are refused as unsupported. Evidence: none;
-core; cost: small.</li>
+derived from it with a <tt class="docutils literal">BinaryEncoding</tt> with checks or transform
+algorithms, are refused as unsupported; so is one with a
+<tt class="docutils literal">SizeInBits</tt> under <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>, or beside one of
+the abstract container's. Evidence: none; core; cost: small.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:history</span></tt>, a reading of
 <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a> for an <tt class="docutils literal">IncludeCondition</tt> on a value the packet
 decodes after it: the condition is tested against the parameter's

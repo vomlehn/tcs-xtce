@@ -1017,6 +1017,14 @@ branch since are left out.
   it before the end of the entry before it, decoding and encoding fail
   with `BadPosition`. One that can name a parameter whose size isn't fixed
   is still refused.
+- Under `--resolve-open dynamic-match:first`, a container derived from an
+  included abstract one was refused when its `BinaryEncoding` gave it a
+  `SizeInBits`, although the derived container taken is included as any
+  container is, its size its own. It now occupies that size from the
+  included container's start, padded after its entries. Such a size is
+  still refused under `dynamic-match:overlay`, and beside one of the
+  abstract container's, as are a derived container's checks and
+  transform algorithms under either reading.
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for
   its answer for the rest of the call, and the monitor kept every value's

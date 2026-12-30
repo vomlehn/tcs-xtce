@@ -4795,7 +4795,14 @@ Containers
    or the abstract one's alone when none does, and
    ``dynamic-match:overlay`` those of every one whose criteria hold, laid
    over one another (see `reading-contradictory-22`_). A concrete
-   container is included as itself.
+   container is included as itself. Under ``dynamic-match:first``, the
+   derived container taken is included as any container is (660.1-G-2,
+   5.4.3, p. 5-15): a ``SizeInBits`` of its own makes it occupy that many
+   bits from the included container's start, where its inherited entries
+   are, as below. Such a size is refused as unsupported under
+   ``dynamic-match:overlay``, where XTCE doesn't say whether it counts in
+   the extent of the containers laid over one another, and where the
+   abstract container, or one it derives from, has a ``SizeInBits`` too.
 
    A ``BinaryEncoding`` with a ``SizeInBits`` makes a telemetry container,
    whether a packet (with its base containers' entries) or an included
@@ -6948,9 +6955,10 @@ Medium priority
    * Under ``--resolve-open dynamic-match:first`` and
      ``dynamic-match:overlay``, a repeated ``ContainerRefEntry`` to an
      abstract container that others derive from, and a container
-     derived from it with a ``BinaryEncoding`` (its size, checks or
-     transform algorithms), are refused as unsupported. Evidence: none;
-     core; cost: small.
+     derived from it with a ``BinaryEncoding`` with checks or transform
+     algorithms, are refused as unsupported; so is one with a
+     ``SizeInBits`` under ``dynamic-match:overlay``, or beside one of
+     the abstract container's. Evidence: none; core; cost: small.
    * ``--resolve-open forward-condition:history``, a reading of
      `contradictory 79`_ for an ``IncludeCondition`` on a value the packet
      decodes after it: the condition is tested against the parameter's
