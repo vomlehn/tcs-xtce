@@ -28,6 +28,12 @@ document of its own, as it has a manual of its own:
     meta-commands with dynamic values, for tools such as expectb that
     are given their XTCE when they run.
 
+`Machinery for XTCE-defined actions <processor-design.html>`__
+    A draft for review: a processor that does what XTCE defines over
+    time -- algorithms across packets and on timers, values from other
+    packets, command verification, constraints, interlocks, parameters
+    to set and alarm suspension -- with its alternatives, its UAC points
+    and its phases.
 `The current value table design <cvt-design.html>`__
     A design for review, not built: a table of every parameter's last
     recorded value, kept from one packet to the next, which conditions
