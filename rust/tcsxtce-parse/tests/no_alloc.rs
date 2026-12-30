@@ -417,7 +417,9 @@ fn deframing_allocates_nothing(m: &Mission) {
     let mut frames = 0;
     let before = ALLOCS.load(Ordering::Relaxed);
     for _ in 0..4 {
-        dl.push(&frame, |_| frames += 1);
+        if let Err(e) = dl.push(&frame, |_| frames += 1) {
+            panic!("the demo's downlink refused its frame: {e:?}");
+        }
     }
     let made = ALLOCS.load(Ordering::Relaxed) - before;
     assert!(frames > 0, "no frames found");

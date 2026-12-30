@@ -1162,9 +1162,22 @@ fn stream_bytes(name: &str) -> Vec<u8> {
 /// neither 0 nor 1, stops with an error naming the stream and the
 /// algorithm, rather than going on with the bit's complement or the
 /// answer as given; so does one fed by it, and one whose InvertAlgorithm
-/// is given Constants.
+/// is given Constants. Nested holds a megabyte of bits, which a debug
+/// build copies on the stack as it moves, so the checks run on a thread
+/// with room for that, as [`a_generated_stream_gives_its_sync_status`]'s
+/// last check does.
 #[test]
 fn a_failing_invert_algorithm_stops_a_generated_stream() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(failing_invert_checks)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// The checks of [`a_failing_invert_algorithm_stops_a_generated_stream`].
+fn failing_invert_checks() {
     /// An InvertAlgorithm that can't answer.
     fn fails(_: u8) -> Option<u8> {
         None
