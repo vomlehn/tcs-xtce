@@ -6701,18 +6701,17 @@ under <tt class="docutils literal"><span class="pre">start-level:before-inversio
 bit, and under <tt class="docutils literal"><span class="pre">after-inversion</span></tt> it changes the first (see
 <a class="reference internal" href="#reading-undefined-184">reading-undefined-184</a>).</p>
 <p>A fixed stream finds its frames by the <tt class="docutils literal">SyncPattern</tt>
-(<tt class="docutils literal">patternLengthInBits</tt> of <tt class="docutils literal">pattern</tt>, and of <tt class="docutils literal">mask</tt> when given,
-both truncated from the left, a pattern that holds more than its
-length only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-pattern-length:truncate-left</span></tt>
-(see <a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>); a 1 in the mask compares the
-pattern's bit there under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-mask-ones:compare</span></tt>
-and ignores it under <tt class="docutils literal">ignore</tt>, a stream with a mask being refused
-by default, and bits of the pattern that a shorter mask doesn't reach
-are compared under both), at <tt class="docutils literal">bitLocationFromStartOfContainer</tt> in
-each <tt class="docutils literal">frameLengthInBits</tt> frame (a Bi-phase stream's counted in bits
-under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frame-length-units:bits</span></tt> and in half-bit
-levels under <tt class="docutils literal"><span class="pre">half-bits</span></tt>, such a stream being refused by default;
-see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>), with up to
+(<tt class="docutils literal">patternLengthInBits</tt> of <tt class="docutils literal">pattern</tt>, truncated from the left, a
+pattern that holds more than its length only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">sync-pattern-length:truncate-left</span></tt>, see
+<a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>; and the <tt class="docutils literal">mask</tt>, when given, whose 1s
+mark the bits of the stream that must match the pattern and whose 0s
+the bits ignored; the mask is <tt class="docutils literal">maskLengthInBits</tt> long, truncated
+from the left, or without it as long as its hexadecimal digits make
+it, and a mask whose length isn't <tt class="docutils literal">patternLengthInBits</tt> is refused
+as invalid; see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>), at
+<tt class="docutils literal">bitLocationFromStartOfContainer</tt> in each frame of
+<tt class="docutils literal">frameLengthInBits</tt> data bits, a Bi-phase stream's too, with up to
 <tt class="docutils literal">maxBitErrorsInSyncPattern</tt> bits wrong. The pattern may have any
 length. It works as the schema
 says: in Search it looks for the pattern at every bit; in Verify it
@@ -9089,22 +9088,6 @@ levels are inverted, whether the starting level is inverted with
 them is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">start-level</span></tt>'s (<a class="reference external" href="xtce-issues.html#undefined-184">undefined 184</a>). The
 runtimes' stream specs carry the reading as <tt class="docutils literal">start_one</tt>, true for
 <tt class="docutils literal">one</tt>.</li>
-<li><tt class="docutils literal"><span class="pre">sync-mask-ones</span></tt>, what a 1 in a <tt class="docutils literal">SyncPattern</tt>'s <tt class="docutils literal">mask</tt>
-means: <tt class="docutils literal">reject</tt> refuses a sync pattern with a mask; <tt class="docutils literal">compare</tt>
-compares the pattern's bit there, as tcs-xtce 0 did, and
-<tt class="docutils literal">ignore</tt> leaves it out of the comparison. Under both, the mask
-is truncated from the left as the schema says, and bits of the
-pattern that a shorter <tt class="docutils literal">maskLengthInBits</tt> doesn't reach are
-compared.</li>
-<li><tt class="docutils literal"><span class="pre">frame-length-units</span></tt>, what a <tt class="docutils literal">FixedFrameStream</tt>'s
-<tt class="docutils literal">frameLengthInBits</tt> counts when its <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">BiPhaseL</tt>,
-<tt class="docutils literal">BiPhaseM</tt> or <tt class="docutils literal">BiPhaseS</tt>, whose bits each take two levels of
-the line: <tt class="docutils literal">reject</tt> refuses such a stream; <tt class="docutils literal">bits</tt> counts the
-frame's data bits, as tcs-xtce 0 did, and <tt class="docutils literal"><span class="pre">half-bits</span></tt> its
-half-bit levels, two to a bit, refusing an odd length, which would
-end the frame in the middle of a bit. Every other length in the
-stream, of the sync pattern and its place, is in data bits under
-both.</li>
 <li><tt class="docutils literal"><span class="pre">flag-pattern</span></tt>, a <tt class="docutils literal">VariableFrameStream</tt>'s flag, of which XTCE
 says only that it is a series of ones or zeros kept out of the
 frames by bit insertion: <tt class="docutils literal">reject</tt> refuses every variable stream;
@@ -9116,6 +9099,19 @@ reading besides <tt class="docutils literal">reject</tt>, as no other has been f
 XTCE names no other pattern, and the bit-insertion rule it speaks
 of is HDLC's.</li>
 </ul>
+<p>Two of the stream's other settings are not open, and have no point:
+a <tt class="docutils literal">FixedFrameStream</tt>'s <tt class="docutils literal">frameLengthInBits</tt> counts the frame's data bits whatever its
+<tt class="docutils literal">pcmType</tt>, a Bi-phase stream's too, as every other length in XTCE
+counts data bits and the Element Description's stream example (4.3.6,
+p. 4-156) does; and a 1 in a <tt class="docutils literal">SyncPattern</tt>'s <tt class="docutils literal">mask</tt> marks a bit
+of the stream that must match the pattern's bit there, a 0 one that
+is ignored, as a bit mask ANDed with the bits it masks does. The mask
+is as long as its <tt class="docutils literal">maskLengthInBits</tt>, or, without one, as its
+hexadecimal digits make it, four bits to a digit (<tt class="docutils literal">FFFF00FF</tt> is 32
+bits), and a mask whose length isn't the pattern's
+<tt class="docutils literal">patternLengthInBits</tt> is refused as invalid. A mask that holds more
+than its <tt class="docutils literal">maskLengthInBits</tt> is truncated from the left, as the
+schema says.</p>
 <p>A flag of 1 bit is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>,
 its only resolution), before <tt class="docutils literal"><span class="pre">flag-pattern</span></tt> is read: no reasonable
 reading exists, as a bit stuffed after no ones would follow every
@@ -17249,27 +17245,6 @@ is built, the value the program gives that argument; decoding such a command fai
 are read as under <tt class="docutils literal">reject</tt>. Source: the Green Book's example in
 5.8.4 (p. 5-29), whose condition compares a value that comes later.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">frame-length-units</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">FixedFrameStream</tt> whose <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">BiPhaseL</tt>,
-<tt class="docutils literal">BiPhaseM</tt> or <tt class="docutils literal">BiPhaseS</tt> is refused as unsupported, as XTCE
-doesn't say whether its <tt class="docutils literal">frameLengthInBits</tt> counts data bits or
-half-bit levels of the line (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce 0 counted
-data bits, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">bits</tt>.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">bits</tt></td>
-<td><tt class="docutils literal">frameLengthInBits</tt> counts the frame's data bits. Source: tcs-xtce
-0, which read it so, and the other lengths of a stream, which count
-data bits.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">half-bits</span></tt></td>
-<td><tt class="docutils literal">frameLengthInBits</tt> counts the frame's half-bit levels, two to
-each data bit; an odd length is refused, as the frame would end in
-the middle of a bit. Source: the bits on the line, which for a
-bi-phase code are its half bits.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An input of a checksum's or transform's algorithm that the packet
@@ -19246,27 +19221,6 @@ above 0 (4 by default), is refused as unsupported
 found counting toward Verify's; a miss in either goes back to
 Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: tcs-xtce's own, after the attributes' names.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">sync-mask-ones</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">SyncPattern</tt> with a <tt class="docutils literal">mask</tt> is refused as unsupported, as
-XTCE doesn't say whether a 1 in the mask compares the pattern's bit
-there or ignores it (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce 0 compared it, so
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">compare</tt>.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">compare</tt></td>
-<td>A 1 in the mask compares the pattern's bit there, and a 0 ignores
-it; bits that a shorter <tt class="docutils literal">maskLengthInBits</tt> doesn't reach are
-compared. Source: tcs-xtce 0, which read it so, and the mask's
-attribute name, <tt class="docutils literal">mask</tt>, as a mask of the bits that count.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">ignore</tt></td>
-<td>A 1 in the mask leaves the pattern's bit there out of the
-comparison, and a 0 compares it; bits that a shorter
-<tt class="docutils literal">maskLengthInBits</tt> doesn't reach are compared. Source: a mask
-read as marking the bits to leave out.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

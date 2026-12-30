@@ -38,22 +38,6 @@
       them is ``--resolve-open start-level``'s (`undefined 184`_). The
       runtimes' stream specs carry the reading as ``start_one``, true for
       ``one``.
-    * ``sync-mask-ones``, what a 1 in a ``SyncPattern``'s ``mask``
-      means: ``reject`` refuses a sync pattern with a mask; ``compare``
-      compares the pattern's bit there, as tcs-xtce 0 did, and
-      ``ignore`` leaves it out of the comparison. Under both, the mask
-      is truncated from the left as the schema says, and bits of the
-      pattern that a shorter ``maskLengthInBits`` doesn't reach are
-      compared.
-    * ``frame-length-units``, what a ``FixedFrameStream``'s
-      ``frameLengthInBits`` counts when its ``pcmType`` is ``BiPhaseL``,
-      ``BiPhaseM`` or ``BiPhaseS``, whose bits each take two levels of
-      the line: ``reject`` refuses such a stream; ``bits`` counts the
-      frame's data bits, as tcs-xtce 0 did, and ``half-bits`` its
-      half-bit levels, two to a bit, refusing an odd length, which would
-      end the frame in the middle of a bit. Every other length in the
-      stream, of the sync pattern and its place, is in data bits under
-      both.
     * ``flag-pattern``, a ``VariableFrameStream``'s flag, of which XTCE
       says only that it is a series of ones or zeros kept out of the
       frames by bit insertion: ``reject`` refuses every variable stream;
@@ -64,6 +48,20 @@
       reading besides ``reject``, as no other has been found reasonable:
       XTCE names no other pattern, and the bit-insertion rule it speaks
       of is HDLC's.
+
+    Two of the stream's other settings are not open, and have no point:
+    a ``FixedFrameStream``'s ``frameLengthInBits`` counts the frame's data bits whatever its
+    ``pcmType``, a Bi-phase stream's too, as every other length in XTCE
+    counts data bits and the Element Description's stream example (4.3.6,
+    p. 4-156) does; and a 1 in a ``SyncPattern``'s ``mask`` marks a bit
+    of the stream that must match the pattern's bit there, a 0 one that
+    is ignored, as a bit mask ANDed with the bits it masks does. The mask
+    is as long as its ``maskLengthInBits``, or, without one, as its
+    hexadecimal digits make it, four bits to a digit (``FFFF00FF`` is 32
+    bits), and a mask whose length isn't the pattern's
+    ``patternLengthInBits`` is refused as invalid. A mask that holds more
+    than its ``maskLengthInBits`` is truncated from the left, as the
+    schema says.
 
     A flag of 1 bit is rejected (``--resolve-open short-flag:reject``,
     its only resolution), before ``flag-pattern`` is read: no reasonable
