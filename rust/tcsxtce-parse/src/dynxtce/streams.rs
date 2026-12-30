@@ -78,6 +78,15 @@ trait Push: fmt::Debug + Send + Sync {
     ///
     /// Its status, or `None` for one without sync states.
     fn status(&self) -> Option<SyncStatus>;
+
+    /// Copies the synchronizer, its state and buffers with it.
+    ///
+    /// # Returns
+    ///
+    /// The copy.
+    fn boxed_clone<'s>(&self) -> Box<dyn Push + 's>
+    where
+        Self: 's;
 }
 
 impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
@@ -100,6 +109,13 @@ impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
 
     fn status(&self) -> Option<SyncStatus> {
         Some(FrameSync::status(self))
+    }
+
+    fn boxed_clone<'s>(&self) -> Box<dyn Push + 's>
+    where
+        Self: 's,
+    {
+        Box::new(self.clone())
     }
 }
 
@@ -126,10 +142,17 @@ impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
     fn status(&self) -> Option<SyncStatus> {
         None
     }
+
+    fn boxed_clone<'s>(&self) -> Box<dyn Push + 's>
+    where
+        Self: 's,
+    {
+        Box::new(self.clone())
+    }
 }
 
 /// A stream's algorithm's Constants, as its function is given them.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Consts<'m> {
     /// Their names, as the stream has them.
     names: &'m [HookInput],
@@ -166,6 +189,7 @@ impl<'m> Consts<'m> {
 }
 
 /// A stream's InvertAlgorithm's function.
+#[derive(Clone)]
 enum Invert<'m> {
     /// None: AutoInvert complements the bits.
     None,
@@ -186,6 +210,16 @@ enum Inner<'m> {
     CustomIn(Arc<StreamDecodeInFn>, Consts<'m>),
 }
 
+impl Clone for Inner<'_> {
+    fn clone(&self) -> Self {
+        match self {
+            Inner::Sync(s, i) => Inner::Sync(s.boxed_clone(), i.clone()),
+            Inner::Custom(d) => Inner::Custom(d.clone()),
+            Inner::CustomIn(d, c) => Inner::CustomIn(d.clone(), c.clone()),
+        }
+    }
+}
+
 impl fmt::Debug for Inner<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -197,8 +231,9 @@ impl fmt::Debug for Inner<'_> {
 
 /// A stream of a mission, which takes the stream's bytes as they arrive
 /// and gives each frame they complete, as the generated code's stream
-/// types do. It borrows its sync pattern from the mission.
-#[derive(Debug)]
+/// types do. It borrows its sync pattern from the mission. A clone is a
+/// copy of the stream as it stands, its synchronizers' state with it.
+#[derive(Debug, Clone)]
 pub struct Deframer<'m> {
     /// The stream, whose names an error gives.
     stream: &'m Stream,
@@ -712,6 +747,49 @@ impl OwnedDeframer {
         f: impl FnMut(&[u8]),
     ) -> Result<(), StreamError> {
         self.with_dependent_mut(|_, d| d.push(data, f))
+    }
+
+    /// Takes the stream's next bytes, as [`OwnedDeframer::push`] does,
+    /// leaving the stream as it was before the call if the push fails or
+    /// `failed` says that something the push called did: no state that
+    /// the bytes before the failure left is kept. It copies the stream
+    /// first, so it allocates. A front end whose functions report failure
+    /// apart from what they give, as a Python function's exception is,
+    /// uses it, and drops the frames it was given.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`   - The stream's next bytes, in the order they arrive.
+    /// * `f`      - Called with the bytes of each frame.
+    /// * `failed` - Says, once the push is done, whether something it
+    ///              called failed.
+    ///
+    /// # Returns
+    ///
+    /// Whether the stream was left as it was because `failed` said so.
+    ///
+    /// # Errors
+    ///
+    /// As [`Deframer::push`]; the stream is left as it was then too.
+    pub fn push_or_restore(
+        &mut self,
+        data: &[u8],
+        f: impl FnMut(&[u8]),
+        failed: impl FnOnce() -> bool,
+    ) -> Result<bool, StreamError> {
+        self.with_dependent_mut(|_, d| {
+            let before = d.clone();
+            let got = d.push(data, f);
+            if got.is_err() {
+                *d = before;
+                return got.map(|()| false);
+            }
+            if failed() {
+                *d = before;
+                return Ok(true);
+            }
+            Ok(false)
+        })
     }
 
     /// Gives the names an error of the stream's names, as

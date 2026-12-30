@@ -299,7 +299,11 @@ these differences:
   runtime's ``InvertError`` and how many streams back it arose, which
   ``Deframer::describe`` and ``write_error`` turn into the message
   naming the stream and the algorithm. The push stops there, taking
-  none of the rest of its bytes.
+  none of the rest of its bytes. ``OwnedDeframer::push_or_restore``
+  copies the stream first and puts the copy back when the push fails,
+  or when the front end says something it called failed, as the Python
+  bridge does for a function's exception, so that a failed push leaves
+  the stream as it was.
   ``Deframer::sync_status`` gives where a fixed stream's synchronizer,
   or that of a stream feeding it, stands: its state, its progress in
   Verify or Check, whether AutoInvert has inverted the stream and how

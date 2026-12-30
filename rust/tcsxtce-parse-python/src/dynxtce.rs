@@ -1475,15 +1475,21 @@ impl Deframer {
     /// What a supplied function raised, or `PacketError`, naming the
     /// stream and its InvertAlgorithm, when the InvertAlgorithm of the
     /// stream, or of one its input comes from, returns None or answers
-    /// neither 0 nor 1, which stops it: the rest of the bytes are not
-    /// taken.
+    /// neither 0 nor 1. Either leaves the stream as it was before the
+    /// call: none of the bytes are taken, and they may be pushed again.
     fn push<'py>(
         &mut self,
         py: Python<'py>,
         data: &[u8],
     ) -> PyResult<Bound<'py, PyList>> {
         let mut frames = Vec::new();
-        let got = self.d.push(data, |f| frames.push(f.to_vec()));
+        // A function that raised leaves the stream as it was before the
+        // call, rather than with the state its stand-in left.
+        let got = self.d.push_or_restore(
+            data,
+            |f| frames.push(f.to_vec()),
+            || PENDING.with(|p| p.borrow().is_some()),
+        );
         raise_kept()?;
         if let Err(e) = got {
             return Err(PacketError::new_err(
@@ -3632,7 +3638,8 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised; `PacketError` when a change
+    /// What a supplied function raised, which leaves the monitor as it
+    /// was before the call; `PacketError` when a change
     /// range's change is a percentage of a sample of 0, which can't be
     /// judged under `resolve_open=["percent-change-baseline-zero:error"]`,
     /// naming the value (the first, when more than one can't be judged).
@@ -3647,13 +3654,20 @@ impl Mission {
         t: f64,
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
+        // A custom alarm's function that raises leaves the monitor as it
+        // was before the call, rather than with the level 0 that stood in
+        // for its answer counted in its history.
+        let before = monitor.m.clone();
         let got =
             self.m
                 .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
                     v.push((alarm_name(n, ix), l.map(|l| l.name())))
                 });
         // What a supplied function raised comes first.
-        raise_kept()?;
+        if let Err(e) = raise_kept() {
+            monitor.m = before;
+            return Err(e);
+        }
         if let Err(e) = got {
             let packet = matches!(e, xd::RunError::Packet(_));
             let err = run_error(&self.m, e);
