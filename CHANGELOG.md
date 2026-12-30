@@ -478,6 +478,15 @@ fail; each says how to get the old behaviour back where there is a way.
   fill its distance exactly now end at the packet's end, as decoding and
   encoding place them, where `check-span:reject` took up to a byte of
   padding to follow them and refused the document.
+- A container whose entries may take more bits than its
+  `BinaryEncoding`/`SizeInBits`, which 0.8.1 read, failing with `BadSize`
+  in a packet whose entries did, is refused by default under the new
+  `--resolve-open size-overrun` (incomplete 36, in
+  [the issues document][issues]); a `DynamicValue` size is judged by
+  the least its value can give. Give `size-overrun:runtime-error`, or
+  `all:tcsxtce-0`, for the old behaviour. Entries that take more than a
+  fixed size in every packet are refused as before, now as unsupported
+  rather than invalid, the message naming `size-overrun:entries-win`.
 
 ### Added
 
@@ -977,6 +986,13 @@ fail; each says how to get the old behaviour back where there is a way.
   value, and a `MathOperationCalibrator` that uses it is refused as a
   loop, as it computes that value.
   ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
+- `--resolve-open size-overrun:entries-win` (incomplete 36, in
+  [the issues document][issues]) makes a container's `SizeInBits` the
+  least it takes: one whose entries take more ends where they do, in
+  decoding and encoding alike, in the generated Rust, C and Python and
+  the run-time codec. A container with an entry located from its end
+  (`referenceLocation="containerEnd"`) whose entries may take more than
+  its size is refused under it.
 
 ### Fixed
 

@@ -1036,6 +1036,12 @@ pub struct Compiler<'a> {
     /// end-not-last:fit`: the Fills that end the packet a distance after
     /// an entry located from its end, added at the end of the list.
     pub(crate) tail_fills: Vec<crate::model::Fill>,
+    /// The container BinaryEncodings whose SizeInBits places an entry
+    /// located from the container's end, each by its address (the
+    /// documents outlive the compiler), which `--resolve-open
+    /// size-overrun:entries-win` refuses where the entries may run past
+    /// the size (the user's decision Q-178-1 E1, 2026-12-30).
+    pub(crate) end_placing: HashSet<usize>,
     /// The parameter types: each one's SpaceSystem and definition.
     pub(crate) ptypes: Table<(Key, XType)>,
     /// The parameters.
@@ -1438,6 +1444,7 @@ impl<'a> Compiler<'a> {
             leap: crate::leap::LeapTable::default(),
             allow_behaviour: crate::behaviour::Allowed::NONE,
             tail_fills: Vec::new(),
+            end_placing: HashSet::new(),
             ptypes: Table::default(),
             params: Table::default(),
             atypes: Table::default(),

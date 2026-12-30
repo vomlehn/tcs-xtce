@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Containers whose entries may take more bits than their
+     BinaryEncoding/SizeInBits, for the resolve-open point size-overrun
+     (incomplete 36). The Makefile generates its Rust under
+     size-overrun:runtime-error and size-overrun:entries-win;
+     rust/tests/size_overrun.rs tests the Rust, generates its C and
+     Python and reads it into the run-time codec itself. Under the
+     default, reject, the mission is refused.
+
+     Fixed is 16 bits: Flag, a byte, then B, a byte, when Flag is at
+     least 1, and C, a byte, when Flag is at least 2. Its entries take 8
+     bits, fewer than its size, when Flag is 0, its size when Flag is 1,
+     and 24 bits, more, when Flag is 2.
+
+     Given takes the bits its first byte, Size, gives: then Flag, and B
+     and C as in Fixed, so its entries take 16, 24 or 32 bits.
+
+     Holder includes Fixed, then holds Tail, a byte, which follows
+     wherever Fixed ends: at its size, or after its entries where they
+     run past it under entries-win. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Over">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Flag" parameterTypeRef="U8"/>
+      <Parameter name="B" parameterTypeRef="U8"/>
+      <Parameter name="C" parameterTypeRef="U8"/>
+      <Parameter name="Size" parameterTypeRef="U8"/>
+      <Parameter name="GFlag" parameterTypeRef="U8"/>
+      <Parameter name="GB" parameterTypeRef="U8"/>
+      <Parameter name="GC" parameterTypeRef="U8"/>
+      <Parameter name="Tail" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Fixed">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>16</FixedValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="Flag"/>
+          <ParameterRefEntry parameterRef="B">
+            <IncludeCondition>
+              <Comparison parameterRef="Flag" value="1"
+                  comparisonOperator="&gt;="/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="C">
+            <IncludeCondition>
+              <Comparison parameterRef="Flag" value="2"
+                  comparisonOperator="&gt;="/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Given">
+        <BinaryEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="Size"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="Size"/>
+          <ParameterRefEntry parameterRef="GFlag"/>
+          <ParameterRefEntry parameterRef="GB">
+            <IncludeCondition>
+              <Comparison parameterRef="GFlag" value="1"
+                  comparisonOperator="&gt;="/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="GC">
+            <IncludeCondition>
+              <Comparison parameterRef="GFlag" value="2"
+                  comparisonOperator="&gt;="/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Holder">
+        <EntryList>
+          <ContainerRefEntry containerRef="Fixed"/>
+          <ParameterRefEntry parameterRef="Tail"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

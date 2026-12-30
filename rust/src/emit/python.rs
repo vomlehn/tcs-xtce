@@ -3386,7 +3386,8 @@ impl<'m> PythonEmitter<'m> {
     }
 
     /// Writes the statements padding to the end of a container with a size;
-    /// they raise BadSize if the container's entries go past it.
+    /// they raise BadSize if the container's entries go past it, unless the
+    /// size is only the least it takes (`size-overrun:entries-win`).
     ///
     /// # Arguments
     ///
@@ -3399,15 +3400,23 @@ impl<'m> PythonEmitter<'m> {
         let f = pstr(&it.container);
         let n = self.cx.amount(&Amount::count(&it.size), r, &f, false);
         self.line(&format!("e = {} + {n}", mark(it.start)), depth);
-        self.line(&format!("if {rw}.pos > e:"), depth);
-        self.line(
-            &format!("raise pk.PacketError(\"BadSize\", {f})"),
-            depth + 1,
-        );
-        if rw == "r" {
-            self.line(&format!("r.pad(e - r.pos, {f})"), depth);
+        let step = if rw == "r" {
+            format!("r.pad(e - r.pos, {f})")
         } else {
-            self.line("w.zeros(e - w.pos)", depth);
+            "w.zeros(e - w.pos)".to_string()
+        };
+        if it.floor {
+            // The size is only the least the container takes
+            // (size-overrun:entries-win): pad only up to it.
+            self.line(&format!("if {rw}.pos < e:"), depth);
+            self.line(&step, depth + 1);
+        } else {
+            self.line(&format!("if {rw}.pos > e:"), depth);
+            self.line(
+                &format!("raise pk.PacketError(\"BadSize\", {f})"),
+                depth + 1,
+            );
+            self.line(&step, depth);
         }
     }
 

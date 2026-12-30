@@ -3035,11 +3035,12 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
         })
     };
     // An included container whose SizeInBits a value gives takes that
-    // many bits, whatever its entries take.
+    // many bits, whatever its entries take, unless they may run past it
+    // (size-overrun:entries-win), when it takes at least that many.
     if let Some(Item::Mark(m)) = items.first() {
-        let fill = items
-            .iter()
-            .rposition(|i| matches!(i, Item::Fill(f) if f.start == m.id));
+        let fill = items.iter().rposition(
+            |i| matches!(i, Item::Fill(f) if f.start == m.id && !f.floor),
+        );
         if let Some(f) = fill.filter(|f| checks(&items[f + 1..])) {
             let Item::Fill(f) = &items[f] else {
                 unreachable!("a Fill");

@@ -4900,7 +4900,8 @@ impl<'m> RustEmitter<'m> {
     }
 
     /// Writes statements padding to the end of a container with a size;
-    /// they fail with BadSize if its entries go past it.
+    /// they fail with BadSize if its entries go past it, unless the size is
+    /// only the least it takes (`size-overrun:entries-win`).
     ///
     /// # Arguments
     ///
@@ -4914,18 +4915,27 @@ impl<'m> RustEmitter<'m> {
         self.line("{", depth);
         let d = depth + 1;
         self.line(&format!("let e = {} + {n};", mark(it.start)), d);
-        self.line(&format!("if {rw}.position() > e {{"), d);
-        self.line(
-            &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
-            d + 1,
-        );
-        self.line("}", d);
         let (pad, tail) = if rw == "r" {
             ("pad", format!(", {f})?;"))
         } else {
             ("zeros", ")?;".to_string())
         };
-        self.line(&format!("{rw}.{pad}(e - {rw}.position(){tail}"), d);
+        let step = format!("{rw}.{pad}(e - {rw}.position(){tail}");
+        if it.floor {
+            // The size is only the least the container takes
+            // (size-overrun:entries-win): pad only up to it.
+            self.line(&format!("if {rw}.position() < e {{"), d);
+            self.line(&step, d + 1);
+            self.line("}", d);
+        } else {
+            self.line(&format!("if {rw}.position() > e {{"), d);
+            self.line(
+                &format!("return Err(PacketError::BadSize {{ field: {f} }});"),
+                d + 1,
+            );
+            self.line("}", d);
+            self.line(&step, d);
+        }
         self.line("}", depth);
     }
 

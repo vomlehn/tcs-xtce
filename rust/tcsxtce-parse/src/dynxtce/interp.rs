@@ -6042,12 +6042,15 @@ impl Dec<'_, '_, '_> {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, &f.container))?;
                     let e = self.mark(f.start) + n as usize;
-                    if self.r.position() > e {
+                    // Entries past the size fail, unless the size is only
+                    // the least the container takes (size-overrun:
+                    // entries-win).
+                    if self.r.position() > e && !f.floor {
                         return Err(at(self.plan, &f.container)(
                             PacketError::BadSize { field: F },
                         ));
                     }
-                    let p = e - self.r.position();
+                    let p = e.saturating_sub(self.r.position());
                     self.r.pad(p, F).map_err(at(self.plan, &f.container))?;
                 }
                 Item::Verify(v) => {
@@ -9034,12 +9037,13 @@ impl Enc<'_, '_> {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, &f.container))?;
                     let e = self.mark(f.start) + n as usize;
-                    if self.w.position() > e {
+                    // As decoding does.
+                    if self.w.position() > e && !f.floor {
                         return Err(at(self.plan, &f.container)(
                             PacketError::BadSize { field: F },
                         ));
                     }
-                    let p = e - self.w.position();
+                    let p = e.saturating_sub(self.w.position());
                     self.w.zeros(p).map_err(at(self.plan, where_))?;
                 }
                 // Only the first alternative of an ordered group whose
