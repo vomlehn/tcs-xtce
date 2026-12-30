@@ -14,8 +14,8 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `calibrated-rounding:half-up` and
-/// `calibrator-inverse:invert`.
+/// The mission's Rust, generated with `calibrated-rounding:half-up`,
+/// `calibrator-inverse:invert` and `float-type-size:encoding-size`.
 #[path = "mission/negative_raw.rs"]
 mod neg;
 
@@ -35,10 +35,12 @@ const READINGS: [&str; 4] = [
     "calibrated-rounding:toward-zero",
 ];
 
-/// The reading packing these values from their engineering values
-/// needs: their calibrators inverted (undefined 158). The mission's
-/// Rust and C are generated with it too.
-const INVERT: &str = "calibrator-inverse:invert";
+/// The readings packing these values from their engineering values
+/// needs: their calibrators inverted (undefined 158), and their float
+/// types, which leave sizeInBits to its default of 32, given the values
+/// their calibrators make (ambiguous 25). The mission's Rust and C are
+/// generated with them too.
+const INVERT: &str = "calibrator-inverse:invert,float-type-size:encoding-size";
 
 /// Volts whose raw value, in counts of 0.01 V, rounds below 0 under every
 /// rounding: -0.3 V is raw -30 and -0.01 V raw -1. (-0.006 V, raw -0.6,

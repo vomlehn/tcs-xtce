@@ -915,6 +915,15 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- A float parameter or argument type that left `sizeInBits` out was
+  read as having no size, so that `--resolve-open float-type-size`
+  (ambiguous 25) never applied to it: under `reject`, the default, a
+  64-bit encoding passed, and under `type-size` 0.1 wasn't rounded to
+  single precision. The size left out is now the schema's default, 32,
+  as though written, so such a type is refused by default where the
+  readings differ, as one of a written 32 is; give the type a
+  `sizeInBits` of 64, or `float-type-size:encoding-size`.
+
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for
   its answer for the rest of the call, and the monitor kept every value's

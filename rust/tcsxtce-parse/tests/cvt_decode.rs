@@ -310,7 +310,7 @@ fn a_restriction_criteria_reads_the_tables_value() {
 
 #[test]
 fn a_context_calibrator_reads_the_tables_value() {
-    let ct = r#"<FloatParameterType name="CT">
+    let ct = r#"<FloatParameterType name="CT" sizeInBits="64">
         <IntegerDataEncoding sizeInBits="8">
           <ContextCalibratorList><ContextCalibrator><ContextMatch>
             <Comparison parameterRef="Z" value="1"/></ContextMatch>
@@ -841,7 +841,7 @@ const CALIBRATED_Z: &str = r#"<Parameter name="Z" parameterTypeRef="Twice"
     initialValue="0"/>"#;
 
 /// The type of [`CALIBRATED_Z`].
-const TWICE: &str = r#"<FloatParameterType name="Twice">
+const TWICE: &str = r#"<FloatParameterType name="Twice" sizeInBits="64">
     <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
       <PolynomialCalibrator><Term coefficient="2" exponent="1"/>
       </PolynomialCalibrator></DefaultCalibrator></IntegerDataEncoding>

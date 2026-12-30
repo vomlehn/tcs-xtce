@@ -6911,9 +6911,10 @@ pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
 }
 
 /// Holds a float value at single precision where its type asks it, as
-/// `--resolve-open float-type-size:type-size` reads a written sizeInBits
-/// of 32 (ambiguous 25), as decoding and encoding both do: rounded to the
-/// nearest 32-bit IEEE 754 value, ties to even.
+/// `--resolve-open float-type-size:type-size` reads a sizeInBits of 32,
+/// written or left to its default (ambiguous 25), as decoding and
+/// encoding both do: rounded to the nearest 32-bit IEEE 754 value, ties
+/// to even.
 ///
 /// # Arguments
 ///

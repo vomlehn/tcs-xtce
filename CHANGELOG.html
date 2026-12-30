@@ -1261,27 +1261,37 @@ href="https://github.com/vomlehn/tcs-xtce/pull/348">#348</a>)</p></li>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.</p>
 <ul>
-<li>In <code>tcsxtce_parse.dynxtce</code>, when a custom alarm’s Python
-function raised an exception during <code>Mission.monitor_alarms</code>,
-the level 0 stood in for its answer for the rest of the call, and the
-monitor kept every value’s sample from that call, minViolations and
-minConformance counts and change-range history alike, although the call
-raised. The monitor is now left as it was before the call. Likewise a
-<code>Deframer.push</code> that raises, through a Python function’s
-exception or an InvertAlgorithm’s failure, now leaves the stream and
-those feeding it as they were before the call, rather than where the
-failure stopped them, so the same bytes can be pushed again. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/354">#354</a>)</li>
-<li>When a Python InvertAlgorithm raised an exception, the stream went
-on for the rest of the push with the bit’s complement in its place; the
-exception was raised from <code>push</code>, but the synchronizer kept
-the state those stand-in bits left, so later pushes went on from it. A C
-or Rust InvertAlgorithm had no way to report failure, and an answer
-other than 0 or 1 was used as given. The stream now stops at the
+<li><p>A float parameter or argument type that left
+<code>sizeInBits</code> out was read as having no size, so that
+<code>--resolve-open float-type-size</code> (ambiguous 25) never applied
+to it: under <code>reject</code>, the default, a 64-bit encoding passed,
+and under <code>type-size</code> 0.1 wasn’t rounded to single precision.
+The size left out is now the schema’s default, 32, as though written, so
+such a type is refused by default where the readings differ, as one of a
+written 32 is; give the type a <code>sizeInBits</code> of 64, or
+<code>float-type-size:encoding-size</code>.</p></li>
+<li><p>In <code>tcsxtce_parse.dynxtce</code>, when a custom alarm’s
+Python function raised an exception during
+<code>Mission.monitor_alarms</code>, the level 0 stood in for its answer
+for the rest of the call, and the monitor kept every value’s sample from
+that call, minViolations and minConformance counts and change-range
+history alike, although the call raised. The monitor is now left as it
+was before the call. Likewise a <code>Deframer.push</code> that raises,
+through a Python function’s exception or an InvertAlgorithm’s failure,
+now leaves the stream and those feeding it as they were before the call,
+rather than where the failure stopped them, so the same bytes can be
+pushed again. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/354">#354</a>)</p></li>
+<li><p>When a Python InvertAlgorithm raised an exception, the stream
+went on for the rest of the push with the bit’s complement in its place;
+the exception was raised from <code>push</code>, but the synchronizer
+kept the state those stand-in bits left, so later pushes went on from
+it. A C or Rust InvertAlgorithm had no way to report failure, and an
+answer other than 0 or 1 was used as given. The stream now stops at the
 failure, and no answer, or one that is neither 0 nor 1, stops it with an
 error naming the stream and the algorithm (see Changed). (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/353">#353</a>)</li>
-<li>Converting an XTCE 1.2 document to 1.3, as tcs-xtcee’s conversion
+href="https://github.com/vomlehn/tcs-xtce/pull/353">#353</a>)</p></li>
+<li><p>Converting an XTCE 1.2 document to 1.3, as tcs-xtcee’s conversion
 and tcs-xtce’s reading of a 1.2 document do, left an integer
 <code>Member</code>‘s <code>initialValue</code> written with a
 <code>0x</code>, <code>0o</code> or <code>0b</code> prefix as it was,
@@ -1296,20 +1306,21 @@ hold one: XTCE 1.2 allows one as a
 and <code>outputParameterRef</code> a 1.3 <code>Derivation</code> has
 nothing to give. A refusal to read a 1.2 document now ends each reason
 with a full stop. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/345">#345</a>)</li>
-<li>A parameter an <code>IndirectParameterRefEntry</code> could choose,
-but whose selector named another, was taken as a value of the packet.
-The parameter’s own entry lost its value to the choice not taken, or a
-value fixed by a base container’s <code>RestrictionCriteria</code> was
-dropped; and a comparison after the entry, such as a later
-<code>IncludeCondition</code> or a message’s <code>MatchCriteria</code>
-under <code>instance-zero:last</code>, read the choice not taken instead
-of the value decoded. A comparison now reads the latest value the packet
-holds, in the run-time codec and the generated Rust, C and Python alike;
-a size, an algorithm’s input or a selector that would need such a choice
-made as the packet is decoded is refused as not yet supported. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/326">#326</a>)</li>
-<li>An entry located from the end of a packet
+href="https://github.com/vomlehn/tcs-xtce/pull/345">#345</a>)</p></li>
+<li><p>A parameter an <code>IndirectParameterRefEntry</code> could
+choose, but whose selector named another, was taken as a value of the
+packet. The parameter’s own entry lost its value to the choice not
+taken, or a value fixed by a base container’s
+<code>RestrictionCriteria</code> was dropped; and a comparison after the
+entry, such as a later <code>IncludeCondition</code> or a message’s
+<code>MatchCriteria</code> under <code>instance-zero:last</code>, read
+the choice not taken instead of the value decoded. A comparison now
+reads the latest value the packet holds, in the run-time codec and the
+generated Rust, C and Python alike; a size, an algorithm’s input or a
+selector that would need such a choice made as the packet is decoded is
+refused as not yet supported. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/326">#326</a>)</p></li>
+<li><p>An entry located from the end of a packet
 (<code>referenceLocation="containerEnd"</code>) with entries after it
 was refused as “not its last” when the packet had no
 <code>BinaryEncoding</code> of its own and took its size from its base
@@ -1317,14 +1328,14 @@ container’s. Such a packet’s size is fixed, so the entry is now placed
 that far back from the end its base’s size gives, in the run-time codec
 and the generated Rust, C and Python, for a parameter and a
 <code>StreamSegmentEntry</code> alike. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/333">#333</a>)</li>
-<li>An entry with an <code>IncludeCondition</code> located from the next
-entry (<code>referenceLocation="nextEntry"</code>) was refused as having
-no entry after it, though one followed. It is now placed back from that
-entry when its condition holds, and left out, with its distance, when it
-doesn’t. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/325">#325</a>)</li>
-<li>The copies of a <code>ParameterSegmentRefEntry</code> with no
+href="https://github.com/vomlehn/tcs-xtce/pull/333">#333</a>)</p></li>
+<li><p>An entry with an <code>IncludeCondition</code> located from the
+next entry (<code>referenceLocation="nextEntry"</code>) was refused as
+having no entry after it, though one followed. It is now placed back
+from that entry when its condition holds, and left out, with its
+distance, when it doesn’t. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/325">#325</a>)</p></li>
+<li><p>The copies of a <code>ParameterSegmentRefEntry</code> with no
 <code>order</code> and a <code>RepeatEntry</code> are successive
 segments of the value, in packet order (XTCE 1.3 schema, line 631). With
 an <code>Offset</code> between them, or under an
@@ -1335,19 +1346,19 @@ the run-time codec and the generated Rust, C and Python.
 copies, or the segments of a parameter under
 <code>IncludeCondition</code>s, as it refuses any value split into two
 or more segments; it does now. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</li>
-<li>An <code>ArgumentAssignment</code> naming an element or member of an
-argument, such as <code>x[0]</code> or <code>x.m</code>, was refused as
-an assignment to an unknown argument, though XTCE allows such names.
+href="https://github.com/vomlehn/tcs-xtce/pull/328">#328</a>)</p></li>
+<li><p>An <code>ArgumentAssignment</code> naming an element or member of
+an argument, such as <code>x[0]</code> or <code>x.m</code>, was refused
+as an assignment to an unknown argument, though XTCE allows such names.
 Assignments that together fix every part of an argument are now accepted
 by the run-time codec and the generated code; an argument assigned only
 in part is refused as not yet supported. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/317">#317</a>)</li>
-<li>Values set raw with <code>set_raw</code> were read as engineering
+href="https://github.com/vomlehn/tcs-xtce/pull/317">#317</a>)</p></li>
+<li><p>Values set raw with <code>set_raw</code> were read as engineering
 values while packing, so an entry’s <code>IncludeCondition</code> could
 pick the wrong case and data was silently dropped. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/183">#183</a>)</li>
-<li>The run-time codec reported algorithm outputs and validity by the
+href="https://github.com/vomlehn/tcs-xtce/pull/183">#183</a>)</p></li>
+<li><p>The run-time codec reported algorithm outputs and validity by the
 identifiers generated code gives them, not by their XTCE names, so a
 lookup by name could silently find nothing.
 <code>Mission::derived</code> (<code>xtce_dyn_derived</code> in C,
@@ -1363,59 +1374,62 @@ name is reserved in generated code, such as <code>w</code>,
 <code>seq_count</code>, <code>w</code>, or a longer name where two
 collide). Each is now reported by its name as the document gives it, as
 alarms already were; generated code keeps its identifiers. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/244">#244</a>)</li>
-<li>A container included once dropped its base containers’ error checks
-and transform algorithms, so a corrupt packet decoded cleanly and
+href="https://github.com/vomlehn/tcs-xtce/pull/244">#244</a>)</p></li>
+<li><p>A container included once dropped its base containers’ error
+checks and transform algorithms, so a corrupt packet decoded cleanly and
 encoding wrote no check. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/132">#132</a>)</li>
-<li>A calibrated integer was bounded by its generated field’s width
+href="https://github.com/vomlehn/tcs-xtce/pull/132">#132</a>)</p></li>
+<li><p>A calibrated integer was bounded by its generated field’s width
 rather than its type’s own size, when decoded and when set; both now
 fail with <code>OutOfRange</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/181">#181</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/188">#188</a>)</li>
-<li>Under <code>calibrated-rounding:half-up</code>, a value that rounded
-below 0 for an unsigned encoding or type was made 0 without an error.
-(<a href="https://github.com/vomlehn/tcs-xtce/pull/202">#202</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/211">#211</a>)</li>
-<li>After unpacking, the values a packet’s inheritance fixes, such as a
-derived container’s identifier, had no value in the store. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/189">#189</a>)</li>
-<li>Under <code>check-span:to-field</code>, a check could cover its own
-field, so tcs-xtce refused packets it had written. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/175">#175</a>)</li>
-<li>A disabled <code>ContextAlarm</code> whose match held was skipped,
-so a later context or the default alarm applied; now no alarm is active,
-as the schema says. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/228">#228</a>)</li>
-<li>tcs-xtcee’s conversion from XTCE 1.1 to 1.2 rewrote a string’s
+href="https://github.com/vomlehn/tcs-xtce/pull/188">#188</a>)</p></li>
+<li><p>Under <code>calibrated-rounding:half-up</code>, a value that
+rounded below 0 for an unsigned encoding or type was made 0 without an
+error. (<a href="https://github.com/vomlehn/tcs-xtce/pull/202">#202</a>,
+<a
+href="https://github.com/vomlehn/tcs-xtce/pull/211">#211</a>)</p></li>
+<li><p>After unpacking, the values a packet’s inheritance fixes, such as
+a derived container’s identifier, had no value in the store. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/189">#189</a>)</p></li>
+<li><p>Under <code>check-span:to-field</code>, a check could cover its
+own field, so tcs-xtce refused packets it had written. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/175">#175</a>)</p></li>
+<li><p>A disabled <code>ContextAlarm</code> whose match held was
+skipped, so a later context or the default alarm applied; now no alarm
+is active, as the schema says. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/228">#228</a>)</p></li>
+<li><p>tcs-xtcee’s conversion from XTCE 1.1 to 1.2 rewrote a string’s
 hexadecimal <code>initialValue</code> as decimal, and its conversion to
 1.3 left a <code>CommandContainer</code>’s encoding orders in place,
 which tcs-xtce then refused. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/174">#174</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/209">#209</a>)</li>
-<li>Generated C calibrated an uninitialized value under
+href="https://github.com/vomlehn/tcs-xtce/pull/209">#209</a>)</p></li>
+<li><p>Generated C calibrated an uninitialized value under
 <code>valid-range-domain:raw</code>; generated code panicked on a
 non-finite constant; generated Rust did not compile for an alarm on
 binary data. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/242">#242</a>)</li>
-<li>A <code>MathOperationCalibrator</code> operand naming its own raw
+href="https://github.com/vomlehn/tcs-xtce/pull/242">#242</a>)</p></li>
+<li><p>A <code>MathOperationCalibrator</code> operand naming its own raw
 value, or another parameter’s raw value, was refused. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/182">#182</a>, <a
-href="https://github.com/vomlehn/tcs-xtce/pull/279">#279</a>)</li>
-<li>A refused <code>set_raw</code> lost the raw value set before it. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/243">#243</a>)</li>
-<li>The run-time codec refused to pack a command whose argument entry
+href="https://github.com/vomlehn/tcs-xtce/pull/279">#279</a>)</p></li>
+<li><p>A refused <code>set_raw</code> lost the raw value set before it.
+(<a
+href="https://github.com/vomlehn/tcs-xtce/pull/243">#243</a>)</p></li>
+<li><p>The run-time codec refused to pack a command whose argument entry
 holds part of an array. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/256">#256</a>)</li>
-<li>A <code>ContainerSegmentRefEntry</code> larger than its container is
-refused, as a parameter segment already was. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/141">#141</a>)</li>
-<li>The C and C++ examples cut a long error message without saying so.
-(<a href="https://github.com/vomlehn/tcs-xtce/pull/273">#273</a>)</li>
-<li>Generated comments split readings such as
+href="https://github.com/vomlehn/tcs-xtce/pull/256">#256</a>)</p></li>
+<li><p>A <code>ContainerSegmentRefEntry</code> larger than its container
+is refused, as a parameter segment already was. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/141">#141</a>)</p></li>
+<li><p>The C and C++ examples cut a long error message without saying
+so. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/273">#273</a>)</p></li>
+<li><p>Generated comments split readings such as
 <code>float-size:green-book</code> across lines. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/137">#137</a>)</li>
-<li>Building the C libraries from source (<code>make -C cpp</code>,
+href="https://github.com/vomlehn/tcs-xtce/pull/137">#137</a>)</p></li>
+<li><p>Building the C libraries from source (<code>make -C cpp</code>,
 which <code>make test-cpp</code> and <code>make install</code> run) took
 them from <code>rust/target/c</code> whatever
 <code>CARGO_TARGET_DIR</code> said, so a build with a target directory
@@ -1423,7 +1437,7 @@ of its own copied libraries that weren’t there, or old ones; it now
 takes them from the target directory cargo builds in, as the rest of the
 build does, and its link-time optimization builds use <code>lto</code>
 there. (<a
-href="https://github.com/vomlehn/tcs-xtce/pull/338">#338</a>)</li>
+href="https://github.com/vomlehn/tcs-xtce/pull/338">#338</a>)</p></li>
 </ul>
 <p>Fixes to the build, the tests and the documents that change nothing a
 user sees are left out; the git history has them.</p>
