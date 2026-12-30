@@ -150,6 +150,10 @@ pub struct xtce_pk_frame_spec<'a> {
     pub verify: c_uint,
     /// How many frames in a row Check needs.
     pub check: c_uint,
+    /// With a `check` of 0, whether Check goes back to Lock at the time of
+    /// the miss that took the stream there (`--resolve-open
+    /// check-zero:relock-at-once`), not on to Search (`search-at-once`).
+    pub check_relock: bool,
     /// How many bits Search passes before it inverts the stream; 0 never.
     pub invert_after: u64,
     /// The line code, `XTCE_PK_NRZL` to `XTCE_PK_BIPHASE_S`.
@@ -256,6 +260,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
             aperture: sp.aperture,
             verify: sp.verify,
             check: sp.check,
+            check_relock: sp.check_relock,
             invert_after: sp.invert_after,
             invert_fails: sp.invert_fails,
             invert_revert: sp.invert_revert,

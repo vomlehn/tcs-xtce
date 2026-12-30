@@ -292,6 +292,11 @@ impl FrameSync {
     /// * `start_one`     - Whether an NRZ-M or NRZ-S stream's starting
     ///                     level is 1 (`--resolve-open
     ///                     start-level-value:one`), not 0 (`zero`).
+    /// * `check_relock`  - With a `check` of 0, whether Check goes back to
+    ///                     Lock at the time of the miss that took the
+    ///                     stream there (`--resolve-open
+    ///                     check-zero:relock-at-once`), not on to Search
+    ///                     (`search-at-once`).
     /// * `stream`        - The stream's qualified name, which its errors
     ///                     give.
     /// * `inverter`      - Its InvertAlgorithm's name, which its errors
@@ -311,7 +316,8 @@ impl FrameSync {
                         pcm = "NRZL", inverted = false, invert_fails = 0,
                         invert_revert = false, invert_bits = false,
                         invert_start = false, start_one = false,
-                        stream = String::new(), inverter = String::new()))]
+                        check_relock = false, stream = String::new(),
+                        inverter = String::new()))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         frame_bits: usize,
@@ -331,6 +337,7 @@ impl FrameSync {
         invert_bits: bool,
         invert_start: bool,
         start_one: bool,
+        check_relock: bool,
         stream: String,
         inverter: String,
     ) -> PyResult<Self> {
@@ -344,6 +351,7 @@ impl FrameSync {
             aperture,
             verify,
             check,
+            check_relock,
             invert_after,
             invert_fails,
             invert_revert,

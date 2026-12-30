@@ -4749,6 +4749,10 @@ typedef struct xtce_pk_frame_spec {
 	unsigned verify;
 	/* How many frames in a row Check needs. */
 	unsigned check;
+	/* With a `check` of 0, whether Check goes back to Lock at the time of
+	 * the miss that took the stream there (--resolve-open
+	 * check-zero:relock-at-once), not on to Search (search-at-once). */
+	bool check_relock;
 	/* How many bits Search passes before it inverts the stream; 0
 	 * never. */
 	uint64_t invert_after;
@@ -4787,12 +4791,13 @@ typedef struct xtce_pk_frame_spec {
  * the frame length (give or take `aperture` bits) says, then it locks; in
  * Lock, it gives each frame whose pattern it found, and a missed pattern
  * sends it to Check, where `check` good patterns in a row lock it again and
- * a missed one sends it back to Search.  Searching `invert_after` bits (when
- * not 0) without finding a pattern, or Verify failing `invert_fails` times
- * (when not 0), inverts the bits, and losing the lock undoes that when
- * `invert_revert` is set.  It keeps up to `cap`
- * bits in `bits` and builds frames in `frame`; the generated stream types
- * hold both.  Only `invert` is set by the application, after
+ * a missed one sends it back to Search; a `check` of 0 goes back to Lock, or
+ * on to Search, at once, as `check_relock` says.  Searching `invert_after`
+ * bits (when not 0) without finding a pattern, or Verify failing
+ * `invert_fails` times (when not 0), inverts the bits, and losing the lock
+ * undoes that when `invert_revert` is set.  It keeps up to `cap` bits in
+ * `bits` and builds frames in `frame`; the generated stream types hold
+ * both.  Only `invert` is set by the application, after
  * xtce_pk_frame_sync_init; the other fields are the library's. */
 /* An InvertAlgorithm: puts into *out what a bit is once AutoInvert has
  * inverted the stream, in place of its complement, or what a level is, in

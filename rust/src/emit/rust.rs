@@ -4007,6 +4007,7 @@ impl<'m> RustEmitter<'m> {
                     ("aperture", st.aperture.to_string()),
                     ("verify", st.verify.to_string()),
                     ("check", st.check.to_string()),
+                    ("check_relock", tf(st.check_relock).into()),
                     ("invert_after", st.invert_after.to_string()),
                     ("invert_fails", st.invert_fails.to_string()),
                     ("invert_revert", tf(st.invert_revert).into()),

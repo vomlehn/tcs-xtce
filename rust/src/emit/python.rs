@@ -2657,7 +2657,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "super().__init__({}, 0x{:x}, 0x{:x}, {}, {}, {}, {}, {}, \
-                     {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
+                     {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
                     st.frame_bits,
                     st.pattern,
                     st.mask,
@@ -2675,6 +2675,7 @@ impl<'m> PythonEmitter<'m> {
                     pb(st.invert_bits),
                     pb(st.invert_start),
                     pb(st.start_one),
+                    pb(st.check_relock),
                     pstr(&st.key),
                     pstr(&st.inverter)
                 ),

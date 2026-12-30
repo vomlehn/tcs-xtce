@@ -6781,6 +6781,12 @@ pub struct Stream {
     pub verify: i64,
     /// The frames it takes to lock again after a missed pattern.
     pub check: i64,
+    /// With a `check` of 0, whether Check goes back to Lock at the time of
+    /// the miss that took the stream there, under `--resolve-open
+    /// check-zero:relock-at-once` (undefined 193); false under
+    /// `search-at-once`, where it goes on to Search then, and for any
+    /// other `check`.
+    pub check_relock: bool,
     /// The bits searched in vain after which the bits are inverted, 0
     /// for never, under `--resolve-open auto-invert-count:bits-searched`.
     pub invert_after: i64,
@@ -6882,6 +6888,7 @@ value_record!(
         aperture,
         verify,
         check,
+        check_relock,
         invert_after,
         invert_fails,
         invert_revert,

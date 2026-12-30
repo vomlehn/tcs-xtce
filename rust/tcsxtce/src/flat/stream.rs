@@ -434,6 +434,22 @@ impl FrameState {
         }
     }
 
+    /// Sends the synchronizer from Check back to Search, the lock lost:
+    /// Search looks again from the bit after the last pattern found, and
+    /// AutoInvert's inversion is undone if the spec says so.
+    ///
+    /// # Arguments
+    ///
+    /// * `sp` - The stream's parameters.
+    pub fn lose_lock(&mut self, sp: &FrameSpec<'_>) {
+        self.pos = self.last + 1;
+        if sp.invert_revert {
+            self.flip = 0;
+        }
+        self.enter(SEARCH);
+        self.searched = 0;
+    }
+
     /// Gives where the synchronizer stands.
     ///
     /// # Returns
@@ -743,10 +759,12 @@ pub fn pattern_at(
 /// says, then it locks; in Lock, it gives each frame whose pattern it
 /// found, and a missed pattern sends it to Check, where `check` good
 /// patterns in a row lock it again and a missed one sends it back to
-/// Search.  Searching `invert_after` bits (when not 0) without finding a
-/// pattern inverts the bits, as does failing Verify `invert_fails` times
-/// (when not 0) since the stream was last locked or inverted; with
-/// `invert_revert`, losing the lock undoes the inversion.
+/// Search; a `check` of 0 goes back to Lock, or on to Search, at once,
+/// as the spec's `check_relock` says.  Searching `invert_after` bits
+/// (when not 0) without finding a pattern inverts the bits, as does
+/// failing Verify `invert_fails` times (when not 0) since the stream was
+/// last locked or inverted; with `invert_revert`, losing the lock undoes
+/// the inversion.
 ///
 /// It is made for each call from the parts its owner keeps.
 pub struct Frames<'s, 'a> {
@@ -920,6 +938,15 @@ impl Frames<'_, '_> {
                 s.good = 0;
                 s.cur = next;
                 s.cur_good = false;
+                // A Check that needs no good marker ends at the miss that
+                // took the stream there, as check-zero reads it.
+                if sp.check == 0 {
+                    if sp.check_relock {
+                        s.enter(LOCK);
+                    } else {
+                        s.lose_lock(sp);
+                    }
+                }
             } else {
                 let s = &mut *self.st;
                 if s.state == VERIFY {
@@ -931,15 +958,11 @@ impl Frames<'_, '_> {
                             s.fails = 0;
                         }
                     }
+                    s.enter(SEARCH);
+                    s.searched = 0;
                 } else {
-                    // Check failed: the lock is lost.
-                    s.pos = s.last + 1;
-                    if sp.invert_revert {
-                        s.flip = 0;
-                    }
+                    s.lose_lock(sp);
                 }
-                s.enter(SEARCH);
-                s.searched = 0;
             }
         }
         let s = &mut *self.st;
@@ -1344,6 +1367,7 @@ mod tests {
             aperture: 0,
             verify: 2,
             check: 1,
+            check_relock: false,
             invert_after: 0,
             invert_fails: 0,
             invert_revert: false,
@@ -1390,6 +1414,7 @@ mod tests {
             aperture: 0,
             verify: 2,
             check: 1,
+            check_relock: false,
             invert_after: 0,
             invert_fails: 0,
             invert_revert: false,
@@ -1442,6 +1467,68 @@ mod tests {
         assert_eq!(SyncState::Check.name(), "Check");
     }
 
+    /// A `check` of 0 ends Check at the miss that took the stream there:
+    /// back in Lock under check-zero's `relock-at-once`, on the frames'
+    /// grid, or in Search under `search-at-once`, which finds a pattern
+    /// off the grid (undefined 193).
+    #[test]
+    fn check_zero_ends_check_at_the_miss() {
+        let data = [
+            0xa5, 0x11, 0xa5, 0x22, 0x00, 0xa5, 0x33, 0x00, 0xa5, 0x44, 0xa5,
+            0x55,
+        ];
+        let cases: [(bool, &[u8], [u64; 4]); 2] = [
+            (true, &[0xa5, 0x11, 0xa5, 0x22, 0xa5, 0x44], [0, 0, 3, 2]),
+            (
+                false,
+                &[0xa5, 0x11, 0xa5, 0x22, 0xa5, 0x33, 0xa5, 0x44],
+                [2, 0, 3, 2],
+            ),
+        ];
+        for (relock, want, entered) in cases {
+            let spec = FrameSpec {
+                frame_bits: 16,
+                pattern: &[0xa5],
+                mask: &[0xff],
+                pattern_bits: 8,
+                location: 0,
+                max_errors: 0,
+                aperture: 0,
+                verify: 0,
+                check: 0,
+                check_relock: relock,
+                invert_after: 0,
+                invert_fails: 0,
+                invert_revert: false,
+                pcm: Pcm::Nrzl,
+                inverted: false,
+                invert_bits: false,
+                invert_start: false,
+                start_one: false,
+            };
+            let mut st =
+                FrameState::new(Line::of(spec.pcm, false, false, false, false));
+            let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
+            let mut got = [0u8; 16];
+            let mut n = 0;
+            Frames {
+                spec: &spec,
+                st: &mut st,
+                bits: &mut bits,
+                frame: &mut frame,
+                invert: None,
+            }
+            .push(&data, &mut |f: &[u8]| {
+                got[n..n + 2].copy_from_slice(f);
+                n += 2;
+            })
+            .expect("no InvertAlgorithm to fail");
+            assert_eq!(&got[..n], want, "{relock}");
+            let s = st.status();
+            assert_eq!((s.state, s.entered), (SyncState::Lock, entered));
+        }
+    }
+
     /// Runs a fixed-frame synchronizer that AutoInvert has inverted, under
     /// `--resolve-open invert-target:decoded-bits` or `levels`, over bytes
     /// whose pattern only the InvertAlgorithm could find.
@@ -1469,6 +1556,7 @@ mod tests {
             aperture: 0,
             verify: 1,
             check: 1,
+            check_relock: false,
             invert_after: 0,
             invert_fails: 0,
             invert_revert: false,

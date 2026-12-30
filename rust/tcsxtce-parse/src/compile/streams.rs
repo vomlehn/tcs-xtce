@@ -546,12 +546,48 @@ impl Compiler<'_> {
                 ),
             );
         }
+        if out.check == 0 {
+            self.check_zero(&mut out, &where_)?;
+        }
         if let Some(a) = auto_invert {
             let bad = a.bad_frames_to_auto_invert.filter(|b| *b != 0);
             let n = bad.unwrap_or(1024);
             self.auto_invert(&mut out, n, &where_)?;
         }
         Ok((Mut::new(&mut self.recs, out), refs))
+    }
+
+    /// Reads, as `--resolve-open check-zero` says (undefined 193), what a
+    /// fixed frame stream's Check does where its checkToLockGoodFrames is
+    /// 0, which XTCE doesn't say: go back to Lock at the time of the miss
+    /// that took the stream there (`relock-at-once`), or on to Search then
+    /// (`search-at-once`); `reject` refuses the stream.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The stream, its checkToLockGoodFrames 0.
+    /// * `where_` - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`.
+    fn check_zero(&self, out: &mut Stream, where_: &str) -> Result<()> {
+        out.check_relock = match self.resolve.get("check-zero") {
+            "relock-at-once" => true,
+            "search-at-once" => false,
+            _ => {
+                return crate::resolve::rejected(
+                    "check-zero",
+                    where_,
+                    "a SyncStrategy with checkToLockGoodFrames=\"0\": a \
+                     missed marker takes a locked stream to Check, and XTCE \
+                     doesn't say what Check does when it needs no good \
+                     marker to lock again, go back to Lock at once or on to \
+                     Search (undefined 193)",
+                );
+            }
+        };
+        Ok(())
     }
 
     /// Reads, as `--resolve-open start-level-value` says (undefined 29),

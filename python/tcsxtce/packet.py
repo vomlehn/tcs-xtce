@@ -628,8 +628,8 @@ class FrameSync:
                  pcm: str = "NRZL", inverted: bool = False,
                  invert_fails: int = 0, invert_revert: bool = False,
                  invert_bits: bool = False, invert_start: bool = False,
-                 start_one: bool = False, stream: str = "",
-                 inverter: str = "") -> None:
+                 start_one: bool = False, check_relock: bool = False,
+                 stream: str = "", inverter: str = "") -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
@@ -665,6 +665,11 @@ class FrameSync:
             start_one:     Whether an NRZ-M or NRZ-S stream's starting
                            level is 1 (``--resolve-open
                            start-level-value:one``), not 0 (``zero``).
+            check_relock:  With a ``check`` of 0, whether Check goes back to
+                           Lock at the time of the miss that took the stream
+                           there (``--resolve-open
+                           check-zero:relock-at-once``), not on to Search
+                           (``search-at-once``).
             stream:        The stream's qualified name, which its errors give.
             inverter:      Its InvertAlgorithm's name, which its errors give,
                            or empty for none.
@@ -673,7 +678,7 @@ class FrameSync:
                                 location, max_errors, aperture, verify, check,
                                 invert_after, pcm, inverted, invert_fails,
                                 invert_revert, invert_bits, invert_start,
-                                start_one, stream, inverter)
+                                start_one, check_relock, stream, inverter)
         self.invert = None
 
     def push(self, data) -> list:

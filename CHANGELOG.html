@@ -557,6 +557,19 @@ reasonable). The runtimes’ stream specs, <code>FrameSpec</code> and
 <code>Line::new</code>, <code>Line::of</code> and
 <code>level_inverted_bit</code> in Rust take it. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
+<li>A fixed frame stream whose <code>SyncStrategy</code> gives
+<code>checkToLockGoodFrames="0"</code> is refused by default under the
+new <code>--resolve-open check-zero</code> (undefined 193), as XTCE
+doesn’t say what Check does when it needs no good marker:
+<code>relock-at-once</code> sends Check back to Lock at the time of the
+miss that took the stream there, so that the lock is never lost, and
+<code>search-at-once</code> on to Search then. 0.8.1 read 0 as 1, which
+neither reading gives, so <code>all:tcsxtce-0</code> refuses it too. The
+runtimes’ stream specs, <code>FrameSpec</code> in Rust,
+<code>xtce_pk_frame_spec</code> in C and <code>FrameSync</code> in
+Python, gain <code>check_relock</code> for the reading; in C it follows
+<code>check</code>, so a spec written with positional initializers needs
+it.</li>
 <li>A <code>SyncPattern</code> whose <code>mask</code> isn’t as long as
 its pattern is refused as invalid, where 0.8.1 compared the bits of the
 pattern a shorter mask didn’t reach: the mask is
@@ -1281,6 +1294,10 @@ other than 0 or 1 was used as given. The stream now stops at the
 failure, and no answer, or one that is neither 0 nor 1, stops it with an
 error naming the stream and the algorithm (see Changed). (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/353">#353</a>)</li>
+<li>A fixed frame stream whose <code>checkToLockGoodFrames</code> is 0
+locked again only on the first good marker after a miss, as though it
+were 1; it is now refused by default, and read as
+<code>--resolve-open check-zero</code> says (see Changed).</li>
 <li>Converting an XTCE 1.2 document to 1.3, as tcs-xtcee’s conversion
 and tcs-xtce’s reading of a 1.2 document do, left an integer
 <code>Member</code>‘s <code>initialValue</code> written with a

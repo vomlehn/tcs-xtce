@@ -811,6 +811,15 @@ pub const ISSUES: &[Issue] = &[
     // A CheckWindow without a timeToStartChecking (undefined 144):
     // refused, or checking from the window's origin.
     issue("check-window-start", &["reject", "window-origin"]),
+    // What a fixed frame stream's Check does where checkToLockGoodFrames
+    // is 0 (undefined 193; the user, 2026-12-22, Q189): refused; back to
+    // Lock at the time of the miss that took the stream there, so that the
+    // lock is never lost; or on to Search then. tcs-xtce 0 read 0 as 1,
+    // which no reading gives.
+    issue(
+        "check-zero",
+        &["reject", "relock-at-once", "search-at-once"],
+    ),
     // What fletcher4 to fletcher32 compute (incomplete 25): refused, or,
     // for fletcher16 and fletcher32 only, RFC 1146's algorithm, A first;
     // the sums modulo 2^k-1, B first, as tcs-xtce 0 computed them and

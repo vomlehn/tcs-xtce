@@ -26,6 +26,11 @@
 //! it, with every other point read, and each reading that changes what is
 //! found in the run-time codec and in the generated C and Python.
 //!
+//! Then `check-zero` (undefined 193), what Check does where
+//! `checkToLockGoodFrames` is 0: its `reject`, and `relock-at-once` and
+//! `search-at-once` in the run-time codec and in the generated C and
+//! Python.
+//!
 //! Last, two of a stream's settings that are not open: a sync mask, whose
 //! 0 bits are ignored, and a Bi-phase stream's `frameLengthInBits`, which
 //! counts data bits, each tried the same way.
@@ -45,10 +50,11 @@ use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings of the sync strategy and the AutoInvert the documents are
 /// read with, besides `invert-target`'s, and of undefined 29's other
-/// points, which tcs-xtce 0 took.
+/// points, which tcs-xtce 0 took; and check-zero's `relock-at-once`, which
+/// only the check-zero tests reach.
 const SYNC: &str = "sync-check:consecutive,auto-invert-count:bits-searched,\
                     auto-invert-lock-loss:keep,start-level-value:zero,\
-                    flag-pattern:hdlc";
+                    flag-pattern:hdlc,check-zero:relock-at-once";
 
 /// Gives [`SYNC`] without one point's reading, so that the point is left
 /// at its default, `reject`.
@@ -1409,4 +1415,118 @@ fn flag_pattern_hdlc_reads_a_variable_stream() {
     // A fixed stream doesn't reach it.
     let flags = sync_without("flag-pattern");
     compile_with(&[&doc("", "")], &Options::current(flags));
+}
+
+/// Gives a document with one fixed frame stream, Inv, of 16-bit frames
+/// led by the 8-bit pattern A5, which locks on the first pattern found and
+/// whose Check needs no good pattern: `checkToLockGoodFrames` is 0.
+///
+/// # Returns
+///
+/// The document.
+fn check_zero_doc() -> String {
+    doc_with(
+        r#"
+      <FixedFrameStream name="Inv" frameLengthInBits="16">
+        <ContainerRef containerRef="Frame"/>
+        <SyncStrategy verifyToLockGoodFrames="0"
+                      checkToLockGoodFrames="0">
+          <SyncPattern pattern="A5" patternLengthInBits="8"/>
+        </SyncStrategy>
+      </FixedFrameStream>"#,
+    )
+}
+
+/// The bytes the check-zero tests push, and the frames each reading
+/// finds. Two frames lock the stream; the third's place holds 00 and the
+/// fourth's 33, both missed; A5 lies between them, a byte off the frames'
+/// grid. `relock-at-once` stays in Lock through both misses, keeps the
+/// grid and finds A5 44 on it; `search-at-once` searches again at the
+/// first miss, finds the A5 off the grid, gives A5 33 from there, misses
+/// the next and searches again, to find A5 44. A frame is given once the
+/// place of the pattern after it has come, so the last, A5 55, is not.
+///
+/// # Returns
+///
+/// The stream of bytes, and the frames each reading finds, as
+/// hexadecimal text: `relock-at-once`'s, then `search-at-once`'s.
+fn check_zero_case() -> (Vec<Vec<u8>>, String, String) {
+    let data = vec![vec![
+        0xa5, 0x11, 0xa5, 0x22, 0x00, 0xa5, 0x33, 0x00, 0xa5, 0x44, 0xa5, 0x55,
+    ]];
+    (data, "a511a522a544".into(), "a511a522a533a544".into())
+}
+
+#[test]
+fn check_zero_reject_refuses_a_check_of_zero() {
+    let flags = sync_without("check-zero");
+    for got in [
+        refusal(&check_zero_doc(), flags),
+        runtime_refusal(&check_zero_doc(), flags),
+    ] {
+        assert!(got.contains("/Inv/Inv"), "{got}");
+        assert!(got.contains("checkToLockGoodFrames=\"0\""), "{got}");
+        assert!(got.contains("(undefined 193)"), "{got}");
+        assert!(got.contains("check-zero:reject"), "{got}");
+        assert!(got.contains("relock-at-once"), "{got}");
+        assert!(got.contains("search-at-once"), "{got}");
+    }
+    // tcs-xtce 0 read 0 as 1, which no reading gives.
+    check_pin("check-zero", "reject");
+    // A checkToLockGoodFrames of 1, the default, doesn't reach it.
+    compile_with(&[&doc("", "")], &Options::current(flags));
+}
+
+#[test]
+fn the_check_zero_readings_set_what_check_does() {
+    let readings = [("relock-at-once", true), ("search-at-once", false)];
+    for (value, relock) in readings {
+        let flags = sync_with("check-zero", value);
+        let m = compile_with(&[&check_zero_doc()], &Options::current(flags));
+        assert_eq!(m.streams[0].get(&m.recs).check_relock, relock, "{value}");
+        // The generated Rust gives the runtime the reading.
+        let code = rust::emit(&m, "inv.xtce", false);
+        assert!(
+            code.contains(&format!("check_relock: {relock},")),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn the_run_time_codec_ends_check_as_check_zero_says() {
+    let (data, relock, search) = check_zero_case();
+    let readings = [("relock-at-once", relock), ("search-at-once", search)];
+    for (value, want) in readings {
+        let flags = sync_with("check-zero", value);
+        let got = runtime_frames(&check_zero_doc(), flags, &data, None);
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_c_ends_check_as_check_zero_says() {
+    let (data, relock, search) = check_zero_case();
+    let readings = [("relock-at-once", relock), ("search-at-once", search)];
+    for (value, want) in readings {
+        let flags = sync_with("check-zero", value);
+        let Some(got) = c_frames(&check_zero_doc(), flags, &data, None) else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_python_ends_check_as_check_zero_says() {
+    let (data, relock, search) = check_zero_case();
+    let readings = [("relock-at-once", relock), ("search-at-once", search)];
+    for (value, want) in readings {
+        let flags = sync_with("check-zero", value);
+        let Some(got) = python_frames(&check_zero_doc(), flags, &data, None)
+        else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
 }

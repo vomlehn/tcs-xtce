@@ -8893,6 +8893,12 @@ pub struct FrameSpec<'a> {
     pub aperture: usize,
     pub verify: u32,
     pub check: u32,
+    /// With a `check` of 0, whether Check goes back to Lock at the time
+    /// of the miss that took the stream there, so that the lock is never
+    /// lost, as `--resolve-open check-zero:relock-at-once` reads it
+    /// (undefined 193); when false, it goes on to Search then
+    /// (`search-at-once`). Any other `check` ignores it.
+    pub check_relock: bool,
     pub invert_after: u64,
     /// How many times Verify fails, since the stream was last locked or
     /// inverted, before AutoInvert inverts it; 0 never.
@@ -8968,8 +8974,10 @@ pub const fn frame_sync_bits(
 /// where the frame length (give or take `aperture` bits) says, then it
 /// locks; in Lock, it gives each frame whose pattern it found, and a missed
 /// pattern sends it to Check, where `check` good patterns in a row lock it
-/// again and a missed one sends it back to Search.  Searching `invert_after`
-/// bits (when not 0) without finding a pattern inverts the bits, as does
+/// again and a missed one sends it back to Search; a `check` of 0 goes back
+/// to Lock, or on to Search, at once, as `check_relock` says.  Searching
+/// `invert_after` bits (when not 0) without finding a pattern inverts the
+/// bits, as does
 /// failing Verify `invert_fails` times (when not 0) since the stream was last
 /// locked or inverted; with `invert_revert`, losing the lock undoes the
 /// inversion.  It keeps up to `BITS` bits and gives frames of `BYTES`
@@ -11859,6 +11867,7 @@ mod tests {
             aperture: 0,
             verify: 1,
             check: 1,
+            check_relock: false,
             invert_after: 0,
             invert_fails: 0,
             invert_revert: false,
@@ -11903,6 +11912,7 @@ mod tests {
             aperture: 0,
             verify: 1,
             check: 1,
+            check_relock: false,
             // One bit searched in vain inverts the stream.
             invert_after: 1,
             invert_fails: 0,

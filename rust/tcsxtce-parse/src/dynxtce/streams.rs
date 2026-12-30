@@ -592,6 +592,7 @@ fn synchronizer<'m>(
             aperture: st.aperture.max(0) as usize,
             verify: st.verify as u32,
             check: st.check as u32,
+            check_relock: st.check_relock,
             invert_after: st.invert_after.max(0) as u64,
             invert_fails: u32::try_from(st.invert_fails).unwrap_or(u32::MAX),
             invert_revert: st.invert_revert,
