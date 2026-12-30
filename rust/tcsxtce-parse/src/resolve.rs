@@ -1291,6 +1291,13 @@ pub const ISSUES: &[Issue] = &[
     // which XTCE 1.2 allows and XTCE 1.3, "base 10 form", doesn't:
     // refused, or read in the prefix's base, as tcs-xtce 0 read it.
     was("integer-prefix", &["reject", "prefixed"], &["prefixed"]),
+    // An Interlock's verificationProgressPercentage with
+    // verificationToWaitFor queued (contradictory 93), which the schema
+    // allows though a percentage complete is the ExecutionVerifier's alone:
+    // refused, the only reading, as a queued command has no progress to
+    // measure (the user, 2026-12-22, suite Q98). tcs-xtce 0 took it as
+    // given, which no reading gives, so tcsxtce-0 refuses it too.
+    issue("interlock-progress-queued", &["reject"]),
     // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
     // holds back (undefined 58): refused where the base is in another
     // SpaceSystem, or the base's or the derived command's.
@@ -1422,6 +1429,12 @@ pub const ISSUES: &[Issue] = &[
         &["permissive"],
     ),
     was("name-scope", &["reject", "upward", "local"], &["upward"]),
+    // A negative TransmissionConstraint timeOut or
+    // ParameterToSuspendAlarmsOn suspenseTime (undefined 190), which
+    // xs:duration allows and nothing gives a meaning: refused, the only
+    // reading (the user, 2026-12-22, suite Q160). tcs-xtce 0 took it as
+    // given, which no reading gives, so tcsxtce-0 refuses it too.
+    issue("negative-duration", &["reject"]),
     issue("negative-size", &["reject", "rest-of-packet"]),
     // A NextContainer in a SequenceContainer's RestrictionCriteria
     // (contradictory 18), which leaves unsaid which packet must follow and
@@ -1701,6 +1714,12 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "error", "no-alarm", "infinite"],
         &["error"],
     ),
+    // An OnPeriodicRateTrigger whose fireRateInSeconds is 0, negative,
+    // NaN or INF (undefined 191), which xs:double allows and nothing gives
+    // a meaning: refused, the only reading (the user, 2026-12-22, suite
+    // Q141). tcs-xtce 0 ignored periodic triggers, which no reading gives,
+    // so tcsxtce-0 refuses it too.
+    issue("periodic-rate-value", &["reject"]),
     // Two or more of a PolynomialCalibrator's Terms with one exponent
     // (contradictory 86): refused; accumulated, every one counted so that
     // their coefficients add, as tcs-xtce 0 and space_packet_parser read
@@ -1716,6 +1735,13 @@ pub const ISSUES: &[Issue] = &[
     // warning, as tcs-xtce 0 read it.
     was("progress-stage", &["reject", "as-given"], &["as-given"]),
     was("range-form", &["reject", "outside", "inside"], &["outside"]),
+    // A container's DefaultRateInStream or RateInStream whose
+    // minimumValue is above its maximumValue (undefined 192), as the
+    // Element Description's own example has: refused, the only reading, as
+    // every rate would be both too low and too high (the user, 2026-12-22,
+    // suite Q202). tcs-xtce 0 ignored the rates, which no reading gives,
+    // so tcsxtce-0 refuses it too.
+    issue("rate-bounds-order", &["reject"]),
     // A comparison of the raw value of a parameter whose type has no data
     // encoding (incomplete 31): refused, or its calibrated value compared
     // as its raw value, since without an encoding nothing converts it.

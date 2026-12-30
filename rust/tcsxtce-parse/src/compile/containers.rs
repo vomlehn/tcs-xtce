@@ -1533,6 +1533,11 @@ impl<'a> Compiler<'a> {
             &|w| sc.write_xml(w, "SequenceContainer"),
             &where_,
         )?;
+        super::refuse_rate_bounds(
+            sc.default_rate_in_stream.as_ref(),
+            sc.rate_in_stream_set.as_ref(),
+            &where_,
+        )?;
         self.check_locations(sc.binary_encoding.as_ref(), &where_)?;
         let (be, end_path) = self.end_sized(sc, path, stack, start);
         let cs: Vec<(SegRef<'a>, SegCond)> = sc

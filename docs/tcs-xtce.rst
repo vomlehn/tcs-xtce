@@ -5528,7 +5528,9 @@ Sending a command
    ``verificationProgressPercentage`` given with a stage other than
    ``queued`` or ``executing``, which the schema says it doesn't apply
    to, is reported as given, with a warning, under ``--resolve-open
-   progress-stage:as-given`` (see `contradictory 67`_).
+   progress-stage:as-given`` (see `contradictory 67`_); one with
+   ``queued`` is refused, as a queued command has no progress to
+   measure (see `reading-contradictory-93`_).
    The C
    and Python bridges give the same.
 
@@ -5548,7 +5550,9 @@ Durations
    rather than XML Schema's, is one with a part of 2^64 or more, with
    seconds to more than nine decimal places (beyond a nanosecond) unless
    the rest are zeros, or whose hours, minutes and seconds come to 2^63
-   seconds or more: such a duration is refused, never rounded. The C
+   seconds or more: such a duration is refused, never rounded. A
+   negative ``timeOut`` or ``suspenseTime``, other than a negative zero,
+   is refused as unsupported (see `reading-undefined-190`_). The C
    bridge gives a duration's parts and length as an
    ``xtce_dyn_duration`` (its length as ``fixed_seconds`` and
    ``fixed_nanoseconds``, signed alike, as protobuf's ``Duration`` has
@@ -7059,7 +7063,10 @@ unsupported, as under `Not implemented`_:
 Not a codec's work
    * Algorithms are evaluated within one packet, when it triggers them.
      Evaluating them across packets, on an ``OnPeriodicRateTrigger``,
-     or at a ``triggerRate``, is a processor's work, and isn't done.
+     or at a ``triggerRate``, is a processor's work, and isn't done. An
+     ``OnPeriodicRateTrigger`` whose ``fireRateInSeconds`` isn't a
+     finite number above 0 is refused, whatever a processor would do
+     (see `reading-undefined-191`_).
    * .. _planned-undefined-128:
 
      A firing beyond a ``triggerRate`` (`undefined 128`_): a codec has
@@ -7135,7 +7142,9 @@ Ignored, without a warning
    ``readOnly`` and ``persistence`` are reported, see the metadata
    below, and its ``ValidityCondition`` is supported, see Validity
    conditions),
-   ``DefaultRateInStream``,
+   ``DefaultRateInStream``, but for one whose ``minimumValue`` is above
+   its ``maximumValue``, which is refused (see
+   `reading-undefined-192`_),
    ``LongDescription`` and ``shortDescription``, a ``Header`` but for
    its ``classification``, which is reported, an integer or float
    encoding's ``changeThreshold`` (see `reading-contradictory-53`_), and

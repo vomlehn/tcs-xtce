@@ -929,6 +929,19 @@ branch since are left out.
   about zero and `absolute` didn't compare the change's size. It now
   reads them as it reads a `ChangeAlarmRanges`; give
   `change-sign:signed` for the comparison 0.8.1 made.
+- Four constructs that XTCE allows and gives no meaning were accepted:
+  an `OnPeriodicRateTrigger` whose `fireRateInSeconds` is 0, negative,
+  NaN or INF; a container's `DefaultRateInStream` or `RateInStream`
+  whose `minimumValue` is above its `maximumValue`; a negative
+  `TransmissionConstraint` `timeOut` or `ParameterToSuspendAlarmsOn`
+  `suspenseTime`; and an `Interlock`'s `verificationProgressPercentage`
+  with `verificationToWaitFor="queued"`. Each is now refused as
+  unsupported, naming it, under a new `--resolve-open` issue whose only
+  resolution is `reject`, as no reasonable reading exists:
+  `periodic-rate-value` (undefined 191), `rate-bounds-order` (undefined
+  192), `negative-duration` (undefined 190) and
+  `interlock-progress-queued` (contradictory 93). Fix the document, or
+  give `--skip-unsupported` to leave out what holds it.
 
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for

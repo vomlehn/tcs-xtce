@@ -446,3 +446,50 @@ fn a_stack_with_values_left_over() {
         }
     }
 }
+
+#[test]
+fn a_periodic_rate_that_is_no_period_is_refused() {
+    // Undefined 191, periodic-rate-value, whose only resolution is reject
+    // (the user, 2026-12-22, suite Q141), as the suite's
+    // named-periodic-rate-zero, -negative, -nan and -infinite have it: a
+    // fireRateInSeconds that isn't a finite number above 0.
+    let periodic = |rate: &str| {
+        doc(&math(&format!(
+            r#"<OnPeriodicRateTrigger fireRateInSeconds="{rate}"/>"#
+        )))
+    };
+    for (rate, shown) in [
+        ("0", "0.0"),
+        ("-1.5", "-1.5"),
+        ("NaN", "NaN"),
+        ("INF", "INF"),
+        ("-INF", "-INF"),
+    ] {
+        let text = periodic(rate);
+        let why = refused(&text, "");
+        xtce::assert_reject_only(&why, "periodic-rate-value");
+        assert!(why.contains("(undefined 191)"), "{why}");
+        assert!(why.contains("MathAlgorithm /Sat/M"), "{why}");
+        assert!(
+            why.contains(&format!("fireRateInSeconds {shown},")),
+            "{rate}: {why}"
+        );
+        // tcs-xtce 0's pins refuse it too: it has no other reading.
+        let pinned = try_compile_with(&[&text], &Options::default());
+        assert!(matches!(pinned, Err(Error::Unsupported(_))), "{pinned:?}");
+        // With --skip-unsupported the algorithm is left out.
+        let m = compile_with(&[&text], &Options::skipping());
+        assert!(node(&m, "Plain").algorithms.is_empty(), "{rate}");
+    }
+    // A finite period above 0 is read; a codec doesn't run it.
+    compile_with(&[&periodic("0.5")], &Options::current(""));
+    // A CustomAlgorithm's too.
+    let text = doc(&custom(
+        "",
+        r#"<TriggerSet><OnPeriodicRateTrigger fireRateInSeconds="0"/>
+        </TriggerSet>"#,
+    ));
+    let why = refused(&text, "");
+    xtce::assert_reject_only(&why, "periodic-rate-value");
+    assert!(why.contains("CustomAlgorithm /Sat/C"), "{why}");
+}

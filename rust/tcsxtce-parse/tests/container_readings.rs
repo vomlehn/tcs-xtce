@@ -1088,3 +1088,60 @@ fn a_telemetry_next_container_under_direct_only() {
     // Fol is decoded when asked for by name.
     assert_eq!(round_trip(&m, "/Sat/Fol", false, &[2, 9]).unwrap(), [2, 9]);
 }
+
+#[test]
+fn a_rate_whose_bounds_are_out_of_order_is_refused() {
+    // Undefined 192, rate-bounds-order, whose only resolution is reject
+    // (the user, 2026-12-22, suite Q202), as the suite's
+    // named-rate-bounds-order has it, in a DefaultRateInStream or a
+    // RateInStream, of a telemetry container or a command's.
+    let tm = |rates: &str| {
+        telemetry(
+            "",
+            &format!(
+                r#"<SequenceContainer name="P">{rates}<EntryList>
+                <ParameterRefEntry parameterRef="A"/></EntryList>
+                </SequenceContainer>"#
+            ),
+        )
+    };
+    let tc = |rates: &str| {
+        mission(
+            "",
+            &format!(
+                r#"{U8_ARG}<MetaCommandSet><MetaCommand name="C">
+                <ArgumentList><Argument name="a" argumentTypeRef="U8"/>
+                </ArgumentList><CommandContainer name="CC">{rates}
+                <EntryList><ArgumentRefEntry argumentRef="a"/></EntryList>
+                </CommandContainer></MetaCommand></MetaCommandSet>"#
+            ),
+        )
+    };
+    let default = r#"<DefaultRateInStream minimumValue="2"
+        maximumValue="1"/>"#;
+    let named = r#"<RateInStreamSet><RateInStream streamRef="S"
+        minimumValue="2" maximumValue="1.5"/></RateInStreamSet>"#;
+    for (text, what) in [
+        (tm(default), "its DefaultRateInStream has minimumValue 2.0"),
+        (tm(named), "its RateInStream has minimumValue 2.0"),
+        (tc(default), "its DefaultRateInStream has minimumValue 2.0"),
+    ] {
+        let e = resolved(&text, "").unwrap_err();
+        xtce::assert_reject_only(&e, "rate-bounds-order");
+        assert!(e.contains(what), "{e}");
+        assert!(e.contains("(undefined 192)"), "{e}");
+        // tcs-xtce 0's pins refuse it too: it has no other reading.
+        let pinned = try_compile_with(&[&text], &Options::default());
+        assert!(pinned.is_err(), "{what}");
+    }
+    // Bounds in order, equal, or one alone are read, as nothing else
+    // reads them.
+    for rates in [
+        r#"<DefaultRateInStream minimumValue="1" maximumValue="2"/>"#,
+        r#"<DefaultRateInStream minimumValue="1" maximumValue="1"/>"#,
+        r#"<DefaultRateInStream minimumValue="2"/>"#,
+    ] {
+        resolved(&tm(rates), "").unwrap();
+        resolved(&tc(rates), "").unwrap();
+    }
+}

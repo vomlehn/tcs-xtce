@@ -1277,6 +1277,23 @@ refuse a range not symmetric about zero and <code>absolute</code> didn’t
 compare the change’s size. It now reads them as it reads a
 <code>ChangeAlarmRanges</code>; give <code>change-sign:signed</code> for
 the comparison 0.8.1 made.</p></li>
+<li><p>Four constructs that XTCE allows and gives no meaning were
+accepted: an <code>OnPeriodicRateTrigger</code> whose
+<code>fireRateInSeconds</code> is 0, negative, NaN or INF; a container’s
+<code>DefaultRateInStream</code> or <code>RateInStream</code> whose
+<code>minimumValue</code> is above its <code>maximumValue</code>; a
+negative <code>TransmissionConstraint</code> <code>timeOut</code> or
+<code>ParameterToSuspendAlarmsOn</code> <code>suspenseTime</code>; and
+an <code>Interlock</code>’s <code>verificationProgressPercentage</code>
+with <code>verificationToWaitFor="queued"</code>. Each is now refused as
+unsupported, naming it, under a new <code>--resolve-open</code> issue
+whose only resolution is <code>reject</code>, as no reasonable reading
+exists: <code>periodic-rate-value</code> (undefined 191),
+<code>rate-bounds-order</code> (undefined 192),
+<code>negative-duration</code> (undefined 190) and
+<code>interlock-progress-queued</code> (contradictory 93). Fix the
+document, or give <code>--skip-unsupported</code> to leave out what
+holds it.</p></li>
 <li><p>In <code>tcsxtce_parse.dynxtce</code>, when a custom alarm’s
 Python function raised an exception during
 <code>Mission.monitor_alarms</code>, the level 0 stood in for its answer

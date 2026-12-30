@@ -5793,7 +5793,9 @@ sent with values every such verifier leaves out (see
 <tt class="docutils literal">verificationProgressPercentage</tt> given with a stage other than
 <tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>, which the schema says it doesn't apply
 to, is reported as given, with a warning, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">progress-stage:as-given</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>).
+<span class="pre">progress-stage:as-given</span></tt> (see <a class="reference external" href="xtce-issues.html#contradictory-67">contradictory 67</a>); one with
+<tt class="docutils literal">queued</tt> is refused, as a queued command has no progress to
+measure (see <a class="reference internal" href="#reading-contradictory-93">reading-contradictory-93</a>).
 The C
 and Python bridges give the same.</dd>
 <dt>Durations</dt>
@@ -5812,7 +5814,9 @@ refused, naming the attribute; so, as a limitation of tcs-xtce's own
 rather than XML Schema's, is one with a part of 2^64 or more, with
 seconds to more than nine decimal places (beyond a nanosecond) unless
 the rest are zeros, or whose hours, minutes and seconds come to 2^63
-seconds or more: such a duration is refused, never rounded. The C
+seconds or more: such a duration is refused, never rounded. A
+negative <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt>, other than a negative zero,
+is refused as unsupported (see <a class="reference internal" href="#reading-undefined-190">reading-undefined-190</a>). The C
 bridge gives a duration's parts and length as an
 <tt class="docutils literal">xtce_dyn_duration</tt> (its length as <tt class="docutils literal">fixed_seconds</tt> and
 <tt class="docutils literal">fixed_nanoseconds</tt>, signed alike, as protobuf's <tt class="docutils literal">Duration</tt> has
@@ -7309,7 +7313,10 @@ unsupported, as under <a class="reference internal" href="#not-implemented">Not 
 <dd><ul class="first last simple">
 <li>Algorithms are evaluated within one packet, when it triggers them.
 Evaluating them across packets, on an <tt class="docutils literal">OnPeriodicRateTrigger</tt>,
-or at a <tt class="docutils literal">triggerRate</tt>, is a processor's work, and isn't done.</li>
+or at a <tt class="docutils literal">triggerRate</tt>, is a processor's work, and isn't done. An
+<tt class="docutils literal">OnPeriodicRateTrigger</tt> whose <tt class="docutils literal">fireRateInSeconds</tt> isn't a
+finite number above 0 is refused, whatever a processor would do
+(see <a class="reference internal" href="#reading-undefined-191">reading-undefined-191</a>).</li>
 <li><p id="planned-undefined-128">A firing beyond a <tt class="docutils literal">triggerRate</tt> (<a class="reference external" href="xtce-issues.html#undefined-128">undefined 128</a>): a codec has
 no clock, and runs a packet's algorithms each time the application
 decodes the packet, whatever its <tt class="docutils literal">triggerRate</tt>. For a processor,
@@ -7383,7 +7390,9 @@ use for: <tt class="docutils literal">ParameterProperties</tt> (<tt class="docut
 <tt class="docutils literal">readOnly</tt> and <tt class="docutils literal">persistence</tt> are reported, see the metadata
 below, and its <tt class="docutils literal">ValidityCondition</tt> is supported, see Validity
 conditions),
-<tt class="docutils literal">DefaultRateInStream</tt>,
+<tt class="docutils literal">DefaultRateInStream</tt>, but for one whose <tt class="docutils literal">minimumValue</tt> is above
+its <tt class="docutils literal">maximumValue</tt>, which is refused (see
+<a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>),
 <tt class="docutils literal">LongDescription</tt> and <tt class="docutils literal">shortDescription</tt>, a <tt class="docutils literal">Header</tt> but for
 its <tt class="docutils literal">classification</tt>, which is reported, an integer or float
 encoding's <tt class="docutils literal">changeThreshold</tt> (see <a class="reference internal" href="#reading-contradictory-53">reading-contradictory-53</a>), and
@@ -9215,7 +9224,7 @@ them, which no reading gives, so <tt class="docutils literal"><span class="pre">
 inversion in the <tt class="docutils literal">DecodingAlgorithm</tt>.</p>
 </li>
 </ol>
-<ol class="arabic" start="30">
+<ol class="arabic simple" start="30">
 <li><p id="reading-undefined-30"><strong>Transforms on data that isn't whole bytes</strong> (<a class="reference external" href="xtce-issues.html#undefined-30">undefined 30</a>).
 tcs-xtce rejects a transform in a container whose <tt class="docutils literal">SizeInBits</tt> isn't
 whole bytes, and in an included or repeated container without one
@@ -9302,6 +9311,24 @@ value, as tcs-xtce 0 did.</p>
 <li><p id="reading-undefined-35"><strong>Moved to contradictory 79</strong> (<a class="reference external" href="xtce-issues.html#undefined-35">undefined 35</a>). See
 <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>.</p>
 </li>
+</ol>
+<ol class="arabic simple" start="192">
+<li><p id="reading-undefined-192"><strong>A container's rate whose</strong> <tt class="docutils literal">minimumValue</tt> <strong>is above its</strong>
+<tt class="docutils literal">maximumValue</tt> (<a class="reference external" href="xtce-issues.html#undefined-192">undefined 192</a>). tcs-xtce refuses, as
+unsupported, a container, telemetry or command, whose
+<tt class="docutils literal">DefaultRateInStream</tt> or any <tt class="docutils literal">RateInStream</tt> has a
+<tt class="docutils literal">minimumValue</tt> above its <tt class="docutils literal">maximumValue</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">rate-bounds-order:reject</span></tt>, its only resolution), naming the
+container: no reasonable reading exists (the user, 2026-12-22), as
+every rate would be both too low and too high, and which bound is
+wrong can't be told. tcs-xtce reads the rates for nothing else (see
+Ignored, without a warning, under <a class="reference internal" href="#not-planned">Not planned</a>). tcs-xtce 0
+ignored them, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse it too. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the
+container is left out.</p>
+</li>
+</ol>
+<ol class="arabic" start="36">
 <li><p id="reading-undefined-36"><strong>How a received command is recognised</strong> (<a class="reference external" href="xtce-issues.html#undefined-36">undefined 36</a>). Argument
 assignments and <tt class="docutils literal">==</tt> criteria choose a command among those derived
 from one; one with neither matches any packet its base matches. Where
@@ -10446,6 +10473,21 @@ A command that includes such a meta-command's container reads it the
 same way.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="190">
+<li><p id="reading-undefined-190"><strong>A negative</strong> <tt class="docutils literal">timeOut</tt> <strong>or</strong> <tt class="docutils literal">suspenseTime</tt> (<a class="reference external" href="xtce-issues.html#undefined-190">undefined
+190</a>). tcs-xtce refuses, as unsupported, a meta-command whose
+<tt class="docutils literal">TransmissionConstraint</tt> has a negative <tt class="docutils literal">timeOut</tt> or whose
+<tt class="docutils literal">ParameterToSuspendAlarmsOn</tt> has a negative <tt class="docutils literal">suspenseTime</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-duration:reject</span></tt>, its only resolution),
+naming the attribute: no reasonable reading exists, as treating it
+as zero would hide a slip in typing, and nothing says what else it
+would mean (the user, 2026-12-22). A negative zero, such as
+<tt class="docutils literal"><span class="pre">-PT0S</span></tt>, is zero, as XML Schema makes it, and is read. tcs-xtce 0
+took a negative one as given, which no reading gives, so
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse it too. With
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the meta-command is left out.</p>
+</li>
+</ol>
 <ol class="arabic simple" start="80">
 <li><p id="reading-undefined-80"><strong>Moved to contradictory 80</strong> (<a class="reference external" href="xtce-issues.html#undefined-80">undefined 80</a>). See
 <a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>.</p>
@@ -11530,6 +11572,24 @@ runs it, as though each input were the parameter of an
 whether every value the packet holds is an update (see
 <a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>), and <tt class="docutils literal"><span class="pre">algorithm-loop</span></tt> counts its inputs
 among its triggers (see <a class="reference internal" href="#reading-undefined-130">reading-undefined-130</a>).</p>
+</li>
+</ol>
+<ol class="arabic simple" start="191">
+<li><p id="reading-undefined-191"><strong>A periodic trigger's rate that isn't a finite number above 0</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-191">undefined 191</a>). tcs-xtce refuses, as unsupported, an algorithm
+whose <tt class="docutils literal">OnPeriodicRateTrigger</tt> has a <tt class="docutils literal">fireRateInSeconds</tt> of 0, a
+negative one, <tt class="docutils literal">NaN</tt> or <tt class="docutils literal">INF</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">periodic-rate-value:reject</span></tt>, its only resolution), naming the
+algorithm and the rate: no reasonable reading exists (the user,
+2026-12-22), as a period of 0 would run the algorithm without end at
+one instant, a negative period or <tt class="docutils literal">NaN</tt> names no time at which to
+run it, and <tt class="docutils literal">INF</tt>, read as never running, would only restate an
+algorithm without the trigger. The refusal holds though tcs-xtce
+never runs an algorithm on a timer, a processor's work, as the
+document says nothing a processor could follow. tcs-xtce 0 ignored
+periodic triggers, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse it too. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the
+algorithm is left out.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="129">
@@ -14357,6 +14417,22 @@ unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span
 above is <tt class="docutils literal"><span class="pre">progress-stage:as-given</span></tt>, which
 <tt class="docutils literal"><span class="pre">progress-stage:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
+</ol>
+<ol class="arabic simple" start="93">
+<li><p id="reading-contradictory-93"><tt class="docutils literal">verificationProgressPercentage</tt> <strong>with</strong> <tt class="docutils literal">queued</tt>
+(<a class="reference external" href="xtce-issues.html#contradictory-93">contradictory 93</a>). tcs-xtce refuses, as unsupported, a
+meta-command whose <tt class="docutils literal">Interlock</tt>, its own or inherited, has a
+<tt class="docutils literal">verificationProgressPercentage</tt> with <tt class="docutils literal">verificationToWaitFor</tt>
+<tt class="docutils literal">queued</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">interlock-progress-queued:reject</span></tt>, its
+only resolution), naming the meta-command: no reasonable reading
+exists (the user, 2026-12-22), as a command in the queue has no
+progress for the percentage to be measured against. tcs-xtce 0 took
+it as given, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse it too. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the
+meta-command is left out.</p>
+</li>
+</ol>
+<ol class="arabic" start="68">
 <li><p id="reading-contradictory-68"><strong>What a verifier's</strong> <tt class="docutils literal">ContainerRef</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#contradictory-68">contradictory 68</a>). No
 reading needed: tcs-xtce reports a verifier's container and its
 <tt class="docutils literal">CheckWindow</tt> as data and evaluates neither, so the application may
@@ -17493,6 +17569,15 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 and 1.2 schemas' <tt class="docutils literal">ComparisonType</tt>, and the Element Description,
 3.4.3.2.6.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">interlock-progress-queued</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">Interlock</tt> with a <tt class="docutils literal">verificationProgressPercentage</tt> and
+<tt class="docutils literal">verificationToWaitFor</tt> <tt class="docutils literal">queued</tt> is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#contradictory-93">contradictory 93</a>). It is the only resolution, as no reasonable
+reading exists (see <a class="reference internal" href="#reading-contradictory-93">reading-contradictory-93</a>). tcs-xtce 0 took it
+as given, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt>
+too.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">interlock-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A meta-command that inherits an <tt class="docutils literal">Interlock</tt> without
@@ -17787,6 +17872,15 @@ was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxt
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">local</tt></td>
 <td>It is looked up in its SpaceSystem alone, as the schema says.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">negative-duration</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A <tt class="docutils literal">TransmissionConstraint</tt>'s <tt class="docutils literal">timeOut</tt> or a
+<tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>'s <tt class="docutils literal">suspenseTime</tt> below zero is
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-190">undefined 190</a>). It is the only resolution,
+as no reasonable reading exists (see <a class="reference internal" href="#reading-undefined-190">reading-undefined-190</a>).
+tcs-xtce 0 took it as given, which no reading gives, so
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt> too.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">negative-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18426,6 +18520,14 @@ change per second with no time between the samples raises nothing.</td>
 change is; one that is still 0 is 0%. Source: tcs-xtce's own, the
 limit of the percentage as the earlier sample nears 0.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">periodic-rate-value</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An <tt class="docutils literal">OnPeriodicRateTrigger</tt> whose <tt class="docutils literal">fireRateInSeconds</tt> is 0,
+negative, <tt class="docutils literal">NaN</tt> or <tt class="docutils literal">INF</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-191">undefined
+191</a>). It is the only resolution, as no reasonable reading exists
+(see <a class="reference internal" href="#reading-undefined-191">reading-undefined-191</a>). tcs-xtce 0 ignored it, which no
+reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt> too.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">polynomial-terms</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">PolynomialCalibrator</tt> with two or more <tt class="docutils literal">Term</tt> elements of one
@@ -18470,6 +18572,15 @@ schema has it (<a class="reference external" href="xtce-issues.html#contradictor
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">inside</tt></td>
 <td>It is of the inside form, as the Element Description has it.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">rate-bounds-order</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container whose <tt class="docutils literal">DefaultRateInStream</tt> or a <tt class="docutils literal">RateInStream</tt> has
+a <tt class="docutils literal">minimumValue</tt> above its <tt class="docutils literal">maximumValue</tt> is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-192">undefined 192</a>). It is the only resolution, as no
+reasonable reading exists (see <a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>). tcs-xtce 0
+ignored the rates, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+<tt class="docutils literal">reject</tt> too.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">raw-no-encoding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

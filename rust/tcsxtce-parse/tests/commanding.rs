@@ -1219,7 +1219,7 @@ fn constraint_sense_says_which_way_a_constraint_works() {
 
 #[test]
 fn an_inherited_interlock_scope_is_read_on_request() {
-    let base = r#"<Interlock verificationToWaitFor="queued"
+    let base = r#"<Interlock verificationToWaitFor="executing"
         verificationProgressPercentage="50"/>"#;
     let e = read(&doc(base, ""), &[]).err().unwrap();
     assert!(e.contains("interlock-scope:reject rejects it"), "{e}");
@@ -1229,7 +1229,7 @@ fn an_inherited_interlock_scope_is_read_on_request() {
         let il = m.interlock(c).unwrap();
         assert_eq!(
             (il.by.as_str(), il.scope.as_str(), il.wait_for.as_str()),
-            ("/Sat/Base", scope, "queued")
+            ("/Sat/Base", scope, "executing")
         );
         assert_eq!(il.percent, Some(50.0));
     }
@@ -1252,6 +1252,81 @@ fn a_percentage_for_another_stage_is_warned_of() {
     assert_eq!(m.interlock(c).unwrap().percent, Some(100.0));
     let w = m.warnings().join("\n");
     assert!(w.contains("applies only to queued or executing"), "{w}");
+}
+
+#[test]
+fn a_percentage_while_queued_is_refused() {
+    // Contradictory 93, interlock-progress-queued, whose only resolution
+    // is reject (the user, 2026-12-22, suite Q98): a queued command has
+    // no progress to measure, own or inherited, as the suite's
+    // named-interlock-progress-queued has it.
+    let il = r#"<Interlock scopeToSpaceSystem="/Sat"
+        verificationToWaitFor="queued" verificationProgressPercentage="50"/>"#;
+    for (base, cmd) in [("", il), (il, "")] {
+        let e = read(&doc(base, cmd), &[]).err().unwrap();
+        assert!(
+            e.contains("--resolve-open interlock-progress-queued:reject"),
+            "{e}"
+        );
+        assert!(e.contains("tcs-xtce has no reading of it"), "{e}");
+        assert!(e.contains("(contradictory 93)"), "{e}");
+        // tcs-xtce 0 took it as given, which no reading gives.
+        let pin = "interlock-progress-queued:tcsxtce-0";
+        assert!(read(&doc(base, cmd), &[pin]).is_err());
+    }
+    // Without the percentage, or at executing, it is read.
+    let plain = r#"<Interlock scopeToSpaceSystem="/Sat"
+        verificationToWaitFor="queued"/>"#;
+    assert!(read(&doc("", plain), &[]).is_ok());
+    let executing = il.replace("queued", "executing");
+    let (m, c) = read(&doc("", &executing), &[]).unwrap();
+    assert_eq!(m.interlock(c).unwrap().percent, Some(50.0));
+}
+
+#[test]
+fn a_negative_time_out_or_suspense_time_is_refused() {
+    // Undefined 190, negative-duration, whose only resolution is reject
+    // (the user, 2026-12-22, suite Q160), as the suite's
+    // named-negative-timeout and named-negative-suspense have it.
+    let constraint = |d: &str| {
+        format!(
+            r#"<TransmissionConstraintList>
+            <TransmissionConstraint timeOut="{d}">
+              <Comparison parameterRef="/Sat/T" value="1"/>
+            </TransmissionConstraint></TransmissionConstraintList>"#
+        )
+    };
+    let suspend = |d: &str| {
+        format!(
+            r#"<ParametersToSuspendAlarmsOnSet>
+            <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+              suspenseTime="{d}"/>
+            </ParametersToSuspendAlarmsOnSet>"#
+        )
+    };
+    for (cmd, attr) in [
+        (constraint("-PT5S"), "timeOut"),
+        (suspend("-PT5S"), "suspenseTime"),
+        (suspend("-P1D"), "suspenseTime"),
+    ] {
+        let e = read(&doc("", &cmd), &[]).err().unwrap();
+        assert!(e.contains(&format!("its {attr} ")), "{e}");
+        assert!(e.contains("--resolve-open negative-duration:reject"), "{e}");
+        assert!(e.contains("tcs-xtce has no reading of it"), "{e}");
+        assert!(e.contains("(undefined 190)"), "{e}");
+        // tcs-xtce 0 took it as given, which no reading gives.
+        let pin = "negative-duration:tcsxtce-0";
+        assert!(read(&doc("", &cmd), &[pin]).is_err());
+    }
+    // An inherited one too.
+    assert!(read(&doc(&constraint("-PT5S"), ""), &[]).is_err());
+    // Zero, a negative zero among them, and a positive one are read.
+    for d in ["PT0S", "-PT0S", "-PT0.000S", "PT5S"] {
+        let (m, c) = read(&doc("", &constraint(d)), &[]).unwrap();
+        assert_eq!(m.constraints(c)[0].time_out.as_ref().unwrap().text, d);
+        let (m, c) = read(&doc("", &suspend(d)), &[]).unwrap();
+        assert_eq!(m.alarm_suspensions(c)[0].time.text, d);
+    }
 }
 
 #[test]
