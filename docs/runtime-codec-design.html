@@ -444,6 +444,11 @@ with <tt class="docutils literal">InputView</tt> reaching an array's elements an
 members. C reads the same through <tt class="docutils literal">xtce_dyn_inputs_*</tt> and
 <tt class="docutils literal">xtce_dyn_input_*</tt>, each returning a result; Python's callable gets
 keyword arguments, a list for an array and a dict for an aggregate.
+A criterion's, <tt class="docutils literal">CustomAlarm</tt>'s and checksum's closure returns an
+<tt class="docutils literal">Option</tt> and a stream's DecodingAlgorithm a <tt class="docutils literal">bool</tt>, which says it
+can't answer: that is the error <tt class="docutils literal">CriterionFailed</tt>, <tt class="docutils literal">AlarmFailed</tt>,
+<tt class="docutils literal">ChecksumFailed</tt> or <tt class="docutils literal">DecodeFailed</tt>, naming the algorithm, as the
+generated code gives it, never a value put in its place.
 A checksum's, transform's or stream algorithm's closure is given
 <tt class="docutils literal">&amp;Inputs</tt> too, first, where its algorithm's <tt class="docutils literal">InputSet</tt> has inputs:
 <tt class="docutils literal"><span class="pre">Algorithm::checksum_in</span></tt>, <tt class="docutils literal">binary_from_in</tt>, <tt class="docutils literal">binary_to_in</tt>,
@@ -657,8 +662,10 @@ CustomStream's DecodingAlgorithm and an InvertAlgorithm are set with
 <tt class="docutils literal">set_algorithm</tt> like any other function. <tt class="docutils literal"><span class="pre">Deframer::push</span></tt> gives
 each frame, whose container <tt class="docutils literal"><span class="pre">Mission::stream_container</span></tt> names, and
 returns a <tt class="docutils literal">StreamError</tt> when an InvertAlgorithm, of the stream or of
-one feeding it, gives no answer or one that is neither 0 nor 1: the
-runtime's <tt class="docutils literal">InvertError</tt> and how many streams back it arose, which
+one feeding it, gives no answer or one that is neither 0 nor 1, or a
+DecodingAlgorithm can't decode its bytes: a <tt class="docutils literal">StreamFault</tt>, the
+runtime's <tt class="docutils literal">InvertError</tt> or <tt class="docutils literal">Decode</tt>, and how many streams back it
+arose, which
 <tt class="docutils literal"><span class="pre">Deframer::describe</span></tt> and <tt class="docutils literal">write_error</tt> turn into the message
 naming the stream and the algorithm. The push stops there, taking
 none of the rest of its bytes. <tt class="docutils literal"><span class="pre">OwnedDeframer::push_or_restore</span></tt>

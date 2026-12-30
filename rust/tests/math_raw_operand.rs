@@ -196,12 +196,14 @@ int main(void) {
 	static const uint8_t packet[2] = {5, 9};
 	sat_P p;
 	xtce_pk_output o[2];
+	size_t n = 0;
 	int i;
 	sat_hook_kept = kept;
 	if (sat_P_decode(&p, packet, sizeof packet, NULL) != 0)
 		return 1;
 	printf("%g %g", p.x, p.y);
-	sat_P_algorithms(&p, o);
+	if (sat_P_algorithms(&p, o, &n, NULL) != 0 || n != 2)
+		return 1;
 	for (i = 0; i < 2; i++)
 		printf(" %s=%g", o[i].present ? o[i].name : "-", o[i].value);
 	printf("\n");
@@ -263,6 +265,7 @@ fn the_generated_rust_gives_an_algorithm_the_raw_value() {
     assert_eq!((p.x, p.y), (10.0, 4.0));
     let got: Vec<String> = p
         .algorithms()
+        .unwrap()
         .as_slice()
         .iter()
         .map(|o| format!("{}={:?}", o.name, o.value))
@@ -279,6 +282,7 @@ fn the_generated_rust_gives_no_output_without_raw_values() {
     p.raw_values = None;
     let got: Vec<String> = p
         .algorithms()
+        .unwrap()
         .as_slice()
         .iter()
         .map(|o| format!("{}={:?}", o.name, o.value))

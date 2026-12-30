@@ -58,7 +58,13 @@ int main(void)
 			++failures;
 			continue;
 		}
-		size_t n = sat_P_algorithms(&p, out);
+		size_t n = 0;
+		if (sat_P_algorithms(&p, out, &n, &err) != XTCE_PK_OK) {
+			fprintf(stderr, "undefined_arithmetic_test: %zu: "
+				"algorithms failed with %d\n", i, err.code);
+			++failures;
+			continue;
+		}
 		xtce_pk_describe_outputs(out, n, got, sizeof got);
 		if (strcmp(got, WANT[i]) != 0) {
 			fprintf(stderr, "undefined_arithmetic_test: %zu: "

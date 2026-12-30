@@ -66,7 +66,7 @@ fn the_generated_rust_gives_the_binary_values_alarm() {
             let p = ba::P::decode(data).unwrap();
             assert_eq!(p.b, data[1..]);
             let mut out = Alarms::<{ ba::P::ALARMS }>::new();
-            p.alarms(&mut out);
+            p.alarms(&mut out).unwrap();
             level_of(&out)
         })
         .collect();
@@ -81,7 +81,7 @@ fn the_generated_fixed_rust_gives_the_binary_values_alarm() {
             let p = ba_fixed::P::decode(data).unwrap();
             assert_eq!(&*p.b, &data[1..]);
             let mut out = Alarms::<{ ba_fixed::P::ALARMS }>::new();
-            p.alarms(&mut out);
+            p.alarms(&mut out).unwrap();
             level_of(&out)
         })
         .collect();
@@ -95,8 +95,9 @@ const C_MAIN: &str = r#"int main(void) {
 	for (int i = 0; i < 3; ++i) {
 		sat_P p;
 		xtce_pk_alarm a[sat_P_ALARMS];
+		size_t n = 0;
 		if (sat_P_decode(&p, packets[i], sizeof packets[i], NULL) != 0
-		    || sat_P_alarms(&p, a) != 1)
+		    || sat_P_alarms(&p, a, &n, NULL) != 0 || n != 1)
 			return 1;
 		printf("%d\n", a[0].level);
 	}

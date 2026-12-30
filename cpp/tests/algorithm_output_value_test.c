@@ -84,7 +84,14 @@ int main(void)
 			++failures;
 			continue;
 		}
-		size_t n = sat_P_algorithms(&p, out);
+		size_t n = 0;
+		if (sat_P_algorithms(&p, out, &n, &err) != XTCE_PK_OK) {
+			fprintf(stderr, "algorithm_output_value_test: X=%u: "
+				"algorithms failed with %d\n", XS[i],
+				err.code);
+			++failures;
+			continue;
+		}
 		xtce_pk_describe_outputs(out, n, got, sizeof got);
 		if (strcmp(got, WANT[i]) != 0) {
 			fprintf(stderr, "algorithm_output_value_test: X=%u: "

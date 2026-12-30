@@ -137,6 +137,26 @@ pub const XTCE_PK_INVERT_FAILED: c_int = 33;
 /// algorithm, `bits` the bit or level it was given and `word` its
 /// answer.
 pub const XTCE_PK_INVERT_ANSWER: c_int = 34;
+/// A custom algorithm in a criterion reported that it can't say whether
+/// the criterion holds (its C function returned false): `field` names the
+/// algorithm.
+pub const XTCE_PK_CRITERION_FAILED: c_int = 35;
+/// A value's custom alarm algorithm reported that it can't give a level
+/// (its C function returned false): `field` names the value and `detail`
+/// the algorithm.
+pub const XTCE_PK_ALARM_FAILED: c_int = 36;
+/// A value's custom alarm algorithm gave a level above 5, severe, which
+/// is no alarm level: `field` names the value, `detail` the algorithm and
+/// `bits` the level it gave.
+pub const XTCE_PK_ALARM_LEVEL: c_int = 37;
+/// A checksum's custom algorithm reported that it can't compute the
+/// checksum (its C function returned false): `field` names the checksum
+/// field and `detail` the algorithm.
+pub const XTCE_PK_CHECKSUM_FAILED: c_int = 38;
+/// A CustomStream's DecodingAlgorithm reported that it can't decode the
+/// bytes it was given (its C function returned false), which stopped the
+/// stream: `field` names the stream and `detail` the algorithm.
+pub const XTCE_PK_DECODE_FAILED: c_int = 39;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -152,14 +172,18 @@ pub struct xtce_pk_error {
     /// out, the include condition an Undecodable can't test, why an
     /// Unformattable's value can't be shown, the operation an Undefined
     /// applies, the canonical text of the value a Changed's field must
-    /// have, the parameter a NoValueYet's condition reads, or the
-    /// InvertAlgorithm of an InvertFailed or an InvertAnswer, a string
-    /// constant, or NULL.
+    /// have, the parameter a NoValueYet's condition reads, the
+    /// InvertAlgorithm of an InvertFailed or an InvertAnswer, the custom
+    /// algorithm of an AlarmFailed, an AlarmLevel or a ChecksumFailed, or
+    /// the DecodingAlgorithm of a DecodeFailed, a string constant, or
+    /// NULL.
     pub detail: Name,
     /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; for
     /// `XTCE_PK_SHORT_ARRAY`, the place of the element assigned, counted
     /// from 0; for `XTCE_PK_INVERT_FAILED` and `XTCE_PK_INVERT_ANSWER`,
-    /// the bit or level the InvertAlgorithm was given; 0 for the others.
+    /// the bit or level the InvertAlgorithm was given; for
+    /// `XTCE_PK_ALARM_LEVEL`, the level the algorithm gave; 0 for the
+    /// others.
     pub bits: usize,
     /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
     /// data in; for `XTCE_PK_SHORT_ARRAY`, the elements the array has;
@@ -365,6 +389,21 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::InvertAnswer {
             stream, algorithm, ..
         } => (XTCE_PK_INVERT_ANSWER, stream, Some(algorithm)),
+        PacketError::CriterionFailed { algorithm } => {
+            (XTCE_PK_CRITERION_FAILED, algorithm, None)
+        }
+        PacketError::AlarmFailed { field, algorithm } => {
+            (XTCE_PK_ALARM_FAILED, field, Some(algorithm))
+        }
+        PacketError::AlarmLevel {
+            field, algorithm, ..
+        } => (XTCE_PK_ALARM_LEVEL, field, Some(algorithm)),
+        PacketError::ChecksumFailed { field, algorithm } => {
+            (XTCE_PK_CHECKSUM_FAILED, field, Some(algorithm))
+        }
+        PacketError::DecodeFailed { stream, algorithm } => {
+            (XTCE_PK_DECODE_FAILED, stream, Some(algorithm))
+        }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -501,6 +540,11 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_NO_VALUE_YET => c!("NoValueYet"),
         XTCE_PK_INVERT_FAILED => c!("InvertFailed"),
         XTCE_PK_INVERT_ANSWER => c!("InvertAnswer"),
+        XTCE_PK_CRITERION_FAILED => c!("CriterionFailed"),
+        XTCE_PK_ALARM_FAILED => c!("AlarmFailed"),
+        XTCE_PK_ALARM_LEVEL => c!("AlarmLevel"),
+        XTCE_PK_CHECKSUM_FAILED => c!("ChecksumFailed"),
+        XTCE_PK_DECODE_FAILED => c!("DecodeFailed"),
         _ => c!("Unknown"),
     }
 }
@@ -590,6 +634,27 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             algorithm: e.detail.map_or("", |d| d.to_str()),
             given: u8::try_from(e.bits).unwrap_or(u8::MAX),
             answer: u8::try_from(e.word).unwrap_or(u8::MAX),
+        },
+        XTCE_PK_CRITERION_FAILED => {
+            PacketError::CriterionFailed { algorithm: field }
+        }
+        XTCE_PK_ALARM_FAILED => PacketError::AlarmFailed {
+            field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+        },
+        // A C alarm function gives a byte.
+        XTCE_PK_ALARM_LEVEL => PacketError::AlarmLevel {
+            field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+            level: u8::try_from(e.bits).unwrap_or(u8::MAX),
+        },
+        XTCE_PK_CHECKSUM_FAILED => PacketError::ChecksumFailed {
+            field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+        },
+        XTCE_PK_DECODE_FAILED => PacketError::DecodeFailed {
+            stream: field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
         },
         _ => return None,
     })
@@ -753,7 +818,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 34] = [
+        const MAPPED: [&str; 39] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -788,6 +853,11 @@ mod tests {
             "NoValueYet",
             "InvertFailed",
             "InvertAnswer",
+            "CriterionFailed",
+            "AlarmFailed",
+            "AlarmLevel",
+            "ChecksumFailed",
+            "DecodeFailed",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

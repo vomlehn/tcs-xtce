@@ -664,6 +664,38 @@ impl Mission {
                         )
                         .unwrap_or(Ok(()))
                     }
+                    // A custom algorithm that failed is named by the
+                    // detail; a criterion's is the message's subject.
+                    (PacketError::CriterionFailed { .. }, _) => {
+                        let alg = self.plan.name(c.detail);
+                        crate::packet::write_error_message_as(
+                            c.error.kind(),
+                            alg,
+                            "",
+                            [&0, &0],
+                            spelling,
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
+                    }
+                    (
+                        PacketError::AlarmFailed { .. }
+                        | PacketError::AlarmLevel { .. }
+                        | PacketError::ChecksumFailed { .. },
+                        _,
+                    ) => {
+                        let alg = self.plan.name(c.detail);
+                        let (bits, word) = c.error.numbers();
+                        crate::packet::write_error_message_as(
+                            c.error.kind(),
+                            name,
+                            alg,
+                            [&bits, &word],
+                            spelling,
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
+                    }
                     // The message names the item as the document does,
                     // in place of the placeholder the error holds; a
                     // setting it names is in the caller's front end's
@@ -4804,12 +4836,18 @@ impl Mission {
     ///               document gives it, not generated code's identifier),
     ///               in order, and whether its condition holds: `None`
     ///               when the field or a value the condition reads is
-    ///               absent. Nothing is called if the last unpacking
+    ///               absent, or when the condition can't be evaluated (see
+    ///               Errors). Nothing is called if the last unpacking
     ///               failed.
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; Packet, with the
+    /// error `CriterionFailed` naming the field and the algorithm, when a
+    /// custom algorithm in a field's condition, or in the condition of a
+    /// field it withholds, reports that it can't say whether its criterion
+    /// holds: that field is given `None`, and the others are still
+    /// evaluated and given, the error naming the first.
     pub fn validity(
         &self,
         scratch: &Scratch,
@@ -4824,7 +4862,8 @@ impl Mission {
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 &mut f,
-            );
+            )
+            .map_err(|e| self.fault_error(e))?;
         }
         Ok(())
     }
@@ -4845,7 +4884,9 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; Packet, as
+    /// [`Mission::validity`] says, when a custom algorithm in a condition
+    /// can't say whether it holds: that field is `Unjudged`.
     pub fn judge(&self, scratch: &mut Scratch) -> Result<(), RunError> {
         if scratch.mission != self.id {
             return Err(RunError::Foreign);
@@ -4876,7 +4917,8 @@ impl Mission {
                     None => {}
                 }
             },
-        );
+        )
+        .map_err(|e| self.fault_error(e))?;
         Ok(())
     }
 
@@ -4930,7 +4972,16 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; Packet, naming the
+    /// first value that can't be judged, when a custom algorithm fails. A
+    /// value whose custom alarm algorithm's function gives no level
+    /// (`AlarmFailed`) or one above 5, severe (`AlarmLevel`), or one of
+    /// whose criteria (an alarm context's or condition's, or a
+    /// ValidityCondition) has a custom algorithm that can't say whether
+    /// it holds (`CriterionFailed`), is given to `f` with no level, and
+    /// the error, naming the value and the algorithm, is returned once
+    /// the others are judged and given; a custom alarm whose function
+    /// isn't set gives level 0, normal.
     pub fn alarms(
         &self,
         scratch: &Scratch,
@@ -4941,17 +4992,36 @@ impl Mission {
         }
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
-            // Without a monitor, no change range is judged, so none
-            // fails.
-            let _ = alarms::levels(
+            // Without a monitor, no change range is judged; a custom
+            // algorithm may fail.
+            alarms::levels(
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
                 false,
                 &mut f,
-            );
+            )
+            .map_err(|e| self.fault_error(e))?;
         }
         Ok(())
+    }
+
+    /// Gives the error of a value whose alarm level or validity can't be
+    /// given, naming the value and any custom algorithm that failed.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - Why it can't be given.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    fn fault_error(&self, e: alarms::Fault<'_>) -> RunError {
+        RunError::Packet(CodecError {
+            error: e.error,
+            field: self.plan.name_id(e.name),
+            detail: e.hook.map_or(interp::NO_DETAIL, |h| self.plan.hook_id(h)),
+        })
     }
 
     /// Evaluates the alarms of the values of the packet last unpacked into
@@ -4983,8 +5053,10 @@ impl Mission {
     /// percent-change-baseline-zero:error`. That value is given to `f`
     /// with no level; its sample is recorded but not counted toward
     /// minViolations; and the packet's other values are still judged and
-    /// given to `f` with their levels. When more than one
-    /// value can't be judged, the error names the first.
+    /// given to `f` with their levels; and as [`Mission::alarms`] says,
+    /// when a custom algorithm fails, the sample then neither recorded
+    /// nor counted. When more than one value can't be judged, the error
+    /// names the first.
     pub fn monitor_alarms(
         &self,
         scratch: &Scratch,
@@ -5005,13 +5077,7 @@ impl Mission {
                 false,
                 &mut f,
             );
-            if let Err(name) = got {
-                return Err(RunError::Packet(CodecError {
-                    error: PacketError::PercentOfZero { field: "field" },
-                    field: self.plan.name_id(name),
-                    detail: interp::NO_DETAIL,
-                }));
-            }
+            got.map_err(|e| self.fault_error(e))?;
         }
         Ok(())
     }
@@ -5059,15 +5125,10 @@ impl Mission {
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         self.gather_fields(n, values, &mut ws, &[])?;
-        // Without a monitor, no change range is judged, so none fails.
-        let _ = alarms::levels(
-            n.get(self.plan.recs()),
-            &ws.vals,
-            None,
-            true,
-            &mut f,
-        );
-        Ok(())
+        // Without a monitor, no change range is judged; a custom
+        // algorithm may fail.
+        alarms::levels(n.get(self.plan.recs()), &ws.vals, None, true, &mut f)
+            .map_err(|e| self.fault_error(e))
     }
 
     /// Evaluates the MathAlgorithms and CustomAlgorithms the packet last
@@ -5082,14 +5143,21 @@ impl Mission {
     ///               absent, or a custom algorithm's function isn't set
     ///               or gives none, or, under `--resolve-open
     ///               withheld-input:skip`, an input is withheld (see
-    ///               `validity-effect:withhold`); a value of the
+    ///               `validity-effect:withhold`), or whether an input is
+    ///               withheld can't be said (see Errors); a value of the
     ///               output parameter's type, or `Failed`, under
     ///               `--resolve-open algorithm-output:typed`. Nothing is
     ///               called if the last unpacking failed.
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; Packet, with the
+    /// error `CriterionFailed` naming the output and the algorithm, when,
+    /// under `--resolve-open validity-effect:withhold`, a custom algorithm
+    /// in the ValidityCondition of a value an algorithm reads reports that
+    /// it can't say whether its criterion holds: that output is given as
+    /// `Absent`, and the others are still given, the error naming the
+    /// first.
     pub fn derived(
         &self,
         scratch: &Scratch,
@@ -5105,7 +5173,8 @@ impl Mission {
                 &scratch.work.vals,
                 &scratch.outputs,
                 &mut f,
-            );
+            )
+            .map_err(|e| self.fault_error(e))?;
         }
         Ok(())
     }
@@ -5397,6 +5466,16 @@ impl Mission {
     ///
     /// The error.
     fn codec_error(&self, e: CodecError, ws: &Workspace) -> RunError {
+        // A criterion's custom algorithm that can't say is named by the
+        // note its failure left.
+        if let (PacketError::CriterionFailed { .. }, Some(h)) =
+            (&e.error, ws.vals.failed_hook())
+        {
+            return RunError::Packet(CodecError {
+                detail: self.plan.hook_id(h),
+                ..e
+            });
+        }
         if let (PacketError::NoValueYet { .. }, Some(id)) =
             (&e.error, ws.vals.unset_read())
         {

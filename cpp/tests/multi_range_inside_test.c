@@ -36,8 +36,9 @@ static int level(uint8_t x) {
 	xtce_pk_alarm a[mri_P_ALARMS];
 	mri_P p;
 	const uint8_t data[1] = {x};
+	size_t n = 0;
 	if (mri_P_decode(&p, data, sizeof data, &err) != XTCE_PK_OK
-	    || mri_P_alarms(&p, a) != 1)
+	    || mri_P_alarms(&p, a, &n, &err) != XTCE_PK_OK || n != 1)
 		return -1;
 	return a[0].level;
 }

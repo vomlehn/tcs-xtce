@@ -1745,12 +1745,21 @@ pub fn inputs_type(h: &Hook) -> String {
 /// For a kind of hook the parser doesn't make.
 pub fn hook_doc(kind: &str) -> &'static str {
     match kind {
-        "criterion" => "a criterion: whether it holds for the inputs.",
+        "criterion" => {
+            "a criterion: whether it holds for the inputs, or nothing if it \
+             can't say, which is an error naming the algorithm."
+        }
         "algorithm" => "an algorithm: its outputs from the inputs.",
         "alarm" => {
-            "an alarm: the level for the inputs, 0 (normal) to 5 (severe)."
+            "an alarm: the level for the inputs, 0 (normal) to 5 (severe), \
+             or nothing if it can't give one; nothing, or a level above 5, \
+             is an error naming the value and the algorithm."
         }
-        "checksum" => "a checksum: the value of a range of the packet's bits.",
+        "checksum" => {
+            "a checksum: the value of a range of the packet's bits, or \
+             nothing if it can't compute it, which is an error naming the \
+             field and the algorithm."
+        }
         "binary_from" => {
             "a transform: how many of the bytes given it takes and the bytes \
              it makes of them, or nothing if it can't."
@@ -2830,41 +2839,87 @@ pub fn mark(i: i64) -> String {
 pub type Place<'a> = &'a (dyn Fn(&Shared<Local>) -> String + Sync + 'a);
 
 /// When a packet's or a value's `monitor` method fails: a change range's
-/// change that can't be judged.
+/// change that can't be judged, or one of [`ALARMS_FAIL`].
 pub const MONITOR_FAILS: &str =
     "When a change range's change is a percentage of a sample of 0, which \
      can't be judged under --resolve-open percent-change-baseline-zero:error \
-     (PercentOfZero, naming the value; the first, when more than one can't \
-     be judged): that value has no level, and its sample is recorded but \
-     not counted, while the other values are still judged and their levels \
-     given.";
+     (PercentOfZero, naming the value): that value has no level, and its \
+     sample is recorded but not counted; or when the function of a custom \
+     algorithm the alarms use fails, as for `alarms`: that value has no \
+     level. The first error, when more than one value fails, is returned \
+     once the other values are judged and their levels given.";
+
+/// When a packet's `alarms` method fails: a custom alarm algorithm's
+/// function that gives no level, or one that is no level, or a custom
+/// algorithm in a criterion that gives no answer.
+pub const ALARMS_FAIL: &str =
+    "When the function of a value's custom alarm algorithm reports that it \
+     can't give a level (AlarmFailed), or gives one above 5, severe \
+     (AlarmLevel), each naming the value and the algorithm, or when the \
+     function of a custom algorithm in an alarm's context or condition, or \
+     in a ValidityCondition the alarm reads, reports that it can't say \
+     whether it holds (CriterionFailed, naming the algorithm); the first, \
+     when more than one fails: that value has no level, while the other \
+     values are still judged and their levels given. A custom alarm whose \
+     function isn't set gives level 0, normal.";
+
+/// When a packet's `validity` or `algorithms` method fails: a custom
+/// algorithm in a criterion that gives no answer.
+pub const CRITERIA_FAIL: &str =
+    "CriterionFailed, naming the algorithm, when the function of a custom \
+     algorithm in a ValidityCondition it evaluates reports that it can't \
+     say whether the condition holds.";
+
+/// When a generated Python packet's `alarms` method raises: as
+/// [`ALARMS_FAIL`], with the levels on the exception.
+pub const ALARMS_FAIL_PY: &str =
+    "When the function of a value's custom alarm algorithm returns None, \
+     saying it can't give a level (AlarmFailed), or gives one above 5, \
+     severe (AlarmLevel), each naming the value and the algorithm, or when \
+     the function of a custom algorithm in an alarm's context or \
+     condition, or in a ValidityCondition the alarm reads, returns None, \
+     saying it can't say whether it holds (CriterionFailed, naming the \
+     algorithm); the first, when more than one fails: that value has no \
+     level, while the other values are still judged. The exception's \
+     attribute `levels` holds the list that would have been returned. A \
+     custom alarm whose function isn't set gives level 0, normal; what a \
+     function raises is raised as it is, and a level below 0 or above 255 \
+     is a ValueError.";
 
 /// When a generated Python packet's `monitor` method raises: as
 /// [`MONITOR_FAILS`], with the levels on the exception.
 pub const MONITOR_FAILS_PY: &str =
     "When a change range's change is a percentage of a sample of 0, which \
      can't be judged under --resolve-open percent-change-baseline-zero:error \
-     (PercentOfZero, naming the value; the first, when more than one can't \
-     be judged): that value has no level, and its sample is recorded but \
-     not counted, while the other values are still judged. The exception's \
-     attribute `levels` holds the list that would have been returned.";
+     (PercentOfZero, naming the value): that value has no level, and its \
+     sample is recorded but not counted; or as for `alarms`, when the \
+     function of a custom algorithm the alarms use fails: that value has \
+     no level. The first error, when more than one value fails, is raised \
+     once the other values are judged; the exception's attribute `levels` \
+     holds the list that would have been returned.";
 
-/// What a generated Python `_monitor_<site>` method returns.
+/// What a generated Python `_alarm_<site>` or `_monitor_<site>` method
+/// returns.
 pub const MONITOR_SITE_RETURNS: &str =
-    "None, or the PacketError PercentOfZero of the first of its values \
-     whose change range's change is a percentage of a sample of 0, which \
-     can't be judged under --resolve-open \
-     percent-change-baseline-zero:error: that value has no level, and its \
-     sample is recorded but not counted, while the others are still judged.";
+    "None, or the PacketError of the first of its values that can't be \
+     judged: a change range's change that is a percentage of a sample of \
+     0, which can't be judged under --resolve-open \
+     percent-change-baseline-zero:error (PercentOfZero), whose sample is \
+     recorded but not counted, or a custom algorithm whose function fails \
+     (CriterionFailed, AlarmFailed or AlarmLevel). That value has no \
+     level, while the others are still judged.";
 
 /// What a generated C `_monitor` function returns.
 pub const MONITOR_C_RETURNS: &str =
-    "XTCE_PK_OK, or XTCE_PK_PERCENT_OF_ZERO when a change range's change \
-     is a percentage of a sample of 0, which can't be judged under \
-     --resolve-open percent-change-baseline-zero:error; `err` names the \
-     value, the first when more than one can't be judged. That value's \
-     level is XTCE_PK_ABSENT, and its sample is recorded but not counted, \
-     while the other values are still judged and their levels stored.";
+    "XTCE_PK_OK; XTCE_PK_PERCENT_OF_ZERO when a change range's change is a \
+     percentage of a sample of 0, which can't be judged under \
+     --resolve-open percent-change-baseline-zero:error, `err` naming the \
+     value: that value's level is XTCE_PK_ABSENT, and its sample is \
+     recorded but not counted; or one of the errors of _alarms, when a \
+     custom algorithm the alarms use fails: that value's level is \
+     XTCE_PK_ABSENT. The first error, when more than one value can't be \
+     judged, is returned once the other values are judged and their \
+     levels stored.";
 
 /// The parameters of the generated monitor methods, in Rust and Python.
 pub const MONITOR_PARAMS: [(&str, &str); 2] = [
