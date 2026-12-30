@@ -41,10 +41,13 @@ const TAG: &str = "repeat-back-location";
 /// The readings of the other issues the mission reaches: the Count is the
 /// number of copies (contradictory 15), encoding takes a value for each
 /// copy (ambiguous 107), the gaps the locations leave go unchecked
-/// (undefined 6), and an entry placed from the packet's end over the
-/// entries before it fails with BadPosition (undefined 8).
+/// (undefined 6), an entry placed from the packet's end over the
+/// entries before it fails with BadPosition (undefined 8), and entries
+/// that run past their container's size fail with BadSize (incomplete
+/// 36).
 const OTHERS: &str = "repeat-count:count-all,repeat-encode:each-copy,\
-                      unused-bits:unchecked,overlap:runtime-error";
+                      unused-bits:unchecked,overlap:runtime-error,\
+                      size-overrun:runtime-error";
 
 /// The reading that ends the run of copies at the location.
 const LAST: &str = "repeat-back-location:last-copy";
@@ -623,17 +626,17 @@ fn first_copy_refuses_copies_after_the_end_of_a_container_of_fixed_size() {
     // would be after the container, as for any entry that is.
     let text = one(32, "containerEnd", &fixed(0), &fixed(2), "");
     match try_compile_with(&[&text], &Options::resolving(FIRST)) {
-        Err(Error::Invalid(m)) => {
+        Err(Error::Unsupported(m)) => {
             let m = m.render(Spelling::CommandLine);
             assert!(
                 m.contains(
-                    "entries take 40 bits, more than the container \
-                            size 32"
+                    "its entries take 40 bits in every packet, and its \
+                     SizeInBits is 32"
                 ),
                 "{m}"
             );
         }
-        Err(e) => panic!("{}, not Invalid: {e}", e.class()),
+        Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
         Ok(_) => panic!("read, but the copies end after the container"),
     }
     // Under last-copy the run ends with the container.
