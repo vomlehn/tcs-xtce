@@ -64,6 +64,7 @@ __pycache__/
 /rust/tests/mission/remainder_reflect_*.rs
 /rust/tests/mission/little_endian_*.rs
 /rust/tests/mission/type_width.rs
+/rust/tests/mission/int_float_cal.rs
 /rust/tests/mission/change_unjudged_*.rs
 /rust/tests/mission/percent_change_baseline_*.rs
 /rust/tests/mission/string_leftover_*.rs
@@ -101,6 +102,7 @@ __pycache__/
 /cpp/tests/mission/remainder_reflect.h
 /cpp/tests/mission/little_endian_*.h
 /cpp/tests/mission/type_width.h
+/cpp/tests/mission/int_float_cal.h
 /cpp/tests/mission/string_leftover_*.h
 /cpp/tests/mission/negative_raw.h
 /cpp/tests/mission/forward_given.h

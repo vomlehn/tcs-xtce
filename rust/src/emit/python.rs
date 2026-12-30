@@ -1270,7 +1270,13 @@ impl<'m> Cx<'m> {
                     )
                 };
                 let x = self.raw_checked(vt, &self.keep_float(x), f, false);
-                self.apply_cal(vt.calibrator.as_ref(), &x, f, r.place)
+                let y = self.apply_cal(vt.calibrator.as_ref(), &x, f, r.place);
+                // A calibrated integer type in a float encoding (undefined
+                // 65): rounded as one in an integer encoding is.
+                if vt.kind == "int" {
+                    return self.rounded(vt, &y, f);
+                }
+                y
             }
             Encoding::Xform(e) => {
                 let h = self.bound_hook(
@@ -1412,6 +1418,27 @@ impl<'m> Cx<'m> {
         format!("{}({})", ident(vt), parts.join(", "))
     }
 
+    /// Gives the expression that rounds a calibrated integer's
+    /// engineering value to the integer its type holds, as
+    /// `--resolve-open calibrated-rounding` says (undefined 14).
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The integer's type.
+    /// * `y`  - The expression for the engineering value, a float.
+    /// * `f`  - The field's name, as a Python string literal, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn rounded(&self, vt: &VType, y: &str, f: &str) -> String {
+        let (lo, lim) = eng_bounds(Lang::Python, vt);
+        format!(
+            "pk.round_to_int({y}, {lo}, {lim}, {f}, {})",
+            self.round_mode(vt)
+        )
+    }
+
     /// Gives the expression reading a value with an integer encoding.
     ///
     /// # Arguments
@@ -1457,11 +1484,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(Lang::Python, vt);
-                format!(
-                    "pk.round_to_int({y}, {lo}, {lim}, {f}, {})",
-                    self.round_mode(vt)
-                )
+                self.rounded(vt, &y, f)
             }
             IntRole::Signed | IntRole::Unsigned => signed(raw),
             IntRole::Enum => {
@@ -1575,19 +1598,9 @@ impl<'m> Cx<'m> {
                         if !invertible(vt) {
                             return not_inv();
                         }
-                        // Python's int holds any value; one the field's
-                        // type doesn't hold, such as a negative value of
-                        // an unsigned type, would be written as a raw value
-                        // that decodes to another.
-                        let (lo, lim) =
-                            tcsxtce_parse::compile::types::eng_limits(vt);
-                        let eng = format!(
-                            "float((_eng := {x}, pk.allowed(_eng, {lo} <= \
-                             _eng < {lim}, \"OutOfRange\", {f}))[1])"
-                        );
                         let y = self.invert_cal(
                             vt.calibrator.as_ref(),
-                            &eng,
+                            &allowed_eng(vt, x, f),
                             f,
                             r.place,
                             vt.refuse_inverse,
@@ -1641,9 +1654,16 @@ impl<'m> Cx<'m> {
                 if !invertible(vt) {
                     return not_inv();
                 }
+                // A calibrated integer type in a float encoding (undefined
+                // 65), checked and taken back as a float.
+                let v = if vt.kind == "int" {
+                    allowed_eng(vt, x, f)
+                } else {
+                    x.to_string()
+                };
                 let y = self.invert_cal(
                     vt.calibrator.as_ref(),
-                    x,
+                    &v,
                     f,
                     r.place,
                     vt.refuse_inverse,
@@ -6156,4 +6176,27 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             self.copied.remove(&en.local);
         }
     }
+}
+
+/// Gives the expression for a calibrated integer's value as a float, to
+/// be taken back through its calibrator, refusing a value its type
+/// doesn't hold: Python's int holds any value, and one the type doesn't
+/// hold, such as a negative value of an unsigned type, would be written
+/// as a raw value that decodes to another.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+/// * `x`  - The expression for the value.
+/// * `f`  - The field's name, as a Python string literal, for errors.
+///
+/// # Returns
+///
+/// The expression.
+fn allowed_eng(vt: &VType, x: &str, f: &str) -> String {
+    let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
+    format!(
+        "float((_eng := {x}, pk.allowed(_eng, {lo} <= _eng < {lim}, \
+         \"OutOfRange\", {f}))[1])"
+    )
 }

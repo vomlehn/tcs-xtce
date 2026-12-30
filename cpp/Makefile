@@ -265,6 +265,20 @@ $(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The codecs of tests/mission/int-float-cal.xtce, generated with
+# --resolve-open calibrated-rounding:half-away and
+# calibrator-inverse:invert.
+IFC_DEPS := tests/mission/int_float_cal.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/int_float_cal_test: tests/int_float_cal_test.c $(IFC_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/int_float_cal_test_cxx: tests/int_float_cal_test.c $(IFC_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
 # The codecs of tests/mission/repeat-encode.xtce, generated with
 # --resolve-open repeat-encode:each-copy and repeat-encode:same-value
 # (ambiguous 107): REP_EACH and REP_SAME choose the header.
@@ -604,6 +618,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/remainder_reflect_test $(BUILD)/remainder_reflect_test_cxx \
       $(BUILD)/little_endian_crc_test $(BUILD)/little_endian_crc_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
+      $(BUILD)/int_float_cal_test $(BUILD)/int_float_cal_test_cxx \
       $(BUILD)/repeat_each_test $(BUILD)/repeat_each_test_cxx \
       $(BUILD)/repeat_same_test $(BUILD)/repeat_same_test_cxx \
       $(BUILD)/nul_width_test $(BUILD)/nul_width_test_cxx \
@@ -654,6 +669,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/little_endian_crc_test_cxx
 	$(BUILD)/type_width_test
 	$(BUILD)/type_width_test_cxx
+	$(BUILD)/int_float_cal_test
+	$(BUILD)/int_float_cal_test_cxx
 	$(BUILD)/repeat_each_test
 	$(BUILD)/repeat_each_test_cxx
 	$(BUILD)/repeat_same_test

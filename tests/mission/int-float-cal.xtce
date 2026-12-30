@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Integer types held in a FloatDataEncoding with a calibrator, which
+     tcs-xtce reads as an integer type in an IntegerDataEncoding with a
+     calibrator is read (undefined 65; the user, 2026-12-29): decoding
+     calibrates the float the encoding holds and rounds the result to an
+     integer, as calibrated-rounding says (undefined 14); encoding takes
+     the integer back through the calibrator, as calibrator-inverse:invert
+     says (undefined 158), and the float encoding holds the result. The
+     Makefile generates its Rust and C with calibrated-rounding:half-away
+     and calibrator-inverse:invert (mk/int-float-cal.mk);
+     rust/tests/int_float_cal.rs tests the Rust, generates the Python and
+     reads the mission into the run-time codec itself, and
+     cpp/tests/int_float_cal_test.c tests the C.
+
+     Container P holds M, an unsigned byte, then A, B and C, each a signed
+     16-bit integer type held as a 32-bit float. A's float is IEEE 754
+     and B's MILSTD_1750A, each calibrated by 1 + 2x: a raw 0.75 is 2.5,
+     which half away from zero is 3, and 3 is held as a raw 1.0. C's
+     float is IEEE 754, calibrated by 10x where M is 1, by its
+     ContextCalibratorList, and by 1 + 2x otherwise: a raw 0.25 is 2.5
+     where M is 1, and 1.5 otherwise, each rounded to an integer.
+
+     Container Q holds D, an unsigned 8-bit integer type held as a 32-bit
+     IEEE 754 float calibrated by 1 + 2x: a raw 200.0 is 401, more than
+     the type holds. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="IntFloat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false" sizeInBits="8">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="Ieee" signed="true" sizeInBits="16">
+        <FloatDataEncoding sizeInBits="32">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </IntegerParameterType>
+      <IntegerParameterType name="Mil" signed="true" sizeInBits="16">
+        <FloatDataEncoding sizeInBits="32" encoding="MILSTD_1750A">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </IntegerParameterType>
+      <IntegerParameterType name="Ctx" signed="true" sizeInBits="16">
+        <FloatDataEncoding sizeInBits="32">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+          <ContextCalibratorList>
+            <ContextCalibrator>
+              <ContextMatch>
+                <Comparison parameterRef="M" value="1"/>
+              </ContextMatch>
+              <Calibrator>
+                <PolynomialCalibrator>
+                  <Term coefficient="10" exponent="1"/>
+                </PolynomialCalibrator>
+              </Calibrator>
+            </ContextCalibrator>
+          </ContextCalibratorList>
+        </FloatDataEncoding>
+      </IntegerParameterType>
+      <IntegerParameterType name="Small" signed="false" sizeInBits="8">
+        <FloatDataEncoding sizeInBits="32">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="U8"/>
+      <Parameter name="A" parameterTypeRef="Ieee"/>
+      <Parameter name="B" parameterTypeRef="Mil"/>
+      <Parameter name="C" parameterTypeRef="Ctx"/>
+      <Parameter name="D" parameterTypeRef="Small"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="B"/>
+          <ParameterRefEntry parameterRef="C"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Q">
+        <EntryList>
+          <ParameterRefEntry parameterRef="D"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
