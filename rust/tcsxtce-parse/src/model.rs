@@ -4498,11 +4498,19 @@ pub struct Seek {
     /// the end of its container or from the entry after it, or the size
     /// of a container or a gap that it goes back over.
     pub dists: Vec<DynSize>,
+    /// Whether it places an entry located from the next entry back from
+    /// where the next entry's place puts that entry, by the entry's size
+    /// and a distance that can't be negative, where values give the size
+    /// or the distance: the entry then ends no further on than the next
+    /// place from the same Mark, the next entry's, which so can't lie
+    /// over it. Checking for overlap uses it; decoding and encoding
+    /// don't.
+    pub before_next: bool,
 }
 value_record!(
     Seek,
     "Seek",
-    [from_start, offset, back, ahead, spans, dists]
+    [from_start, offset, back, ahead, spans, dists, before_next]
 );
 
 impl Seek {
@@ -4524,6 +4532,7 @@ impl Seek {
             ahead: false,
             spans: Vec::new(),
             dists: Vec::new(),
+            before_next: false,
         }
     }
 

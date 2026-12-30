@@ -269,8 +269,8 @@ fn entries_after_one_located_from_the_end_fit_before_it() {
     assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
 }
 
-/// Gives a mission whose packet P holds `entries`, with parameters N, A
-/// and B of 8 bits and Text, a string ended by a zero byte, and no other
+/// Gives a mission whose packet P holds `entries`, with parameters N, A,
+/// B and D of 8 bits and Text, a string ended by a zero byte, and no other
 /// container: [`doc`]'s Rec, an entry
 /// located from its end after another, is refused under overlap:reject.
 ///
@@ -297,6 +297,7 @@ fn bytes_doc(entries: &str) -> String {
           <Parameter name="N" parameterTypeRef="U8"/>
           <Parameter name="A" parameterTypeRef="U8"/>
           <Parameter name="B" parameterTypeRef="U8"/>
+          <Parameter name="D" parameterTypeRef="U8"/>
           <Parameter name="Text" parameterTypeRef="S"/>
         </ParameterSet>
         <ContainerSet>
@@ -630,7 +631,11 @@ fn an_entry_a_value_places_back_from_one_at_the_end_fails_on_overlap() {
     let text = bytes_doc(
         &(N.to_string() + &by_n("A", "nextEntry") + &from_end("B", 0)),
     );
-    for overlap in ["overwrite", "runtime-error"] {
+    // reject refused the document for the gap N gives between A and B,
+    // which can't be negative, as a value that would make it so fails
+    // with BadSize; overlap doesn't cover a nextEntry location a value
+    // gives (the user's decision Q-200-1, 2026-12-30).
+    for overlap in ["reject", "overwrite", "runtime-error"] {
         let m = read(&text, &format!("overlap:{overlap}")).unwrap();
         let data = [8, 0x11, 0, 0x22];
         let (got, packed) = round_trip(&m, &data, "A").unwrap();
@@ -639,12 +644,6 @@ fn an_entry_a_value_places_back_from_one_at_the_end_fails_on_overlap() {
         let e = round_trip(&m, &[8, 0, 0x22], "A").unwrap_err();
         assert!(format!("{e:?}").contains("BadPosition"), "{overlap}: {e:?}");
     }
-    // reject refuses the document for the gap N gives between A and B,
-    // which a value may make negative, and not for A's place from the
-    // end.
-    let why = read(&text, "overlap:reject").unwrap_err();
-    assert!(why.contains("a location in it may place an entry"), "{why}");
-    assert!(!why.contains("from the end of the packet"), "{why}");
 }
 
 #[test]
@@ -1211,4 +1210,171 @@ fn fields_that_fill_the_distance_end_where_the_packet_does() {
     // With a bit of the distance left after Par, the readings differ.
     let why = read(&parity_doc(6), readings).unwrap_err();
     assert!(why.contains("check-span:reject rejects it"), "{why}");
+}
+
+/// Gives A, repeated as many times as N says, located from the next entry
+/// as many bits before it as D gives.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn repeated_by_d() -> String {
+    repeated_at(&xtce::dynamic("D"))
+}
+
+/// Gives A, repeated as many times as N says, located from the next entry.
+///
+/// # Arguments
+///
+/// * `distance` - The XML of the distance: a FixedValue, a DynamicValue.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn repeated_at(distance: &str) -> String {
+    r#"<ParameterRefEntry parameterRef="A">"#.to_string()
+        + r#"<LocationInContainerInBits referenceLocation="nextEntry">"#
+        + distance
+        + "</LocationInContainerInBits><RepeatEntry><Count>"
+        + &xtce::dynamic("N")
+        + "</Count></RepeatEntry></ParameterRefEntry>"
+}
+
+/// Gives A located from the next entry as many bits before it as D
+/// gives, with an IncludeCondition that N is 1, or none.
+///
+/// # Arguments
+///
+/// * `cond` - Whether A has the IncludeCondition.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn a_by_d(cond: bool) -> String {
+    let cond = if cond {
+        r#"<IncludeCondition><Comparison parameterRef="N" value="1"/>"#
+            .to_string()
+            + "</IncludeCondition>"
+    } else {
+        String::new()
+    };
+    r#"<ParameterRefEntry parameterRef="A">"#.to_string()
+        + r#"<LocationInContainerInBits referenceLocation="nextEntry">"#
+        + &xtce::dynamic("D")
+        + "</LocationInContainerInBits>"
+        + &cond
+        + "</ParameterRefEntry>"
+}
+
+/// What overlap:reject says of P when a location in it may place an entry
+/// over bits already placed.
+const OVER_IN_P: &str = "container /Sat/P: a location in it may place an entry";
+
+/// D, an entry located after the entry before it.
+const D: &str = r#"<ParameterRefEntry parameterRef="D"/>"#;
+
+#[test]
+fn overlap_doesnt_cover_a_next_entry_location_a_value_gives() {
+    // A ends D bits before B, at bit 32: a start a value gives, which
+    // overlap doesn't cover (the user's decision Q-200-1, 2026-12-30), and
+    // B, after A, lies over none of A's bits. overlap:reject refused the
+    // document for B's place.
+    let text = bytes_doc(
+        &(N.to_string()
+            + D
+            + &a_by_d(false)
+            + &located("B", "containerStart", 32)),
+    );
+    for overlap in ["reject", "overwrite", "runtime-error"] {
+        let m = read(&text, &format!("overlap:{overlap}")).unwrap();
+        // D 0 puts A at bit 24, D 8 at bit 16.
+        for data in [[0, 0, 0, 0x11, 0x22], [0, 8, 0x11, 0, 0x22]] {
+            let (got, packed) = round_trip(&m, &data, "A").unwrap();
+            assert_eq!(got.as_deref(), Some("Int(17)"), "{overlap}");
+            assert_eq!(packed, data, "{overlap}");
+        }
+        // D 24 puts A over N and D: BadPosition, under every reading.
+        let e = round_trip(&m, &[0, 24, 0x11, 0, 0x22], "A").unwrap_err();
+        assert!(format!("{e:?}").contains("BadPosition"), "{overlap}: {e:?}");
+    }
+}
+
+#[test]
+fn overlap_doesnt_cover_a_conditional_next_entry_location_a_value_gives() {
+    // As overlap_doesnt_cover_a_next_entry_location_a_value_gives, with A
+    // there only when N is 1; when it isn't, B at bit 32 is after N and
+    // D, at a place no value gives.
+    let text = bytes_doc(
+        &(N.to_string()
+            + D
+            + &a_by_d(true)
+            + &located("B", "containerStart", 32)),
+    );
+    let m = read(&text, "overlap:reject").unwrap();
+    let data = [1, 8, 0x11, 0, 0x22];
+    let (got, packed) = round_trip(&m, &data, "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, data);
+    let data = [0, 8, 0, 0, 0x22];
+    let (got, _) = round_trip(&m, &data, "B").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(34)"));
+}
+
+#[test]
+fn a_fixed_place_over_bits_before_a_conditional_entry_is_still_refused() {
+    // When A, under its condition, isn't there, B at bit 8 lies over D,
+    // placed at a fixed place: overlap still covers that.
+    let text = bytes_doc(
+        &(N.to_string()
+            + D
+            + &a_by_d(true)
+            + &located("B", "containerStart", 8)),
+    );
+    let why = read(&text, "overlap:reject").unwrap_err();
+    assert!(why.contains(OVER_IN_P), "{why}");
+}
+
+#[test]
+fn a_fixed_place_over_a_value_placed_entry_is_still_refused() {
+    // A's N copies, whose start N gives, end 8 bits after B starts, at a
+    // negative fixed distance: B lies over A's last copy whatever N is.
+    // Whether overlap covers B there is a question for the user (Q-200-1's
+    // scope); it is kept as it was.
+    let text = bytes_doc(
+        &(N.to_string()
+            + &repeated_at("<FixedValue>-8</FixedValue>")
+            + &located("B", "containerStart", 48)),
+    );
+    let why = read(&text, "overlap:reject").unwrap_err();
+    assert!(why.contains(OVER_IN_P), "{why}");
+}
+
+#[test]
+fn copies_a_value_counts_go_back_from_the_next_entry() {
+    // Under count-extra, N 2 makes three copies of A, ending D bits before
+    // B, at bit 40; N 3 makes four, which would lie over N and D, and
+    // fail with BadPosition. overlap:reject refused the document.
+    let text = bytes_doc(
+        &(N.to_string()
+            + D
+            + &repeated_by_d()
+            + &located("B", "containerStart", 40)),
+    );
+    for overlap in ["reject", "overwrite", "runtime-error"] {
+        let m = read(
+            &text,
+            &format!(
+                "repeat-count:count-extra,repeat-back-location:last-copy,\
+                 overlap:{overlap}"
+            ),
+        )
+        .unwrap();
+        let data = [2, 0, 0x11, 0x12, 0x13, 0x22];
+        let (got, packed) = round_trip(&m, &data, "B").unwrap();
+        assert_eq!(got.as_deref(), Some("Int(34)"), "{overlap}");
+        assert_eq!(packed, data, "{overlap}");
+        let e =
+            round_trip(&m, &[3, 0, 0x11, 0x12, 0x13, 0x22], "B").unwrap_err();
+        assert!(format!("{e:?}").contains("BadPosition"), "{overlap}: {e:?}");
+    }
 }

@@ -8,7 +8,10 @@
     over the entries before it. Where a value gives the distance or the
     entry's size, ``overlap`` doesn't cover the place: decoding a packet
     that puts it over the entries before it fails with ``BadPosition``
-    under every reading, and the document isn't refused for it.
+    under every reading, and the document isn't refused for it. The same
+    holds for an entry located from the next entry whose start a value
+    gives, through the distance or its size; the entry after it, which
+    starts no earlier than it ends, isn't refused for lying over it.
 * -
   - ``overwrite``
   - An entry placed back over bits already placed overwrites them when

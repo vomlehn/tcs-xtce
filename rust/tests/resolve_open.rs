@@ -2243,7 +2243,9 @@ fn overlap() {
     }
     let m = runtime(&doc, "overlap:runtime-error");
     let e = unpacked(&m, "/Sat/P", &[0x12, 0x34], &[], debug).unwrap_err();
-    assert!(e.contains("before the packet start"), "{e}");
+    // B is placed before A's end, not before the packet's start, which
+    // was all the message said.
+    assert!(e.contains("before the end of the entries before it"), "{e}");
 }
 
 /// A container P of X, of C, an 8-bit signed type based on I, a 16-bit
