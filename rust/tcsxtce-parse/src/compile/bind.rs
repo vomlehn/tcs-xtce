@@ -2826,8 +2826,10 @@ impl Compiler<'_> {
                 // Read where it is, the distance's bits of space after it,
                 // and the entry after it no earlier than that.
                 items.remove(at);
-                if let Some(Item::Seek(s)) = next.first_mut() {
-                    s.ahead = true;
+                match next.first_mut() {
+                    Some(Item::Seek(s)) => s.ahead = true,
+                    Some(Item::TailSeek(t)) => t.ahead = true,
+                    _ => {}
                 }
                 if own {
                     items.extend(gap(true));

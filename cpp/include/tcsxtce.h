@@ -801,6 +801,19 @@ int xtce_pk_read_seek_ahead(xtce_pk_reader* r, size_t start, int64_t offset,
  *              packet or the current position, or XTCE_PK_UNUSED. */
 int xtce_pk_read_seek_end(xtce_pk_reader* r, size_t back, const char* f);
 
+/** Moves to `back` bits before the end of the packet, which may be before
+ * the position, so that bits already read are read again: for an entry
+ * located from the end of a packet whose size varies, under the reading
+ * that lets entries overlap.
+ *
+ * @param r     The reader.
+ * @param back  How many bits before the end of the packet to move to.
+ * @param f     The entry being located, for the error.
+ * @return      0, XTCE_PK_BAD_POSITION if that is before the start of the
+ *              packet, or XTCE_PK_UNUSED. */
+int xtce_pk_read_seek_end_back(xtce_pk_reader* r, size_t back,
+			       const char* f);
+
 /** Checks that the packet has `bits` bits left after the position.
  *
  * @param r     The reader.

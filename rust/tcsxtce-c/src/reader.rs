@@ -341,6 +341,27 @@ pub fn xtce_pk_read_seek_end<'a>(
     r.run(f, |b| b.seek_end(back, FIELD))
 }
 
+/// Moves to `back` bits before the end of the packet, which may be before
+/// the position, so that bits already read are read again.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `back` - How many bits before the end of the packet to move to.
+/// * `f`    - The entry being located, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BAD_POSITION` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_seek_end_back<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    back: usize,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.seek_end_back(back, FIELD))
+}
+
 /// Checks that the packet has `bits` bits left after the position.
 ///
 /// # Arguments

@@ -34,13 +34,15 @@ use xtce::{compile_with, Options};
 const FIRST: &str = "container-segment-bits:first-bits,\
                      repeat-count:count-extra,\
                      repeat-back-location:last-copy,\
-                     unused-bits:must-be-zero";
+                     unused-bits:must-be-zero,\
+                     overlap:runtime-error";
 
 /// The reading that leaves the first segment short, with the same others.
 const LAST: &str = "container-segment-bits:last-bits,\
                     repeat-count:count-extra,\
                     repeat-back-location:last-copy,\
-                    unused-bits:must-be-zero";
+                    unused-bits:must-be-zero,\
+                    overlap:runtime-error";
 
 /// The packets of Plain, Ordered and Split under `first-bits`: A = 0xa1,
 /// B = 0xb2, N = 0xc3 and X = 7, or W = 0xabcd, A = 0xef and X = 0x5a.

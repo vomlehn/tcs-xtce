@@ -5954,7 +5954,14 @@ impl Dec<'_, '_, '_> {
                 Item::TailSeek(t) => {
                     let back = tail_back(t, &self.ws.vals)
                         .map_err(at(self.plan, where_))?;
-                    self.r.seek_end(back, F).map_err(at(self.plan, where_))?;
+                    // Back over bits already read, unless it may only
+                    // go ahead.
+                    if t.ahead {
+                        self.r.seek_end(back, F)
+                    } else {
+                        self.r.seek_end_back(back, F)
+                    }
+                    .map_err(at(self.plan, where_))?;
                 }
                 // The packet's last bits, which encoding fills with zeros.
                 Item::TailPad(t) => {

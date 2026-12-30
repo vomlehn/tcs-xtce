@@ -1841,6 +1841,30 @@ impl<'a> BitReader<'a> {
         }
     }
 
+    /// Moves to a position before the end of the packet, which may be
+    /// before the current position, so that bits already read are read
+    /// again: for an entry located from the end of a packet whose size
+    /// varies, under the reading that lets entries overlap.
+    ///
+    /// # Arguments
+    ///
+    /// * `back`  - How many bits before the end of the packet.
+    /// * `field` - The entry's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `BadPosition` if the position is before the packet start.
+    pub fn seek_end_back(
+        &mut self,
+        back: usize,
+        field: &'static str,
+    ) -> Result<()> {
+        match (self.data.len() * 8).checked_sub(back) {
+            Some(p) => self.move_to(p, field),
+            None => Err(PacketError::BadPosition { field }),
+        }
+    }
+
     /// Moves `offset` bits from the current position.
     ///
     /// # Arguments
@@ -11078,6 +11102,27 @@ mod tests {
         }
         assert_eq!(from_signed(-128, 8, TwosComplement, "x"), Ok(0x80));
         assert_eq!(to_signed(u64::MAX, 64, TwosComplement), -1);
+    }
+
+    #[test]
+    fn seeking_from_the_end_goes_back_only_when_asked() {
+        // Two bytes read, then a place 16 bits before the end of three:
+        // back over the second byte.
+        let data = [0x11, 0x22, 0x33];
+        let mut r = BitReader::new(&data);
+        assert_eq!(r.be(16, "x"), Ok(0x1122));
+        assert_eq!(
+            r.seek_end(16, "y"),
+            Err(PacketError::BadPosition { field: "y" })
+        );
+        r.seek_end_back(16, "y").unwrap();
+        assert_eq!(r.be(16, "y"), Ok(0x2233));
+        // Before the packet's start, it fails either way.
+        let mut r = BitReader::new(&data);
+        assert_eq!(
+            r.seek_end_back(32, "y"),
+            Err(PacketError::BadPosition { field: "y" })
+        );
     }
 
     #[test]

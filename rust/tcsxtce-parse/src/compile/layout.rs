@@ -1408,6 +1408,19 @@ pub(crate) fn partial_binary_in(
     None
 }
 
+/// How a packet's entries may overlap, as [`may_overlap`] finds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Overlap {
+    /// A location from the start of a container, the previous entry or
+    /// the next may place an entry back over bits already placed.
+    Location,
+    /// An entry located from the end of a packet whose size varies, with
+    /// bits placed before it, lies over them in a packet too short to
+    /// hold both: the packet's end, which places it, is known only from
+    /// the packet.
+    PacketEnd,
+}
+
 /// Says whether a packet's entries may overlap: whether a location the
 /// `overlap` issue governs may place an entry before the furthest bit
 /// already placed, found from the positions the items give when they
@@ -1420,8 +1433,8 @@ pub(crate) fn partial_binary_in(
 ///
 /// # Returns
 ///
-/// Whether they may.
-pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> bool {
+/// How they may, the first way found; `None` if they may not.
+pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
     /// Where the walk is.
     struct State {
         /// The position, when known.
@@ -1457,8 +1470,8 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> bool {
     ///
     /// # Returns
     ///
-    /// Whether they may overlap.
-    fn walk(st: &mut State, items: &[Item], recs: &Records) -> bool {
+    /// How they may overlap, or `None`.
+    fn walk(st: &mut State, items: &[Item], recs: &Records) -> Option<Overlap> {
         // The group of alternatives laid over one another being walked,
         // and the position, furthest bit and whether they are one where
         // they start.
@@ -1475,8 +1488,8 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> bool {
                     };
                     over = Some(o);
                     (st.pos, st.end, st.at_end) = (o.1, o.2, o.3);
-                    if walk(st, &c.items, recs) {
-                        return true;
+                    if let Some(o) = walk(st, &c.items, recs) {
+                        return Some(o);
                     }
                     st.at_end = true;
                     go(st, None);
@@ -1501,7 +1514,7 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> bool {
                             }
                         };
                     if !fine {
-                        return true;
+                        return Some(Overlap::Location);
                     }
                     st.at_end = true;
                     go(st, target);
@@ -1519,15 +1532,26 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> bool {
                 }
                 Item::Cond(c) => {
                     let (pos, at_end) = (st.pos, st.at_end);
-                    if walk(st, &c.items, recs) {
-                        return true;
+                    if let Some(o) = walk(st, &c.items, recs) {
+                        return Some(o);
                     }
                     if st.pos != pos {
                         st.at_end = st.at_end && at_end;
                         go(st, None);
                     }
                 }
-                Item::Fill(_) | Item::TailSeek(_) | Item::Transform(_) => {
+                // An entry located from the end of a packet whose size
+                // varies lies over the bits before it in a packet too
+                // short for both, unless nothing is placed before it, or
+                // it fails at run time under every reading.
+                Item::TailSeek(t) => {
+                    if !t.ahead && st.end != Some(0) {
+                        return Some(Overlap::PacketEnd);
+                    }
+                    st.at_end = true;
+                    go(st, None);
+                }
+                Item::Fill(_) | Item::Transform(_) => {
                     st.at_end = true;
                     go(st, None);
                 }
@@ -1538,7 +1562,7 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> bool {
                 }
             }
         }
-        false
+        None
     }
     let mut st = State {
         pos: Some(0),
@@ -1641,6 +1665,13 @@ fn walk_aligned(
                     let l = v.local.get(recs);
                     pos = advance(l.vt(), pos, &l.name, where_, recs, mix)?;
                 }
+            }
+            // The packet ends on a byte boundary, the end of the data
+            // when decoding and where encoding moves the entry to put it,
+            // so a fixed distance back from it gives the position.
+            Item::TailSeek(t) if t.spans.is_empty() && t.dists.is_empty() => {
+                pos = Some(m8(-t.back));
+                mix.moved(pos);
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
             Item::Fixed(f) if f.varies() => {
@@ -1895,16 +1926,30 @@ impl super::Compiler<'_> {
         if yamcs || self.resolve.is("partial-byte-order", "lsb-first-fill") {
             self.check_fills(&items, where_, yamcs)?;
         }
-        if self.resolve.is("overlap", "reject")
-            && may_overlap(&items, &self.recs)
-        {
-            return crate::resolve::rejected(
-                "overlap",
-                where_,
-                "a location in it may place an entry back over bits \
-                 already placed, which overwrites them by one reading and \
-                 fails by another (undefined 8)",
-            );
+        if self.resolve.is("overlap", "reject") {
+            let why = match may_overlap(&items, &self.recs) {
+                Some(Overlap::Location) => {
+                    "a location in it may place an entry back over bits \
+                     already placed"
+                }
+                Some(Overlap::PacketEnd) => {
+                    "an entry in it is located from the end of the packet, \
+                     whose size varies, with bits placed before it, so \
+                     that in a packet too short to hold both it lies over \
+                     them"
+                }
+                None => "",
+            };
+            if !why.is_empty() {
+                return crate::resolve::rejected(
+                    "overlap",
+                    where_,
+                    &format!(
+                        "{why}, which overwrites them by one reading and \
+                         fails by another (undefined 8)"
+                    ),
+                );
+            }
         }
         if self.resolve.is("mixed-bit-order", "reject") {
             if let Some((a, b)) = mixed_bit_order(&items, where_, &self.recs)? {

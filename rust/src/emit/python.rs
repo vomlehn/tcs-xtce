@@ -5465,7 +5465,10 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         let cx = self.cx;
         let w = pstr(at.where_);
         let back = cx.with_read(|r| cx.amount(&Amount::tail(t), r, &w, false));
-        self.line(&format!("r.seek_end({back}, {w})"), at.depth);
+        // Back over bits already read, unless the TailSeek may only go
+        // ahead.
+        let op = if t.ahead { "seek_end" } else { "seek_end_back" };
+        self.line(&format!("r.{op}({back}, {w})"), at.depth);
     }
 
     fn read_tail_pad(&mut self, at: &At<'_>, bits: &'m Count) {

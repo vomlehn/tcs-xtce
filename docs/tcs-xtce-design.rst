@@ -509,7 +509,17 @@ entries being placed. The exception is the packet itself, whose end
 decoding knows before it reads anything; a ``TailSeek`` moves there, and
 encoding, which makes the end, places the entry so that the packet ends
 on a byte boundary the offset after it, as decoding will find it. That
-only works for the packet's last entry, so ``check_tail`` insists on it.
+only works for the packet's last entry, so ``check_tail`` insists on it,
+unless ``--resolve-open end-not-last:fit`` lets entries follow it: a
+``Mark`` after the entry and a ``Fill`` to the offset from it, at the end
+of the entry list, make the entries after it fit in the offset, and
+``check_tail`` follows the entry to its ``Fill``. A ``TailSeek`` is
+``ahead`` only under ``overlap:runtime-error``, and where it only checks
+that an entry already read ended in time; otherwise the runtimes'
+``seek_end_back`` moves back over bits already read, as
+``overlap:overwrite`` reads them, and ``may_overlap`` takes any such
+``TailSeek`` with bits placed before it as one that may overlap, since
+only the packet says where its end is.
 
 In a container whose ``SizeInBits`` another value gives, ``end_seek``
 binds that value and makes the entry a ``Seek`` from the container's

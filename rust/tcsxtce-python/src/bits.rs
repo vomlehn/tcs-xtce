@@ -590,6 +590,26 @@ impl Reader {
         self.with(|r| r.seek_end(back, F)).or_raise(field)
     }
 
+    /// Moves to a position before the end of the packet, which may be
+    /// before the current position, so that bits already read are read
+    /// again.
+    ///
+    /// # Arguments
+    ///
+    /// * `back`  - How many bits before the end.
+    /// * `field` - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the packet's start.
+    fn seek_end_back(
+        &mut self,
+        back: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(|r| r.seek_end_back(back, F)).or_raise(field)
+    }
+
     /// Reads an unsigned big-endian field.
     ///
     /// # Arguments

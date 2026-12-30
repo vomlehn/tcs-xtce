@@ -5152,12 +5152,20 @@ Locations
    data; there it must be the packet's last entry: only checks may follow
    it, or the other choices of the same indirect entry. It may have an
    ``IncludeCondition``; when it is absent, the packet ends after the
-   entries before it. Decoding moves there (failing with
-   ``BadPosition`` if that is before the previous entry's end) and treats
-   the bits after it as the packet's; encoding writes it after the
-   previous entry, moved on by the fewest zero bits that end the packet
-   on a byte boundary, then the offset's bits as zeros. Bits that the
-   decoded packet had before it are left out, as gaps are. The demo's
+   entries before it. Decoding moves there, back from the end of the
+   data, and treats the bits after it as the packet's; encoding writes
+   it after the previous entry, moved on by the fewest zero bits that
+   end the packet on a byte boundary, then the offset's bits as zeros,
+   so that decoding finds it there again. Bits that the decoded packet
+   had before it are left out, as gaps are. In a packet too short for
+   it and the entries before it, the place lies over their bits, which
+   ``--resolve-open overlap`` decides (`undefined 8`_): ``reject``
+   refuses the document, as the packet's end, known only from the data,
+   can't rule that out unless nothing is placed before the entry;
+   ``overwrite`` reads those bits again; ``runtime-error`` fails with
+   ``BadPosition``. A gap it leaves before it, and the bits after it,
+   are bits no entry occupies, which ``--resolve-open unused-bits``
+   decides (`undefined 6`_). The demo's
    ``EndGap`` places ``GapMid`` and ``GapLast`` ``GapLen`` bytes before
    the ends of the 32-bit ``GapTray`` and of the packet, ``GapLast`` only
    when ``GapFirst`` isn't 255.
@@ -7416,7 +7424,10 @@ Where a packet whose size varies ends, with an entry located from its end
    moved on by the fewest zero bits that end the packet on a byte
    boundary, then the distance's bits as zeros. Such an entry must be the
    packet's last; when it is absent under its ``IncludeCondition``, the
-   packet ends after the entries before it.
+   packet ends after the entries before it. Where the entry, placed back
+   from the end of a short packet, would lie over the entries before it,
+   ``--resolve-open overlap`` decides, as for any entry placed over bits
+   already placed.
 
 Readings of locations from an end, chosen with ``--resolve-open``
    Where XTCE gives a ``containerEnd`` location no meaning
@@ -7426,7 +7437,13 @@ Readings of locations from an end, chosen with ``--resolve-open``
    by its location; ``end-unsized-container:packet-end`` takes the end of
    an included container without a size of its own as the packet's; and
    ``end-not-last:fit`` lets entries follow one located from the end of a
-   packet whose size varies, inside its distance from the end (see
+   packet whose size varies, inside its distance from the end: decoding
+   places the entry that distance back from the end of the data, as the
+   XTCE 1.3 schema's ``LocationInContainerInBitsType`` (line 585) makes
+   ``containerEnd`` an offset from the container's end, and reads the
+   entries after it from there; encoding writes it after the entry before
+   it, then the entries after it, then zeros to the distance, so that
+   decoding finds each where encoding put it (see
    `Resolving open issues: --resolve-open`_).
 
 

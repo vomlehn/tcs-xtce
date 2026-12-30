@@ -231,7 +231,7 @@ error:BadSize | -
 error:OutOfRange | -
 EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=5, end_lead=17, end_pair=92, end_word=4660} | 0a35c02a000511050c123400
 EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=7, end_lead=17, end_pair=92, end_word=4660} | 0a35c02a000711050c123400
-error:BadPosition | -
+EndSegs{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, end_lead=17, end_pair=92, end_word=42300} | 0a35c02a000311050ca53c00
 LsbBytes{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=11, lsb_head=5, lsb_name="Hi", lsb_blob=0x1234, lsb_tagged="abc", lsb_tail=10, lsb_bits3=0x03, bits12=0x0abc} | 0a37c02a000ba129640482cc8646c65d5780
 LsbBytes{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=6, lsb_head=0, lsb_name="ab", lsb_blob=0x, lsb_tagged="", lsb_tail=0, lsb_bits3=0x04, bits12=0x0001} | 0a37c02a000608646000020020
 LsbBytes{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, lsb_head=15, lsb_name="AZ", lsb_blob=0xff00817e, lsb_tagged="tcs-xtce", lsb_tail=3, lsb_bits3=0x07, bits12=0x0fff} | 0a37c02a0012f825a20ff00817e12ec6ceb41e2ec6a6cfffe0
@@ -242,7 +242,7 @@ SetLimits{seq_count=2, packet_length=11, both=true, lo=-1, hi=1, limit_kind=7, l
 error:Mismatch | -
 Tail{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, tail_flag=171, tail_data=[4369, 8738], tail_sum=48879} | 0a3ac02a000902ab0111122220beef00
 Tail{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, tail_flag=1, tail_data=[13107], tail_sum=51966} | 0a3ac02a00090101033330cafe00
-error:BadPosition | -
+Tail{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=8, tail_flag=0, tail_data=[1, 2, 3], tail_sum=8192} | 0a3ac02a0008030000001000200030200000
 SetManyLimits{seq_count=3, packet_length=11, limits_container=[{limit_kind=7, lo=-1, hi=1}, {limit_kind=7, lo=100, hi=200}]} | 112ec003000b130207ffff000107006400c8
 error:Mismatch | -
 Forward{seq_count=5, packet_length=8, seq_count2=9, packet_length2=1, mode=Science} | 112ec005000814112cc00900010102
@@ -280,7 +280,7 @@ error:InvalidValue | -
 ZipSummed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=5, zip_a=4386} | 0a95c02a0005111122223333
 error:BadChecksum | -
 ZipTailed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=9, zip_a=4386, zip_last=68} | 0a96c02a00091111222244440000
-error:BadPosition | -
+ZipTailed{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, zip_a=4386, zip_last=17} | 0a96c02a00031111222211110000
 BoxedEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=5, box_len=4, box_first=17, box_last=68, box_after=119} | 0a97c02a0005041100004477
 BoxedEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=3, box_len=2, box_first=17, box_last=68, box_after=119} | 0a97c02a000302114477
 error:BadPosition | -
@@ -288,7 +288,7 @@ VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq
 error:BadSize | -
 VaryEnd{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=18, vary_head=171, vary_seg_segment0=[2, 4, 6, 8], vary_box_len=4, vary_box_head=205, vary_bytes=0x77, vary_text_len=2, vary_text="h"} | 0a98c02a001204ab000000020406080401cd00007702680000
 error:BadPosition | -
-error:BadPosition | -
+error:Unterminated | -
 Ordered{version=0, packet_type=TM, sec_hdr_flag=true, seq_flags=Unsegmented, seq_count=42, packet_length=4, ord_word=13330, ord_raw_segment2=[171, 205]} | 0a99c02a0004123402abcd
 error:BadSize | -
 error:OutOfRange | -

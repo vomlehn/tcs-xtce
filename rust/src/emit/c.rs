@@ -5927,9 +5927,16 @@ impl<'m> CEmitter<'m> {
         depth: usize,
     ) {
         let obj = if side == "read" { "r" } else { "w" };
+        // Back over bits already read, unless the TailSeek may only go
+        // ahead.
+        let op = if it.ahead {
+            "seek_end"
+        } else {
+            "seek_end_back"
+        };
         let call = |back: &str, f: &str| {
             if side == "read" {
-                format!("XTCE_PK_TRY(xtce_pk_read_seek_end(r, {back}, {f}));")
+                format!("XTCE_PK_TRY(xtce_pk_read_{op}(r, {back}, {f}));")
             } else {
                 format!("XTCE_PK_TRY(xtce_pk_write_seek_tail(w, {back}));")
             }

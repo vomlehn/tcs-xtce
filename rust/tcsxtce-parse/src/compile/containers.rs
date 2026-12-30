@@ -3662,8 +3662,15 @@ impl<'a> Compiler<'a> {
                          packet's end)"
                     ));
                 }
+                // Under overlap:overwrite, decoding may go back over
+                // bits already read, as the packet's end, which only the
+                // packet gives, says (the user, 2026-12-27);
+                // under end-self-sized:after-previous the place only
+                // checks that the entry ended in time.
                 let place = Item::TailSeek(Box::new(TailSeek {
                     back: fixed + bits,
+                    ahead: after_previous
+                        || self.resolve.is("overlap", "runtime-error"),
                     spans: span.into_iter().collect(),
                     dists: dist.into_iter().collect(),
                 }));
@@ -6092,9 +6099,10 @@ pub(crate) fn check_tail(
                     let end = match end {
                         Some(end) => end,
                         None if choice && fit => items.len(),
-                        None => {
-                            unreachable!("a TailPad or Fill after a TailSeek")
-                        }
+                        // Compiling the entry left no end to it here, a
+                        // layout tcs-xtce doesn't know how to check: it is
+                        // refused rather than laid out unchecked.
+                        None => return unplaced(where_),
                     };
                     if items[i + 1..end].iter().any(tailed) {
                         return not_last(conditional);
@@ -6130,6 +6138,28 @@ pub(crate) fn check_tail(
             }
         }
         transformed(items, where_, fit, recs)
+    }
+
+    /// Refuses an entry located from the end of a packet whose items
+    /// don't show where the entry ends: a layout compiling it isn't
+    /// meant to make, which is refused rather than laid out unchecked.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, always.
+    fn unplaced(where_: &str) -> Result<()> {
+        unsupported(format!(
+            "{where_}: an entry located from the end of a packet whose \
+             size varies, in a layout tcs-xtce can't check: it can't find \
+             where the entry ends among those after it, so it can't tell \
+             whether they fit before the packet's end. This is a fault in \
+             tcs-xtce; please report it with the document. Until it is \
+             fixed, make the entry its packet's last"
+        ))
     }
 
     /// Checks the entries located from the end of the Transforms in a

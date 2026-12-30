@@ -261,8 +261,176 @@ fn entries_after_one_located_from_the_end_fit_before_it() {
     let (got, packed) = round_trip(&m, &data, "A").unwrap();
     assert_eq!(got.as_deref(), Some("Int(51)"));
     assert_eq!(packed, data);
-    // A packet one byte shorter leaves A no room.
-    assert!(round_trip(&m, &data[..3], "A").is_err());
+    // A packet one byte shorter leaves A no room unless, under
+    // overlap:overwrite, B is read again over N: see
+    // an_entry_from_the_packets_end_overlaps_as_overlap_says.
+    let m = read(&text, "end-not-last:fit,overlap:runtime-error").unwrap();
+    let e = round_trip(&m, &data[..3], "A").unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+}
+
+/// Gives a mission whose packet P holds `entries`, with parameters N, A
+/// and B of 8 bits and Text, a string ended by a zero byte, and no other
+/// container: [`doc`]'s Rec, an entry
+/// located from its end after another, is refused under overlap:reject.
+///
+/// # Arguments
+///
+/// * `entries` - The XML of P's entries.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn bytes_doc(entries: &str) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <StringParameterType name="S"><StringDataEncoding>
+          <Variable maxSizeInBits="64">
+            <TerminationChar>00</TerminationChar></Variable>
+            </StringDataEncoding></StringParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="A" parameterTypeRef="U8"/>
+          <Parameter name="B" parameterTypeRef="U8"/>
+          <Parameter name="Text" parameterTypeRef="S"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><EntryList>{entries}
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Gives the mission of
+/// [`entries_after_one_located_from_the_end_fit_before_it`]: N, then B
+/// ending 16 bits before the packet's end, then A.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn fitted_doc() -> String {
+    bytes_doc(
+        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+            + &from_end("B", 16)
+            + r#"<ParameterRefEntry parameterRef="A"/>"#),
+    )
+}
+
+/// Decodes P from `data` and gives the values of N, B and A, then encodes
+/// them.
+///
+/// # Arguments
+///
+/// * `m`    - The mission of [`fitted_doc`].
+/// * `data` - The packet.
+///
+/// # Returns
+///
+/// The values, and the packet encoded from them.
+///
+/// # Errors
+///
+/// The decoding error, when P doesn't decode.
+fn fitted(
+    m: &Mission,
+    data: &[u8],
+) -> Result<([String; 3], Vec<u8>), RunError> {
+    let mut got: [String; 3] = Default::default();
+    let mut packed = Vec::new();
+    for (i, name) in ["N", "B", "A"].into_iter().enumerate() {
+        let (v, p) = round_trip(m, data, name)?;
+        got[i] = v.unwrap_or_default();
+        packed = p;
+    }
+    Ok((got, packed))
+}
+
+#[test]
+fn an_entry_from_the_packets_end_overlaps_as_overlap_says() {
+    // Under end-not-last:fit, decoding places B back from the packet's
+    // real end, and encoding lays it out after N, the packet ending the
+    // 16 bits after B that A fits in (the user, 2026-12-27). In a packet
+    // too short for both, B lies over N: overlap decides.
+    let text = fitted_doc();
+    let short = [1, 0x22, 0x33];
+    // reject can't rule that out from the document, so refuses it.
+    let why = read(&text, "end-not-last:fit,overlap:reject").unwrap_err();
+    assert!(why.contains("overlap:reject rejects it"), "{why}");
+    assert!(
+        why.contains(
+            "container /Sat/P: an entry in it is located from the end of \
+             the packet, whose size varies, with bits placed before it"
+        ),
+        "{why}"
+    );
+    // runtime-error fails on such a packet, not on one long enough.
+    let m = read(&text, "end-not-last:fit,overlap:runtime-error").unwrap();
+    let e = fitted(&m, &short).unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+    let (got, packed) = fitted(&m, &[1, 0x22, 0x33, 0]).unwrap();
+    assert_eq!(got, ["Int(1)", "Int(34)", "Int(51)"]);
+    assert_eq!(packed, [1, 0x22, 0x33, 0]);
+    // overwrite reads N's bits again as B; encoding then lays B out after
+    // N, where decoding finds it again.
+    let m = read(&text, "end-not-last:fit,overlap:overwrite").unwrap();
+    let (got, packed) = fitted(&m, &short).unwrap();
+    assert_eq!(got, ["Int(1)", "Int(1)", "Int(34)"]);
+    assert_eq!(packed, [1, 1, 0x22, 0]);
+    let (again, repacked) = fitted(&m, &packed).unwrap();
+    assert_eq!(again, got);
+    assert_eq!(repacked, packed);
+}
+
+#[test]
+fn an_entry_from_the_packets_end_with_nothing_before_it_cant_overlap() {
+    // As the packet's first entry it lies over nothing, whatever its
+    // size, and overlap:reject takes it; as the last, with N before it,
+    // it is refused as under end-not-last:fit.
+    let first = bytes_doc(
+        &(from_end("B", 8) + r#"<ParameterRefEntry parameterRef="A"/>"#),
+    );
+    read(&first, "end-not-last:fit,overlap:reject").unwrap();
+    let last = bytes_doc(
+        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+            + &from_end("B", 0)),
+    );
+    let why = read(&last, "overlap:reject").unwrap_err();
+    assert!(why.contains("container /Sat/P: an entry in it is"), "{why}");
+    assert!(why.contains("overlap:reject rejects it"), "{why}");
+    // Under end-self-sized:after-previous the place only checks that the
+    // entry ended in time, which fails at run time under every reading.
+    let text = bytes_doc(
+        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+            + &from_end("Text", 8)),
+    );
+    read(&text, "end-self-sized:after-previous,overlap:reject").unwrap();
+}
+
+#[test]
+fn bits_around_an_entry_from_the_packets_end_are_unused_bits() {
+    // A gap before B, or bits after A that it doesn't fill, are bits no
+    // entry occupies: unused-bits decides.
+    let text = fitted_doc();
+    let why = read(&text, "end-not-last:fit,unused-bits:reject").unwrap_err();
+    assert!(why.contains("unused-bits:reject rejects it"), "{why}");
+    let checked = "end-not-last:fit,unused-bits:must-be-zero";
+    let m = read(&text, checked).unwrap();
+    assert!(fitted(&m, &[1, 0x22, 0x33, 0]).is_ok());
+    for bad in [[1, 0x22, 0x33, 0x44].as_slice(), &[1, 9, 0x22, 0x33, 0]] {
+        let e = fitted(&m, bad).unwrap_err();
+        assert!(format!("{e:?}").contains("Unused"), "{bad:?}: {e:?}");
+    }
+    let m = read(&text, "end-not-last:fit,unused-bits:unchecked").unwrap();
+    let (got, packed) = fitted(&m, &[1, 9, 0x22, 0x33, 0x44]).unwrap();
+    assert_eq!(got, ["Int(1)", "Int(34)", "Int(51)"]);
+    assert_eq!(packed, [1, 0x22, 0x33, 0]);
 }
 
 #[test]
@@ -781,4 +949,71 @@ fn fit_says_an_indirect_entry_under_a_condition_must_still_be_last() {
     let (got, packed) = round_trip(&m, &data, "A").unwrap();
     assert_eq!(got, None);
     assert_eq!(packed, data);
+}
+
+/// Gives a mission whose packet P, checked by an odd parity in Par, holds
+/// N, then B ending 8 bits before the packet's end, then Q of `q_bits`
+/// bits and Par, of 1.
+///
+/// # Arguments
+///
+/// * `q_bits` - Q's size in bits.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn parity_doc(q_bits: u32) -> String {
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+          <IntegerParameterType name="UQ" signed="false">
+          <IntegerDataEncoding sizeInBits="{q_bits}"/></IntegerParameterType>
+          <IntegerParameterType name="U1" signed="false">
+          <IntegerDataEncoding sizeInBits="1"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="N" parameterTypeRef="U8"/>
+          <Parameter name="B" parameterTypeRef="U8"/>
+          <Parameter name="Q" parameterTypeRef="UQ"/>
+          <Parameter name="Par" parameterTypeRef="U1"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>
+            <Parity type="Odd" parameterRef="Par"/>
+            </ErrorDetectCorrect></BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="N"/>
+            {}
+            <ParameterRefEntry parameterRef="Q"/>
+            <ParameterRefEntry parameterRef="Par"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#,
+            from_end("B", 8)
+        ),
+        "",
+    )
+}
+
+#[test]
+fn fields_that_fill_the_distance_end_where_the_packet_does() {
+    // The conformance suite's row 3 of the area containers: Q and Par
+    // fill the 8 bits after B, so that Par ends at the packet's end, the
+    // end of the data when decoding and where encoding puts it, and
+    // check-span's readings agree. tcs-xtce once took up to 8 bits of
+    // padding to follow Par, and refused the document.
+    let readings = "end-not-last:fit,check-span:reject,check-field:raw-bits";
+    let m = read(&parity_doc(7), readings).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    let data = [1, 0x22, 0x42];
+    m.unpack(p, &data, &mut scratch).unwrap();
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = Buffer::with_capacity(16);
+    assert_eq!(m.pack(p, &store, &mut out).unwrap(), data);
+    // With a bit of the distance left after Par, the readings differ.
+    let why = read(&parity_doc(6), readings).unwrap_err();
+    assert!(why.contains("check-span:reject rejects it"), "{why}");
 }

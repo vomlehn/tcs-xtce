@@ -883,7 +883,17 @@ entries being placed. The exception is the packet itself, whose end
 decoding knows before it reads anything; a <tt class="docutils literal">TailSeek</tt> moves there, and
 encoding, which makes the end, places the entry so that the packet ends
 on a byte boundary the offset after it, as decoding will find it. That
-only works for the packet's last entry, so <tt class="docutils literal">check_tail</tt> insists on it.</p>
+only works for the packet's last entry, so <tt class="docutils literal">check_tail</tt> insists on it,
+unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-not-last:fit</span></tt> lets entries follow it: a
+<tt class="docutils literal">Mark</tt> after the entry and a <tt class="docutils literal">Fill</tt> to the offset from it, at the end
+of the entry list, make the entries after it fit in the offset, and
+<tt class="docutils literal">check_tail</tt> follows the entry to its <tt class="docutils literal">Fill</tt>. A <tt class="docutils literal">TailSeek</tt> is
+<tt class="docutils literal">ahead</tt> only under <tt class="docutils literal"><span class="pre">overlap:runtime-error</span></tt>, and where it only checks
+that an entry already read ended in time; otherwise the runtimes'
+<tt class="docutils literal">seek_end_back</tt> moves back over bits already read, as
+<tt class="docutils literal">overlap:overwrite</tt> reads them, and <tt class="docutils literal">may_overlap</tt> takes any such
+<tt class="docutils literal">TailSeek</tt> with bits placed before it as one that may overlap, since
+only the packet says where its end is.</p>
 <p>In a container whose <tt class="docutils literal">SizeInBits</tt> another value gives, <tt class="docutils literal">end_seek</tt>
 binds that value and makes the entry a <tt class="docutils literal">Seek</tt> from the container's
 start of that size less <tt class="docutils literal">back</tt>, the entry's own bits and its offset.

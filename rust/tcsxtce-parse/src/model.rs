@@ -4574,12 +4574,17 @@ value_record!(EndSeek, "EndSeek", [start, offset]);
 pub struct TailSeek {
     /// The bits before the end.
     pub back: i64,
+    /// Whether decoding fails with `BadPosition` where the place is
+    /// before the current position, rather than reading the bits there
+    /// again: under `--resolve-open overlap:runtime-error`, and where the
+    /// place is only a check that an entry already read ended in time.
+    pub ahead: bool,
     /// The bits of entries before the end, when values give them.
     pub spans: Vec<Span>,
     /// The bits before the end that values give.
     pub dists: Vec<DynSize>,
 }
-value_record!(TailSeek, "TailSeek", [back, spans, dists]);
+value_record!(TailSeek, "TailSeek", [back, ahead, spans, dists]);
 
 /// The zero bits encoding writes after an entry placed by a TailSeek.
 #[derive(Debug, Clone)]

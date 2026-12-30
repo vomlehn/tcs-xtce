@@ -2050,7 +2050,7 @@ impl<'a> Compiler<'a> {
             (c.local, c.start, c.end, c.skip, c.from_end)
         };
         let (flat, at, stop) = self.field_place(node, c)?;
-        let after = max_bits(&flat[(at + 1).min(stop)..stop], &self.recs);
+        let after = bits_after(&flat, at, stop, &self.recs);
         // A packet's end is its last byte's: bits that don't fill it are
         // followed by padding.
         let padded = end.is_none()
@@ -2983,4 +2983,39 @@ fn computed_inputs(
         }
     }
     Ok(None)
+}
+
+/// Gives the most bits that may follow a check's field in what the check
+/// covers. Where they end with a Fill counting from a Mark before the
+/// field, as `--resolve-open end-not-last:fit` makes the entries after an
+/// entry located from the packet's end fit in its distance from the end,
+/// the Fill takes only what the entries between leave of that distance,
+/// which is found from the Mark when their sizes are fixed; otherwise
+/// every bit the items after the field may take is counted.
+///
+/// # Arguments
+///
+/// * `flat` - The packet's items, copies laid out.
+/// * `at`   - Where the field is in them.
+/// * `stop` - Where what the check covers ends in them.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The bits.
+fn bits_after(flat: &[Item], at: usize, stop: usize, recs: &Records) -> i64 {
+    let rest = &flat[(at + 1).min(stop)..stop];
+    let fitted = rest.iter().find_map(|it| match it {
+        Item::Fill(f) => flat[..=at]
+            .iter()
+            .rposition(|m| matches!(m, Item::Mark(m) if m.id == f.start))
+            .map(|i| (i, f.start)),
+        _ => None,
+    });
+    let measured = fitted.and_then(|(i, id)| {
+        let (field_end, _) = static_end(&flat[i + 1..=at], id, recs)?;
+        let (pos, extent) = static_end(&flat[i + 1..stop], id, recs)?;
+        Some(pos.max(extent) - field_end)
+    });
+    measured.unwrap_or_else(|| max_bits(rest, recs))
 }
